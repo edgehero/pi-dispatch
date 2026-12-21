@@ -1578,5 +1578,4 @@ input.cst-n { width: 76px; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .gt-path li span { color: var(--ink-muted); }
 .gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-@media (max-width: 1180px) { .rms { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
