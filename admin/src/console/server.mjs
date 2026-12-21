@@ -1029,8 +1029,11 @@ async function getRoadmapBoard(ctx) {
   return sendJson(ctx.res, 200, { panels: all.filter((p) => ROADMAP_BOARD_PANELS.includes(p.id)) });
 }
 
-/** Central lists: the Lists tab's panels a move changes, which its board draws again in place after one. */
-export const LIST_BOARD_PANELS = Object.freeze(["p-list-lanes", "p-list-changes"]);
+/**
+ * Central lists: the Lists tab's panels a move changes, which its board draws again in place after one (issue #1363, the WorkLists
+ * card's): the board, the table of every list (how full each Now is) and what changed.
+ */
+export const LIST_BOARD_PANELS = Object.freeze(["p-wl-board", "p-wl-lists", "p-wl-changed"]);
 
 /**
  * `GET /api/roadmap/list-board?id=<list>`: a central list's board drawn again (Projects > Lists), `{ panels: [{ id,

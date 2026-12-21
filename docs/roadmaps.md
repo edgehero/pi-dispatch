@@ -542,18 +542,20 @@ project's own last read holds them, so a list reads no forge of its own. The con
 `/projects/lists`) declares, draws and moves lists, the Projects section's Timeline draws each list as a header row of
 its own, and jobs and residents edit it as below. The fleet chat's list tools are coming.
 
-- **The Lists tab.** Every declared list with its name, its projects and its Now limit, and the one the address names
-  (`?id=launch`, else the first) drawn whole: its lanes as a project's Roadmap tab draws its own (Now, Next, Later and,
-  folded, Not planned), each item by its project and its short reference with its marks (a pull request, a pin,
-  blocked on the forge), but no title: a list's items are its projects' facts, which keep no issue text. Not on the
-  list holds the open items of its projects that no lane holds, each with Add to Now, Next and Later: a new list starts
-  with empty lanes, so its items come from there. About this list says its id, projects, Now limit and goals (an
-  operator's to read), with Change the list and Delete the list; What changed is the list's own log. Opening the tab
-  writes nothing: a project that left `projects.json` is left out and noted, and the note is stored by the next
-  confirm on that list.
+- **The Lists tab.** The one the address names (`?id=launch`, else the first) drawn whole as its board: its name, its
+  projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short
+  reference, a mark where a run of it waits on you, and its other marks under it (blocked on the forge, pinned, its open
+  pull request, a pull request), but no title: a list's items are its projects' facts, which keep no issue text. Under
+  the lanes, folded, Not on the list holds the open items of its projects that no lane holds, each with Add to Now, Next
+  and Later: a new list starts with empty lanes, so its items come from there; and About this list says its id, Now
+  limit and goals (an operator's to read), with Delete the list. Under the board every declared list stands in a table
+  with its projects and how full its Now is, and Add a list. Beside them, What changed is the list's own log, each line
+  with who made it and when, and Who may move its items says whether its projects' jobs and always-on automations may,
+  with Change, which opens the list's form under it. Opening the tab writes nothing: a project that left `projects.json` is left
+  out and noted, and the note is stored by the next confirm on that list.
 - **Moving on a list's board.** As on a project's board: drag an item to another lane or to a place in its own (several,
-  picked with Cmd or Ctrl), or use its Move menu (the way on a phone, where there is no drag), or a Not on the list
-  button. Each move applies at once, the board is drawn again in place, and the line above it says what moved with an
+  picked with Cmd or Ctrl), or use its Move menu behind the item's round button (the way on a phone, where there is no
+  drag), or a Not on the list button. Each move applies at once, the board is drawn again in place, and the line above it says what moved with an
   Undo that puts each item back; a move past the list's Now limit shows its preview first. Pin and Unpin, and adding,
   changing and deleting a list, preview and confirm. A viewer, and a console that takes no changes, see the same lanes
   and no control.
@@ -581,16 +583,16 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   (`{"item": "#12", "lane": "now", "list": "launch"}`). A resident adds `"list"` to a move or a pin in
   `/pages/roadmap.json`, and its `/inbox/roadmap.json` lists its lists. Being of a listed project is enough, whatever
   that project's own roadmap mode, unless the list keeps its items from its projects' jobs and residents (below).
-- **Keeping a list from its projects' jobs and residents.** Untick "Its projects' jobs and residents may move and pin
-  its items" on the Add a list or Change the list form (`projectEdits: false`), and the list is theirs no more: it is
+- **Keeping a list from its projects' jobs and residents.** Untick "Its projects' jobs and always-on automations may move
+  and pin its items" on the Add a list or Change form (`projectEdits: false`), and the list is theirs no more: it is
   not in a job's `/job/roadmap-lanes.json` or a resident's `/inbox/roadmap.json`, `roadmap_move` and `roadmap_pin`
   offer no `list` for it, and a move or a pin that names it anyway, a resident's `"list"` among them, is refused
   (`no-project-edits`). A project whose own roadmap is off or in advise mode, and that no other list lets its jobs
   edit, is offered no roadmap tool at all, as before central lists. People on the Lists tab, operators' agents and the
   fleet chat still move and pin its items. The switch is on the list, not on a project: the list's declaration is
   where the grant is made, only the console writes it, and a new key in a project's `roadmap` settings would make an
-  older worker refuse the whole `projects.json`. About this list says which it is, and the list's row on the Lists card
-  notes a list that is off. The console and the worker go together for it ([upgrading.md](upgrading.md)).
+  older worker refuse the whole `projects.json`. Who may move its items says which it is, and the list's row in the table
+  of every list notes a list that is off. The console and the worker go together for it ([upgrading.md](upgrading.md)).
 - **The same rules as a project's roadmap.** Only an open item of one of its projects moves or is pinned; a pinned item
   stays until its pin comes off; Now holds no more than the list's limit; a job or a file moves at most 3 items of a
   list at once, and a list takes at most 30 changes an hour from jobs and residents. A job or resident of a project the

@@ -99,7 +99,9 @@ def lists_page():
         ["<b>Q1 reliability</b> " + code("q1-rel"), ptag("api") + " " + ptag("ops"), "1 of 3", "ops left it on 2 Dec"]]), id_="p-wl-lists", end=btn("Add a list", "", "plus"))
     cols = ""
     for lane, items in LIST.items():
-        it = "".join(f'<li>{ptag(p)}<span class="tk__ref">{r}</span>{mark("ask") if m == "you" else ""}<button class="roundbtn wl-move" type="button" aria-label="Move {r}">{ic("more", "ic ic--sm")}</button></li>' for p, r, m in items)
+        # Move is a fold whose summary is the round button, as the console draws it (bundle.css, WorkLists): opened, its menu
+        # stands on a line of its own under the item.
+        it = "".join(f'<li>{ptag(p)}<span class="tk__ref">{r}</span>{mark("ask") if m == "you" else ""}<details class="wl-move"><summary class="roundbtn" title="Move">{ic("more", "ic ic--sm")}<span class="sr">Move {r}</span></summary></details></li>' for p, r, m in items)
         cols += f'<section class="rm"><h3 class="wf-h3">{lane}</h3><ul>{it}</ul></section>'
     board = wcard("Launch", f'<div class="rms rms--4">{cols}</div><p class="wf-sys__l">Items by project and reference only: a list holds its projects&#39; facts, no issue text. Drag, or use Move; each move says itself with Undo.</p>',
                   sub="api, web, billing · Now limit 4", id_="p-wl-board")
@@ -236,12 +238,8 @@ CSS4 = """
 .kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
 .kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
-.rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
-.rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
-@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
 """
+# A list's four lanes (.rms--4) and an item's Move (.wl-move) are bundle.css's since #1363 builds WorkLists.
 
 P4 = "**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed."
 README4 = {
@@ -264,7 +262,8 @@ README4 = {
                     "- **Lists**: each with its projects and Now limit; Add a list after a preview.\n- **The chosen list**: Now, Next, Later, Not planned; items by project and reference only; drag or Move, each with Undo.\n- **What changed**, and **who may move its items**: its projects' jobs and always-on automations (#1346).",
                     ["p-wl-lists", "p-wl-board", "p-wl-changed", "p-wl-who"],
                     "Central lists and their moves (#1332, #1346), projects.json.",
-                    "It keeps RoadmapLists whole: a roadmap that is no one project's.", P4),
+                    "It keeps RoadmapLists whole: a roadmap that is no one project's.",
+                    "**Built (#1363).** Projects > Lists at `/projects/lists` (`?id=` names the list), in these panels and this order, with the old RoadmapLists card's controls: each item's Move behind its round button (To the top, Up, Down, To the bottom, each other lane, Pin or Unpin) and the board's drag, Not on the list and About this list (its id, Now limit, goals and Delete the list) folded under the lanes; Add a list and Change are the card's buttons, each opening its form under it. An item a run waits on carries the mark; its other marks (blocked, pinned, its open pull request, a pull request, not open) stand under it. As built it draws otherwise: the lanes stand four in a row where each has 160 px, else as many as fit, and one under another on a phone; a line under them says a list's Now starts nothing; What changed says each change as a project's roadmap does (\"Next to Now\"), by who and when, with Undo on the newest line of an item still where that change put it; Who may move its items says that a person's pin holds, where this card says a person's move wins for 7 days, which no rule keeps; and the Projects views keep today's tabs, All projects, Timeline and Lists."),
     "WorkRoadmapRun": rd("An update of a project's roadmap: what the flow read, each change with its reason and result, the checks worker code made, and the roadmap in its other states.",
                          "- **Each change**: applied, waiting for you, or refused, with its reason.\n- **What it read**: goals, the roadmap, tasks and lanes, dependencies, what it may change alone.\n- **The checks**: made by worker code, never a model: items exist, inside limits, nothing into Now without a person; the pinned issue as the flow reports it.\n- **Other states**: no roadmap yet, off, advise, an update failed, the pinned issue not written, read-only.",
                          ["p-wru-read", "p-wru-changes", "p-wru-judge", "p-wru-states"],
