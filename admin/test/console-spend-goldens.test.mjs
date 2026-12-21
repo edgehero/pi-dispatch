@@ -25,7 +25,7 @@ const expected = {
   "spend-split-no-envelope.viewer": ["No envelope: set an envelope"],
   "spend-split-invalid.operator": ["The envelope does not load"],
   "spend-split-no-plan.viewer": ["No split yet"],
-  "spend-split-no-snapshot.viewer": ["No portfolio snapshot has given a project's Now, Next or item cost yet"],
+  "spend-split-no-snapshot.viewer": ["No portfolio snapshot has kept a project's Now, Next or item cost. A portfolio job keeps them when it starts on a worker of this release or later"],
   "spend-split-snapshot-newer.operator": ["were kept by a newer pi-dispatch. Upgrade this console to read them."],
   "spend-split-mismatch.operator": ["Another envelope is in force"],
   "spend-split-unreachable.viewer": ["The queue is not answering"],

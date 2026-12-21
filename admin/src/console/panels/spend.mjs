@@ -954,13 +954,13 @@ export function splitEvidenceLine(evidence, id) {
   const r = row?.roadmap ?? null;
   const c = row?.itemCost ?? null;
   const lanes = r ? `Now ${whole(r.now)}, Next ${whole(r.next)}` : `Now and Next not known${evidenceWhy(row?.roadmapWhy)}`;
-  const cost = c ? `an item ${usd(c.medianMicros)} in ${whole(c.medianDays)} days (median of ${whole(c.items)}${c.complete === true ? "" : ", some runs not read"})` : `an item's cost not known${evidenceWhy(row?.itemCostWhy)}`;
+  const cost = c ? `an item ${usd(c.medianMicros)} in ${whole(c.medianDays)} days (median of ${whole(c.items)}${c.complete === true ? "" : ", in part"})` : `an item's cost not known${evidenceWhy(row?.itemCostWhy)}`;
   return `${lanes}; ${cost}`;
 }
 
 /** The sentence under the rows: when the numbers were given, what an item's cost is, and what waits for #1308. */
-export const SPLIT_EVIDENCE_TEXT = "Now, Next and an item's cost are what the last portfolio snapshot gave: an item's cost and days are the median of the items closed as done in 90 days that runs worked on, at least 5.";
-export const SPLIT_EVIDENCE_NONE_TEXT = "No portfolio snapshot has given a project's Now, Next or item cost yet: they appear after the portfolio manager's next run.";
+export const SPLIT_EVIDENCE_TEXT = "Now, Next and an item's cost are what the last portfolio snapshot gave: an item's cost and days are the median of the items closed as done in 90 days that runs worked on, at least 5. In part means some of those 90 days or of their runs were not read.";
+export const SPLIT_EVIDENCE_NONE_TEXT = "No portfolio snapshot has kept a project's Now, Next or item cost. A portfolio job keeps them when it starts on a worker of this release or later; with no portfolio trigger, or only earlier workers, there are none.";
 export const SPLIT_EVIDENCE_NEWER_TEXT = "The last portfolio snapshot's Now, Next and item cost were kept by a newer pi-dispatch. Upgrade this console to read them.";
 export const SPLIT_EVIDENCE_UNREAD_TEXT = "The last portfolio snapshot's Now, Next and item cost could not be read.";
 export const SPLIT_OUTCOMES_TEXT = "Merged pull requests in 30 days and the cost of each come with #1308.";
@@ -969,7 +969,7 @@ function splitEvidenceNote(evidence) {
   if (evidence === null || evidence === undefined) return note(SPLIT_EVIDENCE_NONE_TEXT);
   if (evidence.newer) return note(SPLIT_EVIDENCE_NEWER_TEXT);
   if (evidence.corrupt) return note(SPLIT_EVIDENCE_UNREAD_TEXT);
-  return html`<p class="sp-note note">${SPLIT_EVIDENCE_TEXT} Given ${when(evidence.at)}${evidence.triggerId ? html` to <span class="code">${evidence.triggerId}</span>` : null}.</p>`;
+  return html`<p class="sp-note note">${SPLIT_EVIDENCE_TEXT} Given ${when(evidence.at)}${evidence.triggerId ? html` for <span class="code">${evidence.triggerId}</span>` : null}.</p>`;
 }
 
 export function splitRows(v) {

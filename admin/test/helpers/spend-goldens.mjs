@@ -35,7 +35,7 @@ const graph = () => buildGraphModel({
 });
 /**
  * Issue #1318: what the last portfolio snapshot gave per project, as `assembleAllocationView` carries `alloc:snapshot`: web
- * keeps a roadmap and finished twelve items; ops keeps none and finished too few to measure.
+ * keeps a roadmap and finished twelve items, in part as every host gives it today; ops keeps none and finished too few to measure.
  */
 export const SPLIT_SNAPSHOT = Object.freeze({
   at: iso(NOW - DAY),
@@ -43,7 +43,7 @@ export const SPLIT_SNAPSHOT = Object.freeze({
   jobId: "gh-portfolio",
   projects: {
     _other: { roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
-    web: { roadmap: { mode: "keep", now: 2, next: 4, later: 7, notPlanned: 1, waiting: 1, blocked: 1, openPullRequests: 2, done14d: 3 }, itemCost: { items: 12, medianMicros: 610000, p80Micros: 1400000, medianDays: 2, p80Days: 6, complete: true } },
+    web: { roadmap: { mode: "keep", now: 2, next: 4, later: 7, notPlanned: 1, waiting: 1, blocked: 1, openPullRequests: 2, done14d: 3 }, itemCost: { items: 12, medianMicros: 610000, p80Micros: 1400000, medianDays: 2, p80Days: 6, complete: false } },
     ops: { roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" },
   },
 });

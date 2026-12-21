@@ -172,17 +172,20 @@ not only what it spent:
 - `itemCost`: over the items of the project that closed as done in the last 90 days and that runs worked on, how many
   there were (`items`), what one cost in billed dollars (`medianMicros`, `p80Micros`) and how many whole days it took
   from its first run to its close (`medianDays`, `p80Days`), the median and the 80th percentile. A job's pull request
-  joined to its issue counts with the issue. `complete` is false when some of those runs were not read: the run
-  history keeps them `PI_LOG_RETENTION_DAYS` days (90 at most here), the mirror may have been cut, or an item began
-  before that.
+  joined to its issue counts with the issue. `complete` is false wherever the 90 days are cut: the run history keeps
+  records `PI_LOG_RETENTION_DAYS` days and a host knows an item closed for 35 days (its work record) or 14 (the
+  roadmap's Done), so today it is false on every host; it is false too when some runs were not read (no mirror, a
+  mirror read cut short, a record of a newer release) or an item began before them.
 
 A block is `null` with `roadmapWhy` or `itemCostWhy` beside it: `off` (the project keeps no roadmap), `none` (the
 roadmap is on and its first update has not run), `unread` (Valkey did not answer for it), `not-a-project` (`_other`)
 and `too-few-items` (fewer than 5 items, so no one item's cost can be read off it). An item counts as closed as done
-when its roadmap says it was done, merged or closed without a reason, or, for a project with no roadmap, when its work
-record says its issue closed or its pull request merged; an item the roadmap says was not planned never counts. A close
-is known while its work record is kept (35 days after its last look) or within the roadmap's 14 days of Done, so the
-90 days reach that far in practice. With both blocks, about 80 projects of one member each fit in the 64 KiB a
+when its roadmap says it was done, merged or closed without a reason, or, without that, when its work record says its
+pull request merged, or its issue closed and the issue's own pull request merged. A work record does not keep how an
+issue closed, so an issue closed with no merged pull request, which may have been closed as not planned, does not
+count; nor does an item the roadmap says was not planned. A close is known while its work record is kept (35 days
+after its last look) or within the roadmap's 14 days of Done, so the 90 days reach that far in practice, which
+`complete` says. With both blocks, about 80 projects of one member each fit in the 64 KiB a
 snapshot may hold; past that it is written without them and `fleet.blocksOmitted` is true. The plan stays weights
 only, and the host's rules are unchanged. Budget split shows the same numbers beside each project's row.
 

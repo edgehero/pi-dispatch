@@ -28,8 +28,8 @@ From the snapshot, note:
 - per project: `roadmap` (its Now, Next and Later, what waits, what is blocked, open pull requests and what was
   done in 14 days) and `itemCost` (what a finished item cost and how many days it took, median and 80th
   percentile, over the items closed as done in 90 days). Either can be `null`; then `roadmapWhy` or
-  `itemCostWhy` says why. `itemCost.complete` false means some of its runs were not read, so its numbers may
-  be low.
+  `itemCostWhy` says why. `itemCost.complete` false means the numbers cover only part of the 90 days or of
+  their runs, so treat them as a sample.
 - `lastAttempt`: what your previous plan met. It is `refused` with reason `plan-absent` when the previous run
   completed without writing a plan.
 

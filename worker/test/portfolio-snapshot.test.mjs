@@ -197,8 +197,10 @@ test("the mirror read asks for this host's run index cap, the default 5000 unles
 	const readMirror = async (_redis, opts) => (asked.push(opts), { runs: MIRRORED, degraded: "ok" });
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror }).build(JOB);
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror, indexMax: 12_000 }).build(JOB);
-	assert.deepEqual(asked.map((o) => o.limit), [5_000, 12_000]);
-	assert.equal(asked[1].sinceMs, NOW.getTime() - 90 * 24 * 3600 * 1000, "the same window, only the cap moves: 90 days since #1318, for itemCost");
+	// Issue #1318: each build reads the 7 days, then the days past them for itemCost, both to this host's cap.
+	assert.deepEqual(asked.map((o) => o.limit), [5_000, 5_000, 12_000, 12_000]);
+	assert.equal(asked[2].sinceMs, NOW.getTime() - 7 * 24 * 3600 * 1000, "the same window, only the cap moves");
+	assert.deepEqual([asked[3].sinceMs, asked[3].untilMs], [NOW.getTime() - 90 * 24 * 3600 * 1000, NOW.getTime() - 7 * 24 * 3600 * 1000]);
 });
 
 test("a mirror that could not be read, or was cut short, makes runsComplete false; a mirror with nothing in it does not (#505)", async () => {
@@ -351,21 +353,4 @@ test("a newer record touched inside the window but ended before it is not counte
 	writeFileSync(join(dir, "j11.json"), JSON.stringify({ ...outside, endedAt: "2026-10-06T05:30:00.000Z" }));
 	utimesSync(join(dir, "j11.json"), NOW, NOW);
 	assert.equal(readLocalRuns({ logsDir: dir, sinceMs }).newerSkipped, 1);
-});
-
-test("the 90 days read for itemCost leave runsComplete about the last 7: a read cut past them, or a newer record before them, keeps it true (#1318)", async () => {
-	const old = { jobId: "j20", outcome: "completed", project: "shop", endedAt: "2026-09-20T00:00:00.000Z", host: "mini2" };
-	// Cut short, but what it holds reaches back past the 7 days: those are whole.
-	const reached = JSON.parse((await factory({ logsDir: logsDirWith(LOCAL), readMirror: async () => ({ runs: [...MIRRORED, old], degraded: "truncated" }) }).build(JOB)).body);
-	assert.equal(reached.fleet.runsComplete, true);
-	// Cut short inside the 7 days: not whole.
-	const cut = JSON.parse((await factory({ logsDir: logsDirWith(LOCAL), readMirror: async () => ({ runs: MIRRORED, degraded: "truncated" }) }).build(JOB)).body);
-	assert.equal(cut.fleet.runsComplete, false);
-	// A newer release's record from before the 7 days leaves runs7d whole, and the 90 days not.
-	const newer = { ...old, jobId: "j21", v: 2 };
-	const before = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(COUNTERS), mirror: true, readMirror: async () => ({ runs: [...MIRRORED, newer], degraded: "ok" }), logsDir: logsDirWith(LOCAL), now: () => NOW });
-	const snap = JSON.parse((await before(JOB)).body);
-	assert.equal(snap.fleet.runsComplete, true);
-	const local = readLocalRuns({ logsDir: logsDirWith([...LOCAL, { ...newer, jobId: "j22" }]), sinceMs: NOW.getTime() - 90 * 86_400_000 });
-	assert.deepEqual([local.newerSkipped, local.newerLatestMs], [1, Date.parse(old.endedAt)]);
 });

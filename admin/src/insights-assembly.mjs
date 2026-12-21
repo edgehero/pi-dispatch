@@ -324,12 +324,12 @@ export function splitCounts(records) {
 /**
  * The copy of the last portfolio snapshot's two blocks (issue #1318, `alloc:snapshot`) as the split slice carries it: null
  * for none, `{ newer: true }` or `{ corrupt: true }` as the reader said, else when it was made, by which trigger, and each
- * project's blocks; the job's id only in the console's view.
+ * project's blocks; the trigger and the job only in the console's view, as the applied state's are.
  */
 function snapshotEvidence(read, consoleView) {
   if (read === null || read === undefined) return null;
   if (read.newer || read.corrupt) return read.newer ? { newer: true } : { corrupt: true };
-  return { at: read.at, triggerId: read.triggerId, ...(consoleView ? { jobId: read.jobId } : {}), projects: read.projects };
+  return { at: read.at, ...(consoleView ? { triggerId: read.triggerId, jobId: read.jobId } : {}), projects: read.projects };
 }
 
 /** How many rows of `alloc:log` the split slice reads and shows: what `historyBehind` is told was asked for. */
@@ -382,7 +382,7 @@ export async function assembleAllocationView(paths, counts, { fullPaths = false,
       projects: Object.fromEntries(Object.entries(alloc.spend?.projects ?? {}).map(([id, v]) => [id, v?.micros ?? null])),
     },
     log: (Array.isArray(alloc.log) ? alloc.log : []).slice(0, SPLIT_HISTORY_ROWS).map((h) => ({ at: h.at, writer: h.writer, outcome: h.outcome, reason: h.reason ?? null, planId: h.planId ?? null, ...(consoleView ? { host: h.host ?? null, weights: h.weights ?? null, jobId: h.jobId ?? null, triggerId: h.triggerId ?? null } : {}) })),
-    // Issue #1318: what the last portfolio snapshot gave per project, counts and why words only; its job's id for the page.
+    // Issue #1318: what the last portfolio snapshot gave per project, counts and why words only; its trigger and job for the page.
     snapshot: snapshotEvidence(alloc.snapshot, consoleView),
     counts,
   };

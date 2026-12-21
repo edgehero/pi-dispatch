@@ -506,3 +506,15 @@ test("a pruning reader hands on only a start it trusted before the removal", asy
 	assert.deepEqual([...redis.zset.keys()], ["b2"]);
 	assert.deepEqual(redis.since.value, { at: AT - 30 * DAY, member: "gone" }, "never handed to a run of the new index");
 });
+
+test("untilMs reads the runs that ended after sinceMs and at or before it, so a longer window reads past a shorter one and no run twice (#1318)", async () => {
+	const redis = fakeRedis();
+	const m = anchored({ redis, retentionDays: 7 });
+	for (let i = 0; i < 6; i++) await m.mirror(record(`j${i}`, new Date(Date.UTC(2026, 7, 30, 12, i)).toISOString()), `j${i}`);
+	const at = (i) => Date.UTC(2026, 7, 30, 12, i);
+	const newer = await readMirroredRuns(redis, { limit: 10, sinceMs: at(2) });
+	const older = await readMirroredRuns(redis, { limit: 10, sinceMs: at(0), untilMs: at(2) });
+	assert.deepEqual(newer.runs.map((r) => r.jobId), ["j5", "j4", "j3"]);
+	assert.deepEqual(older.runs.map((r) => r.jobId), ["j2", "j1"], "the shorter read's start, included; its own start, not");
+	assert.equal(older.degraded, "ok");
+});

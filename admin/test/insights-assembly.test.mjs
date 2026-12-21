@@ -737,7 +737,7 @@ test("the map counts a rule's runs and money over its 30 days of records, and sa
   assert.equal(unread.nodes.find((n) => n.id === "trigger:0").runs, 0, "the model itself holds none: the page is what says why");
 });
 
-test("the split slice carries what the last portfolio snapshot gave per project, counts and why words only, its job's id to the console alone (#1318)", async () => {
+test("the split slice carries what the last portfolio snapshot gave per project, counts and why words only, its trigger and job to the console alone (#1318)", async () => {
   const { fakeAllocRedis } = await import("./helpers/fake-alloc-redis.mjs");
   const dir = tempDir("admin-insights-snapshot-");
   const files = { envelope: join(dir, "envelope.json"), projects: join(dir, "projects.json"), settings: join(dir, "settings.json") };
@@ -752,8 +752,8 @@ test("the split slice carries what the last portfolio snapshot gave per project,
   try {
     const shared = await ia.assembleAllocationView(paths, null, { nowMs: Date.parse("2026-10-05T12:00:00Z") });
     const viewer = await ia.assembleAllocationView(paths, null, { consoleView: true, role: "viewer", nowMs: Date.parse("2026-10-05T12:00:00Z") });
-    assert.deepEqual(shared.snapshot, { at: "2026-10-05T06:00:00.000Z", triggerId: "pm-weekly", projects: { shop: { roadmap, itemCost: null, itemCostWhy: "too-few-items" } } });
-    assert.equal(viewer.snapshot.jobId, "repeat:pm-weekly:1", "the console names the job; a shared export does not");
+    assert.deepEqual(shared.snapshot, { at: "2026-10-05T06:00:00.000Z", projects: { shop: { roadmap, itemCost: null, itemCostWhy: "too-few-items" } } });
+    assert.deepEqual([viewer.snapshot.triggerId, viewer.snapshot.jobId], ["pm-weekly", "repeat:pm-weekly:1"], "the console names the trigger and the job; a shared export does not");
     assert.equal(JSON.stringify(viewer).includes("CANARY"), false, "what the copy holds beyond its fields is left out");
     redis.store.set("t1318:snapshot", JSON.stringify({ v: 2 }));
     assert.deepEqual((await ia.assembleAllocationView(paths, null, { nowMs: Date.parse("2026-10-05T12:00:00Z") })).snapshot, { newer: true });

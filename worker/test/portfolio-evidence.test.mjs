@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { envelopeDigest, parseEnvelope } from "../src/envelope.mjs";
 import {
@@ -14,7 +16,7 @@ import {
 	parsePortfolioEvidence,
 	portfolioEvidenceOf,
 } from "../src/portfolio-evidence.mjs";
-import { PORTFOLIO_SNAPSHOT_MAX_BYTES, PORTFOLIO_SNAPSHOT_OVERSIZE, buildPortfolioSnapshot, itemCostOf, makePortfolioSnapshot, roadmapCountsOf, runItemOf } from "../src/portfolio-snapshot.mjs";
+import { ITEM_CLOSES_KNOWN_MS, PORTFOLIO_SNAPSHOT_MAX_BYTES, PORTFOLIO_SNAPSHOT_OVERSIZE, buildPortfolioSnapshot, itemCostOf, itemRunOf, makePortfolioSnapshot, readLocalItemRuns, roadmapCountsOf, runItemOf } from "../src/portfolio-snapshot.mjs";
 import { ROADMAP_MODES } from "../src/roadmap-plan.mjs";
 import { roadmapKeys } from "../src/roadmap-store.mjs";
 import { workFactsKey } from "../src/work-record.mjs";
@@ -79,8 +81,13 @@ const FACTS = {
 
 /** A run on `item` (`acme/infra#11`), billed `micros`, started `startDaysAgo` and ended an hour later. */
 const run = (project, target, micros, startDaysAgo, extra = {}) => ({ jobId: `j-${target}-${startDaysAgo}`, kind: "github", target, project, outcome: "completed", startedAt: iso(T - startDaysAgo * DAY), endedAt: iso(T - startDaysAgo * DAY + 3600_000), dollars: { reservedMicros: 2 * USD, settledMicros: micros, basis: "metered", modelBasis: null }, flow: TITLE, ...extra });
-/** An issue's work record lane facts: closed `closedDaysAgo`, first run `sinceDaysAgo`. */
-const issueFacts = (item, closedDaysAgo, sinceDaysAgo, extra = {}) => ({ v: 1, item, type: "issue", project: "platform", pr: null, itemState: "closed", closedAt: T - closedDaysAgo * DAY, since: T - sinceDaysAgo * DAY, spentMicros: 0, title: TITLE, ...extra });
+/**
+ * An issue's work record lane facts: closed `closedDaysAgo`, first run `sinceDaysAgo`, by its own pull request merged then
+ * (numbered 100,000 past the issue, which no run here is on).
+ */
+const issueFacts = (item, closedDaysAgo, sinceDaysAgo, extra = {}) => ({ v: 1, item, type: "issue", project: "platform", pr: { number: Number(item.split("#")[1]) + 100_000, state: "merged", draft: false, ours: true, closedAt: T - closedDaysAgo * DAY, movedAt: null }, itemState: "closed", closedAt: T - closedDaysAgo * DAY, since: T - sinceDaysAgo * DAY, spentMicros: 0, title: TITLE, ...extra });
+/** A close known for the whole window: what lets a test see `complete` true, which no host gives yet (`ITEM_CLOSES_KNOWN_MS`). */
+const KNOWN = ITEM_COST_DAYS * DAY;
 
 /**
  * Platform, which keeps no roadmap: six issues closed as done, each with its runs (#15 twice, #16 with its own pull request's
@@ -105,7 +112,7 @@ const PLATFORM_WORK = {
 	[infra(14)]: issueFacts(infra(14), 10, 20),
 	[infra(15)]: issueFacts(infra(15), 4, 9),
 	[infra(16)]: issueFacts(infra(16), 6, 12, { pr: { number: 30, state: "merged", draft: false, ours: true, closedAt: T - 6 * DAY, movedAt: null } }),
-	[infra(17)]: issueFacts(infra(17), 0, 3, { itemState: "open", closedAt: null }),
+	[infra(17)]: issueFacts(infra(17), 0, 3, { itemState: "open", closedAt: null, pr: null }),
 	[infra(31)]: { v: 1, item: infra(31), type: "pull_request", project: "platform", pr: { number: 31, state: "closed", closedAt: T - DAY }, itemState: "closed", closedAt: T - DAY, since: T - 3 * DAY },
 };
 const PLATFORM_COST = { items: 6, medianMicros: 300_000, p80Micros: 500_000, medianDays: 4, p80Days: 6, complete: true };
@@ -130,7 +137,7 @@ function fakeRedis(values = {}, { failOn = null } = {}) {
 }
 const VALKEY = { [roadmapKeys("shop").roadmap]: ROADMAP, [roadmapKeys("shop").items]: FACTS, ...Object.fromEntries(Object.entries(PLATFORM_WORK).map(([item, f]) => [workFactsKey(item), f])) };
 
-const build = (over = {}) => buildPortfolioSnapshot({ envelope: ENVELOPE, digest: DIGEST, projects: PROJECTS, allocation: { state: STATE, lastAttempt: null }, redis: fakeRedis(VALKEY), runs: { records: PLATFORM_RUNS, complete: true }, now: NOW, ...over });
+const build = (over = {}) => buildPortfolioSnapshot({ envelope: ENVELOPE, digest: DIGEST, projects: PROJECTS, allocation: { state: STATE, lastAttempt: null }, redis: fakeRedis(VALKEY), runs: { records: PLATFORM_RUNS, complete: true }, closesKnownMs: KNOWN, now: NOW, ...over });
 const row = (snap, id) => snap.projects.find((p) => p.id === id);
 
 test("a project's roadmap block counts its lanes, waits, blocked items, open pull requests and Done of 14 days (#1318)", async () => {
@@ -173,17 +180,34 @@ test("itemCost of a project with no roadmap: its issues closed as done, their ru
 test("itemCost: a job's pull request joined to its issue is part of that item, never one of its own (#1318)", () => {
 	// #30 merged, and its work record says so: joined to #16 (whose record names it), its run is #16's and it is no item.
 	const work = new Map(Object.entries({ ...PLATFORM_WORK, [infra(30)]: { v: 1, item: infra(30), type: "pull_request", project: "platform", pr: { number: 30, state: "merged", closedAt: T - 6 * DAY }, itemState: "closed", closedAt: T - 6 * DAY, since: T - 8 * DAY } }));
-	const args = { runs: PLATFORM_RUNS, work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true };
+	const args = { runs: PLATFORM_RUNS, work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
 	assert.deepEqual(itemCostOf(args).block, PLATFORM_COST);
-	// Not joined (its issue's record names no pull request), #30 is a merged pull request of its own: seven items.
+	// Not joined (its issue's record names another pull request), #30 is a merged pull request of its own: seven items.
 	const unjoined = new Map(work);
-	unjoined.set(infra(16), { ...work.get(infra(16)), pr: null });
+	unjoined.set(infra(16), { ...work.get(infra(16)), pr: { ...work.get(infra(16)).pr, number: 516 } });
 	assert.deepEqual(itemCostOf({ ...args, work: unjoined }).block, { items: 7, medianMicros: 300_000, p80Micros: 500_000, medianDays: 4, p80Days: 6, complete: true });
+});
+
+test("an issue its work record says closed counts as done only where its own pull request merged or the roadmap says done (#1318)", () => {
+	const work = new Map(Object.entries(PLATFORM_WORK));
+	const args = { runs: PLATFORM_RUNS, work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
+	assert.equal(itemCostOf(args).block.items, 6);
+	// #11 closed with no pull request, or with one closed unmerged: how it closed is not known (it may be not planned).
+	for (const pr of [null, { number: 511, state: "closed", closedAt: T - DAY }, { number: 511, state: "open" }]) {
+		const unknown = new Map(work);
+		unknown.set(infra(11), { ...work.get(infra(11)), pr });
+		assert.equal(itemCostOf({ ...args, work: unknown }).block.items, 5, JSON.stringify(pr));
+		// The roadmap's Done saying it was done counts it again; saying it closed with no reason the forge kept, too.
+		for (const reason of ["completed", "closed"]) {
+			const done = new Map([[infra(11), { ref: infra(11), closedAt: T - DAY, createdAt: T - 3 * DAY, reason }]]);
+			assert.equal(itemCostOf({ ...args, work: unknown, done }).block.items, 6, reason);
+		}
+	}
 });
 
 test("itemCost leaves out what did not close as done: open, not planned by the roadmap, a pull request closed unmerged, closed or run outside 90 days (#1318)", () => {
 	const work = new Map(Object.entries(PLATFORM_WORK));
-	const args = { runs: PLATFORM_RUNS, work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true };
+	const args = { runs: PLATFORM_RUNS, work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
 	assert.equal(itemCostOf(args).block.items, 6, "#17 is open, #31 closed unmerged");
 	// The roadmap's own word on how it closed wins over the work record's closed.
 	const notPlanned = new Map([[infra(11), { ref: infra(11), closedAt: T - DAY, createdAt: T - 3 * DAY, reason: "not-planned" }]]);
@@ -200,7 +224,7 @@ test("itemCost leaves out what did not close as done: open, not planned by the r
 test("at least five items: four is null with too-few-items, five gives numbers (#1318)", () => {
 	assert.equal(ITEM_COST_MIN_ITEMS, 5);
 	const work = new Map(Object.entries(PLATFORM_WORK));
-	const args = { work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true };
+	const args = { work, sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
 	const five = PLATFORM_RUNS.filter((r) => r.target !== "acme/infra#11");
 	assert.equal(itemCostOf({ ...args, runs: five }).block.items, 5);
 	const four = five.filter((r) => r.target !== "acme/infra#12");
@@ -210,25 +234,40 @@ test("at least five items: four is null with too-few-items, five gives numbers (
 test("itemCost.complete is false when the runs were not read whole, when an item's first run is past the history's reach, or a newer work record hid a close (#1318)", async () => {
 	assert.equal(row(await build({ runs: { records: PLATFORM_RUNS, complete: true, itemsComplete: false } }), "platform").itemCost.complete, false, "the 90 days were not read whole");
 	assert.equal(row(await build({ runs: { records: PLATFORM_RUNS, complete: false } }), "platform").itemCost.complete, false, "itemsComplete defaults to runsComplete");
-	// A 30-day retention: #14's first run, 20 days ago, is inside; move its work record's first run to 40 days ago and it is not.
-	assert.equal(row(await build({ reachMs: T - 30 * DAY }), "platform").itemCost.complete, true);
-	const early = { ...VALKEY, [workFactsKey(infra(14))]: issueFacts(infra(14), 10, 40) };
-	const cut = row(await build({ reachMs: T - 30 * DAY, redis: fakeRedis(early) }), "platform").itemCost;
-	assert.equal(cut.complete, false, "its work record knew a first run 40 days ago, past a 30-day reach");
+	// The window read whole: whole. An item whose work record knew a first run before the reach: not.
+	assert.equal(row(await build({ reachMs: T - 90 * DAY }), "platform").itemCost.complete, true);
+	const early = { ...VALKEY, [workFactsKey(infra(14))]: issueFacts(infra(14), 10, 95) };
+	assert.equal(row(await build({ redis: fakeRedis(early) }), "platform").itemCost.complete, false, "its work record knew a first run 95 days ago, past the 90 days read");
 	const newer = { ...VALKEY, [workFactsKey(infra(17))]: { v: 2, item: infra(17), type: "issue", itemState: "closed", closedAt: T - DAY } };
 	const hidden = row(await build({ redis: fakeRedis(newer) }), "platform").itemCost;
 	assert.deepEqual([hidden.items, hidden.complete], [6, false], "a record this release cannot read is no item, and says the count may be short");
 });
 
-test("a roadmap's Done gives an item's close where no work record does, and its creation stands for its first run (#1318)", () => {
+test("a roadmap's Done gives an item's close where no work record does; its first run is the first run read, and the count says it may be short (#1318)", () => {
 	const runs = [11, 12, 13, 14, 15].map((n, i) => run("shop", `acme/web#${n}`, (i + 1) * 100_000, 5));
-	const done = new Map([11, 12, 13, 14, 15].map((n) => [web(n), { ref: web(n), createdAt: T - 6 * DAY, closedAt: T - 3 * DAY, reason: n === 15 ? "merged" : "completed" }]));
-	const args = { runs, done, work: new Map(), sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - 30 * DAY, nowMs: T, runsComplete: true };
-	assert.deepEqual(itemCostOf(args).block, { items: 5, medianMicros: 300_000, p80Micros: 400_000, medianDays: 3, p80Days: 3, complete: true });
-	done.set(web(11), { ...done.get(web(11)), createdAt: T - 45 * DAY });
-	assert.equal(itemCostOf(args).block.complete, false, "made before the history's reach: its earlier runs may be past retention");
-	done.set(web(11), { ...done.get(web(11)), createdAt: null });
-	assert.equal(itemCostOf(args).block.complete, false, "when it began is not known");
+	const done = new Map([11, 12, 13, 14, 15].map((n) => [web(n), { ref: web(n), createdAt: T - 60 * DAY, closedAt: T - 3 * DAY, reason: n === 15 ? "merged" : "completed" }]));
+	const args = { runs, done, work: new Map(), sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
+	// Days from the first run read (5 days ago), never from when the forge made the item (60 days ago).
+	assert.deepEqual(itemCostOf(args).block, { items: 5, medianMicros: 300_000, p80Micros: 400_000, medianDays: 2, p80Days: 2, complete: false });
+	// With a work record for each, its first run is known, and so is whether the count is whole.
+	const work = new Map([11, 12, 13, 14, 15].map((n) => [web(n), issueFacts(web(n), 3, 5)]));
+	assert.equal(itemCostOf({ ...args, work }).block.complete, true);
+});
+
+test("itemCost.complete is false where the window is cut: the history's reach under 90 days, or a close known for less, which is every host's today (#1318)", async () => {
+	const args = { runs: PLATFORM_RUNS, work: new Map(Object.entries(PLATFORM_WORK)), sinceMs: T - ITEM_COST_DAYS * DAY, reachMs: T - ITEM_COST_DAYS * DAY, nowMs: T, runsComplete: true, closesKnownMs: KNOWN };
+	assert.equal(itemCostOf(args).block.complete, true);
+	assert.equal(itemCostOf({ ...args, reachMs: T - 30 * DAY }).block.complete, false, "a 30-day retention cuts the 90 days");
+	assert.equal(itemCostOf({ ...args, closesKnownMs: KNOWN - 1 }).block.complete, false, "a close known for less than 90 days cuts them");
+	assert.equal(itemCostOf({ runs: PLATFORM_RUNS, work: args.work, sinceMs: args.sinceMs, reachMs: args.reachMs, nowMs: T, runsComplete: true }).block.complete, false, "the default");
+	assert.equal(ITEM_CLOSES_KNOWN_MS, 35 * DAY, "a work record's 35 days, past the roadmap's 14 of Done");
+	assert.ok(ITEM_CLOSES_KNOWN_MS < ITEM_COST_DAYS * DAY);
+	// Through the builder, with every run read whole: retention 0 and 30 are each cut by the closes, and 30 by itself too.
+	for (const [retentionDays, closesKnownMs, complete] of [[0, undefined, false], [30, undefined, false], [30, KNOWN, false], [0, KNOWN, true], [90, KNOWN, true]]) {
+		const made = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror: async () => ({ runs: PLATFORM_RUNS, degraded: "ok" }), retentionDays, ...(closesKnownMs === undefined ? {} : { closesKnownMs }), logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW });
+		const cost = row(JSON.parse((await made({ trigger: { id: "pm-weekly" } })).body), "platform").itemCost;
+		assert.deepEqual([cost.items, cost.complete], [6, complete], `retention ${retentionDays}, closes known ${closesKnownMs ?? "as kept"}`);
+	}
 });
 
 test("runItemOf: a forge run's target under its kind, a council's item as it is, nothing for a folder, a cron run or a watch (#1318)", () => {
@@ -269,7 +308,7 @@ test("the copy for Budget split holds each project's two blocks as the snapshot 
 	const snap = JSON.parse(body);
 	const copy = parsePortfolioEvidence(redis.written[PORTFOLIO_EVIDENCE_KEY]);
 	assert.deepEqual(copy, { at: snap.generatedAt, jobId: "repeat:pm-weekly:1", triggerId: "pm-weekly", projects: Object.fromEntries(snap.projects.map((p) => [p.id, evidenceOf(p)])) });
-	assert.deepEqual(copy.projects.platform.itemCost, PLATFORM_COST);
+	assert.deepEqual(copy.projects.platform.itemCost, { ...PLATFORM_COST, complete: false }, "a close is known 35 days, so the 90 days are cut");
 	assert.equal(PORTFOLIO_EVIDENCE_KEY, "alloc:snapshot");
 	// What the copy holds is rebuilt: a field it does not know, a text, a newer version.
 	const planted = JSON.parse(redis.written[PORTFOLIO_EVIDENCE_KEY]);
@@ -365,4 +404,75 @@ test(`past that, a snapshot that fit before the blocks is written without them, 
 test("the copy of a snapshot written without its blocks says oversize for each project (#1318)", () => {
 	const copy = portfolioEvidenceOf({ generatedAt: iso(T), projects: [{ id: "_other" }, { id: "shop" }], fleet: { runsComplete: true, blocksOmitted: true } });
 	assert.deepEqual(copy.projects, { _other: evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project" }), shop: { roadmap: null, roadmapWhy: "oversize", itemCost: null, itemCostWhy: "oversize" } });
+});
+
+test("past 1,000 keys the evidence is read in MGETs of at most 1,000, each value on its own key's item (#1318)", async () => {
+	const runs = [];
+	const values = {};
+	for (let n = 1; n <= 1100; n++) {
+		runs.push({ ...run("platform", `acme/infra#${n}`, n * 1000, 3), jobId: `big-${n}` });
+		values[workFactsKey(infra(n))] = issueFacts(infra(n), n <= 1050 ? 1 : 0, 3, n > 1050 ? { itemState: "open", closedAt: null, pr: null } : {});
+	}
+	const redis = fakeRedis(values);
+	const snap = await build({ redis, runs: { records: runs, complete: true } });
+	assert.ok(redis.calls.every((keys) => keys.length <= 1000), "no MGET past 1,000 keys");
+	assert.ok(redis.calls.filter((keys) => keys.some((k) => k.startsWith("work:"))).length >= 2, "the work records took more than one");
+	// 1,050 closed, each cost n thousand micro-dollars: one put on another's facts would move the count or the median.
+	assert.deepEqual(row(snap, "platform").itemCost, { items: 1050, medianMicros: 525_000, p80Micros: 840_000, medianDays: 2, p80Days: 2, complete: true });
+	// A read that answered for fewer keys than it asked is not read at all.
+	const short = { ...fakeRedis(values), async mget(...keys) { return keys.slice(1).map((k) => (values[k] === undefined ? null : JSON.stringify(values[k]))); } };
+	const unread = row(await build({ redis: { ...short, mget: async (...keys) => (keys[0].startsWith("budget:") ? keys.map(() => null) : short.mget(...keys)) }, runs: { records: runs, complete: true } }), "platform");
+	assert.deepEqual([unread.itemCost, unread.itemCostWhy], [null, "unread"]);
+});
+
+/** The builder over the fixtures, its mirror answering the 7 days' read (no `untilMs`) and the older one apart. */
+function madeWith({ seven = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) > T - 7 * DAY), degraded: "ok" }, older = { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY), degraded: "ok" }, logsDir = tempDir("pi-dispatch-evidence-empty-"), asked = [] } = {}) {
+	const readMirror = async (_redis, opts) => {
+		asked.push(opts);
+		if (opts.untilMs === undefined || opts.untilMs === null) return seven;
+		if (older instanceof Error) throw older;
+		return older;
+	};
+	return makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), mirror: true, readMirror, closesKnownMs: KNOWN, logsDir, now: () => NOW });
+}
+const snapOf = async (made) => JSON.parse((await made({ trigger: { id: "pm-weekly" } })).body);
+
+test("runs7d and runsComplete come from the 7 days' read as before; the days past them are read apart, for itemCost alone (#1318)", async () => {
+	const asked = [];
+	const snap = await snapOf(madeWith({ asked }));
+	assert.deepEqual(asked.map((o) => [o.sinceMs, o.untilMs]), [[T - 7 * DAY, undefined], [T - 90 * DAY, T - 7 * DAY]], "the 7 days, then the 83 before them and no run twice");
+	assert.equal(snap.fleet.runsComplete, true);
+	assert.deepEqual(row(snap, "platform").itemCost, PLATFORM_COST, "runs from both reads");
+	assert.deepEqual(row(snap, "platform").runs7d, { completed: 5, policy: 0, failed: 0, byReason: {} });
+	// The older read failing, cut short or holding a newer release's record: runsComplete and runs7d as they were, the item cost incomplete.
+	for (const older of [new Error("mirror timeout"), { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY), degraded: "truncated" }, { runs: [...PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY), { jobId: "newer", project: "platform", outcome: "completed", endedAt: iso(T - 30 * DAY), v: 2 }], degraded: "ok" }, { runs: [], degraded: "unreachable (down)" }]) {
+		const cut = await snapOf(madeWith({ older }));
+		assert.equal(cut.fleet.runsComplete, true, String(older?.message ?? older.degraded));
+		assert.deepEqual(row(cut, "platform").runs7d, row(snap, "platform").runs7d);
+		assert.equal(row(cut, "platform").itemCost?.complete ?? row(cut, "platform").itemCostWhy, older instanceof Error || older.runs.length === 0 ? "too-few-items" : false, String(older?.message ?? older.degraded));
+	}
+	// The 7 days' read cut short is runsComplete false, as it always was.
+	assert.equal((await snapOf(madeWith({ seven: { runs: PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) > T - 7 * DAY), degraded: "truncated" } }))).fleet.runsComplete, false);
+});
+
+test("this host's files past the 7 days are read only when the mirror's read of them was not whole, without holding the event loop (#1318)", async () => {
+	const dir = tempDir("pi-dispatch-evidence-logs-");
+	const old = run("platform", "acme/infra#14", 400_000, 20);
+	writeFileSync(join(dir, "old.json"), JSON.stringify({ ...old, jobId: "local-old" }));
+	utimesSync(join(dir, "old.json"), new Date(T - 20 * DAY), new Date(T - 20 * DAY));
+	const without14 = PLATFORM_RUNS.filter((r) => Date.parse(r.endedAt) <= T - 7 * DAY && r.target !== "acme/infra#14");
+	// Whole: the mirror holds this host's runs too, and the file is not read (#14 has no run, so five items).
+	assert.equal(row(await snapOf(madeWith({ logsDir: dir, older: { runs: without14, degraded: "ok" } })), "platform").itemCost.items, 5);
+	// Cut short: the file is read, #14 is back.
+	assert.deepEqual(row(await snapOf(madeWith({ logsDir: dir, older: { runs: without14, degraded: "truncated" } })), "platform").itemCost, { ...PLATFORM_COST, complete: false });
+	// readLocalItemRuns itself: (since, until], kept small, a newer record makes it incomplete.
+	writeFileSync(join(dir, "recent.json"), JSON.stringify({ ...run("platform", "acme/infra#11", 1, 2), jobId: "local-recent" }));
+	writeFileSync(join(dir, "folder.json"), JSON.stringify({ jobId: "local-folder", kind: "local", target: "local:shop", project: "platform", endedAt: iso(T - 10 * DAY) }));
+	for (const name of ["folder.json", "recent.json"]) utimesSync(join(dir, name), NOW, NOW);
+	const read = await readLocalItemRuns({ logsDir: dir, sinceMs: T - 90 * DAY, untilMs: T - 7 * DAY });
+	assert.deepEqual(read, { records: [itemRunOf({ ...old, jobId: "local-old" })], complete: true });
+	assert.deepEqual(read.records[0], { jobId: "local-old", project: "platform", kind: "github", target: "acme/infra#14", startedAt: old.startedAt, endedAt: old.endedAt, dollars: { settledMicros: 400_000 } }, "no flow, no title, nothing the count does not read");
+	writeFileSync(join(dir, "newer.json"), JSON.stringify({ ...old, jobId: "local-newer", v: 2 }));
+	assert.equal((await readLocalItemRuns({ logsDir: dir, sinceMs: T - 90 * DAY, untilMs: T - 7 * DAY })).complete, false);
+	assert.deepEqual(await readLocalItemRuns({ logsDir: join(dir, "nope"), sinceMs: 0, untilMs: T }), { records: [], complete: true });
 });

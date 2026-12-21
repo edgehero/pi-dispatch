@@ -1376,7 +1376,9 @@ function registerTools(pi: ExtensionAPI): void {
       "envelope's window, total, floors, default weights and delegation rules; the applied split (plan id, writer, when " +
       "it was applied and until when, the weights, and each project's and repo's allocation in integer micro-dollars, " +
       "1 USD = 1000000); what each project has spent and holds in the envelope window; and the last 20 outcomes " +
-      "(applied, refused with its reason, expired, rebased, reverted). It returns no reason text a plan carried. " +
+      "(applied, refused with its reason, expired, rebased, reverted); and `snapshot`, what the last portfolio job's " +
+      "snapshot gave each project (its roadmap's Now, Next and Later counts and what a finished item cost and took, " +
+      "counts and micro-dollars only, null with a why where it gave none). It returns no reason text a plan carried. " +
       "`unset` means PI_ENVELOPE_FILE is unset: no envelope, no delegation.",
     parameters: Type.Object({}),
     async execute() {

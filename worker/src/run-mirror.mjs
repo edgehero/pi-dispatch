@@ -300,12 +300,15 @@ export function makeRunMirror({ redis, retentionDays, now = () => Date.now(), lo
  * read that writes is a read that needs a writer's care (a page refresh that moves the horizon is a page refresh that
  * changes what capacity reports). An expired body is then skipped and left in the index for a pruning reader or the
  * writer's own trim; the row it stood for is not shown either way.
+ *
+ * `untilMs` (issue #1318), when given, reads only the runs that ended at or before it, so a reader of a longer window
+ * reads the part past a shorter one it has already read (`(sinceMs, untilMs]`), and no run twice.
  */
-export async function readMirroredRuns(redis, { limit = 50, sinceMs = 0, prune = true, now = () => Date.now(), timeoutMs = OP_TIMEOUT_MS } = {}) {
+export async function readMirroredRuns(redis, { limit = 50, sinceMs = 0, untilMs = null, prune = true, now = () => Date.now(), timeoutMs = OP_TIMEOUT_MS } = {}) {
 	if (!redis) return { runs: [], degraded: "off" };
 	let ids;
 	try {
-		ids = await bounded(redis.zrevrangebyscore(RUNS_INDEX, "+inf", `(${sinceMs}`, "LIMIT", 0, Math.max(1, limit)), timeoutMs);
+		ids = await bounded(redis.zrevrangebyscore(RUNS_INDEX, Number.isFinite(untilMs) ? String(untilMs) : "+inf", `(${sinceMs}`, "LIMIT", 0, Math.max(1, limit)), timeoutMs);
 	} catch (err) {
 		return { runs: [], degraded: `unreachable (${err?.message ?? "?"})` };
 	}
