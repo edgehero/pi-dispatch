@@ -18,10 +18,10 @@
  * the plan does not hold. A viewer reads a plan as its state, its counts and its references with their lanes, never the goal's
  * words, its date, a title or a text, and no button. An agent's read of the Roadmap holds no plan's words either.
  */
-import { PLAN_ENDED, PLAN_LINK_FORGES, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
+import { PLAN_ENDED, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
-import { GOAL_REFUSALS, automationName, goalLanesOf, numbersWords } from "../../goal-view.mjs";
+import { GOAL_REFUSALS, automationName, goalLanesOf, needsMayBeText, numbersWords } from "../../goal-view.mjs";
 import { FORGE_WORDS } from "../../new-task-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { html } from "../html.mjs";
@@ -62,8 +62,8 @@ export const GOAL_WORDS = Object.freeze({
   fromPlanFoot: "from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes.",
   fullTitle: "Now is full",
   fullText: "Every task goes into Next, in order. The first goes into Now once there is room.",
-  textTitle: "On GitLab and Azure DevOps",
-  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\", until their labs have measured their links (#1250, #1253). GitHub and Forgejo get a blocked-by link. Between two forges it is always the text. Drive reads both.",
+  textTitle: "Where a need stands in its text",
+  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\": on GitLab and Azure DevOps until their labs have measured their links (#1250, #1253), on GitHub for an issue of another repository until the GitHub App's token is measured there, and always between two forges. In one GitHub repository, and on Forgejo, it is a blocked-by link. Drive reads both.",
   driveTitle: "Where drive starts by itself",
   noneTitle: "No automation for it",
   noneText: "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.",
@@ -185,7 +185,7 @@ export function goalForm(view, { pick = goalPick(view) } = {}) {
   const more = count >= PLAN_TASKS_MAX ? null : hrefTo(view, "task-new", { goal: "1", project: g.project.id, tasks: String(count + 1) });
   const states = [
     g.now.count !== null && g.now.count >= g.now.limit ? tile(GOAL_WORDS.fullTitle, GOAL_WORDS.fullText) : null,
-    g.members.some((m) => !PLAN_LINK_FORGES.includes(memberRepo(m).kind)) ? tile(GOAL_WORDS.textTitle, GOAL_WORDS.textText) : null,
+    needsMayBeText(g.members) ? tile(GOAL_WORDS.textTitle, GOAL_WORDS.textText) : null,
     g.automation === null ? tile(GOAL_WORDS.noneTitle, GOAL_WORDS.noneText, { acts: ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) }) : null,
     g.drive ? tile(GOAL_WORDS.driveTitle, `With ${g.project.id}'s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what. Its preview says up to how much.`, { run: true }) : null,
   ].filter(Boolean);

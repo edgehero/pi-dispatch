@@ -4,7 +4,7 @@
  "repositories": "edgehero/roadmap-lab-web and edgehero/roadmap-lab-api, two private lab repositories of the owner",
  "token": "the gh login's user token of the repositories' owner. NOT the GitHub App's installation token a host mints for one repository with Issues write, and not a job's token: neither is measured",
  "request": "an Octokit request (@octokit/rest 22.0.1) built as start.mjs's forgeWriteRequest builds it, through the real maker, linker and readers of worker/src; each call as it left (method, path, accept, body or GraphQL variables; no authorization) and as GitHub answered",
- "apiVersion": "no X-GitHub-Api-Version is sent and none is needed: GitHub selected 2022-11-28 for every call (GET /versions answers 2026-03-10 and 2022-11-28; 2026-03-10 answers the blocked_by read the same). At 2022-11-28 the dependency routes carried no Deprecation header; issue create and edit did, Sunset 10 Mar 2028",
+ "apiVersion": "no X-GitHub-Api-Version is sent and none is needed: GitHub selected 2022-11-28 for every call sent without one, and for rest:aBlockedBy2022, which named it. GET /versions answers 2026-03-10 and 2022-11-28. web#13's blocked_by read sent with 2026-03-10 (rest:aBlockedBy2026, read after the live check, nothing of #13 changed between) answered the same issues, ids and states as the same read with none at that moment (rest:aBlockedByAgain); its items lack only one account field that 2022-11-28 still carries (the single person it is given to), which no reader here reads. At 2022-11-28 the dependency routes carried no Deprecation header; issue create and edit did, Sunset 10 Mar 2028",
  "note": "Issue #1310, row A of #1363. measure: web#13 (a) blocked by web#14 (b) and api#2 (c), the same link again, a blocked by itself, and web#16 (f) blocked by web#15 (e), closed before the link; the REST reads both ways and drive's GraphQL reads after. live: the real plan taker over the real plan, roadmap and work stores (a Valkey of the lab's own) made web#17, #18 and #19, #19 needing #18; drive's reads with #17 and #18 worked; the same link again and #19 blocked by itself, through the corrected writer; #18 closed; drive's reads again. REST answers keep an issue's id, number, state, title, repository_url and dependency counts; a link's 201 also its keys. GraphQL answers are whole, but every author is null. A query here is named by the reader's constant it was: a changed query is measured again before this file is.",
  "queries": {
   "item": "query($owner: String!, $name: String!, $number: Int!) {\n  repository(owner: $owner, name: $name) {\n    issueOrPullRequest(number: $number) {\n      __typename\n      ... on Issue {\n        number state updatedAt\n        parent { number repository { nameWithOwner } }\n        subIssues(first: 20) { nodes { number repository { nameWithOwner } } }\n        blockedBy(first: 20) { totalCount nodes { number repository { nameWithOwner } } }\n        blocking(first: 20) { nodes { number repository { nameWithOwner } } }\n      }\n      ... on PullRequest { number state isDraft updatedAt closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } } }\n    }\n  }\n}",
@@ -564,7 +564,7 @@
    ]
   },
   {
-   "step": "rest:aBlockedByVersioned",
+   "step": "rest:aBlockedBy2022",
    "method": "GET",
    "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
    "accept": "application/vnd.github.v3+json",
@@ -1235,6 +1235,120 @@
      }
     }
    }
+  },
+  {
+   "step": "rest:aBlockedBy2026",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": "2026-03-10",
+   "status": 200,
+   "apiVersion": "2026-03-10",
+   "answer": [
+    {
+     "id": 7153392139,
+     "number": 14,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 b",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    },
+    {
+     "id": 7153392315,
+     "number": 2,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 c",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-api",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   ],
+   "answerKeys": [
+    "active_lock_reason",
+    "assignees",
+    "author_association",
+    "body",
+    "closed_at",
+    "comments",
+    "comments_url",
+    "created_at",
+    "events_url",
+    "html_url",
+    "id",
+    "issue_dependencies_summary",
+    "issue_field_values",
+    "labels",
+    "labels_url",
+    "locked",
+    "milestone",
+    "node_id",
+    "number",
+    "performed_via_github_app",
+    "pinned_comment",
+    "reactions",
+    "repository",
+    "repository_url",
+    "state",
+    "state_reason",
+    "status",
+    "sub_issues_summary",
+    "timeline_url",
+    "title",
+    "type",
+    "updated_at",
+    "url",
+    "user"
+   ]
+  },
+  {
+   "step": "rest:aBlockedByAgain",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153392139,
+     "number": 14,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 b",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    },
+    {
+     "id": 7153392315,
+     "number": 2,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 c",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-api",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   ]
   }
  ],
  "live": {

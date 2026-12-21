@@ -72,12 +72,30 @@ export const PLAN_VIA = Object.freeze(["new-task", "chat"]);
  * Whether GitHub's "blocked by" link is written (issue #1310). The owner's decision of 15 Dec is that a link is written where it was
  * measured first, and it was, on github.com on 2026-12-21 (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`): the real
  * writer on two private lab repositories, within one and across the two, and drive's real reads of the links. That was with the
- * gh login's user token, NOT the GitHub App's token a host mints for one repository nor a job's: a link to an issue of another
- * repository is the one that token may be refused, which the plan then says (`unlinked`) and the goal's page asks a person to add.
+ * gh login's user token, NOT the GitHub App's token a host mints for one repository nor a job's.
  */
 export const GITHUB_BLOCKED_BY_MEASURED = true;
+/**
+ * Whether a goal's GitHub link may name an issue of ANOTHER repository (row A's review of #1363, by the same measured-first rule).
+ * A host writes it with the GitHub App's token, minted for the one repository the blocked issue is in (`forgeWriteRequest`,
+ * get-token.mjs), and only a user token was measured across two: so, until the App's token is, such a need stands in the issue's
+ * text ("Needs acme/api#12") and is never left to a link that token may be refused, which would leave the issue saying nothing.
+ */
+export const GITHUB_CROSS_REPO_LINK_MEASURED = false;
 /** The forges a task's "blocked by" link is written on (GitHub, measured on github.com; Forgejo, on Forgejo 15); elsewhere, and between two forges, it stands in the text. */
 export const PLAN_LINK_FORGES = Object.freeze(GITHUB_BLOCKED_BY_MEASURED ? ["github", "forgejo"] : ["forgejo"]);
+
+/**
+ * Whether what a task of member `a` needs of a task of member `b` is the forge's "blocked by" link rather than words: one forge that
+ * has it, and on GitHub one repository until its link across two is measured with the App's token. The console's preview asks the
+ * same, so it never says a link the host would not write.
+ */
+export function linkedBetween(a, b) {
+	const x = memberRepo(a);
+	const y = memberRepo(b);
+	if (x === null || y === null || x.kind !== y.kind || !PLAN_LINK_FORGES.includes(x.kind)) return false;
+	return x.kind !== "github" || GITHUB_CROSS_REPO_LINK_MEASURED || x.repo.toLowerCase() === y.repo.toLowerCase();
+}
 /** How long the same goal confirmed again (a second tab, a form sent again) is the plan the first made: no task is made twice. */
 export const PLAN_SAME_MS = 15 * 60_000;
 
@@ -170,16 +188,13 @@ export function needName(from, ref) {
 	return own !== null && own.kind === kind ? `${path}#${number}` : `${path}#${number} on ${FORGE_NAMES[kind]}`;
 }
 
-/** Whether a need of `task` on made task `need` is a forge's "blocked by" link rather than words: both on one forge that has it. */
-export const linkable = (task, need) => {
-	const a = memberRepo(task.member);
-	const b = memberRepo(need.member);
-	return a !== null && b !== null && a.kind === b.kind && PLAN_LINK_FORGES.includes(a.kind) && need.state === "made" && typeof need.ref === "string" && (a.kind !== "github" || Number.isSafeInteger(need.id));
-};
+/** Whether a need of `task` on made task `need` is a forge's "blocked by" link rather than words (`linkedBetween`), its issue known. */
+export const linkable = (task, need) => linkedBetween(task.member, need.member) && need.state === "made" && typeof need.ref === "string" && (memberRepo(task.member).kind !== "github" || Number.isSafeInteger(need.id));
 
 /**
  * The text task `task` opens with: the person's text, and under it what it needs that no link says (`Needs #12`): on GitLab and
- * Azure DevOps, between two forges, and of a task whose issue nobody knows, which is named by its number in the goal and its title.
+ * Azure DevOps, between two forges, between two GitHub repositories (`GITHUB_CROSS_REPO_LINK_MEASURED`), and of a task whose issue
+ * nobody knows, which is named by its number in the goal and its title.
  * `tasks` the plan's tasks as they stand when it is made. `{ text, linked }`, `linked` the needs left to a link.
  */
 export function issueTextOf(task, tasks) {

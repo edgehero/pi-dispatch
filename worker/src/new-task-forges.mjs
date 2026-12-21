@@ -100,6 +100,7 @@ const GITHUB_BLOCKERS_PAGE = 100;
  * with the gh login's user token (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`): a 201 whose body is the blocked
  * issue, within one repository, across two, and for a blocker that is closed already; no `X-GitHub-Api-Version` is needed (GitHub
  * selects 2022-11-28, which these routes carry no deprecation for). Answers `{ linked: true }`, with `already` for one that stood.
+ * A goal asks it within one repository only, until the GitHub App's token is measured across two (`GITHUB_CROSS_REPO_LINK_MEASURED`).
  *
  * THE SAME LINK AGAIN IS A 422, and so is an issue blocked by itself: GitHub tells them apart only by an English message ("Target
  * issue has already been taken", "cannot be the same as the source issue"), with no code beside it. So a 422 is judged by what GitHub

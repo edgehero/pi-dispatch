@@ -5,7 +5,7 @@
  * roadmap's own read and the plan records: no forge is reached from the console, and nothing is written but the plan, which is
  * the host's to carry out (`@edgehero/pi-dispatch/goal-plan`, whose rules these are).
  */
-import { PLAN_ISSUE_MAX_BYTES, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, planLanes } from "@edgehero/pi-dispatch/goal-plan";
+import { PLAN_ISSUE_MAX_BYTES, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_TASKS_MAX, goalOf, linkedBetween, planLanes } from "@edgehero/pi-dispatch/goal-plan";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { followUpPolicyOf } from "@edgehero/pi-dispatch/follow-up";
 import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
@@ -176,14 +176,22 @@ export function linksWords(tasks) {
   return with_.map((t, i) => `task ${t.n} ${i === 0 ? "is blocked by" : "by"} ${numbersWords(t.needs)}`).join(", ");
 }
 
-/** Where what waits on what is words in the issue's text, not a link: GitLab, Azure DevOps, and between two forges. */
+/**
+ * Where what waits on what is words in the issue's text, not a link: GitLab, Azure DevOps, between two forges, and between two
+ * GitHub repositories until the App's token is measured there (`linkedBetween`, the host's own rule).
+ */
 export function textNeeds(tasks) {
-  return tasks.filter((t) => t.needs.some((k) => {
-    const a = memberRepo(t.member).kind;
-    const b = memberRepo(tasks[k - 1].member).kind;
-    return a !== b || !PLAN_LINK_FORGES.includes(a);
-  })).map((t) => t.n);
+  return tasks.filter((t) => t.needs.some((k) => !linkedBetween(t.member, tasks[k - 1].member))).map((t) => t.n);
 }
+
+/**
+ * Whether some task of a project whose forge members are `members` may need another in words (`linkedBetween`): a forge with no
+ * link here, two forges, or two GitHub repositories. The goal's form then says where a need stands in its text.
+ */
+export const needsMayBeText = (members) => members.some((a) => members.some((b) => !linkedBetween(a, b)));
+
+/** Whether a goal has a GitHub need on another GitHub repository, which stands in its text while GitHub's link is written. */
+const githubAcross = (tasks) => PLAN_LINK_FORGES.includes("github") && tasks.some((t) => memberRepo(t.member).kind === "github" && t.needs.some((k) => memberRepo(tasks[k - 1].member).kind === "github" && !linkedBetween(t.member, tasks[k - 1].member)));
 
 export const moneyWords = (micros) => formatMicros(micros);
 export { automationName };
@@ -233,8 +241,8 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  * github.com (`GITHUB_BLOCKED_BY_MEASURED`); its sentence stays for a build that has it off, so the preview never says a link it
  * does not write.
  */
-const linkWhy = (kinds) => {
-  const why = [kinds.has("github") && !PLAN_LINK_FORGES.includes("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
+const linkWhy = (kinds, tasks) => {
+  const why = [kinds.has("github") && !PLAN_LINK_FORGES.includes("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, githubAcross(tasks) ? "GitHub's link to another repository waits until the GitHub App's token is measured there" : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
   return why.length === 0 ? "" : `${upper(why.join("; "))}.`;
 };
 
@@ -275,7 +283,7 @@ export async function planGoal(body, ctx) {
   const lines = [
     `Opens ${opensWords(goal.tasks)}, in this order, with ${accountWords(goal.tasks, ctx.a.env)}`,
     inNow.length === 0 ? `Puts every task into Next, in order, after what is there: Now is full (${now.count ?? "?"} of ${now.limit})` : `Puts ${tasksWord(inNow)} into Now, which then holds ${(now.count ?? 0) + inNow.length} of its ${now.limit}${inNext.length === 0 ? "" : `, and ${tasksWord(inNext)} into Next`}`,
-    ...(linked === null ? [] : [worded.length === goal.tasks.filter((t) => t.needs.length > 0).length ? `Says what waits on what in the issues' own text, "Needs #12": ${linked}. ${linkWhy(kinds)}`.trim() : `Links what waits on what: ${linked}${worded.length === 0 ? "" : `. For ${tasksWord(worded)} it stands in the issue's own text, "Needs #12". ${linkWhy(kinds)}`}`.trim()]),
+    ...(linked === null ? [] : [worded.length === goal.tasks.filter((t) => t.needs.length > 0).length ? `Says what waits on what in the issues' own text, "Needs #12": ${linked}. ${linkWhy(kinds, goal.tasks)}`.trim() : `Links what waits on what: ${linked}${worded.length === 0 ? "" : `. For ${tasksWord(worded)} it stands in the issue's own text, "Needs #12". ${linkWhy(kinds, goal.tasks)}`}`.trim()]),
     ...(inNext.length === 0 ? [] : [drive ? `${upper(tasksWord(inNext))} ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, and drive starts each once what it needs has closed: until ${until} at the latest, or until you close the plan` : `${upper(tasksWord(inNext))} then ${inNext.length === 1 ? "goes" : "go"} into Now by ${inNext.length === 1 ? "itself" : "themselves"}, one each time an issue of the plan closes and Now has room: until ${until} at the latest, or until you close the plan`]),
     drive
       ? `Drive starts ${inNow.length === 0 ? "each" : tasksWord(inNow)} by itself, one at each update of the roadmap, with ${automationName(automation)}. No label is added`

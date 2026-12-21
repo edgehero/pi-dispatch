@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { GITHUB_BLOCKED_BY_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
+import { GITHUB_BLOCKED_BY_MEASURED, GITHUB_CROSS_REPO_LINK_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, linkedBetween, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
 import { blockersOf, driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
 import { makePlanTaker } from "../src/goal-plan-taker.mjs";
 import { Octokit } from "@octokit/rest";
@@ -54,13 +54,16 @@ test("the first tasks go into Now while it has room under its limit, the rest in
 	assert.deepEqual(planLanes(2, { nowCount: 7, nowLimit: 5 }), ["next", "next"], "a Now already past it too");
 });
 
-test("what a task needs is GitHub's and Forgejo's link, and words in its text on GitLab, Azure DevOps, between two forges and of an issue nobody knows", () => {
+test("what a task needs is GitHub's link in one repository and Forgejo's, and words in its text across GitHub repositories, on GitLab, Azure DevOps, between two forges and of an issue nobody knows", () => {
 	assert.equal(GITHUB_BLOCKED_BY_MEASURED, true, "the owner's decision of 15 Dec, a link where it was measured first: measured on github.com on 2026-12-21");
+	assert.equal(GITHUB_CROSS_REPO_LINK_MEASURED, false, "across two repositories only a user token was measured, not the App's token a host mints for one");
 	assert.deepEqual(PLAN_LINK_FORGES, ["github", "forgejo"]);
+	assert.deepEqual([linkedBetween("github:acme/api", "github:acme/api"), linkedBetween("github:acme/api", "github:Acme/API"), linkedBetween("github:acme/api-docs", "github:acme/api"), linkedBetween("forgejo:acme/web", "forgejo:acme/api"), linkedBetween("github:acme/api", "forgejo:acme/api"), linkedBetween("gitlab:grp/ui", "gitlab:grp/ui"), linkedBetween("/srv/folder", "/srv/folder")], [true, true, false, true, false, false, false]);
 	const made = (n, member, number, more = {}) => ({ n, member, needs: [], state: "made", ref: `${member}#${number}`, ...more });
 	const tasks = [made(1, "github:acme/api", 176, { id: 9001 }), made(2, "gitlab:grp/ui", 12), { n: 3, member: "github:acme/api", needs: [], state: "unknown" }, made(4, "github:acme/api", 179), made(5, "forgejo:acme/web", 3)];
 	const t = (member, needs, text = "Do it.") => ({ n: 9, member, needs, text });
-	assert.deepEqual(issueTextOf(t("github:acme/api-docs", [1]), tasks), { text: "Do it.", linked: [1] }, "GitHub's link, to an issue of another repository too");
+	assert.deepEqual(issueTextOf(t("github:acme/api", [1]), tasks), { text: "Do it.", linked: [1] }, "GitHub's link in one repository");
+	assert.deepEqual(issueTextOf(t("github:acme/api-docs", [1]), tasks), { text: "Do it.\n\nNeeds acme/api#176", linked: [] }, "another repository's issue stands in the text until the App's token is measured across two");
 	assert.deepEqual(issueTextOf(t("github:acme/api", [4]), tasks), { text: "Do it.\n\nNeeds #179", linked: [] }, "an issue whose own id is not known cannot be named by GitHub's link: its text says it");
 	assert.deepEqual(issueTextOf(t("gitlab:grp/ui", [2]), tasks), { text: "Do it.\n\nNeeds #12", linked: [] });
 	assert.deepEqual(issueTextOf(t("gitlab:grp/other", [2, 1]), tasks).text, "Do it.\n\nNeeds grp/ui#12 and acme/api#176 on GitHub");
@@ -189,16 +192,15 @@ test("a confirmed goal: each issue opened once, in order, claimed before its for
 	assert.equal(plan.state, "open");
 	assert.deepEqual(w.calls.make.map((c) => [c.member, c.title]), [["github:acme/api", "Keep an export schedule"], ["github:acme/api", "Mail a link"], ["github:acme/api", "Run the due exports"], ["github:acme/api-docs", "Document exports"]]);
 	assert.deepEqual(w.calls.states, ["taken,asked,asked,asked", "made,taken,asked,asked", "made,made,taken,asked", "made,made,made,taken"], "each claimed before its forge is asked");
-	// GitHub's link, measured on github.com: what waits on what is linked by each earlier issue's own id, across repositories too,
-	// and the text says nothing more.
-	assert.deepEqual(w.calls.make.map((c) => c.body), ["Keep an export schedule, in words.", "Mail a link, in words.", "Run the due exports, in words.", "Document exports, in words."]);
+	// GitHub's link, measured on github.com: what waits on what in one repository is linked by each earlier issue's own id, and the
+	// text says nothing more of it; a need of another repository stands in the text until the App's token is measured across two.
+	assert.deepEqual(w.calls.make.map((c) => c.body), ["Keep an export schedule, in words.", "Mail a link, in words.", "Run the due exports, in words.", "Document exports, in words.\n\nNeeds acme/api#178"]);
 	assert.deepEqual(w.calls.link.map((l) => [l.member, l.number, l.blocker]), [
 		["github:acme/api", 177, { repo: "acme/api", number: 176, id: 9176 }],
 		["github:acme/api", 178, { repo: "acme/api", number: 176, id: 9176 }],
 		["github:acme/api", 178, { repo: "acme/api", number: 177, id: 9177 }],
-		["github:acme/api-docs", 179, { repo: "acme/api", number: 178, id: 9178 }],
 	]);
-	assert.deepEqual(plan.tasks.map((t) => [t.linked ?? null, t.unlinked ?? null, t.texted ?? null]), [[null, null, null], [[1], null, null], [[1, 2], null, null], [[3], null, null]], "the plan says each link written");
+	assert.deepEqual(plan.tasks.map((t) => [t.linked ?? null, t.unlinked ?? null, t.texted ?? null]), [[null, null, null], [[1], null, null], [[1, 2], null, null], [null, null, [3]]], "the plan says each link written, and the need of another repository in the text");
 	// One room in Now (its limit is 2 and it holds 1): task 1 there; the rest into Next, in order, after what is there.
 	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#100", "github:acme/api#176"]);
 	assert.deepEqual(w.store.s.current.roadmap.lanes.next, ["github:acme/api#101", "github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
@@ -254,6 +256,26 @@ test("GitLab and Forgejo: words where the forge has no link here, the link where
 	assert.equal(w.calls.make[3].body, "D, in words.\n\nNeeds grp/ui#177 on GitLab");
 	assert.deepEqual(w.calls.link.map((l) => [l.member, l.blocker]), [["forgejo:acme/web", { repo: "acme/web", number: 178 }]]);
 	assert.deepEqual([plan.tasks[3].unlinked, plan.tasks[3].texted, plan.tasks[1].texted], [[{ n: 3, status: 404 }], [2], [1]]);
+});
+
+test("a plan changed under the host between an issue's make and its links: the issue is said made, each link it did not write unlinked and what its text names texted, on GitHub and Forgejo alike", async () => {
+	for (const [member, other, said] of [["github:acme/api", "github:acme/api-docs", "Needs acme/api-docs#302"], ["forgejo:acme/web", "gitlab:grp/ui", "Needs grp/ui#302 on GitLab"]]) {
+		let w = null;
+		w = world({ makeItem: async (m, fields, n) => {
+			// A person's press lands while the forge makes task 3: the plan is no longer the one this host read.
+			if (n === 3) {
+				const [id, raw] = [...w.redis.h.entries()][0];
+				w.redis.h.set(id, `${raw} `);
+			}
+			return { number: 300 + n, actor: "41", ...(m.startsWith("github:") && { id: 9300 + n }) };
+		} });
+		await w.add([task("A", member), task("B", other), task("C", member, [1, 2])]);
+		await w.taker.take("api");
+		const c = (await w.read()).tasks[2];
+		assert.deepEqual([c.state, c.ref, c.unlinked, c.texted, c.linked], ["made", `${member}#303`, [{ n: 1 }], [2], undefined], member);
+		assert.equal(w.calls.make[2].body, `C, in words.\n\n${said}`);
+		assert.deepEqual(w.calls.link, [], "no link is written on a plan the host no longer holds as read");
+	}
 });
 
 test("a host that took a plan and went quiet: what it was asking is not known and never asked again, and the rest is made", async () => {
@@ -430,6 +452,10 @@ test("GitHub's link as github.com answered it (#1310): in one repository and acr
 	assert.deepEqual([said("link:again").status, said("link:self").status], [422, 422]);
 	assert.match(said("link:again").answer.message, /Target issue has already been taken$/);
 	assert.match(said("link:self").answer.message, /Target issue cannot be the same as the source issue$/);
+	// No API version is needed: the list read named 2026-03-10 answers the same issues, ids and states as one named none.
+	const [v2026, none] = [said("rest:aBlockedBy2026"), said("rest:aBlockedByAgain")];
+	assert.deepEqual([v2026.apiVersionSent, v2026.apiVersion, none.apiVersionSent, none.apiVersion, said("rest:aBlockedBy2022").apiVersionSent], ["2026-03-10", "2026-03-10", null, "2022-11-28", "2022-11-28"]);
+	assert.deepEqual(v2026.answer.map((i) => [i.id, i.number, i.state]), none.answer.map((i) => [i.id, i.number, i.state]));
 	// Met again in the live check through the writer as corrected: the issue's own list is read, and a link it names stands.
 	const live = ghLab.live.calls;
 	const idOf = (n) => live.find((c) => c.step === "taker" && c.path.endsWith("/issues") && c.answer.number === n).answer.id;
@@ -441,6 +467,13 @@ test("GitHub's link as github.com answered it (#1310): in one repository and acr
 	const self = replayGitHub(stepsOf(live, "link:self"));
 	await assert.rejects(ITEM_LINKERS.github({ request: self.request })(web, t3, { repo: web, number: t3, id: idOf(t3) }), (e) => e.status === 422 && /cannot be the same as the source issue/.test(e.response?.data?.message));
 	assert.deepEqual(self.sent.map((c) => [c.method, c.status]), [["POST", 422], ["GET", 200]], "its list read, which does not name it");
+	// The list is matched by the blocker's own id, never its number: a 422 for api#18 while #19's list holds web#18, of the same
+	// number and another id (the recorded answers, the POST's body made for the other id), is that 422.
+	const [post, held] = stepsOf(live, "link:again");
+	const otherId = idOf(t2) + 1;
+	const byNumber = replayGitHub([{ ...post, body: { issue_id: otherId } }, held]);
+	await assert.rejects(ITEM_LINKERS.github({ request: byNumber.request })(web, t3, { repo: ghLab.issues.c.repo, number: t2, id: otherId }), (e) => e.status === 422);
+	assert.deepEqual([byNumber.sent.map((c) => c.method), held.answer.map((i) => [i.number, i.id === otherId])], [["POST", "GET"], [[t2, false]]]);
 	// A 422 whose list cannot be read is that 422, never a link called written; one with no id sends nothing.
 	const unread = replayGitHub(stepsOf(live, "link:again").filter((c) => c.method === "POST"));
 	await assert.rejects(ITEM_LINKERS.github({ request: unread.request })(web, t3, { repo: web, number: t2, id: idOf(t2) }), (e) => e.status === 422 && /already been taken/.test(e.response?.data?.message));

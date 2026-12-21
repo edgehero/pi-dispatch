@@ -403,10 +403,11 @@ the project's roadmap, which:
   no second press, second tab or restart makes two of one task, and an answer that says nothing is never asked again;
 - records on each issue's work record who confirmed it (`openedFor`), so its follow-ups stand on that person's confirm
   where the forge names pi-dispatch's account as the author;
-- writes what waits on what as a "blocked by" link on GitHub (measured on github.com on 2026-12-21, with a user token, not
-  yet with the GitHub App's) and Forgejo, and as "Needs #12" in the issue's text on GitLab and Azure DevOps (until their labs
-  have, #1250 and #1253), between two forges, and for an issue whose own id GitHub did not give; a link the forge refused is
-  said on the plan's page, with its status, for you to add by hand;
+- writes what waits on what as a "blocked by" link on Forgejo and within one GitHub repository (measured on github.com on
+  2026-12-21, with a user token, not yet with the GitHub App's), and as "Needs #12" in the issue's text on GitLab and Azure
+  DevOps (until their labs have, #1250 and #1253), between two GitHub repositories (until the App's token is measured there),
+  between two forges, and for an issue whose own id GitHub did not give; a link the forge refused, or one not written because
+  the plan changed while its issue was made, is said on the plan's page for you to add by hand;
 - places each issue as your own move: the first ones into Now while it has room under the project's Now limit, the rest
   into Next, in order, after what is there;
 - starts nothing and adds no label. The roadmap's drive, or a person with the label, starts each. Drive starts one only once
