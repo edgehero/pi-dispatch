@@ -31,7 +31,8 @@ import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
-import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
+import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
+import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
 import { GANTT_RANGES, GANTT_RANGE_WORDS, ganttLegend, ganttSvg } from "./roadmap-gantt.mjs";
 
 /** The tab's own words, exported for the ledger and the tests. */
@@ -61,6 +62,7 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   waitingFoot: "The flow may not make these alone; each is judged again against the roadmap as it is when you answer.",
   changedTitle: "What changed, and why",
   changedNone: "No change is logged yet.",
+  keepTitle: "How this roadmap is kept",
 });
 const W = ROADMAP_TAB_WORDS;
 
@@ -69,7 +71,8 @@ const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-ca
 const say = (bold, text = null) => html`<p class="wf-say"><span>${bold === null ? null : html`<b>${bold}</b> `}${text}</span></p>`;
 const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
 const tile = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
-const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+/** Facts as the card draws them, each value one run of words (a `dd` lays out its children apart, so words and a link stay together). */
+const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
 const fold = (title, sub, body, { cls = null, attrs = null } = {}) => html`<details class="${cls === null ? "wf-fold" : `wf-fold ${cls}`}"${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
 
@@ -149,7 +152,7 @@ export function roadmapGoal(view) {
   const done = m.done.length + m.closed.length;
   const of = done + open;
   const prog = m.roadmap === null || of === 0 ? null : html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${of} done`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / of) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${of} done</small></div>${note(`${done} closed in the last ${ROADMAP_DONE_DAYS} days, ${open} open on Now, Next and Later${m.repo === null ? "" : ` of ${m.short(m.repo)}`}.`)}`;
-  const edit = m.act && m.settings !== null ? html`<a class="link" href="#rm-goals">${W.editGoals}</a>` : null;
+  const edit = m.act && m.settings !== null ? html`<a class="link" href="${`#${GOALS_FIELD_ID}`}">${W.editGoals}</a>` : null;
   return card({ title: W.goalTitle, end: edit, body: html`${states}${m.settings === null || m.unreadable ? null : html`${words}${prog}${tile(W.slackTile, W.slackText)}`}` });
 }
 
@@ -626,4 +629,158 @@ export function roadmapChangedTab(view) {
   });
   const more = lines.length > CHANGED_ROWS_MAX ? note(`and ${lines.length - CHANGED_ROWS_MAX} more changes in the log`) : null;
   return card({ title: W.changedTitle, sub: `the newest ${m.log.length} in the log`, body: html`<ul class="wf-next">${rows}</ul>${more}` });
+}
+
+// ---- how the roadmap is kept ---------------------------------------------------------------------------------------------------
+
+/** The modes, in the card's order, each with its word and what it means. */
+export const ROADMAP_KEEP_MODES = Object.freeze([
+  ["off", "Off", "no update is judged or kept"],
+  ["advise", "Advise", "each update is a proposal you apply whole"],
+  ["keep", "Keep", "pi orders Next and Later, with a reason each, within what it may change alone; the rest waits for you"],
+  ["drive", "Drive", "as keep, and drive records which item in Now it would start; it starts one only once its real starts are on"],
+]);
+const KEEP_MODES_BY = Object.freeze(Object.fromEntries(ROADMAP_KEEP_MODES.map(([value, word, what]) => [value, { word, what }])));
+/** What a project may leave to the flow, in the old card's words, with what bounds it. */
+const ALONE_ROWS = Object.freeze([
+  ["reorder", "Reorder Next and Later", null],
+  ["next-later", "Move items between Next and Later", (r) => `up to ${r.movesPerUpdate} an update`],
+  ["add-later", "Add new items to Later", null],
+]);
+/** What is never the flow's to do alone, in any mode: each a request, or the person's. */
+const NEVER_ALONE = Object.freeze([
+  ["Move items into or out of Now", "always a request"],
+  ["Drop an item to Not planned", "always a request"],
+  ["Change the goals", "never: it may only propose them"],
+]);
+/** What a roadmap never does, in any mode (the old RoadmapSettings card's list, as pi-dispatch holds it). */
+export const ROADMAP_NEVER = Object.freeze([
+  "Close, edit or label an issue, or set a milestone: a label is a forge event that can start runs",
+  "Merge or approve anything (CONST-MERGE-NEVER-AUTOMATIC)",
+  "Move an item a person pinned",
+  "Start a run outside drive, or past the Now limit",
+]);
+/** Drive's words after the last update: what it would start, or why nothing (`roadmap-drive.mjs`'s closed reasons). */
+export const DRIVE_WORDS = Object.freeze({
+  "next-in-now": "the next issue in Now that nothing works on",
+  "now-empty": "nothing: Now is empty",
+  "now-full": "nothing: Now already holds as many items being worked as its limit",
+  "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
+  "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
+  "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
+  "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
+  "queue-unread": "not known: the queues could not be read",
+});
+/** What became of drive's real start after the last update (roadmap-drive-start.mjs's closed words). */
+const DRIVE_START_WORDS = Object.freeze({
+  started: "started",
+  off: "not started: real starts are off",
+  stopped: "not started: every project's drive is stopped",
+  paused: "not started: the queues are paused",
+  "no-trigger": "not started: no drive trigger that is switched on serves its repository",
+  "not-open": "not started: the item is not open",
+  "not-in-now": "not started: the item left Now",
+  "not-a-persons": "not started: no person put it in Now",
+  blocked: "not started: what blocks it is not closed",
+  busy: "not started: it is being worked",
+  "now-full": "not started: Now already holds as many items being worked as its limit",
+  claimed: "not started: it was started once since it entered Now",
+  unrecorded: "not started: the audit file could not be written",
+  unread: "not started: the forge or Valkey could not be read",
+  refused: "not started",
+});
+
+/** The goals editor's field, which Edit goals on the goal panel leads to. */
+export const GOALS_FIELD_ID = "wrm-goals";
+
+/** The roadmap's Runs line: its automation's schedule, the daily hour, and the events that start an update 15 minutes on. */
+function runsWords(m) {
+  const t = m.trigger;
+  const at = Number.isSafeInteger(m.settings?.hour) ? `every day at ${String(m.settings.hour).padStart(2, "0")}:00 UTC, ` : "";
+  const by = t ? html`by <a class="link" href="${hrefOf("trigger", { index: t.index })}">${automationName(t, t.index)}</a>${typeof t.pattern === "string" ? html` (<span class="code">${t.pattern}</span>)` : null}${t.off === true ? ", switched off" : null}; ` : "no automation keeps it yet; ";
+  return html`${by}${at}and 15 minutes after a failed or parked run of it, or an item on its lanes closed on the forge`;
+}
+
+/** The flow its automation runs, where, and on which model: the trigger's own fields, as Automations shows them. */
+function flowWords(m) {
+  const t = m.trigger;
+  if (!t) return "none: no automation keeps this roadmap";
+  return html`${typeof t.flow === "string" ? html`<span class="code">${t.flow}</span>` : "its flow"}${typeof t.folder === "string" ? html` in <span class="code">${t.folder}</span>` : null}, on ${typeof t.model === "string" ? html`<span class="code">${t.model}</span>` : "the deployment's model"}`;
+}
+
+/** The label automations that opt in to this project's drive (`run.roadmapDrive`): what drive starts a run with. */
+function driveWith(m) {
+  const rows = (m.triggers ?? []).filter((t) => t?.type === "label" && t.roadmapDrive === m.id);
+  if (m.triggers === null) return "not known: the triggers file could not be read";
+  if (rows.length === 0) return "no label automation opts in yet (run.roadmapDrive with this project), so drive starts nothing";
+  return html`${rows.slice(0, 3).map((t, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("trigger", { index: t.index })}">${automationName(t, t.index)}</a>${t.off === true ? " (switched off)" : null}`)}`;
+}
+
+/**
+ * Drive's part of How this roadmap is kept, in drive mode: its shadow record against its bar (10 starts compared, at least 9
+ * the same), what it would start after the last update or why nothing, its last start, and for an operator on a console that
+ * takes changes its switches: real starts on (only at the bar; below it the press is drawn shut with how far is left), off,
+ * and stop or resume every project's drive.
+ */
+function driveHtml(m) {
+  const d = m.read?.drive ?? {};
+  const journal = Array.isArray(d.journal) ? d.journal : [];
+  const compared = (Array.isArray(d.compared) ? d.compared : []).slice(0, DRIVE_BAR.compared);
+  const bar = shadowBar(compared);
+  const real = d.real ?? null;
+  const stopped = d.stopped ?? null;
+  const last = journal[0] ?? null;
+  const refs = (list) => list.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : r === DRIVE_LINKS_UNREAD ? "its own \"blocked by\" links, which could not be read whole" : refHtml(m, r)}`);
+  const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: ${refHtml(m, last.waits.ref)} waits for ${refs(last.waits.on)}` : null;
+  const check = typeof last?.would === "string" && Array.isArray(last.check) && last.check.length > 0 ? html`, once ${refs(last.check)} ${last.check.length === 1 ? "reads" : "read"} closed just before it starts` : null;
+  const would = last ? html`${typeof last.would === "string" ? html`${refHtml(m, last.would)}, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}${check}` : "nothing yet: no update has been kept in drive mode";
+  const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;
+  const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
+  const same = bar.same;
+  const progress = html`<div class="tk__prog"><svg class="${`pbar tone-${bar.met ? "ok" : "running"}`}" height="8" role="img" aria-label="${`${same} of ${DRIVE_BAR.compared} starts the same`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${same === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((same / DRIVE_BAR.compared) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${same} of ${DRIVE_BAR.compared}</small></div>`;
+  const left = Math.max(0, DRIVE_BAR.compared - compared.length);
+  const shut = ui.btn({ kind: ["sm"], label: "Switch real starts on", disabled: true });
+  const acts = m.act
+    ? html`<div class="tk__acts">${real ? ui.actForm({ action: "roadmap-drive-off", hidden: [["project", m.id]], label: "Switch real starts off", kind: ["sm"] }) : bar.met && !stopped ? ui.actForm({ action: "roadmap-drive-on", hidden: [["project", m.id]], label: "Switch real starts on", kind: ["sm", "danger"] }) : shut}${stopped ? ui.actForm({ action: "roadmap-drive-resume", hidden: [["project", m.id]], label: "Resume drive", kind: ["sm", "ghost"] }) : ui.actForm({ action: "roadmap-drive-stop", hidden: [["project", m.id]], label: "Stop every project's drive", kind: ["sm", "ghost"] })}</div>`
+    : null;
+  const rows = compared.length === 0 ? note("No start has been compared yet: each one a person starts is compared with what drive would have started just before it.") : html`<ul class="wf-att">${compared.map((c) => html`<li>${refHtml(m, c.started)}<span>started; drive would have started ${typeof c.would === "string" ? refHtml(m, c.would) : "nothing"}: ${c.same ? "the same" : "another"}</span></li>`)}</ul>`;
+  const toGo = bar.met ? "met: real starts may be switched on" : `real starts open at ${DRIVE_BAR.same} of the last ${DRIVE_BAR.compared} the same${left > 0 ? `; ${left} more start${left === 1 ? "" : "s"} to compare` : `; ${DRIVE_BAR.same - same} more the same to go`}`;
+  return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would], lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${fold("The shadow record", `${compared.length} compared`, rows)}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin.")}${note("Anyone of the project may switch real starts on at the bar, or off.")}${acts}`;
+}
+
+/** The newest update of the flow the log holds, for Last update: its run, where the log names one. */
+const lastUpdateRun = (m) => m.log.find((row) => row?.writer?.kind === "roadmap-job" && typeof row.writer.jobId === "string")?.writer.jobId ?? null;
+
+/**
+ * `p-wrm-keep`: how this roadmap is kept. For an operator on a console that takes changes, the settings as controls in one form
+ * (`roadmap-settings`): the mode, the limits and what the flow may change alone, previewed with Preview changes, where a change
+ * that only narrows applies at once with its Undo (`atOnce`, the planner's `narrows`) and one that widens waits for a Confirm;
+ * the goals in a form of their own, saved with a Confirm, or drafted with the fleet chat. For everyone, when and how it runs,
+ * its pinned issue, drive's shadow record and switches in drive mode, what the fleet chat may do and what never happens. A
+ * viewer reads the settings as words and never the goals.
+ */
+export function roadmapKeep(view) {
+  const m = roadmapModel(view);
+  if (m.project === null) return null;
+  const r = m.settings ?? { mode: "off", nowLimit: 2, movesPerUpdate: 3, alone: [] };
+  const mode = KEEP_MODES_BY[r.mode] ?? KEEP_MODES_BY.off;
+  const alone = Array.isArray(r.alone) ? r.alone : [];
+  const run = lastUpdateRun(m);
+  const end = run === null ? null : html`<a class="link" href="${hrefOf("run", { id: run })}">Last update</a>`;
+  const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
+  const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
+  const chat = fold("The fleet chat", "what it may do here", html`<ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span>Reads the roadmap and says what is next, and why</span></li><li>${ui.icon("edit", { size: "sm" })}<span>Moves or pins an item as an agent of yours, at once, with its Undo</span></li><li>${ui.icon("comment", { size: "sm" })}<span>Drafts your goals for you to save; the mode and what the flow may do alone are yours, and it changes none of them</span></li></ul>`);
+  const driving = r.mode === "drive" && !m.unreadable ? driveHtml(m) : null;
+  if (!m.act) {
+    const may = alone.length === 0 ? "nothing: every change waits for you" : ALONE_ROWS.filter(([key]) => alone.includes(key)).map(([, words, sub]) => (sub === null ? words.toLowerCase() : `${words.toLowerCase()}, ${sub(r)}`)).join("; ");
+    const goals = m.operator && typeof r.goals === "string" && r.goals !== "" ? ["Goals", r.goals] : null;
+    return card({ title: W.keepTitle, end, body: html`${props([["Mode", `${mode.word}: ${mode.what}`], ["Limits", `Now holds at most ${r.nowLimit}; at most ${r.movesPerUpdate} moves an update`], ["It may change alone", may], goals, ...runs])}${driving}${chat}${never}` });
+  }
+  const modes = html`<div class="seg" role="radiogroup" aria-label="Mode">${ROADMAP_KEEP_MODES.map(([value, word]) => html`<label><input type="radio" name="wrm-mode" data-key="mode" value="${value}"${value === r.mode ? html` checked` : null}>${word}</label>`)}</div>`;
+  const box = (name, value, label, max) => html`<input class="wf-box" type="number" name="${name}" value="${String(value)}" min="0" max="${String(max)}" data-type="int" aria-label="${label}" autocomplete="off">`;
+  const sw = (key, words) => html`<label class="wf-sw"><input type="checkbox" name="${`alone-${key}`}" aria-label="${words}"${alone.includes(key) ? html` checked` : null}></label>`;
+  const rows = html`<ul class="setl">${ALONE_ROWS.map(([key, words, sub]) => html`<li class="setr"><span><b>${words}</b>${sub === null ? null : html`<small>${sub(r)}</small>`}</span>${sw(key, words)}</li>`)}${NEVER_ALONE.map(([words, why]) => html`<li class="setr"><span><b>${words}</b><small>${why}</small></span><span class="wf-sys__l">never alone</span></li>`)}</ul>`;
+  const settings = html`<form class="act" data-action="roadmap-settings" data-at-once autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${modes}${props([[mode.word, mode.what], ["Limits", html`Now holds at most ${box("nowLimit", r.nowLimit, "Now holds at most", 10)}; at most ${box("movesPerUpdate", r.movesPerUpdate, "Moves an update may make", 20)} moves an update`], ...runs])}<h3 class="wf-h4">What it may change alone</h3>${rows}${note("Anything it may not change alone waits for you under Waiting for you, or for the project's council when roadmap is in its mandate.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], label: "Preview changes", icon: "eye" })}</div>${note("Narrowing (a lower mode or limit, a box unticked) applies at once, with its Undo; widening waits for your Confirm.")}</form>`;
+  const goals = html`<form class="act" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Your goals", id: GOALS_FIELD_ID, control: ui.textarea({ id: GOALS_FIELD_ID, name: "goals", value: typeof r.goals === "string" ? r.goals : "", rows: 4, maxlength: 600 }), hint: "Up to 600 characters, in a few lines. The flow steers by them and may only propose a change." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Save goals", icon: "done" })}${view.chatDeclared === true ? ui.btn({ kind: ["ghost", "sm"], label: "Draft them with the fleet chat", href: "/chat", icon: "comment", say: `Draft the goals of ${m.id}'s roadmap. Ask me first what it should reach, by when, and what comes first.` }) : null}</div></form>${typeof r.goals === "string" && r.goals !== "" ? ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["clearGoals", "true", "json"]], label: "Clear the goals", kind: ["sm", "ghost"] }) : null}`;
+  return card({ title: W.keepTitle, end, body: html`${settings}<h3 class="wf-h4">Goals</h3>${goals}${driving}${chat}${never}` });
 }

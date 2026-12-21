@@ -112,8 +112,8 @@ import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, sectionTabs, settingsTabs } from "./panels/section-tabs.mjs";
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
-import { nowByProject, projectGoals, projectNow, projectsTimeline, roadmapDrive, roadmapGoals, roadmapSettings } from "./panels/roadmap.mjs";
-import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
+import { nowByProject, projectGoals, projectNow, projectsTimeline } from "./panels/roadmap.mjs";
+import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
 import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
@@ -386,7 +386,7 @@ const PAGE_PANELS = Object.freeze({
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
   // Issue #1363: the WorkRoadmap card's panels, in its order.
-  "project-roadmap": [["p-wrm-goal", roadmapGoal], ["p-wrm-lanes", roadmapLanesTab], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-timeline", roadmapTimelineTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-roadmap-drive", roadmapDrive], ["p-roadmap-goals", roadmapGoals], ["p-roadmap-settings", roadmapSettings]],
+  "project-roadmap": [["p-wrm-goal", roadmapGoal], ["p-wrm-lanes", roadmapLanesTab], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-timeline", roadmapTimelineTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep]],
   // Issue #1355 (`panels/skills.mjs`).
   "project-skills": [["p-wsk-list", skillsList], ["p-wsk-bad", skillsToFix], ["p-wsk-where", skillsWhere], ["p-wsk-skill", skillOpened]],
   // Issue #1240 (`panels/council.mjs`): one council's panels, and the list without one.
@@ -560,7 +560,7 @@ const PAGE_LAYOUT = Object.freeze({
   council: [{ cls: "wf-stack", items: ["p-wco-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-request", "p-wco-votes"] }, { cls: "wf-stack", items: ["p-wco-count", "p-wco-knew"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wco-records"] }, { cls: "wf-stack", items: ["p-wco-run"] }] }, "p-wco-list"] }],
   // Issue #1363, the WorkRoadmap card: the goal, the lanes and a plan beside what waits for you, what changed and how the roadmap
   // is kept, and the timeline under them across the page (`roadmapLayout` puts it first where the tab opens on it).
-  "project-roadmap": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan"] }, { cls: "wf-stack", items: ["p-wrm-waiting", "p-wrm-changed", "p-roadmap-drive", "p-roadmap-goals", "p-roadmap-settings"] }] }, "p-wrm-timeline"],
+  "project-roadmap": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan"] }, { cls: "wf-stack", items: ["p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"] }] }, "p-wrm-timeline"],
   // Issue #1359: the WorkAutomations card: what a viewer reads, the filters and the line under them, then the list beside the
   // sentence box, what never takes effect, the week and the templates.
   automation: ["p-wau-viewer", "p-wau-kinds", "p-wau-count", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-list"] }, { cls: "wf-stack", items: ["p-wau-ask", "p-wau-never", "p-wau-week", "p-wau-templates"] }] }],

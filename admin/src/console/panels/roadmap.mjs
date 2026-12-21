@@ -18,7 +18,6 @@ import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { dayText, exactTimeHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
-import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
@@ -29,14 +28,6 @@ export const ROADMAP_LANE_LABELS = Object.freeze({ now: "Now", next: "Next", lat
 /** The most items one lane lists; the rest are counted. */
 export const ROADMAP_LANE_ROWS = 60;
 const INCOMPLETE = new Set(["unread", "skipped", "no-reader"]);
-const MODE_WORDS = Object.freeze({
-  off: "off: no update is judged or kept",
-  advise: "advise: each update waits for you to apply it",
-  keep: "keep: updates apply within what the flow may change alone, and the rest waits for you",
-  drive: "drive: as keep, and drive records what it would start for Now (its shadow); it starts nothing until its real starts are on",
-});
-const ALONE_WORDS = Object.freeze({ reorder: "reorder Next and Later", "next-later": "move between Next and Later", "add-later": "add new items to Later" });
-
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 
 /**
@@ -457,102 +448,6 @@ function listsTableHtml(lists) {
       ...lists.unbarred.map((u) => [listLink(u.list, u.listName), html`<span class="code">${u.ref}</span>`, "-", laneLabel(u.listLane), "no bar: not on its project's Now, Next or Later", "-", "-"]),
     ],
   });
-}
-
-/** `p-roadmap-goals`: the person's goals, which the flow steers by and may only propose a change to. */
-export function roadmapGoals(view) {
-  const m = roadmapModel(view);
-  if (m.project === null || m.settings === null) return null;
-  if (!m.operator) return ui.card({ title: "Goals", body: html`<p class="muted">${m.settings.goals ? "This project has goals; they are shown to operators." : "No goals are set."}</p>` });
-  const shown = m.settings.goals ? html`<p class="rm-goals">${m.settings.goals}</p>` : html`<p class="muted">No goals are set: the flow keeps the roadmap from the items alone.</p>`;
-  const form = m.act ? html`<form class="act config-form rm-goals-form" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "New goals", id: "rm-goals", control: ui.textarea({ id: "rm-goals", name: "goals", value: "", rows: 4, maxlength: 600 }), hint: "Up to 600 characters, in a few lines. Leave it blank to keep them." })}<label class="rm-check"><input type="checkbox" name="clearGoals"> Clear the goals</label>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form>` : null;
-  return ui.card({ title: "Goals", sub: "yours", body: html`${shown}${form}` });
-}
-
-/** `p-roadmap-settings`: the mode, the limits and what the flow may change alone. */
-export function roadmapSettings(view) {
-  const m = roadmapModel(view);
-  if (m.project === null) return null;
-  const r = m.settings;
-  const alone = Array.isArray(r?.alone) ? r.alone : [];
-  const facts = ui.facts([
-    ["Mode", r ? MODE_WORDS[r.mode] ?? r.mode : "off: no roadmap block in projects.json"],
-    ["Now limit", r ? String(r.nowLimit) : "-"],
-    ["Moves an update may make", r ? String(r.movesPerUpdate) : "-"],
-    ["The flow may alone", r ? (alone.length === 0 ? "nothing: every change waits for you" : alone.map((k) => ALONE_WORDS[k] ?? k).join(", ")) : "-"],
-    ["Kept by", m.trigger ? html`<a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index, (t, index) => t.id ?? `trigger row ${index + 1}`)}</a>${m.trigger.off === true ? " (switched off)" : null}` : "no trigger"],
-  ], { cols: 1 });
-  if (!m.act) return ui.card({ title: "Settings", body: facts });
-  const mode = r?.mode === "drive" ? "drive" : (r?.mode ?? "off");
-  const modes = [{ value: "off", label: "Off" }, { value: "advise", label: "Advise: each update waits for you" }, { value: "keep", label: "Keep: small changes apply alone" }, { value: "drive", label: "Drive: as keep, and a shadow of what it would start" }];
-  const box = (key, label) => html`<label class="rm-check"><input type="checkbox" name="alone-${key}"${alone.includes(key) ? html` checked` : null}> ${label}</label>`;
-  const form = html`<form class="act config-form rm-settings-form" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${ui.field({ label: "Mode", id: "rm-mode", control: ui.select({ id: "rm-mode", name: "mode", options: modes, value: mode }) })}${ui.field({ label: "Now limit", id: "rm-now-limit", control: ui.input({ id: "rm-now-limit", name: "nowLimit", type: "number", value: String(r?.nowLimit ?? 2) }) })}${ui.field({ label: "Moves an update may make", id: "rm-moves", control: ui.input({ id: "rm-moves", name: "movesPerUpdate", type: "number", value: String(r?.movesPerUpdate ?? 3) }) })}<fieldset class="rm-alone"><legend>The flow may alone</legend>${box("reorder", ALONE_WORDS.reorder)}${box("next-later", ALONE_WORDS["next-later"])}${box("add-later", ALONE_WORDS["add-later"])}</fieldset><p class="muted">Into or out of Now, and a drop, always wait for you. Widening what the flow may do needs your confirm. Drive starts nothing until its shadow record is read and its real starts are switched on.</p>${ui.btn({ type: "submit", kind: ["sm"], label: "Preview" })}</form>`;
-  return ui.card({ title: "Settings", body: html`${facts}${form}` });
-}
-
-const DRIVE_WORDS = Object.freeze({
-  "next-in-now": "the next issue in Now that nothing works on",
-  "now-empty": "nothing: Now is empty",
-  "now-full": "nothing: Now already holds as many items being worked as its limit",
-  "nothing-to-start": "nothing: every item in Now is being worked, is a pull request, or was not read",
-  "not-placed-by-a-person": "nothing in Now that a person, an agent, a job or a resident put there: an item only the flow's update put there starts once it is pinned to Now",
-  "waits-for-blockers": "nothing yet: the first item in Now it could start waits for what blocks it to close",
-  "no-trigger": "nothing: no label trigger that is switched on opts in to this project's drive (run.roadmapDrive)",
-  "queue-unread": "not known: the queues could not be read",
-});
-/** What became of drive's real start after the last update (roadmap-drive-start.mjs's closed words). */
-const DRIVE_START_WORDS = Object.freeze({
-  started: "started",
-  off: "not started: real starts are off",
-  stopped: "not started: every project's drive is stopped",
-  paused: "not started: the queues are paused",
-  "no-trigger": "not started: no drive trigger that is switched on serves its repository",
-  "not-open": "not started: the item is not open",
-  "not-in-now": "not started: the item left Now",
-  "not-a-persons": "not started: no person put it in Now",
-  blocked: "not started: what blocks it is not closed",
-  busy: "not started: it is being worked",
-  "now-full": "not started: Now already holds as many items being worked as its limit",
-  claimed: "not started: it was started once since it entered Now",
-  unrecorded: "not started: the audit file could not be written",
-  unread: "not started: the forge or Valkey could not be read",
-  refused: "not started",
-});
-/** The shadow bar a person reads before real starts: of the last ten compared starts, nine matched. */
-const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
-
-/**
- * `p-roadmap-drive`: drive's shadow, for a project in drive mode: what it would start after the last update, and how
- * its choices compared with the starts people made. It starts nothing.
- */
-export function roadmapDrive(view) {
-  const m = roadmapModel(view);
-  if (m.project === null || m.unreadable || m.settings?.mode !== "drive") return null;
-  const journal = Array.isArray(m.read?.drive?.journal) ? m.read.drive.journal : [];
-  const compared = (Array.isArray(m.read?.drive?.compared) ? m.read.drive.compared : []).slice(0, DRIVE_BAR.compared);
-  const same = compared.filter((c) => c?.same === true).length;
-  const met = compared.length >= DRIVE_BAR.compared && same >= DRIVE_BAR.same;
-  const real = m.read?.drive?.real ?? null;
-  const stopped = m.read?.drive?.stopped ?? null;
-  const last = journal[0] ?? null;
-  // Issue #1310: which item waits for which, by their references.
-  const refsHtml = (refs) => refs.filter((r) => typeof r === "string").slice(0, 8).map((r, i) => html`${i === 0 ? null : ", "}${r.startsWith("unknown:") ? "a task of its plan whose issue is not known" : r === DRIVE_LINKS_UNREAD ? "its own \"blocked by\" links, which could not be read whole" : html`<span class="code">${m.short(r)}</span>`}`);
-  const waits = last?.reason === "waits-for-blockers" && typeof last.waits?.ref === "string" && Array.isArray(last.waits.on) ? html`: <span class="code">${m.short(last.waits.ref)}</span> waits for ${refsHtml(last.waits.on)}` : null;
-  // A blocker the read could not judge (another repository, a read cut short) is read alone just before a real start.
-  const check = typeof last?.would === "string" && Array.isArray(last.check) && last.check.length > 0 ? html`, once ${refsHtml(last.check)} ${last.check.length === 1 ? "reads" : "read"} closed just before it starts` : null;
-  const would = last ? html`${typeof last.would === "string" ? html`<span class="code">${last.would}</span>, ` : null}${DRIVE_WORDS[last.reason] ?? "not known"}${waits}${check}` : "nothing yet: no update has been kept in drive mode";
-  const rows = compared.length === 0 ? html`<p class="muted">No start with the drive trigger has been compared yet: each one a person starts is compared with what drive would have started just before it.</p>` : html`<ol class="rm-log">${compared.map((c) => html`<li><span class="code">${c.started}</span> started; drive would have started ${typeof c.would === "string" ? html`<span class="code">${c.would}</span>` : "nothing"}: ${c.same ? "the same" : "another"}</li>`)}</ol>`;
-  const state = stopped ? `stopped for every project${typeof stopped.by === "string" ? ` by ${stopped.by}` : ""}; a person resumes it` : real ? `on${typeof real.by === "string" ? `, switched on by ${real.by}` : ""}` : "off: drive only records what it would start";
-  const lastStart = last && typeof last.start === "string" ? html`${DRIVE_START_WORDS[last.start] ?? last.start}${typeof last.startedJob === "string" ? html`, run <a class="link code" href="${hrefOf("run", { id: last.startedJob })}">${last.startedJob}</a>` : null}` : null;
-  const acts = m.act
-    ? html`<div class="rm-acts">${real ? ui.actForm({ action: "roadmap-drive-off", hidden: [["project", m.id]], label: "Switch real starts off", kind: ["sm"] }) : met && !stopped ? ui.actForm({ action: "roadmap-drive-on", hidden: [["project", m.id]], label: "Switch real starts on", kind: ["sm"] }) : null}${stopped ? ui.actForm({ action: "roadmap-drive-resume", hidden: [["project", m.id]], label: "Resume drive", kind: ["sm", "ghost"] }) : ui.actForm({ action: "roadmap-drive-stop", hidden: [["project", m.id]], label: "Stop every project's drive", kind: ["sm", "ghost"] })}</div>`
-    : null;
-  return ui.card({ title: "Drive", sub: real && !stopped ? "real starts on" : "in shadow", body: html`${ui.facts([
-    ["Real starts", state],
-    ["Would start now", would],
-    ...(lastStart ? [["Last start", lastStart]] : []),
-    ["Shadow record", `${same} of the last ${compared.length} starts matched (real starts open at ${DRIVE_BAR.same} of ${DRIVE_BAR.compared})${met ? ": met" : ""}`],
-  ], { cols: 1 })}${rows}<p class="muted">Drive starts an item a person, an agent, a job or a resident of the project put in Now, or one pinned there; one only the flow's update put there waits for a pin. Anyone of the project may switch real starts on at the bar, or off.</p>${acts}` });
 }
 
 /** Who wrote a log row, as What changed says it (a central list's Lists tab says its own rows the same way). */

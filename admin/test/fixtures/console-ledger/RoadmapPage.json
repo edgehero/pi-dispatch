@@ -7,12 +7,13 @@
       "el": "p-roadmap-goals",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapGoals",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
-        "project-roadmap.operator",
-        "project-roadmap.viewer"
+        "project-roadmap.operator"
       ],
-      "shows": "Goals"
+      "shows": "Your goals",
+      "as": "p-wrm-keep",
+      "reason": "Issue #1363: under How this roadmap is kept, the WorkRoadmap card's p-wrm-keep: the goals in a form of their own, saved with a Confirm; the goal panel (p-wrm-goal) reads them first"
     },
     {
       "el": "p-roadmap-lanes",
@@ -57,19 +58,20 @@
       "el": "p-roadmap-drive",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-shadow.operator"
       ],
-      "shows": "in shadow",
-      "reason": "drive's shadow: what it would start and how its choices compared with people's starts; its real starts come with its next part"
+      "shows": "Shadow record",
+      "reason": "Issue #1363: under How this roadmap is kept, the WorkRoadmap card's p-wrm-keep: drive's part, in drive mode",
+      "as": "p-wrm-keep"
     },
     {
       "el": "Drive waits for what blocks an item (#1310)",
       "kind": "state",
       "status": "new",
-      "panel": "p-roadmap-drive",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "panel": "p-wrm-keep",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-waits.operator"
       ],
@@ -80,8 +82,8 @@
       "el": "Drive reads alone what the read could not judge (#1310)",
       "kind": "state",
       "status": "new",
-      "panel": "p-roadmap-drive",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "panel": "p-wrm-keep",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-check.operator"
       ],
