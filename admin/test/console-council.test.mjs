@@ -536,17 +536,17 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
     const deps = { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap, readAll: async () => ({ rows: [{ project: "api", read: roadmap }], more: 0 }), lists: { all: async () => ({ lists: [] }) } }, fleet: { snapshot: async () => snapshot(flagged), councils: reads } };
     const data = await loadPageData(page, query, deps, { role: "operator" });
     const html = String((await renderPage(page, { query, session: { name: "x", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
-    // The chart's rows are in the page as one encoded value, which its script draws the bars from.
-    const charts = [...html.matchAll(/data-roadmap-seed="([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
-    // Issue #1363: a project's own timeline is drawn by the server, so only every project's has a seed.
-    assert.equal(charts.length, page === "projects-timeline" ? 1 : 0, page);
-    return html + charts.join("");
+    // Issue #1363: both timelines are drawn by the server, so no page holds a chart's encoded rows for a script to draw.
+    assert.doesNotMatch(html, /data-roadmap-seed/, page);
+    return html;
   };
-  for (const [page, params] of [["project-roadmap", { id: "api" }], ["project-roadmap", { id: "api", view: "timeline" }], ["projects-timeline", {}]]) {
+  for (const [page, params] of [["project-roadmap", { id: "api" }], ["project-roadmap", { id: "api", view: "timeline" }]]) {
     const at = `${page} ${params.view ?? ""}`;
     assert.ok((await draw(page, params, { flagged: 0 })).includes(WHY), `${at}: nobody flagged it, so it is read`);
     assert.ok(!(await draw(page, params)).includes(WHY), at);
   }
+  // Every project's timeline draws no flow's reason at all (the WorkTimeline card draws an item's title beside it), flagged or not.
+  for (const flagged of [0, 1]) assert.ok(!(await draw("projects-timeline", {}, { flagged })).includes(WHY), `projects-timeline, flagged ${flagged}`);
   // Each lane is a section of its own, so the panel ends where the next one begins.
   const lanesOf = async (over) => { const html = await draw("project-roadmap", { id: "api" }, over); return html.slice(html.indexOf('<section id="p-wrm-lanes"'), html.indexOf('<section id="p-wrm-plan"')); };
   const lanes = await lanesOf({});

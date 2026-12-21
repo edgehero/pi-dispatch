@@ -5,6 +5,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, doneItems, itemStatuses, refOfItem } from "../src/console/roadmap-status.mjs";
 import { agentRoadmap } from "../src/agent-read.mjs";
 import { roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "../src/console/panels/roadmap.mjs";
+import { FLEET_BAND_ROWS } from "../src/console/panels/roadmap-gantt.mjs";
 
 // The owner's question of 7 Dec, on the Timeline: "why can't I see what is parked and what is already done?" An item a
 // resident's open question names is parked (an operator's to see, since which item is the resident's words); an item the
@@ -173,13 +174,15 @@ test("the bounds hold: at most 50 done bars, the fleet's too, and no done item r
   const read = (p) => ({ current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { ...ROADMAP, project: p } }, proposal: null, pins: {}, last: null, log: [], facts: facts({ done: many }) });
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(""));
   const html = String((await renderPage("projects-timeline", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { projects: { projects }, triggers: { triggers: [] }, parked: [] }, roadmaps: { rows: [{ project: "a", read: read("a") }, { project: "b", read: read("b") }] } }, readOnly: false, theme: null, maxStreams: 4 })).html);
-  const fleet = seedOf(html);
-  assert.deepEqual(fleet.groups.map((g) => g.id), ["a", "b", "done:"]);
-  assert.equal(fleet.groups.at(-1).label, "Done (14 days)");
-  const doneRows = fleet.rows.filter((r) => r.group === "done:");
-  assert.equal(doneRows.length, ROADMAP_DONE_MAX);
-  assert.ok(doneRows.every((r) => r.lane === "done" && ["a", "b"].includes(r.project) && r.id === `done: ${r.project} ${r.ref}`));
+  // Issue #1363: drawn by the server, Done its own band at the foot, its first rows drawn and the 50 in the table under it.
+  const svg = /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+  assert.deepEqual([...svg.matchAll(/<text class="gt-grp" x="10" y="[\d.]+">([^<]+)<\/text>/g)].map((m) => m[1]), ["a", "b", "Done (14 days)"]);
+  assert.equal([...svg.matchAll(/<rect class="gt-b gt-b--fin"/g)].length, FLEET_BAND_ROWS, "a band draws its first rows");
+  const table = html.slice(html.indexOf('aria-label="Every project&#39;s roadmap"'));
+  assert.equal([...table.matchAll(/<td data-l="Lane">Done \(14 days\)<\/td>/g)].length, ROADMAP_DONE_MAX, "the table holds the newest 50");
+  assert.ok([...table.matchAll(/<td data-l="Project"><a class="link" href="\/projects\/(a|b)\/roadmap\?view=timeline">\1<\/a><\/td><td data-l="Item"><span class="code">[^<]+<\/span><\/td><td data-l="Lane">Done/g)].length === ROADMAP_DONE_MAX, "each named by its project");
   assert.match(html, /may be missing/, "and says the rest were cut");
+  assert.match(html, /: \d+ items are in the table below\./, "and that the drawing leaves some to the table");
 });
 
 test("the chart draws a done bar with its mark, a wait and a resident's question as a parked bar, and every word as text", () => {

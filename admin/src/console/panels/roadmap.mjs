@@ -1,7 +1,7 @@
 /**
  * A project's roadmap as the console reads it (issue #1254): the model every roadmap page draws from (`roadmapModel`), and
  * the parts the projects' Timeline, the central lists and a project's Overview share. A project's own Roadmap tab is drawn by
- * `roadmap-tab.mjs` (issue #1363, the WorkRoadmap card). The roadmap is pi-dispatch's own store (`roadmap-view.mjs`); the
+ * `roadmap-tab.mjs` (issue #1363, the WorkRoadmap card), every project's timeline by `projects-timeline.mjs` (the WorkTimeline card). The roadmap is pi-dispatch's own store (`roadmap-view.mjs`); the
  * settings are projects.json's, read from the snapshot.
  *
  * WHO SEES WHAT. Operators read the flow's one-line reasons and the goals, escaped. Viewers read references, lanes,
@@ -17,7 +17,7 @@ import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { dayText, exactTimeHtml } from "./common.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
+import { doneItems, itemStatuses, scheduleRoadmap, shortRefOf, statusWordOf } from "../roadmap-status.mjs";
 import { tidied } from "@edgehero/pi-dispatch/roadmap-asks";
 
 /** What the worker's journal names an item's own links not read whole by (roadmap-drive.mjs `DRIVE_LINKS_UNREAD`, issue #1310). */
@@ -205,10 +205,7 @@ function refHtml(m, ref) {
 
 /** How an item was closed, as a chip and the table say it (`ROADMAP_DONE_REASONS`). */
 export const DONE_WORDS = Object.freeze({ completed: "done", merged: "merged", "not-planned": "closed: not planned", closed: "closed" });
-/** Where a done item's bar begins, as the table says it. */
-const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
 const DAY_MS = 86_400_000;
-const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * The timeline's rows: each item on Now, Next or Later with a forecast, as references, lanes and dates alone (what the
@@ -280,53 +277,6 @@ export function roadmapDoneRows(m) {
   return m.done.map((d) => ({ ref: d.ref, label: m.short(d.ref), lane: "done", start: Math.min(d.start, d.closedAt - DAY_MS / 2), end: d.closedAt, reason: d.reason, began: d.began, from: d.from, capped: d.capped, kind: d.kind }));
 }
 
-/** A bar of the chart's seed: references, lanes, dates and closed words; the flow's reason only where an operator reads it. */
-const seedRow = ({ ref, label, labels, lane, start, end, estimated, waiting, after, pinned, pinnedWho, closed, status, blocked, blockedBy, deps, parkedBy, parkedWords, parkedResident, parkedWho, parkedSince, afterWaits, heldUntil, pull, why }) => ({ ref, label, ...(Object.keys(labels).length > 0 && { labels }), lane, start, end, estimated, ...(waiting === true && { waiting }), after, pinned, ...(pinnedWho !== undefined && { pinnedWho }), closed, status, blocked, blockedBy, deps, parkedBy, ...(parkedWords !== undefined && { parkedWords, parkedResident }), ...(parkedWho !== undefined && { parkedWho, parkedSince }), ...(afterWaits !== undefined && { afterWaits }), heldUntil, pull, ...(why !== undefined && { why }) });
-/** A done bar of the seed: its reference and its label, its dates, how it was closed and whether its start was held to the window. */
-const doneSeedRow = ({ ref, label, start, end, reason, capped }) => ({ ref, label, lane: "done", start, end, done: reason, capped });
-/** A done row of a Gantt's table: the same facts in words. */
-const doneTableRow = (d, first = []) => [...first, html`<span class="code">${d.ref}</span>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-"];
-
-/** The words a Gantt's table says of an item's state now. */
-const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
-/** The Now column of a Gantt's table: what holds it, whom it waits for, or that it is blocked. */
-const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
-/** The From column: the day, and whether it is an estimate or when it began waiting. */
-const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
-/**
- * What each mark of the chart means (issue #1289), as the RoadmapGantt card's legend says it, for the marks the chart
- * draws: `[class, words]`, each class a swatch drawn by the page's stylesheet as the chart draws its bars and arrows.
- */
-export const ROADMAP_LEGEND = Object.freeze([
-  ["done", "done"],
-  ["running", "being worked"],
-  ["parked", "parked, to today"],
-  ["waits", "waits for a person, after today"],
-  ["held", "held"],
-  ["blocked", "blocked"],
-  ["forecast", "forecast"],
-  ["estimated", "estimate"],
-  ["not-planned", "closed: not planned"],
-  ["forge", "depends on (forge)"],
-  ["flow", "depends on (the flow)"],
-]);
-/**
- * The legend under a chart, drawn by the server as text and classes (the console's CSP takes no style attribute). It sits
- * inside the chart's app, so it shows with the chart and never on a phone, where the table is the view.
- */
-const legendHtml = () => html`<ul class="rm-legend" aria-label="What the chart's marks mean">${ROADMAP_LEGEND.map(([key, words]) => html`<li><span class="rm-key rm-key--${key}" aria-hidden="true"></span>${words}</li>`)}</ul>`;
-/**
- * The chart's place on the page: its seed, the line it says while it draws, the chart, and its legend. `move` names the
- * project whose rows an operator may drag within their lane (issue #1294, a project's own Gantt on a console that takes
- * changes), else null.
- */
-const chartHtml = (seed, move = null) => html`<div class="rm-chart" data-roadmap-seed="${encodeURIComponent(JSON.stringify(seed))}"${move === null ? null : html` data-roadmap-move="${move}"`}><div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline.</p><div data-roadmap-chart></div>${legendHtml()}</div></div>`;
-/** The Done group's line under a Gantt: what it is, and that the forge's lists may have been cut. */
-const doneNote = (count, cut, unread = 0) => (count === 0 && !cut && unread === 0 ? null : html`<p class="muted">Done (${ROADMAP_DONE_DAYS} days): ${count} item${count === 1 ? "" : "s"} closed in the last ${ROADMAP_DONE_DAYS} days, each from where the roadmap first held it (else when it was opened) to when it closed${cut ? `; the forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier may be missing` : ""}${unread > 0 ? `; ${doneUnreadWords(unread)}` : ""}.</p>`);
-const doneUnreadWords = (n) => `the closed lists of ${n} repositor${n === 1 ? "y" : "ies"} did not answer at the last read, so what ${n === 1 ? "it" : "they"} closed is not shown`;
-
-/** The fleet's timeline's Done group: its id (no project id holds a colon), and how many done bars it draws at most. */
-const FLEET_DONE_GROUP = "done:";
 /** A central list's row group on the fleet's timeline: `list:<id>` (no project id holds a colon, nor does a list id). */
 const listGroupOf = (id) => `list:${id}`;
 
@@ -336,7 +286,7 @@ const listGroupOf = (id) => `list:${id}`;
  * project's row holds (not in its project's Now, Next or Later, or its project's roadmap is off or unread) has no bar,
  * and is named in the table. `bars` the projects' rows as drawn, each with its project; `read` the page's
  * `centralLists`. Each row's `list` names its list, which keeps its arrows to the list's own items
- * (timeline-client.mjs), and `where` says its project and its lane on the list.
+ * (`projects-timeline.mjs` draws them), and `where` says its project and its lane on the list.
  */
 export function listTimelineRows(read, bars) {
   const groups = [];
@@ -367,87 +317,6 @@ export function listTimelineRows(read, bars) {
     rows.push(...mine);
   }
   return { groups, rows, unbarred, undecoded };
-}
-
-/**
- * `p-projects-timeline`: every project's roadmap on one Gantt (the Projects section's Timeline). Each project's items of
- * Now, Next and Later are bars in the project's row, drawn as its own Roadmap tab draws them (a forecast, or an estimate
- * in its order); what each depends on is an arrow, across projects too; what holds it is on the bar. Under them, Done
- * (14 days): every project's items closed in the last 14 days, the most recently closed `ROADMAP_DONE_MAX`. A project
- * whose roadmap could not be read is named, never drawn empty. Between them, each central list a header row of its own,
- * its items drawn as their projects' bars with the arrows between them (`listTimelineRows`), and a table of the same.
- */
-export function projectsTimeline(view) {
-  const got = view?.data?.roadmaps ?? null;
-  const now = Number.isFinite(view?.data?.now) ? view.data.now : 0;
-  if (got === null || got.unreadable) return ui.card({ title: "Timeline", body: html`<p class="note">The roadmaps could not be read; nothing is drawn rather than an empty timeline.</p>` });
-  const rows = [];
-  const doneAll = [];
-  const unread = [];
-  const shown = [];
-  let doneCut = false;
-  for (const { project, read } of Array.isArray(got.rows) ? got.rows : []) {
-    const m = roadmapModel({ query: { id: project }, role: view?.role, readOnly: true, data: { snapshot: view?.data?.snapshot ?? null, roadmap: read, now, residentItems: view?.data?.residentItems ?? null } });
-    if (m.project === null) continue;
-    // A roadmap that could not be read, or does not decode, is named: never drawn as one with nothing on it.
-    if (m.unreadable || read?.current?.corrupt) {
-      unread.push(project);
-      continue;
-    }
-    if (m.roadmap === null) continue;
-    for (const d of roadmapDoneRows(m)) doneAll.push({ ...d, project });
-    if (m.facts?.doneCut === true) doneCut = true;
-    const bars = roadmapTimelineRows(m, now);
-    if (bars.length === 0) continue;
-    shown.push(project);
-    for (const bar of bars) rows.push({ ...bar, project });
-  }
-  const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
-  const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
-  const more = Number.isSafeInteger(got.more) && got.more > 0 ? html`<p class="note">${got.more} more project${got.more === 1 ? "" : "s"} with a roadmap ${got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${got.rows.length}.</p>` : null;
-  // Central lists that could not be read are said, never drawn as none.
-  const listsUnread = view?.data?.centralLists?.unreadable ? html`<p class="note">The central lists could not be read, so none is drawn.</p>` : null;
-  const listsUndecoded = lists.undecoded.length > 0 ? html`<p class="note">${lists.undecoded.length === 1 ? "The list" : "The lists"} ${lists.undecoded.join(", ")} did not decode, so ${lists.undecoded.length === 1 ? "it is" : "they are"} not drawn.</p>` : null;
-  const unreadNote = unread.length > 0 || more || listsUnread || listsUndecoded ? html`${unread.length > 0 ? html`<p class="note">${unread.join(", ")}: the roadmap could not be read.</p>` : null}${more}${listsUnread}${listsUndecoded}` : null;
-  // With no project's bar drawn, a list's items are still named in its table (an item with no bar is never left out).
-  if (rows.length + done.length === 0) return ui.card({ title: "Timeline", body: html`${ui.empty({ status: "idle", icon: "folder", title: "Nothing on a roadmap yet", body: "A project's items appear here once its roadmap is on and has kept an update." })}${listsTableHtml(lists)}${unreadNote}` });
-  const groups = [...shown.map((id) => ({ id, label: id })), ...lists.groups, ...(done.length > 0 ? [{ id: FLEET_DONE_GROUP, label: `Done (${ROADMAP_DONE_DAYS} days)` }] : [])];
-  // A list's row is its project's bar under the list's header; `list` keeps its arrows to the list's own items.
-  const listSeed = (r) => ({ id: `${listGroupOf(r.list)} ${r.project} ${r.ref}`, group: listGroupOf(r.list), list: r.list, where: r.where, ...seedRow(r) });
-  const seed = { now, groups, rows: [...rows.map((r) => ({ id: `${r.project} ${r.ref}`, group: r.project, ...seedRow(r) })), ...lists.rows.map(listSeed), ...done.map((d) => ({ id: `${FLEET_DONE_GROUP} ${d.project} ${d.ref}`, group: FLEET_DONE_GROUP, project: d.project, ...doneSeedRow(d) }))] };
-  const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
-  const projectLink = (id) => html`<a class="link" href="${hrefOf("project-roadmap", { id, view: "timeline" })}">${id}</a>`;
-  const table = ui.tbl({
-    label: "Every project's roadmap",
-    stack: true,
-    heads: ["Project", "Item", "Lane", "Now", "From", "Until", "Depends on"],
-    rows: [
-      ...rows.map((r) => [projectLink(r.project), html`<span class="code">${r.ref}</span>`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after)]),
-      ...done.map((d) => doneTableRow(d, [projectLink(d.project)])),
-    ],
-  });
-  const chart = chartHtml(seed);
-  const listTable = listsTableHtml(lists);
-  const listCount = lists.groups.length;
-  return ui.card({ title: "Timeline", sub: `${shown.length} project${shown.length === 1 ? "" : "s"}, ${rows.length} item${rows.length === 1 ? "" : "s"}${listCount > 0 ? `, ${listCount} list${listCount === 1 ? "" : "s"}` : ""}, ${done.length} done in ${ROADMAP_DONE_DAYS} days`, body: html`${chart}${unreadNote}${doneNote(done.length, doneCut || doneAll.length > done.length)}${table}${listTable}<p class="muted">Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.${listCount > 0 ? " A list's items are drawn as their projects' bars, in the list's order." : ""}</p>` });
-}
-
-/**
- * The fleet timeline's lists as a table under the projects' (`listTimelineRows`): each list's items in its order, the
- * project each is of, its lane on the list, and its project's bar in words; an item with no bar says why.
- */
-function listsTableHtml(lists) {
-  if (lists.rows.length + lists.unbarred.length === 0) return null;
-  const listLink = (id, name) => html`<a class="link" href="${hrefOf("projects-lists", { id })}">${name}</a>`;
-  return ui.tbl({
-    label: "Every central list",
-    stack: true,
-    heads: ["List", "Item", "Project", "Lane on the list", "Now", "From", "Until"],
-    rows: [
-      ...lists.rows.map((r) => [listLink(r.list, r.listName), html`<span class="code">${r.ref}</span>`, r.project, laneLabel(r.listLane), nowWords(r), fromWords(r), isoDay(r.end)]),
-      ...lists.unbarred.map((u) => [listLink(u.list, u.listName), html`<span class="code">${u.ref}</span>`, "-", laneLabel(u.listLane), "no bar: not on its project's Now, Next or Later", "-", "-"]),
-    ],
-  });
 }
 
 /** Who wrote a log row, as What changed says it (a central list's Lists tab says its own rows the same way). */

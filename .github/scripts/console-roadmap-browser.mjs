@@ -33,6 +33,8 @@ export const ROADMAP_DOCS = Object.freeze([
 	"project-roadmap.operator", "project-roadmap.viewer",
 	"project-roadmap-timeline.operator", "project-roadmap-timeline.viewer",
 	"projects-timeline.operator", "projects-timeline.viewer",
+	// Issue #1363: every project's timeline with what holds what across projects, a list's band and its three cards under it.
+	"panels.projects-timeline-working.operator", "panels.projects-timeline-working.viewer",
 	"panels.roadmap-working.operator", "panels.roadmap-working.viewer",
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
 	// Central lists: the Lists tab's board, laid out as the Roadmap tab's lanes.
@@ -94,9 +96,10 @@ export function roadmapMetrics() {
 	const main = document.querySelector("main");
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
-	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them.
-	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-projects-timeline");
-	const cards = document.querySelector(".rm-cards");
+	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them; every
+	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it.
+	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-wtl-chart");
+	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".tl-row3");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row), chart,
 		board: boardEl && shown(boardEl) ? box(boardEl) : null, cards: cards && shown(cards) ? box(cards) : null,
