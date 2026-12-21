@@ -331,22 +331,6 @@ export const writerText = (row) => {
   return "unknown";
 };
 
-/** Where a move took an item, as the log says it: from a lane to a lane, or within one (issue #1294, a reorder). */
-const moveWords = (from, to) => (from !== null && from !== undefined && from === to ? `moved within ${laneLabel(to)}` : `${laneLabel(from)} to ${laneLabel(to)}`);
-
-/** A log row as What changed says it: `m.short` draws each reference (a list's by its projects' repositories). */
-export function rowText(m, row) {
-  // Issue #1294: a person's move of several keeps each item's change beside the first's.
-  if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return html`${row.changes.length} items moved<ul class="rm-choices">${row.changes.slice(0, 8).map((c) => html`<li>${refHtml(m, c.ref)} ${moveWords(c.from, c.to)}</li>`)}${row.changes.length > 8 ? html`<li class="muted">and ${row.changes.length - 8} more</li>` : null}</ul>`;
-  // Issue #1294: an item a person added, or made on the forge and added, says so.
-  if (row?.kind === "person-move" && (row.ask === "add" || row.ask === "make") && row.from === null) return html`${refHtml(m, row.ref)} ${row.ask === "make" ? "made and added to" : "added to"} ${laneLabel(row.to)}`;
-  if (row?.kind === "person-move" || row?.kind === "apply-request") return html`${refHtml(m, row.ref)} ${moveWords(row.from, row.to)}${row.kind === "apply-request" ? " (a request applied)" : ""}`;
-  if (row?.kind === "apply-proposal") return `a proposal applied: ${row.applied ?? 0} change${row.applied === 1 ? "" : "s"}`;
-  const counts = [Number.isSafeInteger(row?.applied) ? `${row.applied} applied` : null, Number.isSafeInteger(row?.clamped) && row.clamped > 0 ? "clamped" : null, Number.isSafeInteger(row?.requests) && row.requests > 0 ? `${row.requests} waiting for you` : null].filter(Boolean);
-  const changes = Array.isArray(row?.changes) ? row.changes.filter((c) => c.ref !== null) : [];
-  return html`${counts.length > 0 ? counts.join(", ") : String(row?.outcome ?? "")}${changes.length > 0 ? html`<ul class="rm-choices">${changes.slice(0, 8).map((c) => html`<li>${refHtml(m, c.ref)} ${laneLabel(c.from)} to ${laneLabel(c.to)}: ${c.outcome === "request" ? "waits for you" : c.outcome}</li>`)}${changes.length > 8 ? html`<li class="muted">and ${changes.length - 8} more</li>` : null}</ul>` : null}`;
-}
-
 /**
  * `p-project-now`, a project's Overview: its roadmap's Now, each item with its marks, and the way to the roadmap. Not
  * drawn for a project whose roadmap is off.

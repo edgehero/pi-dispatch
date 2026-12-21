@@ -23,8 +23,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  RoadmapUpdate: "Proposed by #1254: a roadmap update's run page; its ledger arrives when it is built.",
-  RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",

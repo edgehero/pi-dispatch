@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, doneItems, itemStatuses, refOfItem } from "../src/console/roadmap-status.mjs";
@@ -37,7 +36,6 @@ async function page(qs, d, role = "operator") {
   assert.ok(parsed.query, parsed.refusal);
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
 }
-const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
 /**
  * Issue #1363: a project's timeline is drawn by the server from these rows (`roadmap-gantt.mjs`): each bar of Now, Next and
  * Later, then each done bar, as the page's model makes them for the reader.
@@ -185,15 +183,19 @@ test("the bounds hold: at most 50 done bars, the fleet's too, and no done item r
   assert.match(html, /: \d+ more items are in the table below\./, "and that the drawing leaves some to the table");
 });
 
-test("the chart draws a done bar with its mark, a wait and a resident's question as a parked bar, and every word as text", () => {
-  const source = readFileSync(new URL("../src/console/timeline-client.mjs", import.meta.url), "utf8");
-  const mount = source.slice(source.indexOf("const ROADMAP_LANES"), source.indexOf("window.piDispatchRoadmapTimeline"));
-  assert.match(mount, /done: "Done \(14 days\)"/);
-  assert.match(mount, /"not-planned": "\\u2715 not planned"/);
-  assert.match(mount, /`waits for \$\{r\.parkedWho\} since \$\{dayText\(r\.parkedSince\)\}`/);
-  assert.match(mount, /`after \$\{labelOf\(r, r\.afterWaits\.ref\)\} \(waits for \$\{r\.afterWaits\.who\}\)`/);
-  assert.ok(mount.indexOf("r.afterWaits") < mount.indexOf("starts when a Now slot frees"), "never \"starts when a Now slot frees\" for an item after one that waits");
-  assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML/);
+test("the timeline draws a done bar with its mark, a wait and a resident's question as a parked bar, what is after a wait as after it, and every word as text", async () => {
+  // Issue #1363: the browser's chart (timeline-client.mjs) drew these until every roadmap's timeline became the server's
+  // (`roadmap-gantt.mjs`), and the chart's code went; the same claims, held to the drawing the page now serves.
+  const roadmap = { ...ROADMAP, waitsFor: { [R(2)]: { who: "<b>ops</b>", since: "2026-10-03" } } };
+  const svg = svgOf(await page("id=web", data({ roadmap })));
+  assert.match(svg, /<text class="gt-grp" x="10" y="[\d.]+">Done \(14 days\)<\/text>/);
+  assert.match(svg, /<text class="gt-note gt-note--fin"[^>]*>✕ closed: not planned 5 Oct<\/text>/);
+  assert.match(svg, /<text class="gt-note gt-note--parked"[^>]*>waits for &lt;b&gt;ops&lt;\/b&gt; since 3 Oct<\/text>/, "the flow's label, an operator's, as text");
+  // #3 comes after #2 in the flow's order and #2 waits for a person: its note says so, never that it starts when a slot frees.
+  assert.match(svg, /<text class="gt-note gt-note--plan"[^>]*>after web#2 \(waits for &lt;b&gt;ops&lt;\/b&gt;\)<\/text>/);
+  assert.doesNotMatch(svg, /<b>ops<\/b>|starts when a Now slot frees/);
+  const resident = svgOf(await page("id=web", data({ parked: [asked(QID)], residentItems: { items: { [QID]: R(2) } } })));
+  assert.match(resident, /<text class="gt-note gt-note--parked"[^>]*>resident planner: awaiting owner decision<\/text>/);
 });
 
 test("an item a lane still holds is shown there as closed on the forge, never also as a finished bar: the chart's rows stay one per item", async () => {

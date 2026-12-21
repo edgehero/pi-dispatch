@@ -412,8 +412,7 @@ export function roadmapPlanTab(view) {
 
 // ---- the timeline -------------------------------------------------------------------------------------------------------------
 
-const DAY_MS = 86_400_000;
-const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+const isoDay =(ms) => new Date(ms).toISOString().slice(0, 10);
 const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
 const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
 const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);

@@ -10,7 +10,6 @@ import { PAGE_CSS, SHELL_CSS, cssBlocks, pageCss, splitSelectors } from "../src/
 import { CONSOLE_CSS } from "../src/console/style.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
 import { RUNS_CSS } from "../src/console/runs-css.mjs";
-import { ROADMAP_CSS } from "../src/console/roadmap-css.mjs";
 
 // The Pulse tokens (issue #737): the copy is the pinned design file, its two functions keep their contract, and every
 // foreground the design system puts on a ground passes WCAG 2 contrast in both themes.
@@ -526,7 +525,7 @@ test("a user transcript timestamp uses muted ink on its running tint, in both th
   for (const theme of THEMES) assert.ok(contrast(colorOf("ink-muted", theme), colorOf("running-tint", theme)) >= 4.5, theme);
 });
 
-test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its tint, and the chart's notes, legend and Move on their surface (#1289, a placement check)", () => {
+test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its tint, and the timeline's notes, legend and Move on their ground (#1289, #1363, a placement check)", () => {
   // The two pairs the Roadmap tab's new tones add, by name: an open pull request, a closed or done item (ok), and a
   // blocked one (attention), each a chip of its tone's ink on its tint.
   for (const pair of ["ok-ink on ok-tint", "attention-ink on attention-tint"]) {
@@ -540,14 +539,22 @@ test("a roadmap's marks are pinned pairs in both themes: each chip's ink on its 
     assert.ok(PAIRS.includes(`${ink} on ${tint} 4.5`), status);
     for (const theme of THEMES) assert.ok(contrast(colorOf(ink, theme), colorOf(tint, theme)) >= 4.5, `${status}, ${theme}`);
   }
-  // The chart is drawn on the surface (`.vis-timeline`), and so is a note beside a bar; the legend and an item's Move are on
-  // a card's and a lane's surface. Every colour those rules set, read from the stylesheet, is a pinned pair there.
-  assert.match(ROADMAP_CSS, /\n\.rm-chart \.vis-timeline\{[^}]*background:var\(--surface\);/);
-  assert.match(ROADMAP_CSS, /\n\.rm-lane\{[^}]*background:var\(--surface\)\}/);
-  const inks = rulesIn(ROADMAP_CSS).filter(([sel]) => /^\.rm-bar__note|^\.rm-legend|^\.rm-move>summary/.test(sel)).flatMap(([sel, body]) => [...body.matchAll(/(?:^|;)color:var\(--([a-z-]+)\)/g)].map((m) => [sel, m[1]]));
+  // Issue #1363: every roadmap page's timeline is the server's SVG in bundle.css's frame (`.gt-wrap`), on the surface, and a
+  // note beside a bar is drawn on it with a halo of the same surface; the legend stands in a card (`.wf-card`), on the
+  // surface too. An open Move on a list's item (`.wl-move`) is its ink on the inset. Every colour those rules set, read from
+  // the stylesheet the pages load, is a pinned pair on its ground. (The browser chart's own sheet, roadmap-css.mjs, held
+  // these rules until no page loaded it.)
+  assert.match(PULSE_CSS, /\n\.gt-wrap \{[^}]*background: var\(--surface\);/);
+  assert.match(PULSE_CSS, /\n\.gt-note \{[^}]*stroke: var\(--surface\);/);
+  assert.match(PULSE_CSS, /\n\.wf-card \{[^}]*background: var\(--surface\);/);
+  const inks = rulesIn(PULSE_CSS).flatMap(([sel, body]) => {
+    const ground = /^\.gt-note|^\.rm-legend/.test(sel) ? "surface" : /^\.wl-move\[open\] > summary$/.test(sel) ? (/background: var\(--([a-z0-9-]+)\)/.exec(body)?.[1] ?? null) : null;
+    return ground === null ? [] : [...body.matchAll(/(?:^|;)\s*(?:color|fill): var\(--([a-z-]+)\)/g)].map((m) => [sel, m[1], ground]);
+  });
   assert.deepEqual([...new Set(inks.map(([, ink]) => ink))].sort(), ["attention-ink", "ink", "ink-muted", "ok-ink", "parked-ink", "running-ink"]);
-  for (const [sel, ink] of inks) {
-    assert.ok(PAIRS.includes(`${ink} on surface 4.5`), `${sel}: ${ink} on surface is a pinned pair`);
-    for (const theme of THEMES) assert.ok(contrast(colorOf(ink, theme), colorOf("surface", theme)) >= 4.5, `${sel}: ${ink} on surface, ${theme}`);
+  assert.deepEqual(inks.filter(([sel]) => sel.startsWith(".wl-move")).map(([, ink, ground]) => `${ink} on ${ground}`), ["ink on surface-2"]);
+  for (const [sel, ink, ground] of inks) {
+    assert.ok(PAIRS.includes(`${ink} on ${ground} 4.5`), `${sel}: ${ink} on ${ground} is a pinned pair`);
+    for (const theme of THEMES) assert.ok(contrast(colorOf(ink, theme), colorOf(ground, theme)) >= 4.5, `${sel}: ${ink} on ${ground}, ${theme}`);
   }
 });
