@@ -2889,6 +2889,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363 row G), Projects > Lists from its card.** `/projects/lists` (`?id=<list>`) shall be drawn as the
+  WorkLists card draws it, in the one shell, under the head Projects and the card's line, the crumbs ending in the list drawn
+  whole: the list's board (`p-wl-board`: its name, its projects and Now limit, Now, Next, Later and Not planned side by side,
+  each item by its project and its short reference, the status slot's mark where a run of it waits on a person, its other
+  marks under it, an operator's Move behind its round button and the drag, then Not on the list and About this list, with
+  Delete the list, folded) over every list (`p-wl-lists`: each list's name and id, projects, how full its Now is and its
+  notes, Add a list folded under it, and No list yet), beside what changed (`p-wl-changed`, a line a change, Undo on the
+  newest line of an item still where it put it) and who may move its items (`p-wl-who`, the list's `projectEdits`, with
+  Change the list folded under it). It is drawn from the bundle's rules alone. The page reads every list's lanes for its
+  table; the fleet chat's read of it does not. Every add, change, delete, move, pin and unpin is the action it was, with its
+  preview, Confirm or Undo and audit row, and a viewer, a read-only console and an agent's token read what they read before.
+  The old cards it replaced (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapPhone) stay in
+  `design/legacy` with ledgers that name where each part went, until the issue's last part deletes them.
 - **AMENDED 2026-12-21 (#1363 row F), every project on one timeline from its card.** `/projects/timeline` shall be drawn as the
   WorkTimeline card draws it, in the one shell under the Projects head, its panels in the card's order: every project's
   roadmap on one timeline (`p-wtl-chart`) drawn by the server in the marks a project's own timeline has, a band a project,
@@ -2958,8 +2971,6 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`?view=`) says which comes first. The page reads the lanes' cards (each item's badge and what it cost so far) and, for
   an operator's load alone and never the fleet chat's, the titles pi-dispatch keeps of the items it worked on. Every move,
   pin, apply, keep as is, add, make and drive switch is the action it was, with its preview, Confirm or Undo and audit row.
-  The old cards it replaced (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapPhone) stay in
-  `design/legacy` with ledgers that name where each part went, until the issue's last part deletes them.
 
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
@@ -14890,8 +14901,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   own roadmap is off or in advise mode, and that no other list grants, is offered no roadmap tool at all; a move or a pin
   naming the list, a resident's `"list"` among them, is refused with the closed word `no-project-edits`. People on the
   Lists tab, operators' agents and the fleet chat still move and pin its items (`list-move`, `list-pin`,
-  `list-unpin`). About this list says which it is to every role, the list's row notes it when off, and an agent's copy
-  carries `projectEdits: false`. A declaration written again after a project left `projects.json` keeps the switch and
+  `list-unpin`). About this list (Who may move its items since #1363 row G) says which it is to every role, the list's
+  row notes it when off, and an agent's copy carries `projectEdits: false`. A declaration written again after a project left `projects.json` keeps the switch and
   every field this release does not know, and so does a `list-edit`. The console and the worker go together: an
   earlier console takes the switch off when it writes the declaration again, and an earlier worker ignores it
   (`docs/upgrading.md`).
@@ -15642,3 +15653,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one roadmap item's page from its card": `/projects/<id>/roadmap/<item>`, the WorkRoadmapItem card's panels in its order, each item on the tab linking to it, the tab's actions previewed in the slot with their Undo, the project's measured item cost and the item's spend so far, what was asked of the host read again while it waits, a proposal applied whole its applier's, and a tile naming #1241 where the council has roadmap in its mandate. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an item's own page)": it reads the log whole, the work record and the item cost, and names parts, links and the flow's refused changes; nothing stored is new. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; `roadmap-move`, `roadmap-pin`, `roadmap-unpin`, `roadmap-add` and `roadmap-make` are the tab's own), `REQ-CONSOLE-SECURITY` (a title and the flow's reason an operator's; the fleet chat's load reads no title), `REQ-FLEET-CHAT`, `REQ-PROJECT-COUNCIL`. |
 | 2026-12-21 (#1363 row E, a roadmap update's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a roadmap update's own page from its card": the WorkRoadmapRun card's panels at `/projects/<id>/roadmap/update`, each change with its reason and result, what the flow read, the checks in the judge's order with a refusal failing the check its reason names, every state as a tile with its act, Update now at the head, the newest update alone since no snapshot or plan is kept after its job. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an update's own page)", Last update opens the page in place of the run. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a reason is an operator's alone and never a flagged request's; a viewer and a read-only console get no form), `REQ-OPERATOR-CONSOLE-ACTIONS` (Update now, Apply the proposal and Keep as is are the actions they were), `REQ-PROJECT-COUNCIL`. |
 | 2026-12-21 (#1363 row F, every project on one timeline) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "every project on one timeline from its card": the WorkTimeline card's panels in its order, the chart drawn by the server with a band a project, each central list's band and Done (14 days), arrows across projects, its bounds (16 weeks, 12 items a band, 96 in all) and what it leaves out said whenever it does, the project filter, Only what is blocked or parked and the range as links, the path's tile naming #1308, what needs a person with what each holds up and Decide, what is blocked and for how long, an operator's titles read for an operator's load alone, and no roadmap page loading the browser's timeline library. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (every project's timeline)": what an arrow is across projects, a forge link from another project's open item blocking, an estimate in its own project's order, what an item holds up, how long a blocked item waits, and what is not drawn without a goal's date; and CORRECTED: row C's acceptance said every project's timeline kept the browser's chart. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the page draws no form; Decide is a link to the page where a person answers, with its own checks; a viewer, an agent's token and a read-only console get none, and no title or flow's words reach a viewer's page or the fleet chat's load), `REQ-OPERATOR-CONSOLE-ACTIONS` (no action is added or changed), `INT-ROADMAP-STATE` and `INT-ROADMAP-CONTRACT` (nothing stored changes), `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash). |
+| 2026-12-21 (#1363 row G, Projects > Lists) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Projects > Lists from its card": the WorkLists card's panels in its order (the board, every list, what changed, who may move its items), the list management of the old Lists tab folded in them, the head and crumbs, every list's lanes read for the table and not for the fleet chat. The bullet of 2026-12-08 stands for what the page holds. **`REQ-ROADMAPS` AMENDED**, "Acceptance (a list kept from its projects' jobs and residents)": the switch is said under Who may move its items, where About this list said it; "Acceptance (central lists)" stands. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same list actions, the board's moves at once with an Undo), `REQ-CONSOLE-SECURITY` (the goals an operator's, no name or goals in an agent's copy, no control for a viewer or a read-only console), `REQ-FLEET-CHAT` (its read of the lists is as it was). |

@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: Projects > Lists as one page
+
+Projects > Lists ([central lists](roadmaps.md#central-lists)) is one page at the address it had: the chosen list's board, its
+four lanes side by side with each item's Move behind a round button, over a table of every list, beside what changed and who
+may move its items. A link to one of the old cards by its anchor (`#p-list-lanes`) opens the page at its top. Upgrade the
+console alone: nothing stored changes shape, the tab now reads every list's lanes for its table (as the Timeline does), and no
+worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
+
 ## Next release: every project on one timeline, drawn by the server
 
 Projects > Timeline ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it

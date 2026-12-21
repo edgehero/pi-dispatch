@@ -14450,9 +14450,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `?id=<l>`) reads every list with `makeListsService().all({ projectIds })` (each declaration with every project
   projects.json no longer names left out and noted, `{ corrupt: true }` for one that does not decode) and the one it
   draws with `.read(id, { projectIds, logRows: 10 })`; the fleet's Timeline reads `all({ projectIds, lanes: true })`,
-  each list with its record as the planners take it. All with `keep: false`: a page's read writes nothing, so the drop
+  each list with its record as the planners take it, and so does the Lists tab since #1363 (AMENDED 2026-12-21, row G),
+  for how full each list's Now is, while the fleet chat's read of the same page keeps `all({ projectIds })`. All with `keep: false`: a page's read writes nothing, so the drop
   is stored by the list's next confirm. `GET /api/roadmap/list-board?id=<l>` (viewer, the Lists tab's own query rules:
-  `id` a list id, else a 400) answers `{ panels: [{ id, html }] }` for `p-list-lanes` and `p-list-changes`, drawn for
+  `id` a list id, else a 400) answers `{ panels: [{ id, html }] }` for the WorkLists card's `p-wl-board`, `p-wl-lists` and
+  `p-wl-changed` (AMENDED 2026-12-21, #1363 row G, where they were `p-list-lanes` and `p-list-changes`), drawn for
   the session's role, and takes the session's flash, as `GET /api/roadmap/board` does. A drop on a list's board posts
   `list-move` with `{ list, lane, ref | refs, above | below }`. An agent token's copy of the page's data
   (`agentLists`, `agentListBoard`) holds each list's id, projects, Now limit, the notes of projects that went, its lanes,
@@ -14460,7 +14462,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   name, its goals or the declaration's stored text. (AMENDED 2026-12-09, issue #1346) An agent's copy of a declaration
   carries `projectEdits: false` where it is off, a closed boolean, and nothing else of the switch. The Add and Change
   forms send `projectEdits` always (a hidden `false` before a checkbox that sends `true`); the list's row and About this
-  list say when it is off.
+  list say when it is off (Who may move its items, since #1363 row G).
 - **`roadmap:<p>:answers` (ADDED 2026-12-13, #1242)**: a sorted set by when, each member `{ id, choice, by, at }`: the request's `roadmapRequestId`
   (`worker/src/roadmap-request.mjs`), `apply` or `keep`, and `person` or `agent`, never a name, a reference or a text. Written under the
   roadmap's lock by the change of the proposal that settles the request (`editProposal`'s `answered`: the console's Apply of one request, and Keep as
@@ -23634,3 +23636,4 @@ is said before a run draws it.
 | 2026-12-21 (#1318, the recheck) | **`INT-CONTAINER-JOB-INPUTS` CORRECTED**, the portfolio snapshot's read of the days past the last 7: a mirror read of them that answered in full counts as whole, and this host's files are skipped, only where the index holds every run back to the 90-day start (`readMirrorStart`: its trusted `runs:since` and its `runs:horizon` at or before it), where any full answer did; a mirror armed under 90 days ago, or refilling after a lost Valkey, dropped this host's older runs. **Code evidence**: worker/src/run-mirror.mjs -> readMirrorStart; worker/src/portfolio-snapshot.mjs -> readOlderItemRuns. |
 | 2026-12-21 (#1363 row C, the Roadmap tab) | **`INT-ROADMAP-STATE` AMENDED**, "A person's change": `GET /api/roadmap/board` answers the WorkRoadmap card's panels, `p-wrm-lanes`, `p-wrm-timeline` and `p-wrm-changed`, and takes the page's `range`. No key, field, file or write moves: the snapshot's label trigger rows gain the project their `run.roadmapDrive` names, a read. **UNCHANGED, checked**: `INT-ROADMAP-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `INT-TRIGGERS-FILE-CONTRACT`. |
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the console's copy `alloc:snapshot`: a roadmap item's page reads it too, alone (`readPortfolioEvidence`, the reader `readAllocations` now calls for Budget split), for its project's `itemCost`. No key, field or write moves. **UNCHANGED, checked**: `INT-ROADMAP-STATE` (the page reads the log through the store's own `log(p, count)`, up to `ROADMAP_LOG_MAX`, and every other key as the tab does), `INT-ROADMAP-ITEMS` (the facts' `parent`, `children`, `blockedBy` and `blocks` as kept), `INT-ROADMAP-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `INT-PROJECTS-FILE-CONTRACT`. |
+| 2026-12-21 (#1363 row G, Projects > Lists) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers the WorkLists card's panels, `p-wl-board`, `p-wl-lists` and `p-wl-changed`; the Lists tab reads every list with its record (`lanes: true`), as the fleet's Timeline does, and the fleet chat's read of that page does not. No key, field, file or write moves. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, the agent's copy of the lists (`agentLists`, `agentListBoard`). |
