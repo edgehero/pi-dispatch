@@ -43,7 +43,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "89c87a57d74d60d45e58b8f7be1747ed7c3cdfd4fccc403ed9bdafb689ecfbbb", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "e4e5d9377b4ba8c07702edbce83133051bfd271935f1999d4d2603d5e2fc7568", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -95,9 +95,10 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
+  assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
   assert.equal(PAGE_CSS.login, PAGE_CSS["login-code"], "the two sign-in pages are one card's rules");
   // The audit log's viewer refusal draws the error card inside the signed-in frame, on the audit page's body.

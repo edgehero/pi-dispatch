@@ -19,7 +19,16 @@
  *
  * WHAT IT DOES NOT DRAW: the card's path to a goal date and its slack, and the goal's diamond (no goal has a date in
  * projects.json, and a forecast from outcomes waits for #1308), and other projects' items that wait on this one (the page
- * reads this project's roadmap alone).
+ * reads this project's roadmap alone). Nor a bar wholly outside the weeks it draws: the whole roadmap is drawn from at most
+ * four weeks back to at most 16 weeks on from there, so a long roadmap keeps bars a reader can see, and the page says how many
+ * items lie outside and that its table holds them (`ganttOutside`). A week's day is written only where it does not run into
+ * the next one written.
+ *
+ * A ROW IS DRAGGED WITHIN ITS LANE (#1294, kept by #1363): for an operator on a console that takes changes the drawing names the
+ * project (`data-roadmap-rows`) and each row of Now, Next and Later its item and lane (`g.gt-row[data-ref][data-lane]`, one
+ * closed on the forge `data-fixed`), with a band under its label to take hold of (`.gt-hit`); the board's script
+ * (`board-client.mjs`, `mountTimelineRows`) moves it up or down its lane and sends the same `roadmap-move` the lanes' drag
+ * does. A Done row never moves, and a move to another lane is the lanes'.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -36,6 +45,12 @@ const ROW_H = 30;
 const BAR_H = 16;
 /** The narrowest bar, so a day's item stays a bar a reader can see. */
 const BAR_MIN = 4;
+/** The whole roadmap's weeks: from at most this many weeks before today, and at most this many weeks from there. */
+const BACK_WEEKS = 4;
+export const GANTT_WEEKS_MAX = 16;
+/** How wide a week's day is read at, a character each, and the room left after it, so two days written never touch. */
+const WEEK_PX = 6.8;
+const WEEK_GAP = 12;
 /** How wide a reference and a title are read at, a character each, so a label that would run into the chart is cut. */
 const REF_PX = 7;
 const TITLE_PX = 6.3;
@@ -68,19 +83,34 @@ const mondayOnOrBefore = (ms) => {
 };
 
 /**
- * The window a range draws, `{ from, to }` in epoch ms, whole weeks from a Monday: two weeks takes a week before today and two
- * after; the whole roadmap takes every bar, and at least a week either side of today.
+ * The window a range draws, `{ from, to, cut }` in epoch ms, whole weeks from a Monday: two weeks takes a week before today and
+ * two after; the whole roadmap takes every bar and at least a week either side of today, from no more than `BACK_WEEKS` before
+ * today and for no more than `GANTT_WEEKS_MAX` weeks, `cut` saying it ends before the last bar does.
  */
 export function ganttWindow(bars, now, range = "all") {
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   if (range === "2w") {
     const from = mondayOnOrBefore(today - 7 * DAY_MS);
-    return { from, to: mondayOnOrBefore(today + 14 * DAY_MS) + 7 * DAY_MS };
+    return { from, to: mondayOnOrBefore(today + 14 * DAY_MS) + 7 * DAY_MS, cut: false };
   }
   const starts = bars.map((b) => b.start).filter(Number.isFinite);
   const ends = bars.map((b) => b.end).filter(Number.isFinite);
-  const from = mondayOnOrBefore(Math.min(today - 7 * DAY_MS, ...starts));
-  return { from, to: mondayOnOrBefore(Math.max(today + 7 * DAY_MS, ...ends)) + 7 * DAY_MS };
+  const from = Math.max(mondayOnOrBefore(today - BACK_WEEKS * 7 * DAY_MS), mondayOnOrBefore(Math.min(today - 7 * DAY_MS, ...starts)));
+  const whole = mondayOnOrBefore(Math.max(today + 7 * DAY_MS, ...ends)) + 7 * DAY_MS;
+  const to = Math.min(whole, from + GANTT_WEEKS_MAX * 7 * DAY_MS);
+  return { from, to, cut: to < whole };
+}
+
+/** Whether a row's bar lies wholly outside the window, so the drawing leaves it to the table. A row with no dates is drawn. */
+const outside = (r, win) => Number.isFinite(r.start) && Number.isFinite(r.end) && (r.end <= win.from || r.start >= win.to);
+
+/**
+ * What the timeline leaves out at a range: how many of its rows (`rows` and `done`, as `ganttSvg` takes them) lie wholly outside
+ * the weeks it draws, the day those weeks end, and whether the whole roadmap was cut at `GANTT_WEEKS_MAX` weeks.
+ */
+export function ganttOutside(rows, done, now, range = "all") {
+  const win = ganttWindow([...rows, ...done], now, range);
+  return { count: [...rows, ...done].filter((r) => outside(r, win)).length, to: win.to, cut: win.cut };
 }
 
 /** `text` cut to `px` at `per` a character, with an ellipsis where it was cut. */
@@ -134,9 +164,11 @@ function doneNote(m, d) {
  */
 export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromPlan = () => false, label }) {
   const lanes = new Map(["now", "next", "later"].flatMap((lane) => m.lanes[lane].map((item) => [item.ref, item])));
-  const bands = BANDS.map(([key, words]) => ({ key, words, rows: key === "done" ? done.map((d) => ({ ...d, done: true })) : rows.filter((r) => r.lane === key) })).filter((b) => b.rows.length > 0);
-  if (bands.length === 0) return null;
   const win = ganttWindow([...rows, ...done], now, range);
+  const bands = BANDS.map(([key, words]) => ({ key, words, rows: (key === "done" ? done.map((d) => ({ ...d, done: true })) : rows.filter((r) => r.lane === key)).filter((r) => !outside(r, win)) })).filter((b) => b.rows.length > 0);
+  if (bands.length === 0) return null;
+  // An operator on a console that takes changes drags a row of Now, Next or Later within its lane (#1294).
+  const movable = m.act === true;
   const span = win.to - win.from;
   const x = (t) => CHART_X + ((t - win.from) / span) * (CHART_END - CHART_X);
   const clipX = (t) => Math.min(CHART_END, Math.max(CHART_X, x(t)));
@@ -159,26 +191,31 @@ export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromP
       const refW = shown.length * REF_PX;
       const title = m.operator && typeof titles[r.ref] === "string" && titles[r.ref] !== "" ? titles[r.ref] : null;
       const titleX = 10 + refW + 8;
-      parts.push(html`<text class="gt-ref" x="10" y="${n(base)}"><title>${r.ref}</title>${shown}</text>`);
-      if (title !== null && titleX < CHART_X - 30) parts.push(html`<text class="gt-ttl" x="${n(titleX)}" y="${n(base)}">${cut(title, CHART_X - 10 - titleX, TITLE_PX)}</text>`);
-      if (!(Number.isFinite(r.start) && Number.isFinite(r.end)) || r.end <= win.from || r.start >= win.to) continue;
+      // The row's own parts, in a group of their own: for a row that moves, its item, its lane and the band to take hold of.
+      const row = [];
+      const moves = movable && band.key !== "done";
+      if (moves) row.push(html`<rect class="gt-hit" x="0" y="${n(top)}" width="${CHART_X - 4}" height="${ROW_H}"/>`);
+      row.push(html`<text class="gt-ref" x="10" y="${n(base)}"><title>${r.ref}</title>${shown}</text>`);
+      if (title !== null && titleX < CHART_X - 30) row.push(html`<text class="gt-ttl" x="${n(titleX)}" y="${n(base)}">${cut(title, CHART_X - 10 - titleX, TITLE_PX)}</text>`);
+      parts.push(() => html`<g class="gt-row"${moves ? html` data-ref="${r.ref}" data-lane="${band.key}"${r.closed ? html` data-fixed` : null}` : null}>${row}</g>`);
+      if (!(Number.isFinite(r.start) && Number.isFinite(r.end))) continue;
       const x1 = clipX(r.start);
       const x2 = Math.max(x1 + BAR_MIN, clipX(r.end));
       const today = clipX(now);
       const rect = (cls, a, b, extra = null) => html`<rect class="${`gt-b ${cls}`}" x="${n(a)}" y="${n(barY)}" width="${n(Math.max(BAR_MIN, b - a), BAR_MIN)}" height="${BAR_H}" rx="4"${extra}/>`;
       let note = null;
       if (band.key === "done") {
-        parts.push(rect(r.reason === "not-planned" ? "gt-b--np" : "gt-b--fin", x1, x2));
+        row.push(rect(r.reason === "not-planned" ? "gt-b--np" : "gt-b--fin", x1, x2));
         note = doneNote(m, r);
       } else {
         const stuck = r.status === "parked" || r.blocked;
-        if (r.closed) parts.push(rect("gt-b--fin", x1, x2));
-        else if (r.status === "parked" && x1 < today && today < x2) parts.push(html`${rect("gt-b--parked", x1, today)}${rect("gt-b--stall", today, x2)}`);
-        else if (r.status === "parked") parts.push(rect(x2 <= today ? "gt-b--parked" : "gt-b--stall", x1, x2));
-        else if (r.blocked) parts.push(rect("gt-b--blocked", x1, x2, html` fill="url(#wrm-gt-hatch)"`));
-        else if (r.status === "running" && x1 < today && today < x2) parts.push(html`${rect("gt-b--now", x1, today)}${rect("gt-b--plan", today, x2)}`);
-        else if (r.status === "running") parts.push(rect("gt-b--now", x1, x2));
-        else parts.push(rect(r.estimated ? "gt-b--later" : "gt-b--plan", x1, x2));
+        if (r.closed) row.push(rect("gt-b--fin", x1, x2));
+        else if (r.status === "parked" && x1 < today && today < x2) row.push(html`${rect("gt-b--parked", x1, today)}${rect("gt-b--stall", today, x2)}`);
+        else if (r.status === "parked") row.push(rect(x2 <= today ? "gt-b--parked" : "gt-b--stall", x1, x2));
+        else if (r.blocked) row.push(rect("gt-b--blocked", x1, x2, html` fill="url(#wrm-gt-hatch)"`));
+        else if (r.status === "running" && x1 < today && today < x2) row.push(html`${rect("gt-b--now", x1, today)}${rect("gt-b--plan", today, x2)}`);
+        else if (r.status === "running") row.push(rect("gt-b--now", x1, x2));
+        else row.push(rect(r.estimated ? "gt-b--later" : "gt-b--plan", x1, x2));
         at.set(r.ref, { x1, x2, y: barY + BAR_H / 2, stuck });
         note = noteOf(m, r, item, fromPlan(r.ref));
       }
@@ -187,7 +224,7 @@ export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromP
         const wide = words.length * NOTE_PX;
         // Beside the bar where it fits, else before it: a note never runs past the drawing's edge where it can be read.
         const right = x2 + 6 + wide <= GANTT_W - 4 || x1 - 6 - wide < CHART_X;
-        parts.push(html`<text class="${`gt-note gt-note--${kind}`}" x="${n(right ? x2 + 6 : x1 - 6)}" y="${n(base)}"${right ? null : html` text-anchor="end"`}>${words}</text>`);
+        row.push(html`<text class="${`gt-note gt-note--${kind}`}" x="${n(right ? x2 + 6 : x1 - 6)}" y="${n(base)}"${right ? null : html` text-anchor="end"`}>${words}</text>`);
       }
     }
   }
@@ -204,16 +241,21 @@ export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromP
       arrows.push(html`<path class="${cls}" d="${`M${n(from.x2)},${n(from.y)} H${n(from.x2 + 6)} V${n(to.y)} H${n(to.x1 - 1)}`}" marker-end="${from.stuck ? "url(#wrm-gt-arr2)" : "url(#wrm-gt-arr)"}"/>`);
     }
   }
-  // The weeks, each Monday's line and its day, and today.
+  // The weeks, each Monday's line and its day, and today: a day written every `step` weeks, so that no two run together where
+  // many weeks share the drawing's width, and a line at each week written.
+  const weekW = ((CHART_END - CHART_X) * 7 * DAY_MS) / span;
+  const longest = Math.max(0, ...Array.from({ length: Math.round(span / (7 * DAY_MS)) }, (_, i) => dayText(win.from + i * 7 * DAY_MS, now).length));
+  const step = Math.max(1, Math.ceil((6 + longest * WEEK_PX + WEEK_GAP) / weekW));
   const weeks = [];
-  for (let t = win.from; t <= win.to; t += 7 * DAY_MS) {
+  for (let t = win.from, i = 0; t <= win.to; t += 7 * DAY_MS, i++) {
+    if (i % step !== 0 && t < win.to) continue;
     const wx = x(t);
     weeks.push(html`<line class="gt-grid" x1="${n(wx)}" y1="30" x2="${n(wx)}" y2="${n(height)}"/>${t < win.to ? html`<text class="gt-wk" x="${n(wx + 6)}" y="22">${dayText(t, now)}</text>` : null}`);
   }
   const tx = x(now);
   const todayLine = tx >= CHART_X && tx <= CHART_END ? html`<line class="gt-today" x1="${n(tx)}" y1="26" x2="${n(tx)}" y2="${n(height)}"/><text class="gt-today-l" x="${n(tx + 4)}" y="35">today</text>` : null;
   const defs = html`<defs><pattern id="wrm-gt-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="gt-hatch-bg" width="6" height="6"/><line class="gt-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern><marker id="wrm-gt-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr" d="M0,0 L8,4 L0,8 z"/></marker><marker id="wrm-gt-arr2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr gt-arr--stuck" d="M0,0 L8,4 L0,8 z"/></marker></defs>`;
-  return html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wrm-gt-t"><title id="wrm-gt-t">${label}</title>${defs}${bandParts}${weeks}${todayLine}${arrows}${parts}</svg></div>`;
+  return html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wrm-gt-t"${movable ? html` data-roadmap-rows="${m.id}"` : null}><title id="wrm-gt-t">${label}</title>${defs}${bandParts}${weeks}${todayLine}${arrows}${parts.map((p) => p())}</svg></div>`;
 }
 
 /** The legend under the timeline, in the card's words. */

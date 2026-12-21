@@ -160,26 +160,6 @@ export const ROADMAP_CSS = `
 `;
 
 /**
- * Issue #1363: a project's Roadmap tab is drawn from bundle.css alone (the WorkRoadmap card's `.rms`, `.rm` and `.gt-*`), but
- * for what the board does while it is dragged, which no card draws: an item says it can be picked up, the place it will land
- * is a dashed slot, the item in hand is lifted, items picked with Cmd or Ctrl are tinted, an empty lane keeps room to drop
- * into (board-client.mjs), and the line above the board that says what moved, with its Undo (script.mjs). The same rules as
- * the old tab's, on the card's ground.
- */
-export const ROADMAP_TAB_CSS = `
-.rm-lanes--board .rm-item[data-ref]:not([data-fixed]){cursor:grab}
-.rm-lanes--dragging,.rm-lanes--dragging .rm-item{cursor:grabbing}
-.rm-items--drop{min-height:44px;border:1px dashed var(--line-strong);border-radius:var(--radius-md)}
-.rm-items--drop:empty{display:block}
-.rm-ghost{background:var(--surface-2);color:var(--ink-faint);outline:1.5px dashed var(--ink-faint);outline-offset:2px}
-.rm-chosen{background:var(--surface-2)}
-.rm-dragging{background:var(--surface);outline:1.5px solid var(--line-strong)}
-.rm-picked{background:var(--running-tint)}
-.rm-moved:not([hidden]){display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);background:var(--surface)}
-.rm-moved__s{min-width:0;overflow-wrap:anywhere}
-`;
-
-/**
  * Projects > Lists (the RoadmapLists card) beside the Roadmap tab's own rules: each declared list one row that wraps
  * (its name, its id, its projects, its limit, the note of a list its projects' jobs and residents may not move), the one
  * drawn whole marked as the current page; and the forms to add and change one, a column of fields no wider than a form

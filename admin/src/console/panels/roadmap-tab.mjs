@@ -23,6 +23,7 @@ import { hrefOf } from "../addresses.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
+import { ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
 import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
@@ -33,7 +34,7 @@ import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, sna
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
 import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
-import { GANTT_RANGES, GANTT_RANGE_WORDS, ganttLegend, ganttSvg } from "./roadmap-gantt.mjs";
+import { GANTT_RANGES, GANTT_RANGE_WORDS, GANTT_WEEKS_MAX, ganttLegend, ganttOutside, ganttSvg } from "./roadmap-gantt.mjs";
 
 /** The tab's own words, exported for the ledger and the tests. */
 export const ROADMAP_TAB_WORDS = Object.freeze({
@@ -56,6 +57,9 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   timelineTitle: "Timeline: what waits on what",
   timelineEmpty: "Nothing on Now, Next or Later, and nothing done in the last 14 days.",
   timelineFoot: "A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.",
+  aloneTitle: "What it may change alone",
+  runsTitle: "When and how it runs",
+  timelineDrag: "Drag a row by its label up or down its lane to move the item there, as on the lanes; a move to another lane is made on the lanes.",
   asTable: "The same, as a table",
   waitingTitle: "Waiting for you",
   waitingNone: "Nothing waits for you on this roadmap.",
@@ -417,6 +421,7 @@ export function roadmapTimelineTab(view) {
   const rows = roadmapTimelineRows(m, m.now);
   const done = roadmapDoneRows(m);
   const svg = ganttSvg(m, { rows, done, now: m.now, range, titles: m.titles, fromPlan: (ref) => fromPlanTag(m.read, ref) !== null, label: `${m.id}'s roadmap, Now, Next, Later and what closed in ${ROADMAP_DONE_DAYS} days` });
+  const out = ganttOutside(rows, done, m.now, range);
   const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
   const table = ui.tbl({
     label: "The roadmap's order",
@@ -435,10 +440,24 @@ export function roadmapTimelineTab(view) {
     waiting > 0 ? `${waiting} item${waiting === 1 ? " waits" : "s wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
     m.facts?.doneCut === true ? `The forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier in the window may be missing.` : null,
     doneUnreadOf(m.facts) > 0 ? `The closed lists of ${doneUnreadOf(m.facts)} repositor${doneUnreadOf(m.facts) === 1 ? "y" : "ies"} did not answer at the last read, so what ${doneUnreadOf(m.facts) === 1 ? "it" : "they"} closed is not shown.` : null,
+    outsideWords(out, range, m.now),
     W.timelineFoot,
+    svg !== null && m.act ? W.timelineDrag : null,
   ].filter(Boolean);
-  const body = svg === null ? html`${note(W.timelineEmpty)}${notes.map(note)}` : html`${svg}${ganttLegend()}${notes.map(note)}${fold(W.asTable, `${rows.length + done.length} row${rows.length + done.length === 1 ? "" : "s"}`, table)}`;
+  const count = rows.length + done.length;
+  const body = count === 0 ? html`${note(W.timelineEmpty)}${notes.map(note)}` : html`${svg}${svg === null ? null : ganttLegend()}${notes.map(note)}${fold(W.asTable, `${count} row${count === 1 ? "" : "s"}`, table)}`;
   return card({ title: W.timelineTitle, end: seg, body: html`${body}${opensOn(m)}` });
+}
+
+/**
+ * What the timeline leaves to its table: the whole roadmap cut at `GANTT_WEEKS_MAX` weeks, or the items outside two weeks.
+ */
+function outsideWords(out, range, now) {
+  if (out.count === 0) return null;
+  const items = `${out.count} item${out.count === 1 ? "" : "s"}`;
+  const are = out.count === 1 ? "is" : "are";
+  if (range === "all" && out.cut) return `The timeline draws ${GANTT_WEEKS_MAX} weeks, to ${dayText(out.to, now)}, so its bars stay readable: ${items} after that ${are} in the table below.`;
+  return `${items} outside these weeks ${are} in the table below.`;
 }
 
 /**
@@ -690,8 +709,30 @@ const DRIVE_START_WORDS = Object.freeze({
   refused: "not started",
 });
 
-/** The goals editor's field, which Edit goals on the goal panel leads to. */
+/** The goals' fold, which Edit goals on the goal panel opens, and the box in it. */
 export const GOALS_FIELD_ID = "wrm-goals";
+const GOALS_BOX_ID = "wrm-goals-box";
+/** The limits as a row each: the setting, its words, what it bounds, and the projects file's bounds. */
+const LIMIT_ROWS = Object.freeze([
+  ["nowLimit", "Now holds at most", "items at once", 1, 10],
+  ["movesPerUpdate", "Moves an update may make", "between Next and Later, alone", 0, 20],
+]);
+/** What the flow may change alone, in words: the switches ticked, else that every change waits for you. */
+const aloneSay = (alone, r) => (alone.length === 0 ? "nothing: every change waits for you" : ALONE_ROWS.filter(([key]) => alone.includes(key)).map(([, words, sub]) => `${words.charAt(0).toLowerCase()}${words.slice(1)}${sub === null ? "" : `, ${sub(r)}`}`).join("; "));
+
+/**
+ * What the fleet chat may do on a roadmap, as its tools do it (chat-service.mjs, each an action of action-policy.mjs): what it
+ * applies at once is what an agent of the person's may do as they do; what writes to the forge they confirm; the goals, the
+ * mode and what the flow may change alone stay theirs.
+ */
+const CHAT_MAY = Object.freeze([
+  ["done", "Reads the roadmap and says what is next, and why"],
+  ["edit", "Moves, adds or pins an item as an agent of yours, at once, with its Undo"],
+  ["done", "Applies a request that waits, one into Now included, or the whole proposal, or keeps the roadmap as it is: at once, as you would"],
+  ["bolt", "In drive mode, switches real starts on once the shadow record is at its bar, and off; or stops every project's drive, which only you resume"],
+  ["plus", "Proposes a new issue, which you confirm before it is made on the forge"],
+  ["comment", "Drafts your goals for you to save; the mode and what the flow may change alone are yours, and it changes none of them"],
+]);
 
 /** The roadmap's Runs line: its automation's schedule, the daily hour, and the events that start an update 15 minutes on. */
 function runsWords(m) {
@@ -700,6 +741,9 @@ function runsWords(m) {
   const by = t ? html`by <a class="link" href="${hrefOf("trigger", { index: t.index })}">${automationName(t, t.index)}</a>${typeof t.pattern === "string" ? html` (<span class="code">${t.pattern}</span>)` : null}${t.off === true ? ", switched off" : null}; ` : "no automation keeps it yet; ";
   return html`${by}${at}and 15 minutes after a failed or parked run of it, or an item on its lanes closed on the forge`;
 }
+
+/** When the roadmap is kept, in short, for its fold: the daily hour, else its automation's. */
+const runsSub = (m) => (Number.isSafeInteger(m.settings?.hour) ? `every day at ${String(m.settings.hour).padStart(2, "0")}:00 UTC` : m.trigger ? "by its automation" : "no automation keeps it yet");
 
 /** The flow its automation runs, where, and on which model: the trigger's own fields, as Automations shows them. */
 function flowWords(m) {
@@ -745,7 +789,10 @@ function driveHtml(m) {
     : null;
   const rows = compared.length === 0 ? note("No start has been compared yet: each one a person starts is compared with what drive would have started just before it.") : html`<ul class="wf-att">${compared.map((c) => html`<li>${refHtml(m, c.started)}<span>started; drive would have started ${typeof c.would === "string" ? refHtml(m, c.would) : "nothing"}: ${c.same ? "the same" : "another"}</span></li>`)}</ul>`;
   const toGo = bar.met ? "met: real starts may be switched on" : `real starts open at ${DRIVE_BAR.same} of the last ${DRIVE_BAR.compared} the same${left > 0 ? `; ${left} more start${left === 1 ? "" : "s"} to compare` : `; ${DRIVE_BAR.same - same} more the same to go`}`;
-  return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would], lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${fold("The shadow record", `${compared.length} compared`, rows)}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin.")}${note("Anyone of the project may switch real starts on at the bar, or off.")}${acts}`;
+  // Issue #1363: the bar, its two facts and the switches stand open; the record behind them is folded, so the side column
+  // stays about as long as the lanes beside it.
+  const record = html`${props([lastStart ? ["Last start", lastStart] : null, ["Shadow record", `${same} of the last ${compared.length} the same; ${toGo}`], ["Starts with", driveWith(m)]])}${rows}${note("Drive starts an item a person, an agent, a job or a resident put in Now, or one pinned there; one only the flow put there waits for a pin.")}`;
+  return html`<h3 class="wf-h4">Drive</h3>${progress}${props([["Real starts", state], ["Would start now", would]])}${note("Anyone of the project, an agent included, may switch real starts on at the bar, or off.")}${acts}${fold("Drive's record", `${same} of the last ${compared.length} the same`, record)}`;
 }
 
 /** The newest update of the flow the log holds, for Last update: its run, where the log names one. */
@@ -762,25 +809,29 @@ const lastUpdateRun = (m) => m.log.find((row) => row?.writer?.kind === "roadmap-
 export function roadmapKeep(view) {
   const m = roadmapModel(view);
   if (m.project === null) return null;
-  const r = m.settings ?? { mode: "off", nowLimit: 2, movesPerUpdate: 3, alone: [] };
+  // A project with no roadmap block reads as the projects file's defaults, so a first save from the form keeps them.
+  const r = m.settings ?? ROADMAP_DEFAULTS;
   const mode = KEEP_MODES_BY[r.mode] ?? KEEP_MODES_BY.off;
   const alone = Array.isArray(r.alone) ? r.alone : [];
   const run = lastUpdateRun(m);
   const end = run === null ? null : html`<a class="link" href="${hrefOf("run", { id: run })}">Last update</a>`;
   const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
   const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
-  const chat = fold("The fleet chat", "what it may do here", html`<ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span>Reads the roadmap and says what is next, and why</span></li><li>${ui.icon("edit", { size: "sm" })}<span>Moves or pins an item as an agent of yours, at once, with its Undo</span></li><li>${ui.icon("comment", { size: "sm" })}<span>Drafts your goals for you to save; the mode and what the flow may do alone are yours, and it changes none of them</span></li></ul>`);
+  const chat = fold("The fleet chat", "what it may do here", html`<ul class="wf-next">${CHAT_MAY.map(([icon, words]) => html`<li>${ui.icon(icon, { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
   const driving = r.mode === "drive" && !m.unreadable ? driveHtml(m) : null;
   if (!m.act) {
-    const may = alone.length === 0 ? "nothing: every change waits for you" : ALONE_ROWS.filter(([key]) => alone.includes(key)).map(([, words, sub]) => `${words.charAt(0).toLowerCase()}${words.slice(1)}${sub === null ? "" : `, ${sub(r)}`}`).join("; ");
+    const may = aloneSay(alone, r);
     const goals = m.operator && typeof r.goals === "string" && r.goals !== "" ? ["Goals", r.goals] : null;
     return card({ title: W.keepTitle, end, body: html`${props([["Mode", `${mode.word}: ${mode.what}`], ["Limits", `Now holds at most ${r.nowLimit}; at most ${r.movesPerUpdate} moves an update`], ["It may change alone", may], goals, ...runs])}${driving}${chat}${never}` });
   }
   const modes = html`<div class="seg" role="radiogroup" aria-label="Mode">${ROADMAP_KEEP_MODES.map(([value, word]) => html`<label><input type="radio" name="wrm-mode" data-key="mode" value="${value}"${value === r.mode ? html` checked` : null}>${word}</label>`)}</div>`;
-  const box = (name, value, label, max) => html`<input class="wf-box" type="number" name="${name}" value="${String(value)}" min="0" max="${String(max)}" data-type="int" aria-label="${label}" autocomplete="off">`;
+  const box = (name, value, label, min, max) => html`<input class="wf-box" type="number" name="${name}" value="${String(value)}" min="${String(min)}" max="${String(max)}" data-type="int" aria-label="${label}" autocomplete="off">`;
   const sw = (key, words) => html`<label class="wf-sw"><input type="checkbox" name="${`alone-${key}`}" aria-label="${words}"${alone.includes(key) ? html` checked` : null}></label>`;
   const rows = html`<ul class="setl">${ALONE_ROWS.map(([key, words, sub]) => html`<li class="setr"><span><b>${words}</b>${sub === null ? null : html`<small>${sub(r)}</small>`}</span>${sw(key, words)}</li>`)}${NEVER_ALONE.map(([words, why]) => html`<li class="setr"><span><b>${words}</b><small>${why}</small></span><span class="wf-sys__l">never alone</span></li>`)}</ul>`;
-  const settings = html`<form class="act wf-cardform" data-action="roadmap-settings" data-at-once autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${modes}${props([[mode.word, mode.what], ["Limits", html`Now holds at most ${box("nowLimit", r.nowLimit, "Now holds at most", 10)}; at most ${box("movesPerUpdate", r.movesPerUpdate, "Moves an update may make", 20)} moves an update`], ...runs])}<h3 class="wf-h4">What it may change alone</h3>${rows}${note("Anything it may not change alone waits for you under Waiting for you, or for the project's council when roadmap is in its mandate.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], label: "Preview changes", icon: "eye" })}</div>${note("Narrowing (a lower mode or limit, a box unticked) applies at once, with its Undo; widening waits for your Confirm.")}</form>`;
-  const goals = html`<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Your goals", id: GOALS_FIELD_ID, control: ui.textarea({ id: GOALS_FIELD_ID, name: "goals", value: typeof r.goals === "string" ? r.goals : "", rows: 4, maxlength: 600 }), hint: "Up to 600 characters, in a few lines. The flow steers by them and may only propose a change." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Save goals", icon: "done" })}${view.chatDeclared === true ? ui.btn({ kind: ["ghost", "sm"], label: "Draft them with the fleet chat", href: "/chat", icon: "comment", say: `Draft the goals of ${m.id}'s roadmap. Ask me first what it should reach, by when, and what comes first.` }) : null}</div></form>${typeof r.goals === "string" && r.goals !== "" ? ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["clearGoals", "true", "json"]], label: "Clear the goals", kind: ["sm", "ghost"] }) : null}`;
+  const limits = html`<ul class="setl">${LIMIT_ROWS.map(([name, words, sub, min, max]) => html`<li class="setr"><span><b>${words}</b><small>${sub}</small></span>${box(name, r[name], words, min, max)}</li>`)}</ul>`;
+  const settings = html`<form class="act wf-cardform" data-action="roadmap-settings" data-at-once autocomplete="off"><input type="hidden" name="project" value="${m.id}"><input type="hidden" name="aloneSet" value="1">${modes}${note(`${mode.word}: ${mode.what}.`)}<h3 class="wf-h4">Limits</h3>${limits}${fold(W.aloneTitle, `${ALONE_ROWS.filter(([key]) => alone.includes(key)).length} of ${ALONE_ROWS.length} switched on`, html`${rows}${note("Anything it may not change alone waits for you under Waiting for you, or for the project's council when roadmap is in its mandate.")}`)}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], label: "Preview changes", icon: "eye" })}</div>${note("Narrowing (a lower mode or limit, a box unticked) applies at once, with its Undo; widening waits for your Confirm.")}</form>${fold(W.runsTitle, runsSub(m), props(runs))}`;
+  const goalsForm = html`<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Your goals", id: GOALS_BOX_ID, control: ui.textarea({ id: GOALS_BOX_ID, name: "goals", value: typeof r.goals === "string" ? r.goals : "", rows: 4, maxlength: 600 }), hint: "Up to 600 characters, in a few lines. The flow steers by them and may only propose a change." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Save goals", icon: "done" })}${view.chatDeclared === true ? ui.btn({ kind: ["ghost", "sm"], label: "Draft them with the fleet chat", href: "/chat", icon: "comment", say: `Draft the goals of ${m.id}'s roadmap. Ask me first what it should reach, by when, and what comes first.` }) : null}</div></form>${typeof r.goals === "string" && r.goals !== "" ? ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["clearGoals", "true", "json"]], label: "Clear the goals", kind: ["sm", "ghost"] }) : null}`;
+  // Folded, as the drive's record is: Edit goals on the goal panel opens it by its id (the console script's openNamedFold).
+  const goals = fold("Your goals", typeof r.goals === "string" && r.goals !== "" ? "set: the flow steers by them" : "none yet", goalsForm, { attrs: html` id="${GOALS_FIELD_ID}"` });
   return card({ title: W.keepTitle, end, body: html`${settings}${goals}${driving}${chat}${never}` });
 }
