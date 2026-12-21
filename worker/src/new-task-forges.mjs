@@ -87,16 +87,40 @@ function azureLabeler({ request }) {
 /** Each forge's labeler: `(request) => label(repo, number, labels)`. Adding a label that is there changes nothing. */
 export const ITEM_LABELERS = Object.freeze({ github: githubLabeler, forgejo: forgejoLabeler, gitlab: gitlabLabeler, azure: azureLabeler });
 
+const GITHUB_BLOCKED_BY = "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by";
+/**
+ * GitHub's largest page. A goal's issue needs at most 7 others; one a person also blocked by more than a page's worth is read as
+ * not holding the link, and its 422 stands: said, never a link called written that is not.
+ */
+const GITHUB_BLOCKERS_PAGE = 100;
+
 /**
  * GitHub's "blocked by" link (issue #1310, a goal's tasks): `POST .../issues/{n}/dependencies/blocked_by` with the blocking
- * issue's own `id`, never its number, so one of another repository is named the same way. Written from GitHub's documented
- * REST API ("Issue dependencies"); no lab here has met it on github.com, which `docs/roadmaps.md` says.
+ * issue's own `id`, never its number, so one of another repository is named the same way. Measured on github.com on 2026-12-21
+ * with the gh login's user token (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`): a 201 whose body is the blocked
+ * issue, within one repository, across two, and for a blocker that is closed already; no `X-GitHub-Api-Version` is needed (GitHub
+ * selects 2022-11-28, which these routes carry no deprecation for). Answers `{ linked: true }`, with `already` for one that stood.
+ * A goal asks it within one repository only, until the GitHub App's token is measured across two (`GITHUB_CROSS_REPO_LINK_MEASURED`).
+ *
+ * THE SAME LINK AGAIN IS A 422, and so is an issue blocked by itself: GitHub tells them apart only by an English message ("Target
+ * issue has already been taken", "cannot be the same as the source issue"), with no code beside it. So a 422 is judged by what GitHub
+ * holds, not by its words: the issue's own "blocked by" list is read once, and a link that names the blocker there stands. Anything
+ * else, that list unread included, is the 422 thrown as it came, which the plan says (`unlinked`, with GitHub's status).
  */
 function githubLinker({ request }) {
 	return async (repo, number, blocker) => {
 		const [owner, name] = String(repo).split("/");
 		if (!Number.isSafeInteger(blocker?.id)) throw Object.assign(new Error("the issue that blocks it has no id"), { notSent: true });
-		await request("POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", { owner, repo: name, issue_number: number, issue_id: blocker.id });
+		const at = { owner, repo: name, issue_number: number };
+		try {
+			await request(`POST ${GITHUB_BLOCKED_BY}`, { ...at, issue_id: blocker.id });
+			return { linked: true };
+		} catch (error) {
+			if (error?.status !== 422) throw error;
+			const list = await request(`GET ${GITHUB_BLOCKED_BY}`, { ...at, per_page: GITHUB_BLOCKERS_PAGE }).then((res) => res?.data, () => null);
+			if (Array.isArray(list) && list.some((issue) => issue?.id === blocker.id)) return { linked: true, already: true };
+			throw error;
+		}
 	};
 }
 

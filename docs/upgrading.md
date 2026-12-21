@@ -647,8 +647,13 @@ this release that meets no plan does nothing new. Each issue a plan opens gets `
 "Only open the issue" does, which every 5.7 worker reads, so its follow-ups stand on the person's confirm there too.
 
 GitHub's maker now answers the new issue's own `id` beside its number, for GitHub's blocked-by link; nothing stores it but the
-plan. That link is not written yet: it waits until it is measured on github.com, so on GitHub what a task needs stands in its
-text ("Needs #12"), as on GitLab and Azure DevOps.
+plan. That link is written within one repository: it was measured on github.com on 2026-12-21 with a user token of the gh
+login. The GitHub App's token, which a worker mints with Issues write for the one repository the blocked issue is in, is not
+measured yet, and a link to an issue of another repository is the one it may be refused, so a need of another GitHub
+repository stands in the issue's text ("Needs acme/api#12") until it is. What a task needs stands in its text on GitLab and
+Azure DevOps, between two forges, and for an issue whose own id GitHub did not give too. A link GitHub refuses is said on the
+plan's page with its status, for you to add by hand. Nothing stored changes shape for it: a task's `linked`
+and `unlinked` are the plan's own, as on Forgejo.
 
 Drive now waits for what blocks an item: it starts an item of Now only once its forge's "blocked by" links and what a plan
 says it needs have closed, and the Roadmap's Drive card says which waits for which. **Upgrade every worker that keeps a

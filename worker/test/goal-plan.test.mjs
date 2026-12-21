@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { GITHUB_BLOCKED_BY_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
+import { GITHUB_BLOCKED_BY_MEASURED, GITHUB_CROSS_REPO_LINK_MEASURED, PLAN_ASK_MS, PLAN_LINK_FORGES, PLAN_MOVING_MS, PLAN_SAME_MS, PLAN_TASKS_MAX, askedPlan, goalOf, issueTextOf, makePlans, needName, linkedBetween, planDigest, planIdOf, planLanes, planNeedsOf, planOf, planUntil, tidiedPlan } from "../src/goal-plan.mjs";
 import { blockersOf, driveCandidate, openBlockers } from "../src/roadmap-drive.mjs";
 import { makePlanTaker } from "../src/goal-plan-taker.mjs";
-import { ITEM_LINKERS } from "../src/new-task-forges.mjs";
+import { Octokit } from "@octokit/rest";
+import { ITEM_LINKERS, ITEM_MAKERS } from "../src/new-task-forges.mjs";
+import { ROADMAP_DONE_DAYS, readRoadmapItem, readRoadmapItems } from "../src/roadmap-items.mjs";
+import { DONE_QUERY, ISSUES_QUERY, ITEM_QUERY, PULLS_QUERY, githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "../src/roadmap-items-github.mjs";
 import { makeRoadmapCadence } from "../src/roadmap-cadence.mjs";
 import { emptyRoadmap, roadmapId } from "../src/roadmap-plan.mjs";
 import { openedForOf, taskBegun } from "../src/new-task-job.mjs";
@@ -51,14 +54,17 @@ test("the first tasks go into Now while it has room under its limit, the rest in
 	assert.deepEqual(planLanes(2, { nowCount: 7, nowLimit: 5 }), ["next", "next"], "a Now already past it too");
 });
 
-test("what a task needs is Forgejo's link, and words in its text on GitHub (until its link is measured), GitLab, Azure DevOps, between two forges and of an issue nobody knows", () => {
-	assert.equal(GITHUB_BLOCKED_BY_MEASURED, false, "the owner's decision of 15 Dec: a link where it was measured first");
-	assert.deepEqual(PLAN_LINK_FORGES, ["forgejo"]);
+test("what a task needs is GitHub's link in one repository and Forgejo's, and words in its text across GitHub repositories, on GitLab, Azure DevOps, between two forges and of an issue nobody knows", () => {
+	assert.equal(GITHUB_BLOCKED_BY_MEASURED, true, "the owner's decision of 15 Dec, a link where it was measured first: measured on github.com on 2026-12-21");
+	assert.equal(GITHUB_CROSS_REPO_LINK_MEASURED, false, "across two repositories only a user token was measured, not the App's token a host mints for one");
+	assert.deepEqual(PLAN_LINK_FORGES, ["github", "forgejo"]);
+	assert.deepEqual([linkedBetween("github:acme/api", "github:acme/api"), linkedBetween("github:acme/api", "github:Acme/API"), linkedBetween("github:acme/api-docs", "github:acme/api"), linkedBetween("forgejo:acme/web", "forgejo:acme/api"), linkedBetween("github:acme/api", "forgejo:acme/api"), linkedBetween("gitlab:grp/ui", "gitlab:grp/ui"), linkedBetween("/srv/folder", "/srv/folder")], [true, true, false, true, false, false, false]);
 	const made = (n, member, number, more = {}) => ({ n, member, needs: [], state: "made", ref: `${member}#${number}`, ...more });
 	const tasks = [made(1, "github:acme/api", 176, { id: 9001 }), made(2, "gitlab:grp/ui", 12), { n: 3, member: "github:acme/api", needs: [], state: "unknown" }, made(4, "github:acme/api", 179), made(5, "forgejo:acme/web", 3)];
 	const t = (member, needs, text = "Do it.") => ({ n: 9, member, needs, text });
-	assert.deepEqual(issueTextOf(t("github:acme/api-docs", [1]), tasks), { text: "Do it.\n\nNeeds acme/api#176", linked: [] }, "GitHub's link is not measured: its text says it");
-	assert.deepEqual(issueTextOf(t("github:acme/api", [4]), tasks), { text: "Do it.\n\nNeeds #179", linked: [] });
+	assert.deepEqual(issueTextOf(t("github:acme/api", [1]), tasks), { text: "Do it.", linked: [1] }, "GitHub's link in one repository");
+	assert.deepEqual(issueTextOf(t("github:acme/api-docs", [1]), tasks), { text: "Do it.\n\nNeeds acme/api#176", linked: [] }, "another repository's issue stands in the text until the App's token is measured across two");
+	assert.deepEqual(issueTextOf(t("github:acme/api", [4]), tasks), { text: "Do it.\n\nNeeds #179", linked: [] }, "an issue whose own id is not known cannot be named by GitHub's link: its text says it");
 	assert.deepEqual(issueTextOf(t("gitlab:grp/ui", [2]), tasks), { text: "Do it.\n\nNeeds #12", linked: [] });
 	assert.deepEqual(issueTextOf(t("gitlab:grp/other", [2, 1]), tasks).text, "Do it.\n\nNeeds grp/ui#12 and acme/api#176 on GitHub");
 	assert.deepEqual(issueTextOf(t("forgejo:acme/web", [5]), tasks), { text: "Do it.", linked: [5] });
@@ -178,7 +184,7 @@ function world({ lanes, facts, nowLimit = 2, mode = "keep", makeItem, linkItem }
 
 const four = () => [task("Keep an export schedule"), task("Mail a link", "github:acme/api", [1]), task("Run the due exports", "github:acme/api", [1, 2]), task("Document exports", "github:acme/api-docs", [3])];
 
-test("a confirmed goal: each issue opened once, in order, claimed before its forge is asked; what it needs in its text on GitHub; placed as the person's moves; nothing started and no label", async () => {
+test("a confirmed goal: each issue opened once, in order, claimed before its forge is asked; what it needs as GitHub's link; placed as the person's moves; nothing started and no label", async () => {
 	const w = world({ lanes: { now: ["github:acme/api#100"], next: ["github:acme/api#101"], later: [], notPlanned: [] } });
 	await w.add(four());
 	await w.taker.take("api");
@@ -186,9 +192,15 @@ test("a confirmed goal: each issue opened once, in order, claimed before its for
 	assert.equal(plan.state, "open");
 	assert.deepEqual(w.calls.make.map((c) => [c.member, c.title]), [["github:acme/api", "Keep an export schedule"], ["github:acme/api", "Mail a link"], ["github:acme/api", "Run the due exports"], ["github:acme/api-docs", "Document exports"]]);
 	assert.deepEqual(w.calls.states, ["taken,asked,asked,asked", "made,taken,asked,asked", "made,made,taken,asked", "made,made,made,taken"], "each claimed before its forge is asked");
-	// Until GitHub's link is measured live, what waits on what stands in the text there, by the numbers the earlier tasks got.
-	assert.deepEqual(w.calls.make.map((c) => c.body.split("\n\n").at(-1)), ["Keep an export schedule, in words.", "Needs #176", "Needs #176 and #177", "Needs acme/api#178"]);
-	assert.deepEqual(w.calls.link, [], "no link is written on GitHub");
+	// GitHub's link, measured on github.com: what waits on what in one repository is linked by each earlier issue's own id, and the
+	// text says nothing more of it; a need of another repository stands in the text until the App's token is measured across two.
+	assert.deepEqual(w.calls.make.map((c) => c.body), ["Keep an export schedule, in words.", "Mail a link, in words.", "Run the due exports, in words.", "Document exports, in words.\n\nNeeds acme/api#178"]);
+	assert.deepEqual(w.calls.link.map((l) => [l.member, l.number, l.blocker]), [
+		["github:acme/api", 177, { repo: "acme/api", number: 176, id: 9176 }],
+		["github:acme/api", 178, { repo: "acme/api", number: 176, id: 9176 }],
+		["github:acme/api", 178, { repo: "acme/api", number: 177, id: 9177 }],
+	]);
+	assert.deepEqual(plan.tasks.map((t) => [t.linked ?? null, t.unlinked ?? null, t.texted ?? null]), [[null, null, null], [[1], null, null], [[1, 2], null, null], [null, null, [3]]], "the plan says each link written, and the need of another repository in the text");
 	// One room in Now (its limit is 2 and it holds 1): task 1 there; the rest into Next, in order, after what is there.
 	assert.deepEqual(w.store.s.current.roadmap.lanes.now, ["github:acme/api#100", "github:acme/api#176"]);
 	assert.deepEqual(w.store.s.current.roadmap.lanes.next, ["github:acme/api#101", "github:acme/api#177", "github:acme/api#178", "github:acme/api-docs#179"]);
@@ -244,6 +256,26 @@ test("GitLab and Forgejo: words where the forge has no link here, the link where
 	assert.equal(w.calls.make[3].body, "D, in words.\n\nNeeds grp/ui#177 on GitLab");
 	assert.deepEqual(w.calls.link.map((l) => [l.member, l.blocker]), [["forgejo:acme/web", { repo: "acme/web", number: 178 }]]);
 	assert.deepEqual([plan.tasks[3].unlinked, plan.tasks[3].texted, plan.tasks[1].texted], [[{ n: 3, status: 404 }], [2], [1]]);
+});
+
+test("a plan changed under the host between an issue's make and its links: the issue is said made, each link it did not write unlinked and what its text names texted, on GitHub and Forgejo alike", async () => {
+	for (const [member, other, said] of [["github:acme/api", "github:acme/api-docs", "Needs acme/api-docs#302"], ["forgejo:acme/web", "gitlab:grp/ui", "Needs grp/ui#302 on GitLab"]]) {
+		let w = null;
+		w = world({ makeItem: async (m, fields, n) => {
+			// A person's press lands while the forge makes task 3: the plan is no longer the one this host read.
+			if (n === 3) {
+				const [id, raw] = [...w.redis.h.entries()][0];
+				w.redis.h.set(id, `${raw} `);
+			}
+			return { number: 300 + n, actor: "41", ...(m.startsWith("github:") && { id: 9300 + n }) };
+		} });
+		await w.add([task("A", member), task("B", other), task("C", member, [1, 2])]);
+		await w.taker.take("api");
+		const c = (await w.read()).tasks[2];
+		assert.deepEqual([c.state, c.ref, c.unlinked, c.texted, c.linked], ["made", `${member}#303`, [{ n: 1 }], [2], undefined], member);
+		assert.equal(w.calls.make[2].body, `C, in words.\n\n${said}`);
+		assert.deepEqual(w.calls.link, [], "no link is written on a plan the host no longer holds as read");
+	}
 });
 
 test("a host that took a plan and went quiet: what it was asking is not known and never asked again, and the rest is made", async () => {
@@ -376,13 +408,145 @@ test("Forgejo's link, as it answered: one of the same repository and one of anot
 	assert.deepEqual(Object.keys(ITEM_LINKERS).sort(), ["forgejo", "github"], "GitLab's and Azure DevOps' wait for their labs");
 });
 
-test("GitHub's link, as its documented API has it (not measured live): the blocking issue by its own id, which it must have", async () => {
+// ---- GitHub's "blocked by" link as github.com answered it (2026-12-21, row A of #1363) -----------------------------------------
+// fixtures/roadmap-lab/github-blocked-by.json: the real writer, readers and plan taker over an Octokit request on two private lab
+// repositories, with the gh login's user token (not the App's, not a job's), each call as it left and as GitHub answered. Replayed
+// here through a real Octokit request, as start.mjs builds one, whose fetch answers each call from the file and refuses any other.
+const ghLab = JSON.parse(readFileSync(new URL("./fixtures/roadmap-lab/github-blocked-by.json", import.meta.url), "utf8"));
+const stepsOf = (calls, ...steps) => calls.filter((c) => steps.includes(c.step));
+const numberOf = (ref) => Number(ref.split("#")[1]);
+
+/** An Octokit request whose fetch answers from the recorded `calls`, each once, in any order: `{ request, sent, left }`. */
+function replayGitHub(calls) {
+	const left = [...calls];
 	const sent = [];
-	const link = ITEM_LINKERS.github({ request: async (route, params) => { sent.push([route, params]); return { status: 201 }; } });
-	await link("acme/api", 177, { repo: "acme/api", number: 176, id: 9176 });
-	assert.deepEqual(sent, [["POST /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", { owner: "acme", repo: "api", issue_number: 177, issue_id: 9176 }]]);
-	await assert.rejects(link("acme/api", 177, { repo: "acme/api", number: 176 }), (e) => e.notSent === true);
-	assert.equal(sent.length, 1);
+	const fetch = async (url, init = {}) => {
+		const u = new URL(String(url));
+		const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+		const same = (c) => c.method === init.method && c.path === u.pathname + u.search && (c.query ? body?.query === ghLab.queries[c.query] && JSON.stringify(body.variables) === JSON.stringify(c.variables) : JSON.stringify(body) === JSON.stringify(c.body));
+		const at = left.findIndex(same);
+		if (at < 0) throw new Error(`no recorded answer for ${init.method} ${u.pathname}${u.search}`);
+		const [call] = left.splice(at, 1);
+		const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+		assert.deepEqual([headers.accept, headers["x-github-api-version"]], [call.accept, undefined], "sent as it was measured: no API version, which GitHub did not need");
+		sent.push(call);
+		return new Response(JSON.stringify(call.answer), { status: call.status, headers: { "content-type": "application/json; charset=utf-8", "x-github-api-version-selected": call.apiVersion } });
+	};
+	return { request: new Octokit({ request: { fetch } }).request, sent, left };
+}
+
+test("GitHub's link as github.com answered it (#1310): in one repository and across two, to a closed blocker, by the blocker's own id; the same link again stands, an issue blocked by itself is refused", async () => {
+	const { issues } = ghLab;
+	const blocker = (k) => ({ repo: issues[k].repo, number: issues[k].number, id: issues[k].id });
+	const made = replayGitHub(stepsOf(ghLab.measure, "link:sameRepo", "link:crossRepo", "link:closedBlocker"));
+	const link = ITEM_LINKERS.github({ request: made.request });
+	assert.deepEqual(await link(issues.a.repo, issues.a.number, blocker("b")), { linked: true });
+	assert.deepEqual(await link(issues.a.repo, issues.a.number, blocker("c")), { linked: true }, "a blocker of the other repository, by its own id");
+	assert.deepEqual(await link(issues.f.repo, issues.f.number, blocker("e")), { linked: true }, "a blocker closed already");
+	assert.deepEqual([made.left.length, made.sent.map((c) => c.status), made.sent.map((c) => c.apiVersion)], [0, [201, 201, 201], ["2022-11-28", "2022-11-28", "2022-11-28"]]);
+	// A link's answer is the blocked issue, with its counts: a closed blocker is in the total and not among the open ones.
+	assert.deepEqual(made.sent.map((c) => [c.answer.number, c.answer.issue_dependencies_summary.blocked_by, c.answer.issue_dependencies_summary.total_blocked_by]), [[issues.a.number, 1, 1], [issues.a.number, 2, 2], [issues.f.number, 0, 1]]);
+	assert.ok(made.sent[0].answerKeys.includes("repository"));
+	// The same link again and an issue blocked by itself: both a 422, told apart only by GitHub's English words.
+	const said = (step) => stepsOf(ghLab.measure, step)[0];
+	assert.deepEqual([said("link:again").status, said("link:self").status], [422, 422]);
+	assert.match(said("link:again").answer.message, /Target issue has already been taken$/);
+	assert.match(said("link:self").answer.message, /Target issue cannot be the same as the source issue$/);
+	// No API version is needed: the list read named 2026-03-10 answers the same issues, ids and states as one named none.
+	const [v2026, none] = [said("rest:aBlockedBy2026"), said("rest:aBlockedByAgain")];
+	assert.deepEqual([v2026.apiVersionSent, v2026.apiVersion, none.apiVersionSent, none.apiVersion, said("rest:aBlockedBy2022").apiVersionSent], ["2026-03-10", "2026-03-10", null, "2022-11-28", "2022-11-28"]);
+	assert.deepEqual(v2026.answer.map((i) => [i.id, i.number, i.state]), none.answer.map((i) => [i.id, i.number, i.state]));
+	// Met again in the live check through the writer as corrected: the issue's own list is read, and a link it names stands.
+	const live = ghLab.live.calls;
+	const idOf = (n) => live.find((c) => c.step === "taker" && c.path.endsWith("/issues") && c.answer.number === n).answer.id;
+	const [, t2, t3] = ghLab.live.plan.tasks.map((t) => numberOf(t.ref));
+	const web = ghLab.live.plan.tasks[0].ref.replace(/^github:|#\d+$/g, "");
+	const again = replayGitHub(stepsOf(live, "link:again"));
+	assert.deepEqual(await ITEM_LINKERS.github({ request: again.request })(web, t3, { repo: web, number: t2, id: idOf(t2) }), { linked: true, already: true });
+	assert.deepEqual(again.sent.map((c) => [c.method, c.status]), [["POST", 422], ["GET", 200]]);
+	const self = replayGitHub(stepsOf(live, "link:self"));
+	await assert.rejects(ITEM_LINKERS.github({ request: self.request })(web, t3, { repo: web, number: t3, id: idOf(t3) }), (e) => e.status === 422 && /cannot be the same as the source issue/.test(e.response?.data?.message));
+	assert.deepEqual(self.sent.map((c) => [c.method, c.status]), [["POST", 422], ["GET", 200]], "its list read, which does not name it");
+	// The list is matched by the blocker's own id, never its number: a 422 for api#18 while #19's list holds web#18, of the same
+	// number and another id (the recorded answers, the POST's body made for the other id), is that 422.
+	const [post, held] = stepsOf(live, "link:again");
+	const otherId = idOf(t2) + 1;
+	const byNumber = replayGitHub([{ ...post, body: { issue_id: otherId } }, held]);
+	await assert.rejects(ITEM_LINKERS.github({ request: byNumber.request })(web, t3, { repo: ghLab.issues.c.repo, number: t2, id: otherId }), (e) => e.status === 422);
+	assert.deepEqual([byNumber.sent.map((c) => c.method), held.answer.map((i) => [i.number, i.id === otherId])], [["POST", "GET"], [[t2, false]]]);
+	// A 422 whose list cannot be read is that 422, never a link called written; one with no id sends nothing.
+	const unread = replayGitHub(stepsOf(live, "link:again").filter((c) => c.method === "POST"));
+	await assert.rejects(ITEM_LINKERS.github({ request: unread.request })(web, t3, { repo: web, number: t2, id: idOf(t2) }), (e) => e.status === 422 && /already been taken/.test(e.response?.data?.message));
+	await assert.rejects(ITEM_LINKERS.github({ request: unread.request })(web, t3, { repo: web, number: t2 }), (e) => e.notSent === true);
+	assert.equal(unread.sent.length, 1);
+});
+
+test("GitHub's links as drive reads them on github.com (#1310): both ways, across repositories, a closed blocker still listed and judged closed, with the readers' own queries", async () => {
+	assert.deepEqual([ITEM_QUERY, ISSUES_QUERY, PULLS_QUERY, DONE_QUERY], [ghLab.queries.item, ghLab.queries.issues, ghLab.queries.pulls, ghLab.queries.done], "the queries sent are the ones measured: change one and measure again");
+	const { issues } = ghLab;
+	const ref = (k) => `github:${issues[k].repo}#${issues[k].number}`;
+	const alone = replayGitHub(stepsOf(ghLab.measure, "graphql:a", "graphql:b", "graphql:c", "graphql:e", "graphql:f"));
+	const one = (k) => readRoadmapItem({ member: `github:${issues[k].repo}`, ref: ref(k), readerFor: () => githubRoadmapItemReader({ request: alone.request }) });
+	const a = await one("a");
+	assert.deepEqual([a.item.blockedBy, a.item.linksUnread], [[ref("c"), ref("b")], undefined], "what blocks it, of the other repository and its own, read whole (totalCount 2)");
+	assert.deepEqual((await one("b")).item.blocks, [ref("a")]);
+	assert.deepEqual((await one("c")).item.blocks, [ref("a")], "what it blocks, read from the other repository");
+	assert.deepEqual(await one("e"), { closed: true });
+	assert.deepEqual((await one("f")).item.blockedBy, [ref("e")], "GitHub still lists a blocker that is closed");
+	assert.equal(alone.left.length, 0);
+	// The update's read of both repositories, and drive's judgement on it: a waits for b and c, both open; f's blocker is closed,
+	// since its repository was read whole and does not hold it.
+	const list = replayGitHub(stepsOf(ghLab.measure, "list:web", "list:api"));
+	const members = [`github:${issues.a.repo}`, `github:${issues.c.repo}`];
+	const facts = await readRoadmapItems({ members, readerFor: () => githubRoadmapReader({ request: list.request }), now: () => T0 });
+	assert.deepEqual([facts.cut, list.left.length], [false, 0]);
+	assert.deepEqual(blockersOf(ref("a"), { facts }), { open: [ref("c"), ref("b")], closed: [], unknown: [], many: false });
+	assert.deepEqual(blockersOf(ref("f"), { facts }), { open: [], closed: [ref("e")], unknown: [], many: false });
+	assert.deepEqual(driveCandidate({ roadmap: { lanes: { now: [ref("a"), ref("f")], next: [], later: [], notPlanned: [] } }, facts, servedMembers: new Set(members) }), { would: ref("f"), reason: "next-in-now" });
+});
+
+test("the live check on github.com, replayed (#1310): the real plan taker opens three issues and links the third to the second with nothing in its text; drive holds the third until the second closes", async () => {
+	const live = ghLab.live.calls;
+	const [r1, r2, r3] = ghLab.live.plan.tasks.map((t) => t.ref);
+	const member = r1.replace(/#\d+$/, "");
+	const repo = member.slice("github:".length);
+	const { request, left } = replayGitHub(stepsOf(live, "taker"));
+	const plans = makePlans({ redis: memoryPlans(), now: () => T0 });
+	const store = memoryStore();
+	const entry = { id: "lab-1310", members: [member], roadmap: { mode: "keep", nowLimit: 5 } };
+	const taker = makePlanTaker({
+		plans, store, work: memoryWork(), projects: () => [entry], host: "lab", now: () => T0,
+		makeItem: (m, fields) => ITEM_MAKERS.github({ request })(repo, fields),
+		linkItem: (m, number, blocker) => ITEM_LINKERS.github({ request })(repo, number, blocker),
+	});
+	const asked = live.filter((c) => c.step === "taker" && c.path.endsWith("/issues"));
+	const goal = goalOf({ goal: "lab 1310 live check", tasks: asked.map((c, i) => ({ title: c.body.title, member, needs: i === 2 ? [2] : [], text: c.body.body })) }, { members: [member] });
+	const plan = askedPlan({ id: "d".repeat(16), project: entry.id, goal: goal.goal, by: null, tasks: goal.tasks, who: { by: "ops" }, at: T0 });
+	assert.equal((await plans.add(entry.id, plan)).outcome, "added");
+	await taker.take(entry.id);
+	// Every call the taker made on github.com, as it was sent there and no other: the third's text names nothing it needs.
+	assert.equal(left.length, 0);
+	const got = (await plans.one(entry.id, plan.id)).plan;
+	assert.deepEqual(got.tasks.map((t) => [t.ref, t.state, t.linked ?? null, t.unlinked ?? null, t.texted ?? null, t.lane]), ghLab.live.plan.tasks.map((t) => [t.ref, t.state, t.linked ?? null, null, null, t.lane]));
+	assert.deepEqual(store.s.current.roadmap.lanes.now, ghLab.live.lanes.now);
+	// Drive, with tasks 1 and 2 worked, then with 2 closed: the link alone holds the third, no plan's need beside it.
+	const roadmap = { lanes: ghLab.live.lanes };
+	const served = new Set([member]);
+	async function drive(step, busy) {
+		const replay = replayGitHub(stepsOf(live, `read:${step}`, `one:${step}`));
+		const since = stepsOf(live, `read:${step}`).find((c) => c.query === "done").variables.since;
+		const facts = await readRoadmapItems({ members: [member], readerFor: () => githubRoadmapReader({ request: replay.request }), doneReaderFor: () => githubRoadmapDoneReader({ request: replay.request }), now: () => Date.parse(since) + ROADMAP_DONE_DAYS * 86_400_000 });
+		const one = (ref) => readRoadmapItem({ member, ref, readerFor: () => githubRoadmapItemReader({ request: replay.request }) });
+		const out = { candidate: driveCandidate({ roadmap, facts, busy, servedMembers: served }), blocker: await one(r2), blockedBy: (await one(r3)).item.blockedBy };
+		assert.equal(replay.left.length, 0);
+		return out;
+	}
+	const before = await drive("before", new Set([r1, r2]));
+	assert.deepEqual(before.candidate, { would: null, reason: "waits-for-blockers", waits: { ref: r3, on: [r2] } });
+	assert.deepEqual([before.blocker.item?.ref, before.blockedBy], [r2, [r2]], "the starter's own read alone: the blocker open");
+	const after = await drive("after", new Set([r1]));
+	assert.deepEqual(after.candidate, { would: r3, reason: "next-in-now" });
+	assert.deepEqual([after.blocker, after.blockedBy], [{ closed: true }, [r2]], "closed, and still listed as its blocker");
 });
 
 // ---- the fixes of the reviews (issue #1310): drive waits, a close that stops a move, a person's move kept, and the bounds --------

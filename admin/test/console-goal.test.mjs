@@ -7,7 +7,7 @@ import { planOf } from "@edgehero/pi-dispatch/goal-plan";
 import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
 import { ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { GOAL_ACTIONS, planCardOf, planGoal } from "../src/console/goal-actions.mjs";
-import { GOAL_FIELDS, goalBodyOf, goalFlatOf, goalTaskMostMicros } from "../src/goal-view.mjs";
+import { GOAL_FIELDS, goalBodyOf, goalFlatOf, goalTaskMostMicros, needsMayBeText } from "../src/goal-view.mjs";
 import { parsePageQuery, pageQueryString } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { proposalCardHtml } from "../src/console/panels/chat.mjs";
@@ -85,7 +85,7 @@ test("a goal's preview: where each goes under the Now limit, the links, what mov
     "\"A customer can schedule an export, and gets it by mail.\"",
     "Opens 3 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account",
     "Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and tasks 3 and 4 into Next",
-    "Says what waits on what in the issues' own text, \"Needs #12\": task 3 is blocked by 1 and 2, task 4 by 3. GitHub's \"blocked by\" link waits until it is measured on github.com.",
+    "Links what waits on what: task 3 is blocked by 1 and 2, task 4 by 3. For task 4 it stands in the issue's own text, \"Needs #12\". GitHub's link to another repository waits until the GitHub App's token is measured there.",
     "Tasks 3 and 4 then go into Now by themselves, one each time an issue of the plan closes and Now has room: until 7 Nov at the latest, or until you close the plan",
     "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed",
   ]);
@@ -99,6 +99,12 @@ test("a goal's preview: where each goes under the Now limit, the links, what mov
   assert.deepEqual([plan.state, plan.who, plan.tasks.map((t) => t.state), plan.tasks[2].needs], ["asked", { by: "ops", via: "new-task" }, ["asked", "asked", "asked", "asked"], [1, 2]]);
   assert.equal(done.goalPlan, `api:${plan.id}`);
   assert.equal(planOf(JSON.stringify(plan)).id, plan.id, "it reads back as the host reads it");
+});
+
+test("the form says where a need stands in its text whenever one may: a forge with no link here, two forges, two GitHub repositories (row A's review of #1363)", () => {
+  const may = (members) => needsMayBeText(members);
+  assert.deepEqual([may(["github:acme/api"]), may(["forgejo:acme/web", "forgejo:acme/api"]), may(["github:acme/api", "github:Acme/API"])], [false, false, false], "one GitHub repository, or Forgejo's, is all links");
+  assert.deepEqual([may(["github:acme/api", "github:acme/api-docs"]), may(["github:acme/api", "forgejo:acme/web"]), may(["gitlab:grp/ui"]), may(["azure:Proj/repo"])], [true, true, true, true]);
 });
 
 test("where drive's real starts are on, the preview is the yellow one and names the most the tasks may cost", async () => {

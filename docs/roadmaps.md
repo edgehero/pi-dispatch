@@ -197,7 +197,8 @@ type in its boxes.
 A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet
 chat, becomes a **plan** once a person confirms it (issue #1310, [the delivery chain](workflows.md#the-delivery-chain)). The
 host that keeps the roadmap takes it on its next tick, as it takes an add or a make: it opens each issue with pi-dispatch's own
-identity, says what waits on what ("blocked by" on Forgejo, "Needs #12" in the text on GitHub, GitLab and Azure DevOps),
+identity, says what waits on what ("blocked by" on Forgejo and within one GitHub repository, "Needs #12" in the text on GitLab
+and Azure DevOps, between two GitHub repositories and between two forges),
 and places each as the confirming person's move: into Now while it has room under its limit, else into Next. A plan never
 puts an item past the Now limit, and it starts nothing and adds no label.
 
@@ -216,11 +217,16 @@ read and one a task of the plan whose issue nobody knows all wait. An item with 
 does one whose own links could not be read whole just before the start. The Drive
 card says which item waits for which, and drive tries the next item of Now meanwhile.
 
-GitHub's "blocked by" link is written from GitHub's documented REST API (`POST .../dependencies/blocked_by`, naming the
-blocking issue by its own id) and has not been measured on github.com, so it is off (`GITHUB_BLOCKED_BY_MEASURED`): until a
-person measures it there, what a task needs stands in its text on GitHub too. Forgejo's was measured on Forgejo 15. A link the
-forge refuses (a repository with dependencies switched off answers 404) is said on the plan's page, and its issue is there
-all the same.
+GitHub's "blocked by" link (`POST .../dependencies/blocked_by`, naming the blocking issue by its own id, so one of another
+repository too) was measured on github.com on 2026-12-21, within one repository and across two, and is written
+(`GITHUB_BLOCKED_BY_MEASURED`). That was with a user token of the gh login, not the GitHub App's token a host mints for one
+repository, which a link to an issue of another repository may be refused: so a goal links within one GitHub repository, and
+a need of another stands in the issue's text ("Needs acme/api#12") until that token is measured across two
+(`GITHUB_CROSS_REPO_LINK_MEASURED`). The same link again is GitHub's
+422, which pi-dispatch reads as a link that stands once the issue's own list names it; GitHub keeps listing a blocker that
+closed, and drive counts it closed as it counts any other. Forgejo's was measured on Forgejo 15. A link the forge refuses (a
+Forgejo repository with dependencies switched off answers 404) is said on the plan's page ("Its link to task 2 was not
+written"), with the forge's status, and its issue is there all the same: add the link by hand.
 
 ### What holds an item, and what depends on what
 

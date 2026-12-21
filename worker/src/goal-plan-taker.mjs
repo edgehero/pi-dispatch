@@ -154,14 +154,18 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 		await noteOpened(task.member, number, { by: h.plan.who.by, at: madeAt, actor: got.actor, title: task.title });
 		// The reference next, the person's words out: they are on the forge now.
 		const made = (t) => ({ ...wordlessTask(t), state: "made", ref, madeAt: iso(madeAt), ...(Number.isSafeInteger(got.id) && { id: got.id }), ...(typeof got.actor === "string" && { actor: got.actor }) });
+		const texted = task.needs.filter((k) => !linked.includes(k));
 		const id = h.id;
 		h = await put(project, h, withTask(h.plan, n, made));
 		if (h === null) {
 			// The plan changed under this host (a person's press, another host): read it again, and where the task still waits for
-			// what this host made, say what it made, so an issue that is on the forge is never lost to its plan.
+			// what this host made, say what it made, so an issue that is on the forge is never lost to its plan. Its links are not
+			// written now, on a plan this host no longer holds as read: each is said unlinked, with no status since no forge was
+			// asked, so the plan's page asks a person to add it (row A's review of #1363), and what its text names is said too.
 			const again = await plans.one(project, id);
-			if (again?.plan && again.plan.tasks.find((t) => t.n === n)?.state === "taken") await put(project, again, withTask(again.plan, n, made));
-			log("plan_task_made", { project, plan: id, task: n, item: ref, late: true });
+			const left = (t) => ({ ...made(t), ...(linked.length > 0 && { unlinked: linked.map((k) => ({ n: k })) }), ...(texted.length > 0 && { texted }) });
+			if (again?.plan && again.plan.tasks.find((t) => t.n === n)?.state === "taken") await put(project, again, withTask(again.plan, n, left));
+			log("plan_task_made", { project, plan: id, task: n, item: ref, late: true, ...(linked.length > 0 && { unlinked: linked.length }) });
 			return null;
 		}
 		log("plan_task_made", { project, plan: h.id, task: n, item: ref });
@@ -178,7 +182,6 @@ export function makePlanTaker({ plans, store, projects = () => [], makeItem, lin
 				log("plan_link_failed", { project, plan: h.id, task: n, need: k, status: Number.isSafeInteger(error?.status) ? error.status : null });
 			}
 		}
-		const texted = task.needs.filter((k) => !linked.includes(k));
 		if (done.length + failed.length + texted.length > 0) {
 			h = await put(project, h, withTask(h.plan, n, (t) => ({ ...t, ...(done.length > 0 && { linked: done }), ...(failed.length > 0 && { unlinked: failed }), ...(texted.length > 0 && { texted }) })));
 			if (h === null) return null;
