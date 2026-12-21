@@ -687,6 +687,15 @@ migration and no older-state detector: nothing of an older shape is left behind.
 fields alone and the key expires by itself; a queued review or follow-up of this release waits for a worker of it, so finish
 or cancel them before rolling back for good.
 
+## Next release: the Automations section, done
+
+Every page of [Automations](console.md#automations) is drawn from its card now. Its Residents tab is called **Always on**,
+as the cards call it, at the same address (`/automation/residents`). Every address the section had before answers with a
+permanent redirect to its page in one step, its query kept: a bookmark of a resident's message
+(`/fleet/resident?name=<name>&message=<id>`, or its page with `?message=`) goes straight to its Messages tab, and a sign-in
+link that names one returns there. The week's lane labels on the Automations list take the room the panel has. A console-only
+change: nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

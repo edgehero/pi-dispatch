@@ -1036,8 +1036,8 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 chat's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-20.1">
-  <img src="images/console/console-residents.png?v=2026-12-20.1" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-21">
+  <img src="images/console/console-residents.png?v=2026-12-21" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
 </picture>
 
 A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),

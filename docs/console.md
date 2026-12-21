@@ -855,7 +855,7 @@ its own); then **System**: **Runs**, **Fleet** (where work runs), **Spend** and 
 pi**, for an operator where a fleet chat is declared, and who is signed in. Every page is in exactly one section, and a
 section's other pages are views under the page's head (Tasks' Board and Needs you; Spend's four views
 and Models; Settings' Secrets, Connections,
-Access, the audit log and Updates; Automation's triggers, watch rules, dispatchers, residents and starters). There is
+Access, the audit log and Updates; Automations' All, Map, Check an event, Watch, Dispatchers, Always on and Starters). There is
 no More menu: Models is a view of Spend, and the audit log a view of Settings for operators.
 
 **Tasks shows how many things need a person.** It is the one number, the same on Home, beside Tasks, under the board's Needs
@@ -900,7 +900,7 @@ Each page lives at the address of the section it belongs to: what starts work on
 project's settings under `/projects/<id>`, what it costs under `/spend` and how the console is set up under
 `/settings`. A trigger's address ends in its row number (`/automation/triggers/3` is row 3), and a resident's or a
 starter's in its name. The addresses a page had before (`/config`, `/insights`, `/models`, `/audit`, `/triggers`,
-`/watch`, `/dispatchers`, `/starters`, `/fleet/residents`, `/artifact` and the pages under them) answer with a
+`/watch`, `/dispatchers`, `/starters`, `/fleet/residents`, `/spend/flows`, `/artifact` and the pages under them) answer with a
 permanent redirect to the page's address now, its query kept, so a bookmark or a link in an issue comment still
 opens the page it pointed at.
 
@@ -4179,6 +4179,45 @@ identity and extension diagnostic prose never enter browser or machine projectio
 describes tested exact package compatibility, not vendor endorsement. No read starts a paid run.
 
 
+## Automations
+
+Automations (issue #1359, built from the nine cards of its section) is everything that starts work on its own, and each of
+its pages is built from its card, light and dark. Its views, under one head, are **All**, **Map**, **Check an event**,
+**Watch**, **Dispatchers**, **Always on** and **Starters**; an automation and an always-on automation each have a page of
+their own with its tabs. Page by page:
+
+- **All** (`/automation`, the WorkAutomations card): every automation as one sentence, grouped by what starts it, with what
+  waits on each, the week's schedules and pause windows, what never takes effect and three starters
+  ([The Automations list](#the-automations-list)).
+- **Map** (`/automation/map`, WorkFlowsMap): which automation starts which skill and what each skill calls, as a map and as
+  a list ([The map](#the-map)).
+- **Check an event** (`/automation/check`, WorkEventCheck): which automation an event would start, what it would meet now,
+  and a whole triggers file checked before it replaces the one in use ([Check an event](#check-an-event)).
+- **An automation** (`/automation/triggers/<row>`, WorkAutomation, WorkAutomationHistory and WorkAutomationEdit): its
+  Overview, Tasks, Edit, Merging and History tabs ([An automation's page](#an-automations-page)).
+- **New automation** (`/automation/triggers/new`, WorkAutomationEdit): a page for each kind, from a sentence through the
+  Assistant or by hand, an operator's ([New automation](#new-automation)).
+- **Watch** (`/automation/watch`, and a rule's board at `/automation/watch/board`, WorkWatchLearn): the sources, the rules,
+  their findings and a rule's board ([Watch and rule boards](#watch-and-rule-boards)).
+- **Dispatchers** (`/automation/dispatchers`, WorkWatchLearn): the learning automations, every one, one in shadow and one in
+  steps ([Dispatchers](#dispatchers)).
+- **Always on** (`/automation/residents`, WorkResidentEdit): every always-on automation with what needs a look, and New
+  always-on automation (`/automation/residents/new`); each one's own page (`/automation/residents/<name>`, WorkResident) has
+  its Overview, Messages, Edit and History ([the screens](#the-screens), [residents](residents.md#in-the-console)).
+- **Starters** (`/automation/starters`, and a starter's own page at `/automation/starters/<name>`, WorkAutomations): what is
+  applied here with its state, the nine this release ships and a starter from a folder or a repository
+  ([A starter's state](#a-starters-state), [starters](starters.md)).
+
+A viewer reads every page but New automation, New always-on automation and an always-on automation's Edit tab, each with a
+line that says what is the operator's and what is held back; a read-only console draws no button, and Check an event stays.
+Every address these pages had before answers with a permanent redirect to the page now, in one step, its query kept: the
+Triggers list (`/automation/triggers` and `/triggers`, a `kind` filter as the list's own), `/config/trigger?index=`,
+`/config/trigger-add`, `/triggers/check`, `/watch` and `/watch/board`, `/dispatchers`, `/fleet/residents`,
+`/fleet/resident?name=` (with a `message`, straight to that one's Messages, as its own page's `?message=` does), `/starters`,
+`/starters/starter?name=` and Spend's Flows map (`/spend/flows` and `/insights/flows`, which keep the map's view, rule, paths
+and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design;
+`design/legacy/README.md` names where each went.
+
 ## Watch and rule boards
 
 Watch (`/automation/watch`) is the WorkWatchLearn card's first page, under the Automations head: **Sources**, how each is signed
@@ -4275,49 +4314,6 @@ A pause whose stored record does not parse still pauses the dispatcher, as the w
 Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: its checkpoint is deleted. A workflow is named
 `wf-` and the first six characters of its id. None of them writes the `dispatchers` block, which is edited by hand.
 
-A trigger page's **Merge grant** card (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
-**Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
-(`merge-grant-shadow`) while it merges. Each is a person's, through the usual preview, Confirm and audit-before-write
-pipeline, against the triggers file the preview read and the entry the page drew, and changes the grant's `mode` and
-nothing else of it; a file not in the writer's layout is rewritten whole, as the Confirm's diff shows. The preview of
-turning shadow off says what the worker will then do, and that doctor on each worker says whether it has a merge
-identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
-wrote cannot ask for either. Every other field of a grant is edited by hand.
-
-The same card shows the stop that reaches every worker (issue #1228): **Stop all merging** (`merge-gate-stop`, which an
-operator or an agent token may take: it only prevents harm and spends nothing) and, while merging is stopped, a banner
-naming who stopped it and when, with **Resume merging** (`merge-gate-resume`, a person's alone). A stop Valkey did not
-answer is said as not known. Both go through the usual preview, Confirm and audit-before-write pipeline.
-
-#### An automation's follow-ups
-
-A label trigger's Overview says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
-are off; what they go back for; how many tries a pull request gets; what each may cost, the smallest of its own limit, the
-trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and hand the
-task to a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
-have gone and for what, and **Came to you** how many tasks stopped and why, that number a link to its Tasks tab. Both are summed from the
-[work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
-not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
-limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
-opened the form: each is a paid run that starts by itself, how many a pull request gets and what they come to at most, and that a
-start lost to a crash may cost that again. Where one task may cost less than one try is counted at, it says that none will start.
-One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
-starts; any other event's trigger has no such card.
-
-**Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
-the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
-one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
-days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
-taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
-they only stop new runs ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
-DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
-button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
-
-Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
-so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a try first fits the task's limit. That field's
-own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
-none once the task cost anything, which the preview and the page say.
-
 ## Configuration and trigger pages
 
 Configuration uses section pills with counts. Settings and triggers file locations appear below the title;
@@ -4365,8 +4361,8 @@ off says so first, under What starts it, and the rest of its page stays what its
 
 An automation's page (issue #1359, the WorkAutomation card) is at `/automation/triggers/<row>` and has five tabs: Overview,
 Tasks, Edit, Merging and History. Every tab keeps a run's `?becauseRun=` where a refusal sent you, and the address it had
-before, `/config/trigger?index=`, still redirects to the Overview. Edit holds the trigger page's cards as they were until
-its own card is built (#1359 row 5), with the form of what its jobs get; the Overview links to both.
+before, `/config/trigger?index=`, still redirects to the Overview. Edit is [its Edit tab](#an-automations-edit-tab) (the
+WorkAutomationEdit card) and History [its History tab](#its-history-tab) (the WorkAutomationHistory card); the Overview links to both.
 
 Its head says what it does in one sentence, as the Automations list does ("When an issue is labelled `pi:fix`, pi runs
 **fix**."), with the projects it has run in. An operator has its On switch there, which applies at once with an Undo
@@ -4406,7 +4402,7 @@ The Overview, in order:
   leads to [a goal](#a-goal-as-several-tasks) in New task. Review, where it is not set, names `run.review`, which the Edit tab's
   Its chain switches.
 - **What applies**, below.
-- **Follow-ups** ([follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
+- **Follow-ups** ([below](#an-automations-follow-ups), [follow-ups](follow-ups.md)), with Put in shadow and Turn off at once, and Change on the Edit tab.
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
 - **Delivered** waits for #1308 and **When it holds a task** for #1311 and #1320: each is a tile that names its issue.
 
@@ -4419,6 +4415,35 @@ bound that would hold or refuse a job is marked and its group opened, and the ro
 they are checked again once it lets a job through. A bound that could not be read is marked the same way, never read as
 free. It is a read: nothing is reserved. A merge grant acts after a run, so it is on the Merging tab, not in this list.
 
+#### An automation's follow-ups
+
+A label trigger's Overview says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
+are off; what they go back for; how many tries a pull request gets; what each may cost, the smallest of its own limit, the
+trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and hand the
+task to a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
+have gone and for what, and **Came to you** how many tasks stopped and why, that number a link to its Tasks tab. Both are summed from the
+[work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
+not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
+limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
+opened the form: each is a paid run that starts by itself, how many a pull request gets and what they come to at most, and that a
+start lost to a crash may cost that again. Where one task may cost less than one try is counted at, it says that none will start.
+One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
+starts; any other event's trigger has no such card.
+
+**Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
+the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
+one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
+days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
+taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
+they only stop new runs ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
+DevOps there is no Put in shadow: they are in shadow there whatever the trigger says. A viewer reads the same facts and gets no
+button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
+
+Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
+so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a try first fits the task's limit. That field's
+own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
+none once the task cost anything, which the preview and the page say.
+
 #### Its Merging tab
 
 The Merging tab draws what the [merge grant](merge-grant.md) of this automation allows: its mode, what it covers, its
@@ -4430,6 +4455,20 @@ requests, with what a person did against each; Stop all merging, which stops eve
 the branch rules merging stands on, and whether the newest decision found the branch ready; and the floor no grant
 merges. An agent token reads the mode and the counts and sets nothing. With no grant, the tab says what one is and where a
 person writes it. Merge classes wait for #1315.
+
+Its grant (issue #834, [merge grants](merge-grant.md)) offers an operator one button:
+**Turn shadow off** (`merge-grant-on`, destructive) while the grant is in shadow mode, and **Back to shadow**
+(`merge-grant-shadow`) while it merges. Each is a person's, through the usual preview, Confirm and audit-before-write
+pipeline, against the triggers file the preview read and the entry the page drew, and changes the grant's `mode` and
+nothing else of it; a file not in the writer's layout is rewritten whole, as the Confirm's diff shows. The preview of
+turning shadow off says what the worker will then do, and that doctor on each worker says whether it has a merge
+identity. The switch reaches each host whose worker reads this triggers file. A viewer sees no button, and a page a job
+wrote cannot ask for either. Every other field of a grant is a person's to change on the Edit tab, with Change the grant.
+
+The same tab holds the stop that reaches every worker (issue #1228): **Stop all merging** (`merge-gate-stop`, which an
+operator or an agent token may take: it only prevents harm and spends nothing) and, while merging is stopped, a banner
+naming who stopped it and when, with **Resume merging** (`merge-gate-resume`, a person's alone). A stop Valkey did not
+answer is said as not known. Both go through the usual preview, Confirm and audit-before-write pipeline.
 
 The Tasks tab is [Tasks](#tasks) for this automation alone: its lanes three by two with Needs you first, or its list. The
 Overview's Came to you opens it kept to the tasks its follow-ups handed to a person (`?show=came`).
@@ -4648,7 +4687,7 @@ of kind `watch` or `learning`, the form's boxes by name) fills the form and writ
 
 ### What a trigger's jobs get
 
-**What its jobs get** (the Edit tab's **Its jobs get** part, `p-wae-jobs`, since #1359 row 5; History draws it on each machine
+**What its jobs get** (the Edit tab's **Its jobs get** part, `p-wae-jobs`, since #1359; History draws it on each machine
 as a table, `p-wah-gets`) says what a job of this trigger would start with on each host
 it runs on, and it is where a person changes that. It reads three sources and never lets one read as another: the triggers
 file says what the next job gets, what each host's last doctor run published (`doctor:loads:<name>`) says what that host
@@ -4901,7 +4940,8 @@ operator's and what is held back (an always-on automation's purpose, the trigger
 
 ### The event checker
 
-**Which rule would run?** describes an event and applies the same grouping and filters as the receiver.
+The event checker is [Check an event](#check-an-event) (`/automation/check`), which took the Triggers list's **Which rule
+would run?** with #1359. It describes an event and applies the same grouping and filters as the receiver.
 The result identifies a match, special steering or parked routing, first-wins precedence and why the other
 rules do not match. A comment can borrow another allowed flow while retaining the comment rule's settings.
 The actor and author permissions are the assumptions you enter, not a live permission lookup. A real delivery's signature,
@@ -4922,12 +4962,10 @@ event, the answer says that first: it starts nothing until a person switches it 
 the rules the files prove can never start or run ([below](triggers.md#rules-that-never-take-effect)). Everyone who may
 open the page reads both; the names of a lock and of a wait check are an operator's.
 
-The checker is a viewer read, usable on a read-only console. On a phone, **Check an event** opens
-`/automation/check`. Its JSON POST keeps comment text out of URLs; input is neither saved nor logged, and
-results contain no private trigger prompt text. Invalid configuration refuses the whole check. Loading,
-refusal and connection/session errors stay beside the form; a newer input cannot acquire an older answer.
-Without JavaScript the checker explains that it is unavailable, and its controls remain disabled; rules,
-kind filters and native disclosures still work.
+The checker is a viewer read, usable on a read-only console. Its JSON POST keeps comment text out of URLs; input is
+neither saved nor logged, and results contain no private trigger prompt text. Invalid configuration refuses the whole
+check. Loading, refusal and connection/session errors stay beside the form; a newer input cannot acquire an older answer.
+Without JavaScript the checker explains that it is unavailable, and its controls remain disabled.
 
 ### Check an event
 

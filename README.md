@@ -350,8 +350,8 @@ it, and starts nothing that costs money. The switch that stops new work everywhe
 ([residents](docs/residents.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-20.1">
-  <img src="docs/images/console/console-resident.png?v=2026-12-20.1" alt="An always-on automation's page: one line on how long it has run and what it spent today, two questions waiting on you (one with a button for each choice, one to approve or decline), then its own page in its words, with its numbers and the issues it sorted, beside what it did, what it spent this week, the files it keeps and what it gets">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-21">
+  <img src="docs/images/console/console-resident.png?v=2026-12-21" alt="An always-on automation's page: one line on how long it has run and what it spent today, two questions waiting on you (one with a button for each choice, one to approve or decline), then its own page in its words, with its numbers and the issues it sorted, beside what it did, what it spent this week, the files it keeps and what it gets">
 </picture>
 
 **Models and fallbacks:** name a job for what it needs (a planner, an editor) and choose the model per project, with fallbacks in
@@ -424,8 +424,8 @@ updates by itself ([updates](docs/console.md#updates)).
 A schedule also gets a button that fires it now ([triggers](docs/triggers.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-12-11">
-  <img src="docs/images/console/console-trigger.png?v=2026-12-11" alt="What its jobs get, on one trigger's page, with two changes not written yet: a pill per machine saying what differs or that it is unknown, then the model, its job cap and its subscription allowance, the flow, a switch for the staged packages and one for each of your extensions, the outside systems with linear switched on, pi's own tools with bash off and a switch for each tool the newest run that says what it loaded lists, the image and secrets, what the last run had under each, and a bar with Preview the change and Discard">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-12-21">
+  <img src="docs/images/console/console-trigger.png?v=2026-12-21" alt="What its jobs get, opened on an automation's Edit tab and marked Changed: what each machine's last check said, each outside system with the machines that have it and a switch (linear switched on, one not on every machine), pi's own tools with bash off and a switch for each tool the newest run that says what it loaded lists, a switch for the staged packages and one for each of your extensions, and its secrets">
 </picture>
 
 **Your phone:** every page fits, for answering a question from wherever you are. The console listens only on its own machine
@@ -513,8 +513,8 @@ machine the console runs on, and says how to undo it. One
 **Confirm** saves it, the console records who did, and **Undo** puts it back, or says what to edit by hand where it cannot.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-12">
-  <img src="docs/images/console/console-trigger-change.png?v=2026-12-12" alt="The preview of that change, in words: linear on and where its jobs would now connect, bash off, when the change takes effect, a waiting job that would now be refused, that a job on a machine without linear is refused and which machines have it, who it is recorded under, the lines of the file as they would change, the way to undo it, and one Confirm button">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-21">
+  <img src="docs/images/console/console-trigger-change.png?v=2026-12-21" alt="The preview of that change, in words: linear on and where its jobs would now connect, bash off, when the change takes effect, a waiting job that would now be refused, that a job on a machine without linear is refused and which machines have it, who it is recorded under, the lines of the file as they would change, the way to undo it, and one Confirm button">
 </picture>
 
 **Some changes that would only fail later are refused before they cost you anything.** A job cap can only lower the limit you set for all jobs. If a trigger's model is too
@@ -901,8 +901,8 @@ of every write, and Settings. Each write is a preview and a confirm, and paid an
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-watch.png?v=2026-12-12.3" alt="The Watch page: sources, rules and findings with their outcomes">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-21">
+  <img src="docs/images/console/console-watch.png?v=2026-12-21" alt="The Watch page: sources, rules and findings with their outcomes">
 </picture>
 
 <picture>
