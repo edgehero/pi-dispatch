@@ -214,12 +214,14 @@ test("label conjunctions remain complete and PR selectors apply only to labeled 
 test("long names, labels, phrases and folders wrap in their rows: every word whole, nothing pushed aside", async () => {
   const page = await triggerListGolden({ state: "long-names", whole: true });
   for (const said of ["Tidy every documentation folder before each nightly release", "pi:frontend-design-system-tokens-and-the-components-that-use-them", "@pi-please-look-at-this-comment-and-do-what-it-asks-of-you-today"]) assert.ok(text(panel(page, "p-wau-list")).includes(said), said);
-  // The week's lane label is one line of SVG text: a name past its room is cut with an ellipsis and said whole in its title.
+  // The week's lane label is HTML as wide as its lanes, which the browser cuts where the panel ends (`.aw-lab`): the page sends it
+  // whole, never cut by a count of characters, and says it whole in its title and in the svg's own label.
   const week = panel(page, "p-wau-week");
-  assert.match(week, /<text class="aw-t" x="0" y="14"><title>Tidy every documentation folder before each nightly release, rule 1, daily at 03:00<\/title>Tidy every documentation fold…<tspan class="aw-ax" dx="6">rule 1, dail…<\/tspan><\/text>/);
+  assert.match(week, /<foreignObject x="0" y="2" width="100%" height="16"><div class="aw-lab" title="Tidy every documentation folder before each nightly release, rule 1, daily at 03:00"><b>Tidy every documentation folder before each nightly release<\/b><span>rule 1, daily at 03:00<\/span><\/div><\/foreignObject>/);
+  assert.doesNotMatch(week, /…/, "nothing is cut on the server");
   assert.match(week, /aria-label="The next 7 days in UTC\. Tidy every documentation folder before each nightly release, rule 1, daily at 03:00:/);
-  // A short one is drawn as it is, with no title.
-  assert.match(panel(await triggerListGolden({ whole: true }), "p-wau-week"), /<text class="aw-t" x="0" y="14">tidy \(Trigger 1\)<tspan class="aw-ax" dx="6">rule 1, daily at 03:00<\/tspan><\/text>/);
+  // The second lane sits 42 px under the first, as the card draws them.
+  assert.match(panel(await triggerListGolden({ whole: true }), "p-wau-week"), /<foreignObject x="0" y="2" width="100%" height="16"><div class="aw-lab" title="tidy \(Trigger 1\), rule 1, daily at 03:00"><b>tidy \(Trigger 1\)<\/b><span>rule 1, daily at 03:00<\/span><\/div><\/foreignObject><foreignObject x="0" y="44" /);
 });
 
 test("what never takes effect stands on the list only where the files prove it, with the way to change it", async () => {

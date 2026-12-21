@@ -1,7 +1,8 @@
 from config_controls import CONFIG_CONTROLS_CSS
 from subscription_auth import SUBSCRIPTION_AUTH_CSS, SUBSCRIPTION_REFERENCE_CSS, subscription_auth_card
 from provider_keys import PROVIDER_KEYS_CSS, provider_keys_card
-"""Configuration, package D: TriggerDetail, TriggerEditor, SecretsScreen, ConnectionsScreen, ProjectDetail on the Pulse kit.
+"""Configuration, package D: SecretsScreen, ConnectionsScreen, ProjectDetail on the Pulse kit. TriggerDetail and
+TriggerEditor went with their pages (#1359): WorkAutomation and WorkAutomationEdit draw them.
 gen_fleet.py writes its screens at import, so its helpers are copied here, not imported."""
 from pulse import *
 
@@ -38,19 +39,8 @@ def code(t):
 def runlink(jid):
     return f'<a class="link code" href="#">{E(jid)}</a>'
 
-def where(kind):
-    """Where a trigger field changes: here (the edit form), add (the add form), file (by hand)."""
-    return {"here": f'<span class="c2-where c2-where--here">{ic("edit", "ic ic--sm")}Edit here</span>',
-            "add": f'<span class="c2-where">{ic("plus", "ic ic--sm")}When adding</span>',
-            "file": f'<span class="c2-where">{ic("slot-held", "ic ic--sm")}By hand</span>'}[kind]
-
-def yesno(on, yes="yes", no="no"):
-    return f'<span class="c2-yes">{ic("done", "ic ic--sm")}{yes}</span>' if on else f'<span class="c2-no">{no}</span>'
-
 def state_line(tone, icon, text):
     return f'<span class="c2-st tone-{tone}">{ic(icon, "ic ic--sm")}<span>{text}</span></span>'
-
-FILE = "…/deploy/triggers.json"
 
 COMMON_CSS = """
 .c2-yes { display: inline-flex; align-items: flex-start; gap: 5px; font-weight: 650; color: var(--ok-ink); }
@@ -105,226 +95,6 @@ details.c2-more > div { padding: 0 14px 14px; display: grid; gap: var(--space-3)
   .tbl--stack tr.row--attention { background: var(--attention-tint); }
   .tbl--stack tr.row--failed td, .tbl--stack tr.row--attention td, .tbl--stack tbody tr:hover td { background: transparent; }
 }
-"""
-
-# =====================================================================================
-# 1. TRIGGER DETAIL: trigger 3, comment "@pi" -> fix on github
-# =====================================================================================
-def trigger_detail():
-    on = facts([
-        ("Kind", f'<span class="c2-where c2-where--here">{ic("comment", "ic ic--sm")}comment</span> on github'),
-        ("Phrase", f'{code(chr(34) + "@pi" + chr(34))} anywhere in a comment on an issue or a pull request'),
-        ("Picks a flow", f'{code("@pi triage")} or {code("@pi review")} runs that trigger\'s flow instead, when the word is another trigger\'s flow'),
-        ("One per forge", "This is github's comment trigger; a second one on github does not load"),
-        ("Who may fire it", "A collaborator with write access. The worker checks the commenter's permission on every delivery"),
-        ("Row", f'3 of 7 in {code(FILE)}'),
-    ], 1)
-    p_on = card("What starts it", on, id_="p-trigger-on", sub="comment trigger")
-
-    F = [  # key, label, value, where
-        ("flow", "Flow", "<b>fix</b>", "here"),
-        ("backend", "Venue", 'deployment default <span class="muted">(local)</span>', "here"),
-        ("provider / model", "Model", 'deployment default <span class="muted">(anthropic / claude-sonnet-5-5)</span>', "here"),
-        ("maxTurns", "Turn budget", 'deployment default <span class="muted">(30)</span>', "here"),
-        ("resume", "Keeps a session", yesno(True, "yes: the next run on the issue continues it"), "file"),
-        ("awaitInput", "May stop to ask", yesno(False), "file"),
-        ("progress", "Reports phases", yesno(True), "here"),
-        ("statusComment", "Status comment", yesno(True, "yes: one comment, edited as it runs"), "here"),
-        ("steer", "Takes messages", yesno(False, no="no: Steer and Follow up are off for its runs"), "here"),
-        ("recover", "Recovers", yesno(False, no="no: an infrastructure loss retries from the start"), "here"),
-        ("replicas", "Replicas", '<span class="muted">one run per comment</span>', "file"),
-        ("waitFor", "Waits for", '<span class="muted">nothing</span>', "file"),
-        ("instructions", "Instructions", "2 lines, above the issue text", "file"),
-        ("mcp", "MCP servers", '<span class="muted">none</span>', "file"),
-        ("excludeTools", "Tools removed", '<span class="muted">none</span>', "file"),
-        ("image", "Job image", 'deployment default <span class="muted">(pi-job:4.3.1)</span>', "file"),
-        ("packages", "Staged packages", 'load <span class="muted">(the deployment default)</span>', "file"),
-        ("secrets", "Secrets", '<span class="muted">none</span>', "file"),
-        ("secretBundle", "Project bundle", 'the target\'s project bundle <span class="muted">(billing gets <span class="code">billing</span>; web has none)</span>', "file"),
-        ("models", "Allowed models", '<span class="muted">any model</span>', "file"),
-        ("maxCostUsd", "Job cap", 'the deployment\'s <span class="muted">($2.00)</span>', "file"),
-    ]
-    groups = [("here", "The Edit form below changes these."), ("file", "In the triggers file, never from the console.")]
-    body = ""
-    for g, note in groups:
-        pairs = [(f'<span class="c2-cell"><b>{lab}</b><small class="code">run.{E(k)}</small></span>', v) for k, lab, v, w in F if w == g]
-        body += f'<div class="c2-grp"><p class="c2-grp__h">{where(g)}<span class="muted">{note}</span></p>{facts(pairs, 2)}</div>'
-    body += '<h3>Optional permission: enabled example</h3><p>This trigger keeps the default. A trigger that explicitly permits landing its change adds this row under By hand:</p>'
-    body += facts([('run.mayMerge', 'true; deployment default: false')], 2)
-    body += '<p>The row is absent when the permission is off. The trigger list adds a may merge marker only when it is on. Required checks and approvals still apply.</p>'
-    body += '<p>Its Trust model says: This trigger permits merging through the forge’s checks and approvals when its flow or operator instructions ask for it.</p>'
-    body += '<p>Its queued-job note says: A queued job with merge permission runs only while its reviewed trigger remains unchanged. A job queued without it does not gain permission from a later edit.</p>'
-    body += '<h3>Private endpoints: enabled example</h3><p>A trigger whose jobs may reach a device on the operator’s network adds this row at the end of By hand:</p>'
-    body += facts([('run.privateEndpoints', '["dev-board"]; deployment default: none')], 2)
-    body += '<p>The row is absent when the trigger names none. The trigger list adds a reaches marker naming the devices. Only this trigger’s jobs reach them, through the egress proxy.</p>'
-    body += '<h3>Its runs’ sandbox</h3><p>Local (deployment default): live transcript yes, steering yes, recovery yes, sandbox shell yes. Retained workspaces can be reopened for 24 hours. Each event starts one sandbox. Secret profile and bundle names only.</p>'
-    p_run = card("What it runs", body, sub="every field, set or not", id_="p-trigger-run")
-
-    edit = f"""<form class="c2-form" aria-label="Edit trigger 3">
-  <div class="c2-grid c2-grid--3">
-    <div class="field"><label for="te-flow">Flow</label><input id="te-flow" class="input input--code" value="fix"></div>
-    <div class="field"><label for="te-venue">Venue</label><select id="te-venue" class="select"><option>podman</option></select></div>
-    <div class="field"><label for="te-model">Model (optional)</label><input id="te-model" class="input input--code" placeholder="deployment default"></div>
-  </div>
-  <div class="c2-act"><button class="btn btn--primary" type="button">Preview the edit</button><span class="field__hint">Only flow, venue, provider and model change here. Everything marked By hand stays as the file says.</span></div>
-</form>
-<div class="c2-gap">{diff(FILE + ", row 3", [("ctx", '{'), ("ctx", '  "on": { "type": "comment", "phrase": "@pi" },'), ("ctx", '  "run": {'),
-                                          ("ctx", '    "kind": "github",'), ("ctx", '    "flow": "fix",'), ("add", '    "backend": "podman",'),
-                                          ("ctx", '    "resume": true,'), ("ctx", '    "progress": true,')])}</div>
-<div class="c2-gap2">{confirm("safe", "Edit trigger 3",
-    ["<b>Venue: deployment default (local) → podman</b>, for runs this trigger starts after you confirm.",
-     f"The plan says: {code('trigger #3 (comment) flow: fix -> fix, backend: (none) -> podman')}",
-     "podman is blessed on build3 only, so these runs wait for build3. A run already in line keeps local.",
-     f"Written to {code(FILE)} and audited as <b>trigger-edit</b>."],
-    "Set trigger 3's venue back to the deployment default", "Confirm: edit trigger 3")}</div>"""
-    p_edit = card("Edit", edit, id_="p-trigger-edit", sub="preview open")
-
-    R = [("gh-e9a0", "billing", "acme/billing#260", "refused", "15:30", "not metered", "Refused: the egress proxy is not running on build3."),
-         ("gh-9575", "web", "acme/web#490", "completed", "15:12", "$0.24", ""),
-         ("gh-ebd7", "billing", "acme/billing#259", "completed", "14:48", "$0.36", ""),
-         ("gh-7cdf", "billing", "acme/billing#258", "completed", "12:39", "$0.40", ""),
-         ("gh-4a7e", "billing", "acme/billing#290", "cancelled", "10:59", "not metered", "Cancelled before the job spent anything.")]
-    rrows = []
-    for jid, p, tgt, oc, at, cost, why in R:
-        rrows.append([(runlink(jid), "id c2-first"), (f'{tag(p)} <a class="link" href="#">{E(tgt)}</a>' + (f'<span class="reason">{why}</span>' if why else ""), "wide"),
-                      (badge(oc), "c2-actc"), (f'{at} UTC', "when"), (cost, "num")])
-    runs = f"""<div class="c2-kv c2-pad"><b>9</b><span>runs in the last 24 hours</span><b class="c2-kv2">$2.47</b><span>metered; 2 spent nothing</span></div>
-{table([("Run", ""), ("Target", ""), ("Outcome", ""), ("Ended", ""), ("Cost", "num")], rrows, caption="Recent runs of trigger 3", stack=True)}
-<p class="tbl-foot">7 completed, 1 refused, 1 cancelled. <a class="link" href="#">All 9 in Runs</a></p>"""
-    p_runs = card("Runs it started", runs, id_="p-trigger-runs", flush=True, sub="last 24 hours")
-
-    p_instr = card("Instructions", '<p class="c2-quote">This repo uses pnpm. Run pnpm test before you push.</p>',
-                   id_="p-trigger-trust", sub="above the issue text, 2 lines")
-
-    kinds = f"""<ul class="c2-list">
-  <li class="tone-ok">{ic('clock')}<span><b>1 · cron {code('nightly-tidy')}</b> {code('0 3 * * *')}<br>Next 03:00 UTC tomorrow, in 11h 21m. {state_line('ok', 'done', 'On time')}</span></li>
-  <li class="tone-attention">{ic('attention')}<span><b>If a schedule slips</b><br>{state_line('attention', 'attention', 'Overdue 4m: due 03:00 UTC, not started. Stalls 1 of 3.')}</span></li>
-  <li class="tone-running">{ic('clock')}<span><b>A local command after a forge event</b><br>GitHub reviews wake {code('maintain-prs')} in {code('…/maintenance')} on build1 after 10s quiet. One run is active; one follow-up waits. The file names exact review-author logins; no event text reaches the command.</span></li>
-  <li class="tone-idle">{ic('issue')}<span><b>An armed one-shot</b><br>Fires once, when its issue is closed by someone with write access.</span></li>
-  <li class="tone-idle">{ic('done')}<span><b>5 · issue closed, #40, once</b><br>Spent by {runlink('gh-40a1')} on 2 Oct, 11:20 UTC. It matches nothing now; delete {code('on.disarmed')} in the file to arm it again.</span></li>
-</ul>
-<div class="c2-gap c2-act">{btn("Fire nightly-tidy now", "paid", "play", sm=False)}</div>
-<div class="c2-gap2">{confirm("paid", "Fire trigger 1 once, now",
-    [f"Runs flow <b>tidy</b> in {code('…/site')} on mini1, the host with the folder, as job {code('manual:nightly-tidy:2026-10-08T15:39')}.",
-     "It runs as the triggers file says now: model kimi-coding / kimi-for-coding, the deployment's per-job cap.",
-     "It holds 1 job slot and <b>$2.00</b> (the per-job cap) in each dollar window that applies, until it settles.",
-     "Tonight's 03:00 run still fires."],
-    "cancel the job from Fleet before it starts", "Fire now for up to $2.00")}</div>"""
-    p_kinds = card("Other kinds read like this", kinds, id_="p-trigger-kinds", sub="schedules and one-shots")
-
-    change = f"""<ul class="c2-list">
-  <li class="tone-attention">{ic('attention')}<span><b>Adding a field the queue does not know</b> (steer, recover, progress, statusComment, awaitInput, mcp, models, maxCostUsd) refuses this trigger's jobs already in line as <span class="code">trigger-skew</span>. 1 waits now: {runlink('gh-c9e1')}.</span></li>
-  <li class="tone-attention">{ic('attention')}<span><b>Random jobs</b> recheck this trigger's current pool and allowed-model list before starting. A changed pool or a candidate no longer allowed refuses the old queued policy.</span></li>
-  <li class="tone-attention">{ic('attention')}<span><b>Inserting a trigger above row 3</b> renumbers it, and jobs in line refer to rows by number.</span></li>
-  <li class="tone-failed">{ic('failed')}<span><b>If the file does not load</b>, no trigger fires. The page says why, quoting doctor: <span class="muted">"The triggers file does not load. pi-dispatch doctor on this host (mini1, 2h ago) says: trigger 5: once needs number."</span></span></li>
-</ul>
-<h3 class="c2-skew__h">A job the worker would refuse</h3>
-<p class="c2-skew__p">Each one is a row, worded as the edit preview words it. After an edit that adds {code('run.mcp')}:</p>
-<p class="c2-skew__n">1 job in view would be refused now.</p>
-<ul class="rows c2-skew"><li class="rowpill">{runlink('gh-c9e1')}<span>as {code('trigger-skew')} (run.mcp)</span></li></ul>
-<p class="c2-skew__p">The other two shapes a row takes:</p>
-{facts([("Wait conditions changed", f"{runlink('gh-c9e1')} as {code('wait-skew')} (its wait conditions)"),
-        ("The worker's own reason", f"{runlink('gh-c9e1')} as {code('model-selection-policy-changed')} (its model pool)")], 1)}"""
-    p_change = card("Before you change it", change, id_="p-trigger-change")
-
-    side = f'<div class="stack">{p_instr}{p_kinds}{p_change}</div>'
-    end = btn("Open in Runs", "", "runs", sm=False) + btn("Delete", "danger", sm=False)
-    sub = f'<span class="c2-lead"><span class="c2-kind">{ic("comment", "ic ic--sm")}comment</span><span class="code">"@pi"</span><span class="muted">→ flow</span><b>fix</b><span class="muted">on github · row 3</span></span>'
-    inner = f'<div class="cols config-layout"><div class="stack">{p_on}{p_runs}{p_run}{p_edit}</div>{side}</div>'
-    return shell("Triggers", inner, "Trigger 3", sub=sub, end=end, back="Triggers")
-
-COMMON_CSS += CONFIG_CONTROLS_CSS
-
-TD_CSS = COMMON_CSS + """
-.c2-pad { padding: 0 var(--space-5) var(--space-3); }
-.c2-kv2 { margin-left: var(--space-4); }
-#p-trigger-run .fact { grid-template-columns: 150px minmax(0, 1fr); }
-.c2-skew__h { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.c2-skew__p { margin-top: 8px; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
-.c2-skew__n { margin-top: 10px; font-size: 13px; font-weight: 650; }
-.c2-skew { margin-top: 6px; }
-.c2-skew .rowpill { flex-wrap: wrap; border-radius: var(--radius-md); }
-#p-trigger-change .facts { margin-top: 6px; }
-#p-trigger-change .code { white-space: normal; overflow-wrap: anywhere; }
-.c2-grp + .c2-grp { margin-top: var(--space-5); }
-.c2-grp__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; font-size: 13px; }
-@media (max-width: 760px) { .c2-pad { padding: 0 var(--space-4) var(--space-3); } .c2-kv2 { margin-left: 0; } }
-"""
-
-# =====================================================================================
-# 2. TRIGGER EDITOR: add a trigger, all five kinds
-# =====================================================================================
-def trigger_editor():
-    kinds = [("clock", "cron", False), ("tag", "label", False), ("comment", "comment", False), ("pr", "pull request", True), ("issue", "issue", False)]
-    seg = '<div class="seg c2-kinds" role="group" aria-label="Kind">' + "".join(
-        f'<button type="button" aria-pressed="{"true" if on else "false"}">{ic(i, "ic ic--sm")}{k}</button>' for i, k, on in kinds) + "</div>"
-    acts = [("labeled", False), ("opened", False), ("synchronize", False), ("reopened", False), ("review_submitted", True), ("closed", False)]
-    pick = lambda items, lab: f'<div class="c2-pick" role="group" aria-label="{lab}">' + "".join(
-        f'<button type="button" aria-pressed="{"true" if on else "false"}">{a}</button>' for a, on in items) + "</div>"
-    opts = [("progress", "Report phases", "The agent declares phases; the run page shows them. Needs an image with reportProgress.", True),
-            ("statusComment", "Status comment", "One comment on the pull request, edited as the run goes. Numbers only.", True),
-            ("steer", "Take messages", "Operators and commenters can steer the running agent. Needs a venue that delivers them.", False),
-            ("recover", "Recover", "After an infrastructure loss, continue from the last checkpoint, at most twice.", False)]
-    optrows = "".join(f'<li><label class="c2-opt"><input type="checkbox"{" checked" if on else ""}><span><b>{t}</b> <span class="code">run.{k}</span><small>{h}</small></span></label></li>' for k, t, h, on in opts)
-    form = f"""<form class="c2-form" aria-label="New trigger">
-  <fieldset><legend>{ic('bolt', 'ic ic--sm')}1. What starts it</legend>
-    <div class="c2-scroll">{seg}</div>
-    <div class="c2-grid">
-      <div class="field"><label for="ta-forge">Forge</label><select id="ta-forge" class="select"><option>github</option></select></div>
-      <div class="field"><label for="ta-labels">Labels, any of (optional)</label><input id="ta-labels" class="input input--code" placeholder="required when labeled is picked"></div>
-    </div>
-    <div class="field"><span class="field__l">Actions, in github's words</span>{pick(acts, "Actions")}</div>
-    <div class="field"><span class="field__l">Review state, for review_submitted</span>{pick([("approved", False), ("changes_requested", True), ("commented", False)], "Review state")}
-      <span class="field__hint">A review trigger fires on every verdict unless you narrow it. A comment-only review with an empty summary starts nothing.</span></div>
-  </fieldset>
-  <fieldset><legend>{ic('terminal', 'ic ic--sm')}2. What it runs</legend>
-    <div class="c2-grid">
-      <div class="field"><label for="ta-flow">Flow</label><input id="ta-flow" class="input input--code" value="address-review"><span class="field__hint">A skill at <span class="code">.pi/skills/address-review/SKILL.md</span> on the default branch.</span></div>
-      <div class="field"><label for="ta-venue">Venue</label><select id="ta-venue" class="select"><option>deployment default (local)</option></select><span class="field__hint">Only venues this deployment blesses: local, podman.</span></div>
-      <div class="field"><label for="ta-model">Provider / model (optional)</label><input id="ta-model" class="input input--code" placeholder="anthropic/claude-sonnet-5-5"></div>
-      <div class="field"><label for="ta-turns">Turn budget (optional)</label><input id="ta-turns" class="input" placeholder="30, the deployment's"></div>
-    </div>
-  </fieldset>
-  <fieldset><legend>{ic('config', 'ic ic--sm')}3. Run options</legend>
-    <ul class="c2-opts">{optrows}</ul>
-    <p class="c2-hand">{ic('slot-held', 'ic ic--sm')}<span><b>Set by hand in the triggers file:</b> the job cap, allowed models, MCP servers and 7 more fields. <a class="link" href="#">Which ones</a></span></p>
-  </fieldset>
-  <div class="c2-act"><button class="btn btn--primary" type="button">Preview the add</button><button class="btn btn--ghost" type="button">Clear</button></div>
-  <details class="c2-more"><summary>{ic('terminal', 'ic ic--sm')}Or paste the add tool's fields as JSON</summary>
-    <div><label class="sr" for="ta-json">New trigger, as the add tool's fields (JSON)</label><textarea id="ta-json" class="textarea input--code" placeholder='{{"kind": "label", "labels": ["pi"], "flow": "triage"}}'></textarea></div></details>
-</form>"""
-    prev = f"""{diff(FILE + ", after row 7", [("ctx", '  },'), ("add", '  {'), ("add", '    "on": {'), ("add", '      "type": "pull_request",'),
-        ("add", '      "action": ["review_submitted"],'), ("add", '      "reviewState": ["changes_requested"]'), ("add", '    },'),
-        ("add", '    "run": {'), ("add", '      "kind": "github",'), ("add", '      "flow": "address-review",'), ("add", '      "progress": true,'),
-        ("add", '      "statusComment": true'), ("add", '    }'), ("add", '  }'), ("ctx", ']')])}
-<div class="c2-gap2">{confirm("safe", "Add trigger 8",
-    ["<b>Trigger 8: a github review that asks for changes → flow address-review.</b>",
-     "It fires for a reviewer with write access. A comment-only review with an empty summary starts nothing.",
-     "Each run it starts is paid: it holds 1 job slot and up to <b>$2.00</b> (the per-job cap) until it settles.",
-     f"Written to {code(FILE)} and audited as <b>trigger-add</b>. It opts out of project secret bundles (run.secretBundle: false), just as the add tool does; change that field by hand."],
-    "Delete trigger 8", "Confirm: add trigger 8")}</div>"""
-    p_form = card("New trigger", form, id_="p-trigger-add")
-    p_prev = card("Preview", prev, id_="c-trigger-preview", sub="the lines it adds, then Confirm")
-
-
-    inner = f'<div class="cols cols--wide-side config-layout"><div class="stack">{p_form}</div><div class="stack">{p_prev}{card('The five kinds', '<p>Cron, label, comment, pull request and issue. The selected kind sets its fields.</p>', id_='p-kinds')}{card('Pull request words per forge', '<p>Each forge has its own action vocabulary. Review states narrow submitted verdicts.</p>', id_='p-forge-words')}{card('Refusals', '<p>A refusal names its field and the loader’s reason. Nothing was changed.</p>', id_='p-refusals')}</div></div>'
-    return shell("Triggers", inner, "Add a trigger", sub=f'Rows 1 to 7 exist; this one becomes row 8 of <span class="code">{FILE}</span>.', back="Triggers")
-
-TE_CSS = COMMON_CSS + """
-.c2-scroll { overflow-x: auto; scrollbar-width: none; }
-.c2-kinds { display: flex; width: max-content; }
-.c2-kinds button { height: 36px; padding: 0 16px; font-size: 14px; }
-.c2-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.c2-opt { display: flex; align-items: flex-start; gap: 10px; height: 100%; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); cursor: pointer; }
-.c2-opt input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); flex: none; }
-.c2-opt b { font-weight: 650; }
-.c2-opt .code { font-size: 11px; color: var(--ink-muted); }
-.c2-opt small { display: block; margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
-.c2-hand { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; line-height: 19px; color: var(--ink-muted); }
-.c2-hand > .ic { margin-top: 2px; }
-#p-trigger-preview .diff { margin-bottom: var(--space-3); }
-.c2-hand b { color: var(--ink); }
-@media (max-width: 760px) { .c2-opts { grid-template-columns: minmax(0, 1fr); } .c2-scroll { overflow: visible; } .c2-kinds { width: auto; flex-wrap: wrap; border-radius: var(--radius-md); } }
 """
 
 # =====================================================================================
@@ -717,10 +487,6 @@ PR_CSS = COMMON_CSS + """
 # write
 # =====================================================================================
 if __name__ == "__main__":
-    write("TriggerDetail", card_marker("Configuration", 2700, 1440, "One trigger: what starts it, every run field and where it changes, its runs, its instructions, an edit preview, and how schedules and one-shots read"),
-          "Trigger 3", trigger_detail(), TD_CSS)
-    write("TriggerEditor", card_marker("Configuration", 2030, 1440, "Add a trigger: the kinds, the forge's own words, run options, and the preview beside the form"),
-          "Add a trigger", trigger_editor(), TE_CSS)
     write("SecretsScreen", card_marker("Configuration", 1970, 1440, "Secret profiles and bundles, names only: source, resolver roots, users, last resolve, hosts, a removal preview and a refused path"),
           "Secrets", secrets(), SE_CSS)
     write("ConnectionsScreen", card_marker("Configuration", 1710, 1440, "Forges, egress per host, model endpoints, MCP servers, notifications, the deployment environment and staged packages"),
@@ -729,96 +495,6 @@ if __name__ == "__main__":
           "billing", project(), PR_CSS)
 
 README = {
-"TriggerDetail": """One trigger on its own page: what starts it, every run field with where it can change, the runs it started, its instructions, and an edit that previews as a diff.
-
-**How a person uses it.**
-- **Start.** The title says the trigger in one line: kind, phrase, flow, forge and row number (rows are numbered 1 to 7 everywhere). Open in Runs filters the Runs page to it. Delete is outlined red until its confirm step.
-- **What starts it.** Kind, phrase, how a comment can pick another flow, the one-comment-trigger-per-forge rule, and who may fire it.
-- **Runs it started.** The count and metered spend for 24 hours, then the last five runs with project, outcome and reason sentence.
-- **What it runs.** Every `run` field, set or not, in two groups:
-  - *Edit here*: flow, venue, provider, model, maxTurns, progress, statusComment, steer and recover, which the Edit form changes;
-  - *By hand*: everything else, including the job cap, allowed models, MCP servers, secrets and the bundle opt-out, which only the triggers file sets.
-- **Edit.** Changing the venue previews the triggers file as a diff, then a confirm bar with the plan's own line, what it means for runs in line, the undo and the ticket.
-- **Instructions.** The trigger's instructions, quoted and escaped.
-- **Private endpoints.** A trigger that names devices from `private-endpoints.json` adds `run.privateEndpoints` at the end of By hand: `["dev-board"]; deployment default: none`. A trigger that names none adds no row. The trigger list adds a `private: dev-board` marker among what it reaches. Only the reviewed file sets it; the page offers no setter, and no tool may write it.
-- **May merge.** When explicitly enabled, By hand adds `run.mayMerge`: `true; deployment default: false`, immediately after instructions. An unflagged trigger adds no row. The trigger list adds a `may merge` marker. Only the reviewed file sets the permission; the page offers no setter. Its Trust model says: “This trigger permits merging through the forge’s checks and approvals when its flow or operator instructions ask for it.” Its queued-job note says: “A queued job with merge permission runs only while its reviewed trigger remains unchanged. A job queued without it does not gain permission from a later edit.” The unflagged fixture retains its default-policy wording.
-- **Local event commands.** The existing facts show source forge, stable trigger ID, debounce seconds and exact review-author allowlist separately from `run.kind: local`, folder, command and owning worker. These are set in the reviewed file. The runs panel distinguishes a current generation and its one pending follow-up, with event counts and due instants; an unread state is unknown, never idle. No event text reaches the command. Source forge never implies forge MCP or a cloned workspace. A command cannot be fired by a tool or this page.
-- **Other kinds.** A cron trigger shows its next fire and health (on time, overdue, stalls N of 3). A one-shot shows armed or "spent by" a run, and how to re-arm it. Fire now is a paid action with its reserve sentence.
-- **Before you change it.** The trigger-skew rule with the jobs it would refuse now, renumbering, and the file-trouble sentence that quotes doctor. Random jobs recheck this trigger's current pool and allowed-model list before starting; a changed pool or a candidate no longer allowed refuses the old queued policy.
-- **A job the worker would refuse.** The count, then one row per job, worded as the edit preview words it, from one table (`PICKUP_REFUSAL_WHY`):
-  - a field the job lacks: *gh-c9e1 as trigger-skew (run.mcp)*;
-  - changed wait conditions: *gh-c9e1 as wait-skew (its wait conditions)*;
-  - the worker's own reason: *gh-c9e1 as model-selection-policy-changed (its model pool)*.
-
-  Built by #1135: the page and the edit preview take these words from one function (`refusedJobWords`).
-
-A viewer sees the same facts and runs, and no Edit, Delete or Fire now.
-
-**Panels.** `p-trigger-on`, `p-trigger-runs`, `p-trigger-run`, `p-trigger-edit`, `p-trigger-trust`, `p-trigger-kinds`, `p-trigger-change`.
-
-**The server provides.**
-- The trigger's display record, including the fields the current record leaves out: `task`, `repository`, `reviewState`, `waitFor`, `awaitInput`, `github`, `progress`, `statusComment`, `recover` and `steer`.
-- The deployment defaults it falls back to.
-- Its runs in the window, and the jobs from it now in line.
-- For cron: the next fire, overdue time and stall count. For one-shots: `on.disarmed` with its time and job.
-- The newest named doctor check when the file does not load.
-- For the edit: the diff, the plan line, the undo plan and a 5-minute ticket.
-
-**Why it works this way.**
-- **Who may start it.** A collaborator with write access who comments. A comment from anyone else, or from a bot, starts nothing.
-- **Checked on every delivery:** the signature (HMAC with `WEBHOOK_SECRET`), the bot-loop guard, the commenter's permission, duplicates (by `X-GitHub-Delivery`, 31 days), quiet hours, the job image, default-branch protection and the spend caps.
-- **Keeps a session.** The transcript stays in the session store on the host that ran it for 14 days, and the next run on the same issue continues it.
-- **Human lands by default.** A run opens or updates a pull request. An explicitly enabled `run.mayMerge` permits its agent to land its own change through the forge's checks and approvals. The worker validates the current trigger before each container. Turning it off does not undo a running job or a request already accepted by the forge.
-- The page shows the trigger's own facts; permission appears only when explicitly enabled.
-
-**Fixture note.**
-- **From the fixture:** trigger 3 (comment "@pi", flow fix, github, keeps a session, has instructions) and the runs gh-e9a0, gh-9575, gh-ebd7, gh-7cdf and gh-4a7e. Every card numbers triggers from 1, as this page does.
-- **Sample values:** progress and statusComment on trigger 3, the instructions text, the 24-hour totals, gh-c9e1 as a job from it, the cron timings, the slip example, the spent one-shot gh-40a1, and the doctor quote.
-- **Separate enabled example:** the `run.mayMerge` row illustrates the optional state; trigger 3 in the shared fixture keeps the default and carries no permission.
-- **Fire now** previews a paid start of a cron trigger, as `pi-dispatch run --trigger` does from the terminal.""",
-
-"TriggerEditor": """Add a trigger with a form that knows the five kinds and each forge's own words, then preview it as the lines it adds to the triggers file.
-
-**How a person uses it.**
-1. **What starts it.** Pick a kind (cron, label, comment, pull request, issue). The fields change with it.
-   - For a pull request: the forge, its actions in that forge's words, the review states, and labels when `labeled` is picked.
-   - The hint says what the forge does with them: a review trigger fires on every verdict unless narrowed.
-2. **What it runs.** Flow (with where the skill must live), venue (only blessed venues), provider and model, and the turn budget. Blank fields say the default they fall back to.
-3. **Run options.** Report phases, status comment, take messages and recover. Each names its `run.` key and what it needs.
-4. **Set by hand.** One line says that some fields are set by hand in the triggers file only, with a link to which ones.
-5. **Preview the add.** The preview sits beside the form: the new entry as added lines, then a confirm bar with the trigger in one sentence, who can fire it, the per-run reserve, where it is written, and the undo (delete row 8).
-
-For people who know the file, *Or paste the add tool's fields as JSON* keeps the old textarea.
-
-A refusal shows under the field it is about, in the loader's words, ending "Nothing was changed."
-
-A viewer never sees this page.
-
-**Panels.** `p-trigger-add`, `p-kinds`, `p-forge-words`, `p-refusals`. The preview is the shared confirm slot.
-
-**The server provides.**
-- The blessed venues and the deployment defaults.
-- The forges whose events reach this deployment: a forge with its webhook secret set, and GitHub where a new GitHub trigger would fire, by its webhook or by the poller under `GITHUB_INGEST`. Where that trigger would be the first to make the receiver serve GitHub, the form says to restart the receiver once it is added.
-- The flows found in the repository skill tiers, for suggestions.
-- For a preview: the entry as JSON, the diff against the file, the plan summary, the undo plan and the ticket.
-- For a refusal: the field and the loader's sentence.
-
-**Why it works this way.**
-- **The five kinds.** Cron: a schedule, in a local folder (needs an id, a pattern of 5 or 6 fields, a folder and a task). Label: a label on an issue, never a pull request (any or all labels; none only narrows). Comment: a phrase in a comment, one comment trigger per forge. Pull request: a pull request event, a submitted review, or a close (actions in the forge's words). Issue: an issue closing (the close word; a number and `once` for a one-shot).
-- **Pull request words per forge.** The form offers only these. GitHub: `labeled opened synchronize reopened review_submitted closed` (labels with labeled; closed counts a merge). GitLab: `open update reopen approved close` (a label is an update; a merge does not fire close). Forgejo: `label_updated opened synchronized reopened closed`. Azure: `created updated` (no label rule, no issue or close-only rule).
-- **Set by hand, never by a tool:** `run.maxCostUsd`, `run.models`, `run.mcp`, `run.secretBundle`, `run.resume`, `run.awaitInput`, `run.image`, `run.secrets`, `run.waitFor` and `run.replicas`. A per-job dollar cap, allowed models and MCP servers decide what a trigger can spend or reach.
-- **What the form refuses**, each by name and ending "Nothing was changed.":
-  - backend 'openshell' is not blessed by this deployment (PI_BACKENDS: local, podman);
-  - unknown trigger kind 'push';
-  - the console cannot set run.maxCostUsd: a trigger's per-job dollar cap is set by hand in the triggers file, never by a tool;
-  - a pull request trigger on github that names labeled needs a label predicate (any or all);
-  - once needs number: a one-shot names the issue or pull request it waits for;
-  - github already has a comment trigger (row 3), so a second one does not load.
-
-**Fixture note.**
-- **From the repo:** the per-forge action words, the five kinds and what each needs, and the first three refusals (the unblessed backend, the unknown kind, the cannot-set-maxCostUsd sentence).
-- **Sample:** the other three refusals, which are worded for this design from the loader's rules, and trigger 8, address-review.""",
-
 "SecretsScreen": """Secret profiles and project bundles as names and states, never values: where each is declared, whether its resolver may run, who uses it, when it last resolved, and which hosts can serve it.
 
 **How a person uses it.**

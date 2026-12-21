@@ -1298,7 +1298,7 @@ test("issue #1168: Home's Always on (#1356) is not drawn without a resident or a
   assert.deepEqual([v.chips.map((c) => c.name), v.more, v.total], [["g1", "a1", "b1", "c1", "d1", "e1"], 1, 7]);
   const card = await residentsCardOf({ snapshot: { queue: {}, residents: many, parked: [] } }, "viewer");
   assert.equal((card.match(/<a class="chip /g) ?? []).length, 6);
-  assert.match(card, /<a class="link" href="\/automation\/residents">\+1 in Residents<\/a>/);
+  assert.match(card, /<a class="link" href="\/automation\/residents">\+1 in Always on<\/a>/);
 });
 
 test("issue #1495: a resident's question carries its request to an operator's page alone, and its page draws it as a job's: its priority, In short, pi suggests, Blocks and its folds", async () => {

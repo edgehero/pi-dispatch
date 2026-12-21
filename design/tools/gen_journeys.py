@@ -53,7 +53,7 @@ JOURNEYS = {
             ("SetupScreen", ["#p-setup"], None,
              "Preview and confirm supported local steps. GitHub and unsafe host changes keep their terminal route.", "Built", "#784",
              ("person", "Add the first trigger")),
-            ("TriggerEditor", ["#p-trigger-preview", "#p-trigger-add"], None,
+            ("WorkAutomationEdit", ["#p-wae-preview", "#p-wae-parts"], None,
              "The first trigger is previewed as the lines it adds to the triggers file.", "Built", "#750",
              ("system", "Confirm: the next matching event starts a run")),
             ("WorkHome", ["#p-wh-work"], None,
@@ -228,7 +228,7 @@ README = {
 
 **Panels.** The strip of steps (`j-strip`); there are no console panels on a guide card.
 
-**Fixture note.** The thumbnails are cut from the named cards each time `gen_journeys.py` runs, by panel (`#p-setup-start`, `#p-setup`, `#p-trigger-preview`, `#p-active`, `#p-runs` around gh-9575's row), in both themes. The first run shown is gh-9575, the run those cards draw.""",
+**Fixture note.** The thumbnails are cut from the named cards each time `gen_journeys.py` runs, by panel (`#p-setup-start`, `#p-setup`, `#p-wae-preview`, `#p-active`, `#p-runs` around gh-9575's row), in both themes. The first run shown is gh-9575, the run those cards draw.""",
 }
 
 SUBTITLE = {

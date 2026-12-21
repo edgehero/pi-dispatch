@@ -1,4 +1,5 @@
-"""Spend (1440 and 390), Models (planned #716/#717/#693) and Watch (planned #735) on the Pulse kit."""
+"""Spend (1440 and 390) and Models (planned #716/#717/#693) on the Pulse kit. Watch was WatchScreen's, whose page is
+WorkWatchLearn's now (#1359), and its card went with it."""
 import os
 from subscription_auth import SUBSCRIPTION_AUTH_CSS, SUBSCRIPTION_REFERENCE_CSS, subscription_quota_card
 from pulse import *
@@ -360,60 +361,6 @@ MODELS_CSS = SUBSCRIPTION_AUTH_CSS + SUBSCRIPTION_REFERENCE_CSS + """
 .md-can td:first-child { font-weight: 600; }
 """
 
-# ============================================================ WATCH (planned)
-SAMPLES = [
-    "15:36:02Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=31 req=[redacted]",
-    "15:35:47Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=29 req=[redacted]",
-    "15:34:10Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=27 user=[redacted]",
-    "15:31:55Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=24 req=[redacted]",
-    "15:22:13Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=22 req=[redacted]",
-    "15:14:40Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=18 ua=\"<script>[redacted]\"",
-    "15:03:08Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=14 req=[redacted]",
-    "14:58:31Z checkout ERROR TimeoutError: acquire timed out after 5000ms pool=orders size=20 waiting=11 req=[redacted]",
-]
-def watch_page():
-    sources = card("Sources", '<ul><li class="tx__b">prod-alerts: hmac-sha256, daily cap 1000; last delivery 2026-10-08 15:39 UTC; 24 suppressed, 2 capped. Credential health is unknown here; doctor checks on the receiver host.</li></ul>')
-    rules = card("Watch rules", '<p>Sources and rules are written by hand in triggers.json. Findings cannot choose a job permission.</p><ul><li><a href="#">shop-5xx</a>: prod-alerts, at most 4 findings per day, flow triage-incident, investigate</li></ul>')
-    findings = card("Findings for shop-5xx", '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Finding</th><th>Severity</th><th>Count</th><th>Outcome</th><th>Cooldown</th><th>Job</th></tr></thead><tbody><tr><td><a href="#">finding-1</a></td><td>error</td><td>37</td><td>queued</td><td>360m</td><td><a href="#">local-7f21</a></td></tr></tbody></table></div>')
-    return shell("Automation", automation_tabs("Watch") + '<div class="stack">' + sources + rules + findings + '</div>', "Watch", sub="Drawn at 2026-10-08 15:39 UTC, not live. Reload to read the current retained data.", live="off", end=btn("Reload"))
-
-
-WATCH_CSS = """
-.tr-tabs { margin: var(--space-2) 0 var(--space-2); }
-.tr-tabs .count { background: var(--surface-3); color: var(--ink-muted); }
-.tr-tabs a[aria-current="page"] .count { background: var(--on-primary); color: var(--primary); }
-@media (max-width: 760px) { .tr-tabs { flex-wrap: nowrap; overflow-x: auto; } }
-.sp-range { background: var(--surface); height: 48px; align-items: center; padding: 0 5px; }
-.sp-range button { height: 38px; padding: 0 14px; font-size: 13px; }
-.sp-range [aria-pressed="true"] { background: var(--primary); color: var(--on-primary); box-shadow: none; }
-.wt-k { font-size: 12px; line-height: 17px; color: var(--ink-muted); }
-.wt-k2 { margin-left: 10px; }
-.wt-f { display: grid; gap: var(--space-4); }
-.wt-f__h { display: flex; align-items: flex-start; gap: 12px; }
-.wt-f__t { font-size: 18px; line-height: 24px; font-weight: 700; }
-.wt-f__n { margin-left: auto; font-size: 34px; line-height: 38px; font-weight: 800; letter-spacing: -0.02em; color: var(--failed-ink); }
-.wt-s { display: grid; gap: 8px; }
-.wt-s__h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--ink-muted); }
-.wt-s__l { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: var(--ink-muted); overflow-wrap: anywhere; }
-.wt-started { display: grid; gap: 6px; }
-.wt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
-.wt-row > span:not(.badge):not(.ptag):not(.code) { flex: 1; min-width: 200px; color: var(--ink-muted); }
-.wt-row .btn { margin-left: auto; }
-.wt-cd { display: grid; grid-template-columns: 90px auto; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; white-space: nowrap; }
-.wt-src { display: grid; gap: 6px; }
-.wt-src li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
-.wt-src li > .dot { margin-top: 6px; }
-.wt-src li p:first-child { display: flex; align-items: center; gap: 8px; }
-.wt-src li.tone-attention { background: var(--attention-tint); }
-.wt-src__w { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--attention-ink); }
-.wt-src__w .ic { vertical-align: -2px; margin-right: 4px; }
-.wt-src__r { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; }
-.wt-src__r small { font-size: 11px; color: var(--ink-muted); }
-.wt-trig { display: grid; gap: 10px; }
-.wt-trig__h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wt-trig__h .btn { margin-left: auto; }
-"""
-
 # ============================================================ READMEs
 READMES = {
 "SpendScreen": f"""Spend shows money and tokens against every cap, where they went, and what the same work would cost on another model.
@@ -488,27 +435,12 @@ READMES = {
 
 **Fixture note.** Models, counts and money are sample data. This card preserves the Pulse components while using the contracts implemented by #773; it does not claim a Radius gateway or a subscription bypass.
 """,
-"WatchScreen": """Watch shows configured sources and rules before the first finding, retained finding outcomes, cooldown left, and suppressed or capped counts. Built by #735.
-
-**How a person uses it.** Open Watch from its tab on Automation. The compact static screen lists source signatures, latest delivery, refusal counters and explicitly unknown credential health. Doctor checks source credentials on their owning host. Rules show source, reviewed flow, mode and daily cap. Select a rule's board for retained findings and operator-only evidence. The terminal panel's z key opens Watch findings and outcome counters.
-
-**Panels.** The delivered console has `p-watch`, containing Sources, Watch rules and Findings.
-
-**Who sees what.** Both roles see counts and outcomes. Samples are operator only on the board's evidence section and never enter run history or application logs. Watch configuration is hand-written; the generic trigger editor does not author it.
-
-**Why it works this way.** Signature verification precedes parsing. Deterministic rules, cooldown and source and rule caps precede spend. Each investigation is a fresh read-only container, and a person with write access authorizes a code-change follow-up. A finding cannot choose the flow, model, folder, permissions, secrets or image.
-
-**Future design, not delivered.** The earlier multi-panel live Watch dashboard is a future presentation option. This card describes the compact retained-data screen, not live widgets or receiver credential-health telemetry.
-
-**Fixture note.** Counts and timestamps are illustrative and match the board's shared finding and local-7f21 job.
-""",
 }
 
 if __name__ == "__main__":
     write("SpendScreen", card_marker("Screens", 1900, 1440, "Spend: caps, spend over time, where it went, job sizes and a what-if"), "Spend", spend_page(), SPEND_CSS)
     write("SpendPhone", card_marker("Screens, phone", 4680, 390, "Spend at 390px, one column"), "Spend on a phone", spend_page(), SPEND_CSS)
     write("ModelsScreen", card_marker("Screens", 1500, 1440, "Models: role map, fallbacks, cooldowns, canary proposals and the Radius flag"), "Models", models_page(), MODELS_CSS)
-    write("WatchScreen", card_marker("Planned for 5.0.0", 1500, 1440, "Watch: sources, triggers, fingerprints and a finding with what it started"), "Watch", watch_page(), WATCH_CSS)
     for name, text in READMES.items():
         open(f"{ROOT}/{name}/README.md", "w").write(text)
     print("cost24", COST24, "today", TODAY_METERED, "oct7", OCT7, "held", HELD, "montue", MONTUE, "avg", round(AVG24, 3), "n24", len(M24), "nruns", NRUNS)

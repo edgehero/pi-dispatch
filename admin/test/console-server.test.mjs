@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
 import { LOOPBACK_HOSTS, makeLoginLimiter } from "../src/console/guards.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
 import { STATIC_ASSETS, STATIC_CACHE_CONTROL } from "../src/console/static-assets.mjs";
@@ -2408,6 +2409,27 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
   assert.ok(refused.text.includes(">Go to Timeline</a>"), "a page with no nav label is named by its title on its error page");
   assert.equal((await c.send({ path: "/automation/triggers/3?index=1", headers: { cookie } })).status, 400, "the path names the trigger once");
   assert.equal((await c.send({ path: "/automation/triggers/0", headers: { cookie } })).status, 400, "rows count from 1");
+});
+
+// Issue #1359, its last part: every address the Automations section answered on before #1534, with the queries its pages took,
+// through the server as a signed-in browser follows it: a 308 at most once, then the page it moved to drawn (200) with its query.
+test("every address the Automations section had before #1534 answers 308 once at most and then draws its page with its query", async () => {
+  const loads = [];
+  const c = await start({ pages: fakePages(loads) });
+  const { cookie } = await c.login();
+  for (const [address, name] of AUTOMATION_ADDRESSES_BEFORE_1534) {
+    let path = address;
+    let hops = 0;
+    let out = await c.send({ path, headers: { cookie } });
+    while (out.status === 308 && hops < 3) {
+      hops += 1;
+      path = out.headers.location;
+      out = await c.send({ path, headers: { cookie } });
+    }
+    assert.equal(out.status, 200, `${address} -> ${path}: ${out.status}`);
+    assert.ok(hops <= 1, `${address}: ${hops} redirects`);
+    assert.equal(loads.at(-1)?.name, name, `${address} -> ${path}`);
+  }
 });
 
 const emptyTriggerCheck = { matched: null, rules: [], gates: [], notice: "This describes a hypothetical event. Nothing is sent or spent." };

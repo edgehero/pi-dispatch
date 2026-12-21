@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf } from "../src/console/addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
 import { projectsList } from "../src/console/panels/projects.mjs";
 import { PAGES, pageOfPath, parsePageQuery, renderPage, returnPathOf } from "../src/console/pages.mjs";
@@ -120,6 +121,59 @@ test("every old address moves to the page it named, its query kept, and needs th
   assert.equal(newAddressOf("/insights", new URLSearchParams("range=7d")), "/spend?range=7d");
   assert.equal(newAddressOf("/config/devices"), "/settings/access");
   assert.equal(newAddressOf("/runs"), null, "an address that did not move is no old address");
+});
+
+/**
+ * Where an address lands by the console's own rules, as the server answers it: an old address by `newAddressOf`, a page's query
+ * that moved by the page's own 308 (a resident's `?message=`), else the page itself, its query judged by its parser. Returns the
+ * page, the address it answers on and how many redirects it took to get there.
+ */
+function landOf(address) {
+  let url = new URL(address, "http://console.invalid");
+  for (let hops = 0; hops < 4; hops += 1) {
+    let moved = null;
+    if (Object.hasOwn(OLD_ADDRESSES, url.pathname)) moved = newAddressOf(url.pathname, url.searchParams);
+    else {
+      const page = pageOfPath(url.pathname, url.searchParams);
+      assert.ok(page && !page.refusal, `${address}: ${url.pathname}${url.search} is a page (${page?.refusal ?? "none"})`);
+      if (page.name === "resident") moved = residentMessagesAddressOf(page.searchParams);
+      if (moved === null) {
+        const parsed = parsePageQuery(page.name, page.searchParams);
+        assert.ok(parsed.query, `${address}: ${page.name} takes ${url.search || "no query"} (${parsed.refusal})`);
+        return { name: page.name, at: `${url.pathname}${url.search}`, hops };
+      }
+    }
+    assert.ok(moved, `${address}: names a subject its page needs`);
+    url = new URL(moved, "http://console.invalid");
+  }
+  assert.fail(`${address}: still moving after four redirects`);
+}
+
+// Issue #1359, its last part: every address the Automations section answered on before #1534 built its first page, each with
+// the query forms its page took then, lands on its page now, in one redirect at most, and a sign-in's next returns there.
+test("every address the Automations section had before #1534, with its old queries, lands on its page in one redirect at most", () => {
+  const walked = new Set();
+  for (const [address, name] of AUTOMATION_ADDRESSES_BEFORE_1534) {
+    const landed = landOf(address);
+    assert.equal(landed.name, name, address);
+    assert.ok(landed.hops <= 1, `${address}: ${landed.hops} redirects`);
+    assert.equal(returnPathOf(address), landed.at, `${address}: a sign-in's next lands where its redirect does`);
+    walked.add(new URL(address, "http://x").pathname);
+  }
+  // Every old address that moved to a page of the section is walked, and every page of the section it had then.
+  const SECTION_BEFORE = ["automation", "trigger", "trigger-add", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "resident", "starters", "starter", "automation-map"];
+  for (const [old, page] of Object.entries(OLD_ADDRESSES)) if (SECTION_BEFORE.includes(page)) assert.ok(walked.has(old), `${old} is walked`);
+  for (const page of SECTION_BEFORE) assert.ok(AUTOMATION_ADDRESSES_BEFORE_1534.some(([, name]) => name === page), `${page} is landed on`);
+  // A message drawn whole goes to Messages with the old address in one hop, its question left to the Overview it belongs to.
+  assert.equal(newAddressOf("/fleet/resident", new URLSearchParams(`name=triage&message=${"ab".repeat(16)}`)), `/automation/residents/triage/messages?message=${"ab".repeat(16)}`);
+  assert.equal(residentMessagesAddressOf(new URLSearchParams(`name=triage&question=${"c".repeat(64)}&message=${"ab".repeat(16)}`)), `/automation/residents/triage/messages?message=${"ab".repeat(16)}`);
+  assert.equal(residentMessagesAddressOf(new URLSearchParams("name=triage")), null);
+  assert.equal(residentMessagesAddressOf(new URLSearchParams(`name=triage&message=a&message=b`)), null, "two messages are the page's own refusal");
+  // Two names are two residents, never the first one's Messages: the old address then has no subject, which is its 400.
+  const twoNames = new URLSearchParams(`name=triage&name=labeler&message=${"ab".repeat(16)}`);
+  assert.equal(residentMessagesAddressOf(twoNames), null, "two names move nowhere");
+  assert.equal(newAddressOf("/fleet/resident", twoNames), null, "and the old address keeps its 400");
+  assert.equal(returnPathOf(`/fleet/resident?${twoNames}`), null, "and a sign-in's next is refused");
 });
 
 test("a saved what-if on the old Spend address goes straight to Breakdown, one redirect and not two", () => {

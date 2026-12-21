@@ -16,7 +16,7 @@ A resident holds **one kind of credential, or none**:
 
 Never both: the loader refuses an entry that declares both sides. A resident may call only the models it lists, so one
 that lists none (a writer, or neither) may call no model at all, and neither may a pi process it starts, which inherits
-the same list. The console shows residents under Fleet, Residents ([below](#in-the-console)), beside
+the same list. The console shows residents under Automations, Always on ([below](#in-the-console)), beside
 `pi-dispatch resident` and doctor.
 
 ## What a resident gets, and what it does not
@@ -496,7 +496,7 @@ The page in Valkey keeps the time the worker first read it. A console's state (`
 row's page head, and only for a name in its residents block: its tone, its own time, the time the worker read it, its
 counts per kind and, after a refusal, the reason; an operator's row also carries its summary, a viewer's never any of
 the resident's words, and an agent token's only the counts, times and tone. The resident's page draws the whole page
-first, as Its page ([In the console](#in-the-console)), and each resident's card on the Residents tab its summary line.
+first, as Its page ([In the console](#in-the-console)), and each resident's card on the Always on tab its summary line.
 The key is kept 35 days from its last write (a page that stays the same is written again once a day while the
 resident runs) and deleted when the entry or its `pages` goes.
 
@@ -554,7 +554,7 @@ and a delivered one whose block stays on the page, are kept 32 days; after that,
 asks again as a new question within the hour, while the resident runs.
 
 **Answered in the console.** The question waits in [Needs you](console.md#needs-you), on Home and in Tasks, in its words
-for an operator (on Home too since issue #1462, where a question in words said its cue alone), and the Residents tab's Needs a look
+for an operator (on Home too since issue #1462, where a question in words said its cue alone), and the Always on tab's Needs a look
 names the resident. An operator answers it on its page with the same action as a skill's question,
 `question-answer`: a person only, never a tool, audited (the [fleet chat](fleet-chat.md#answering-for-you) may draft
 one as a card, which the person confirms). It starts no run and spends nothing, so its confirm is not a
@@ -1009,7 +1009,7 @@ pause flag the worker cannot read starts nothing.
 
 ### In the console
 
-Residents is a tab of Fleet (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
+Always on is a tab of Automations (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
 Each says a fact once and folds the rest.
 
 The tab (issue #1359, the WorkResidentEdit card) opens with four numbers: how many the triggers file declares and on which
@@ -1028,7 +1028,7 @@ stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Be
 
 The [fleet chat](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
 its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
-line, its money or its Needs a look, not Overview's Residents card and not Automation's All. It is the console's own
+line, its money or its Needs a look, not Home's Always on chips and not Automations' All. It is the console's own
 helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
 its own page here (`/automation/residents/<name>`, which says it is the fleet chat). Where it runs on a host that
 publishes what its residents reserve, the summary line says the fleet chat's share is in that number, and the host's
@@ -1036,8 +1036,8 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 chat's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-20.1">
-  <img src="images/console/console-residents.png?v=2026-12-20.1" alt="The Residents tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-21">
+  <img src="images/console/console-residents.png?v=2026-12-21" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
 </picture>
 
 A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),
@@ -1119,7 +1119,7 @@ its own machine may hold a key for it. Started there, its status line names each
 
 ### Adding one in the console
 
-**New always-on automation** on the Residents tab opens `/automation/residents/new`: six things a person says (what it
+**New always-on automation** on the Always on tab opens `/automation/residents/new`: six things a person says (what it
 does, its model with its provider first, its name, its command, its day's money, and whether its page may ask), and what
 is filled in for them (this release's job image on the console's machine by its digest, that machine, venue `local`, a new
 folder beside the deployment that only its owner reads, the hosts its models need, 1 GiB and 0.5 cores), each of which
@@ -1127,7 +1127,7 @@ folder beside the deployment that only its owner reads, the hosts its models nee
 Confirm; its Undo deletes it and leaves its folder. The name `new` is that page's own address, so no resident is added
 under it. A desk from a starter is the other way in: Starters applies one with its entry.
 
-The Residents tab lists every one with its state, its machine, today's money of its day hold and its one action (Pause,
+The Always on tab lists every one with its state, its machine, today's money of its day hold and its one action (Pause,
 or Resume over a stored pause), what needs a look first and the two of a pair together, beside **Needs a look**, which
 leads with Resume for one a person resumes and Open for one that is answered on its page. Resume and Restart preview
 first, and are a person's: an agent token may pause one (`dispatch_resident_pause`), which only stops it spending, and is
@@ -1150,10 +1150,10 @@ digests of each, never another entry, and is refused where one of them changed s
 as it was before the delete (an exchange's folders included). Neither the fleet chat nor a tool may ask for it
 (`unpair` and `partners` are a person's fields).
 
-Overview shows every resident too, in its Residents card under its first two cards: one chip each, a link to its page,
+Home shows every resident too, under Always on beneath its first two cards: one chip each, a link to its page,
 with its state, how many questions it asks on its page, one line (an operator's its page's summary line where its card
 here shows that, else its state's sentence, the card's own words) and its host. Those waiting on a person come first,
-then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Residents". The card
+then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Always on". The card
 is not drawn when the triggers file declares no resident, and is drawn under a first run's checklist (no run yet, and no
 worker running or no trigger), since a resident needs no trigger and no job. A viewer's and an agent's chips say the
 state's sentence and the count, never the page's words.

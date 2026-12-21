@@ -14,7 +14,7 @@ import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS, runTranscriptSection } from "../
 import * as configUi from "../src/console/panels/config-ui.mjs";
 import { setupGolden } from "./helpers/setup-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./helpers/configuration-goldens.mjs";
-import { CLIENT_STATES, LEDGER_CARDS, T } from "./helpers/client-states.mjs";
+import { CLIENT_STATES, LEDGER_CARDS, SCRIPT_STATES_ONLY, T } from "./helpers/client-states.mjs";
 import { GETS_ENTRY, triggerGetsPage } from "./helpers/trigger-gets-goldens.mjs";
 import { Event, fakeTimers, parseDocument, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 import { planTriggerAdd } from "../src/write-plans.mjs";
@@ -111,7 +111,7 @@ async function previewed(barOpts = {}) {
   return w;
 }
 
-// ---- what a trigger's jobs get (TriggerEnvironment) ---------------------------------------------------------------
+// ---- what a trigger's jobs get (WorkAutomationEdit's Edit tab) ---------------------------------------------------------------
 
 const GETS = "trigger-environment-edit";
 const moved = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -2472,9 +2472,12 @@ test("the client-state table holds every state element of the ConfirmStates, Liv
     assert.ok(existsSync(file), `admin/test/fixtures/console-ledger/${card}.json exists (one ledger per design card)`);
     const ledger = JSON.parse(readFileSync(file, "utf8"));
     assert.equal(ledger.card, card);
-    for (const el of ledger.elements.filter((e) => e.kind === "state")) {
+    const script = (e) => e.source === "admin/src/console/script.mjs#CONSOLE_SCRIPT";
+    for (const el of ledger.elements.filter((e) => e.kind === "state" && (!SCRIPT_STATES_ONLY.includes(card) || script(e)))) {
       assert.ok(CLIENT_STATES.some((r) => r.card === card && r.state === el.el), `${card}: the state "${el.el}" is in helpers/client-states.mjs with the test that reaches it`);
     }
+    // A card whose ledger also files server-drawn states: each of its rows here is one of its script's states, never a golden's.
+    if (SCRIPT_STATES_ONLY.includes(card)) for (const row of CLIENT_STATES.filter((r) => r.card === card)) assert.ok(ledger.elements.some((e) => e.kind === "state" && e.el === row.state && script(e)), `${card}: ${row.state} is a state of its script`);
   }
 });
 

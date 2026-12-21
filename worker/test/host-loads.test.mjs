@@ -435,7 +435,8 @@ test("a flow row's basis digests exactly the fields flowTierOf reads, read off i
 });
 
 // AGENTS.md: a hand-written list that restates a derivable source is derived or pinned. The fields a basis covers are spelled out in one form,
-// derived here from FLOW_INPUT_FIELDS, in the places a person reads them, and every other page names them by reference.
+// derived here from FLOW_INPUT_FIELDS, in the places a person reads them, and every other page names them by reference. The
+// TriggerEnvironment card's README was the third until #1359 deleted that card with its page.
 test("the fields a flow row's basis covers are spelled one way, from FLOW_INPUT_FIELDS, wherever a page lists them", () => {
 	const named = FLOW_INPUT_FIELDS.map((field) => `\`run.${field}\``);
 	const list = `${named.slice(0, -1).join(", ")} or ${named.at(-1)}`;
@@ -443,7 +444,7 @@ test("the fields a flow row's basis covers are spelled one way, from FLOW_INPUT_
 	const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\s+/g, " ");
 	const spec = read("specs/interfaces.md");
 	const section = spec.slice(spec.indexOf("**What a host's jobs can load** (issue #800"), spec.indexOf("- **Acceptance**", spec.indexOf("**What a host's jobs can load** (issue #800")));
-	for (const [where, text, times] of [["INT-DOCTOR-RESULTS-KEY's basis", section, 1], ["docs/console.md", read("docs/console.md"), 2], ["the TriggerEnvironment card's README", read("design/legacy/components/TriggerEnvironment/README.md"), 1]]) {
+	for (const [where, text, times] of [["INT-DOCTOR-RESULTS-KEY's basis", section, 1], ["docs/console.md", read("docs/console.md"), 2]]) {
 		assert.equal(text.split(list).length - 1, times, `${where} lists the fields ${times} time(s), as derived`);
 	}
 });

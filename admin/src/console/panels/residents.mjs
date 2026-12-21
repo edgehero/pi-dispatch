@@ -575,9 +575,9 @@ export function residentsStates() {
   return html`<div class="card"><details class="lp-fold lp-fold--card"><summary><b>Every state</b><span>what each means, and its one action</span></summary><div class="lp-fold__b"><div class="tbl-wrap"><table class="tbl tbl--stack rs-st"><caption class="sr">Every state a resident can show</caption><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col" class="act">Its one action</th></tr></thead><tbody>${rows}</tbody></table></div></div></details></div>`;
 }
 
-// ---- Overview's Residents card (issue #1168) ---------------------------------------------------------------------------
+// ---- Home's Always on chips (issue #1168, Overview's Residents card until #1356 and #1359) ------------------------------
 
-/** The most chips Overview's Residents card draws; the rest are counted once, "+N in Residents". */
+/** The most chips Home's Always on draws; the rest are counted once, "+N in Always on". */
 export const OVERVIEW_RESIDENTS_MAX = 6;
 
 /** The card's line where Valkey did not answer every read: the chips it could not read say Not known. */
@@ -696,7 +696,7 @@ export function hostResidentsFact(h, view = null) {
   if (r === null) return null;
   const chat = view === null ? null : hostFleetChatNote(view, h?.name);
   if (r.count === 0) return chat === null ? "None: no resident reserves anything from this budget now." : html`None: no resident reserves anything from this budget now. ${chat}`;
-  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Residents</a>${chat === null ? null : html` ${chat}`}`;
+  return html`<b>${plural(r.count, "resident")}</b> ${r.count === 1 ? "reserves" : "reserve"} ${gib(r.memMiB)} and ${cores(r.cpuCenti)}, taken off this budget before any job is admitted; ${r.count === 1 ? "it holds" : "they hold"} no job slot. <a href="${hrefOf("residents")}">Always on</a>${chat === null ? null : html` ${chat}`}`;
 }
 
 /**
@@ -729,6 +729,6 @@ export function fleetResidentsNote(view) {
     ? [`The kill switch covers residents too (${note.unknown.map((n) => (n === chat ? `the fleet chat (${n})` : n)).join(", ")}): which of them run now could not be read.`]
     : [...(note.stops.length > 0 ? [`The kill switch covers residents too: Pause the fleet stops ${names(note.stops)}, a forge credential withdrawn first.`] : []), ...(note.held.length > 0 ? [`The kill switch holds ${names(note.held)}: Resume starts ${note.held.length === 1 ? "it" : "them"} again.`] : [])];
   const named = note.unknown ?? [...note.stops, ...note.held];
-  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Residents</a>`;
+  const link = chat !== null && named.length > 0 && named.every((n) => n === chat) ? html`<a href="${residentHref(chat)}">The fleet chat</a>` : html`<a href="${hrefOf("residents")}">Always on</a>`;
   return html`<p class="muted">${parts.join(" ")} ${link}</p>`;
 }

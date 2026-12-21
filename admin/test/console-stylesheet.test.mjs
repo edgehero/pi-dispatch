@@ -28,7 +28,6 @@ import { LIVE_GLYPHS, LIVE_STATES } from "../src/console/shell.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
 import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
-import { RESIDENT_CSS, RESIDENT_PAGE_LAYOUT } from "../src/console/residents-css.mjs";
 import { CHAT_DOCK_PHONE_CSS, FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
 
 // The console's one stylesheet (issue #737): the design's tokens and bundle.css, pinned to the design files by hash, the
@@ -44,7 +43,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "c5a69e14e176fb7e31bf773a885c0dc6a14722afd404fdeaf219209ae9ae0a13", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "650197ddb45e4e2003bd9313fdaffc0d3cc0c4c27957b7b0dfb1fca856cf701f", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -96,7 +95,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "residents", "resident", "artifact", "chat", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "project-roadmap", "projects-timeline", "projects-lists", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
@@ -1002,33 +1001,6 @@ test("the kept-still note keeps its space inside a panel, drawn from the shell's
   assert.ok(!Object.keys(SHELL.top).some((sel) => /\.held[^,]*\.(?:chip|wf-say|tk__acts)/.test(sel)), "nothing restyles the note's parts");
   // The script puts the note as the held panel's first child (script.mjs hold), the panel itself the section.
   assert.match(CONSOLE_SCRIPT, /el\.insertBefore\(copy, el\.firstChild\)/);
-});
-
-test("a resident's page (issue #1167): its living page's tables stacked up to 1199 px by bundle.css's own rules, one cell to a line, a word in a cell broken only where it is wider than its line", () => {
-  assert.deepEqual(RESIDENT_PAGE_LAYOUT, { stackMax: OVERVIEW_LAYOUT.stackMax }, "the overview's breakpoint, for the same side column");
-  assert.ok(Object.isFrozen(RESIDENT_PAGE_LAYOUT));
-  assert.ok(PAGE_CSS.resident.includes(RESIDENT_CSS));
-  // The stacked rows are bundle.css's phone rules for `.tbl--stack`, every one and nothing else (`stackRules`),
-  // confined to the living page's card, then each cell on a line of its own: two to a line at 761 px (a 227 px card)
-  // gave the second cell its whole width and broke the first one letter to a line.
-  const STACK = `@media (max-width: ${RESIDENT_PAGE_LAYOUT.stackMax}px)`;
-  assert.ok(RESIDENT_CSS.includes(`${STACK} {\n${scopeCss("#p-lp-page", stackRules())}\n#p-lp-page .tbl--stack td { grid-column: 1 / -1; }\n}`));
-  const R = rulesOf(RESIDENT_CSS);
-  assert.deepEqual(R.media[STACK]["#p-lp-page .tbl--stack thead"], { display: "none" });
-  // A cell keeps its words whole: `anywhere` shrank the table's columns below their words, "sort ed afte r" at 1,024
-  // px.
-  assert.deepEqual(R.top["#p-lp-page td"], { "overflow-wrap": "break-word" });
-  for (const rules of [R.top, ...Object.values(R.media)]) for (const [sel, d] of Object.entries(rules)) if (/#p-lp-page(?![\w-])/.test(sel)) assert.notEqual(d["overflow-wrap"], "anywhere", sel);
-  // The arithmetic stackMax stands on (RESIDENT_PAGE_LAYOUT): the card is the viewport less the page's 48 px of sides,
-  // the 16 px gap and --side-w, its table's box 40 px less (the card's padding); the cards' own table, Latest
-  // decisions, measured 564 px at its narrowest with every word whole.
-  const sideW = Number(/(?:^|;)--side-w:(\d+)px/.exec(tokenCss())[1]);
-  const box = (w) => w - 48 - 16 - sideW - 40;
-  const table = 564;
-  assert.ok(box(1024) < table, "at 1,024 px the table does not fit its box");
-  assert.ok(box(RESIDENT_PAGE_LAYOUT.stackMax + 1) >= table, "the first width drawn as a table holds it");
-  assert.ok(RESIDENT_PAGE_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax);
-  assert.doesNotMatch(RESIDENT_CSS, /@container|:has\(/, "nothing past the browser floor in the resident page's layout");
 });
 
 test("the audit log: the side card beside the log from 1600 px and under it below; the log's rows stacked up to 1119 px by bundle.css's own rules", () => {

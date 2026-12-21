@@ -96,7 +96,6 @@ import { SPEND_CSS } from "./spend-css.mjs";
 import { LISTS_CSS, ROADMAP_CSS } from "./roadmap-css.mjs";
 import { FLEET_DESIGN_CSS } from "./fleet-css.mjs";
 import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "./host-venue-css.mjs";
-import { RESIDENT_CSS, RESIDENTS_CSS } from "./residents-css.mjs";
 import { ARTIFACT_CSS, PINNED_CSS } from "./artifact-css.mjs";
 import { CHAT_CSS } from "./chat-css.mjs";
 import { SETUP_WAY_CSS } from "./starters-css.mjs";
@@ -104,7 +103,6 @@ import { BTN_KINDS } from "./kit.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { RUN_CSS } from "./run-css.mjs";
 import { LOADED_CSS } from "./loaded-css.mjs";
-import { TRIGGER_GETS_CSS } from "./trigger-gets-css.mjs";
 import { RUNS_CSS } from "./runs-css.mjs";
 
 /** A selector's start that names the document itself: replaced by the scope. */
@@ -851,8 +849,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": `${LOADED_CSS}
-${TRIGGER_GETS_CSS}`, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, residents: RESIDENTS_CSS, resident: `${RESIDENT_CSS}${PINNED_CSS}`, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, "project-roadmap": ROADMAP_CSS, "projects-timeline": ROADMAP_CSS, "projects-lists": `${ROADMAP_CSS}${LISTS_CSS}`, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 
 /**

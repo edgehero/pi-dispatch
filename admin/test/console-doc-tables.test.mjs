@@ -114,7 +114,7 @@ test("docs/triggers.md's example refusal for a pull_request trigger is the trigg
 test("docs/console.md's Live updates names every live page and each read interval as LIVE_DEFAULTS sets them", () => {
   const section = read("docs/console.md").split("\n## Live updates\n")[1].split("\n- **Live**")[0].replace(/\s+/g, " ");
   // Each page by the word the sentence calls it, in the list and in an interval's group.
-  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", "task-new": "New task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", host: "host", residents: "Residents", resident: "resident", "resident-messages": "resident's Messages", "resident-history": "resident's History", "project-skills": "skills", council: "council" };
+  const LISTED = { setup: "setup", overview: "Home", tasks: "Tasks", task: "task", "task-new": "New task", system: "System", timeline: "Timeline", runs: "runs", sandboxes: "Sandboxes", run: "run", parked: "Needs you", fleet: "fleet", host: "host", residents: "Always on", resident: "resident", "resident-messages": "resident's Messages", "resident-history": "resident's History", "project-skills": "skills", council: "council" };
   const GROUPED = { setup: "the setup page", run: "the run page", tasks: "the Tasks page", task: "a task's page", "task-new": "the New task page", resident: "a resident's page", "resident-messages": "its Messages", "resident-history": "its History", sandboxes: "Sandboxes", runs: "runs", parked: "Needs you", "project-skills": "a project's Skills", council: "a project's council" };
   const live = Object.entries(PAGES).filter(([, page]) => page.live).map(([name]) => name);
   for (const name of live) assert.ok(Object.hasOwn(LISTED, name), `a live page with no word here: ${name}`);
@@ -756,12 +756,13 @@ test("docs/console.md's actions table has the card's action, by the button a per
   assert.match(read("admin/src/action-policy.mjs"), /"trigger-environment-edit": rule\("person",/);
 });
 
-test("what a trigger's jobs get stays Built, and its old card names the Work first card that replaces it (#1352)", () => {
+test("what a trigger's jobs get went with its page: its old card's row names the Work first card that replaced it (#1352, #1359)", () => {
   // #1352 decided one layout: the old Automation group left the published design for design/legacy, which names each
-  // old card's replacement. The built card keeps its status until the issue that replaces its page deletes it.
+  // old card's replacement. #1359 built the page and deleted the card; the row stays, and no status is kept for a card gone.
   assert.match(read("design/legacy/README.md"), /^\| TriggerEnvironment \| WorkAutomationHistory \| What its jobs get, on each machine \|$/m);
+  assert.equal(nodeFs.existsSync(new URL("../../design/legacy/components/TriggerEnvironment/", import.meta.url)), false);
   const markers = read("design/tools/fix_markers.py");
-  assert.match(markers, /\*\*\{n: \(BUILT, "Built by #800, parts 2 and 3: what a trigger's jobs get/);
+  assert.doesNotMatch(markers, /"TriggerEnvironment"|Built by #800, parts 2 and 3/);
 });
 
 

@@ -392,7 +392,7 @@ function alwaysOnHtml(view) {
     const said = [...parts, ...(line ? [line] : []), ...(host ? [host] : [])].join(" · ");
     return html`<a class="chip tone-${c.tone}" href="${hrefTo(view, "resident", { name: c.name }, "fleet")}" title="${`${c.name}: ${said}`}">${ui.icon(c.glyph ?? "info", { size: "sm" })}<b>${c.name}</b><span>${said}</span></a>`;
   });
-  const more = v.more > 0 ? html`<a class="link" href="${residents}">+${count(v.more)} in Residents</a>` : null;
+  const more = v.more > 0 ? html`<a class="link" href="${residents}">+${count(v.more)} in Always on</a>` : null;
   const notes = [...(v.unknown ? [OVERVIEW_RESIDENTS_UNKNOWN_TEXT] : []), ...(v.asksRead ? [] : [OVERVIEW_RESIDENTS_UNASKED_TEXT])];
   return html`${head}<div class="wf-chips">${chips}${more}</div>${notes.map((n) => html`<p class="wf-sys__l">${n}</p>`)}`;
 }

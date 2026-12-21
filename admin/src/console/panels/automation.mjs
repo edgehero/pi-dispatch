@@ -831,20 +831,14 @@ function laneSub(row, rule) {
 }
 
 /**
- * A lane's label, its name and its short words on one line of SVG text, which neither wraps nor ellipsises by itself: a name past
- * `LANE_NAME` characters, and short words past the room `LANE_TEXT` leaves them, are cut with an ellipsis, the whole label then its
- * title. The room is in the short words' characters, a bold character of the name counting 1.2 of them: measured with the Linux
- * fonts the width check draws in (DejaVu Sans, wider than a Mac's), where "portfolio-manager (Trigger 6) rule 6, Mondays at 06:00"
- * ran 40 px past the panel at 375 wide and 50 leaves the widest letters a margin. The svg's own label always says each whole.
+ * A lane's label, its name and then its short words, as the WorkAutomations card draws it: HTML in a foreignObject as wide as
+ * the lanes (`.aw-lab`), so the browser cuts it with an ellipsis exactly where the panel ends, the short words first and then
+ * the name, in whatever font it draws in. Its title, and the svg's own label, always say it whole. Rejected: SVG text cut by a
+ * count of characters (#1359's list until its last part), which had to be counted for a phone's room in Linux's wider fonts and
+ * so cut a label at 1440 that had room, and could not tell how wide a name's letters are.
  */
-const LANE_NAME = 30;
-const LANE_TEXT = 50;
 function laneLabel(l, y) {
-  const name = l.name.length > LANE_NAME ? `${l.name.slice(0, LANE_NAME - 1).trimEnd()}…` : l.name;
-  const room = Math.floor(LANE_TEXT - name.length * 1.2 - 1);
-  const sub = l.sub.length <= room ? l.sub : room >= 8 ? `${l.sub.slice(0, room - 1).trimEnd()}…` : "";
-  const whole = name === l.name && sub === l.sub;
-  return html`<text class="aw-t" x="0" y="${y}">${whole ? null : html`<title>${l.name}, ${l.sub}</title>`}${name}${sub === "" ? null : html`<tspan class="aw-ax" dx="6">${sub}</tspan>`}</text>`;
+  return html`<foreignObject x="0" y="${y}" width="100%" height="16"><div class="aw-lab" title="${`${l.name}, ${l.sub}`}"><b>${l.name}</b><span>${l.sub}</span></div></foreignObject>`;
 }
 
 /**
@@ -916,7 +910,7 @@ export function automationsWeek(view) {
     }
     label.push(`${l.name}, ${l.sub}: ${l.off ? "switched off" : `${ran} ran today, ${coming} ${l.refused ? "will be refused" : "to come"}`}`);
   });
-  const svg = html`<svg class="aw-svg" height="${height}" role="img" aria-label="${`The next 7 days in UTC. ${label.join(". ")}.`}">${lanes.map((l, i) => html`<rect class="aw-bed" x="0" y="${i * LANE + 20}" width="100%" height="18" rx="9"/>`)}${lanes.map((l, i) => laneLabel(l, i * LANE + 14))}${days.slice(1).flatMap((d) => lanes.map((l, i) => html`<line class="aw-day" x1="${pct(d, w)}%" x2="${pct(d, w)}%" y1="${i * LANE + 20}" y2="${i * LANE + 38}"/>`))}${marks}${Number.isFinite(view.now) && view.now >= w.start && view.now < w.end ? lanes.map((l, i) => html`<line class="aw-now" x1="${pct(view.now, w)}%" x2="${pct(view.now, w)}%" y1="${i * LANE + 18}" y2="${i * LANE + 40}"/>`) : null}${days.map((d, i) => html`<text class="aw-ax" x="${pct(d + DAY / 2, w)}%" y="${lanes.length * LANE + 14}" text-anchor="middle">${i === 0 ? "Today" : WEEK_DAYS[new Date(d).getUTCDay()]}</text>`)}</svg>`;
+  const svg = html`<svg class="aw-svg" height="${height}" role="img" aria-label="${`The next 7 days in UTC. ${label.join(". ")}.`}">${lanes.map((l, i) => html`<rect class="aw-bed" x="0" y="${i * LANE + 20}" width="100%" height="18" rx="9"/>`)}${lanes.map((l, i) => laneLabel(l, i * LANE + 2))}${days.slice(1).flatMap((d) => lanes.map((l, i) => html`<line class="aw-day" x1="${pct(d, w)}%" x2="${pct(d, w)}%" y1="${i * LANE + 20}" y2="${i * LANE + 38}"/>`))}${marks}${Number.isFinite(view.now) && view.now >= w.start && view.now < w.end ? lanes.map((l, i) => html`<line class="aw-now" x1="${pct(view.now, w)}%" x2="${pct(view.now, w)}%" y1="${i * LANE + 18}" y2="${i * LANE + 40}"/>`) : null}${days.map((d, i) => html`<text class="aw-ax" x="${pct(d + DAY / 2, w)}%" y="${lanes.length * LANE + 14}" text-anchor="middle">${i === 0 ? "Today" : WEEK_DAYS[new Date(d).getUTCDay()]}</text>`)}</svg>`;
   const key = html`<p class="aw-key"><span><i class="aw-k aw-k--ran"></i>ran</span><span><i class="aw-k aw-k--next"></i>will start</span><span><svg class="aw-k aw-k--no" width="10" height="10" viewBox="-5 -5 10 10" aria-hidden="true"><path d="M-4 -4 L4 4 M4 -4 L-4 4"/></svg>refused</span><span><i class="aw-k aw-k--quiet"></i>quiet</span></p>`;
   const cut = [...(w.lanesCut > 0 ? [`${plural(w.lanesCut, "more schedule")} not drawn`] : []), ...(w.quietCut > 0 ? [`${plural(w.quietCut, "more pause window")} not drawn`] : [])];
   // What a lane cannot draw, in the list's own words (its zone not published or not read, a pattern too dense to draw whole).

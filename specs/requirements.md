@@ -2889,6 +2889,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
+  its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
+  WorkResidentEdit, WorkWatchLearn and WorkFlowsMap), and the old layout's cards they replaced, with their ledgers and the
+  stylesheets pasted from them, are gone (`design/legacy/README.md` names where each went). The section's views shall be All,
+  Map, Check an event, Watch, Dispatchers, Always on and Starters: the tab and the title of `/automation/residents` say Always
+  on, as the cards do, and so does every link that names it (Home's "+N in Always on", a resident's 404). Every address the
+  section answered on before #1534, with the queries its pages took then, shall answer 308 to its page now in one redirect,
+  its query kept as that page takes it, and a sign-in's `next` shall return there: a resident's message drawn whole
+  (`?message=`, on its page or on `/fleet/resident`) goes straight to its Messages tab (`residentMessagesAddressOf`, which the
+  old address, the page's own 308 and `returnPathOf` share). The week's lane labels shall take the room the panel has, cut by
+  the browser where it ends, never by a count of characters. Acceptance: `admin/test/console-addresses.test.mjs` and
+  `console-server.test.mjs` (the table in `helpers/automation-addresses.mjs`), `console-trigger-list-panels.test.mjs`, the
+  goldens and the ledgers.
 - **AMENDED 2026-12-20 (#1359), one automation's own page.** An automation shall have a page at
   `/automation/triggers/<row>` with five tabs, each at its own address: Overview, Tasks (`/tasks`, with `show` and `as`), Edit
   (`/edit`), Merging (`/merging`) and History (`/history`). Every tab shall keep a run's `becauseRun`. The Overview shall say
@@ -3563,7 +3576,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and audit folded. A grant found not holding, a proxy no check could read and a lease held elsewhere stay outside the
   fold. Who sees what is unchanged. Acceptance: `admin/test/console-residents.test.mjs` (issue #1167's tests), the
   residents panel goldens and the ResidentsScreen, ResidentsCompact, ResidentsViewer, ResidentsPhone, ResidentPage,
-  ResidentDetail and ResidentPageStates ledgers.
+  ResidentDetail and ResidentPageStates ledgers (deleted with their cards by #1359, whose WorkResident and WorkResidentEdit
+  ledgers hold the pages now).
 - **AMENDED 2026-12-01 (#1157), what of a resident needs a person** (`REQ-RESIDENT-SERVICES`): the Residents tab's Needs
   a look and Overview's Needs you shall name, by one rule and in one order, a resident stopped in a crash loop, refused
   or stopped after an exit 2; one that runs with its egress grant found not holding, with what it reaches meanwhile (no
@@ -13691,7 +13705,8 @@ says so in its own words.
   and refuse the same calls.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
-  The cards are `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed. The
+  The cards were `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed, deleted by #1359, whose
+  WorkWatchLearn card draws the dispatchers built since and names #1268 where a proposal waits. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
   `DES-DISPATCHER-TRIGGER-PROPOSALS`.
 - **Purpose**: An operator may declare several dispatchers, each with a purpose, reviewed inputs and a closed
@@ -13830,7 +13845,8 @@ says so in its own words.
   shape), `CONST-BUDGET-BEFORE-TOKENS` (segments and the per-call floor), `CONST-TOKEN-SCOPED-PER-JOB` (one kind of
   credential) and `CONST-EGRESS-POLICY-IN-THE-ARGV` (a resident's host list in its grant file). The cards are
   `design/legacy/components/ResidentsScreen`, `ResidentDetail`, `ResidentsViewer` and `ResidentsPhone`, each marked
-  Planned since the feed's build (Needs a decision before it). Residuals are `OQ-062`.
+  Planned since the feed's build (Needs a decision before it), deleted by #1359 with their pages: WorkResident and
+  WorkResidentEdit draw them now. Residuals are `OQ-062`.
 - **Purpose**: let an operator run a **resident service**: a long-running container they reviewed, which pi-dispatch
   starts, bounds, meters, renews credentials for, stops and shows, outside the job slots. What runs inside is the
   operator's own code; pi-dispatch's part is operational. The case it is for is a controller that watches forge events
@@ -15478,3 +15494,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1310, the attack's recheck) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts a review with no cap of its own or the automation's at the deployment's per-job cap, and one with no cap anywhere as unbounded. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: a head's verdict now stands only for the same review, which narrows what an approval covers. |
 | 2026-12-21 (#1359 row 6, watch and learning as forms) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, New automation's bullet: Watch something and Learning are forms of their own (`p-wae-watch`, `p-wae-learn`), a source changed at `&source=`, a watch rule on its own Edit tab, a learning automation at `&dispatcher=`, the digests a page drew, a box left as drawn keeping the file's value, the widenings, the Assistant's proposal filling them, and who reads what. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the triggers file's forms: NEW person-only `watch-set` and `dispatcher-set`. **UNCHANGED, checked**: `REQ-DISPATCHERS` (the block and what it does; only who may write it moved, which `INT-DISPATCHERS-BLOCK` says), `REQ-CONSOLE-SECURITY` (the two actions are a person's, through the file's one funnel, as Watch's own forms were). |
 | 2026-12-21 (#1359 row 6, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, New automation's bullet of the same day: a change of a source or a learning automation is titled Change and its name with no sentence, a source's and a rule's form keeps the Delete Watch's forms of JSON had (no feature is lost; a learning automation never had one, an owner question), an investigation's skill is refused under its box, and a change that stops a learning automation's open workflows (its step, waits, checkpoint or inputs moved, a move out of steps, a delete) says so on a line of its own, with how many are open where that read answers; a move to shadow says its paid decisions as a new one does. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same two actions; Delete is `watch-rule-set` and `watch-source-set`). |
+| 2026-12-21 (#1359, its last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Automations section done": every page of the section from its Work card and the old cards, their ledgers and the stylesheets pasted from them gone; the section's views with the tab Always on (its page's title and every link that names it); every address the section had before #1534 answering 308 to its page in one redirect with its query, a sign-in's next returning there, and a resident's `?message=` going straight to its Messages tab through one function the old address, the page's 308 and `returnPathOf` share; the week's lane labels cut by the browser where the panel ends. **`REQ-RESIDENT-SERVICES`** and **`REQ-DISPATCHERS`**: their notes naming the old cards say those cards and ledgers were deleted and which Work cards draw them. Every other entry UNCHANGED, checked. |

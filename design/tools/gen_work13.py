@@ -380,7 +380,7 @@ B13R = ("**Built (#1359)**, at `/automation/residents/<name>` with its Messages,
         "another machine is read there, asked of that machine's worker after a preview (#1359, work on other machines).")
 B13E = ("**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. "
         "A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry "
-        "names no model says it spends nothing. The section's tab keeps the word Residents until the part of #1359 that renames the old ones.")
+        "names no model says it spends nothing. The section's tab and the list's title say Always on, as this card does (#1359).")
 P13 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. "
        "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 

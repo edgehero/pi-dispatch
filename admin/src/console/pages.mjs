@@ -49,7 +49,6 @@ import { WATCH_ID_RE as WATCH_FORM_ID_RE } from "@edgehero/pi-dispatch/watch-con
 import { CHAT_DRAFT_MAX, CHAT_FILL_FROM, draftCardHolds } from "./chat-parts.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
-import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
 import { readTriggerDigests, readTriggerGetsEntry } from "../trigger-gets-view.mjs";
 import { configNavigation, configFiles, configUnset, configDescription } from "./panels/config.mjs";
 import { modelSecrets, secretsView } from "../secrets-view.mjs";
@@ -215,7 +214,7 @@ import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { mirrorStateOf } from "../mirror-words.mjs";
-import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, timelineAddressOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PAGES, PAGE_PATHS, TIMELINE_QUERY_KEYS, hrefOf, matchPagePath, newAddressOf, OLD_ADDRESSES, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { needsYouImageRuns, needsYouRequestIds, recordAnswered } from "./needs-you.mjs";
 
 /**
@@ -263,7 +262,8 @@ export const PAGES = Object.freeze({
   // Issue #1394: the named locks, a tab of Fleet.
   locks: Object.freeze({ path: PAGE_PATHS["locks"], auth: "viewer", live: false, title: "Locks", nav: null, icon: "fleet", section: "fleet" }),
   // Issue #1136: residents, a tab of Fleet, and one resident's page.
-  residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Residents", nav: null, icon: "fleet", section: "automation" }),
+  // Issue #1359: the section's Always on tab, as the WorkAutomations and WorkResidentEdit cards name it.
+  residents: Object.freeze({ path: PAGE_PATHS["residents"], auth: "viewer", live: true, title: "Always on", nav: null, icon: "fleet", section: "automation" }),
   // Issue #1359: adding an always-on automation from nothing (the WorkResidentEdit card), a person's.
   "resident-new": Object.freeze({ path: PAGE_PATHS["resident-new"], auth: "operator", live: false, title: "New always-on automation", nav: null, icon: "plus", section: "automation" }),
   resident: Object.freeze({ path: PAGE_PATHS["resident"], auth: "viewer", live: true, title: "Resident", nav: null, icon: "fleet", section: "automation" }),
@@ -422,7 +422,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359: the Always on part of Automations, opened whole (the WorkResidentEdit card): the numbers, each one, Needs a look.
   residents: [["p-wre-summary", residentsStats], ["p-wre-list", residentsTable], ["p-wre-look", residentsLook]],
   "resident-new": [["p-wre-add", residentAdd]],
-  // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (built here until #1359 moves the page).
+  // Issue #1266: Messages under its page, as WorkResident's `p-wrs2-messages` (its own tab since #1359).
   // Issue #1359: the WorkResident card. Overview: how it stands, what it asks you, its page, and beside them what it did, its
   // spend, the pages it keeps and what it gets; then its Messages, its entry's form (until WorkResidentEdit) and its History.
   resident: [["p-wrs2-status", residentStatusLine], ["p-wrs2-you", residentNeedsYou], ["p-wrs2-page", residentItsPage], ["p-wrs2-feed", residentDid], ["p-wrs2-spend", residentSpend], ["p-wrs2-pages", residentKeptPages], ["p-wrs2-gets", residentGetsCard]],
@@ -1315,6 +1315,11 @@ export function returnPathOf(raw) {
   const page = pageOfPath(url.pathname, url.searchParams);
   if (page === null) return url.pathname.startsWith(RUN_PATH_PREFIX) && url.search === "" && !parseRunPath(url.pathname).refusal ? url.pathname : null;
   if (page.refusal) return null;
+  // Issue #1359: a resident's message drawn whole returns to its Messages tab, as the page's 308 would take it.
+  if (page.name === "resident") {
+    const moved = residentMessagesAddressOf(page.searchParams);
+    if (moved !== null) return moved.length > RETURN_PATH_MAX ? null : returnPathOf(moved);
+  }
   const parsed = parsePageQuery(page.name, page.searchParams);
   if (!parsed || parsed.refusal || !("query" in parsed)) return null;
   return `${url.pathname}${url.search}`;
@@ -3614,7 +3619,7 @@ export async function renderPage(name, ctx) {
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

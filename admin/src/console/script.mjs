@@ -2944,13 +2944,7 @@ ${FIT_JS}
     }
     var ticks = inForm(form, "[data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit]");
     for (var t = 0; t < ticks.length; t++) {
-      var moved = ticks[t].checked !== ticks[t].defaultChecked;
-      if (moved) words.push(ticks[t].getAttribute(ticks[t].checked ? "data-gets-on" : "data-gets-off"));
-      var item = ticks[t].closest("[data-gets-item]");
-      if (!item) continue;
-      if (moved) item.classList.add("te-changed"); else item.classList.remove("te-changed");
-      var pend = item.querySelector(".te-pend");
-      if (pend) pend.hidden = !moved;
+      if (ticks[t].checked !== ticks[t].defaultChecked) words.push(ticks[t].getAttribute(ticks[t].checked ? "data-gets-on" : "data-gets-off"));
     }
     // Issue #1359: each part of an automation's Edit tab says Changed while a control in it differs from how the page drew it.
     var parts = inForm(form, "[data-gets-part]");

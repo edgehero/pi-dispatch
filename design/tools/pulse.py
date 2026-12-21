@@ -19,7 +19,7 @@ def section_of(name):
         groups = ast.literal_eval(re.search(r"GROUPS = (\{.*?\n\})", src, re.S).group(1))
         names = {n for _, n in NAV}
         _SECTION_OF = {c: g for g, cs in groups.items() if g in names for c in cs}
-        _SECTION_OF.update({"ResidentsPhone": "Automation", "TriggersPhone": "Automation", "RoadmapPhone": "Projects"})
+        _SECTION_OF.update({"RoadmapPhone": "Projects"})
     return _SECTION_OF.get(name)
 
 def light_section(body, section):

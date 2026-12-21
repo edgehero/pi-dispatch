@@ -1,27 +1,23 @@
-// What a trigger's jobs get, on its page (issue #800, the TriggerEnvironment card): the real page over a real triggers file, the real script
-// over that page's own markup, and the real planner on what the script sends.
+// What a trigger's jobs get, on its page (issue #800, the TriggerEnvironment card until #1359; an automation's Edit tab, the
+// WorkAutomationEdit card, since): the real page over a real triggers file, the real script over that page's own markup, and the
+// real planner on what the script sends.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { buildHostLoads, hostLoadsKey } from "@edgehero/pi-dispatch/host-loads";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { PAGE_CSS } from "../src/console/page-css.mjs";
 import { PAGES, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { EDIT_FIELDS, HAND_FIELDS } from "../src/console/panels/trigger.mjs";
 import { EDIT_WORDS } from "../src/console/panels/automation-edit.mjs";
-import { TRIGGER_GETS_CSS, TRIGGER_GETS_CSS_SHA256 } from "../src/console/trigger-gets-css.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { readTriggerEditor } from "../src/read-model.mjs";
 import { wordsText } from "../src/loaded-words.mjs";
 import { CARD_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { TRIGGER_GETS_WORDS as W, readTriggerGetsEntry, triggerGetsOf } from "../src/trigger-gets-view.mjs";
-import { cardPreview, cardReadme, cardText } from "./helpers/card-structure.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { HOST_LOADS, LOADED_SAMPLES as S } from "./helpers/loaded-samples.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
@@ -198,19 +194,9 @@ test("MCP: each server with what each host says of it, flagged where one lacks i
   assert.equal(nothing.mcp.none, true);
 });
 
-test("the page CSS is the exact published generator source, served on the trigger page and scoped there", () => {
-  const generator = readFileSync(new URL("../../design/tools/gen_trigger_env.py", import.meta.url), "utf8");
-  const css = /\nTRIGGER_GETS_CSS = """([\s\S]*?)"""/.exec(generator)?.[1];
-  assert.equal(TRIGGER_GETS_CSS, css);
-  assert.equal(TRIGGER_GETS_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
-  // Issue #1359 row 4: on the Edit tab, where the card's form is; History draws what its jobs get on each machine in bundle.css alone.
-  assert.ok(PAGE_CSS["trigger-edit"].endsWith(TRIGGER_GETS_CSS), "served on the Edit tab, where the card is");
-  assert.ok(PAGE_CSS["trigger-edit"].includes(".ld-st"), "a problem's line is the loaded card's own");
-  assert.ok(!PAGE_CSS["trigger-history"].includes(TRIGGER_GETS_CSS), "and not on History, which no longer draws it");
-  assert.doesNotMatch(TRIGGER_GETS_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
-});
-
-test("the cards say what the write side says: their words are the planner's, Built, and nothing on them waits", async () => {
+// Issue #1359: the TriggerEnvironment cards this held the planner's words to went with their page, and WorkAutomationEdit draws
+// a preview without spelling the planner's lines, so nothing holds them to a card now: what stays is what the planner decides.
+test("the planner says what a change does, refuses what it cannot do, and refuses a stale page", async () => {
   const dir = tempDir("pd-800-gets-card-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: join(dir, "overlay") };
   nodeFs.writeFileSync(paths.triggersPath, getsFile());
@@ -220,52 +206,26 @@ test("the cards say what the write side says: their words are the planner's, Bui
   const service = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, now: () => NOW, deploymentDir: dir, readHostLoads: async () => getsHostLoads(), readSkew: async () => ({ rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], incomplete: false }) });
   const operator = { surface: "console", role: "operator", name: "ops" };
   const pageDigest = triggerEntryDigest(GETS_ENTRY);
-  const card = cardText(cardPreview("TriggerEnvironmentChange"));
-  const straight = (text) => text.replaceAll("’", "'").replace(/\s+/g, " ").replace(/ ([.,;:)])/g, "$1");
-  const held = (line) => assert.ok(straight(card).includes(line), `the card says: ${line}`);
   const planned = await service.preview({ index: 2, pageDigest, mcp: ["linear"], excludeTools: ["bash"] }, operator);
-  assert.ok(planned.summary.includes("The services reading this file use it from their next reload, for the jobs they queue after that."), "a line the card must carry");
-  for (const line of planned.summary) held(line);
-  held(planned.plan.undo);
-  held(`Confirm: change ${planned.plan.row}`);
+  assert.ok(planned.summary.includes("The services reading this file use it from their next reload, for the jobs they queue after that."), "a line the preview carries");
+  assert.match(planned.plan.undo, /back/, "its Undo puts the trigger back");
   const cost = await service.preview({ index: 2, pageDigest, model: "claude-opus-5-5" }, operator);
-  held(cost.refusal);
   assert.ok(cost.refusal.includes("$2.654295 for a short task's first call"), cost.refusal);
   const excluded = await service.preview({ index: 2, pageDigest, mcp: ["linear"], excludeTools: ["codemode", "tool_search", "mcp__linear__*", "read_mcp_resource"] }, operator);
-  held(excluded.refusal.split(" linear: ")[0]);
   assert.ok(excluded.refusal.startsWith("On every host"), excluded.refusal);
   assert.ok(W.lastWay.includes("The preview refuses that where the file alone decides it, and warns where this host’s overlay routes it so"), "the Tools row says how far the check it just ran holds");
-  held(excluded.refusal.slice(excluded.refusal.indexOf("Remove the server from")).replaceAll("`", ""));
+  assert.ok(excluded.refusal.includes("Remove the server from"), excluded.refusal);
   // With no deployment's cap in the way, the thin cap previews and says so; and with no key passed, the server warns.
   const elsewhere = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, now: () => NOW, deploymentDir: dir });
   const thin = await elsewhere.preview({ index: 2, pageDigest, model: "claude-opus-5-5", maxCostUsd: "2.62144" }, operator);
   assert.ok(thin.plan, JSON.stringify(thin));
-  held(thin.summary.find((line) => line.includes("clears this $2.62144 job cap")));
+  assert.ok(thin.summary.some((line) => line.includes("clears this $2.62144 job cap")), "the thin cap previews and says so");
   const unpassed = await elsewhere.preview({ index: 2, pageDigest, mcp: ["linear"] }, operator);
   const [warning, tail] = unpassed.plan.warnings;
-  held(warning.split(" linear: ")[0]);
-  held(warning.slice(warning.indexOf("`run.secrets` is set")).replaceAll("`", ""));
-  held(straight(tail));
-  assert.ok(straight(card).includes("This trigger changed since the page drew it"));
+  assert.ok(warning.includes("`run.secrets` is set"), warning);
+  assert.ok(typeof tail === "string" && tail.length > 0, "a second warning follows");
   const stale = await service.preview({ index: 2, pageDigest: "a".repeat(64), mcp: ["linear"] }, operator);
   assert.ok(stale.refusal.startsWith("This trigger changed since the page drew it"));
-  // The card's rows say what the page says: each fixed sentence the panel draws is on the card, word for word.
-  const page = straight(cardText(cardPreview("TriggerEnvironment")));
-  for (const sentence of [W.fileSays, W.repositoryPart, W.extensionSwitch, W.newExtension, W.packagesOn, W.serverRefused, W.toolsOn, W.extensionToolChip, W.serverToolsLater, W.jobTool, W.elsewhere, W.noTool, W.flowPicker]) assert.ok(page.includes(straight(sentence)), sentence);
-  // What each card is not to say.
-  for (const name of ["TriggerEnvironment", "TriggerEnvironmentChange"]) {
-    const words = `${cardText(cardPreview(name))} ${cardReadme(name)}`;
-    assert.doesNotMatch(words, /\braise|\braising/i, `${name}: a trigger cannot, and the sentence says who can move it`);
-    assert.doesNotMatch(cardText(cardPreview(name)), /(?:MCP|Tools|Job cap|Flow|Model|Provider)[^.]*→/, `${name}: a Confirm says it in words`);
-    assert.ok(!/\$2\.62(?:144)?\b(?! job cap)/.test(words) || words.includes("clears this $2.62144 job cap"), `${name}: the amount is the planner's`);
-    assert.ok(!words.includes("No run yet"), `${name}: a run that aged out was a run`);
-    assert.match(cardPreview(name), /aria-label="Design status: Built"/, name);
-    assert.ok(!words.includes("wait on a later pull request") && !words.includes("What waits"), `${name}: what the status said waits is built`);
-    assert.ok(cardReadme(name).includes("`run.excludeExtensions`"), `${name}: the README names it`);
-  }
-  assert.ok(cardReadme("TriggerEnvironmentChange").includes("A digest of the trigger's entry as the page read it"), "of the entry");
-  assert.ok(!cardReadme("TriggerEnvironmentChange").includes("digest of the file"));
-  for (const false_ of ["The preview does not check", "$2.62144 for one call", "Adding run.mcp refuses", "New deliveries use this"]) assert.ok(!straight(cardText(cardPreview("TriggerEnvironmentChange"))).includes(false_), false_);
 });
 
 test("the trigger editor shares the worker's idle-only defaults and still shows explicit limits", () => {

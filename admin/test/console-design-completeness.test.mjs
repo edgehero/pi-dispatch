@@ -23,9 +23,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  DispatchersScreen: "Proposed by #776; grew from #735, outside #751.",
-  DispatcherScreen: "Proposed by #776; grew from #735, outside #751.",
-  ResidentPageFlow: "#1164 and #1166: a guide to how a resident's page reaches every console and an answer reaches its /inbox, not an application route.",
   RoadmapUpdate: "Proposed by #1254: a roadmap update's run page; its ledger arrives when it is built.",
   RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
@@ -135,7 +132,8 @@ test("the published design holds no legacy: no old bar, and every old card names
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  for (const [card, prerequisite] of [["DispatcherScreen", "#735"]]) {
+  // Issue #1359 deleted DispatcherScreen, the first example: WorkNetwork names #1352 beside its owner, #1416.
+  for (const [card, prerequisite] of [["WorkNetwork", "#1352"]]) {
     const preview = readFileSync(new URL(`${card}/preview.html`, folderOf(card)), "utf8");
     assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
     assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");
