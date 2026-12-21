@@ -768,10 +768,13 @@ test("what a trigger's jobs get stays Built, and its old card names the Work fir
 test("docs/console.md's table of who reads what: each row is what the real page draws in that state, in the card's own words", async () => {
   const rows = new Map(tableRows(read("docs/console.md"), "| Who, or which row | What they get | What it says |").map(([who, gets, says]) => [who, { gets, says }]));
   // Issue #1359: the Edit tab, as each reader gets it: the one form with its digest, or the tab as Settings, or what it says instead.
-  const expectRow = async (who, options, { form, word = null }) => {
+  const expectRow = async (who, options, { form, word = null, watch = false }) => {
     const row = rows.get(who);
     assert.ok(row, who);
     const whole = await triggerGetsPage(options);
+    // Issue #1359 row 6: a watch rule's tab is its watch form, with the digests of its source and of itself.
+    const watchCard = panelOf(whole, "p-wae-watch");
+    assert.equal(/data-action="watch-set"/.test(watchCard) && watchCard.includes('name="ruleDigest"'), watch, `${who}: a watch form`);
     const card = panelOf(whole, "p-wae-it");
     assert.equal(/data-action="trigger-environment-edit"/.test(card), form, `${who}: a form`);
     assert.equal(card.includes("pageDigest"), form, `${who}: the digest`);
@@ -781,7 +784,7 @@ test("docs/console.md's table of who reads what: each row is what the real page 
   await expectRow("An operator, on a console that takes changes", {}, { form: true });
   await expectRow("An operator, on a read-only console", { readOnly: true }, { form: false });
   await expectRow("A viewer", { role: "viewer" }, { form: false });
-  await expectRow("A watch rule", { entry: { on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", folder: "/x", flow: "fix", task: "T", mode: "investigate" } } }, { form: false, word: EDIT_WORDS.watch });
+  await expectRow("A watch rule", { entry: { on: { type: "watch", id: "w", source: "s" }, run: { kind: "local", folder: "/x", flow: "fix", task: "T", mode: "investigate" } } }, { form: false, word: EDIT_WORDS.watch, watch: true });
   await expectRow("A row the file did not give back", { deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }, { form: false, word: "This row could not be read whole, so it cannot be changed here. Reload the page." });
   // An agent token reads Who may, and Every field as its read holds it.
   const agent = await drawAutomation({ page: "trigger-edit", role: "agent" });

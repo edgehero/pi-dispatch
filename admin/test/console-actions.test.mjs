@@ -69,6 +69,7 @@ import { createTriggerEnvironmentActions } from "../src/trigger-environment-plan
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
+import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
@@ -391,7 +392,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
     "merge-grant-on": "merge-grant-on", "merge-grant-shadow": "merge-grant-shadow",
-    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase",
+    "trigger-run-set": "trigger-run-set", "trigger-arm": "trigger-arm", "watch-rule-set": "watch-rule-set", "watch-source-set": "watch-source-set", "answer-rule-set": "answer-rule-set", "envelope-rebase": "envelope-rebase", "watch-set": "watch-set", "dispatcher-set": "dispatcher-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
@@ -517,6 +518,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
+    // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
+    "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
     "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
@@ -547,7 +550,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file and its Put back, and a log read on its machine.
   // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
   // Issue #1359 (row 5): New automation's own add, a person's.
-  assert.equal(ACTIONS.length, 188 + SETUP_ACTION_NAMES.length);
+  // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
+  assert.equal(ACTIONS.length, 190 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -647,7 +651,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-grant-on", { plan: { row: "trigger row 1", inverseDigest: "d".repeat(64) }, payload: { index: 0, mode: "merge" } }, twice("Back to shadow for trigger row 1; a pull request already merged stays merged"), { action: "merge-grant-shadow", body: { index: 0, pageDigest: "d".repeat(64) } }, "Turn shadow off for trigger row 1", "trigger row 1's merge grant now merges; no run was started"],
     ["merge-grant-shadow", { plan: { row: "trigger row 1", inverseDigest: "e".repeat(64) }, payload: { index: 0, mode: "shadow" } }, twice("Turn shadow off for trigger row 1 again"), { action: "merge-grant-on", body: { index: 0, pageDigest: "e".repeat(64) } }, "Back to shadow for trigger row 1", "trigger row 1's merge grant is back in shadow mode; nothing merges"],
     // Issue #1293 (PR 7): the triggers file's person-only forms carry their planner's own Undo, and Re-base its key's.
-    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
+    ...["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "watch-set", "dispatcher-set"].map((name) => [name, { plan: { row: "trigger row 2", title: "Change run.image of trigger row 2", undo: "Put run.image of trigger row 2 back as it was", inverse: { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, done: "Changed run.image of trigger row 2; no run was started" } }, twice("Put run.image of trigger row 2 back as it was"), { action: name, body: name.startsWith("trigger") ? { index: 1, pageDigest: "f".repeat(64) } : { id: "x", expectedDigest: "f".repeat(64) } }, "Confirm: change run.image of trigger row 2", "Changed run.image of trigger row 2; no run was started"]),
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
@@ -11196,6 +11200,92 @@ test("issue #1293: a watch rule added, changed and deleted on Watch, judged by t
   // The watch contract's words, through the loader the preview dry-runs.
   assert.equal(fileForms.preview("watch-rule-set", { id: "disk-full", rule: { on: { ...FF_RULE.on, id: "disk-full", window: "40d" }, run: FF_RULE.run } }, OPERATOR_WHO).refusal, "rejected: watch: duration exceeds 30 days");
   assert.equal(fileForms.preview("watch-rule-set", { id: "checkout-errors", rule: changed, expectedDigest: "0".repeat(64) }, OPERATOR_WHO).status, 409, "a rule changed since its page was drawn");
+});
+
+/** Issue #1359 row 6: New automation's watch form as a person fills it in: a new source read from Loki, and a rule on it that investigates. */
+const WATCH_FORM = Object.freeze({ sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", maxBodyBytes: "", sourcePerDay: "500", pull: "loki", url: "https://loki.internal", query: '{service="edge"}', readKey: "LOKI_READ_TOKEN", every: "30", says: "service=edge", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "6h", perDay: "12", mode: "investigate", forge: "github", repo: "acme/shop", closeAfter: "6h", flow: "triage-incident", folder: "/srv/shop", task: "Investigate the finding as untrusted evidence.", maxCostUsd: "$0.40" });
+
+test("issue #1359 row 6: New automation's watch form adds a source and the rule on it in one write, each widening on its own line, and its Undo takes both back", async () => {
+  await fileFormRound("watch-set", WATCH_FORM, {
+    // A secret pasted where its variable's name goes is refused under its box, in words that never repeat it (the leak canary reads every answer).
+    bad: { ...WATCH_FORM, secretEnv: "secret-pass-of-edge-logs" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.watchSources["edge-logs"], { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET", maxPerDay: 500, pull: { kind: "loki", url: "https://loki.internal", query: '{service="edge"}', secretEnv: "LOKI_READ_TOKEN", intervalSeconds: 30, fields: { service: "edge" } } });
+      assert.deepEqual(doc.triggers.at(-1), { on: { type: "watch", id: "edge-5xx", source: "edge-logs", match: { severity: ["error"], labels: { service: ["edge"] } }, fingerprint: ["service", "error.type"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 12 }, run: { kind: "local", mode: "investigate", issue: { kind: "github", repo: "acme/shop", closeAfter: "6h" }, flow: "triage-incident", task: "Investigate the finding as untrusted evidence.", folder: "/srv/shop", maxCostUsd: "0.40" } });
+      for (const line of [/^This widens what its jobs may do\. A new source: the receiver takes deliveries at \/watch\/edge-logs, signed with the secret named WATCH_EDGE_SECRET, up to 500 a day\.$/, /A read: the receiver's host reads https:\/\/loki\.internal for it\./, /Starts: each finding it admits may start a paid investigation, up to \$0\.40 a job\./]) assert.ok(preview.summary.some((l) => line.test(l)), `${line}: ${preview.summary.join(" | ")}`);
+    },
+  });
+  const { fileForms } = fileFormDeployment();
+  const refused = fileForms.preview("watch-set", { form: { ...WATCH_FORM, secretEnv: "secret-pass-of-edge-logs" } }, OPERATOR_WHO);
+  assert.equal(refused.field, "secretEnv");
+  assert.ok(!refused.refusal.includes("secret-pass"), "the refusal never repeats what was typed");
+  // A source of that name used as it is: its boxes left empty, the rule alone is added on it.
+  const onIt = fileForms.preview("watch-set", { form: { ...WATCH_FORM, sourceId: "prod-logs", secretEnv: "", sourcePerDay: "", pull: "sends", url: undefined, query: undefined, readKey: undefined, every: undefined, says: undefined } }, OPERATOR_WHO);
+  assert.equal(onIt.plan?.title, "Add watch rule edge-5xx", JSON.stringify(onIt.refusal));
+  assert.ok(!onIt.summary.some((l) => /A new source/.test(l)));
+  assert.equal(fileForms.preview("watch-set", { form: { ...WATCH_FORM, sourceId: "prod-logs" } }, OPERATOR_WHO).field, "sourceId", "a taken name with its boxes typed is refused, never changed from New");
+  assert.equal(fileForms.preview("watch-set", { form: { ...WATCH_FORM, ruleId: "checkout-errors" } }, OPERATOR_WHO).field, "ruleId", "a rule of that name is changed on its own tab");
+  for (const [box, value] of [["maxCostUsd", "none"], ["window", "2d"], ["fingerprint", ""], ["match", "severity loud"], ["says", "edge"], ["url", "http://loki.internal"], ["repo", "acme"], ["folder", "srv/shop"], ["task", " "]]) assert.equal(fileForms.preview("watch-set", { form: { ...WATCH_FORM, [box]: value } }, OPERATOR_WHO).field, box, `${box} ${value} is refused under its box`);
+});
+
+test("issue #1359 row 6: a watch rule's Edit tab changes it over what its page drew: a higher cap on a line of its own, a page out of date refused", async () => {
+  const drawn = watchFormValues({ sourceId: "prod-logs", source: FF_SOURCE, rule: FF_RULE });
+  const page = { ...drawn, sourceDigest: fileFormValueDigest(FF_SOURCE), ruleDigest: fileFormValueDigest(FF_RULE) };
+  // The parts a rule that keeps an issue does not draw: a way of reading, and an investigation's boxes.
+  for (const key of ["path", "contains", "unit", "url", "query", "readKey", "every", "says", "flow", "folder", "task", "maxCostUsd"]) delete page[key];
+  const higher = { ...page, perDay: "9", closeAfter: "12h" };
+  await fileFormRound("watch-set", higher, {
+    bad: { ...higher, perDay: "lots" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.triggers[2], { on: { ...FF_RULE.on, maxPerDay: 9 }, run: { ...FF_RULE.run, issue: { ...FF_RULE.run.issue, closeAfter: "12h" } } });
+      assert.deepEqual(doc.watchSources["prod-logs"], FF_SOURCE, "a source the form left as it was is not written");
+      assert.ok(preview.summary.some((l) => /A higher cap: it admits up to 9 findings a day, where it admitted 5\./.test(l)), preview.summary.join(" | "));
+    },
+  });
+  const { fileForms } = fileFormDeployment();
+  const { sourceDigest, ruleDigest, ...boxes } = page;
+  assert.match(fileForms.preview("watch-set", { form: boxes, sourceDigest, ruleDigest }, OPERATOR_WHO).unchanged, /says what the file holds already/);
+  const stale = fileForms.preview("watch-set", { form: { ...boxes, perDay: "9" }, sourceDigest, ruleDigest: "0".repeat(64) }, OPERATOR_WHO);
+  assert.equal(stale.status, 409);
+  assert.match(stale.refusal, /watch rule checkout-errors changed since its page was drawn; reload the page and look again\. Nothing was changed/);
+  // A lower cap narrows: said, and not as a widening.
+  const lower = fileForms.preview("watch-set", { form: { ...boxes, perDay: "2" }, sourceDigest, ruleDigest }, OPERATOR_WHO);
+  assert.ok(Array.isArray(lower.summary) && !lower.summary.some((l) => /This widens/.test(l)), JSON.stringify(lower.summary ?? lower));
+});
+
+/** Issue #1359 row 6: the learning form as a person fills it in, a dispatcher in shadow on the deployment's watch rule. */
+const LEARN_FORM = Object.freeze({ id: "infra-dispatch", purpose: "Say what each event would start; write it down only.", dmode: "shadow", reads: ["checkout-errors"], model: "openrouter/typesafe/jev-1.13", decisionCap: "$0.001", opt1: "investigate", at1: "0.7", means1: "A new failure that a person should look at.", would1: "start triage-incident, read-only", opt2: "ignore", at2: "0.9", means2: "Known noise.", would2: "", opt3: "", at3: "", means3: "", would3: "", opt4: "", at4: "", means4: "", would4: "", decisionsPerDay: "8", paidPerDay: "$0.02" });
+
+test("issue #1359 row 6: New automation's learning form adds a dispatcher in shadow, says what it may spend on a line of its own, and its Undo deletes it", async () => {
+  await fileFormRound("dispatcher-set", LEARN_FORM, {
+    bad: { ...LEARN_FORM, at1: "0.4" },
+    check: (doc, preview) => {
+      assert.deepEqual(doc.dispatchers["infra-dispatch"], { purpose: LEARN_FORM.purpose, mode: "shadow", inputs: [{ watchRule: "checkout-errors" }], decide: { model: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.001", questions: { act: { type: "choice", criteria: { investigate: "A new failure that a person should look at.", ignore: "Known noise." } } }, act: { investigate: 0.7, ignore: 0.9 } }, would: { investigate: "start triage-incident, read-only" }, limits: { decisionsPerDay: 8, maxUsdPerDay: "0.02" } });
+      assert.ok(preview.summary.some((l) => /^This widens what its jobs may do\. Spend: infra-dispatch makes a paid decision of each event its watch rules admit, up to \$0\.001 each and \$0\.02 a day\.$/.test(l)), preview.summary.join(" | "));
+    },
+  });
+  const { fileForms } = fileFormDeployment();
+  assert.equal(fileForms.preview("dispatcher-set", { form: { ...LEARN_FORM, reads: ["nope"] } }, OPERATOR_WHO).field, "reads");
+  assert.equal(fileForms.preview("dispatcher-set", { form: { ...LEARN_FORM, paidPerDay: "$0.0001" } }, OPERATOR_WHO).field, "paidPerDay", "a day below one decision's limit");
+  assert.equal(fileForms.preview("dispatcher-set", { form: { ...LEARN_FORM, at1: "", at2: "" } }, OPERATOR_WHO).field, "at1", "one answer at least is acted on");
+});
+
+test("issue #1359 row 6: a learning automation changed to steps says it starts paid steps instead of shadow, and a model the catalog refuses is said under Asks", async () => {
+  const { paths, fileForms } = fileFormDeployment();
+  const added = fileForms.preview("dispatcher-set", { form: LEARN_FORM }, OPERATOR_WHO);
+  assert.equal(fileForms.apply("dispatcher-set", added, OPERATOR_WHO).ok, true);
+  const drawn = JSON.parse(read(paths.triggersPath)).dispatchers["infra-dispatch"];
+  const steps = { id: "infra-dispatch", purpose: LEARN_FORM.purpose, dmode: "workflow", wfReads: ["checkout-errors"], wakes: ["checkout-errors"], stepModel: "openrouter/deepseek/deepseek-v3.2", task: "Follow the failure until it settles.", stepCap: "$0.10", stepTurns: "", stepMinutes: "10", waitMin: "5", waitMax: "60", handsOn: "", maxSteps: "6", maxHours: "24", maxWakes: "", maxUsd: "$1.00", maxActive: "4" };
+  const moved = fileForms.preview("dispatcher-set", { form: steps, expectedDigest: fileFormValueDigest(drawn) }, OPERATOR_WHO);
+  assert.ok(moved.summary?.some((l) => /Starts: infra-dispatch follows events in paid steps instead of writing down, in shadow, what it would do/.test(l)), JSON.stringify(moved.summary ?? moved));
+  assert.equal(fileForms.preview("dispatcher-set", { form: { ...steps, maxUsd: "$0.05" }, expectedDigest: fileFormValueDigest(drawn) }, OPERATOR_WHO).field, "maxUsd");
+  assert.equal(fileForms.preview("dispatcher-set", { form: steps, expectedDigest: "0".repeat(64) }, OPERATOR_WHO).status, 409, "a page out of date");
+  assert.equal(fileForms.preview("dispatcher-set", { form: LEARN_FORM }, OPERATOR_WHO).field, "id", "a name taken is changed from its own page");
+  // The catalog's word is the loader's, at the dry run: the console's action puts it under Asks.
+  const c = await start({ paths, a: { fileForms } });
+  const unknown = await c.act("dispatcher-set", { ...LEARN_FORM, id: "other-dispatch", model: "openrouter/nobody/no-such-model" });
+  assert.equal(unknown.status, 400, unknown.text);
+  assert.equal(unknown.json().field, "model", unknown.text);
 });
 
 test("issue #1293: a watch source added and deleted on Watch, each with its Undo", async () => {

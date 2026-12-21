@@ -50,6 +50,8 @@ import { triggerCouncilPart } from "./trigger-council.mjs";
 import { BUNDLE_UNREAD, FORGE_NONE_HINT, FORGE_UNREAD_HINT, KIND_STAYS_TEXT, OTHER_PERSON_KEYS } from "./trigger.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
+import { FORM_DRAFT_KEYS, formDraftRefusal } from "../../watch-learn-forms.mjs";
+import { WATCH_LEARN_WORDS } from "./automation-watch-learn.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const EDIT_WORDS = Object.freeze({
@@ -71,7 +73,8 @@ export const EDIT_WORDS = Object.freeze({
   reviewAfter: "A review runs once a head's checks passed, or once a head with no checks stayed the same for two looks. It posts nothing, and an approval merges nothing.",
   reviewGrant: "Under a merge grant its review is this one, once a head: it is set with the grant, on its Merging tab.",
   howMany: "How many run at a time is its project's to say, under the project's Settings.",
-  watch: "A watch rule's forms are Watch's until they move here: its source, its rule and what it starts.",
+  // Issue #1359 row 6: a watch rule's tab is its watch form (`p-wae-watch`), which says this of the source it shares.
+  watch: WATCH_LEARN_WORDS.sourceShared,
   command: "A command's jobs run the command in its folder on its machine: its fields are set by hand in the file.",
   agentTitle: "Who may",
   agent: "An agent token may propose a skill, a venue, a model, turns and the four run options through dispatch_trigger_edit; a person confirms each. Anything else is refused as a person's.",
@@ -95,6 +98,8 @@ export const EDIT_WORDS = Object.freeze({
   partsSub: "each part opens with Change",
   newChangeTitle: "The change",
   newChangeFoot: "Save previews the automation in words, with what each run may hold before it starts, and its lines in the file. Undo deletes it again.",
+  // Issue #1359 row 6: a watch's and a learning automation's form previews here too, and its Undo puts the file back as it was.
+  newFormFoot: "Its preview says the change in words, each widening on its own line, then its lines in the file, before one Confirm. Undo puts them back as they were.",
   save: "Save automation",
   pasteTitle: "Or paste it as JSON",
   pasteSub: "from git, or a Delete",
@@ -110,6 +115,8 @@ export const EDIT_WORDS = Object.freeze({
   restartButton: "Restart the receiver",
   alwaysLink: "Add an always-on automation",
   readOnly: "This console is read-only, so New automation is not drawn.",
+  // Issue #1359 row 6: the line under a change's title, where the address names a source or a learning automation.
+  changeLine: "Change it in its form; you see the change before it is saved.",
 });
 
 /** The kinds New automation starts from, each at its own address (`?starts=`). */
@@ -120,13 +127,21 @@ export const NEW_KINDS = Object.freeze([["forge", "On the forge"], ["schedule", 
  * a field only a person sets is never in one.
  */
 export const DRAFT_FIELDS = Object.freeze(["kind", "forge", "labels", "any", "phrase", "action", "reviewState", "number", "once", "repository", "id", "pattern", "folder", "task", "flow", "model", "provider", "maxTurns", "backend", "progress", "statusComment", "steer", "recover"]);
+/**
+ * Issue #1359 row 6: what a draft of a watch or a learning automation may fill, the boxes of its form (`watch-learn-forms.mjs`) but
+ * the digests, which only a page that drew the file's values carries. A draft never names a value the file holds.
+ */
+export const FORM_DRAFT_FIELDS = Object.freeze({ watch: Object.freeze(["kind", ...FORM_DRAFT_KEYS.watch]), learning: Object.freeze(["kind", ...FORM_DRAFT_KEYS.learning]) });
 
-/** A draft as the address carries it, parsed: a frozen object of `DRAFT_FIELDS` with plain values, or null for anything else. */
+/** A draft as the address carries it, parsed: a frozen object of its kind's fields with plain values, or null for anything else. */
 export function draftOf(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const word = (v, max) => typeof v === "string" && v.length <= max;
   const plainValue = (v) => word(v, 2000) || typeof v === "boolean" || Number.isSafeInteger(v) || (Array.isArray(v) && v.length <= 32 && v.every((w) => word(w, 200)));
-  for (const [key, value] of Object.entries(raw)) if (!DRAFT_FIELDS.includes(key) || !plainValue(value)) return null;
+  const takes = Object.hasOwn(FORM_DRAFT_FIELDS, raw.kind) ? FORM_DRAFT_FIELDS[raw.kind] : DRAFT_FIELDS;
+  for (const [key, value] of Object.entries(raw)) if (!takes.includes(key) || !plainValue(value)) return null;
+  // A watch's draft names a secret by its variable alone, as the Assistant's card is held to (`formDraftRefusal`).
+  if (Object.hasOwn(FORM_DRAFT_FIELDS, raw.kind) && formDraftRefusal(raw.kind, Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "kind"))) !== null) return null;
   return Object.freeze({ ...raw });
 }
 
@@ -138,7 +153,8 @@ export const EDIT_FORM = "wae-edit";
 /** Where its preview opens, beside the parts (`data-slot-to`). */
 export const EDIT_CHANGE_AT = "wae-change-at";
 const NEW_FORM = "wae-new";
-const NEW_CHANGE_AT = "wae-new-at";
+/** Where New automation's previews open, its own form's and the watch and learning forms' (`p-wae-preview`). */
+export const NEW_CHANGE_AT = "wae-new-at";
 
 const operatorOf = (view) => view?.role === "operator";
 const say = (words, tone = null) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${words}</span></p>`;
@@ -418,7 +434,8 @@ export function editParts(view) {
   // A page that could not read the deployment offers no change (issue #988), and still says what the file holds: each part's line,
   // and its project's keys, from the files where the snapshot was not read.
   if (!changesOffered(view)) return wfCard({ title, help: EDIT_WORDS.help, body: html`${say(noChangeText(view), "attention")}${readBack(t, view)}` });
-  if (t.type === "watch") return wfCard({ title, help: EDIT_WORDS.help, body: html`${say(EDIT_WORDS.watch)}<div class="tk__acts">${ui.btn({ href: hrefOf("watch"), kind: ["sm"], icon: "eye", label: "Open Watch" })}</div>` });
+  // Issue #1359 row 6: a watch rule's tab is its watch form (`p-wae-watch`), its source and itself in one preview.
+  if (t.type === "watch") return null;
   if (!mayEdit(view)) return wfCard({ title, help: EDIT_WORDS.help, body: say("This row could not be read whole, so it cannot be changed here. Reload the page.", "attention") });
   const got = getsOf(view);
   const gets = got?.gets ?? null;
@@ -473,7 +490,8 @@ function personBody(view, t) {
 
 /** `p-wae-change`: where the change's preview opens, beside the parts, and its one Confirm. */
 export function editChange(view) {
-  if (!mayEdit(view) || automationOf(view)?.type === "watch") return null;
+  const watch = automationOf(view)?.type === "watch";
+  if (watch ? !(canAct(view) && changesOffered(view) && !automationRowMissing(view)) : !mayEdit(view)) return null;
   return wfCard({ title: EDIT_WORDS.changeTitle, sub: EDIT_WORDS.changeSub, body: html`${note(EDIT_WORDS.changeHere)}<div id="${EDIT_CHANGE_AT}"></div>` });
 }
 
@@ -517,20 +535,22 @@ function runsLine(pre) {
 /** A value as a box shows it: a list as its words, a number as its digits. */
 const shown = (value) => (Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : Number.isSafeInteger(value) ? String(value) : "");
 /** Which kind the page draws (`?starts=`), a draft's or a recipe's, else the forge's. */
-const kindOf = (view) => (NEW_KINDS.some(([k]) => k === view?.query?.starts) ? view.query.starts : preOf(view).kind === "cron" ? "schedule" : "forge");
+const kindOf = (view) => (NEW_KINDS.some(([k]) => k === view?.query?.starts) ? view.query.starts : preOf(view).kind === "cron" ? "schedule" : ["watch", "learning"].includes(preOf(view).kind) ? preOf(view).kind : "forge");
 /** Whether a person may add one here. */
 const mayAdd = (view) => canAct(view) && changesOffered(view);
+/** Issue #1359 row 6: the address names a source or a learning automation to change, so the page is that one's form alone. */
+const changing = (view) => typeof view?.query?.source === "string" || typeof view?.query?.dispatcher === "string";
 
 /** `p-wae-sentence`: the sentence the Assistant reads, where one is set up. */
 export function newSentence(view) {
-  if (!mayAdd(view)) return null;
+  if (!mayAdd(view) || changing(view)) return null;
   if ((listedResidentsOf(view)?.fleetChat ?? null) === null) return null;
   return wfCard({ title: EDIT_WORDS.sentenceTitle, help: EDIT_WORDS.sentenceHelp, body: html`<textarea class="wf-box" id="wae-say" rows="3" maxlength="2000" aria-label="Describe the automation" placeholder="When an issue gets the label pi:fix, fix it and open a pull request."></textarea><div class="tk__acts"><button class="btn btn--sm" type="button" data-chat-say="${EDIT_WORDS.sentenceLead}" data-chat-say-field="wae-say">${ui.icon("comment", { size: "sm" })}${EDIT_WORDS.sentenceFill}</button></div>${note(EDIT_WORDS.sentenceFoot)}` });
 }
 
 /** `p-wae-sentence-off`: where no Assistant is set up, in place of the box. */
 export function newSentenceOff(view) {
-  if (!mayAdd(view)) return null;
+  if (!mayAdd(view) || changing(view)) return null;
   if ((listedResidentsOf(view)?.fleetChat ?? null) !== null) return null;
   return wfCard({ title: EDIT_WORDS.offTitle, sub: "in place of the box", body: html`${say(EDIT_WORDS.offText)}<div class="tk__acts">${ui.outLink({ href: docsHref("docs/fleet-chat.md#declaring-it"), label: EDIT_WORDS.setUp, btn: ["sm"] })}</div>${note(EDIT_WORDS.offFoot)}` });
 }
@@ -549,8 +569,9 @@ function newStarts(view, kind) {
   const forges = Array.isArray(editor.forges) ? editor.forges : [];
   const kinds = html`<nav class="seg ae-kinds" aria-label="Starts when">${NEW_KINDS.map(([k, label]) => html`<a href="${hrefOf("trigger-add", k === "forge" ? {} : { starts: k })}"${k === kind ? html` aria-current="page"` : null}>${label}</a>`)}</nav>`;
   if (kind === "always") return html`${kinds}${props([["Runs", "all the time, beside the job slots"], ["Its form", html`<a class="link" href="${hrefOf("resident-new")}">${EDIT_WORDS.alwaysLink}</a>`]])}${note("A service of its own, with an image, a folder and a day's money.")}`;
-  if (kind === "watch") return html`${kinds}${say("A watch source and a rule on it are added on Watch for now; their form moves here with the rest of the watch.")}<div class="tk__acts">${ui.btn({ href: hrefOf("watch"), kind: ["sm"], icon: "eye", label: "Open Watch" })}</div>`;
-  if (kind === "learning") return html`${kinds}${say("A learning automation is added on Learning for now; its form moves here with the rest of it.")}<div class="tk__acts">${ui.btn({ href: hrefOf("dispatchers"), kind: ["sm"], icon: "flows", label: "Open Learning" })}</div>`;
+  // Issue #1359 row 6: their forms stand below this part, each a preview of its own (`p-wae-watch`, `p-wae-learn`).
+  if (kind === "watch") return html`${kinds}${note(WATCH_LEARN_WORDS.belowWatch)}`;
+  if (kind === "learning") return html`${kinds}${note(WATCH_LEARN_WORDS.belowLearn)}`;
   if (kind === "schedule") {
     return html`${kinds}<input type="hidden" name="kind" value="cron">${props([
       ["Its name in the file", newBox({ name: "id", label: "Its name in the file", placeholder: "docs-links", value: shown(pre.id) })],
@@ -577,6 +598,10 @@ export function newParts(view) {
   if (!canAct(view)) return null;
   if (!changesOffered(view)) return wfCard({ title: EDIT_WORDS.partsTitle, body: say(noChangeText(view), "attention") });
   const kind = kindOf(view);
+  if (changing(view)) return null;
+  // Issue #1359 row 6: a watch and a learning automation are forms of their own below this (`p-wae-watch`, `p-wae-learn`), so
+  // this card only says what starts it and offers the other kinds.
+  if (kind === "watch" || kind === "learning") return wfCard({ title: "Starts when", sub: NEW_KINDS.find(([k]) => k === kind)[1], body: html`${draftIn(view) === null ? null : say(view.data?.draftFromCard === true ? EDIT_WORDS.drafted : EDIT_WORDS.linked)}${newStarts(view, kind)}` });
   const elsewhere = ["always", "watch", "learning"].includes(kind);
   const editor = view?.data?.triggerEditor ?? {};
   const blessed = (Array.isArray(editor.backends) ? editor.backends : []).map((b) => (typeof b === "string" ? b : b?.name)).filter((n) => typeof n === "string");
@@ -614,13 +639,14 @@ export function newParts(view) {
 
 /** `p-wae-preview`: where Save's preview opens, with what it says. */
 export function newChange(view) {
-  if (!mayAdd(view) || ["always", "watch", "learning"].includes(kindOf(view))) return null;
-  return wfCard({ title: EDIT_WORDS.newChangeTitle, sub: shownPath("triggers.json"), body: html`${note(EDIT_WORDS.newChangeFoot)}<div id="${NEW_CHANGE_AT}"></div>` });
+  if (!mayAdd(view) || kindOf(view) === "always") return null;
+  return wfCard({ title: EDIT_WORDS.newChangeTitle, sub: shownPath("triggers.json"), body: html`${note(["watch", "learning"].includes(kindOf(view)) ? EDIT_WORDS.newFormFoot : EDIT_WORDS.newChangeFoot)}<div id="${NEW_CHANGE_AT}"></div>` });
 }
 
 /** `p-wae-paste`: lines pasted as JSON, previewed as they are. */
 export function newPaste(view) {
-  if (!mayAdd(view)) return null;
+  // A watch and a learning automation are not entries of the add's: their own forms stand on their pages.
+  if (!mayAdd(view) || ["watch", "learning"].includes(kindOf(view))) return null;
   return wfCard({ title: EDIT_WORDS.pasteTitle, sub: EDIT_WORDS.pasteSub, body: html`<form class="act" data-action="automation-add" data-field-exact data-slot-to="${NEW_CHANGE_AT}" autocomplete="off"><div class="field"><textarea class="wf-box ae-w" name="entry" data-type="json" rows="4" aria-label="Its lines, as JSON" placeholder='{"on": {"type": "label", "any": ["pi:fix-refund"]}, "run": {"kind": "github", "flow": "fix"}}'></textarea>${errSlot("entry")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], icon: "edit", label: EDIT_WORDS.pastePreview })}</div></form>${note(EDIT_WORDS.pasteFoot)}` });
 }
 
@@ -629,4 +655,4 @@ export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.rea
 export const newLabels = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.labelsTitle, body: tile(EDIT_WORDS.labelsTile, EDIT_WORDS.labelsText) }) : null);
 
 /** New automation's line under its title, or why it is not drawn. */
-export const newTitleLine = (view) => (canAct(view) ? "Say it in a sentence or fill it in; you see the change before it is saved." : EDIT_WORDS.readOnly);
+export const newTitleLine = (view) => (!canAct(view) ? EDIT_WORDS.readOnly : changing(view) ? EDIT_WORDS.changeLine : "Say it in a sentence or fill it in; you see the change before it is saved.");

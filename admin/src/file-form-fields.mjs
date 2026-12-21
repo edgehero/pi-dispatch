@@ -21,8 +21,8 @@ export const fileFormValueDigest = (value) => createHash("sha256").update(JSON.s
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
- * The watch rules, watch sources and answer rules as the file holds them, each with the digest its form carries, for an
- * operator's page alone (a rule holds secret names and queries): `{ watchRules, watchSources, answerRules }`, or
+ * The watch rules, watch sources, answer rules and dispatchers as the file holds them, each with the digest its form carries, for
+ * an operator's page alone (a rule holds secret names and queries): `{ watchRules, watchSources, answerRules, dispatchers }`, or
  * `{ unread }` for a file that could not be read. A missing file holds none of them.
  */
 export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
@@ -31,7 +31,7 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
   try {
     doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
   } catch (error) {
-    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [] };
+    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [], dispatchers: [] };
     return { unread: typeof error?.code === "string" ? error.code : "does not parse" };
   }
   if (!plain(doc)) return { unread: "does not hold an object" };
@@ -40,5 +40,7 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
     watchRules: triggers.flatMap((entry, index) => (entry?.on?.type === "watch" && typeof entry.on.id === "string" ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
     watchSources: plain(doc.watchSources) ? Object.entries(doc.watchSources).map(([id, source]) => ({ id, source, digest: fileFormValueDigest(source) })) : [],
     answerRules: Array.isArray(doc.answerRules) ? doc.answerRules.flatMap((rule) => (typeof rule?.id === "string" ? [{ id: rule.id, rule, digest: fileFormValueDigest(rule) }] : [])) : [],
+    // Issue #1359: the learning automations, which New automation's learning form changes by the same digest.
+    dispatchers: plain(doc.dispatchers) ? Object.entries(doc.dispatchers).map(([id, dispatcher]) => ({ id, dispatcher, digest: fileFormValueDigest(dispatcher) })) : [],
   };
 }

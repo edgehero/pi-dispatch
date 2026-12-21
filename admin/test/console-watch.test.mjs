@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadWatchData, parseWatchQuery, publicBoardSummary, watchSources, watchRules, watchFindings, watchHandForms, watchViewer, watchFinding, watchBoard, watchIssue, watchModels, getWatchTrace, sourceSummaries, cooldownLeft, decisionTotals, WATCH_WORDS, FINDINGS_SHOWN } from "../src/console/watch.mjs";
+import { loadWatchData, parseWatchQuery, publicBoardSummary, watchSources, watchRules, watchFindings, watchViewer, watchFinding, watchBoard, watchIssue, watchModels, getWatchTrace, sourceSummaries, cooldownLeft, decisionTotals, WATCH_WORDS, FINDINGS_SHOWN } from "../src/console/watch.mjs";
 import { parsePageQuery, loadPageData, PAGES } from "../src/console/pages.mjs";
 import { lookupRoute } from "../src/console/server.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
@@ -199,10 +199,11 @@ test("a row's Change and Delete are an operator's, from the file's own read, wit
   const fileForms = { watchRules: [{ id: "shop", index: 2, entry: { on: { type: "watch", id: "shop" } }, digest: "d".repeat(64) }], watchSources: [{ id: "alerts", source: {}, digest: "e".repeat(64) }] };
   const operator = (readOnly) => ({ ...view(data, "operator", readOnly), data: { watch: data, now: NOW, fileForms } });
   const rules = String(watchRules(operator(false)));
-  assert.ok(rules.includes('data-action="watch-rule-set"') && rules.includes(`value="${"d".repeat(64)}"`) && rules.includes('href="#wf-rule-shop"'));
-  assert.ok(String(watchSources(operator(false))).includes('data-action="watch-source-set"'));
-  assert.ok(String(watchHandForms(operator(false))).includes('id="wf-rule-shop"'), "Change opens the rule's own form");
-  assert.equal(watchHandForms(operator(true)), null);
+  // Issue #1359 row 6: Change opens the rule's own Edit tab at its watch form, a source's New automation's watch form with it filled in.
+  assert.ok(rules.includes('data-action="watch-rule-set"') && rules.includes(`value="${"d".repeat(64)}"`) && rules.includes('href="/automation/triggers/3/edit#p-wae-watch"'));
+  const sources = String(watchSources(operator(false)));
+  assert.ok(sources.includes('data-action="watch-source-set"') && sources.includes('href="/automation/triggers/new?starts=watch&amp;source=alerts#p-wae-watch"'), sources);
+  assert.ok(rules.includes('href="/automation/triggers/new?starts=watch"'), "Add a rule opens New automation's watch form");
   assert.ok(!String(watchRules(operator(true))).includes("data-action"), "a read-only console draws no button");
 });
 
@@ -346,7 +347,8 @@ test("a rule's board reads the rule's own form for an operator, so its issue lin
   const operator = await loadPageData("watch-board", { rule: "shop", finding: "f1" }, deps, { role: "operator" });
   assert.deepEqual(operator.fileForms.watchRules.map((r) => r.id), ["shop"]);
   const out = String(watchIssue({ ...view(operator.watch, "operator"), data: { ...operator, watch: operator.watch } }));
-  assert.ok(out.includes('href="/automation/watch?rule=shop#wf-rule-shop">Change when it closes</a>'), out);
+  // Issue #1359 row 6: the rule's own Edit tab, at its watch form, where its issue's quiet time is a box.
+  assert.ok(out.includes('href="/automation/triggers/1/edit#p-wae-watch">Change when it closes</a>'), out);
   for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.equal((await loadPageData("watch-board", { rule: "shop" }, deps, who)).fileForms, undefined, JSON.stringify(who));
 });
 

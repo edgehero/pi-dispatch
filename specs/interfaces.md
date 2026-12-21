@@ -3229,6 +3229,12 @@ refactor apart.
   and any other link's fields are said to be a link's. Its line lists the fields whole and counts the rest ("and 2 more"). A preview of `trigger-add` asked by a card is refused, 403, `CHAT_FILL_REFUSAL`. The page's `draft` takes
   only the add's own fields (`DRAFT_FIELDS`, every kind's `TRIGGER_ADD_FIELDS`), each a string, a number, true or false or a
   list of strings, and refuses anything else.
+  AMENDED 2026-12-21 (#1359 row 6): the fleet chat's `dispatch_trigger_add` of `kind` `watch` or `learning` takes `form`
+  alone, the boxes of New automation's watch or learning form by name (`FORM_DRAFT_KEYS`, never a digest), each a box's text
+  or a list of watch rules' names; a secret's box holds an environment variable's name, and anything else is refused in words
+  that never repeat it (`formDraftRefusal`). No planner runs and nothing is written: its card opens the form filled
+  (`?draft=` with that `kind`), as a new automation's does. The page's `draft` of those kinds takes those boxes alone. The
+  operator extension's `dispatch_trigger_add` refuses both kinds, as before.
 - **A council's cards (ADDED 2026-12-13, #1242)**: a proposal may carry `card` `{ title, rows: [[name, text]], foot }` (at most 12 rows), the
   console's own words, drawn in place of the action's name and fields; and a write made at once may carry `said`, the lines of what it did, and
   `undo` `{ action: "council-undo", body, note }`, which the page opens as a preview that names the conversation and the call, and
@@ -8812,6 +8818,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `investigate`/`file_issue`/`ignore`.
   - `would` (optional): one line of at most 160 bytes per `act` option, saying in the operator's words what the
     dispatcher would do for that answer. Shown beside the journal; it buys nothing.
+  - **Who writes it** (AMENDED 2026-12-21, #1359 row 6): a person, in the file or on New automation's learning form
+    (`dispatcher-set`, person-only, previewed, confirmed and audited, through the file's one funnel, which keeps every other
+    entry and key as it is); no tool and no agent. The form lays its boxes over the entry its page drew, by that entry's
+    digest, so a field it does not draw (`decide.fields`, another question) is kept.
   - `limits`: exactly `{ decisionsPerDay, maxUsdPerDay }`: a whole number from 1 to 10,000, and a dollar amount of at
     most $1,000 that is at least `decide.maxCostUsd`, so at least one decision can be held. Both are UTC-day bounds of
     this dispatcher alone; every deployment and scoped limit applies beside them.
@@ -23517,3 +23527,4 @@ is said before a run draws it.
 | 2026-12-21 (#1310, the review round) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a grant with a review reads every check of the head in shadow too, and a head is reviewed once whichever run asks (its run's verdict, else the head's `stageReviewKey`, one job a head, the deadline taking the head's verdict). **`INT-WORK-RECORD` AMENDED**, "What it found": the live load an operator watches reads it, the fleet chat never does, and a review follow-up reads the record again. `INT-CONSOLE-STATE-API` UNCHANGED, checked. |
 | 2026-12-21 (#1310, the attack's recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks" and "A review stage": `stageReviewKey` hashes the review's identity (`reviewIdentityOf`: its skill, `provider`, `model`, `models`, `fallbackModels`, `modelSelection`, `thinkingLevel`) with the forge and repository, a grant's asked subject and its deadline carry `reviewKey`, the review job refuses as `grant-changed` a review changed since its look, and a review that never ran or never settled is marked `<key>:missed` and asked again under the next run's own job (`ownJob`). `INT-WORK-RECORD` UNCHANGED, checked. |
 | 2026-12-21 (#1310, the attack's last recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a review's identity holds `maxTurns` too, and names the job image and the backend as a known limit; a review killed before it completed is a miss, not a review; the miss mark is written by one script (`markReviewMissed`) before the run's result, counts its misses, and moves only from the miss its job was asked under; a look after a miss asks under that miss's job (`reviewMissed`, `<key>:missed:<n>`), one job a miss; and a review job whose head was reviewed since it was asked buys nothing. |
+| 2026-12-21 (#1359 row 6, watch and learning as forms) | **`INT-CONSOLE-CHAT-API` AMENDED** in "A proposal's card": `dispatch_trigger_add` of kind `watch` or `learning` proposes its form's boxes as `form`, never a digest or a secret's value, and its card fills the form and writes nothing. **`INT-DISPATCHERS-BLOCK` AMENDED**, NEW bullet "Who writes it": a person in the file or on the learning form (`dispatcher-set`), which keeps what it does not draw. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (no field or version added; a workflow dispatcher's version 17 is the funnel's), `INT-CONSOLE-AUDIT-LOG` (a write row's `kind` is the action's name, `watch-set` or `dispatcher-set`, within `CONSOLE_AUDIT_KIND_RE`). |

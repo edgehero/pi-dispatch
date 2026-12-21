@@ -39,7 +39,9 @@ test("every dispatcher: their numbers today against the deployment's day, a lane
   assert.match(today, /<title>wf-2c055a waits until 15:46, or for deploys<\/title>/);
   const each = panel(page, "p-wwl-each");
   assert.equal((each.match(/data-action="dispatcher-pause" data-at-once/g) ?? []).length, 2, "each Pause applies at once");
-  assert.match(words(each), /How to add one A person declares one with what it reads \(its watch rules\), its model, its questions, what it would do, and its limits\./);
+  // Issue #1359 row 6: Add one opens New automation's learning form.
+  assert.match(words(each), /Add one It opens New automation with Learning chosen: what it reads, its model, its questions, what it would do, and its limits\. Add a learning automation/);
+  assert.ok(String(each).includes('href="/automation/triggers/new?starts=learning"'));
   assert.match(words(each), /One in shadow has a day limit of its own; one in steps has a limit for each workflow\. Both count against the deployment's day\./);
   assert.match(words(panel(page, "p-wwl-meet")), /Events both acted on today: 1 .*deploys, service=api\. infra-dispatch chose ignore 0\.95; release-watch started wf-2c055a/);
   assert.match(panel(page, "p-wwl-meet"), /href="\/automation\/watch\/board\?rule=deploys&amp;finding=release-api-9c3e"/);

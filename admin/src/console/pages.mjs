@@ -42,7 +42,10 @@ import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { automationHistoryForAgent, historyBefore, historyDay, historyDelete, historyElsewhere, historyFireNow, historyGets, historyLine, historyOther, historyRuns, historySchedule, historyStart } from "./panels/automation-history.mjs";
 import { automationApplies, automationBranch, automationChain, automationClasses, automationDecisions, automationDelivered, automationDescription, automationFloor, automationGrant, automationHeadEnd, automationSchedulesHeld, automationHold, automationMergeShort, automationOf, automationOff, automationRequestIds, automationStop, automationTasks, automationTasksTools, automationTitle, automationUnserved, automationYou, automationCardKeep, automationRunsOf, automationRowMissing, noRowCard, AUTOMATION_TASKS_AS, AUTOMATION_TASKS_SHOW } from "./panels/automation-page.mjs";
 import { automationSettings, automationTrust } from "./panels/automation-fields.mjs";
-import { DRAFT_FIELDS, draftOf, editChange, editParts, editWho, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { DRAFT_FIELDS, draftOf, EDIT_CHANGE_AT, editChange, editParts, editWho, NEW_CHANGE_AT, newChange, newLabels, newParts, newPaste, newReach, newSentence, newSentenceOff, newTitleLine, NEW_KINDS } from "./panels/automation-edit.mjs";
+import { editWatch, newLearn, newWatch } from "./panels/automation-watch-learn.mjs";
+import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
+import { WATCH_ID_RE as WATCH_FORM_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { CHAT_DRAFT_MAX, CHAT_FILL_FROM, draftCardHolds } from "./chat-parts.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
@@ -68,7 +71,7 @@ import { projectTitle, projectDescription, projectSpend, projectRuns, projectSiz
 import { MAP_LAYOUT, MAP_PANELS, mapHead, mapLayoutOf } from "./panels/automation-map.mjs";
 import { eventCheckDelivery, eventCheckFile, eventCheckForm, eventCheckHead, eventCheckMeet, eventCheckNever, eventCheckOthers, eventCheckResult, eventCheckViewer } from "./panels/event-check.mjs";
 import { triggerListOf } from "../trigger-list.mjs";
-import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchHandForms, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
+import { WATCH_WORDS, loadWatchData, parseWatchQuery, watchBoard, watchFinding, watchFindings, watchIssue, watchModels, watchRules, watchSources, watchViewer } from "./watch.mjs";
 import { readFileFormEntries } from "../file-form-fields.mjs";
 // Issue #1359: Learning, the WorkWatchLearn card's dispatchers: every dispatcher, one in shadow, and one in steps.
 import { dispatcherCheckpoint, dispatcherEngine, dispatcherHow, dispatcherJournal, dispatcherLearn, dispatcherLimits, dispatcherPhases, dispatcherSteps, dispatcherTotals, dispatcherWorkflows, dispatchersCount, dispatchersEach, dispatchersMeet, dispatchersPageKind, dispatchersToday, dispatchersViewer } from "./panels/dispatchers.mjs";
@@ -444,12 +447,13 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1359 (row 5): the WorkAutomationEdit card. Its Edit tab: every part as a line that opens in place, one form and one
   // Confirm beside them, an agent token's Who may, then Every field and Who and what it trusts; a viewer and a read-only console read
   // the last two alone, as Settings. A row past the file's end is said as the other tabs say it.
-  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
+  "trigger-edit": [["p-wae-it", (v) => (automationOf(v) === null || automationRowMissing(v) ? noRowCard(v) : editParts(v))], ["p-wae-watch", (v) => (automationRowMissing(v) ? null : editWatch(v, EDIT_CHANGE_AT))], ["p-wae-change", editChange], ["p-wae-who", editWho], ["p-wae-settings", (v) => (automationRowMissing(v) ? null : automationSettings(v))], ["p-wae-trust", (v) => (automationRowMissing(v) ? null : automationTrust(v))]],
   // New automation: the sentence or its place with no Assistant, the parts of each kind, the change, pasted lines, and the two tiles.
-  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
+  // Issue #1359: a watch and a learning automation as forms of their own, each at its kind's address.
+  "trigger-add": [["p-wae-sentence", newSentence], ["p-wae-sentence-off", newSentenceOff], ["p-wae-parts", newParts], ["p-wae-watch", (v) => newWatch(v, NEW_CHANGE_AT)], ["p-wae-learn", (v) => newLearn(v, NEW_CHANGE_AT)], ["p-wae-paste", newPaste], ["p-wae-preview", newChange], ["p-wae-reach", newReach], ["p-wae-labels", newLabels]],
   // Issue #1359: the WorkWatchLearn card's watch half (`watch.mjs`): the sources, the rules and one rule's findings, then the
   // forms the rows' Change and Add open until the automation's own forms come; and a rule's board with one finding opened.
-  watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings], ["p-watch-forms", watchHandForms]],
+  watch: [["p-wwl-sources", watchSources], ["p-wwl-viewer", watchViewer], ["p-wwl-rules", watchRules], ["p-wwl-findings", watchFindings]],
   "watch-board": [["p-wwl-finding", watchFinding], ["p-wwl-board", watchBoard], ["p-wwl-issue", watchIssue], ["p-wwl-models", watchModels], ["p-wwl-viewer", watchViewer]],
   // Issue #1359: the WorkWatchLearn card's dispatchers (`panels/dispatchers.mjs`): every dispatcher, one in shadow and one in steps.
   // Each panel draws on its own page alone (`dispatchersPageKind`), and the others are empty there.
@@ -522,7 +526,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, the WorkAutomationHistory card: the day, then its runs beside what waits and how it starts, then what its jobs get
   // and Delete, each the width of the page.
   "trigger-history": ["p-wah-day", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wah-runs", "p-wah-other"] }, { cls: "wf-stack", items: ["p-wah-line", "p-wah-fire", "p-wah-schedule", "p-wah-fire-now", "p-wah-elsewhere", "p-wah-before"] }] }, "p-wah-gets", "p-wah-delete"],
-  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
+  "trigger-edit": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-it", "p-wae-watch", "p-wae-who"] }, { cls: "wf-stack", items: ["p-wae-change"] }] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }],
   // Issue #1191: the FleetChat card's three columns: the conversations, the conversation, then about it and the fleet chat.
   chat: [{ cls: "fc-layout", items: ["p-chat-list", "p-chat", { cls: "stack", items: ["p-chat-about", "p-chat-resident"] }] }],
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
@@ -531,7 +535,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, #1324: a starter's own page in the WorkAutomations card's layout; one that is applied leads with its upgrade
   // and its roll back (`starterLayoutOf`).
   starter: STARTER_LAYOUT,
-  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
+  "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
   "projects-timeline": [{ cls: "stack", items: ["p-projects-timeline"] }],
@@ -559,7 +563,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1359, the WorkWatchLearn card: Watch one card under another; a rule's board with the finding and the board beside its
   // issue and decision models. A viewer's line of what is theirs stands after the first data, never before it: under the sources
   // on Watch, and under the board's columns.
-  watch: [{ cls: "wf-stack", items: ["p-wwl-sources", "p-wwl-viewer", "p-wwl-rules", "p-wwl-findings", "p-watch-forms"] }],
+  watch: [{ cls: "wf-stack", items: ["p-wwl-sources", "p-wwl-viewer", "p-wwl-rules", "p-wwl-findings"] }],
   "watch-board": [{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-finding", "p-wwl-board"] }, { cls: "wf-stack", items: ["p-wwl-issue", "p-wwl-models"] }] }, "p-wwl-viewer"] }],
   fleet: [{ cls: "stack", items: ["p-fleet-tabs", "p-fleetbar", "p-active"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-queues", "p-held", "p-failed", "p-delayed", "p-schedules"] }, { cls: "stack", items: ["p-hosts", "p-doctor"] }] }, { cls: "stack", items: ["p-venues"] }],
   // Issue #1167: Needs a look and the cards are one slot-after stack, so a Resume opened from either previews under the
@@ -715,7 +719,8 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1359: the map's view (`map` or `list`), the rule selected by its triggers-file index, full paths, and the project
   // whose runs and money it counts, as the Flows map took it.
   "automation-map": ["view", "paths", "select", "project"],
-  "trigger-add": ["recipe", "starts", "draft", "from"],
+  // Issue #1359: a watch's form with one source filled in, and the learning form with one dispatcher.
+  "trigger-add": ["recipe", "starts", "draft", "from", "source", "dispatcher"],
   watch: ["rule"],
   "watch-board": ["rule", "finding"],
   dispatchers: ["id", "wf"],
@@ -1075,7 +1080,14 @@ export function parsePageQuery(name, searchParams) {
       // The card that proposed it, its conversation and call, read back in the person's own conversation (`draftCardRead`).
       const from = one("from");
       if (params.has("from") && (draft === null || from === null || !CHAT_FILL_FROM.test(from))) return { refusal: "from must name a card of the fleet chat, its conversation and call, beside a draft" };
-      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }), ...(draft === null ? {} : { draft }), ...(from === null ? {} : { from }) }) };
+      // Issue #1359: the source a watch's form changes, and the learning automation the learning form changes, each by its id.
+      const source = one("source");
+      if (params.has("source") && (source === null || starts !== "watch" || !WATCH_FORM_ID_RE.test(source))) return { refusal: "source must be a watch source's id, beside starts=watch" };
+      const dispatcher = one("dispatcher");
+      if (params.has("dispatcher") && (dispatcher === null || starts !== "learning" || !DISPATCHER_ID_RE.test(dispatcher))) return { refusal: "dispatcher must be a learning automation's id, beside starts=learning" };
+      // A draft is a new automation's: it never names a value the file holds, so it never fills a change of one.
+      if (draft !== null && (source !== null || dispatcher !== null)) return { refusal: "a draft fills a new automation, never beside source or dispatcher" };
+      return { query: Object.freeze({ ...(recipe === null ? {} : { recipe }), ...(starts === null ? {} : { starts }), ...(draft === null ? {} : { draft }), ...(from === null ? {} : { from }), ...(source === null ? {} : { source }), ...(dispatcher === null ? {} : { dispatcher }) }) };
     }
     case "audit":
       // Issue #737: the audit page's own parser (audit-view.mjs) judges every parameter, the cursor exactly as
@@ -1169,6 +1181,8 @@ export function pageQueryString(name, query) {
   if (name === "trigger-add" && q.starts) p.set("starts", q.starts);
   if (name === "trigger-add" && q.draft) p.set("draft", JSON.stringify(q.draft));
   if (name === "trigger-add" && q.from) p.set("from", q.from);
+  if (name === "trigger-add" && q.source) p.set("source", q.source);
+  if (name === "trigger-add" && q.dispatcher) p.set("dispatcher", q.dispatcher);
   // Home's week and its run summary's window, so a live page's reconnect keeps both (issue #1476).
   if (name === "overview") for (const k of PAGE_PARAMS.overview) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   if (name === "task") {
@@ -1852,7 +1866,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // carries, for an operator's form alone: a rule names secrets and queries no other role's page shows. The live hub's
   // load for an operator's page reads them too (`answererRead`'s rule), so a redraw keeps them. Issue #1359: a rule's board too,
   // whose issue links the rule's own form ("Change when it closes").
-  if (["watch", "watch-board", "answer-rules"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
+  // Issue #1359: New automation's watch and learning forms, and a watch rule's Edit tab, draw from the same read.
+  if (["watch", "watch-board", "answer-rules", "trigger-add", "trigger-edit"].includes(name) && typeof deps.paths?.triggersPath === "string" && (who?.role === "operator" || who?.live === true && who?.role === undefined) && who?.readOnly !== true) {
     data.fileForms = readFileFormEntries({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs });
   }
   if (name === "fleet") {
@@ -3396,6 +3411,18 @@ export const DISPATCHER_LAYOUTS = Object.freeze({
   workflow: Object.freeze([{ cls: "wf-stack", items: [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wwl-workflows", "p-wwl-steps", "p-wwl-checkpoint"] }, { cls: "wf-stack", items: ["p-wwl-how", "p-wwl-totals"] }] }, "p-wwl-phases", "p-wwl-viewer"] }, { cls: "wf-stack", items: ["p-wwl-count", "p-wwl-today", "p-wwl-each", "p-wwl-meet", "p-wwl-journal", "p-wwl-engine", "p-wwl-limits", "p-wwl-learn"] }]),
 });
 const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)];
+/**
+ * Issue #1359 row 6: the watch and learning forms are as wide as the page, as the WorkAutomationEdit card draws them, with the change
+ * they preview under them: New automation of those kinds, and a watch rule's Edit tab.
+ */
+export const FORM_LAYOUTS = Object.freeze({
+  new: Object.freeze([{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-preview", "p-wae-paste"] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }]),
+  edit: Object.freeze([{ cls: "wf-stack", items: ["p-wae-it", "p-wae-who", "p-wae-watch", "p-wae-change"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wae-settings"] }, { cls: "wf-stack", items: ["p-wae-trust"] }] }]),
+});
+const triggerAddLayout = (view) => (["watch", "learning"].includes(view?.query?.starts) || (view?.query?.starts === undefined && ["watch", "learning"].includes(view?.query?.draft?.kind)) ? FORM_LAYOUTS.new : PAGE_LAYOUT["trigger-add"]);
+/** Issue #1359 row 6: New automation's address with a source or a learning automation named changes that one, and says so. */
+const changeTitleOf = (q) => (typeof q?.source === "string" ? `Change ${q.source}` : typeof q?.dispatcher === "string" ? `Change ${q.dispatcher}` : null);
+const triggerEditLayout = (view) => (automationOf(view)?.type === "watch" ? FORM_LAYOUTS.edit : PAGE_LAYOUT["trigger-edit"]);
 
 /** Issue #1240: a project's latest councils, one list; one council's panels are empty there, so hidden, and placed after it. */
 const COUNCIL_LIST_LAYOUT = Object.freeze([{ cls: "wf-stack", items: ["p-wco-list", "p-wco-states", "p-wco-request", "p-wco-votes", "p-wco-count", "p-wco-knew", "p-wco-records", "p-wco-run"] }]);
@@ -3580,14 +3607,14 @@ export async function renderPage(name, ctx) {
   // A task's own page has its buttons at the head's end (the WorkTask card), a panel as its other parts are: Message pi
   // stands there only while the run takes a message, and a council's Answer only while its request waits for one.
   const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
-  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "automation-map" ? mapLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
+  const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "trigger-add" ? triggerAddLayout(viewOf(name, ctx)) : name === "trigger-edit" ? triggerEditLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "automation-map" ? mapLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
   const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? "Choose an already-open shell on the workspace host. No sandbox starts here." : "A kept workspace or a fresh clone, in your own terminal. A job’s isolation, no credentials and no agent.", end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<a class="btn" href="/runs/sandboxes#p-sb-new">New sandbox</a>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Always on: services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
   // record a newer release wrote, whose page shows its stable core alone.
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;

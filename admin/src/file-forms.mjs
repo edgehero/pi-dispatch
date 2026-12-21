@@ -15,6 +15,10 @@
  *   trigger-follow-up the follow-ups a trigger's pull requests get (`run.followUp`, issue #1309): a mode alone, from a button, or
  *                     every setting, from the form (`form`); `followUp` whole is an Undo's. What it may cost is said by its
  *                     action (`file-form-actions.mjs`), which reads this deployment's limit.
+ *   watch-set         a watch source and the rule on it in one write (issue #1359), from New automation's watch form or a rule's
+ *                     Edit tab, its boxes laid over what the page drew (`watch-learn-forms.mjs`); `source` and `rule` are an Undo's.
+ *   dispatcher-set    a learning automation, a dispatcher of the `dispatchers` block (issue #1359), from New automation's learning
+ *                     form the same way; `dispatcher` is an Undo's.
  *
  * NO TOOL REACHES THIS MODULE, the owner's decision of 2026-12-09 ("no agent tool gets any of it"): only the console's own
  * `cli.mjs` builds it and hands it to the actions through `ctx.a.fileForms`, which no tool's context carries, and the
@@ -39,6 +43,9 @@ import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
+import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
+import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
+import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
@@ -48,9 +55,9 @@ import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
 import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 
-/** The six triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
+/** The triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
-export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up"]);
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "watch-set", "dispatcher-set"]);
 
 /** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
 const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
@@ -246,6 +253,139 @@ function followUpLines(before, after) {
  * on the funnel's own read under its lock (which `expect` holds to the same bytes), and on the file as it will be, to say
  * whether the Undo writes back the very bytes.
  */
+/** Whether `after` is a number above `before` (an amount or a count; absent `before` is the default the caller reads). */
+const raised = (before, after) => num(after) !== null && num(before) !== null && num(after) > num(before);
+
+/**
+ * What a source's change lets in that it did not (issue #1359: a new source, a higher cap and a read are each on a line of their
+ * own): the receiver takes deliveries from outside, and a read reaches a file, a journal or an address from the receiver's host.
+ */
+function sourceWidenings(id, current, next) {
+  const perDay = (s) => s?.maxPerDay ?? 1000;
+  const bytes = (s) => s?.maxBodyBytes ?? 65536;
+  return [
+    ...(current === undefined ? [`A new source: the receiver takes deliveries at /watch/${id}, signed with the secret named ${next.secretEnv ?? "?"}, up to ${perDay(next)} a day.`] : []),
+    ...(current !== undefined && raised(perDay(current), perDay(next)) ? [`A higher cap: source ${id} takes up to ${perDay(next)} deliveries a day, where it took ${perDay(current)}.`] : []),
+    ...(current !== undefined && raised(bytes(current), bytes(next)) ? [`A higher cap: source ${id} takes findings of up to ${bytes(next)} bytes, where it took ${bytes(current)}.`] : []),
+    ...((current === undefined || !same(current.pull, next.pull)) && plain(next.pull) ? [`A read: the receiver's host reads ${next.pull.kind === "file" ? `the file ${next.pull.path}` : next.pull.kind === "journald" ? `the journal of ${next.pull.unit}` : `${next.pull.url ?? "a Loki endpoint"}`} for it.`] : []),
+  ];
+}
+
+/** A form's boxes out of a body, its digests left to the planner. */
+const boxesOf = (body, fields) => Object.fromEntries(fields.filter((k) => !["sourceDigest", "ruleDigest", "expectedDigest"].includes(k) && body[k] !== undefined).map((k) => [k, body[k]]));
+
+/** The first letter of a sentence made a clause's, to join two plans' words in one. */
+const clause = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
+/**
+ * Issue #1359: what the watch form (`p-wae-watch`) changes, a source and the rule on it in one write, or what its Undo puts back,
+ * planned by the two planners of Watch's own forms so the guards, the words and the way back are theirs. The rule is planned
+ * first and the source over the file the rule leaves, so an Undo that deletes both finds no rule reading the source.
+ */
+function watchSetPlan(raw, doc) {
+  const { sourceId, source, sourceDigest, ruleId, rule, ruleDigest, at } = raw;
+  if (source === undefined && rule === undefined) return refuse("a watch change names a source, a rule or both");
+  const rulePlan = rule === undefined ? null : PLANNERS["watch-rule-set"]({ id: ruleId, rule, at, expectedDigest: ruleDigest }, doc);
+  if (rulePlan?.refusal) return rulePlan;
+  const afterRule = rulePlan === null || rulePlan.unchanged ? doc : rulePlan.edit(structuredClone(doc));
+  const sourcePlan = source === undefined ? null : PLANNERS["watch-source-set"]({ id: sourceId, source, expectedDigest: sourceDigest }, afterRule);
+  if (sourcePlan?.refusal) return sourcePlan;
+  const plans = [rulePlan, sourcePlan].filter((p) => p !== null && !p.unchanged);
+  if (plans.length === 0) return { unchanged: (rulePlan ?? sourcePlan).unchanged };
+  const [r, s] = [rulePlan?.unchanged ? null : rulePlan, sourcePlan?.unchanged ? null : sourcePlan];
+  const joined = (key) => plans.map((p, i) => (i === 0 ? p[key] : clause(p[key]))).join(", and ");
+  return {
+    row: (r ?? s).row,
+    title: joined("title"),
+    edit: (d) => plans.reduce((acc, p) => p.edit(acc), d),
+    lines: plans.flatMap((p) => p.lines),
+    // A new source first: the rule on it can do nothing before it.
+    widenings: [...(s?.widenings ?? []), ...(r?.widenings ?? [])],
+    inverseOf: (afterDoc) => {
+      const back = {};
+      if (r !== null) {
+        const b = r.inverseOf(afterDoc);
+        Object.assign(back, { ruleId: b.id, rule: b.rule, ...(b.expectedDigest === undefined ? {} : { ruleDigest: b.expectedDigest }), ...(b.at === undefined ? {} : { at: b.at }) });
+      }
+      if (s !== null) {
+        const b = s.inverseOf(afterDoc);
+        Object.assign(back, { sourceId: b.id, source: b.source, ...(b.expectedDigest === undefined ? {} : { sourceDigest: b.expectedDigest }) });
+      }
+      return back;
+    },
+    undoWords: joined("undoWords"),
+    done: joined("done"),
+  };
+}
+
+/**
+ * What a workflow dispatcher's open workflows are bound to, the worker's own digest over its own reading of the entry
+ * (`validateDispatchers`, `workflowConfigDigest`), or null where it is no workflow dispatcher or does not load: a move out of
+ * steps or a delete is a change of binding too. Its limits are left out, as the worker leaves them out.
+ */
+function workflowBoundOf(id, entry, doc) {
+  if (!plain(entry) || entry.mode !== "workflow") return null;
+  try {
+    const rules = new Set((Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && typeof t.on.id === "string").map((t) => t.on.id));
+    return workflowConfigDigest(validateDispatchers({ [id]: entry }, "triggers.json", { watchRules: rules })[id]);
+  } catch {
+    return `unread:${fileFormValueDigest(entry)}`;
+  }
+}
+
+/** A dispatcher's line in words: its mode, what it reads and what it may spend. */
+function dispatcherSaid(d) {
+  const reads = (Array.isArray(d?.inputs) ? d.inputs : []).map((i) => i?.watchRule).filter((x) => typeof x === "string");
+  if (d?.mode === "workflow") {
+    const w = d.workflow ?? {};
+    return `it follows each event of ${listed(reads) || "no watch rule"} in steps of ${w.step?.model ?? "?"}, up to $${w.step?.maxCostUsd ?? "?"} a step and $${w.limits?.maxUsdPerWorkflow ?? "?"} a run, ${w.limits?.maxActive ?? 4} at once`;
+  }
+  return `it decides each event of ${listed(reads) || "no watch rule"} with ${d?.decide?.model ?? "?"}, up to $${d?.decide?.maxCostUsd ?? "?"} a decision, ${d?.limits?.decisionsPerDay ?? "?"} decisions and $${d?.limits?.maxUsdPerDay ?? "?"} a day, in shadow`;
+}
+
+/**
+ * What a dispatcher's change lets it do that it could not (issue #1359, each on a line of its own): a new one, steps instead of
+ * shadow, a watch rule it did not read, a model it did not ask, and each cap raised.
+ */
+function dispatcherWidenings(id, current, next) {
+  if (next === undefined) return [];
+  if (current === undefined) {
+    const w = next.workflow ?? {};
+    return [next.mode === "workflow" ? `Starts: ${id} starts paid steps on the events its watch rules admit, up to $${w.step?.maxCostUsd ?? "?"} a step and $${w.limits?.maxUsdPerWorkflow ?? "?"} a run, ${w.limits?.maxActive ?? 4} at once.` : `Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`];
+  }
+  const lines = [];
+  // Issue #1359 row 6: out of steps, it asks a paid decision of every event again, as a new one in shadow does.
+  if (current.mode === "workflow" && next.mode !== "workflow") lines.push(`Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`);
+  if ((current.mode ?? "shadow") !== "workflow" && next.mode === "workflow") lines.push(`Starts: ${id} follows events in paid steps instead of writing down, in shadow, what it would do.`);
+  const readsOf = (d) => (Array.isArray(d?.inputs) ? d.inputs : []).map((i) => i?.watchRule);
+  const more = readsOf(next).filter((r) => !readsOf(current).includes(r));
+  if (more.length > 0) lines.push(`Reads: ${id} now takes the events of ${listed(more)} too.`);
+  const cap = (label, before, after, unit = "") => (raised(before, after) ? [`A higher cap: ${label} ${unit}${after}, where it was ${unit}${before}.`] : []);
+  if (next.mode === "workflow" && current.mode === "workflow") {
+    const [a, b] = [current.workflow ?? {}, next.workflow ?? {}];
+    if (a.step?.model !== b.step?.model) lines.push(`A model: each step runs ${b.step?.model}, where it ran ${a.step?.model}.`);
+    lines.push(
+      ...cap("a step may cost", a.step?.maxCostUsd, b.step?.maxCostUsd, "$"),
+      ...cap("a step may take turns:", a.step?.maxTurns ?? 20, b.step?.maxTurns ?? 20),
+      ...cap("a step may run minutes:", a.step?.maxMinutes ?? 30, b.step?.maxMinutes ?? 30),
+      ...cap("one run may cost", a.limits?.maxUsdPerWorkflow, b.limits?.maxUsdPerWorkflow, "$"),
+      ...cap("one run may take steps:", a.limits?.maxSteps ?? 12, b.limits?.maxSteps ?? 12),
+      ...cap("one run may last hours:", a.limits?.maxAgeHours ?? 72, b.limits?.maxAgeHours ?? 72),
+      ...cap("it may wake, times an hour:", a.limits?.maxWakesPerHour ?? 6, b.limits?.maxWakesPerHour ?? 6),
+      ...cap("runs at once:", a.limits?.maxActive ?? 4, b.limits?.maxActive ?? 4),
+    );
+  } else if (next.mode !== "workflow" && (current.mode ?? "shadow") !== "workflow") {
+    const [a, b] = [current, next];
+    if (a.decide?.model !== b.decide?.model) lines.push(`A model: its decisions are asked of ${b.decide?.model}, where they were asked of ${a.decide?.model}.`);
+    lines.push(
+      ...cap("a decision may cost", a.decide?.maxCostUsd, b.decide?.maxCostUsd, "$"),
+      ...cap("decisions a day:", a.limits?.decisionsPerDay, b.limits?.decisionsPerDay),
+      ...cap("it may be paid a day", a.limits?.maxUsdPerDay, b.limits?.maxUsdPerDay, "$"),
+    );
+  }
+  return lines;
+}
+
 const PLANNERS = {
   "trigger-run-set"(body, doc) {
     const { index, pageDigest, key, keyOrder } = body;
@@ -440,7 +580,12 @@ const PLANNERS = {
         : [current === undefined ? `Watch rule ${id} is added as ${row}, on source ${next.on.source ?? "?"}` : `Watch rule ${id} (${row}) is replaced by the rule as written here`, ...(isOff && current?.off !== true ? ["It is switched off: no finding of its starts anything until it is switched on. Switch off on its trigger page does the same and checks first that every machine reads the switch"] : [])],
       widenings: [
         ...(switchedOn ? [`Starts: it is switched on. Each finding that meets it ${again}.`] : []),
-        ...(next !== undefined && !isOff && !switchedOn && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || !same(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
+        // Issue #1359: a lower cap narrows, so only a new investigation or a higher cap is said as one.
+        ...(next !== undefined && !isOff && !switchedOn && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || raised(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
+        ...(next !== undefined && current !== undefined && !isOff && raised(current.on?.maxPerDay, next.on?.maxPerDay) ? [`A higher cap: it admits up to ${next.on.maxPerDay} findings a day, where it admitted ${current.on.maxPerDay}.`] : []),
+        // Another folder or skill is a new read: what its investigations see, and what they run.
+        ...(next !== undefined && current !== undefined && mode === "investigate" && current.run?.mode === "investigate" && typeof next.run?.folder === "string" && next.run.folder !== current.run?.folder ? [`A read: its investigations read the folder ${next.run.folder}, where they read ${current.run?.folder ?? "none"}.`] : []),
+        ...(next !== undefined && current !== undefined && mode === "investigate" && current.run?.mode === "investigate" && typeof next.run?.flow === "string" && next.run.flow !== current.run?.flow ? [`Its skill: its investigations run ${next.run.flow}, where they ran ${current.run?.flow ?? "none"}.`] : []),
         ...(next !== undefined && !isOff && !switchedOn && mode === "issue" && current?.run?.mode !== "issue" ? [`A forge write: each finding it admits may open an issue in ${next.run?.issue?.repo ?? "its repository"}.`] : []),
         ...(newQueries.length ? [`Egress: its jobs may query ${listed(newQueries)}.`] : []),
       ],
@@ -481,7 +626,7 @@ const PLANNERS = {
       title: next === undefined ? `Delete watch source ${id}` : current === undefined ? `Add watch source ${id}` : `Change watch source ${id}`,
       edit,
       lines: next === undefined ? [`Watch source ${id} is removed: the receiver refuses its deliveries from its next start`] : [`Watch source ${id} checks each delivery's hmac-sha256 signature with the secret named ${next.secretEnv ?? "?"}, from the receiver's next start`],
-      widenings: next !== undefined && (current === undefined || !same(current.pull, next.pull)) && plain(next.pull) ? [`A read: the receiver's host reads ${next.pull.kind === "file" ? `the file ${next.pull.path}` : next.pull.kind === "journald" ? `the journal of ${next.pull.unit}` : `${next.pull.url ?? "a Loki endpoint"}`} for it.`] : [],
+      widenings: next === undefined ? [] : sourceWidenings(id, current, next),
       inverseOf: (afterDoc) => (next === undefined ? { id, source: structuredClone(current) } : current === undefined ? { id, source: null, expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) } : { id, source: structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.watchSources?.[id]) }),
       undoWords: next === undefined ? `Add watch source ${id} back` : current === undefined ? `Delete watch source ${id} again` : `Put watch source ${id} back as it was`,
       done: next === undefined ? `Deleted watch source ${id}` : current === undefined ? `Added watch source ${id}` : `Changed watch source ${id}`,
@@ -526,6 +671,90 @@ const PLANNERS = {
       },
       undoWords: next === undefined ? `Add answer rule ${id} back, in its place` : current === undefined ? `Delete answer rule ${id} again` : `Put answer rule ${id} back as it was`,
       done: next === undefined ? `Deleted answer rule ${id}` : current === undefined ? `Added answer rule ${id}` : `Changed answer rule ${id}`,
+    };
+  },
+
+  /**
+   * Issue #1359: a watch source and the rule on it, from New automation's watch form or a rule's Edit tab (its boxes as a person
+   * left them, or under `form`, with the digests of what the page drew), or as their Undo puts them back (`source`, `rule`, null
+   * deleting): a body that names either value is an Undo's.
+   */
+  "watch-set"(body, doc) {
+    if (body.source !== undefined || body.rule !== undefined) return watchSetPlan(body, doc);
+    const form = plain(body.form) ? body.form : boxesOf(body, WATCH_FORM_FIELDS);
+    const sources = plain(doc.watchSources) ? doc.watchSources : {};
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const sourceId = typeof form.sourceId === "string" ? form.sourceId.trim() : "";
+    const ruleId = typeof form.ruleId === "string" ? form.ruleId.trim() : "";
+    // What the page drew must still be what the file holds: a source or a rule changed since is refused before a box is read.
+    for (const [digest, what, id, value] of [[body.sourceDigest, "watch source", sourceId, Object.hasOwn(sources, sourceId) ? sources[sourceId] : undefined], [body.ruleDigest, "watch rule", ruleId, triggers.find((t) => t?.on?.type === "watch" && t.on.id === ruleId)]]) {
+      if (digest === undefined) continue;
+      if (typeof digest !== "string" || !DIGEST_RE.test(digest)) return refuse("this form carries no digest of what its page drew; reload the page and try again");
+      if (value === undefined) return refuse(`${what} ${id} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+      if (fileFormValueDigest(value) !== digest) return refuse(`${what} ${id} changed since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+    }
+    const got = watchFromForm(form, doc, { sourceDrawn: body.sourceDigest !== undefined, ruleDrawn: body.ruleDigest !== undefined });
+    if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
+    if (got.source === undefined && got.rule === undefined) return { unchanged: "the form says what the file holds already; nothing was changed" };
+    return watchSetPlan({
+      sourceId: got.sourceId, ...(got.source === undefined ? {} : { source: got.source, ...(body.sourceDigest === undefined ? {} : { sourceDigest: body.sourceDigest }) }),
+      ruleId: got.ruleId, ...(got.rule === undefined ? {} : { rule: got.rule, ...(body.ruleDigest === undefined ? {} : { ruleDigest: body.ruleDigest }) }),
+    }, doc);
+  },
+
+  /**
+   * Issue #1359: a learning automation, a dispatcher of the file's `dispatchers` block, added or changed from New automation's
+   * learning form (`form`, with the digest of the entry the page drew), or as its Undo puts it back (`dispatcher`, null deleting).
+   */
+  "dispatcher-set"(body, doc) {
+    const block = plain(doc.dispatchers) ? doc.dispatchers : {};
+    let { id, dispatcher: next } = body;
+    const { expectedDigest } = body;
+    // A body that names the dispatcher's value is an Undo's; any other is the form's boxes, or the same under `form`.
+    if (next === undefined) {
+      const form = plain(body.form) ? body.form : boxesOf(body, DISPATCHER_FORM_FIELDS);
+      const formId = typeof form.id === "string" ? form.id.trim() : "";
+      if (expectedDigest !== undefined) {
+        if (typeof expectedDigest !== "string" || !DIGEST_RE.test(expectedDigest)) return refuse("this form carries no digest of what its page drew; reload the page and try again");
+        if (!Object.hasOwn(block, formId)) return refuse(`learning automation ${formId} is gone since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+        if (fileFormValueDigest(block[formId]) !== expectedDigest) return refuse(`learning automation ${formId} changed since its page was drawn; reload the page and look again. Nothing was changed`, 409);
+      }
+      const got = dispatcherFromForm(form, doc, { drawn: expectedDigest !== undefined });
+      if (got.refusal) return { refusal: got.refusal, field: got.field, status: 400 };
+      if (got.dispatcher === undefined) return { unchanged: `learning automation ${got.id} already says this; nothing was changed` };
+      ({ id, dispatcher: next } = got);
+    } else if (typeof id !== "string" || !DISPATCHER_ID_RE.test(id)) return refuse("id must be a dispatcher's id: 1 to 48 lowercase letters, digits and dashes, starting with a letter");
+    if (next === null) next = undefined;
+    const current = Object.hasOwn(block, id) ? block[id] : undefined;
+    const guard = guardOf("learning automation", id, current, expectedDigest, next);
+    if (guard) return guard;
+    if (next !== undefined && !plain(next)) return refuse("the dispatcher must be an object, as the dispatchers block holds one");
+    // Issue #1359 row 6: a workflow is bound to its step, waits, checkpoint and inputs (`workflowConfigDigest`, the worker's): a
+    // change of any, a move out of steps or a delete stops each open one at its next step, which the preview says on its own line.
+    const stopsWorkflows = current?.mode === "workflow" && workflowBoundOf(id, current, doc) !== workflowBoundOf(id, next, doc);
+    const edit = (d) => {
+      const dispatchers = { ...(plain(d.dispatchers) ? d.dispatchers : {}) };
+      if (next === undefined) delete dispatchers[id];
+      else dispatchers[id] = structuredClone(next);
+      const out = { ...d, dispatchers };
+      if (Object.keys(dispatchers).length === 0) delete out.dispatchers;
+      return out;
+    };
+    return {
+      row: `learning automation ${id}`,
+      title: next === undefined ? `Delete learning automation ${id}` : current === undefined ? `Add learning automation ${id}` : `Change learning automation ${id}`,
+      edit,
+      lines: [
+        ...(next === undefined
+          ? [`Learning automation ${id} is removed: its journal and its workflows are kept until they expire, and no new event reaches it`]
+          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"])]),
+        ...(stopsWorkflows ? [WORKFLOWS_STOP_LINE] : []),
+      ],
+      stopsWorkflows,
+      widenings: dispatcherWidenings(id, current, next),
+      inverseOf: (afterDoc) => (next === undefined ? { id, dispatcher: structuredClone(current) } : { id, dispatcher: current === undefined ? null : structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.dispatchers?.[id]) }),
+      undoWords: next === undefined ? `Add learning automation ${id} back` : current === undefined ? `Delete learning automation ${id} again` : `Put learning automation ${id} back as it was`,
+      done: next === undefined ? `Deleted learning automation ${id}` : current === undefined ? `Added learning automation ${id}; it starts on the next event its watch rules admit` : `Changed learning automation ${id}`,
     };
   },
 };
@@ -639,7 +868,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

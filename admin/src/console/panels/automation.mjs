@@ -186,6 +186,8 @@ export function startsHtml(t, zone) {
     const said = cronWords(t.pattern, zone);
     return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}` : html`<b>${said}</b>`;
   }
+  // Issue #1359 row 6: a watch rule starts on a finding its source delivers; it fell to a pull request's words before.
+  if (t.type === "watch") return html`When <b>${t.id ?? "its rule"}</b> admits a finding from ${t.source ?? "its source"}`;
   if (t.type === "comment") return html`When someone writes <b>${t.phrase ?? "its phrase"}</b> in a comment`;
   if (t.type === "label") return html`When an issue is ${labelsHtml(t) ?? "labelled"}`;
   const item = t.forge === "gitlab" ? "merge request" : "pull request";
@@ -199,6 +201,8 @@ export function startsHtml(t, zone) {
 
 /** What a rule then does, the second half: the skill it runs, where a schedule's folder or repository is. */
 export function doesHtml(t) {
+  // A watch rule that keeps an issue runs no skill: it opens the issue and updates it itself.
+  if (t.type === "watch" && t.mode === "issue") return html`pi keeps an issue${typeof t.issue?.repo === "string" ? html` in ${t.issue.repo}` : null}`;
   // An agent token's copy says that a rule runs a command (`hasCommand`) and never which: a command, never the deployment's flow.
   const what = typeof t.command === "string" ? html`runs the command ${code(t.command)}` : t.hasCommand === true ? "runs a command" : html`runs <b>${t.flow ?? "the deployment's flow"}</b>`;
   if (t.type === "cron" && typeof t.repository === "string") return html`pi ${what} on ${t.repository}`;

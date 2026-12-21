@@ -3167,6 +3167,27 @@ ${FIT_JS}
     var link = part && typeof part.querySelector === "function" && typeof part.matches === "function" && part.matches("details[data-entry-part]") ? part.querySelector("[data-entry-toggle]") : null;
     if (link) link.textContent = link.getAttribute(part.open ? "data-open" : "data-closed");
   }, true);
+  // Whether an element stands in no choice's part (\`data-with\`), or in the part of the choice that is picked.
+  function withPicked(el, els) {
+    var of = typeof el.closest === "function" ? el.closest("[data-with]") : null;
+    if (!of) return true;
+    for (var r = 0; r < els.length; r++) if (els[r].type === "radio" && els[r].checked && els[r].value === of.getAttribute("data-with")) return true;
+    return false;
+  }
+  // Issue #1359 row 6: a part that one choice draws (\`data-shown-with\`, a watch's way of being read, an investigation's fields)
+  // shows while that choice is picked, as its boxes are sent only then.
+  function shownWith(form) {
+    var parts = typeof form.querySelectorAll === "function" ? form.querySelectorAll("[data-shown-with]") : [];
+    for (var i = 0; i < parts.length; i++) parts[i].hidden = !withPicked(parts[i], form.elements);
+  }
+  document.addEventListener("change", function (ev) {
+    var el = ev.target;
+    if (el && el.type === "radio" && el.form) shownWith(el.form);
+  });
+  document.addEventListener("reset", function (ev) {
+    var form = ev.target;
+    if (form && typeof form.querySelectorAll === "function" && form.querySelector("[data-shown-with]")) later(function () { shownWith(form); }, 0);
+  });
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.
   function bodyOf(form, opener) {
@@ -3177,6 +3198,15 @@ ${FIT_JS}
       var el = els[i];
       if (!el.name || el.disabled || (typeof el.closest === "function" && el.closest("fieldset[disabled]"))) continue;
       if (el.type === "submit" && opener && el !== opener) continue;
+      // Issue #1359 row 6: a chip of a list (\`data-in-list\`) is sent in one list of the ticked chips' values, empty where none is
+      // ticked, so a list emptied is said; a list of a choice not picked (\`data-with\`) is not sent at all.
+      if (el.type === "checkbox" && el.getAttribute("data-in-list")) {
+        if (!withPicked(el, els)) continue;
+        var listKey = el.getAttribute("data-in-list");
+        if (!Object.prototype.hasOwnProperty.call(out, listKey)) out[listKey] = [];
+        if (el.checked) out[listKey].push(el.value);
+        continue;
+      }
       // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
       if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.

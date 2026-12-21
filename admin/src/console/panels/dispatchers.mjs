@@ -15,7 +15,7 @@
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { canAct, clockHtml, exactTimeHtml, usdText } from "./common.mjs";
+import { canAct, changesOffered, clockHtml, exactTimeHtml, usdText } from "./common.mjs";
 import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { hrefOf } from "../addresses.mjs";
 import { DISPATCHER_JOURNAL_ROWS, DISPATCHER_WORKFLOW_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
@@ -40,8 +40,10 @@ export const DISPATCHER_WORDS = Object.freeze({
   keyStep: "a step at work",
   keyQuiet: "a wait, or a pause",
   each: "Each one",
-  addTitle: "How to add one",
-  add: "A person declares one with what it reads (its watch rules), its model, its questions, what it would do, and its limits. New automation offers Learning once its form is built; until then Declaring one says how.",
+  // Issue #1359 row 6: Add one opens New automation's learning form (WorkAutomationEdit, `p-wae-learn`).
+  addTitle: "Add one",
+  add: "It opens New automation with Learning chosen: what it reads, its model, its questions, what it would do, and its limits.",
+  addButton: "Add a learning automation",
   meet: "Where they meet",
   reads: "What each reads",
   merged: "Proposals they both make: waits for #1268",
@@ -149,12 +151,18 @@ function emptyTile(view, which = "list") {
   const read = which === "one" ? (oneOf(view) ?? list) : list;
   if (read?.unreadable) return tile("fix", DISPATCHER_WORDS.fileUnreadTitle, DISPATCHER_WORDS.file);
   if (read?.invalid) return tile("fix", DISPATCHER_WORDS.fileTitle, read.newer ? `${DISPATCHER_WORDS.file} A newer pi-dispatch wrote it.` : DISPATCHER_WORDS.file);
-  if (which === "list" && !rows(list?.rows).length) return tile(null, DISPATCHER_WORDS.noneTitle, DISPATCHER_WORDS.none, html`<div class="tk__acts">${ui.outLink({ href: docsAdd, label: "How to add one" })}</div>`);
+  // Issue #1359 row 6: a person adds the first on New automation's learning form; any other reader is told where one is declared.
+  if (which === "list" && !rows(list?.rows).length) return tile(null, DISPATCHER_WORDS.noneTitle, DISPATCHER_WORDS.none, html`<div class="tk__acts">${mayChange(view) ? ui.btn({ href: learnHref(), kind: "sm", icon: "plus", label: DISPATCHER_WORDS.addButton }) : ui.outLink({ href: DOCS_ADD, label: "How to add one" })}</div>`);
   if (which === "one" && oneOf(view)?.refusal) return tile("fix", "No such page", `${typeof oneOf(view).refusal === "string" ? oneOf(view).refusal : "the address names no dispatcher"}.`);
   if (which === "one" && oneOf(view)?.missing) return tile(null, "No such dispatcher", html`The triggers file declares no dispatcher of that id. <a class="link" href="${hrefOf("dispatchers")}">The dispatchers</a> are listed there.`);
   return null;
 }
-const docsAdd = "https://github.com/edgehero/pi-dispatch/blob/main/docs/dispatchers.md#declaring-one";
+/** Where docs/dispatchers.md says how one is declared, for a reader who may not add one here. */
+const DOCS_ADD = "https://github.com/edgehero/pi-dispatch/blob/main/docs/dispatchers.md#declaring-one";
+/** Issue #1359 row 6: the learning form, a dispatcher filled in where one is named; a person's, on a console that takes changes. */
+const learnHref = (id = null) => hrefOf("trigger-add", { starts: "learning", ...(id === null ? {} : { dispatcher: id }) });
+const mayChange = (view) => canAct(view) && changesOffered(view);
+const changeLink = (view, id) => (mayChange(view) ? html`<a class="link" href="${learnHref(id)}#p-wae-learn">Change</a>` : null);
 
 /**
  * Whether an option's answer would have started something: the file gives it words (`would`), or, on an agent token's copy, which
@@ -373,7 +381,7 @@ export function dispatchersEach(view) {
     const open = ui.btn({ href: pageHref(row.id), kind: "sm", label: "Open" });
     return html`<article class="wf-tpl"><p class="wf-tpl__t"><a href="${pageHref(row.id)}">${row.id}</a>${s.badge}</p>${typeof row.purpose === "string" ? html`<small>${row.purpose}</small>` : null}${props(pairs)}${last === null ? null : html`<span class="wf-tpl__c">${last}</span>`}<div class="tk__acts">${open}${pauseForm(view, row)}</div></article>`;
   });
-  const add = html`<article class="wf-tpl"><p class="wf-tpl__t"><b>${ui.icon("plus", { size: "sm" })} ${DISPATCHER_WORDS.addTitle}</b></p><small>${DISPATCHER_WORDS.add}</small><div class="tk__acts">${ui.outLink({ href: docsAdd, label: "Declaring one", btn: "sm" })}</div></article>`;
+  const add = mayChange(view) ? html`<article class="wf-tpl"><p class="wf-tpl__t"><a href="${learnHref()}">${ui.icon("plus", { size: "sm" })} ${DISPATCHER_WORDS.addTitle}</a></p><small>${DISPATCHER_WORDS.add}</small><div class="tk__acts">${ui.btn({ href: learnHref(), kind: "sm", icon: "plus", label: DISPATCHER_WORDS.addButton })}</div></article>` : null;
   // The card names each dispatcher in this line; past two names and with long ones it outgrew a line a person reads, so it names the modes.
   const modes = [all.some((r) => r.mode !== "workflow") ? "One in shadow has a day limit of its own" : null, all.some((r) => r.mode === "workflow") ? `${all.some((r) => r.mode !== "workflow") ? "one" : "One"} in steps has a limit for each workflow` : null].filter(Boolean);
   return cardHtml({ title: DISPATCHER_WORDS.each, sub: num(all.length), body: html`<div class="wf-tpls wf-tpls--3">${cards}${add}</div>${note(`${modes.join("; ")}. ${all.length === 1 ? "It counts" : all.length === 2 ? "Both count" : "Each counts"} against the deployment's day.`)}` });
@@ -506,7 +514,7 @@ export function dispatcherEngine(view) {
     const does = typeof row.would?.[option] === "string" ? `would ${row.would[option]}` : acts(row, option) ? "acts as its file says" : "does nothing";
     return [option, Number.isFinite(at) ? `${does}, from ${at.toFixed(2)}` : `${does}; never acted on: it has no threshold`];
   });
-  return cardHtml({ title: DISPATCHER_WORDS.engine, body: props([
+  return cardHtml({ title: DISPATCHER_WORDS.engine, end: changeLink(view, row.id), body: props([
     ["Model", modelText(row.model)],
     ["Each decision", `a fresh container, at most $${row.maxCostUsd}`],
     ["It sees", `${andList([...new Set(sees)])}; never a sample or a message`],
@@ -715,7 +723,7 @@ export function dispatcherHow(view) {
   const w = row.workflow ?? {};
   const L = w.limits ?? {};
   const events = rows(w.wake?.events);
-  return cardHtml({ title: DISPATCHER_WORDS.how, sub: row.id, body: html`${props([
+  return cardHtml({ title: DISPATCHER_WORDS.how, sub: row.id, end: changeLink(view, row.id), body: html`${props([
     ["Each step", `${modelName(row.model)}, at most $${row.maxCostUsd}, ${num(n(w.maxTurns))} turns and ${num(n(w.maxMinutes))} minutes, read-only, in a fresh container`],
     ["Waits", `${num(n(w.wake?.minMinutes))} to ${num(n(w.wake?.maxMinutes))} minutes${events.length ? ", or until an event" : ""}`],
     ["Wakes on", events.length ? andList(events) : "its time alone"],

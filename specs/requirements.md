@@ -2942,6 +2942,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   no Assistant set up the page shall say the form is filled by hand. Over a triggers file the worker refuses, the Edit tab shall
   say so above its form, whose write can mend it; a file that does not load at all shall draw the card every tab draws, and no form. No limit (#1456) shall be offered for turns and dollars, with what still stops a run
   listed under Limits and in the preview, on the yellow Confirm, and refused where no cap and a dollar row meet.
+  AMENDED 2026-12-21 (#1359 row 6, the card's `p-wae-watch` and `p-wae-learn`): New automation's Watch something shall be one
+  form of a source and the rule on it and what it starts (`watch-set`), its source signed with a secret named by its
+  environment variable, never its value, and read from a file, journald or Loki where one of those is picked; `&source=<id>`
+  shall draw one source filled in, to change it, and a watch rule's own Edit tab shall be that form filled in with its source.
+  Its Learning shall be one form of a learning automation (`dispatcher-set`), in shadow or step by step: what it reads, its
+  decision model and answers with their thresholds, its day caps, or its step, waits, checkpoint and workflow limits;
+  `&dispatcher=<id>` shall draw one filled in. Each form shall carry the digest of each part it drew, so a page out of date
+  is refused; a box left as the page drew it shall keep the file's value; each refusal shall stand under its box and end
+  "Nothing was changed."; the preview shall say the change in words, each widening on its own line (a new source, a read, a
+  paid look or an issue, a higher cap, acting in steps instead of shadow, a new input, another model), with Undo putting the
+  file back as it was. The Assistant's proposal of either fills its form and writes nothing; a viewer reads the watch and
+  learning pages and an automation's Settings, a read-only console draws neither form, and an agent token and the fleet chat
+  may only propose.
 
 - **AMENDED 2026-12-19, what Needs you asks a person to do.** A lane counts tasks. Home's list and Tasks' Needs you list
   count requests. A card with several requests names and links the next four and links the full task for the rest.
@@ -5954,7 +5967,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `expectedDigest`) does the same for a watch source; `answer-rule-set` (the rule's fields, the same four) does it for
   an answer rule on Parked, its widening line the draft jobs a parked question may start, and its narrowing proposals
   are its forms; each refuses an add over an existing id, a change or delete whose `expectedDigest` is not the value as
-  the file holds it, and a rule whose id is not the one named. `envelope-rebase` (field `to`) is Re-base on the budget
+  the file holds it, and a rule whose id is not the one named. AMENDED 2026-12-21 (#1359 row 6): `watch-set` (the watch
+  form's boxes with `sourceDigest` and `ruleDigest`, or as its Undo `sourceId`, `source`, `ruleId`, `rule`, `at`) adds or
+  changes a watch source and the rule on it in one write, planned by the two actions above, the rule first, and
+  `dispatcher-set` (the learning form's boxes with `expectedDigest`, or as its Undo `id` and `dispatcher`) adds or changes
+  a dispatcher of the `dispatchers` block (`INT-DISPATCHERS-BLOCK`); both are person-only, free, each widening on its own
+  line, each refusal under its box, a model the loader's catalog refuses said under Asks. `envelope-rebase` (field `to`) is Re-base on the budget
   split's stray-key notice: it sets `alloc:envelope:expected` from the digest the preview read to this host's envelope
   by a compare-and-set, refuses where the applied split was made for another envelope, and its Undo sets the old digest
   back, said as a widening (a file with it re-bases the fleet with no confirm). Existing actions take the rest:
@@ -15458,3 +15476,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`REQ-DELEGATED-MERGE` AMENDED**: NEW "A review after the checks, on any automation": `run.review`, once per head after the head's checks (under a grant too), its findings on the work record for operators, nothing on the forge, a rejection sent back as a follow-up. **`REQ-FOLLOW-UPS` AMENDED**: the cause `review`, its signature over the sorted keys. `REQ-WORK-ITEMS` UNCHANGED, checked: the six lanes stand, and where a review's rejection waits is `DES-WORK-LANES`'. |
 | 2026-12-21 (#1310, the review round) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts the review of the head a follow-up pushes. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: once per head now holds under a grant too, as it said. |
 | 2026-12-21 (#1310, the attack's recheck) | **`REQ-FOLLOW-UPS` AMENDED**: the item's limit counts a review with no cap of its own or the automation's at the deployment's per-job cap, and one with no cap anywhere as unbounded. **`REQ-DELEGATED-MERGE`** UNCHANGED, checked: a head's verdict now stands only for the same review, which narrows what an approval covers. |
+| 2026-12-21 (#1359 row 6, watch and learning as forms) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, New automation's bullet: Watch something and Learning are forms of their own (`p-wae-watch`, `p-wae-learn`), a source changed at `&source=`, a watch rule on its own Edit tab, a learning automation at `&dispatcher=`, the digests a page drew, a box left as drawn keeping the file's value, the widenings, the Assistant's proposal filling them, and who reads what. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the triggers file's forms: NEW person-only `watch-set` and `dispatcher-set`. **UNCHANGED, checked**: `REQ-DISPATCHERS` (the block and what it does; only who may write it moved, which `INT-DISPATCHERS-BLOCK` says), `REQ-CONSOLE-SECURITY` (the two actions are a person's, through the file's one funnel, as Watch's own forms were). |
+| 2026-12-21 (#1359 row 6, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, New automation's bullet of the same day: a change of a source or a learning automation is titled Change and its name with no sentence, a source's and a rule's form keeps the Delete Watch's forms of JSON had (no feature is lost; a learning automation never had one, an owner question), an investigation's skill is refused under its box, and a change that stops a learning automation's open workflows (its step, waits, checkpoint or inputs moved, a move out of steps, a delete) says so on a line of its own, with how many are open where that read answers; a move to shadow says its paid decisions as a new one does. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same two actions; Delete is `watch-rule-set` and `watch-source-set`). |

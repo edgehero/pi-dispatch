@@ -606,6 +606,18 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   // The tool's own refusals come first: a field no tool sends, a merge permission, a list's Undo, a list's declaration.
   assert.match((await chat.tool({ turn: t.turn, call: "x1", tool: "dispatch_trigger_add", input: { kind: "label", labels: ["pi"], flow: "triage", folder: "/srv/x" } })).error, /does not take folder for a label trigger/);
   assert.match((await chat.tool({ turn: t.turn, call: "x2", tool: "dispatch_trigger_add", input: { kind: "nope", flow: "triage" } })).error, /unknown trigger kind/);
+  // Issue #1359 row 6 (the owner's decision 2): a watch or a learning automation is proposed as its form's boxes, which its card fills
+  // New automation with; nothing runs a planner and nothing is written. A secret's value in a secret's box is refused unrepeated.
+  const before6 = executed.length;
+  const watchForm = { sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", ruleId: "edge-5xx", fingerprint: "service", window: "10m", cooldown: "1h", perDay: "6", mode: "issue", forge: "github", repo: "acme/web" };
+  const drafted = await chat.tool({ turn: t.turn, call: "x6", tool: "dispatch_trigger_add", input: { kind: "watch", form: watchForm } });
+  assert.deepEqual([drafted.value.kind, drafted.value.action, drafted.value.body], ["proposal", "trigger-add", { trigger: { kind: "watch", ...watchForm } }]);
+  assert.equal(executed.length, before6, "a watch proposed writes nothing");
+  const secret = await chat.tool({ turn: t.turn, call: "x7", tool: "dispatch_trigger_add", input: { kind: "watch", form: { ...watchForm, secretEnv: "s3cr3t-value" } } });
+  assert.match(secret.error, /secretEnv names an environment variable/);
+  assert.ok(!secret.error.includes("s3cr3t"), "the refusal never repeats what was typed");
+  assert.match((await chat.tool({ turn: t.turn, call: "x8", tool: "dispatch_trigger_add", input: { kind: "learning", form: { id: "edge", model: "a/b", sourceDigest: "a".repeat(64) } } })).error, /sourceDigest is not one of this tool.s inputs/, "a draft never carries a digest");
+  assert.match((await chat.tool({ turn: t.turn, call: "x9", tool: "dispatch_trigger_add", input: { kind: "watch", flow: "triage", form: watchForm } })).error, /put "flow" in form/);
   assert.match((await chat.tool({ turn: t.turn, call: "x3", tool: "dispatch_list_move", input: { list: "q1", ref: R, lane: "now", places: [] } })).error, /places is not one of this tool's inputs/);
   for (const name of ["dispatch_list_add", "dispatch_list_edit", "dispatch_list_delete"]) assert.match((await chat.tool({ turn: t.turn, call: `x-${name}`, tool: name, input: {} })).error, /not one of the fleet chat's tools/, name);
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
