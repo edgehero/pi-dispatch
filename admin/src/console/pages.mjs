@@ -49,7 +49,6 @@ import { WATCH_ID_RE as WATCH_FORM_ID_RE } from "@edgehero/pi-dispatch/watch-con
 import { CHAT_DRAFT_MAX, CHAT_FILL_FROM, draftCardHolds } from "./chat-parts.mjs";
 import { triggerFollowUpEdit, triggerFollowUps } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
-import { triggerGets, triggerGetsHow } from "./panels/trigger-gets.mjs";
 import { readTriggerDigests, readTriggerGetsEntry } from "../trigger-gets-view.mjs";
 import { configNavigation, configFiles, configUnset, configDescription } from "./panels/config.mjs";
 import { modelSecrets, secretsView } from "../secrets-view.mjs";

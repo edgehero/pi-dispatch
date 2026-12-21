@@ -194,8 +194,8 @@ test("MCP: each server with what each host says of it, flagged where one lacks i
   assert.equal(nothing.mcp.none, true);
 });
 
-// Issue #1359: the TriggerEnvironment cards this held the planner's words to went with their page; the Edit tab's preview draws
-// the planner's own lines (WorkAutomationEdit's ledger holds that card), so what stays here is what the planner says.
+// Issue #1359: the TriggerEnvironment cards this held the planner's words to went with their page, and WorkAutomationEdit draws
+// a preview without spelling the planner's lines, so nothing holds them to a card now: what stays is what the planner decides.
 test("the planner says what a change does, refuses what it cannot do, and refuses a stale page", async () => {
   const dir = tempDir("pd-800-gets-card-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: null, globalPiDir: join(dir, "overlay") };
@@ -206,30 +206,24 @@ test("the planner says what a change does, refuses what it cannot do, and refuse
   const service = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_MAX_COST_USD: "2", ...GETS_HOST_ENV }, now: () => NOW, deploymentDir: dir, readHostLoads: async () => getsHostLoads(), readSkew: async () => ({ rows: [{ jobId: "gh-c9e1", queue: "pi-jobs", field: "mcp" }], incomplete: false }) });
   const operator = { surface: "console", role: "operator", name: "ops" };
   const pageDigest = triggerEntryDigest(GETS_ENTRY);
-  const held = (line) => assert.ok(typeof line === "string" && line.length > 0, `the planner says: ${line}`);
   const planned = await service.preview({ index: 2, pageDigest, mcp: ["linear"], excludeTools: ["bash"] }, operator);
   assert.ok(planned.summary.includes("The services reading this file use it from their next reload, for the jobs they queue after that."), "a line the preview carries");
-  for (const line of planned.summary) held(line);
-  held(planned.plan.undo);
-  held(`Confirm: change ${planned.plan.row}`);
+  assert.match(planned.plan.undo, /back/, "its Undo puts the trigger back");
   const cost = await service.preview({ index: 2, pageDigest, model: "claude-opus-5-5" }, operator);
-  held(cost.refusal);
   assert.ok(cost.refusal.includes("$2.654295 for a short task's first call"), cost.refusal);
   const excluded = await service.preview({ index: 2, pageDigest, mcp: ["linear"], excludeTools: ["codemode", "tool_search", "mcp__linear__*", "read_mcp_resource"] }, operator);
-  held(excluded.refusal.split(" linear: ")[0]);
   assert.ok(excluded.refusal.startsWith("On every host"), excluded.refusal);
   assert.ok(W.lastWay.includes("The preview refuses that where the file alone decides it, and warns where this host’s overlay routes it so"), "the Tools row says how far the check it just ran holds");
-  held(excluded.refusal.slice(excluded.refusal.indexOf("Remove the server from")).replaceAll("`", ""));
+  assert.ok(excluded.refusal.includes("Remove the server from"), excluded.refusal);
   // With no deployment's cap in the way, the thin cap previews and says so; and with no key passed, the server warns.
   const elsewhere = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, now: () => NOW, deploymentDir: dir });
   const thin = await elsewhere.preview({ index: 2, pageDigest, model: "claude-opus-5-5", maxCostUsd: "2.62144" }, operator);
   assert.ok(thin.plan, JSON.stringify(thin));
-  held(thin.summary.find((line) => line.includes("clears this $2.62144 job cap")));
+  assert.ok(thin.summary.some((line) => line.includes("clears this $2.62144 job cap")), "the thin cap previews and says so");
   const unpassed = await elsewhere.preview({ index: 2, pageDigest, mcp: ["linear"] }, operator);
   const [warning, tail] = unpassed.plan.warnings;
-  held(warning.split(" linear: ")[0]);
-  held(warning.slice(warning.indexOf("`run.secrets` is set")).replaceAll("`", ""));
-  held(tail);
+  assert.ok(warning.includes("`run.secrets` is set"), warning);
+  assert.ok(typeof tail === "string" && tail.length > 0, "a second warning follows");
   const stale = await service.preview({ index: 2, pageDigest: "a".repeat(64), mcp: ["linear"] }, operator);
   assert.ok(stale.refusal.startsWith("This trigger changed since the page drew it"));
 });

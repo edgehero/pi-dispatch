@@ -169,6 +169,11 @@ test("every address the Automations section had before #1534, with its old queri
   assert.equal(residentMessagesAddressOf(new URLSearchParams(`name=triage&question=${"c".repeat(64)}&message=${"ab".repeat(16)}`)), `/automation/residents/triage/messages?message=${"ab".repeat(16)}`);
   assert.equal(residentMessagesAddressOf(new URLSearchParams("name=triage")), null);
   assert.equal(residentMessagesAddressOf(new URLSearchParams(`name=triage&message=a&message=b`)), null, "two messages are the page's own refusal");
+  // Two names are two residents, never the first one's Messages: the old address then has no subject, which is its 400.
+  const twoNames = new URLSearchParams(`name=triage&name=labeler&message=${"ab".repeat(16)}`);
+  assert.equal(residentMessagesAddressOf(twoNames), null, "two names move nowhere");
+  assert.equal(newAddressOf("/fleet/resident", twoNames), null, "and the old address keeps its 400");
+  assert.equal(returnPathOf(`/fleet/resident?${twoNames}`), null, "and a sign-in's next is refused");
 });
 
 test("a saved what-if on the old Spend address goes straight to Breakdown, one redirect and not two", () => {

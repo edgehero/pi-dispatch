@@ -575,9 +575,9 @@ export function residentsStates() {
   return html`<div class="card"><details class="lp-fold lp-fold--card"><summary><b>Every state</b><span>what each means, and its one action</span></summary><div class="lp-fold__b"><div class="tbl-wrap"><table class="tbl tbl--stack rs-st"><caption class="sr">Every state a resident can show</caption><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col" class="act">Its one action</th></tr></thead><tbody>${rows}</tbody></table></div></div></details></div>`;
 }
 
-// ---- Overview's Residents card (issue #1168) ---------------------------------------------------------------------------
+// ---- Home's Always on chips (issue #1168, Overview's Residents card until #1356 and #1359) ------------------------------
 
-/** The most chips Overview's Residents card draws; the rest are counted once, "+N in Residents". */
+/** The most chips Home's Always on draws; the rest are counted once, "+N in Always on". */
 export const OVERVIEW_RESIDENTS_MAX = 6;
 
 /** The card's line where Valkey did not answer every read: the chips it could not read say Not known. */

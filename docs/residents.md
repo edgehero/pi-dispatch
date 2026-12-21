@@ -1028,7 +1028,7 @@ stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Be
 
 The [fleet chat](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
 its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
-line, its money or its Needs a look, not Overview's Residents card and not Automation's All. It is the console's own
+line, its money or its Needs a look, not Home's Always on chips and not Automations' All. It is the console's own
 helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
 its own page here (`/automation/residents/<name>`, which says it is the fleet chat). Where it runs on a host that
 publishes what its residents reserve, the summary line says the fleet chat's share is in that number, and the host's
@@ -1150,7 +1150,7 @@ digests of each, never another entry, and is refused where one of them changed s
 as it was before the delete (an exchange's folders included). Neither the fleet chat nor a tool may ask for it
 (`unpair` and `partners` are a person's fields).
 
-Overview shows every resident too, in its Residents card under its first two cards: one chip each, a link to its page,
+Home shows every resident too, under Always on beneath its first two cards: one chip each, a link to its page,
 with its state, how many questions it asks on its page, one line (an operator's its page's summary line where its card
 here shows that, else its state's sentence, the card's own words) and its host. Those waiting on a person come first,
 then those with a problem in Needs a look's order, then the rest by name; six at most, then "+N in Always on". The card

@@ -1536,7 +1536,7 @@ the overview's):
   today was read, so these hours may be missing spend.", and when the dollar counters could not be read, it says that
   too.
 
-**Residents** (issue #1168) sits under the two cards wherever the triggers file declares a resident: one chip per
+**Always on** (issue #1168) sits under the two cards wherever the triggers file declares a resident: one chip per
 resident, a link to its page, with its state as a dot and a word, how many questions it asks on its living page where it
 waits on a person, one line and its host. For an operator the line is its living page's summary where it runs and its
 card on the Always on tab shows that; otherwise, and for a viewer and an agent always, it is the sentence of its state

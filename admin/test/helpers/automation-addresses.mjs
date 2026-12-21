@@ -31,6 +31,8 @@ export const AUTOMATION_ADDRESSES_BEFORE_1534 = Object.freeze([
   ["/automation/triggers/new", "trigger-add"],
   ...Object.keys(TRIGGER_RECIPES).map((recipe) => [`/automation/triggers/new?recipe=${recipe}`, "trigger-add"]),
   ["/config/trigger-add", "trigger-add"],
+  ["/config/trigger-add?becauseRun=gh-2f6a", "trigger-add"],
+  ["/automation/triggers/new?becauseRun=gh-2f6a", "trigger-add"],
   ...Object.keys(TRIGGER_RECIPES).map((recipe) => [`/config/trigger-add?recipe=${recipe}`, "trigger-add"]),
   // The event checker.
   ["/automation/check", "trigger-check"],

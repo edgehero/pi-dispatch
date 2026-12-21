@@ -482,7 +482,7 @@ that would drive a terminal.
 ## Next release: an always-on automation's forms, and its To do
 
 An always-on automation's Edit tab holds its entry as a form in eight groups, `/automation/residents/new` adds one from
-nothing, and the Residents tab lists them with Needs a look ([residents](residents.md#changing-one-in-the-console)). The
+nothing, and the Always on tab lists them with Needs a look ([residents](residents.md#changing-one-in-the-console)). The
 forms write the triggers file through the planner they wrote it through before, with no field it did not hold: no worker,
 receiver or job image needs the console's release for them, and the name `new` is refused only to an entry the console
 adds.
@@ -691,9 +691,10 @@ or cancel them before rolling back for good.
 
 Every page of [Automations](console.md#automations) is drawn from its card now. Its Residents tab is called **Always on**,
 as the cards call it, at the same address (`/automation/residents`). Every address the section had before answers with a
-permanent redirect to its page in one step, its query kept: a bookmark of a resident's message
-(`/fleet/resident?name=<name>&message=<id>`, or its page with `?message=`) goes straight to its Messages tab, and a sign-in
-link that names one returns there. The week's lane labels on the Automations list take the room the panel has. A console-only
+permanent redirect to its page in one step, its query kept as that page takes it: a bookmark of a resident's message
+(`/fleet/resident?name=<name>&message=<id>`, or its page with `?message=`) goes straight to its Messages tab, a `question`
+beside the message left behind (it is the Overview's), and a sign-in link that names one returns there. Spend's Flows map
+(`/spend/flows`, `/insights/flows`) keeps the map's view, rule, paths and project and leaves Spend's `range` behind. The week's lane labels on the Automations list take the room the panel has. A console-only
 change: nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again

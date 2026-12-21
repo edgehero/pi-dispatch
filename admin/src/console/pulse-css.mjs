@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "4d252070a7e5e553a40fde29f6305aef6524e894e50a6a1cb995f1610c2ae4c1";
+export const PULSE_CSS_SHA256 = "650197ddb45e4e2003bd9313fdaffc0d3cc0c4c27957b7b0dfb1fca856cf701f";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1404,9 +1404,10 @@ input.cst-n { width: 76px; }
 .aw-now { stroke: var(--ink); stroke-width: 2; }
 /* A week lane's label (#1359): its name, then its short words, as wide as its lanes and cut with an ellipsis where they end, so
    a long name takes the room the panel has in any font: the short words give way first, down to their start, then the name.
+   The name does not shrink as a flex item (WebKit and Gecko shrink it before the short words do); its own cap cuts it.
    An SVG text cannot cut itself, so it is HTML in a foreignObject. */
 .aw-lab { display: flex; gap: 6px; align-items: baseline; min-width: 0; white-space: nowrap; font-family: var(--font-sans); line-height: 16px; }
-.aw-lab b { overflow: hidden; flex: 0 1 auto; color: var(--ink); font-size: 12px; font-weight: 700; text-overflow: ellipsis; }
+.aw-lab b { overflow: hidden; flex: 0 0 auto; max-width: calc(100% - 6em); color: var(--ink); font-size: 12px; font-weight: 700; text-overflow: ellipsis; }
 .aw-lab span { overflow: hidden; flex: 0 1000 auto; min-width: 6em; color: var(--ink-muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .aw-ax { fill: var(--ink-muted); font-weight: 500; font-family: var(--font-sans); font-size: 11px; font-variant-numeric: tabular-nums; }
 .aw-key { display: flex; gap: 6px 16px; flex-wrap: wrap; color: var(--ink-muted); font-size: 12px; line-height: 16px; }

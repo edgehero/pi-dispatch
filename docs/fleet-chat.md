@@ -64,7 +64,7 @@ the job image itself as its image, since its command is built in:
 - `console: true` needs its `models` and `dayHoldUsd`, takes `/fleet-chat` as its command, and keeps no `exchange` and
   no `pages`. A triggers file holds one such entry, and needs version 16 ([triggers](triggers.md)).
 - **It is in no resident list** (#1292). The fleet chat is the console's own helper, reached from the chat button, not a
-  service doing a project's work, so Overview's Residents card, Automations' Always on tab (its cards, its summary line
+  service doing a project's work, so Home's Always on chips, Automations' Always on tab (its cards, its summary line
   and its money, its Needs a look) and Automation's All leave it out and count it nowhere. Its state is in the chat's
   header and on one line under Settings, which links its resident page (`/automation/residents/<name>`, which works as
   any resident's and says it is the fleet chat). Its host's page marks it beside what the host's residents reserve, a
