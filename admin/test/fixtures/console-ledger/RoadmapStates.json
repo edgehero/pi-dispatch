@@ -7,133 +7,133 @@
       "el": "p-rstate-1",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-2",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-3",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-4",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-5",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-6",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-7",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-8",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-9",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-10",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-11",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     },
     {
       "el": "p-rstate-12",
       "kind": "panel",
       "status": "new",
-      "as": "p-wrm-goal",
-      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
+      "as": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
       "golden": [
-        "project-roadmap.operator"
+        "project-roadmap-update.operator"
       ],
-      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
+      "reason": "Issue #1363: the roadmap in its other states, on an update's page (WorkRoadmapRun), p-wru-states; the Roadmap tab's goal panel still says each state it is in now"
     }
   ]
 }

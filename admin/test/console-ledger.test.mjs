@@ -98,6 +98,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRoadmap: 1363,
   // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.
   WorkRoadmapItem: 1363,
+  // Issue #1363: the newest update of a project's roadmap on its own page, the WorkRoadmapRun card.
+  WorkRoadmapRun: 1363,
   // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
   WorkWatchLearn: 1359,
   // Issue #1359: Check an event, and a whole triggers file.

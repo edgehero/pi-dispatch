@@ -1,0 +1,474 @@
+{
+  "card": "WorkRoadmapRun",
+  "pr": 1363,
+  "words": "456c3374100a5d34ea95eddfe0d82718620f70c1cc7c6099c6d5cda7dac5c646",
+  "elements": [
+    {
+      "el": "p-wru-read",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateRead",
+      "golden": [
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer",
+        "panels/roadmap-update.operator",
+        "panels/roadmap-update.viewer"
+      ],
+      "shows": [
+        "What it read",
+        "What happened since the last update"
+      ],
+      "reason": "What it read is the roadmap store's facts and the project's settings: the open items with their lanes from the forge's last read, where the card has tasks and lanes from work records (#1309), which the snapshot a flow reads does not hold. What happened since the update before it is RoadmapUpdate's; the snapshot's keys, folded, are RoadmapContract's."
+    },
+    {
+      "el": "p-wru-changes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateChanges",
+      "golden": [
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer",
+        "panels/roadmap-update.operator",
+        "panels/roadmap-update.viewer"
+      ],
+      "shows": "Each change, its reason and result",
+      "reason": "Each change says where it moved from under its words. An advise update's Apply the proposal and Keep as is stand under the table, the Roadmap tab's own actions; a keep update's requests are answered under the tab's Waiting for you."
+    },
+    {
+      "el": "p-wru-judge",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateJudge",
+      "golden": [
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer",
+        "panels/roadmap-update.operator",
+        "panels/roadmap-update.viewer"
+      ],
+      "shows": [
+        "The checks",
+        "Every item exists and is open"
+      ],
+      "reason": "The checks in the judge's order, with three the card does not draw: a plan in the contract's shape, its basis the roadmap in force, and pinned items stay (RoadmapUpdate's). A refused update fails the check its reason names; the ones after it were not judged. What a plan may hold and what an update can record are folded under them."
+    },
+    {
+      "el": "p-wru-states",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "golden": [
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer",
+        "panels/roadmap-update.operator",
+        "panels/roadmap-update.viewer"
+      ],
+      "shows": "The roadmap in its other states",
+      "reason": "Thirteen tiles: the card's six and RoadmapStates' seven. A state the roadmap is in now carries its mark and says it of this roadmap, with its act; the others say what they mean."
+    },
+    {
+      "el": "Each change: applied, waiting for you, or refused, with its reason",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-changes",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateChanges",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "Applied</span>",
+        "Waits for you</span>",
+        "Refused: a 4th move",
+        "Refused: pinned",
+        "Run gh-5d02 failed on a 429, and the launch needs exports."
+      ],
+      "reason": "A reason is the flow's own, an operator's to read: a request's from the proposal, an advise update's from its plan, a kept update's from the roadmap in force. The log keeps none, so a change whose reason the store does not hold has none drawn."
+    },
+    {
+      "el": "What it read: goals, the roadmap, tasks and lanes, dependencies, what it may change alone",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-read",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateRead",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "goals and the roadmap as it stood",
+        "8 open items and their lanes",
+        "Dependencies from the forge",
+        "What it may change alone"
+      ],
+      "reason": "Open items from the forge's read in place of tasks from work records: the snapshot holds no work record."
+    },
+    {
+      "el": "The checks: made by worker code, never a model: items exist, inside limits, nothing into Now without a person; the pinned issue as the flow reports it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-judge",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateJudge",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "Every item exists and is open",
+        "worker code, not a model",
+        "Inside its limits",
+        "Nothing moved into Now without a person",
+        "pi-dispatch does not read it back"
+      ],
+      "reason": "Inside its limits counts the moves between Next and Later against the project's own limit and says what the run spent of what it held, where the card has $0.40 an update, a figure no setting holds."
+    },
+    {
+      "el": "Other states: no roadmap yet, off, advise, an update failed, the pinned issue not written, read-only",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "golden": [
+        "panels/roadmap-update-absent.operator"
+      ],
+      "shows": [
+        "No roadmap yet",
+        "<b>Off</b>",
+        "<b>Advise</b>",
+        "An update failed",
+        "The pinned issue was not written",
+        "Read-only console",
+        "Open the update"
+      ]
+    },
+    {
+      "el": "Add a goal, on the state of no roadmap yet",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "Add a goal",
+      "golden": [
+        "panels/roadmap-update-running.operator"
+      ],
+      "shows": "#wrm-goals\">Add a goal</a>",
+      "reason": "It opens the goals' box on the Roadmap tab, where a person writes them."
+    },
+    {
+      "el": "Update now, on the state of an update that failed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "roadmapHeadEnd(view)",
+      "golden": [
+        "panels/roadmap-update-refused.operator"
+      ],
+      "shows": [
+        "was refused (plan-invalid). The roadmap stays as it was.",
+        "data-action=\"roadmap-update-now\""
+      ]
+    },
+    {
+      "el": "Open the roadmap, at the head",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateHeadEnd",
+      "golden": [
+        "panels/roadmap-update.operator",
+        "panels/roadmap-update.viewer",
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer"
+      ],
+      "shows": "Open the roadmap</a>",
+      "reason": "Update now stands beside it for an operator, as on the Roadmap tab: a paid run, its preview first."
+    },
+    {
+      "el": "When it ran, what came of its changes and what it cost, under the heading",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateHeadline",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "3 moves applied, 1 waits for you, 2 refused",
+        "$0.31"
+      ],
+      "reason": "The clock in UTC on the server, in the reader's zone in a browser, where the card says today; the cost is its run record's."
+    },
+    {
+      "el": "The crumbs: Projects, the project, Roadmap and the update by when it ran",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateCrumb",
+      "golden": [
+        "panels/roadmap-update.operator",
+        "project-roadmap-update.operator",
+        "project-roadmap-update.viewer"
+      ],
+      "shows": "</time> update</span>"
+    },
+    {
+      "el": "Carried over: Roadmap states, the first update running",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "First update running",
+      "golden": [
+        "panels/roadmap-update-running.operator"
+      ],
+      "shows": [
+        "First update running",
+        "has run 1m 10s"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap states, advise's Review and apply (audited roadmap-apply)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "Review and apply",
+      "golden": [
+        "panels/roadmap-update-advise.operator"
+      ],
+      "shows": [
+        "Review and apply</a>",
+        "data-action=\"roadmap-apply\"",
+        "audited as roadmap-apply"
+      ]
+    },
+    {
+      "el": "Carried over: Keep as is on a whole proposal (roadmap-dismiss), the update's part",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-changes",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateChanges",
+      "holds": "roadmap-dismiss",
+      "golden": [
+        "panels/roadmap-update-advise.operator"
+      ],
+      "shows": [
+        "data-action=\"roadmap-dismiss\"",
+        "Keep as is</button>"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap states, clamped",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "Clamped",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": "This update planned more moves between Next and Later than one update may make"
+    },
+    {
+      "el": "Carried over: Roadmap states, a stale plan (plan-stale)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "plan-stale",
+      "golden": [
+        "panels/roadmap-update-stale.operator"
+      ],
+      "shows": [
+        "Stale plan",
+        "(plan-stale). Nothing applied; the next update reads the change."
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap states, no plan (plan-absent)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "plan-absent",
+      "golden": [
+        "panels/roadmap-update-absent.operator"
+      ],
+      "shows": "wrote no plan (plan-absent)"
+    },
+    {
+      "el": "Carried over: Roadmap states, drive holding on a spent allocation",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "allocation-cap",
+      "golden": [
+        "panels/roadmap-update-drive.operator"
+      ],
+      "shows": [
+        "Drive holding on a spent allocation",
+        "(allocation-cap), and nothing was spent"
+      ],
+      "reason": "What drive does is said as the code does it: a start the budget split refused is not started again while its item stays in Now, where the old card said drive starts nothing until Monday or a raise."
+    },
+    {
+      "el": "Carried over: Roadmap states, an item closed on the forge",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "Closed on the forge",
+      "golden": [
+        "panels/roadmap-update-stale.operator"
+      ],
+      "shows": "closed on the forge; each shows as closed until the next update"
+    },
+    {
+      "el": "Carried over: Roadmap states, as a viewer",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-states",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateStates",
+      "holds": "As a viewer",
+      "golden": [
+        "panels/roadmap-update.viewer"
+      ],
+      "shows": [
+        "You read references, lanes, outcomes and the checks",
+        "Waits for a person"
+      ]
+    },
+    {
+      "el": "Carried over: the paid preview of Update now",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateHeadEnd",
+      "holds": "roadmapHeadEnd(view)",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": "data-action=\"roadmap-update-now\"",
+      "reason": "The Roadmap tab's own action (roadmap-update-now): its preview says what the run may cost and on which model, and its Confirm reads Update now for up to its cap."
+    },
+    {
+      "el": "Carried over: Roadmap checks, pinned items stay",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-judge",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateJudge",
+      "holds": "Pinned items stay",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "Pinned items stay",
+        "1 pinned item kept its lane and place"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap checks, what happened since the last update",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-read",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateRead",
+      "holds": "What happened since the last update",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "What happened since the last update",
+        "1 item closed on the forge, 1 change by people, agents, jobs or residents"
+      ],
+      "reason": "What pi-dispatch knows changed between the two updates: what closed on the forge and the changes others made. A run's failure or a question is the flow's own to read."
+    },
+    {
+      "el": "Carried over: Roadmap flow contract, the snapshot /job/roadmap.json",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-read",
+      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_SNAPSHOT_WORDS",
+      "holds": "decisionNotes",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "What /job/roadmap.json holds",
+        "decisionNotes",
+        "No issue"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap flow contract, the plan /outbox/roadmap.json (lanes as refs, reasons, forecasts, proposed dependencies, basis, goals proposal)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-judge",
+      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_PLAN_WORDS",
+      "holds": "goalsProposal",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "What a plan may hold",
+        "lanes",
+        "forecast",
+        "dependsOn",
+        "basis",
+        "goalsProposal"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap flow contract, the refusal rules (unknown keys, stale basis)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-judge",
+      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_PLAN_WORDS",
+      "holds": "plan-stale",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "is refused (unknown-key)",
+        "is refused (plan-stale)"
+      ]
+    },
+    {
+      "el": "Carried over: Roadmap flow contract, the outcome words",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wru-judge",
+      "source": "admin/src/console/panels/roadmap-update.mjs#ROADMAP_CHANGE_WORDS",
+      "holds": "clamped",
+      "golden": [
+        "panels/roadmap-update.operator"
+      ],
+      "shows": [
+        "What an update can record",
+        "plan-too-soon",
+        "proposed",
+        "clamped"
+      ]
+    },
+    {
+      "el": "The roadmap flow's snapshot, plan and outcome (#1254)",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateModel",
+      "holds": "roadmapUpdateRun",
+      "reason": "No update's snapshot or plan is kept after its job: the newest update is drawn from the store's last outcome, the log row it wrote, the proposal it left, the roadmap in force and the last read's facts, and its run record's cost and the field and rule a refused plan broke."
+    },
+    {
+      "el": "Work records (#1309)",
+      "kind": "provides",
+      "status": "illustrative",
+      "reason": "The snapshot a roadmap flow reads holds no work record: what it read is the forge's open items with their lanes."
+    },
+    {
+      "el": "The pinned issue as the flow reports it",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/console/panels/roadmap-update.mjs#roadmapUpdateJudge",
+      "holds": "mirrorWords"
+    },
+    {
+      "el": "The December story: exports across api, web and billing, and the billing launch on 15 Jan; titles, steps, times and amounts",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "Sample data. The goldens draw web's update of acme/web and northwind-platform/checkout-api with sample references, reasons, times and amounts."
+    }
+  ]
+}
