@@ -49,7 +49,15 @@ export const ROADMAP_RULES = Object.freeze(["json", "too-large", "shape", "unkno
 const REASON_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const HEX16 = /^[0-9a-f]{16}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TOP_KEYS = new Set(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror"]);
+/**
+ * The keys a plan's top level may hold, in the contract's order; any other is refused (`unknown-key`). Exported so an update's
+ * page (issue #1363, the WorkRoadmapRun card) lists the contract from the judge's own list, never a copy of it.
+ */
+export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror"]);
+/** What `applyRoadmapPlan` makes of each change, and the kinds of change it names (issue #1363: the update's page says each). */
+export const ROADMAP_CHANGE_OUTCOMES = Object.freeze(["applied", "clamped", "pinned", "request", "proposed"]);
+export const ROADMAP_CHANGE_KINDS = Object.freeze(["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]);
+const TOP_KEYS = new Set(ROADMAP_PLAN_KEYS);
 const LANE_KEYS = new Set(ROADMAP_LANES);
 const DROP_KEYS = new Set(["ref", "why"]);
 const FORECAST_KEYS = new Set(["start", "days"]);

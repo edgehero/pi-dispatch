@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROADMAP_MIN_GAP_MS, applyRoadmapPlan, emptyRoadmap, parseRoadmapPlan, roadmapId, roadmapRefusal } from "../src/roadmap-plan.mjs";
+import { ROADMAP_CHANGE_KINDS, ROADMAP_CHANGE_OUTCOMES, ROADMAP_MIN_GAP_MS, ROADMAP_PLAN_KEYS, applyRoadmapPlan, emptyRoadmap, parseRoadmapPlan, roadmapId, roadmapRefusal } from "../src/roadmap-plan.mjs";
 
 // Issue #1254: the roadmap's one judge, and what of a plan applies alone.
 
@@ -90,4 +90,24 @@ test("the cycle check counts the stored dependencies an update does not replace 
   const text = (dependsOn) => JSON.stringify({ version: 1, basis: roadmapId(current), lanes: { next: refs }, dependsOn });
   assert.deepEqual(parseRoadmapPlan(text({ [refs[1]]: [refs[0]] }), { project: "web", items, current }), { ok: false, reason: "plan-invalid", field: "dependsOn", rule: "cycle" });
   assert.equal(parseRoadmapPlan(text({ [refs[0]]: [refs[2]], [refs[1]]: [refs[0]] }), { project: "web", items, current }).ok, true, "an update that replaces the stored edge makes no cycle");
+});
+
+test("the contract's lists are the judge's own: every top key it takes, and every change kind and outcome it makes (#1363)", () => {
+  // Each key of ROADMAP_PLAN_KEYS is taken at the top of a plan, and a key outside it is refused.
+  const values = { version: 1, basis: null, lanes: { now: [R(1)] }, why: {}, forecast: {}, dependsOn: {}, waitsFor: {}, goalsProposal: null, mirror: null };
+  assert.deepEqual(Object.keys(values), [...ROADMAP_PLAN_KEYS], "the test sets each key, in the contract's order");
+  assert.equal(parse(JSON.stringify(values)).ok, true);
+  for (const key of ROADMAP_PLAN_KEYS) assert.notEqual(parse(JSON.stringify({ ...values, [key]: values[key] })).rule, "unknown-key", key);
+  assert.equal(parse(JSON.stringify({ ...values, soon: [] })).rule, "unknown-key");
+  // Every kind and outcome the scenarios above make is one the lists name, and each of them is made by one.
+  const current = { ...emptyRoadmap("web"), lanes: { now: [R(1)], next: [R(2), R(3)], later: [R(4), R(5)], notPlanned: [] } };
+  const keep = parse(plan({ basis: roadmapId(current), lanes: { now: [R(2)], next: [R(5), R(4), R(3)], later: [R(6)], notPlanned: [{ ref: R(1), why: "done elsewhere" }] } })).plan;
+  const moved = parse(plan({ basis: roadmapId(current), lanes: { now: [R(1)], next: [R(3)], later: [R(2)], notPlanned: [{ ref: R(4), why: "no one asked" }] } })).plan;
+  const made = [
+    ...applyRoadmapPlan({ plan: keep, current, items, pins: { [R(5)]: "later" }, settings: { mode: "keep", movesPerUpdate: 0 } }).changes,
+    ...applyRoadmapPlan({ plan: moved, current, items, settings: { mode: "keep", movesPerUpdate: 3 } }).changes,
+    ...applyRoadmapPlan({ plan: keep, current, items, settings: { mode: "advise" } }).changes,
+  ];
+  assert.deepEqual([...new Set(made.map((c) => c.outcome))].sort(), [...ROADMAP_CHANGE_OUTCOMES].sort());
+  assert.deepEqual([...new Set(made.map((c) => c.kind))].sort(), [...ROADMAP_CHANGE_KINDS].sort());
 });
