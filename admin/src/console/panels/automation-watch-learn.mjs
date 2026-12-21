@@ -203,11 +203,13 @@ export function newLearn(view, at) {
   const pick = (value, icon, words) => pickHead({ id: `wae-learn-${value}`, key: "dmode", value, on: mode === value, icon, words });
   const answers = Array.from({ length: ANSWER_ROWS }, (_, i) => i + 1);
   // Each answer's four boxes stacked, a heading each: a table of four columns in half a part scrolled all but its first out of sight.
-  const wideField = (label, args) => html`<div class="field"><span class="field__l">${label}</span>${box({ ...args, wide: true })}${errSlot(args.name)}</div>`;
-  const answerTable = answers.map((n) => html`<h3 class="wf-h4">Answer ${String(n)}</h3>${propsOf([
+  // Each answer a group of its own, a stack's gap above each heading, its four boxes under the card's uppercase labels.
+  const answerTable = html`<div class="stack">${answers.map((n) => html`<div class="field"><h3 class="wf-h4">Answer ${String(n)}</h3>${propsOf([
     row("Its word", field({ name: `opt${n}`, label: `Answer ${n}`, value: v[`opt${n}`] })),
     row("From", field({ name: `at${n}`, label: `From, answer ${n}`, value: v[`at${n}`], placeholder: "never", short: true })),
-  ])}${wideField("When it is the answer", { name: `means${n}`, label: `When answer ${n} is the answer`, value: v[`means${n}`] })}${wideField("It would", { name: `would${n}`, label: `What answer ${n} would do`, value: v[`would${n}`], placeholder: "nothing" })}`);
+    row("When it is the answer", field({ name: `means${n}`, label: `When answer ${n} is the answer`, value: v[`means${n}`] })),
+    row("It would", field({ name: `would${n}`, label: `What answer ${n} would do`, value: v[`would${n}`], placeholder: "nothing" })),
+  ])}</div>`)}</div>`;
   const summary = answersText(drawn?.dispatcher ?? null);
   const would = answers.map((n) => (v[`opt${n}`] !== "" && v[`would${n}`] !== "" ? `${v[`opt${n}`]}: ${v[`would${n}`]}` : null)).filter(Boolean).join("; ");
   const shadow = html`<section class="ae-form" data-with="shadow">${pick("shadow", "eye", WATCH_LEARN_WORDS.shadow)}${propsOf([
@@ -226,7 +228,7 @@ export function newLearn(view, at) {
     row("Wakes on", chips("wakes", "Watch rules", rules, v.wakes)),
     row("Each step", area({ name: "task", label: "Step", value: v.task })),
     row("A step at most", html`${n("stepCap", "Dollars a step", null)} ${n("stepTurns", "Turns a step", "20")} turns ${n("stepMinutes", "Minutes a step", String(W.stepMinutesMax))} minutes${errSlot("stepCap")}${errSlot("stepTurns")}${errSlot("stepMinutes")}`),
-    row("Waits", html`${n("waitMin", "Waits at least", String(W.wakeMinMinutes))} to ${n("waitMax", "Waits at most", String(W.wakeMaxMinutes))} minutes${errSlot("waitMin")}${errSlot("waitMax")}`),
+    row("Waits, minutes", html`${n("waitMin", "Waits at least, minutes", String(W.wakeMinMinutes))} to ${n("waitMax", "Waits at most, minutes", String(W.wakeMaxMinutes))}${errSlot("waitMin")}${errSlot("waitMax")}`),
     row("Hands on", html`${n("handsOn", "Checkpoint", "4096")} bytes${errSlot("handsOn")}`),
   ])}<div class="field"><span class="field__l">One run in all</span><span class="ae-lim">${n("maxSteps", "Steps", "12")} steps ${n("maxHours", "Hours", "72")} hours ${n("maxWakes", "Wakes an hour", "6")} wakes an hour ${n("maxUsd", "Dollars a run", null)} in all ${n("maxActive", "At once", "4")} at once</span>${["maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive"].map(errSlot)}</div>${note(WATCH_LEARN_WORDS.stepsNote)}</section>`;
   const hidden = drawn === null ? null : html`<input type="hidden" name="expectedDigest" value="${drawn.digest}">`;
