@@ -27,7 +27,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   RoadmapContract: "Proposed by #1254: the roadmap flow's contract; its ledger arrives when it is built.",
   WorkRunLive: "Planned by #1360, part of #1352: an attempt while it runs, and its other states; its ledger arrives when it is built.",
   WorkHost: "Planned by #1361, part of #1352: one machine in full; its ledger arrives when it is built.",
-  WorkRoadmap: "Planned by #1363, part of #1352: a project's roadmap; its ledger arrives when it is built.",
   WorkSignIn: "Planned by #1362, part of #1352: sign in, access and error pages; its ledger arrives when it is built.",
   WorkSecurity: "Planned by #1362, part of #1352: secrets, access, updates and the audit log; its ledger arrives when it is built.",
   WorkZeroTouch: "Planned by #1314: zero touch in the one layout; its ledger arrives when it is built.",
