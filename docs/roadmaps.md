@@ -556,10 +556,10 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   Undo that puts each item back; a move past the list's Now limit shows its preview first. Pin and Unpin, and adding,
   changing and deleting a list, preview and confirm. A viewer, and a console that takes no changes, see the same lanes
   and no control.
-- **On the Timeline.** Each list is a header row of its own under the projects, marked as a list, its items of Now,
-  Next and Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between
-  them. A table under the chart names each list's items; an item that is not on its project's Now, Next or Later (or
-  whose project's roadmap is off) has no bar, and the table says so.
+- **On the Timeline.** Each list is a band of its own under the projects, marked as a list, its items of Now, Next and
+  Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between them, each
+  saying its project and its lane on the list. A table under the chart, folded, names each list's items; an item that is
+  not on its project's Now, Next or Later (or whose project's roadmap is off) has no bar, and the table says so.
 
 - **Declared by a person.** On the Lists tab, or through the console's actions (`/api/act/list-add/...`,
   [console.md](console.md#actions)): `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to
