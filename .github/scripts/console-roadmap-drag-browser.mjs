@@ -169,10 +169,10 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's reference (a span: no control, so a drag starts there; a project's `.tk__ref` since #1363, a
-		// list's `.code`), or a point `dy` below an item's
+		// The middle of an item's lane badge (no control, so a drag starts there: a project's item's reference is the link to its
+		// own page since #1363, which a drag leaves alone), else of a list's `.code`, or a point `dy` below an item's
 		// top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.tk__ref, .code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .tk__acts > .badge') || li.querySelector('.code')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
