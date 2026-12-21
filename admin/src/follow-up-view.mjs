@@ -36,6 +36,13 @@ export function deploymentCapOf({ rm, paths, env, fs }) {
   }
 }
 
+/**
+ * Issue #1310: the deployment's per-job cap as the item's limit counts it for a review with no cap of its own or the trigger's
+ * (`followUpPolicyOf`'s `deploymentCapMicros`): the cap, null for none (no bound, as the worker counts it), and 0 where it could
+ * not be read, so that a page never says a follow-up stops for a cap it does not know.
+ */
+export const reviewDeploymentCap = (deployment) => (Number.isSafeInteger(deployment) ? deployment : deployment === null ? null : 0);
+
 /** What each may cost, `{ micros, from }`, under this deployment's limit too, the smallest of them all. */
 export function eachUnder(each, deployment) {
   if (deployment === undefined) return { micros: null, from: null, unread: true };
@@ -62,7 +69,7 @@ export function followUpSettingsOf(t, limits = {}) {
   if (!FOLLOW_UP_RUN_TYPES.includes(t?.type) || t.runKind === "local") return null;
   if (t.followUp?.invalid === true) return { none: "invalid" };
   let policy;
-  const deploymentCapMicros = Number.isSafeInteger(deployment) ? deployment : deployment === null && Object.hasOwn(limits, "deployment") ? null : 0;
+  const deploymentCapMicros = Object.hasOwn(limits, "deployment") ? reviewDeploymentCap(deployment) : 0;
   try { policy = followUpPolicyOf(entryOf(t), { deploymentCapMicros }); } catch { return null; }
   if (policy === null) return { none: typeof t.command === "string" ? "command" : typeof t.flow !== "string" ? "flow" : t.resume !== true ? "session" : "replicas" };
   const own = policy.capMicros;

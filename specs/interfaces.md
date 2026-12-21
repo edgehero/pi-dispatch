@@ -8931,20 +8931,26 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   AND under the head's `stageReviewKey`, a look reads its run's verdict and else the head's before it asks, and the review job's id
   is the head's for either kind (`reviewJobIdOf`), so two runs asking at once make one job; a run whose ask was the other's job
   takes the head's verdict at its deadline look, which reads the key its look asked under (the deadline's `reviewKey`). The key
-  names the review (`reviewIdentityOf`: its skill and the run's `provider`, `model`, `models`, `fallbackModels`, `modelSelection`
-  and `thinkingLevel`), so another automation's review of the same branch, by another skill or model, is never this one's; the
-  review job refuses as `grant-changed` a review whose skill or model changed since its look asked. One that never ran (refused,
-  stopped, its grant changed) or never settled (its deadline) stays its run's, and is marked beside the head, never in it, as
-  `<key>:missed` (`reviewMissedKey`, written only by the settle or deadline that stored its run's): the next run's look asks again
-  under a job of its own (`ownJob`, the job id `mergeReviewJobId(<key>:<runId>, head)`), since the head's job id is kept and a
-  second ask under it adds nothing.
+  names the review (`reviewIdentityOf`: its skill and the run's `provider`, `model`, `models`, `fallbackModels`, `modelSelection`,
+  `thinkingLevel` and `maxTurns`), so another automation's review of the same branch, by another skill, model or turns, is never
+  this one's; the review job refuses as `grant-changed` a review whose identity changed since its look asked. The job image and the
+  backend a host runs it on are NOT in it (a known limit). One that never ran (refused, stopped, its grant changed), never settled
+  (its deadline) or never completed (`not-completed`, a run killed for memory or idle) reviewed nothing: it stays its run's, and
+  is marked beside the head, never in it, as `<key>:missed` (`reviewMissedKey`), `{ ...the miss, n }`, BEFORE the run's result,
+  so a look that reads the result reads the mark. The mark is written by `markReviewMissed`, one Lua script: nothing where the head
+  has a verdict, nothing where the mark is no longer the one the missed job was asked under (`after`, the subject's
+  `reviewMissed`, 0 for the head's own job), else the miss with `n + 1`, replacing the last. A look that finds a mark asks under
+  the job of that miss (`reviewMissed: n`, the job id `mergeReviewJobId(<key>:missed:<n>, head)`): every run that asks after one
+  miss shares one job, a miss of that job moves the mark on, and an older miss (a deadline of a run that shared an earlier job)
+  moves nothing. A review job whose head the same review reviewed since it was asked resolves `merge-review-not-needed`, and its
+  run takes the head's verdict and looks again.
 - **A review stage (NEW 2026-12-21, #1310):** a run of an automation with `run.review` and no grant is queued as a subject marked
   `stage: true` on the same steps (`check-N`, `check-deadline`), whose looks (`checkStage`) record NO decision: they find the run's
   own pull request at its pinned head, wait for its checks (passed at two looks with the same names, or none at two looks with the
   same head; up to `REVIEW_CHECKS_WAIT_MINUTES`, 120, from the run's end) and ask the review once per head under the key
   `stage-<16 hex of sha256 of JSON [forge:repository, reviewIdentityOf]>-<head>` (`stageReviewKey`) in `merge-gate:review:<key>`,
-  the job's id `mergeReviewJobId(key, head)`; one that never ran or never settled is marked `<key>:missed` and asked again by the
-  next run under a job of its own, as a grant's is. Stop all merging does not stop it: it merges nothing. Every other end is a log line
+  the job's id `mergeReviewJobId(key, head)`; one that never ran, never settled or never completed is marked `<key>:missed` and
+  asked again by the next run under the job of that miss, as a grant's is. Stop all merging does not stop it: it merges nothing. Every other end is a log line
   (`review_stage_ended` with its word). Its verdict queues no look. Either kind's settled verdict is handed to `onReview`, which
   notes it on the item's work record (`INT-WORK-RECORD`, "A review's verdicts"), a deadline's `timed-out` too. Its jobs are stamped
   27 (`JOB_DATA_VALUE_VERSIONS.mergeGate` and `.mergeReview` on a `stage` subject), so an older worker waits for an upgrade
@@ -23510,3 +23516,4 @@ is said before a run draws it.
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.review`, `{ flow, maxCostUsd? }`, on a label, issue or cron-on-a-repository entry of the four forges, refused beside `run.mergeGrant`, `run.command` and `run.replicas` and by a near miss; no version row; a person's field. `run.followUp.on` never names a review. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/merge-review.json` version 2 and `merge_verdict`'s `findings`, `{"v":2,...}` in its outbox. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the `reviewFindings` capability, not a gate. **`INT-MERGE-GATE-STATE` AMENDED**: a grant's review after the checks, a head with no checks reviewed after two looks, and NEW "A review stage", its subject, key, job id and stamp, with no decision recorded. **`INT-WORK-RECORD` AMENDED**: NEW `verdicts` with the lane facts' `verdict`, NEW `work:fd:<item>`, and the follow-up cause `review`. Job data version 27. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: a review's run is recorded as a merge review's (`purpose: merge-review`), and a follow-up's record keeps its cause word, now `review` too, and no finding. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `work` keeps its shape, and a card's `verdict` is closed words and numbers. |
 | 2026-12-21 (#1310, the review round) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a grant with a review reads every check of the head in shadow too, and a head is reviewed once whichever run asks (its run's verdict, else the head's `stageReviewKey`, one job a head, the deadline taking the head's verdict). **`INT-WORK-RECORD` AMENDED**, "What it found": the live load an operator watches reads it, the fleet chat never does, and a review follow-up reads the record again. `INT-CONSOLE-STATE-API` UNCHANGED, checked. |
 | 2026-12-21 (#1310, the attack's recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks" and "A review stage": `stageReviewKey` hashes the review's identity (`reviewIdentityOf`: its skill, `provider`, `model`, `models`, `fallbackModels`, `modelSelection`, `thinkingLevel`) with the forge and repository, a grant's asked subject and its deadline carry `reviewKey`, the review job refuses as `grant-changed` a review changed since its look, and a review that never ran or never settled is marked `<key>:missed` and asked again under the next run's own job (`ownJob`). `INT-WORK-RECORD` UNCHANGED, checked. |
+| 2026-12-21 (#1310, the attack's last recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a review's identity holds `maxTurns` too, and names the job image and the backend as a known limit; a review killed before it completed is a miss, not a review; the miss mark is written by one script (`markReviewMissed`) before the run's result, counts its misses, and moves only from the miss its job was asked under; a look after a miss asks under that miss's job (`reviewMissed`, `<key>:missed:<n>`), one job a miss; and a review job whose head was reviewed since it was asked buys nothing. |

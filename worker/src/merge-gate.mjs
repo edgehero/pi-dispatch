@@ -31,7 +31,7 @@ import { issueBranch, scheduleBranch } from "./branch.mjs";
 import { branchWord, githubGateAdapter } from "./merge-gate-forges.mjs";
 import { hasOwnOptions } from "./new-task-job.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
-import { REVIEW_CHECKS_WAIT_MINUTES, reviewIdentityOf, reviewMissedKey, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_CHECKS_WAIT_MINUTES, reviewIdentityOf, reviewMissOf, reviewMissedKey, stageReviewKey } from "./review-stage.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 
@@ -365,10 +365,12 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 					await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode: grant.mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
 					// The verdict's look and the deadline's both start again from this step, so the next look's id is one never used.
 					// The deadline decides when the review never settles (a worker lost mid-container, a store that failed).
-					// A head whose review never ran is asked again under a job of this run's own: the head's job is kept, and adds nothing.
-					const ownJob = (await store.reviewOf(reviewMissedKey(reviewKey))) !== null;
-					await enqueue("check-deadline", { ...next, reviewStep: step, reviewPr: pr.number, reviewKey }, { delayMs: MERGE_REVIEW_DEADLINE_MS });
-					await enqueueReview({ subject: { ...next, reviewStep: step, reviewKey, ...(ownJob && { ownJob: true }) }, head, base: judged.base, pullRequest: pr.number });
+					// A head whose review never ran is asked again under the job of its last miss: the head's job is kept, and adds
+					// nothing, and every run that asks after one miss shares one job (`reviewJobIdOf`).
+					const missed = reviewMissOf(await store.reviewOf(reviewMissedKey(reviewKey)));
+					const asked = { ...next, reviewStep: step, reviewKey, ...(missed > 0 && { reviewMissed: missed }) };
+					await enqueue("check-deadline", { ...asked, reviewPr: pr.number }, { delayMs: MERGE_REVIEW_DEADLINE_MS });
+					await enqueueReview({ subject: asked, head, base: judged.base, pullRequest: pr.number });
 					return { outcome: "waiting", step, review: "requested" };
 				}
 			}
@@ -437,10 +439,11 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// same review alone: the key its look asked under names it.
 		const byHead = typeof subject.reviewKey === "string" ? await store.reviewOf(subject.reviewKey) : null;
 		const timedOut = { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() };
+		// The job this run waited for is kept: a later run would wait for this deadline again, so the head is marked as one whose
+		// review never settled, before the run's result, and the next run asks under the job of this miss. The mark is no verdict
+		// of the head, and moves only from the miss this run asked under.
+		if ((byHead === null || byHead.head !== subject.head) && typeof subject.reviewKey === "string") await store.markReviewMissed({ key: subject.reviewKey, after: reviewMissOf({ n: subject.reviewMissed }), review: timedOut });
 		const stored = await store.setReview({ runId: subject.runId, review: byHead !== null && byHead.head === subject.head ? byHead : timedOut });
-		// The head's job is one a head: a later run of it would wait for this deadline again, so the head is marked as one whose
-		// review never settled, and the next run asks under a job of its own. The mark is no verdict of the head.
-		if (stored && (byHead === null || byHead.head !== subject.head) && typeof subject.reviewKey === "string") await store.setReview({ runId: reviewMissedKey(subject.reviewKey), review: timedOut });
 		if (!stored) {
 			const current = await store.decisionOf(subject.runId);
 			if (current?.outcome !== "waiting" || current?.facts?.review !== "requested") return { outcome: null };
@@ -511,13 +514,13 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		if (state === "failed") return end("checks-failed");
 		if (state !== "passed" && state !== "none") return end("unknown");
 		// Once per head by the same review, whichever run pushed it: a comment's run that pushed nothing pins the head an earlier
-		// run's look asked for. A head whose review never ran is asked again, under a job of this run's own.
+		// run's look asked for. A head whose review never ran is asked again, under the job of its last miss.
 		const reviewKey = stageReviewKey(subject.kind, subject.repo, head, reviewIdentityOf(found.review, found.entry.run));
 		if (await store.reviewOf(reviewKey) !== null) return end("reviewed");
-		const ownJob = (await store.reviewOf(reviewMissedKey(reviewKey))) !== null;
+		const missed = reviewMissOf(await store.reviewOf(reviewMissedKey(reviewKey)));
 		const base = await f.read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head, pullRequest: pr.number });
 		if (base === null) return end("unknown");
-		const asked = { ...next, reviewStep: step, reviewKey, reviewPr: pr.number, ...(ownJob && { ownJob: true }) };
+		const asked = { ...next, reviewStep: step, reviewKey, reviewPr: pr.number, ...(missed > 0 && { reviewMissed: missed }) };
 		await enqueue("check-deadline", asked, { delayMs: MERGE_REVIEW_DEADLINE_MS });
 		await enqueueReview({ subject: asked, head, base, pullRequest: pr.number });
 		log("review_stage_requested", { runId: subject.runId, checks: state });
@@ -528,9 +531,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 	async function stageDeadline(subject) {
 		if (typeof subject?.reviewKey !== "string" || typeof subject.head !== "string") return { outcome: null };
 		// Never the head's key: a review that never settled is no review of the head, and the next run asks again. One that did settle
-		// (the head's job, whichever run asked it) is the head's, and its deadline says nothing.
-		if (await store.reviewOf(subject.reviewKey) !== null) return { outcome: null };
-		const stored = await store.setReview({ runId: reviewMissedKey(subject.reviewKey), review: { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() } });
+		// (the head's job, whichever run asked it) is the head's, and its deadline says nothing; nor does one whose miss is marked.
+		const stored = (await store.markReviewMissed({ key: subject.reviewKey, after: reviewMissOf({ n: subject.reviewMissed }), review: { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() } })) > 0;
 		if (stored) {
 			log("merge_review_timed_out", { runId: subject.runId });
 			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason: "timed-out", runId: null, at: now() })).catch(() => {});

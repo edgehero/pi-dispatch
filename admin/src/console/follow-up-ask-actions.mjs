@@ -21,7 +21,7 @@ import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
-import { deploymentCapOf, eachRose, eachUnder } from "../follow-up-view.mjs";
+import { deploymentCapOf, eachRose, eachUnder, reviewDeploymentCap } from "../follow-up-view.mjs";
 import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpUntoldText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
 import { shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
@@ -72,9 +72,11 @@ function policyOfTask(item, record, ctx) {
   const entry = entries[made.matched?.index];
   if (entry === undefined || !isForgeTriggerOf(entries, entry, { kind, flow: made.flow, target: { type: "issue" }, trigger: { matched: made.matched } })) return { why: "trigger" };
   const projects = rm.readProjects({ projectsPath: paths.projectsFile, fs: ctx.fs })?.projects ?? [];
-  const policy = followUpPolicyOf(entry, { optedOut: followUpsOptedOut({ kind, repo: made.repo }, projects) === true });
+  // Issue #1310: a review with no cap of its own or the automation's is counted at the deployment's, as the worker counts it.
+  const deployment = deploymentOf(ctx);
+  const policy = followUpPolicyOf(entry, { optedOut: followUpsOptedOut({ kind, repo: made.repo }, projects) === true, deploymentCapMicros: reviewDeploymentCap(deployment) });
   if (policy === null) return { why: "trigger" };
-  const each = eachUnder({ micros: policy.capMicros, from: policy.capMicros === null ? null : "automation" }, deploymentOf(ctx));
+  const each = eachUnder({ micros: policy.capMicros, from: policy.capMicros === null ? null : "automation" }, deployment);
   return { policy, each, ...(policy.mode !== "on" && { why: policy.why === "project" ? "project" : policy.why === "forge-not-measured" ? "forge" : policy.mode }) };
 }
 

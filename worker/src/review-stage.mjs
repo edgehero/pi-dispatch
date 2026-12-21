@@ -77,13 +77,14 @@ export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?
 export const reviewCapOf = (review, run) => review?.maxCostUsd ?? (isNoLimit(run?.maxCostUsd) ? undefined : run?.maxCostUsd);
 
 /**
- * What makes two reviews one review (the review round): its skill, and the model it runs on as the automation's run carries it
- * (`REVIEW_CARRIED`'s model fields). Two automations on one branch whose reviews differ in either are two reviews: one's
- * approval is never the other's.
+ * What makes two reviews one review (the review round): its skill, the model it runs on as the automation's run carries it
+ * (`REVIEW_CARRIED`'s model fields) and its turns. Two automations on one branch whose reviews differ in any are two reviews: one's
+ * approval is never the other's. The job image and the backend a host runs it on are not in it: two hosts with one triggers
+ * file run one review (a known limit, docs/triggers.md).
  */
 export function reviewIdentityOf(review, run) {
 	const of = (key) => (run?.[key] === undefined ? null : run[key]);
-	return { flow: review?.flow ?? null, provider: of("provider"), model: of("model"), models: of("models"), fallbackModels: of("fallbackModels"), modelSelection: of("modelSelection"), thinkingLevel: of("thinkingLevel") };
+	return { flow: review?.flow ?? null, provider: of("provider"), model: of("model"), models: of("models"), fallbackModels: of("fallbackModels"), modelSelection: of("modelSelection"), thinkingLevel: of("thinkingLevel"), maxTurns: of("maxTurns") };
 }
 
 /**
@@ -95,12 +96,19 @@ export function stageReviewKey(kind, repo, head, identity = null) {
 }
 
 /**
- * Where a head's review that never ran is marked (refused, stopped, its review changed, or never settled): beside the head's key,
- * never in it, so a later run asks again under a job of its own and is not taken for a review of the head.
+ * Where a head's review that never ran is marked (refused, stopped, its review changed, never settled, or ended before it
+ * completed): beside the head's key, never in it, `{ ...the miss, n }`, `n` counting the misses. The next run asks again under the
+ * job of that miss (`<key>:missed:<n>`, `reviewJobIdOf`), one job a miss however many runs ask, and a miss of that job marks the
+ * next. Only a miss of a job asked under the mark as it stands moves it (`store.markReviewMissed`), so an older one moves nothing.
  */
 export const reviewMissedKey = (key) => `${key}:missed`;
-/** The ends of a review that ran: a verdict, none called, or a run that stopped short. Any other is one that never ran. */
-export const reviewRan = (verdict, reason) => verdict !== null || reason === "no-verdict" || reason === "not-completed";
+/** The miss a mark counts, 0 for none: what an ask made now is asked under. */
+export const reviewMissOf = (mark) => (Number.isSafeInteger(mark?.n) && mark.n > 0 ? mark.n : 0);
+/**
+ * The ends of a review that reviewed the head: a verdict, or none called by a run that completed. Any other (refused, stopped,
+ * changed, timed out, or a run killed before it completed) never did, and the next run asks again.
+ */
+export const reviewRan = (verdict, reason) => verdict !== null || reason === "no-verdict";
 
 /** A finding's line as one line: no control, format or separator character, its runs of space one space, trimmed. */
 const LINE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;

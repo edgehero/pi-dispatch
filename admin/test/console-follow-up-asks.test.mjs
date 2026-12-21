@@ -669,3 +669,14 @@ test("the fleet reader's own path to a task's record: read, asked, stopped and f
     await fleet.dispose();
   }
 });
+
+test("issue #1310: Try once more counts the automation's uncapped review at the deployment's cap, as the worker's look does", async () => {
+  // $3.00 spent, a $1.00 follow-up, a $6.00 limit, no cap on the automation, and a review with none of its own.
+  const entry = { on: FOLLOW_ENTRY.on, run: { kind: "github", flow: "fix", resume: true, review: { flow: "review" }, followUp: { maxCostUsd: "1.00", maxItemUsd: "6.00" } } };
+  const fits = await world(stopped(), { entry, env: { PI_MAX_COST_USD: "1.50" } }).preview("follow-up-again");
+  assert.deepEqual([fits.refusal, typeof fits.payload], [undefined, "object"], "$3.00 + $1.00 + a $1.50 review fits under $6.00");
+  for (const [why, env] of [["a $2.50 review does not", { PI_MAX_COST_USD: "2.50" }], ["no cap anywhere: no bound", {}]]) {
+    const out = await world(stopped(), { entry, env }).preview("follow-up-again");
+    assert.match(out.refusal ?? "", /pass run\.followUp\.maxItemUsd/, why);
+  }
+});

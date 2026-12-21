@@ -32,7 +32,7 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewRan, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf, reviewIdentityOf, reviewMissOf, reviewRan, stageReviewKey } from "./review-stage.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -80,8 +80,10 @@ export const reviewStoreKeyOf = (ref) => (ref.subject.stage === true ? ref.subje
  */
 export const reviewJobIdOf = (ref) => {
 	const key = headKeyOf(ref);
-	// A head whose review never ran is asked again under a job of the asking run's own, since the head's job is kept and adds nothing.
-	return mergeReviewJobId(key === null || ref.subject.ownJob === true ? `${key ?? "run"}:${ref.subject.runId}` : key, ref.head);
+	// A head whose review never ran is asked again under the job of its last miss, since the head's job is kept and adds nothing:
+	// one job a miss, however many runs ask after it.
+	const missed = reviewMissOf({ n: ref.subject.reviewMissed });
+	return mergeReviewJobId(key === null ? `run:${ref.subject.runId}` : missed > 0 ? `${key}:missed:${missed}` : key, ref.head);
 };
 
 /**
@@ -117,6 +119,13 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		// Already settled (its deadline passed while it waited for a slot, or a resolved job picked up again): nothing to buy.
 		if (await store.reviewOf(reviewStoreKeyOf(ref)) !== null) return { result: policy("merge-review-not-needed") };
 		const stage = ref.subject.stage === true;
+		// Issue #1310: the same review reviewed this head since this job was asked (the head's own job, kept in line, or another
+		// miss's): nothing to buy. Its run takes that verdict now, as its deadline would, and looks again.
+		const head = stage || headKeyOf(ref) === null ? null : await store.reviewOf(headKeyOf(ref));
+		if (head !== null && head.head === ref.head) {
+			if (await store.setReview({ runId: ref.subject.runId, review: head })) await enqueueStep("check-review", { ...ref.subject, head: ref.head });
+			return { result: policy("merge-review-not-needed") };
+		}
 		// Stop all merging stops what a merge stands on. An automation's own review merges nothing, so it is not one of them.
 		if (!stage) {
 			let stop;
@@ -243,12 +252,20 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const review = { v: 1, head: ref.head, verdict, reason, at };
 		const ran = reviewRan(verdict, reason);
 		const key = headKeyOf(ref);
-		// A review that ran is its head's (issue #1310), so no later run of the head buys the same review again. One that never ran
-		// (refused, stopped, its review changed) reviewed nothing: it is its run's, and beside the head it marks one the next run asks
-		// again, under a job of its own. An automation's own review has no run's key: the head's, or the mark, is all it stores.
 		const stage = ref.subject.stage === true;
-		const stored = await store.setReview({ runId: stage ? (ran ? key : reviewMissedKey(key)) : ref.subject.runId, review });
-		if (!stage && key !== null && (ran || stored)) await store.setReview({ runId: ran ? key : reviewMissedKey(key), review });
+		// A review that ran is its head's (issue #1310), so no later run of the head buys the same review again. One that never ran
+		// (refused, stopped, its review changed, killed before it completed) reviewed nothing: it is its run's, and beside the head
+		// it marks a miss, so the next run asks again under that miss's job. The head's, or the mark, is written before the run's
+		// result, so a look that reads the result reads it too. An automation's own review has no run's key: the head's, or the
+		// mark, is all it stores, and a mark this job's miss did not move (the head reviewed, an older miss) stores nothing.
+		let stored;
+		if (ran) {
+			const byHead = key === null ? false : await store.setReview({ runId: key, review });
+			stored = stage ? byHead : await store.setReview({ runId: ref.subject.runId, review });
+		} else {
+			const marked = key === null ? 0 : await store.markReviewMissed({ key, after: reviewMissOf({ n: ref.subject.reviewMissed }), review });
+			stored = stage ? marked > 0 : await store.setReview({ runId: ref.subject.runId, review });
+		}
 		if (stored) {
 			try {
 				await onReview({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at });

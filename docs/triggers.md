@@ -1069,9 +1069,13 @@ checks passed (issue #1310):
   automation's own reviews, switch the automation off, or take its review away on its Edit tab. A review already running ends
   as any run does.
 - **Once per head.** A head is reviewed once by the same review, whichever of the automation's runs asks: a later run on the
-  same head takes its verdict and buys none. The same review is the same skill on the same model: another automation's review
-  of the same branch, by another skill or model, is not this one's. A review that never ran or never settled leaves the head
-  unreviewed, and the next run on it asks again.
+  same head takes its verdict and buys none. The same review is the same skill on the same model with the same turns: another
+  automation's review of the same branch, by another skill, model or turns, is not this one's. A review that never ran, never
+  settled, or was stopped before it completed (out of memory, idle) leaves the head unreviewed, and the next run on it asks
+  again, once however many runs ask.
+- **A known limit.** The job image and the container backend are not part of what makes a review the same one: two hosts that
+  share a triggers file and run the same skill on the same model on different images or backends count as one review. The
+  per-job cap a review with no cap of its own runs under is each host's own too.
 
 ## Firing a cron trigger by hand
 

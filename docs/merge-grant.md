@@ -103,9 +103,11 @@ A grant may ask a second agent to read the change before the gate decides:
   shows up only after the second look, the review has run already.
 - **Once per head, by the same review.** A head is reviewed once, whichever run asks: a later run on the same head (a follow-up
   that pushed nothing, a label added again, a branch pushed back to a commit it had) takes that review's verdict and buys none.
-  Only the same review counts: the same skill on the same model. Another automation's review of the same branch, by another
-  skill or model, is never this grant's, and a grant whose review changed since its run asked refuses the old one. A review that
-  never ran (refused, stopped, its grant changed) or never settled is its run's alone, and the next run on that head asks again.
+  Only the same review counts: the same skill on the same model with the same turns. Another automation's review of the same
+  branch, by another skill, model or turns, is never this grant's, and a grant whose review changed since its run asked refuses
+  the old one. A review that never ran (refused, stopped, its grant changed), never settled, or was stopped before it completed is
+  its run's alone, and the next run on that head asks again, once however many runs ask. The job image and the backend are not
+  part of it ([a known limit](triggers.md#a-review-after-the-checks)).
 - **One review, under a grant or not.** An automation with no grant can have the same review of its own, `run.review`
   ([triggers](triggers.md#a-review-after-the-checks)). Under a grant, the grant's `review` is that review, once per head, and
   `run.review` beside a grant is refused: name it in the grant.

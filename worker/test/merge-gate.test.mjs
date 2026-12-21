@@ -836,3 +836,30 @@ test("the gate asks the subject's forge's adapter for every read, and never judg
 	assert.deepEqual(await bare.agreement({ ...subject, pullRequest: 5 }), { read: false });
 	assert.equal(base.gate !== undefined, true);
 });
+
+test("issue #1310: a head's miss is marked by one script, moved on by a miss of the job asked under it, and never once the head has a verdict", { skip: url ? false : "VALKEY_TEST_URL not set" }, async (t) => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url);
+	const prefix = `test-merge-gate-${randomBytes(8).toString("hex")}`;
+	t.after(async () => {
+		let cursor = "0";
+		do {
+			const [next, keys] = await redis.scan(cursor, "MATCH", `${prefix}:*`, "COUNT", 500);
+			cursor = next;
+			for (const k of keys) await redis.del(k);
+		} while (cursor !== "0");
+		await redis.quit();
+	});
+	const store = makeMergeGateStore({ redis, prefix });
+	const key = `stage-${"0".repeat(16)}-${"c".repeat(40)}`;
+	const miss = (reason, at) => ({ v: 1, head: "c".repeat(40), verdict: null, reason, at });
+	assert.equal(await store.markReviewMissed({ key, after: 0, review: miss("refused", 1_765_000_000_000) }), 1);
+	assert.deepEqual(await store.reviewOf(`${key}:missed`), { ...miss("refused", 1_765_000_000_000), n: 1 });
+	assert.equal(await store.markReviewMissed({ key, after: 0, review: miss("timed-out", 2) }), 0, "a miss of a job asked before the last miss moves nothing");
+	assert.equal(await store.markReviewMissed({ key, after: 1, review: miss("stopped", 3) }), 2, "a miss of the job asked under it moves it on");
+	assert.deepEqual([(await store.reviewOf(`${key}:missed`)).reason, (await store.reviewOf(`${key}:missed`)).n], ["stopped", 2]);
+	assert.ok(await redis.pttl(`${prefix}:review:${key}:missed`) > 30 * 24 * 3_600_000);
+	assert.equal(await store.setReview({ runId: key, review: { v: 1, head: "c".repeat(40), verdict: "approve", reason: null, at: 4 } }), true);
+	assert.equal(await store.markReviewMissed({ key, after: 2, review: miss("refused", 5) }), 0, "a head with a verdict is marked no more");
+	await assert.rejects(store.markReviewMissed({ key, after: 0, review: { ...miss("x", 6), verdict: "approve" } }), /out of range/);
+});

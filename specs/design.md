@@ -9235,11 +9235,16 @@ decision model is still refused under a cap as `unboundable`.
   minutes for a run whose ask was another's job, which would cost forge reads for minutes on every review; that run takes the
   head's verdict at its deadline look instead. A grant's review is asked on every check, required or not, in shadow too: one
   asked on the required checks alone reviewed a build whose other checks failed. **The same review alone** (the attack's recheck):
-  the head's key names the review, its skill and the model it runs on, so two automations on one branch, one with a lenient
-  review and one whose grant names a strict one, never take each other's approval; REJECTED: the forge and repository alone, under
-  which a grant merged on a review skill it never named. A review that never ran or never settled marks the head beside its key
-  and the next run asks under a job of its own: the head's job id is kept, and asking under it again added nothing, so such a
-  head was never reviewed and its pull request read `review-missing` for good.
+  the head's key names the review, its skill, the model it runs on and its turns, so two automations on one branch, one with a
+  lenient review and one whose grant names a strict one, never take each other's approval; REJECTED: the forge and repository
+  alone, under which a grant merged on a review skill it never named. Not in it, a known limit: the job image and the backend,
+  which are each host's, as the per-job cap an uncapped review runs under is. A review that never ran, never settled or was killed
+  before it completed marks the head beside its key, and the next run asks under the job of that miss: the head's job id is kept,
+  and asking under it again added nothing, so such a head was never reviewed and its pull request read `review-missing` for good.
+  One job a miss, not one a run (the last recheck): two runs that asked after one miss each bought a review of the head.
+  REJECTED: a mark set only if absent, under which a second miss left the head unreviewed for good; the mark moves on each miss of
+  the job asked under it, by one script that also leaves it alone once the head has a verdict, and an older miss moves nothing. A
+  killed review is a miss, not a review: as a review, it left the head unreviewed for the 35 days its key is kept.
 - **A step, not a run.** A completed run of a granted trigger queues a `merge-gate` job on the shared queue
   (`enqueueMergeGateJob`, its id the run's and the step's, so a replay queues nothing). The worker answers it before
   every gate that holds a job (`index.mjs`): it starts no container, holds no slot and spends nothing. A step reads,
@@ -27993,3 +27998,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`DES-DELEGATED-MERGE` AMENDED**: the review after the checks, an automation's own review riding the gate's looks as a stage, and what was rejected (the work look as its driver, both fields at once, findings in the record, refusing an older image). **`DES-FOLLOW-UPS` AMENDED**: the cause `review` and why it is no word of `run.followUp.on`. **`DES-WORK-LANES` AMENDED**: a review's rejection waits in line while its follow-up goes back and is a person's once its follow-ups stopped; any other stands in review, where its card says it. |
 | 2026-12-21 (#1310, the review round) | **`DES-DELEGATED-MERGE` AMENDED**: once per head under a grant, the head's job and the deadline that takes its verdict, what was rejected (polling the head's key), and a grant's review on every check in shadow. **`DES-WORK-LANES` AMENDED**: a merge-mode grant's `review-rejected` while the review's follow-up goes back. **`DES-FOLLOW-UPS`** UNCHANGED, checked, but for the item's limit, which counts the review of the head a follow-up pushes (`REQ-FOLLOW-UPS`). |
 | 2026-12-21 (#1310, the attack's recheck) | **`DES-DELEGATED-MERGE` AMENDED**: the head's verdict is taken only for the same review (its skill and model in the head's key and the job id), what was rejected (the forge and repository alone), and a head whose review never ran or never settled asked again under the next run's own job. `DES-FOLLOW-UPS` UNCHANGED, checked. |
+| 2026-12-21 (#1310, the attack's last recheck) | **`DES-DELEGATED-MERGE` AMENDED**: one job a miss rather than one a run, the mark that moves on each miss by one script, what was rejected (a mark set only if absent), a killed review as a miss, the review's turns in its identity, and the job image, the backend and the per-job cap as each host's own, a known limit. |
