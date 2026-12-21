@@ -168,18 +168,26 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's reference (a span: no control, so a drag starts there), or a point `dy` below an item's
+		// The middle of an item's reference (a span: no control, so a drag starts there; a project's `.tk__ref` since #1363, a
+		// list's `.code`), or a point `dy` below an item's
 		// top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.tk__ref, .code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
 			const b = await point(onto, dy);
 			await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y });
 			await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: a.x, y: a.y, button: "left", buttons: 1, clickCount: 1 });
-			for (let i = 1; i <= 20; i++) {
-				await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x + (b.x - a.x) * i / 20, y: a.y + (b.y - a.y) * i / 20, button: "left", buttons: 1 });
-				await new Promise((resolve) => setTimeout(resolve, 30));
+			// Issue #1363: up or down the item's own lane to the target's height first, then across to it, so the pointer enters
+			// the target from its side at its top and never passes over the items above it in that lane: the place the item will
+			// land opens as tall as the item, and the WorkRoadmap card's items are tall enough that crossing one on the way would
+			// move the place there.
+			const steps = [[a.x, a.y, a.x, b.y, 10], [a.x, b.y, b.x, b.y, 20]];
+			for (const [x0, y0, x1, y1, n] of steps) {
+				for (let i = 1; i <= n; i++) {
+					await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + (x1 - x0) * i / n, y: y0 + (y1 - y0) * i / n, button: "left", buttons: 1 });
+					await new Promise((resolve) => setTimeout(resolve, 30));
+				}
 			}
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x, y: b.y, button: "left", buttons: 0, clickCount: 1 });
@@ -240,7 +248,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, drops: [across[0].body, within[0].body, gantt[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
+		return { ok: true, drops: [across[0].body, within[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
 	} finally {
 		try {
 			await browser?.close();
