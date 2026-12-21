@@ -13959,7 +13959,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   read-only token, GitHub (github.com) with a user's token (the narrowed App token production mints, `issues`,
   `pull_requests` and `metadata` read, is still to be tried). What each lab found is said under its forge; the answers
   behind the two corrections are kept as tests in `worker/test/roadmap-items.test.mjs`. Azure DevOps' fields are as its
-  API documents them, faked in the tests, until its lab runs.
+  API documents them, faked in the tests, until its lab runs. **MEASURED 2026-12-21 (#1310, row A of #1363)**: GitHub's
+  "blocked by" write for a goal's tasks and the reads of it, on github.com, again with a user token of the gh login, not the
+  App's token nor a job's (under GitHub's item reader below).
 - **Reference**: `<kind>:<path><sep><number>`, the member's own spelling (`github:acme/web#12`). GitHub and Forgejo
   number issues and pull requests from one sequence, so `#` names either; GitLab's merge requests and Azure DevOps'
   pull requests take `!`. An Azure work item belongs to its project, `azure:<project>#<id>`; its pull request to the
@@ -13984,7 +13986,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `blockedBy`, `blocking`; `repository.pullRequests(states: OPEN)` with `isDraft`, `closingIssuesReferences`. An answer
   with `errors` and no `data` is unread. At most 4 pages of each. Measured (github.com, 2026-12-08): every field answers
   with no `GraphQL-Features` header; `parent` and `subIssues` both ways, `blockedBy` and `blocking` both ways and across
-  repositories, a draft's `isDraft`, a `Closes #n` body in `closingIssuesReferences`.
+  repositories, a draft's `isDraft`, a `Closes #n` body in `closingIssuesReferences`. Measured again 2026-12-21 (#1310):
+  `blockedBy` keeps listing, and its `totalCount` counting, a blocker that has closed; which blocker is open is the read's own
+  judgement (`blockersOf`, `INT-ROADMAP-DRIVE`), never this list's.
 - **GitLab**: `/projects/:id/issues?state=opened` and `/merge_requests?state=opened`, 100 a page, at most 4 pages;
   `/issues/:iid/links`, `link_type` `blocks` or `is_blocked_by` (a `relates_to` link is no dependency), the other end by
   `references.full`. Measured on 19.6.2 (Free): Free refuses a `blocks` or `is_blocked_by` link at creation (400,
@@ -14079,6 +14083,22 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
     repositories, a closed one (`CLOSED`), a draft pull request with its `closingIssuesReferences` read as the list
     reads them; a number that names nothing answers 200 with `issueOrPullRequest: null` and a `NOT_FOUND` error beside
     the data, read as `missing`, while a repository the token cannot see answers no `repository` and throws (unread).
+    **A goal's "blocked by" link (#1310)**, `ITEM_LINKERS.github` (`worker/src/new-task-forges.mjs`), written since
+    `GITHUB_BLOCKED_BY_MEASURED`: `POST /repos/{owner}/{repo}/issues/{n}/dependencies/blocked_by` with the blocking issue's
+    own `issue_id` (the maker's `id`), never its number, so one of another repository is named the same way; with the same
+    request the issue was made with. MEASURED on github.com, 2026-12-21, on two private lab repositories with a user token
+    of the gh login (NOT the App's token minted for one repository, NOT a job's; neither is measured): 201, the body the
+    blocked issue with its `repository` and `issue_dependencies_summary` (`total_blocked_by` every blocker, `blocked_by`
+    the open ones), within one repository, across two, and to a blocker closed already. The same link again answers 422
+    "... Target issue has already been taken" and an issue blocked by itself 422 "... Target issue cannot be the same as
+    the source issue", the two told apart only by those words, with no code. **CORRECTED the same day**: a 422 is judged
+    by what GitHub holds, `GET .../dependencies/blocked_by?per_page=100`, and a link that list names stands (`{ linked,
+    already }`); any other, the list unread included, is the 422 thrown, which the plan says (`unlinked` with its status).
+    No `X-GitHub-Api-Version` is sent or needed: GitHub selected 2022-11-28 (it serves 2026-03-10 too), with no
+    `Deprecation` on these routes, where issue create and edit carry one (`Sunset` 10 Mar 2028). Read back both ways by
+    the REST `blocked_by` and `blocking` lists, and by `ITEM_QUERY` and the open list's `blockedBy` (with `totalCount`)
+    and `blocking`. `worker/test/fixtures/roadmap-lab/github-blocked-by.json`, replayed through the real writer, readers,
+    plan taker and drive in `worker/test/goal-plan.test.mjs`.
   - **GitLab**: `GET /projects/:id/issues/:iid` (`#`) with `/links` and (#1301) its parent and children as the list
     reads them (one hierarchy query of its one `iid`; one that fails leaves it with none, as its links), or
     `GET /projects/:id/merge_requests/:iid` (`!`) with `draft` or `work_in_progress` and `source_branch`; open is
@@ -14561,6 +14581,13 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   more blockers than the forge's answer listed), named `its links unread` (`DRIVE_LINKS_UNREAD`). It answers `blocked` with `on`, and the collector tries the next item of Now, at most 8 times. A repository the
   project's bound cut short says `cut` on its own row (`readRoadmapItems`). Tests: `worker/test/goal-plan.test.mjs`,
   `worker/test/roadmap-drive-start.test.mjs`, `worker/test/roadmap-drive.test.mjs`.
+  **MEASURED 2026-12-21 (#1310, row A of #1363) on github.com**, with a user token of the gh login (not the App's, not a
+  job's): the real plan taker made three issues, the third linked "blocked by" the second; then drive's own reads
+  (`readRoadmapItems` with GitHub's readers and done reader, `readRoadmapItem` for the starter's reads alone) and
+  `driveCandidate` with the first two worked and no plan's need beside the link: `waits-for-blockers` on the second while
+  it was open, `next-in-now` once it closed, read whole and in the done read. GitHub keeps the closed blocker in `blockedBy`,
+  and the starter's read of it alone answers `{ closed: true }`. No job was started and no model called
+  (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`, `live`).
 - **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
   whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
   store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
@@ -23528,3 +23555,4 @@ is said before a run draws it.
 | 2026-12-21 (#1310, the attack's recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks" and "A review stage": `stageReviewKey` hashes the review's identity (`reviewIdentityOf`: its skill, `provider`, `model`, `models`, `fallbackModels`, `modelSelection`, `thinkingLevel`) with the forge and repository, a grant's asked subject and its deadline carry `reviewKey`, the review job refuses as `grant-changed` a review changed since its look, and a review that never ran or never settled is marked `<key>:missed` and asked again under the next run's own job (`ownJob`). `INT-WORK-RECORD` UNCHANGED, checked. |
 | 2026-12-21 (#1310, the attack's last recheck) | **`INT-MERGE-GATE-STATE` AMENDED**, "After the checks": a review's identity holds `maxTurns` too, and names the job image and the backend as a known limit; a review killed before it completed is a miss, not a review; the miss mark is written by one script (`markReviewMissed`) before the run's result, counts its misses, and moves only from the miss its job was asked under; a look after a miss asks under that miss's job (`reviewMissed`, `<key>:missed:<n>`), one job a miss; and a review job whose head was reviewed since it was asked buys nothing. |
 | 2026-12-21 (#1359 row 6, watch and learning as forms) | **`INT-CONSOLE-CHAT-API` AMENDED** in "A proposal's card": `dispatch_trigger_add` of kind `watch` or `learning` proposes its form's boxes as `form`, never a digest or a secret's value, and its card fills the form and writes nothing. **`INT-DISPATCHERS-BLOCK` AMENDED**, NEW bullet "Who writes it": a person in the file or on the learning form (`dispatcher-set`), which keeps what it does not draw. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (no field or version added; a workflow dispatcher's version 17 is the funnel's), `INT-CONSOLE-AUDIT-LOG` (a write row's `kind` is the action's name, `watch-set` or `dispatcher-set`, within `CONSOLE_AUDIT_KIND_RE`). |
+| 2026-12-21 (#1310, row A of #1363: GitHub's "blocked by" link measured on github.com and switched on) | **`INT-ROADMAP-ITEMS` AMENDED** (MEASURED): GitHub's item reader bullet gains a goal's link write, `POST .../dependencies/blocked_by` with the blocker's `issue_id`, measured on two private lab repositories with a user token of the gh login, not the App's token nor a job's: 201 with the blocked issue as its body, in one repository, across two and to a closed blocker; no `X-GitHub-Api-Version` needed. **CORRECTED** from the measured answer: the same link again is a 422 that only its English words tell from an issue blocked by itself, so the writer reads the issue's `blocked_by` list on a 422 and a link it names stands; any other 422 is thrown and said (`unlinked`). The open list's `blockedBy` keeps a closed blocker, and its `totalCount` counts it. **`INT-ROADMAP-DRIVE` AMENDED** (MEASURED): the real plan taker's link held the third task on github.com while its blocker was open and freed it once it closed, through drive's own reads and `driveCandidate`, no job started. **UNCHANGED, checked**: `INT-ROADMAP-STATE` (a task's `linked`, `unlinked` and `texted` as they were; `GITHUB_BLOCKED_BY_MEASURED` now adds GitHub to `PLAN_LINK_FORGES`), `INT-ROADMAP-EDIT`, `INT-CONSOLE-CHAT-API` (the card's Links row says what the preview says), `INT-WORK-RECORD`; and `CONST-TRIGGER-AUTHOR-GATE`, whose drive exception already says a link where the forge's was measured, else "Needs #N". |

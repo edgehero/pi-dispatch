@@ -1,0 +1,2595 @@
+{
+ "forge": "GitHub (github.com)",
+ "measured": "2026-12-21",
+ "repositories": "edgehero/roadmap-lab-web and edgehero/roadmap-lab-api, two private lab repositories of the owner",
+ "token": "the gh login's user token of the repositories' owner. NOT the GitHub App's installation token a host mints for one repository with Issues write, and not a job's token: neither is measured",
+ "request": "an Octokit request (@octokit/rest 22.0.1) built as start.mjs's forgeWriteRequest builds it, through the real maker, linker and readers of worker/src; each call as it left (method, path, accept, body or GraphQL variables; no authorization) and as GitHub answered",
+ "apiVersion": "no X-GitHub-Api-Version is sent and none is needed: GitHub selected 2022-11-28 for every call (GET /versions answers 2026-03-10 and 2022-11-28; 2026-03-10 answers the blocked_by read the same). At 2022-11-28 the dependency routes carried no Deprecation header; issue create and edit did, Sunset 10 Mar 2028",
+ "note": "Issue #1310, row A of #1363. measure: web#13 (a) blocked by web#14 (b) and api#2 (c), the same link again, a blocked by itself, and web#16 (f) blocked by web#15 (e), closed before the link; the REST reads both ways and drive's GraphQL reads after. live: the real plan taker over the real plan, roadmap and work stores (a Valkey of the lab's own) made web#17, #18 and #19, #19 needing #18; drive's reads with #17 and #18 worked; the same link again and #19 blocked by itself, through the corrected writer; #18 closed; drive's reads again. REST answers keep an issue's id, number, state, title, repository_url and dependency counts; a link's 201 also its keys. GraphQL answers are whole, but every author is null. A query here is named by the reader's constant it was: a changed query is measured again before this file is.",
+ "queries": {
+  "item": "query($owner: String!, $name: String!, $number: Int!) {\n  repository(owner: $owner, name: $name) {\n    issueOrPullRequest(number: $number) {\n      __typename\n      ... on Issue {\n        number state updatedAt\n        parent { number repository { nameWithOwner } }\n        subIssues(first: 20) { nodes { number repository { nameWithOwner } } }\n        blockedBy(first: 20) { totalCount nodes { number repository { nameWithOwner } } }\n        blocking(first: 20) { nodes { number repository { nameWithOwner } } }\n      }\n      ... on PullRequest { number state isDraft updatedAt closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } } }\n    }\n  }\n}",
+  "issues": "query($owner: String!, $name: String!, $after: String) {\n  repository(owner: $owner, name: $name) {\n    issues(states: OPEN, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {\n      pageInfo { hasNextPage endCursor }\n      nodes {\n        number title updatedAt author { login }\n        parent { number repository { nameWithOwner } }\n        subIssues(first: 20) { nodes { number repository { nameWithOwner } } }\n        blockedBy(first: 20) { totalCount nodes { number repository { nameWithOwner } } }\n        blocking(first: 20) { nodes { number repository { nameWithOwner } } }\n      }\n    }\n  }\n}",
+  "pulls": "query($owner: String!, $name: String!, $after: String) {\n  repository(owner: $owner, name: $name) {\n    pullRequests(states: OPEN, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {\n      pageInfo { hasNextPage endCursor }\n      nodes { number title updatedAt isDraft author { login } closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } } }\n    }\n  }\n}",
+  "done": "query($owner: String!, $name: String!, $since: DateTime!, $first: Int!) {\n  repository(owner: $owner, name: $name) {\n    issues(states: CLOSED, first: $first, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {\n      pageInfo { hasNextPage endCursor }\n      nodes { number createdAt closedAt updatedAt stateReason }\n    }\n    pullRequests(states: [MERGED, CLOSED], first: $first, orderBy: { field: UPDATED_AT, direction: DESC }) {\n      pageInfo { hasNextPage endCursor }\n      nodes { number createdAt closedAt updatedAt merged mergedAt }\n    }\n  }\n}"
+ },
+ "issues": {
+  "a": {
+   "repo": "edgehero/roadmap-lab-web",
+   "number": 13,
+   "id": 7153391956
+  },
+  "b": {
+   "repo": "edgehero/roadmap-lab-web",
+   "number": 14,
+   "id": 7153392139
+  },
+  "c": {
+   "repo": "edgehero/roadmap-lab-api",
+   "number": 2,
+   "id": 7153392315
+  },
+  "e": {
+   "repo": "edgehero/roadmap-lab-web",
+   "number": 15,
+   "id": 7153392506
+  },
+  "f": {
+   "repo": "edgehero/roadmap-lab-web",
+   "number": 16,
+   "id": 7153392720
+  }
+ },
+ "measure": [
+  {
+   "step": "make:a",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "title": "lab 1310 a",
+    "body": "A test issue of the blocked-by lab (#1310)."
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153391956,
+    "number": 13,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 a",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "make:b",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "title": "lab 1310 b",
+    "body": "A test issue of the blocked-by lab (#1310)."
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392139,
+    "number": 14,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 b",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "make:c",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-api/issues",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "title": "lab 1310 c",
+    "body": "A test issue of the blocked-by lab (#1310)."
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392315,
+    "number": 2,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 c",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-api",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "make:e",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "title": "lab 1310 e",
+    "body": "A test issue of the blocked-by lab (#1310)."
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392506,
+    "number": 15,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 e",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "make:f",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "title": "lab 1310 f",
+    "body": "A test issue of the blocked-by lab (#1310)."
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392720,
+    "number": 16,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 f",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "close:e",
+   "method": "PATCH",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/15",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "state": "closed"
+   },
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392506,
+    "number": 15,
+    "state": "closed",
+    "state_reason": "completed",
+    "title": "lab 1310 e",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 0,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   }
+  },
+  {
+   "step": "link:sameRepo",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "issue_id": 7153392139
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153391956,
+    "number": 13,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 a",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 1,
+     "total_blocked_by": 1,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   },
+   "answerKeys": [
+    "active_lock_reason",
+    "assignee",
+    "assignees",
+    "author_association",
+    "body",
+    "closed_at",
+    "comments",
+    "comments_url",
+    "created_at",
+    "events_url",
+    "html_url",
+    "id",
+    "issue_dependencies_summary",
+    "issue_field_values",
+    "labels",
+    "labels_url",
+    "locked",
+    "milestone",
+    "node_id",
+    "number",
+    "performed_via_github_app",
+    "pinned_comment",
+    "reactions",
+    "repository",
+    "repository_url",
+    "state",
+    "state_reason",
+    "status",
+    "sub_issues_summary",
+    "timeline_url",
+    "title",
+    "type",
+    "updated_at",
+    "url",
+    "user"
+   ]
+  },
+  {
+   "step": "link:crossRepo",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "issue_id": 7153392315
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153391956,
+    "number": 13,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 a",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 2,
+     "total_blocked_by": 2,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   },
+   "answerKeys": [
+    "active_lock_reason",
+    "assignee",
+    "assignees",
+    "author_association",
+    "body",
+    "closed_at",
+    "comments",
+    "comments_url",
+    "created_at",
+    "events_url",
+    "html_url",
+    "id",
+    "issue_dependencies_summary",
+    "issue_field_values",
+    "labels",
+    "labels_url",
+    "locked",
+    "milestone",
+    "node_id",
+    "number",
+    "performed_via_github_app",
+    "pinned_comment",
+    "reactions",
+    "repository",
+    "repository_url",
+    "state",
+    "state_reason",
+    "status",
+    "sub_issues_summary",
+    "timeline_url",
+    "title",
+    "type",
+    "updated_at",
+    "url",
+    "user"
+   ]
+  },
+  {
+   "step": "link:again",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "issue_id": 7153392139
+   },
+   "status": 422,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "message": "An error occurred while adding the blocking issue to the issue. Validation failed: Target issue has already been taken",
+    "documentation_url": "https://docs.github.com/rest/issues/issue-dependencies#add-a-dependency-an-issue-is-blocked-by",
+    "status": "422"
+   }
+  },
+  {
+   "step": "link:self",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "issue_id": 7153391956
+   },
+   "status": 422,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "message": "An error occurred while adding the blocking issue to the issue. Validation failed: Target issue cannot be the same as the source issue",
+    "documentation_url": "https://docs.github.com/rest/issues/issue-dependencies#add-a-dependency-an-issue-is-blocked-by",
+    "status": "422"
+   }
+  },
+  {
+   "step": "link:closedBlocker",
+   "method": "POST",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/16/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "body": {
+    "issue_id": 7153392506
+   },
+   "status": 201,
+   "apiVersion": "2022-11-28",
+   "answer": {
+    "id": 7153392720,
+    "number": 16,
+    "state": "open",
+    "state_reason": null,
+    "title": "lab 1310 f",
+    "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+    "issue_dependencies_summary": {
+     "blocked_by": 0,
+     "total_blocked_by": 1,
+     "blocking": 0,
+     "total_blocking": 0
+    }
+   },
+   "answerKeys": [
+    "active_lock_reason",
+    "assignee",
+    "assignees",
+    "author_association",
+    "body",
+    "closed_at",
+    "comments",
+    "comments_url",
+    "created_at",
+    "events_url",
+    "html_url",
+    "id",
+    "issue_dependencies_summary",
+    "issue_field_values",
+    "labels",
+    "labels_url",
+    "locked",
+    "milestone",
+    "node_id",
+    "number",
+    "performed_via_github_app",
+    "pinned_comment",
+    "reactions",
+    "repository",
+    "repository_url",
+    "state",
+    "state_reason",
+    "status",
+    "sub_issues_summary",
+    "timeline_url",
+    "title",
+    "type",
+    "updated_at",
+    "url",
+    "user"
+   ]
+  },
+  {
+   "step": "rest:aBlockedBy",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153392139,
+     "number": 14,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 b",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    },
+    {
+     "id": 7153392315,
+     "number": 2,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 c",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-api",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   ]
+  },
+  {
+   "step": "rest:bBlocking",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/14/dependencies/blocking",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153391956,
+     "number": 13,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 a",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 2,
+      "total_blocked_by": 2,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   ]
+  },
+  {
+   "step": "rest:cBlocking",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-api/issues/2/dependencies/blocking",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153391956,
+     "number": 13,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 a",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 2,
+      "total_blocked_by": 2,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   ]
+  },
+  {
+   "step": "rest:fBlockedBy",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/16/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153392506,
+     "number": 15,
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "lab 1310 e",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   ]
+  },
+  {
+   "step": "rest:eBlocking",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/15/dependencies/blocking",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153392720,
+     "number": 16,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 f",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 1,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   ]
+  },
+  {
+   "step": "rest:aBlockedByVersioned",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/13/dependencies/blocked_by",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": "2022-11-28",
+   "status": 200,
+   "apiVersion": "2022-11-28",
+   "answer": [
+    {
+     "id": 7153392139,
+     "number": 14,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 b",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    },
+    {
+     "id": 7153392315,
+     "number": 2,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 c",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-api",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   ]
+  },
+  {
+   "step": "graphql:a",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "item",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "number": 13
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 13,
+       "state": "OPEN",
+       "updatedAt": "2026-12-21T10:07:07Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "totalCount": 2,
+        "nodes": [
+         {
+          "number": 2,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-api"
+          }
+         },
+         {
+          "number": 14,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         }
+        ]
+       },
+       "blocking": {
+        "nodes": []
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "graphql:b",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "item",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "number": 14
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 14,
+       "state": "OPEN",
+       "updatedAt": "2026-12-21T10:07:08Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "totalCount": 0,
+        "nodes": []
+       },
+       "blocking": {
+        "nodes": [
+         {
+          "number": 13,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "graphql:c",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "item",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-api",
+    "number": 2
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 2,
+       "state": "OPEN",
+       "updatedAt": "2026-12-21T10:07:08Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "totalCount": 0,
+        "nodes": []
+       },
+       "blocking": {
+        "nodes": [
+         {
+          "number": 13,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "graphql:e",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "item",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "number": 15
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 15,
+       "state": "CLOSED",
+       "updatedAt": "2026-12-21T10:07:10Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "totalCount": 0,
+        "nodes": []
+       },
+       "blocking": {
+        "nodes": [
+         {
+          "number": 16,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "graphql:f",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "item",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "number": 16
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "number": 16,
+       "state": "OPEN",
+       "updatedAt": "2026-12-21T10:07:09Z",
+       "parent": null,
+       "subIssues": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "totalCount": 1,
+        "nodes": [
+         {
+          "number": 15,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         }
+        ]
+       },
+       "blocking": {
+        "nodes": []
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "list:web",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "issues",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "after": null
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issues": {
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNTo1OVrPAAAAAZk98bA="
+       },
+       "nodes": [
+        {
+         "number": 16,
+         "title": "lab 1310 f",
+         "updatedAt": "2026-12-21T10:07:09Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 1,
+          "nodes": [
+           {
+            "number": 15,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 14,
+         "title": "lab 1310 b",
+         "updatedAt": "2026-12-21T10:07:08Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": [
+           {
+            "number": 13,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "number": 13,
+         "title": "lab 1310 a",
+         "updatedAt": "2026-12-21T10:07:07Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 2,
+          "nodes": [
+           {
+            "number": 2,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-api"
+            }
+           },
+           {
+            "number": 14,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 12,
+         "title": "Scratch item",
+         "updatedAt": "2026-12-08T11:21:17Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 4,
+         "title": "Export to CSV",
+         "updatedAt": "2026-12-08T08:06:17Z",
+         "author": null,
+         "parent": {
+          "number": 3,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         },
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 5,
+         "title": "Export progress bar",
+         "updatedAt": "2026-12-08T08:06:02Z",
+         "author": null,
+         "parent": {
+          "number": 3,
+          "repository": {
+           "nameWithOwner": "edgehero/roadmap-lab-web"
+          }
+         },
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 3,
+         "title": "Exports",
+         "updatedAt": "2026-12-08T08:06:01Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": [
+           {
+            "number": 4,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           },
+           {
+            "number": 5,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": []
+         }
+        },
+        {
+         "number": 2,
+         "title": "Rate limit the export endpoint",
+         "updatedAt": "2026-12-08T08:06:00Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": [
+           {
+            "number": 1,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "number": 1,
+         "title": "Retry exports on 429",
+         "updatedAt": "2026-12-08T08:05:59Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 2,
+          "nodes": [
+           {
+            "number": 1,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-api"
+            }
+           },
+           {
+            "number": 2,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         },
+         "blocking": {
+          "nodes": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "list:web",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "pulls",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-web",
+    "after": null
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "pullRequests": {
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoxNVrPAAAAAVQ-9_s="
+       },
+       "nodes": [
+        {
+         "number": 9,
+         "title": "Export to CSV",
+         "updatedAt": "2026-12-08T08:06:15Z",
+         "isDraft": true,
+         "author": null,
+         "closingIssuesReferences": {
+          "nodes": [
+           {
+            "number": 4,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "list:api",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "issues",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-api",
+    "after": null
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "issues": {
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjowNVrPAAAAAZk99_g="
+       },
+       "nodes": [
+        {
+         "number": 2,
+         "title": "lab 1310 c",
+         "updatedAt": "2026-12-21T10:07:08Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": [
+           {
+            "number": 13,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "number": 1,
+         "title": "Expose a retry-after header",
+         "updatedAt": "2026-12-08T08:06:05Z",
+         "author": null,
+         "parent": null,
+         "subIssues": {
+          "nodes": []
+         },
+         "blockedBy": {
+          "totalCount": 0,
+          "nodes": []
+         },
+         "blocking": {
+          "nodes": [
+           {
+            "number": 1,
+            "repository": {
+             "nameWithOwner": "edgehero/roadmap-lab-web"
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "step": "list:api",
+   "method": "POST",
+   "path": "/graphql",
+   "accept": "application/vnd.github.v3+json",
+   "apiVersionSent": null,
+   "query": "pulls",
+   "variables": {
+    "owner": "edgehero",
+    "name": "roadmap-lab-api",
+    "after": null
+   },
+   "status": 200,
+   "apiVersion": null,
+   "answer": {
+    "data": {
+     "repository": {
+      "pullRequests": {
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+       },
+       "nodes": []
+      }
+     }
+    }
+   }
+  }
+ ],
+ "live": {
+  "plan": {
+   "state": "open",
+   "tasks": [
+    {
+     "n": 1,
+     "state": "made",
+     "ref": "github:edgehero/roadmap-lab-web#17",
+     "idKnown": true,
+     "needs": [],
+     "lane": "now"
+    },
+    {
+     "n": 2,
+     "state": "made",
+     "ref": "github:edgehero/roadmap-lab-web#18",
+     "idKnown": true,
+     "needs": [],
+     "lane": "now"
+    },
+    {
+     "n": 3,
+     "state": "made",
+     "ref": "github:edgehero/roadmap-lab-web#19",
+     "idKnown": true,
+     "needs": [
+      2
+     ],
+     "linked": [
+      2
+     ],
+     "lane": "now"
+    }
+   ]
+  },
+  "lanes": {
+   "now": [
+    "github:edgehero/roadmap-lab-web#17",
+    "github:edgehero/roadmap-lab-web#18",
+    "github:edgehero/roadmap-lab-web#19"
+   ],
+   "next": [],
+   "later": [],
+   "notPlanned": []
+  },
+  "calls": [
+   {
+    "step": "taker",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "title": "lab 1310 live 1",
+     "body": "A test issue of the blocked-by lab (#1310): the live check."
+    },
+    "status": 201,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "id": 7153480410,
+     "number": 17,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 live 1",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   },
+   {
+    "step": "taker",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "title": "lab 1310 live 2",
+     "body": "A test issue of the blocked-by lab (#1310): the live check."
+    },
+    "status": 201,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "id": 7153480612,
+     "number": 18,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 live 2",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   },
+   {
+    "step": "taker",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "title": "lab 1310 live 3",
+     "body": "A test issue of the blocked-by lab (#1310): the live check."
+    },
+    "status": 201,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "id": 7153480799,
+     "number": 19,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 live 3",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    }
+   },
+   {
+    "step": "taker",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/19/dependencies/blocked_by",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "issue_id": 7153480612
+    },
+    "status": 201,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "id": 7153480799,
+     "number": 19,
+     "state": "open",
+     "state_reason": null,
+     "title": "lab 1310 live 3",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 1,
+      "total_blocked_by": 1,
+      "blocking": 0,
+      "total_blocking": 0
+     }
+    },
+    "answerKeys": [
+     "active_lock_reason",
+     "assignee",
+     "assignees",
+     "author_association",
+     "body",
+     "closed_at",
+     "comments",
+     "comments_url",
+     "created_at",
+     "events_url",
+     "html_url",
+     "id",
+     "issue_dependencies_summary",
+     "issue_field_values",
+     "labels",
+     "labels_url",
+     "locked",
+     "milestone",
+     "node_id",
+     "number",
+     "performed_via_github_app",
+     "pinned_comment",
+     "reactions",
+     "repository",
+     "repository_url",
+     "state",
+     "state_reason",
+     "status",
+     "sub_issues_summary",
+     "timeline_url",
+     "title",
+     "type",
+     "updated_at",
+     "url",
+     "user"
+    ]
+   },
+   {
+    "step": "read:before",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "issues",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "after": null
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issues": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNTo1OVrPAAAAAZk98bA="
+        },
+        "nodes": [
+         {
+          "number": 19,
+          "title": "lab 1310 live 3",
+          "updatedAt": "2026-12-21T10:11:43Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 1,
+           "nodes": [
+            {
+             "number": 18,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 18,
+          "title": "lab 1310 live 2",
+          "updatedAt": "2026-12-21T10:11:42Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": [
+            {
+             "number": 19,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "number": 17,
+          "title": "lab 1310 live 1",
+          "updatedAt": "2026-12-21T10:11:41Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 16,
+          "title": "lab 1310 f",
+          "updatedAt": "2026-12-21T10:07:09Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 1,
+           "nodes": [
+            {
+             "number": 15,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 14,
+          "title": "lab 1310 b",
+          "updatedAt": "2026-12-21T10:07:08Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": [
+            {
+             "number": 13,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "number": 13,
+          "title": "lab 1310 a",
+          "updatedAt": "2026-12-21T10:07:07Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 2,
+           "nodes": [
+            {
+             "number": 2,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-api"
+             }
+            },
+            {
+             "number": 14,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 12,
+          "title": "Scratch item",
+          "updatedAt": "2026-12-08T11:21:17Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 4,
+          "title": "Export to CSV",
+          "updatedAt": "2026-12-08T08:06:17Z",
+          "author": null,
+          "parent": {
+           "number": 3,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          },
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 5,
+          "title": "Export progress bar",
+          "updatedAt": "2026-12-08T08:06:02Z",
+          "author": null,
+          "parent": {
+           "number": 3,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          },
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 3,
+          "title": "Exports",
+          "updatedAt": "2026-12-08T08:06:01Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": [
+            {
+             "number": 4,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            },
+            {
+             "number": 5,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 2,
+          "title": "Rate limit the export endpoint",
+          "updatedAt": "2026-12-08T08:06:00Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": [
+            {
+             "number": 1,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "number": 1,
+          "title": "Retry exports on 429",
+          "updatedAt": "2026-12-08T08:05:59Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 2,
+           "nodes": [
+            {
+             "number": 1,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-api"
+             }
+            },
+            {
+             "number": 2,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "read:before",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "pulls",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "after": null
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "pullRequests": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoxNVrPAAAAAVQ-9_s="
+        },
+        "nodes": [
+         {
+          "number": 9,
+          "title": "Export to CSV",
+          "updatedAt": "2026-12-08T08:06:15Z",
+          "isDraft": true,
+          "author": null,
+          "closingIssuesReferences": {
+           "nodes": [
+            {
+             "number": 4,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "read:before",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "done",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "since": "2026-12-07T10:11:44.252Z",
+     "first": 50
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issues": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoyM1rPAAAAAZk99pI="
+        },
+        "nodes": [
+         {
+          "number": 15,
+          "createdAt": "2026-12-21T10:07:09Z",
+          "closedAt": "2026-12-21T10:07:10Z",
+          "updatedAt": "2026-12-21T10:07:10Z",
+          "stateReason": "COMPLETED"
+         },
+         {
+          "number": 8,
+          "createdAt": "2026-12-08T08:06:04Z",
+          "closedAt": "2026-12-08T08:06:26Z",
+          "updatedAt": "2026-12-08T08:06:26Z",
+          "stateReason": "DUPLICATE"
+         },
+         {
+          "number": 6,
+          "createdAt": "2026-12-08T08:06:03Z",
+          "closedAt": "2026-12-08T08:06:25Z",
+          "updatedAt": "2026-12-08T08:06:25Z",
+          "stateReason": "NOT_PLANNED"
+         },
+         {
+          "number": 7,
+          "createdAt": "2026-12-08T08:06:03Z",
+          "closedAt": "2026-12-08T08:06:23Z",
+          "updatedAt": "2026-12-08T08:06:23Z",
+          "stateReason": "COMPLETED"
+         }
+        ]
+       },
+       "pullRequests": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoyMlrPAAAAAVQ--Ow="
+        },
+        "nodes": [
+         {
+          "number": 11,
+          "createdAt": "2026-12-08T08:06:23Z",
+          "closedAt": "2026-12-08T08:06:24Z",
+          "updatedAt": "2026-12-08T08:06:24Z",
+          "merged": false,
+          "mergedAt": null
+         },
+         {
+          "number": 10,
+          "createdAt": "2026-12-08T08:06:16Z",
+          "closedAt": "2026-12-08T08:06:22Z",
+          "updatedAt": "2026-12-08T08:06:22Z",
+          "merged": true,
+          "mergedAt": "2026-12-08T08:06:22Z"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "one:before",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "item",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "number": 18
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issueOrPullRequest": {
+        "__typename": "Issue",
+        "number": 18,
+        "state": "OPEN",
+        "updatedAt": "2026-12-21T10:11:42Z",
+        "parent": null,
+        "subIssues": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "totalCount": 0,
+         "nodes": []
+        },
+        "blocking": {
+         "nodes": [
+          {
+           "number": 19,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "one:before",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "item",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "number": 19
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issueOrPullRequest": {
+        "__typename": "Issue",
+        "number": 19,
+        "state": "OPEN",
+        "updatedAt": "2026-12-21T10:11:43Z",
+        "parent": null,
+        "subIssues": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "totalCount": 1,
+         "nodes": [
+          {
+           "number": 18,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          }
+         ]
+        },
+        "blocking": {
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "link:again",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/19/dependencies/blocked_by",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "issue_id": 7153480612
+    },
+    "status": 422,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "message": "An error occurred while adding the blocking issue to the issue. Validation failed: Target issue has already been taken",
+     "documentation_url": "https://docs.github.com/rest/issues/issue-dependencies#add-a-dependency-an-issue-is-blocked-by",
+     "status": "422"
+    }
+   },
+   {
+    "step": "link:again",
+    "method": "GET",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/19/dependencies/blocked_by?per_page=100",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "status": 200,
+    "apiVersion": "2022-11-28",
+    "answer": [
+     {
+      "id": 7153480612,
+      "number": 18,
+      "state": "open",
+      "state_reason": null,
+      "title": "lab 1310 live 2",
+      "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+      "issue_dependencies_summary": {
+       "blocked_by": 0,
+       "total_blocked_by": 0,
+       "blocking": 1,
+       "total_blocking": 1
+      }
+     }
+    ]
+   },
+   {
+    "step": "link:self",
+    "method": "POST",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/19/dependencies/blocked_by",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "issue_id": 7153480799
+    },
+    "status": 422,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "message": "An error occurred while adding the blocking issue to the issue. Validation failed: Target issue cannot be the same as the source issue",
+     "documentation_url": "https://docs.github.com/rest/issues/issue-dependencies#add-a-dependency-an-issue-is-blocked-by",
+     "status": "422"
+    }
+   },
+   {
+    "step": "link:self",
+    "method": "GET",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/19/dependencies/blocked_by?per_page=100",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "status": 200,
+    "apiVersion": "2022-11-28",
+    "answer": [
+     {
+      "id": 7153480612,
+      "number": 18,
+      "state": "open",
+      "state_reason": null,
+      "title": "lab 1310 live 2",
+      "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+      "issue_dependencies_summary": {
+       "blocked_by": 0,
+       "total_blocked_by": 0,
+       "blocking": 1,
+       "total_blocking": 1
+      }
+     }
+    ]
+   },
+   {
+    "step": "close:t2",
+    "method": "PATCH",
+    "path": "/repos/edgehero/roadmap-lab-web/issues/18",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "body": {
+     "state": "closed"
+    },
+    "status": 200,
+    "apiVersion": "2022-11-28",
+    "answer": {
+     "id": 7153480612,
+     "number": 18,
+     "state": "closed",
+     "state_reason": "completed",
+     "title": "lab 1310 live 2",
+     "repository_url": "https://api.github.com/repos/edgehero/roadmap-lab-web",
+     "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 1,
+      "total_blocking": 1
+     }
+    }
+   },
+   {
+    "step": "read:after",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "issues",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "after": null
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issues": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNTo1OVrPAAAAAZk98bA="
+        },
+        "nodes": [
+         {
+          "number": 19,
+          "title": "lab 1310 live 3",
+          "updatedAt": "2026-12-21T10:11:43Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 1,
+           "nodes": [
+            {
+             "number": 18,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 17,
+          "title": "lab 1310 live 1",
+          "updatedAt": "2026-12-21T10:11:41Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 16,
+          "title": "lab 1310 f",
+          "updatedAt": "2026-12-21T10:07:09Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 1,
+           "nodes": [
+            {
+             "number": 15,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 14,
+          "title": "lab 1310 b",
+          "updatedAt": "2026-12-21T10:07:08Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": [
+            {
+             "number": 13,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "number": 13,
+          "title": "lab 1310 a",
+          "updatedAt": "2026-12-21T10:07:07Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 2,
+           "nodes": [
+            {
+             "number": 2,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-api"
+             }
+            },
+            {
+             "number": 14,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 12,
+          "title": "Scratch item",
+          "updatedAt": "2026-12-08T11:21:17Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 4,
+          "title": "Export to CSV",
+          "updatedAt": "2026-12-08T08:06:17Z",
+          "author": null,
+          "parent": {
+           "number": 3,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          },
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 5,
+          "title": "Export progress bar",
+          "updatedAt": "2026-12-08T08:06:02Z",
+          "author": null,
+          "parent": {
+           "number": 3,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          },
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 3,
+          "title": "Exports",
+          "updatedAt": "2026-12-08T08:06:01Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": [
+            {
+             "number": 4,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            },
+            {
+             "number": 5,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": []
+          }
+         },
+         {
+          "number": 2,
+          "title": "Rate limit the export endpoint",
+          "updatedAt": "2026-12-08T08:06:00Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 0,
+           "nodes": []
+          },
+          "blocking": {
+           "nodes": [
+            {
+             "number": 1,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "number": 1,
+          "title": "Retry exports on 429",
+          "updatedAt": "2026-12-08T08:05:59Z",
+          "author": null,
+          "parent": null,
+          "subIssues": {
+           "nodes": []
+          },
+          "blockedBy": {
+           "totalCount": 2,
+           "nodes": [
+            {
+             "number": 1,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-api"
+             }
+            },
+            {
+             "number": 2,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          },
+          "blocking": {
+           "nodes": []
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "read:after",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "pulls",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "after": null
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "pullRequests": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoxNVrPAAAAAVQ-9_s="
+        },
+        "nodes": [
+         {
+          "number": 9,
+          "title": "Export to CSV",
+          "updatedAt": "2026-12-08T08:06:15Z",
+          "isDraft": true,
+          "author": null,
+          "closingIssuesReferences": {
+           "nodes": [
+            {
+             "number": 4,
+             "repository": {
+              "nameWithOwner": "edgehero/roadmap-lab-web"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "read:after",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "done",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "since": "2026-12-07T10:11:52.748Z",
+     "first": 50
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issues": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoyM1rPAAAAAZk99pI="
+        },
+        "nodes": [
+         {
+          "number": 18,
+          "createdAt": "2026-12-21T10:11:42Z",
+          "closedAt": "2026-12-21T10:11:48Z",
+          "updatedAt": "2026-12-21T10:11:48Z",
+          "stateReason": "COMPLETED"
+         },
+         {
+          "number": 15,
+          "createdAt": "2026-12-21T10:07:09Z",
+          "closedAt": "2026-12-21T10:07:10Z",
+          "updatedAt": "2026-12-21T10:07:10Z",
+          "stateReason": "COMPLETED"
+         },
+         {
+          "number": 8,
+          "createdAt": "2026-12-08T08:06:04Z",
+          "closedAt": "2026-12-08T08:06:26Z",
+          "updatedAt": "2026-12-08T08:06:26Z",
+          "stateReason": "DUPLICATE"
+         },
+         {
+          "number": 6,
+          "createdAt": "2026-12-08T08:06:03Z",
+          "closedAt": "2026-12-08T08:06:25Z",
+          "updatedAt": "2026-12-08T08:06:25Z",
+          "stateReason": "NOT_PLANNED"
+         },
+         {
+          "number": 7,
+          "createdAt": "2026-12-08T08:06:03Z",
+          "closedAt": "2026-12-08T08:06:23Z",
+          "updatedAt": "2026-12-08T08:06:23Z",
+          "stateReason": "COMPLETED"
+         }
+        ]
+       },
+       "pullRequests": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOFQwODowNjoyMlrPAAAAAVQ--Ow="
+        },
+        "nodes": [
+         {
+          "number": 11,
+          "createdAt": "2026-12-08T08:06:23Z",
+          "closedAt": "2026-12-08T08:06:24Z",
+          "updatedAt": "2026-12-08T08:06:24Z",
+          "merged": false,
+          "mergedAt": null
+         },
+         {
+          "number": 10,
+          "createdAt": "2026-12-08T08:06:16Z",
+          "closedAt": "2026-12-08T08:06:22Z",
+          "updatedAt": "2026-12-08T08:06:22Z",
+          "merged": true,
+          "mergedAt": "2026-12-08T08:06:22Z"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "one:after",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "item",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "number": 18
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issueOrPullRequest": {
+        "__typename": "Issue",
+        "number": 18,
+        "state": "CLOSED",
+        "updatedAt": "2026-12-21T10:11:48Z",
+        "parent": null,
+        "subIssues": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "totalCount": 0,
+         "nodes": []
+        },
+        "blocking": {
+         "nodes": [
+          {
+           "number": 19,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "step": "one:after",
+    "method": "POST",
+    "path": "/graphql",
+    "accept": "application/vnd.github.v3+json",
+    "apiVersionSent": null,
+    "query": "item",
+    "variables": {
+     "owner": "edgehero",
+     "name": "roadmap-lab-web",
+     "number": 19
+    },
+    "status": 200,
+    "apiVersion": null,
+    "answer": {
+     "data": {
+      "repository": {
+       "issueOrPullRequest": {
+        "__typename": "Issue",
+        "number": 19,
+        "state": "OPEN",
+        "updatedAt": "2026-12-21T10:11:43Z",
+        "parent": null,
+        "subIssues": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "totalCount": 1,
+         "nodes": [
+          {
+           "number": 18,
+           "repository": {
+            "nameWithOwner": "edgehero/roadmap-lab-web"
+           }
+          }
+         ]
+        },
+        "blocking": {
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+}

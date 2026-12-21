@@ -69,12 +69,14 @@ export const PLAN_CLOSED_BY_ITSELF = "itself";
 /** Through which surface a person confirmed it: New task, or the fleet chat's card. */
 export const PLAN_VIA = Object.freeze(["new-task", "chat"]);
 /**
- * Whether GitHub's "blocked by" link is written (issue #1310). It is written from GitHub's documented REST API and has not been
- * measured on github.com, and the owner's decision of 15 Dec is that a link is written where it was measured first, so this is off
- * until a person measures it there: until then what a task needs stands in its text on GitHub, as on GitLab and Azure DevOps.
+ * Whether GitHub's "blocked by" link is written (issue #1310). The owner's decision of 15 Dec is that a link is written where it was
+ * measured first, and it was, on github.com on 2026-12-21 (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`): the real
+ * writer on two private lab repositories, within one and across the two, and drive's real reads of the links. That was with the
+ * gh login's user token, NOT the GitHub App's token a host mints for one repository nor a job's: a link to an issue of another
+ * repository is the one that token may be refused, which the plan then says (`unlinked`) and the goal's page asks a person to add.
  */
-export const GITHUB_BLOCKED_BY_MEASURED = false;
-/** The forges a task's "blocked by" link is written on (Forgejo, measured on Forgejo 15); elsewhere, and between two forges, it stands in the text. */
+export const GITHUB_BLOCKED_BY_MEASURED = true;
+/** The forges a task's "blocked by" link is written on (GitHub, measured on github.com; Forgejo, on Forgejo 15); elsewhere, and between two forges, it stands in the text. */
 export const PLAN_LINK_FORGES = Object.freeze(GITHUB_BLOCKED_BY_MEASURED ? ["github", "forgejo"] : ["forgejo"]);
 /** How long the same goal confirmed again (a second tab, a form sent again) is the plan the first made: no task is made twice. */
 export const PLAN_SAME_MS = 15 * 60_000;

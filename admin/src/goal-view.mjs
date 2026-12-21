@@ -228,9 +228,13 @@ export const clock = (ctx) => (typeof ctx.now === "function" ? ctx.now() : Date.
 export const dateWords = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const tasksWord = (ns) => `${ns.length === 1 ? "task" : "tasks"} ${numbersWords(ns)}`;
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Why what a task needs stands in its text, by the forges a goal's issues go to. */
+/**
+ * Why what a task needs stands in its text, by the forges a goal's issues go to. GitHub's link is written since it was measured on
+ * github.com (`GITHUB_BLOCKED_BY_MEASURED`); its sentence stays for a build that has it off, so the preview never says a link it
+ * does not write.
+ */
 const linkWhy = (kinds) => {
-  const why = [kinds.has("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
+  const why = [kinds.has("github") && !PLAN_LINK_FORGES.includes("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
   return why.length === 0 ? "" : `${upper(why.join("; "))}.`;
 };
 

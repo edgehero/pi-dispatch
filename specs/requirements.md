@@ -9117,7 +9117,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
 - **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
-- **A goal (AMENDED 2026-12-20, #1310, the WorkGoal card; the owner's decisions of 9 and 15 Dec)**: New task's second tab takes a
+- **A goal (AMENDED 2026-12-20, #1310, the WorkGoal card; the owner's decisions of 9 and 15 Dec; CORRECTED 2026-12-21, GitHub's
+  link measured)**: New task's second tab takes a
   goal for one project with a roadmap, in a person's words (600 characters), a date if it has one, and 1 to 8 tasks in order, each
   with a title (120), one of the project's repositories, the earlier tasks it needs first and its text (4,000), all read before
   anything is made; written by hand, or drafted by the fleet chat as a card (`REQ-FLEET-CHAT`), with no paid draft. Its preview
@@ -9125,8 +9126,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   Next), what waits on what, what moves into Now by itself and until when, that the project's own goals stay, and what starts:
   nothing, where drive is in shadow or off, or drive by itself where its real starts are on, which is the yellow preview naming
   the most the tasks may cost. Confirm keeps the plan for the host that keeps the roadmap, which opens each issue once, records
-  it as the person's (`openedFor`, so its follow-ups work), writes "blocked by" on Forgejo and "Needs #N" in the text
-  on GitHub (until its link is measured live), GitLab and Azure DevOps, which drive reads and waits for, places each as the person's move, starts nothing and adds no label. Refused, with nothing kept:
+  it as the person's (`openedFor`, so its follow-ups work), writes "blocked by" on GitHub and Forgejo and "Needs #N" in the text
+  on GitLab and Azure DevOps, between two forges and for a GitHub issue whose own id is not known, which drive reads and waits
+  for, says a link the forge refused on the plan's page with its status, places each as the person's move, starts nothing and
+  adds no label. Refused, with nothing kept:
   a project with no roadmap, one no machine keeps, a text with a key, more than 8 tasks, and a merge grant on the automation
   that works on them where pi-dispatch opens GitHub's issues as its App (`author-not-writer`, question 6 of 9 Dec). The plan's
   page says what became of each task (made, not known and never asked again, refused with Try this one again) and its record
@@ -9138,7 +9141,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   nothing never asked again; a refused one kept for Try this one again; a host that went quiet leaves its task not known; the
   Now limit never passed; one closed issue lets one more in; a pinned or moved one passed over; done and closed by itself
   (`worker/test/goal-plan.test.mjs`); Forgejo's link as measured on Forgejo 15 (`fixtures/goal-lab/forgejo.json`); GitHub's
-  as its documented API has it, not measured live. Given each refusal, nothing kept; given a viewer, an agent token or a
+  as measured on github.com on 2026-12-21 with a user token of the gh login, not the GitHub App's
+  (`fixtures/roadmap-lab/github-blocked-by.json`, replayed through the real writer, readers, plan taker and drive): in one
+  repository and across two, to a closed blocker, the same link again standing and an issue blocked by itself refused.
+  Given each refusal, nothing kept; given a viewer, an agent token or a
   read-only console, no form; the form's script keeps what each task needs by its number (`admin/test/console-goal.test.mjs`,
   `console-actions.test.mjs`). Given the fixture, every state is a golden (`task-new-goal*`, `roadmap-plan.*`).
 
@@ -15495,3 +15501,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1359 row 6, watch and learning as forms) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, New automation's bullet: Watch something and Learning are forms of their own (`p-wae-watch`, `p-wae-learn`), a source changed at `&source=`, a watch rule on its own Edit tab, a learning automation at `&dispatcher=`, the digests a page drew, a box left as drawn keeping the file's value, the widenings, the Assistant's proposal filling them, and who reads what. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the triggers file's forms: NEW person-only `watch-set` and `dispatcher-set`. **UNCHANGED, checked**: `REQ-DISPATCHERS` (the block and what it does; only who may write it moved, which `INT-DISPATCHERS-BLOCK` says), `REQ-CONSOLE-SECURITY` (the two actions are a person's, through the file's one funnel, as Watch's own forms were). |
 | 2026-12-21 (#1359 row 6, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, New automation's bullet of the same day: a change of a source or a learning automation is titled Change and its name with no sentence, a source's and a rule's form keeps the Delete Watch's forms of JSON had (no feature is lost; a learning automation never had one, an owner question), an investigation's skill is refused under its box, and a change that stops a learning automation's open workflows (its step, waits, checkpoint or inputs moved, a move out of steps, a delete) says so on a line of its own, with how many are open where that read answers; a move to shadow says its paid decisions as a new one does. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same two actions; Delete is `watch-rule-set` and `watch-source-set`). |
 | 2026-12-21 (#1359, its last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Automations section done": every page of the section from its Work card and the old cards, their ledgers and the stylesheets pasted from them gone; the section's views with the tab Always on (its page's title and every link that names it); every address the section had before #1534 answering 308 to its page in one redirect with its query, a sign-in's next returning there, and a resident's `?message=` going straight to its Messages tab through one function the old address, the page's 308 and `returnPathOf` share; the week's lane labels cut by the browser where the panel ends. **`REQ-RESIDENT-SERVICES`** and **`REQ-DISPATCHERS`**: their notes naming the old cards say those cards and ledgers were deleted and which Work cards draw them. Every other entry UNCHANGED, checked. |
+| 2026-12-21 (#1310, row A of #1363: GitHub's "blocked by" link measured) | **`REQ-NEW-TASK` CORRECTED**, "A goal": a goal's confirm writes "blocked by" on GitHub too, since the link was measured on github.com on 2026-12-21 with a user token of the gh login (not the GitHub App's, which is not measured); "Needs #N" stands in the text on GitLab, Azure DevOps, between two forges and for a GitHub issue whose own id is not known; a link the forge refused is said on the plan's page with its status. Its acceptance names the fixture replayed through the real writer, readers, plan taker and drive. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (the card's Links row is the preview's line), `REQ-ROADMAPS` (drive waits for a forge's link as it did). |

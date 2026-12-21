@@ -85,7 +85,7 @@ test("a goal's preview: where each goes under the Now limit, the links, what mov
     "\"A customer can schedule an export, and gets it by mail.\"",
     "Opens 3 issues in acme/api and 1 in acme/api-docs, in this order, with pi-dispatch's own GitHub account",
     "Puts tasks 1 and 2 into Now, which then holds 5 of its 5, and tasks 3 and 4 into Next",
-    "Says what waits on what in the issues' own text, \"Needs #12\": task 3 is blocked by 1 and 2, task 4 by 3. GitHub's \"blocked by\" link waits until it is measured on github.com.",
+    "Links what waits on what: task 3 is blocked by 1 and 2, task 4 by 3",
     "Tasks 3 and 4 then go into Now by themselves, one each time an issue of the plan closes and Now has room: until 7 Nov at the latest, or until you close the plan",
     "Starts nothing and adds no label. api's drive is not on: start one with its label, pi:fix. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed",
   ]);
