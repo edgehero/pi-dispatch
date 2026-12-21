@@ -5,7 +5,8 @@ why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap,
 on its own and what waits for you. Issue #1254.
 
 This page covers the roadmap job, its modes, what each update becomes, the Roadmap tab where you move, pin and settle
-what waits for you, its timeline, when it updates on its own, and drive, which starts runs from Now.
+what waits for you, its timeline, one item's page and an update's, when it updates on its own, drive, which starts runs
+from Now, every project on one timeline (Projects, Timeline) and the central lists (Projects, Lists).
 
 ## How it works
 
@@ -116,7 +117,9 @@ when it finishes (within 10 minutes of the last one kept).
 
 Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap), drawn as the WorkRoadmap card
 draws it (#1363): the goals, the lanes and a plan on the left, what waits for you, what changed and how the roadmap is
-kept on the right, and the timeline across the page under them.
+kept on the right, and the timeline across the page under them. It kept the address the old tab had, and so did Projects'
+Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-roadmap-waiting`) lands on what took its part
+([console.md](console.md#roadmaps-the-timeline-and-lists)).
 
 - **Goals**: your goals, as you wrote them (only an operator sees them), how many items closed in the last 14 days
   against what is open on Now, Next and Later, and a tile for the slack and the path to a goal, which wait for
@@ -540,7 +543,9 @@ A central list is a roadmap that is no one project's: "Launch" across the web, a
 four lanes, Now, Next, Later and Not planned, and its items are the open items of the projects it names, as each
 project's own last read holds them, so a list reads no forge of its own. The console's Lists tab (Projects, Lists,
 `/projects/lists`) declares, draws and moves lists, the Projects section's Timeline draws each list as a header row of
-its own, and jobs and residents edit it as below. The fleet chat's list tools are coming.
+its own, and jobs and residents edit it as below. The fleet chat reads every list with every roadmap (`dispatch_roadmap`
+with no project named) and moves, pins and unpins a list's items at once (`dispatch_list_move`, `dispatch_list_pin`,
+`dispatch_list_unpin`, [fleet-chat.md](fleet-chat.md)); declaring, changing and deleting a list stay a person's.
 
 - **The Lists tab.** The one the address names (`?id=launch`, else the first) drawn whole as its board: its name, its
   projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short

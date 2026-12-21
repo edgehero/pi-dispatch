@@ -61,10 +61,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   // Issue #1259: the Projects section and Automation's All.
   ProjectsScreen: 1259, ProjectHome: 1259,
-  // Issue #1254: a project's Roadmap tab, its states, its phone layout and its settings.
-  RoadmapPage: 1254, RoadmapStates: 1254, RoadmapPhone: 1254, RoadmapSettings: 1254, RoadmapGantt: 1254, ProjectsTimeline: 1254,
-  // Central lists: Projects > Lists, built by their console half after #1332 (their backend).
-  RoadmapLists: 1332,
+  // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
+  // ledgers below account for every part of them.
   RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,

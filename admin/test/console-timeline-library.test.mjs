@@ -12,8 +12,12 @@ const row = (over={}) => ({ jobId:"gh-a",host:"host-a",project:"web",outcome:"co
 test("served timeline assets are reproducible from the pinned browser packages and source",async()=>{
   assert.equal(readFileSync(new URL("../src/console/timeline-assets.generated.mjs",import.meta.url),"utf8"),await generatedTimelineAssets());
   const pkg=JSON.parse(readFileSync(new URL("../package.json",import.meta.url)));
-  // Issue #1254: and the roadmap Gantt's arrows, timeline-arrows, bundled beside them with its licence.
-  for(const name of ["vis-timeline","vis-data","moment","timeline-arrows"]) assert.match(pkg.devDependencies[name],/^\d+\.\d+\.\d+$/);
+  for(const name of ["vis-timeline","vis-data","moment"]) assert.match(pkg.devDependencies[name],/^\d+\.\d+\.\d+$/);
+  // Issue #1363: the roadmap Gantt's arrows (timeline-arrows, #1254) left the bundle with the browser's roadmap chart: every
+  // roadmap's timeline is the server's drawing now, and only the run timeline is bundled. The package stays a pinned
+  // devDependency until it is uninstalled.
+  const { TIMELINE_SCRIPT } = await import("../src/console/timeline-assets.generated.mjs");
+  assert.ok(!TIMELINE_SCRIPT.includes("/*! timeline-arrows ") && !TIMELINE_SCRIPT.includes("piDispatchRoadmapTimeline"), "no roadmap chart in the bundle");
 });
 
 test("arbitrary visible ranges stay bounded and refuse malformed inputs before any archive read",()=>{

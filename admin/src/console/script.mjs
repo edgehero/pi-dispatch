@@ -207,7 +207,7 @@ import { ASKED_BY_HEADER } from "./page-ask.mjs";
 import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PANEL_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
@@ -995,6 +995,20 @@ export const CONSOLE_SCRIPT = `"use strict";
     fold.open = true;
     if (typeof fold.scrollIntoView === "function") fold.scrollIntoView({ block: "nearest" });
   }
+  // Issue #1363: a link or a bookmark to a panel of the old layout's roadmap pages (#p-roadmap-waiting, #p-list-lanes) lands on
+  // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
+  // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
+  // open below, as for any link to one.
+  var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
+  function moveOldAnchor() {
+    var id = location.hash.length > 1 ? location.hash.slice(1) : "";
+    var to = id && own(OLD_PANEL_ANCHORS, id) && !document.getElementById(id) ? OLD_PANEL_ANCHORS[id] : null;
+    var target = to ? document.getElementById(to) : null;
+    if (!target) return;
+    history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+  }
+  try { moveOldAnchor(); } catch (e) { /* the page opens at its top */ }
   try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
     try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
