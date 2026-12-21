@@ -269,36 +269,37 @@ export function timelineChart(view) {
     const empty = outOfRange ?? (t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody }));
     return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${empty}${notes.map(note)}${tables}` });
   }
-  // Under the legend, one line as the card's: what the drawing leaves out (every part of it, always), then what its arrows say. How
-  // an estimate and a wait are drawn, and that neither is a promise, fold under it.
-  const line = [leftWords(t, drawn), ...doneWords(t), W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" ");
+  // Under the legend the card's one line, what its arrows and a list's band say, after what the drawing leaves out whenever it does
+  // (each part a line of its own, said every time). How an estimate and a wait are drawn, and that neither is a promise, fold under it.
+  const lines = [...leftWords(t, drawn), ...doneWords(t), [W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" ")];
   const how = [
     estimated > 0 ? `${plural(estimated, "item")} ${estimated === 1 ? "has" : "have"} no forecast yet: drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in its roadmap's order, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
     waiting > 0 ? `${plural(waiting, "item")} ${waiting === 1 ? "waits" : "wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
     W.foot,
-  ].filter(Boolean).join(" ");
-  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend()}${notes.map(note)}${note(line)}${fold(W.howDrawn, null, note(how))}${tables}` });
+  ].filter(Boolean);
+  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend()}${notes.map(note)}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${tables}` });
 }
 
 const weeksOf = (d) => Math.round((d.to - d.from) / (7 * DAY_MS));
 
 /**
- * What the drawing leaves out, in one sentence each, or none: the weeks it draws, where a bar runs on past them (cut at their
+ * What the drawing leaves out, a sentence each, or none: the weeks it draws, where a bar runs on past them (cut at their
  * edge) or an item lies wholly outside them (in the table), and the rows past a band's or the whole's bound. Every part is said
  * whenever it happens, so a bar never ends at the drawing's edge without a word.
  */
 function leftWords(t, d) {
   const out = [];
   if (d.clipped > 0 || d.outside > 0) {
-    // The weeks by their days: "2 weeks" draws from the Monday a week back to the end of the week two weeks on.
-    const span = t.range === "all" && d.cut ? `${weeksOf(d)} weeks, ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}, so its bars stay readable` : `the weeks from ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}`;
-    const cut = d.clipped > 0 ? `${plural(d.clipped, "bar")} that run${d.clipped === 1 ? "s" : ""} on past them ${d.clipped === 1 ? "is" : "are"} cut at their edge` : null;
+    // The weeks by their days: "2 weeks" draws from the Monday a week back to the end of the week two weeks on. Kept under a card
+    // line's 160 characters at any count: the table always says where each bar begins and ends.
+    const span = t.range === "all" && d.cut ? `${weeksOf(d)} weeks, ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}` : `the weeks from ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}`;
+    const cut = d.clipped > 0 ? `${plural(d.clipped, "bar")} run${d.clipped === 1 ? "s" : ""} on past them, cut at their edge` : null;
     const lies = d.outside > 0 ? `${plural(d.outside, "item")} outside them ${d.outside === 1 ? "is" : "are"} in the table below` : null;
-    const tail = cut !== null && lies !== null ? `${cut}, and ${lies}, which says where each begins and ends.` : cut !== null ? `${cut}; the table below says where each begins and ends.` : `${lies}.`;
+    const tail = cut !== null && lies !== null ? `${cut}, and ${lies}.` : cut !== null ? `${cut}; the table below says where ${d.clipped === 1 ? "it ends" : "each ends"}.` : `${lies}.`;
     out.push(`The timeline draws ${span}: ${tail}`);
   }
   if (d.left > 0) out.push(`It draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all: ${plural(d.left, "more item")} ${d.left === 1 ? "is" : "are"} in the table below.`);
-  return out.length === 0 ? null : out.join(" ");
+  return out;
 }
 
 /** What Done (14 days) may be missing: the forge's closed lists cut, or not read. */

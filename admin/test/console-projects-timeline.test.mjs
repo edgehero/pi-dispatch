@@ -172,7 +172,7 @@ test("what the drawing leaves out is always said: a bar cut at the 16th week, it
   const one = (lanes) => ({ rows: [{ project: "api", read: { ...read("api", lanes, [fact(A(1)), fact(A(2))]), current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project: "api", lanes: { notPlanned: [], ...lanes }, why: {}, forecast, dependsOn: {} } } } }] });
   const both = one({ now: [A(1)], next: [A(2)], later: [] });
   const whole = panelOf(await page("", { data: { roadmaps: both } }), "p-wtl-chart");
-  assert.match(whole, /The timeline draws 16 weeks, 28 Sep to 18 Jan 2027, so its bars stay readable: 1 bar that runs on past them is cut at their edge; the table below says where each begins and ends\./, "nothing lies wholly outside, and the cut is said");
+  assert.match(whole, /The timeline draws 16 weeks, 28 Sep to 18 Jan 2027: 1 bar runs on past them, cut at their edge; the table below says where it ends\./, "nothing lies wholly outside, and the cut is said");
   const two = panelOf(await page("range=2w", { data: { roadmaps: both } }), "p-wtl-chart");
   assert.match(two, /The timeline draws the weeks from 28 Sep to 26 Oct: 1 item outside them is in the table below\./);
   assert.doesNotMatch(two, /at most 12 items a band/, "an item outside the weeks is not one past the bounds");
