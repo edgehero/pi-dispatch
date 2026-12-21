@@ -504,7 +504,8 @@ export function roadmapItemOff(view) {
   });
   const table = rows.length === 0 ? note(m.facts === null ? W.offUnread : W.offNone) : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Task</th>${m.act ? html`<th scope="col"><span class="sr">Add it</span></th>` : null}</tr></thead><tbody>${rows}</tbody></table></div>${off.length > ROADMAP_ITEM_ROWS ? note(`and ${off.length - ROADMAP_ITEM_ROWS} more, under Not on the roadmap on ${m.id}'s roadmap`) : null}`;
   if (!m.act) return card({ title: W.offTitle, sub: String(off.length), body: table });
-  const azure = m.members.some((r) => r.startsWith("azure:")) ? note(`${ITEM_MAKE_AZURE_UNTESTED}.`) : null;
+  // Its preview says the rest; the page says its first sentence, in a line a card holds.
+  const azure = m.members.some((r) => r.startsWith("azure:")) ? note(`${ITEM_MAKE_AZURE_UNTESTED.split(". ")[0]}.`) : null;
   const forms = html`<div class="wf-stack">${fold("Add by reference", "an item the roadmap does not hold", addForm(m))}${makeHtml(m)}${azure}</div>`;
   return card({ title: W.offTitle, sub: String(off.length), body: html`${table}${forms}${asksHtml(m)}${note(W.makeNote)}` });
 }

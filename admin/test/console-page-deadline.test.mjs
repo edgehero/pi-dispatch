@@ -376,7 +376,7 @@ const CASES = [
   { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" }, { page: "resident-new", qs: "" },
   { page: "config" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices" }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
-  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
+  { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-roadmap-item", qs: "id=web&item=github%3Aacme%2Fweb%237" }, { page: "project-skills", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
   // for once the snapshot answered, beside what applies (issue #1359).
   { page: "trigger", qs: "index=0", label: "a trigger with follow-ups", answers: { "fleet.snapshot": () => ({ ...READS["fleet.snapshot"][1](), triggers: { triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", resume: true }] } }) }, starts: { "fleet.followUpTotals": [1] } },
