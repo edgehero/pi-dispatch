@@ -78,9 +78,10 @@ export function makePrepareWorkspace({
 	// may mount. The host-only authStoreDir also protects the refresh store for every local job (#781).
 	// Null (a bare dispatcher) passes none, and prepareLocal then judges nothing but the folder itself.
 	localPlacement = null,
-	// Issue #505: `(job) => null | { body } | { outcome: "policy", reason }`, the portfolio snapshot builder
+	// Issue #505: `(job, { queueJobId }) => null | { body } | { outcome: "policy", reason }`, the portfolio snapshot builder
 	// (portfolio-snapshot.mjs `makePortfolioSnapshot`). Asked only for a local job the processor confirmed as a portfolio
-	// job (`portfolio: true` below); null (a bare dispatcher) writes no snapshot for any job.
+	// job (`portfolio: true` below); null (a bare dispatcher) writes no snapshot for any job. The queue's job id names the
+	// job in the copy the console reads (issue #1318).
 	portfolioSnapshot = null,
 	// Issue #1254: `(job, project) => { body } | { outcome: "policy", reason }`, the roadmap snapshot builder
 	// (roadmap-snapshot.mjs `makeRoadmapSnapshot`), asked only for a cron job the processor confirmed keeps a roadmap.
@@ -221,7 +222,7 @@ export function makePrepareWorkspace({
 			const event = localEventContext(job, queueJobId, findPreviousRun);
 			// The snapshot only for a confirmed portfolio job, and never for a chained child or a manual run, whatever its data
 			// says (the processor's gate already holds both; this keeps a direct caller to the same rule).
-			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
+			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job, { queueJobId }) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
 			const onCopy = (prepared) => (ofTask && prepared?.outcome !== "policy" ? folderTasks.copy(prepared, job) : prepared);
 			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task, jobDir, event, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
 		}

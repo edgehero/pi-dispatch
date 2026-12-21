@@ -94,6 +94,7 @@ import { repositoryLockDisplay, asWritten, parseTriggers, parseTriggersDocument,
 import { ENVELOPE_VERSION, envelopeDigest, parseEnvelope } from "@edgehero/pi-dispatch/envelope";
 import { OTHER, PLAN_VERSION, envelopeEntries, scopeRef } from "@edgehero/pi-dispatch/priorities";
 import { ALLOC_EXPECTED_KEY, ALLOC_LOG_KEY, ALLOC_PLAN_KEY, makeAllocationAudit, makeAllocationState, parseState } from "@edgehero/pi-dispatch/allocation";
+import { PORTFOLIO_EVIDENCE_KEY, parsePortfolioEvidence } from "@edgehero/pi-dispatch/portfolio-evidence";
 import { DOLLAR_KEY_PREFIX } from "@edgehero/pi-dispatch/dollar-budget";
 import { removeHeldJob, requestCancel, withdrawCancel } from "@edgehero/pi-dispatch/cancel-state";
 import { makeRunBudgetLedger } from "@edgehero/pi-dispatch/run-budget-ledger";
@@ -1987,7 +1988,7 @@ const ENVELOPE_UNSET = "PI_ENVELOPE_FILE is unset, so the worker reads no envelo
 
 /** The Valkey keys of the applied split; `prefix` exists for the live tests alone, as in `makeAllocationState`. */
 function allocKeys(prefix) {
-  return prefix ? { plan: `${prefix}:plan`, log: `${prefix}:log`, expected: `${prefix}:envelope:expected` } : { plan: ALLOC_PLAN_KEY, log: ALLOC_LOG_KEY, expected: ALLOC_EXPECTED_KEY };
+  return prefix ? { plan: `${prefix}:plan`, log: `${prefix}:log`, expected: `${prefix}:envelope:expected`, snapshot: `${prefix}:snapshot` } : { plan: ALLOC_PLAN_KEY, log: ALLOC_LOG_KEY, expected: ALLOC_EXPECTED_KEY, snapshot: PORTFOLIO_EVIDENCE_KEY };
 }
 
 /**
@@ -2574,6 +2575,8 @@ function pick(obj, fields) {
  *     passes, so it is drawn through the control-byte gate and never reaches a tool result or a message;
  *   - `expected`: `alloc:envelope:expected`, the digest the fleet re-bases onto;
  *   - `log`: the newest `limit` rows of `alloc:log`, newest first, through an allowlist (no `reasons`);
+ *   - `snapshot` (issue #1318): what the last portfolio snapshot gave per project, `alloc:snapshot` rebuilt by the worker's
+ *     own reader (`parsePortfolioEvidence`: counts and why words, `{ newer }` or `{ corrupt }`), null when none was kept;
  *   - `spend` (with an `envelope`): the envelope window's counters, spent and held, under the worker's own keys:
  *     the deployment, each envelope entry (`project:<id>`, `_other` included) and each project member's repo ledger,
  *     with each key's NAME, so an operator can find it in `valkey-cli`.
@@ -2595,9 +2598,9 @@ export async function readAllocations({ url, envelope = null, projects = [], now
     const left = failFast ? Math.max(1, timeoutMs - (performance.now() - startedAt)) : timeoutMs;
     const keys = allocKeys(prefix);
     const work = (async () => {
-      const [planText, expected, logRaw] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected), redis.lrange(keys.log, 0, Math.max(0, limit - 1))]);
+      const [planText, expected, logRaw, snapshotText] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected), redis.lrange(keys.log, 0, Math.max(0, limit - 1)), redis.get(keys.snapshot)]);
       const parsed = parseState(planText);
-      const out = { state: null, expected: expected ?? null, log: [] };
+      const out = { state: null, expected: expected ?? null, log: [], snapshot: parsePortfolioEvidence(snapshotText) };
       if (parsed?.newer) out.stateProblem = "newer";
       else if (parsed && parsed.corrupt !== undefined) out.stateProblem = "unreadable";
       else if (parsed) out.state = { ...pick(parsed, STATE_FIELDS), ...(withReasons ? { reasons: isPlainObject(parsed.reasons) ? { ...parsed.reasons } : {} } : {}) };

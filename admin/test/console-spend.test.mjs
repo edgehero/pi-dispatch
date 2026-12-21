@@ -1039,3 +1039,19 @@ test("issue #1008: Metered and plan names a model run on a subscription as one, 
   assert.match(text, /\$59\.75 notional/);
   assert.match(text, /<span class="sp-mp__k">metered<\/span><span class="sp-mp__t"><b>qwen-max<\/b>/);
 });
+
+test("issue #1318: a project row's line says Now, Next and an item's median cost as the snapshot gave them, and not known with why where it gave none", async () => {
+  const { SPLIT_EVIDENCE_WHY_WORDS, splitEvidenceLine } = await import("../src/console/panels/spend.mjs");
+  const { ITEM_COST_NULL_WHYS, ROADMAP_NULL_WHYS } = await import("@edgehero/pi-dispatch/portfolio-evidence");
+  const roadmap = { mode: "keep", now: 3, next: 5, later: 11, notPlanned: 2, waiting: 1, blocked: 2, openPullRequests: 2, done14d: 6 };
+  const itemCost = { items: 17, medianMicros: 610000, p80Micros: 1400000, medianDays: 2, p80Days: 6, complete: true };
+  const at = (row) => splitEvidenceLine({ projects: { shop: row } }, "shop");
+  assert.equal(at({ roadmap, itemCost }), "Now 3, Next 5; an item $0.61 in 2 days (median of 17)");
+  assert.equal(at({ roadmap, itemCost: { ...itemCost, complete: false } }), "Now 3, Next 5; an item $0.61 in 2 days (median of 17, some runs not read)");
+  assert.equal(at({ roadmap: null, roadmapWhy: "none", itemCost: null, itemCostWhy: "unread" }), "Now and Next not known (no update yet); an item's cost not known (not read)");
+  assert.equal(at({ roadmap: null, roadmapWhy: "constructor", itemCost: null, itemCostWhy: "a word from a newer worker" }), "Now and Next not known; an item's cost not known", "a word this console does not know is not drawn");
+  assert.equal(splitEvidenceLine({ projects: {} }, "shop"), "Now and Next not known; an item's cost not known", "a project the snapshot did not have");
+  assert.equal(splitEvidenceLine({ projects: { _other: { roadmap: null, roadmapWhy: "not-a-project" } } }, "_other"), null, "_other is no project");
+  // Every why the worker gives, but `_other`'s, has its words here.
+  for (const why of [...new Set([...ROADMAP_NULL_WHYS, ...ITEM_COST_NULL_WHYS])].filter((w) => w !== "not-a-project")) assert.ok(Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why), why);
+});

@@ -2355,8 +2355,14 @@ refactor apart.
                     "spentMicros": 0,
                     "members": [ { "ref": "<8 hex>", "label": "github:acme/web | local:<basename>",
                                    "weight"?: 0, "allocationMicros"?: 0, "spentMicros"?: 0 } ],
-                    "runs7d": { "completed": 0, "policy": 0, "failed": 0, "byReason": { "<token>": 0 } } } ],
-    "fleet": { "runsComplete": true } }
+                    "runs7d": { "completed": 0, "policy": 0, "failed": 0, "byReason": { "<token>": 0 } },
+                    "roadmap": { "mode": "advise|keep|drive", "now": 0, "next": 0, "later": 0, "notPlanned": 0,
+                                 "waiting": 0, "blocked": 0 | null, "openPullRequests": 0 | null, "done14d": 0 | null } | null,
+                    "roadmapWhy"?: "off|none|unread|not-a-project",
+                    "itemCost": { "items": 5, "medianMicros": 0, "p80Micros": 0, "medianDays": 0, "p80Days": 0,
+                                  "complete": true } | null,
+                    "itemCostWhy"?: "too-few-items|unread|not-a-project" } ],
+    "fleet": { "runsComplete": true, "blocksOmitted"?: true } }
   ```
   - **The content rule**: ids, digests, integers, ISO instants and fixed enum tokens, plus two kinds of operator
     configuration: project ids and a member's label (a forge member as `projects.json` stores it, a folder as
@@ -2383,7 +2389,53 @@ refactor apart.
   - `runs7d` counts the last 7 days from the local run history merged with the Valkey run mirror (`readMirroredRuns`,
     `mergeRuns`), by the record's `project` (a project the envelope does not name counts under `_other`).
     `fleet.runsComplete` is false when `PI_WORKER_NAME` is unset (no mirror), when the mirror could not be read or was
-    cut short, or when a local record could not be read.
+    cut short, or when a local record could not be read. AMENDED 2026-12-21 (#1318): the history is read 90 days back
+    for `itemCost`; a mirror read cut short whose runs reach back past the last 7 days leaves those 7 whole, and a newer
+    release's record outside them leaves them whole, so `runsComplete` says of `runs7d` what it said before.
+  - **`roadmap` and `itemCost` (AMENDED 2026-12-21, issue #1318)**: per project, two blocks of counts under the content
+    rule above, `version` still 1 (additive: a flow that does not know them reads the rest as before). Read, never
+    written: the snapshot changes no roadmap (`REQ-ROADMAPS`). Their shapes, the why words and the console's copy are
+    `worker/src/portfolio-evidence.mjs`; the counting is `roadmapCountsOf` and `itemCostOf` in portfolio-snapshot.mjs.
+    - `roadmap`, from `roadmap:<p>` and `roadmap:<p>:items` (`INT-ROADMAP-STATE`) and the project's `roadmap.mode` in
+      projects.json: how many references each lane holds; `waiting`, the items on Now, Next and Later the roadmap in force
+      says wait for someone (`waitsFor`); `blocked`, those of them whose forge "blocked by" link names an item the last
+      read still holds open; `openPullRequests`, the pull requests the last read holds; `done14d`, what the last read
+      says closed in the Done window (`ROADMAP_DONE_DAYS`) as `completed`, `merged` or `closed`, never `not-planned`.
+      The last three are null while no read is kept. Null, with `roadmapWhy`, when projects.json keeps no roadmap for the
+      project or its mode is `off` (`off`), when it is on and nothing is stored yet (`none`), when Valkey did not answer
+      or holds what this release cannot read (`unread`), and for `_other` (`not-a-project`).
+    - `itemCost`, from the project's run records 90 days back (`ITEM_COST_DAYS`, the owner's decision of 9 Dec), grouped
+      by the item each ran on (`runItemOf`: a forge job's `target` under its `kind`, lower case, or a council's item; a
+      folder's, a cron run's, a watch's and a merge review's record names no forge item): the items that closed as done
+      inside the window and had at least one run. An item closed as done by the roadmap's last read where it holds the
+      item (`done`, as for `done14d`; `not-planned` is no item), else by its work record's lane facts (`work:f:<item>`,
+      `INT-WORK-RECORD`): an issue closed (the forge's reason is not kept there, so it counts as the roadmap's `closed`
+      does) or a pull request merged. A pull request its issue's record names (`pr.number`) is part of the issue's item.
+      An item's cost is the sum of its runs' billed micro-dollars (`runBilledMicros`: `dollars.settledMicros`, else the
+      metered `tokens.cost`, the work record's own rule); its days are whole days rounded up from its first run (the
+      earlier of the first run read and its work record's `since`) to its close. `medianMicros`, `p80Micros`,
+      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. Null,
+      with `itemCostWhy`, below 5 items (`too-few-items`, `ITEM_COST_MIN_ITEMS`), when the roadmap's or the work records'
+      reads failed (`unread`), and for `_other`. `complete` is false when the 90 days of runs were not read whole (the
+      mirror off, unread or cut, a local record unreadable, a newer release's record left out), when an item's first run
+      (its work record's `since`, else its creation on the forge) is older than the reach (`PI_LOG_RETENTION_DAYS` where
+      under 90), or when a work record of a newer release left an item's close unknown. The window is bounded in
+      practice by how long a close is known: a work record lives 35 days after its last write (`WORK_KEPT_MS`) and the
+      roadmap's Done 14 days, so an item that closed earlier is not found; `complete` does not say that.
+    - **The 64 KiB bound stays.** projects.json sets no project count; the blocks add up to about 430 bytes a project
+      at their widest, so a snapshot of 81 one-member projects holds them, measured in the test. A snapshot that would
+      pass 64 KiB with them is written without them (every row as before #1318, no block key) and `fleet.blocksOmitted`
+      true, logged `portfolio_snapshot_blocks_dropped`; one over 64 KiB even then is refused as before. So no deployment
+      whose manager ran before #1318 is refused for them.
+    - **The console's copy, `alloc:snapshot`** (`PORTFOLIO_EVIDENCE_KEY`): after a snapshot is written, one JSON value
+      `{ v: 1, at, jobId, triggerId, projects: { <id>: { roadmap, roadmapWhy?, itemCost, itemCostWhy? } } }`, overwritten
+      by each portfolio job and never expiring, so Budget split shows what the last snapshot gave
+      (`REQ-OPERATOR-CONSOLE-SCREENS` (e)); where the blocks were left out each project says `oversize`. Written without
+      being awaited: it is a view, and a write that fails is logged `portfolio_evidence_unwritten` and costs the job
+      nothing. Its reader (`parsePortfolioEvidence`) rebuilds every field, answers `{ newer: true }` for a later `v` and
+      `{ corrupt: true }` for one that does not decode. An earlier console does not read it.
+    - **`outcomes30d`** (merged pull requests, first-pass merges, reverts and cost per merged pull request in 30 days),
+      the issue's third block, comes with #1308's outcome store; it is not in the snapshot yet.
   - A Valkey fault while building it (the reconcile, `alloc:log`, the counters) throws InfraRetry: nothing is reserved
     yet. Over 64 KiB, the job is refused as `portfolio-snapshot-oversize` (`INT-RUN-HISTORY-FILE-CONTRACT`) before the
     reserve. It is built at prepare and the plan is collected at most `JOB_TIMEOUT_MS` later; the plan's `basis` makes
@@ -23562,3 +23614,4 @@ is said before a run draws it.
 | 2026-12-21 (#1359 row 6, watch and learning as forms) | **`INT-CONSOLE-CHAT-API` AMENDED** in "A proposal's card": `dispatch_trigger_add` of kind `watch` or `learning` proposes its form's boxes as `form`, never a digest or a secret's value, and its card fills the form and writes nothing. **`INT-DISPATCHERS-BLOCK` AMENDED**, NEW bullet "Who writes it": a person in the file or on the learning form (`dispatcher-set`), which keeps what it does not draw. **UNCHANGED, checked**: `INT-TRIGGERS-FILE-CONTRACT` (no field or version added; a workflow dispatcher's version 17 is the funnel's), `INT-CONSOLE-AUDIT-LOG` (a write row's `kind` is the action's name, `watch-set` or `dispatcher-set`, within `CONSOLE_AUDIT_KIND_RE`). |
 | 2026-12-21 (#1310, row A of #1363: GitHub's "blocked by" link measured on github.com and switched on) | **`INT-ROADMAP-ITEMS` AMENDED** (MEASURED): GitHub's item reader bullet gains a goal's link write, `POST .../dependencies/blocked_by` with the blocker's `issue_id`, measured on two private lab repositories with a user token of the gh login, not the App's token nor a job's: 201 with the blocked issue as its body, in one repository, across two and to a closed blocker; no `X-GitHub-Api-Version` needed. **CORRECTED** from the measured answer: the same link again is a 422 that only its English words tell from an issue blocked by itself, so the writer reads the issue's `blocked_by` list on a 422 and a link it names stands; any other 422 is thrown and said (`unlinked`). The open list's `blockedBy` keeps a closed blocker, and its `totalCount` counts it. **`INT-ROADMAP-DRIVE` AMENDED** (MEASURED): the real plan taker's link held the third task on github.com while its blocker was open and freed it once it closed, through drive's own reads and `driveCandidate`, no job started. **UNCHANGED, checked**: `INT-ROADMAP-STATE` (a task's `linked`, `unlinked` and `texted` as they were; `GITHUB_BLOCKED_BY_MEASURED` now adds GitHub to `PLAN_LINK_FORGES`), `INT-ROADMAP-EDIT`, `INT-CONSOLE-CHAT-API` (the card's Links row says what the preview says), `INT-WORK-RECORD`; and `CONST-TRIGGER-AUTHOR-GATE`, whose drive exception already says a link where the forge's was measured, else "Needs #N". |
 | 2026-12-21 (#1310, row A's review) | **`INT-ROADMAP-ITEMS` CORRECTED**, GitHub's link: a goal asks it within one repository only, since the App's token is minted for the blocked issue's one repository and only a user token was measured across two (`GITHUB_CROSS_REPO_LINK_MEASURED` false, `linkedBetween`); a need of another repository stands in the issue's text. The fixture's version note corrected: the read named 2026-03-10 is recorded (`rest:aBlockedBy2026`) beside one named none at the same moment, and the one that named 2022-11-28 says so. **`INT-ROADMAP-STATE` CORRECTED**, the plans bullet: a made task's `linked`, `unlinked` and `texted` described, and a plan changed under the host between an issue's make and its links says each link unlinked, with no status, where it said nothing. **UNCHANGED, checked**: `INT-ROADMAP-DRIVE` (drive reads such a need from the plan while it is open, as before). |
+| 2026-12-21 (#1318, a project's roadmap and item cost in the portfolio snapshot) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: per project the blocks `roadmap` (mode, the four lanes' counts, waiting, blocked, open pull requests and done in 14 days, the last three null before a read) and `itemCost` (items, nearest-rank median and 80th percentile of an item's billed micro-dollars and whole days, `complete`), each null with `roadmapWhy` or `itemCostWhy` (`off`, `none`, `unread`, `not-a-project`; `too-few-items`, `unread`, `not-a-project`); read only, no reference, title, text or path; the history read 90 days back with `runsComplete` still about the last 7; the 64 KiB bound kept by writing a snapshot without the blocks (`fleet.blocksOmitted`) before refusing it, measured at 81 one-member projects with the blocks at their widest; the console's copy `alloc:snapshot`, written unawaited, its reader rebuilding every field; `outcomes30d` left for #1308. `version` stays 1. **`INT-PRIORITIES-PLAN-CONTRACT`, `INT-ENVELOPE-FILE-CONTRACT`, `INT-ROADMAP-STATE`, `INT-WORK-RECORD` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: the plan stays weights only, nothing is written to the roadmap or work keys, and no run record field or reason is added. **Code evidence**: worker/src/portfolio-evidence.mjs -> evidenceOf, portfolioEvidenceOf, parsePortfolioEvidence, PORTFOLIO_EVIDENCE_KEY, ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS; worker/src/portfolio-snapshot.mjs -> roadmapCountsOf, itemCostOf, runItemOf, buildPortfolioSnapshot, makePortfolioSnapshot, readLocalRuns; worker/src/work-record.mjs -> runBilledMicros; admin/src/read-model.mjs -> readAllocations; admin/src/insights-assembly.mjs -> assembleAllocationView. |

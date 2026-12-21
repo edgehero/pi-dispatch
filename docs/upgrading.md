@@ -702,6 +702,26 @@ beside the message left behind (it is the Overview's), and a sign-in link that n
 (`/spend/flows`, `/insights/flows`) keeps the map's view, rule, paths and project and leaves Spend's `range` behind. The week's lane labels on the Automations list take the room the panel has. A console-only
 change: nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
 
+## Next release: a project's roadmap and item cost in the portfolio snapshot
+
+Issue #1318: a portfolio job's snapshot (`/job/portfolio.json`) gives each project two more blocks, `roadmap` (its Now, Next
+and Later, what waits, what is blocked, its open pull requests and what was done in 14 days) and `itemCost` (what a finished
+item cost and how many days it took, median and 80th percentile, over 90 days), each null with a word beside it saying why
+([what the snapshot holds](portfolio-manager.md#what-the-snapshot-holds)). Its `version` stays 1, and a flow that does not know
+the blocks reads the rest as before. Budget split shows each project's Now and Next and an item's cost beside its row, as the
+last snapshot gave them ([Spend views](insights.md)).
+
+| What | Changes | An earlier release |
+|---|---|---|
+| `/job/portfolio.json` | Per project `roadmap`, `itemCost`, and `roadmapWhy` or `itemCostWhy` beside a null one; `fleet.blocksOmitted` where a snapshot would have passed 64 KiB with them and was written without them. The worker reads run records 90 days back for it, where it read 7. | A worker of an earlier release writes neither: a flow that reads them finds no key, which the example's report says as "not in the snapshot". |
+| Valkey keys | NEW `alloc:snapshot` ([backup](backup.md)): one value, what the last snapshot gave per project, counts and why words only, overwritten by each portfolio job. | A console of an earlier release does not read it. A console of this release meeting no value (no portfolio job ran on a worker of this release) says that no snapshot has given the numbers yet; one a newer worker kept, that it was kept by a newer pi-dispatch. |
+
+Upgrade in any order. The worker that runs the portfolio job writes the blocks and the copy; the console reads the copy. Copy
+the example's new step and report ([`examples/portfolio-manager`](../examples/portfolio-manager/)) into your own flow to use
+them; your plan stays weights only and the host's rules are unchanged. Nothing migrates and no older-state detector is
+needed: `alloc:snapshot` has no older shape. Rolling back leaves the key unread; delete it with
+`valkey-cli DEL alloc:snapshot` if you roll back for good.
+
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
 5.7.8 ships everything since 5.7.7: issue #1520 (pull request #1521), issue #1522 (pull request #1523) and the first part

@@ -119,10 +119,12 @@ A portfolio job runs a flow that reads the budget and proposes a split, with no 
 
 - **What it reads.** The worker writes `/job/portfolio.json` for it: the envelope's numbers, the applied plan (its id is
   the next plan's `basis`, or `null` when no plan applied), the trigger's last attempt, and for each project its floor,
-  weight, allocation, what it has spent in the window, and its runs of the last 7 days. Money is in micro-dollars.
+  weight, allocation, what it has spent in the window, its runs of the last 7 days, and (issue #1318) its roadmap's
+  counts and what a finished item cost and took ([what the snapshot holds](portfolio-manager.md#what-the-snapshot-holds)). Money is in micro-dollars.
   The file holds ids, numbers and operator labels (a project member as `github:acme/web` or `local:<folder name>`): no issue text, no titles, no plan reasons and no paths. Spending is read from
   the counters every host shares; run counts cover the whole fleet only when `PI_WORKER_NAME` is set (the run
-  mirror), and `fleet.runsComplete` says which. A snapshot over 64 KiB refuses the job as
+  mirror), and `fleet.runsComplete` says which. A snapshot that would pass 64 KiB with the roadmap and item cost blocks
+  is written without them (`fleet.blocksOmitted`); one over 64 KiB even then refuses the job as
   `portfolio-snapshot-oversize` before it costs anything.
 - **What it writes.** `/outbox/priorities.json`, the plan format of the operator's own tool. The worker reads it
   after the container completes and applies it under the same rules: the step, the interval, the floors.

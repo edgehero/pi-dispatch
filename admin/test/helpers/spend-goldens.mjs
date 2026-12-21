@@ -33,6 +33,20 @@ const graph = () => buildGraphModel({
   chainEdges: { edges: [], refusals: { fix: 1 }, truncated: false },
   caps: { chainDepthMax: 1, chainMaxPerJob: 2, windowDays: 30 }, nowMs: NOW,
 });
+/**
+ * Issue #1318: what the last portfolio snapshot gave per project, as `assembleAllocationView` carries `alloc:snapshot`: web
+ * keeps a roadmap and finished twelve items; ops keeps none and finished too few to measure.
+ */
+export const SPLIT_SNAPSHOT = Object.freeze({
+  at: iso(NOW - DAY),
+  triggerId: "pm-weekly",
+  jobId: "gh-portfolio",
+  projects: {
+    _other: { roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
+    web: { roadmap: { mode: "keep", now: 2, next: 4, later: 7, notPlanned: 1, waiting: 1, blocked: 1, openPullRequests: 2, done14d: 3 }, itemCost: { items: 12, medianMicros: 610000, p80Micros: 1400000, medianDays: 2, p80Days: 6, complete: true } },
+    ops: { roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" },
+  },
+});
 export function spendFixture() {
   const rs = records();
   const fold = foldOf(rs);
@@ -40,7 +54,7 @@ export function spendFixture() {
   const budget = { day: { reserved: 3, cap: 10, state: "ok" }, week: { reserved: 7, cap: 30, state: "ok" }, month: { reserved: 12, cap: 100, state: "ok" }, softHoldPct: 80, tokens: { spent: 360, cap: 10000 }, scoped: [], dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "day", counterMicros: 2600000, capMicros: 10000000 }, { ledger: "deployment", name: "Deployment", window: "week", counterMicros: 2600000, capMicros: 50000000 }] } };
   const envelope = { window: "week", totalMicros: 50000000, floors: { web: 5000000, ops: 0 }, defaultWeights: { web: 3, ops: 1 }, delegation: { enabled: true, writers: ["operator-session", "portfolio-job"], maxStepPct: 25, minIntervalHours: 24, maxPlanDays: 7 } };
   const state = { planId: "0123456789abcdef", writer: "portfolio-job", jobId: "gh-portfolio", triggerId: "pm-weekly", model: "acme/model-1", appliedAt: iso(NOW - DAY), validUntil: iso(NOW + DAY), clamped: true, allocations: { web: 35000000, ops: 15000000 }, weights: { web: 3, ops: 1 }, unallocated: 0, reasons: { web: SPEND_HOSTILE_REASON, ops: "Keep capacity for maintenance." } };
-  const allocation = { window: "week", totalMicros: 50000000, floors: envelope.floors, delegation: true, digest: "fixture-digest", envelope, hosts, state, spend: { deployment: 2600000, projects: { web: 2300000, ops: 300000 } }, counts: { refusals: { "allocation-cap": 2, "envelope-mismatch": 1, "portfolio-no-envelope": 0, "portfolio-snapshot-oversize": 0 }, plans: { applied: 1 } }, log: [{ at: iso(NOW - DAY), writer: "portfolio-job", outcome: "applied", host: "build3", planId: "0123456789abcdef", weights: state.weights }, { at: iso(NOW - 2 * DAY), writer: "operator-session", outcome: "applied", host: "mini1", planId: "fedcba9876543210", weights: { web: 1, ops: 1 } }, { at: iso(NOW - 3 * DAY), writer: "operator-session", outcome: "duplicate", host: "build3", planId: "fedcba9876543210", weights: { web: 1, ops: 1 } }, { at: iso(NOW - 4 * DAY), writer: "default", outcome: "refused", host: "build3", planId: null, weights: null }] };
+  const allocation = { window: "week", totalMicros: 50000000, floors: envelope.floors, delegation: true, digest: "fixture-digest", envelope, hosts, state, spend: { deployment: 2600000, projects: { web: 2300000, ops: 300000 } }, counts: { refusals: { "allocation-cap": 2, "envelope-mismatch": 1, "portfolio-no-envelope": 0, "portfolio-snapshot-oversize": 0 }, plans: { applied: 1 } }, log: [{ at: iso(NOW - DAY), writer: "portfolio-job", outcome: "applied", host: "build3", planId: "0123456789abcdef", weights: state.weights }, { at: iso(NOW - 2 * DAY), writer: "operator-session", outcome: "applied", host: "mini1", planId: "fedcba9876543210", weights: { web: 1, ops: 1 } }, { at: iso(NOW - 3 * DAY), writer: "operator-session", outcome: "duplicate", host: "build3", planId: "fedcba9876543210", weights: { web: 1, ops: 1 } }, { at: iso(NOW - 4 * DAY), writer: "default", outcome: "refused", host: "build3", planId: null, weights: null }], snapshot: SPLIT_SNAPSHOT };
   return { nowMs: NOW, window: "7d", projects: [{ id: "web", name: "Web" }, { id: "ops", name: "Operations" }], fold, recent24h: fold, graph: graph(), budget, hosts, spend: { ...spendSummaryOf({ records: rs, hosts, budget, nowMs: NOW, jobCapMicros: 2000000 }), ...spendChartsOf({ records: rs, sinceMs: NOW - 7 * DAY, nowMs: NOW, jobCapMicros: 2000000, heldMicros: 2000000 }) }, allocation, meteredCostsMicros: [100000, 200000, 300000], capacity: capacityViewOf(computeCapacity({ records: rs, windowStartMs: NOW - DAY, nowMs: NOW, bucketMs: HOUR })), sizing: null };
 }
 
@@ -102,6 +116,9 @@ const states = {
   "spend-split-no-envelope.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ unset: true }) }),
   "spend-split-invalid.operator": () => drawSpend("insights-budget-split", { payload: allocationState({ problem: "invalid envelope fields" }) }),
   "spend-split-no-plan.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ state: null }) }),
+  // Issue #1318: no portfolio snapshot has kept its numbers yet (none ran, or every worker is older), and one a newer worker kept.
+  "spend-split-no-snapshot.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ snapshot: null }) }),
+  "spend-split-snapshot-newer.operator": () => drawSpend("insights-budget-split", { payload: allocationState({ snapshot: { newer: true } }) }),
   "spend-split-mismatch.operator": () => drawSpend("insights-budget-split", { payload: allocationState({ mismatch: true }) }),
   "spend-split-unreachable.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationUnread() }),
   "spend-split-newer.viewer": () => drawSpend("insights-budget-split", { role: "viewer", payload: allocationState({ stateProblem: "newer" }) }),

@@ -2905,7 +2905,8 @@ export async function startWorker(
 	// The snapshot a confirmed portfolio job reads as /job/portfolio.json, built at prepare. The run counts are complete
 	// only with the run mirror, which a declared worker name arms (the `runMirror` rule below).
 	// `indexMax` (issue #761): the snapshot reads the whole index, which this host's own trim keeps at or under its cap.
-	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, log });
+	// `retentionDays` (issue #1318): how far back this host keeps run records, which bounds the 90 days `itemCost` reads.
+	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, log });
 	// Issue #1254: the roadmap. Its readers take this host's own forge credentials, as the merge gate's reads do (a GitHub
 	// token narrowed to one repository's issues and pull requests; the other forges' job tokens), on the host and never in
 	// a job. One live-file check is shared by the pickup gate and the collector, as the portfolio flag's is.

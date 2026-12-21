@@ -59,15 +59,24 @@ const STATE = {
 };
 const LAST = { v: 1, at: "2026-10-06T06:00:01.000Z", host: "mini1", writer: "portfolio-job", jobId: "repeat:pm-weekly:2", triggerId: "pm-weekly", outcome: "refused", reason: "plan-too-soon", field: null, planId: "0123456789abcdef", weights: { shop: 1 } };
 
-/** Counters by key, read through MGET only. */
-function fakeRedis(values = {}, { fail = false } = {}) {
+/**
+ * Counters by key, read through MGET only; `failOn` fails a read that asks for a key it matches (issue #1318: the
+ * roadmap's and the work records' keys apart from the counters). `set` keeps what the copy for the console wrote.
+ */
+function fakeRedis(values = {}, { fail = false, failOn = null } = {}) {
 	const calls = [];
+	const written = {};
 	return {
 		calls,
+		written,
 		async mget(...keys) {
 			calls.push(keys);
-			if (fail) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
+			if (fail || (failOn && keys.some((k) => failOn.test(k)))) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
 			return keys.map((k) => values[k] ?? null);
+		},
+		async set(key, value) {
+			written[key] = value;
+			return "OK";
 		},
 	};
 }
@@ -97,8 +106,8 @@ const EXPECTED = {
 	plan: { id: "3f9a0c1d2e4b5a67", writer: "portfolio-job", appliedAt: "2026-10-05T06:00:00.000Z", validUntil: "2026-10-19T06:00:00.000Z", clamped: false },
 	lastAttempt: { at: "2026-10-06T06:00:01.000Z", outcome: "refused", reason: "plan-too-soon", planId: "0123456789abcdef" },
 	projects: [
-		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } } },
-		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} } },
+		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } }, roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
+		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} }, roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" },
 		{
 			id: "shop",
 			floorMicros: 10_000_000,
@@ -110,6 +119,10 @@ const EXPECTED = {
 				{ ref: WEB, label: "github:acme/web", weight: 2, allocationMicros: 46_666_667, spentMicros: 20_000_000 },
 			],
 			runs7d: { completed: 1, policy: 2, failed: 0, byReason: { "allocation-cap": 1, other: 1 } },
+			roadmap: null,
+			roadmapWhy: "off",
+			itemCost: null,
+			itemCostWhy: "too-few-items",
 		},
 	],
 	fleet: { runsComplete: true },
@@ -185,7 +198,7 @@ test("the mirror read asks for this host's run index cap, the default 5000 unles
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror }).build(JOB);
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror, indexMax: 12_000 }).build(JOB);
 	assert.deepEqual(asked.map((o) => o.limit), [5_000, 12_000]);
-	assert.equal(asked[1].sinceMs, NOW.getTime() - 7 * 24 * 3600 * 1000, "the same window, only the cap moves");
+	assert.equal(asked[1].sinceMs, NOW.getTime() - 90 * 24 * 3600 * 1000, "the same window, only the cap moves: 90 days since #1318, for itemCost");
 });
 
 test("a mirror that could not be read, or was cut short, makes runsComplete false; a mirror with nothing in it does not (#505)", async () => {
@@ -338,4 +351,21 @@ test("a newer record touched inside the window but ended before it is not counte
 	writeFileSync(join(dir, "j11.json"), JSON.stringify({ ...outside, endedAt: "2026-10-06T05:30:00.000Z" }));
 	utimesSync(join(dir, "j11.json"), NOW, NOW);
 	assert.equal(readLocalRuns({ logsDir: dir, sinceMs }).newerSkipped, 1);
+});
+
+test("the 90 days read for itemCost leave runsComplete about the last 7: a read cut past them, or a newer record before them, keeps it true (#1318)", async () => {
+	const old = { jobId: "j20", outcome: "completed", project: "shop", endedAt: "2026-09-20T00:00:00.000Z", host: "mini2" };
+	// Cut short, but what it holds reaches back past the 7 days: those are whole.
+	const reached = JSON.parse((await factory({ logsDir: logsDirWith(LOCAL), readMirror: async () => ({ runs: [...MIRRORED, old], degraded: "truncated" }) }).build(JOB)).body);
+	assert.equal(reached.fleet.runsComplete, true);
+	// Cut short inside the 7 days: not whole.
+	const cut = JSON.parse((await factory({ logsDir: logsDirWith(LOCAL), readMirror: async () => ({ runs: MIRRORED, degraded: "truncated" }) }).build(JOB)).body);
+	assert.equal(cut.fleet.runsComplete, false);
+	// A newer release's record from before the 7 days leaves runs7d whole, and the 90 days not.
+	const newer = { ...old, jobId: "j21", v: 2 };
+	const before = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(COUNTERS), mirror: true, readMirror: async () => ({ runs: [...MIRRORED, newer], degraded: "ok" }), logsDir: logsDirWith(LOCAL), now: () => NOW });
+	const snap = JSON.parse((await before(JOB)).body);
+	assert.equal(snap.fleet.runsComplete, true);
+	const local = readLocalRuns({ logsDir: logsDirWith([...LOCAL, { ...newer, jobId: "j22" }]), sinceMs: NOW.getTime() - 90 * 86_400_000 });
+	assert.deepEqual([local.newerSkipped, local.newerLatestMs], [1, Date.parse(old.endedAt)]);
 });

@@ -163,6 +163,29 @@ trigger's last attempt, and per project its floor, weight, allocation, spend in 
 7 days. A project member shows as its label, `github:acme/shop` or `local:<folder name>`. Money is in
 micro-dollars (1000000 is one dollar). The shape is `INT-CONTAINER-JOB-INPUTS`.
 
+Since issue #1318 each project also has two blocks of counts, so a plan can weigh what a project's money bought and
+not only what it spent:
+
+- `roadmap`: its mode and how many items are on Now, Next, Later and Not planned, how many of those on Now, Next and
+  Later wait for a person, how many are blocked by an item still open, how many pull requests are open, and how many
+  items closed as done in the last 14 days. The last three are `null` until the roadmap's items have been read once.
+- `itemCost`: over the items of the project that closed as done in the last 90 days and that runs worked on, how many
+  there were (`items`), what one cost in billed dollars (`medianMicros`, `p80Micros`) and how many whole days it took
+  from its first run to its close (`medianDays`, `p80Days`), the median and the 80th percentile. A job's pull request
+  joined to its issue counts with the issue. `complete` is false when some of those runs were not read: the run
+  history keeps them `PI_LOG_RETENTION_DAYS` days (90 at most here), the mirror may have been cut, or an item began
+  before that.
+
+A block is `null` with `roadmapWhy` or `itemCostWhy` beside it: `off` (the project keeps no roadmap), `none` (the
+roadmap is on and its first update has not run), `unread` (Valkey did not answer for it), `not-a-project` (`_other`)
+and `too-few-items` (fewer than 5 items, so no one item's cost can be read off it). An item counts as closed as done
+when its roadmap says it was done, merged or closed without a reason, or, for a project with no roadmap, when its work
+record says its issue closed or its pull request merged; an item the roadmap says was not planned never counts. A close
+is known while its work record is kept (35 days after its last look) or within the roadmap's 14 days of Done, so the
+90 days reach that far in practice. With both blocks, about 80 projects of one member each fit in the 64 KiB a
+snapshot may hold; past that it is written without them and `fleet.blocksOmitted` is true. The plan stays weights
+only, and the host's rules are unchanged. Budget split shows the same numbers beside each project's row.
+
 It holds no issue text, no titles, no plan reasons and no paths. The next run reads the file as facts, so text
 that someone else wrote must never reach it. A reason your last plan gave is agent text too, so it is not there.
 
@@ -178,6 +201,8 @@ that someone else wrote must never reach it. A reason your last plan gave is age
   "re-based onto a changed envelope". The plan's author is in the panel's history.
 - **That the numbers are exact to the cent mid run.** Spend counters include what running jobs still hold, and
   other jobs settle while the manager runs.
+- **That an item's cost is a forecast.** `itemCost` measures items already finished. Multiplying it by Now and Next is
+  your estimate from those numbers, and the report says so. Spending alone, or many runs, is no evidence of progress.
 - **That run counts cover the whole fleet.** They do only with a run mirror (`PI_WORKER_NAME` set on every
   host). `fleet.runsComplete` says which.
 - **That its reasons reach you unaltered.** A reason holding a control or format character refuses the whole
