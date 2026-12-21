@@ -7,58 +7,66 @@
       "el": "p-lists",
       "kind": "panel",
       "status": "new",
+      "as": "p-wl-lists",
       "source": "admin/src/console/panels/lists.mjs#listsIndex",
       "golden": [
         "projects-lists.operator",
         "projects-lists.viewer"
       ],
       "shows": [
-        "Lists",
+        "<h2>Lists</h2>",
         "Security fixes"
-      ]
+      ],
+      "reason": "Issue #1363: drawn as the WorkLists card's p-wl-lists: every list in its table, the one drawn whole marked"
     },
     {
       "el": "p-list-lanes",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "as": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "golden": [
         "projects-lists.operator",
         "projects-lists.viewer",
         "panels/lists-board.operator"
       ],
       "shows": [
-        "Not planned",
-        "Now"
-      ]
+        "Not planned</h3>",
+        "Now</h3>"
+      ],
+      "reason": "Issue #1363: drawn as the WorkLists card's p-wl-board: Now, Next, Later and Not planned side by side"
     },
     {
       "el": "p-list-about",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/lists.mjs#listAbout",
+      "as": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "golden": [
         "projects-lists.operator",
         "projects-lists.viewer"
       ],
-      "shows": "About this list"
+      "shows": "<b>About this list</b>",
+      "reason": "Issue #1363: drawn as the WorkLists card's p-wl-board, About this list folded under the lanes; Change the list is under Who may move its items (p-wl-who)"
     },
     {
       "el": "p-list-changes",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/lists.mjs#listChanges",
+      "as": "p-wl-changed",
+      "source": "admin/src/console/panels/lists.mjs#listsChanged",
       "golden": [
         "projects-lists.operator",
         "projects-lists.viewer"
       ],
-      "shows": "What changed"
+      "shows": "<h2>What changed</h2>",
+      "reason": "Issue #1363: drawn as the WorkLists card's p-wl-changed"
     },
     {
       "el": "p-lists-empty",
       "kind": "panel",
       "status": "new",
-      "as": "p-lists",
+      "as": "p-wl-lists",
       "source": "admin/src/console/panels/lists.mjs#listsIndex",
       "holds": "LISTS_EMPTY_WORDS",
       "golden": [
@@ -66,41 +74,42 @@
         "panels/lists-none.viewer"
       ],
       "shows": "No list yet",
-      "reason": "the card draws the empty state as a cell of its own; the console draws it in the Lists card, in words for who reads it"
+      "reason": "the card draws the empty state as a cell of its own; the console draws it in the Lists card (WorkLists' p-wl-lists since #1363), in words for who reads it"
     },
     {
       "el": "p-lists-viewer",
       "kind": "panel",
       "status": "new",
-      "as": "p-lists-state",
-      "source": "admin/src/console/panels/lists.mjs#listsState",
+      "as": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
+      "holds": "statesHtml(view, m)",
       "golden": [
         "projects-lists.viewer",
         "panels/lists-board.viewer"
       ],
       "shows": "As a viewer",
-      "reason": "the card's viewer cell is the page's state banner, over the same lanes with no control"
+      "reason": "the card's viewer cell is the page's state banner at the top of the board (WorkLists' p-wl-board since #1363), over the same lanes with no control"
     },
     {
       "el": "Lists: every declared list with its name, its id, its projects and its Now limit",
       "kind": "readme",
       "status": "new",
-      "panel": "p-lists",
+      "panel": "p-wl-lists",
       "source": "admin/src/console/panels/lists.mjs#listsIndex",
       "golden": [
         "projects-lists.operator"
       ],
       "shows": [
-        "Now limit 3",
-        "no Now limit",
-        "docs left"
-      ]
+        "<span class=\"code\">security</span>",
+        "3</td>"
+      ],
+      "reason": "Issue #1363: drawn as the WorkLists card's table: each list's name and id, its projects and how full its Now is (its limit in the board's line)"
     },
     {
       "el": "Add a list previews and confirms a new one",
       "kind": "readme",
       "status": "new",
-      "panel": "p-lists",
+      "panel": "p-wl-lists",
       "source": "admin/src/console/panels/lists.mjs#listsIndex",
       "holds": "addHtml",
       "golden": [
@@ -116,37 +125,37 @@
       "el": "A list that is off is noted on its row",
       "kind": "readme",
       "status": "new",
-      "panel": "p-lists",
+      "panel": "p-wl-lists",
       "source": "admin/src/console/panels/lists.mjs#listsIndex",
-      "holds": "LIST_PROJECT_EDITS_OFF_NOTE",
+      "holds": "rowNotes(m, l)",
       "golden": [
         "panels/lists-project-edits-off.operator"
       ],
-      "shows": "its projects&#39; jobs and residents may not move its items",
-      "reason": "issue #1346 adds the switch after the card's pull request; the card names it in its README, and its sample lists are both on"
+      "shows": "its projects&#39; jobs and always-on automations may not move its items",
+      "reason": "issue #1346 adds the switch after the card's pull request; the card names it in its README, and its sample lists are both on. Since #1363 residents are named always-on automations, as the one layout names them"
     },
     {
       "el": "The lanes: Now, Next, Later and, folded, Not planned",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-lanes",
-      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "panel": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "golden": [
         "projects-lists.operator",
         "panels/lists-board.operator"
       ],
       "shows": [
         "pinned by you",
-        "rm-lane--fold"
+        "Not planned</h3>"
       ],
-      "reason": "each item by its project and its short reference, never a title: a list's items are its projects' facts, which keep no issue text"
+      "reason": "each item by its project and its short reference, never a title: a list's items are its projects' facts, which keep no issue text. Since #1363 Not planned is a lane beside the others, as the WorkLists card draws it, not folded"
     },
     {
       "el": "Moving: drag an item, or use its Move menu",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-lanes",
-      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "panel": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "holds": "data-list-board",
       "golden": [
         "projects-lists.operator",
@@ -157,14 +166,14 @@
         "data-action=\"list-move\"",
         "data-action=\"list-pin\""
       ],
-      "reason": "the drag is the project board's (board-client.mjs), loaded above a phone's width; a drop, a Move menu's button and an Add to a lane send list-move at once with an Undo"
+      "reason": "the drag is the project board's (board-client.mjs), loaded above a phone's width; a drop, a Move menu's button and an Add to a lane send list-move at once with an Undo. Since #1363 the Move menu stands behind each item's round button"
     },
     {
       "el": "Not on the list",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-lanes",
-      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "panel": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "holds": "notOnHtml",
       "golden": [
         "projects-lists.operator",
@@ -176,8 +185,8 @@
       "el": "A project that left",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-lanes",
-      "source": "admin/src/console/panels/lists.mjs#listLanes",
+      "panel": "p-wl-board",
+      "source": "admin/src/console/panels/lists.mjs#listsBoard",
       "holds": "droppedHtml",
       "golden": [
         "projects-lists.operator",
@@ -189,36 +198,39 @@
       "el": "About this list: Change the list and Delete the list",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-about",
-      "source": "admin/src/console/panels/lists.mjs#listAbout",
+      "panel": "p-wl-who",
+      "source": "admin/src/console/panels/lists.mjs#listsWho",
       "golden": [
         "projects-lists.operator",
         "panels/lists-board.operator"
       ],
       "shows": [
         "Change the list",
-        "Delete the list",
         "data-action=\"list-edit\"",
-        "<dt>Its projects&#39; jobs and residents</dt>"
-      ]
+        "Its projects&#39; jobs and always-on automations may move and pin its items"
+      ],
+      "reason": "since #1363 Change the list folds under WorkLists' Who may move its items, with the switch it sets; About this list, with Delete the list, folds under the lanes (p-wl-board)"
     },
     {
       "el": "What changed: the list's own log",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-changes",
-      "source": "admin/src/console/panels/lists.mjs#listChanges",
+      "panel": "p-wl-changed",
+      "source": "admin/src/console/panels/lists.mjs#listsChanged",
       "golden": [
         "projects-lists.operator",
         "panels/lists-board.operator"
       ],
-      "shows": "the newest"
+      "shows": [
+        "<h2>What changed</h2>",
+        "by "
+      ]
     },
     {
       "el": "Viewers read names, projects, lanes, pins and references; the goals are shown to operators",
       "kind": "readme",
       "status": "new",
-      "panel": "p-list-about",
+      "panel": "p-wl-board",
       "source": "admin/src/console/panels/lists.mjs#LIST_GOALS_HIDDEN",
       "golden": [
         "projects-lists.viewer",

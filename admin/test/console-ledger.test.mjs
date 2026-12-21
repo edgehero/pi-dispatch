@@ -102,6 +102,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRoadmapRun: 1363,
   // Issue #1363: Projects > Timeline, the WorkTimeline card, every project on one timeline.
   WorkTimeline: 1363,
+  // Issue #1363: Projects > Lists, the WorkLists card, with the old RoadmapLists card's list management.
+  WorkLists: 1363,
   // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
   WorkWatchLearn: 1359,
   // Issue #1359: Check an event, and a whole triggers file.
