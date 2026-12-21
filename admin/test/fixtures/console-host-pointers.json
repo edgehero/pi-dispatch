@@ -9,6 +9,7 @@
       "pages": [
         "panels/answerer-readonly",
         "panels/automation-edit-read-only",
+        "panels/automation-edit-watch-read-only",
         "panels/automation-history-elsewhere-read-only",
         "panels/automation-history-read-only",
         "panels/automation-map-read-only",
