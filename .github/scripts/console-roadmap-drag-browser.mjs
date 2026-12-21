@@ -14,7 +14,7 @@
  * (planned by the worker's own `planPersonMove` over the lanes the server holds, so a wrong body is refused as the console
  * would refuse it), the confirm, and `GET /api/roadmap/board`, which draws the board's panels from the new lanes with the
  * page's own renderers. With real mouse events it drags an item of Later into Next, between two items, then one item of
- * Next above another, and then, on the same roadmap's Timeline, one Gantt row above another by its label; and then, on
+ * Next above another (a project's own timeline is drawn by the server since #1363, so it has no row to drag); and then, on
  * Projects > Lists (`panels/lists-board.operator.html`), one item of a central list's Later into its Next, whose drop
  * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`. It fails unless:
  *   - each drop sent exactly the body a person's drop means (its item, the lane, the item it now stands above);
@@ -31,7 +31,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
-import { chartReadySource } from "./console-roadmap-browser.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { pagePanels, renderPage } from "../../admin/src/console/pages.mjs";
@@ -68,8 +67,6 @@ async function listen() {
 			const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 			try {
 				if (req.method === "GET" && url.pathname === PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(GOLDEN));
-				// The Gantt of the same roadmap, as it stands after the board's moves (no golden holds that state).
-				if (req.method === "GET" && url.pathname === PAGE && url.search === "?view=timeline") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(String((await renderPage("project-roadmap", keptContext(lanes, "timeline"))).html));
 				if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 				if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 				if (req.method === "POST" && url.pathname === "/api/act/roadmap-move/preview") {
@@ -219,35 +216,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.equal(await evaluate("window.__notReloaded"), 1, "the page was never reloaded");
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 
-		// The Gantt: a row dragged by its label within its lane (vis-timeline's group reorder) sends the same move.
-		const timelineLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the Timeline's load", 20_000);
-		await tab.send("Page.navigate", { url: `${server.origin}${PAGE}?view=timeline` });
-		await timelineLoaded;
-		await until(chartReadySource(), "the Gantt drawn");
-		await evaluate("window.__notReloaded = 2");
-		const rows = (lane) => evaluate(`(() => { const heads = [...document.querySelectorAll('.rm-chart .vis-labelset .vis-label')]; const out = []; let on = null; for (const h of heads) { const t = h.textContent.trim(); if (h.classList.contains('rm-g-head')) on = t; else if (on === ${JSON.stringify(lane)}) out.push(h.querySelector('.rm-g-label')?.getAttribute('title')); } return out; })()`);
-		const label = (ref) => evaluate(`(() => { const l = [...document.querySelectorAll('.rm-chart .rm-g-label')].find((x) => x.getAttribute('title') === ${JSON.stringify(ref)}).closest('.vis-label'); const r = l.getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
-		assert.deepEqual(await rows("Next"), [R(9), R(15), R(21)]);
-		await evaluate("document.querySelector('.rm-chart').scrollIntoView({ block: 'start' })");
-		const a = await label(R(21));
-		const b = await label(R(9));
-		from = server.requests.length;
-		await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y });
-		await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: a.x, y: a.y, button: "left", buttons: 1, clickCount: 1 });
-		for (let i = 1; i <= 16; i++) {
-			await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y + (b.y - a.y) * i / 16, button: "left", buttons: 1 });
-			await new Promise((resolve) => setTimeout(resolve, 30));
-		}
-		await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: a.x, y: b.y, button: "left", buttons: 0, clickCount: 1 });
-		await until(`(() => { const s = document.querySelector('[data-board-said]'); return s && !s.hidden && s.textContent.includes(${JSON.stringify(R(21))}); })()`, "the Gantt drawn again after the row's drop");
-		const gantt = moves(from);
-		assert.deepEqual(gantt.map((r) => `${r.method} ${r.path}${r.search}`), ["POST /api/act/roadmap-move/preview", "POST /api/act/roadmap-move/confirm", "GET /api/roadmap/board?id=web&view=timeline"]);
-		assert.deepEqual(gantt[0].body, { project: "web", ref: R(21), lane: "next", above: R(9) }, "the row's drop");
-		await until(chartReadySource(), "the Gantt mounted again");
-		assert.deepEqual(await rows("Next"), [R(21), R(9), R(15)], "the chart drawn again from the server's lanes");
-		assert.equal(await evaluate("window.__notReloaded"), 2, "the Timeline was never reloaded");
-
-		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
+		// Issue #1363: a project's own timeline is drawn by the server (no chart to drag), so its rows are moved on the lanes.
 
 		// A central list's board (Projects > Lists): the same drag, sent as list-move, drawn again from its own panels.
 		const listLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the Lists tab's load", 20_000);

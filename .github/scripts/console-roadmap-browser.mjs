@@ -9,7 +9,8 @@
  * longer names) and short on the panel goldens (`northwind-platform/checkout-api#1589`), so a rule that stops wrapping
  * them is seen here, at 1060 and 1280 px, in both themes.
  *
- * WHAT IT CHECKS on each roadmap golden (`ROADMAP_DOCS`): every Not planned, Done and Move fold opened first, so what
+ * WHAT IT CHECKS on each roadmap golden (`ROADMAP_DOCS`; since #1363 a project's tab is the WorkRoadmap card's, its lanes in the
+ * left column and its timeline, drawn by the server, across the page): every Not planned, Done and Move fold opened first, so what
  * they hold is measured too; then
  *   - no reference, chip, Move control or form control in a lane ends past its lane's edge (`.rm-lanes`, the dependency
  *     lists included), and Now, Next and Later fill their row, leaving no empty column beside them;
@@ -69,8 +70,10 @@ export function roadmapMetrics() {
 		const edge = box(lane);
 		// The lane's inside: its border box less its borders, so a part drawn over the border counts as out.
 		const inner = { left: edge.left + parseFloat(style.borderLeftWidth), right: edge.right - parseFloat(style.borderRightWidth) };
-		const parts = [...lane.querySelectorAll(".code, .chip, .rm-move > summary, .rm-acts .select, .rm-acts .btn")].filter(shown).map((e) => ({ kind: e.matches(".code") ? "reference" : e.matches(".chip") ? "chip" : "control", text: (e.getAttribute("title") || e.textContent || "").trim().slice(0, 80), ...box(e) }));
-		return { name: lane.querySelector(".rm-lane__t")?.textContent.trim().split(/\s+/)[0] ?? "a lane", fold: lane.matches(".rm-lane--fold"), outer: edge.right, ...inner, parts };
+		// Issue #1363: a project's lanes are the WorkRoadmap card's (`.rm`): a reference is `.tk__ref`, a mark a `.wf-tag` or a
+		// `.badge`, the Move fold's summary and its buttons the controls; a central list's lanes keep the old classes.
+		const parts = [...lane.querySelectorAll(".code, .tk__ref, .chip, .wf-tag, .badge, .rm-move > summary, .rm-acts .select, .rm-acts .btn, .rm-move .btn")].filter(shown).map((e) => ({ kind: e.matches(".code, .tk__ref") ? "reference" : e.matches(".chip, .wf-tag, .badge") ? "chip" : "control", text: (e.getAttribute("title") || e.textContent || "").trim().slice(0, 80), ...box(e) }));
+		return { name: (lane.querySelector(".rm-lane__t") ?? lane.querySelector(".wf-h3"))?.textContent.trim().split(/\s+/)[0] ?? "a lane", fold: lane.matches(".rm-lane--fold"), outer: edge.right, ...inner, parts };
 	});
 	const row = document.querySelector(".rm-lanes");
 	const seed = document.querySelector(".rm-chart[data-roadmap-seed]");
@@ -91,7 +94,8 @@ export function roadmapMetrics() {
 	const main = document.querySelector("main");
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
-	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-projects-timeline");
+	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them.
+	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-projects-timeline");
 	const cards = document.querySelector(".rm-cards");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row), chart,
