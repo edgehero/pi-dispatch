@@ -421,9 +421,11 @@ at 1.10.0.
 job, wherever that automation's follow-ups are on, as they are by default on a label trigger with `"resume": true` on
 GitHub and Forgejo ([a review's findings](follow-ups.md#what-it-does)). It counts toward the same tries as checks and
 conflicts, and `"on": ["conflict"]` still sends a review's findings back. To keep the review and send none of its findings
-back, set the follow-up mode to `off` or `shadow`. Nothing else that is new spends by itself: an automation's own review runs only where its
-trigger names `run.review`, a goal opens issues and starts nothing, and Fire now on another machine, Copy and Put back of the
-triggers file and a starter's upgrade or roll back are each a person's preview and Confirm.
+back, set the follow-up mode to `off` or `shadow`. Nothing else that is new spends by itself: an automation's own review runs
+only where its trigger names `run.review`; a goal opens issues and starts nothing (on a roadmap in drive mode, drive starts
+each task it puts in Now, as for any item a person puts there, and Keep the goal moving puts more of them in Now for up to 30
+days); and Fire now on another machine, Copy and Put back of the triggers file and a starter's upgrade or roll back are each a
+person's preview and Confirm.
 
 **What moves, in this order.** Pause first ([the order](#the-order)), and resume only when all of it runs 5.8.0.
 
@@ -439,10 +441,11 @@ triggers file and a starter's upgrade or roll back are each a person's preview a
    it asks a worker of the same release: a review and its follow-up, a goal's plan, a host request, the doctor ids an
    automation's Merging tab reads. Where they cannot move at the same moment, two parts pull opposite ways: a resident's To do
    wants every console before the worker of a resident whose page may ask, and a goal wants the workers that keep roadmaps
-   with the console or before it. In a short window neither loses anything: a To do asked meanwhile shows once the console
-   moves, and a plan confirmed meanwhile says after 15 minutes that no machine took it, and nothing was made. Then run `pi-dispatch doctor` on each worker host (a worker whose doctor runs on its interval does it by itself): until it
-   has, an automation's Merging tab reads that machine's merge identity as not in its last doctor run, and the Starters page
-   its copy of each starter as not known.
+   with the console or before it. In a short window: a To do asked meanwhile shows once the console moves, and a plan
+   confirmed meanwhile says after 15 minutes that no machine took it: nothing was made or spent, but its tasks are not kept,
+   so write the goal again. Then run `pi-dispatch doctor` on each worker host (a worker whose doctor runs on its interval does
+   it by itself): until it has, an automation's Merging tab reads that machine's merge identity as not in its last doctor
+   run, and the Starters page its copy of each starter as not known.
 4. **Every receiver and poller**, in the same `npm install`. Their dependency range moves to `^5.8.0`, and this time it is
    needed: a receiver of 5.8.0 imports the lock chosen by repository from the worker package of the same release.
 5. **The sandbox gateway** if you run one: it changes in its version alone.
@@ -452,8 +455,8 @@ triggers file and a starter's upgrade or roll back are each a person's preview a
 **In a mixed fleet:**
 
 - A worker of 5.7.8 holds an automation's own review, its looks and a follow-up of the cause `review` (job data version 27),
-  with their reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console of 5.7.8 draws neither the
-  verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
+  with their reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console
+  of 5.7.8 draws neither the verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
 - A triggers file with `run.repositoryLock` is version 23: a worker of 5.7.8 holds every job while it reads such a file and
   does not start on it, and a receiver or poller of 5.7.8 does not start on it and keeps the triggers it had on a live edit.
 - A worker that moves before its console tells its resident it reads page version 2, and a To do it then asks is written where
@@ -1338,9 +1341,11 @@ An applied starter has a state, and Upgrade and Roll back on its own page ([star
 the console's: no worker, receiver or job image needs its release, and nothing changes for a starter until a person confirms an
 upgrade. While an upgrade works, the ledger keeps what it said before, with the state `upgrading` and what the upgrade writes
 (`next`), and `starters/<name>/.previous.next/` holds what was there; at the end the ledger is the new one at version 2, and
-that copy becomes `starters/<name>/.previous/`. No worker reads either folder (a dot folder, skipped by every read of a
-starter's files). A console stopped in the middle leaves the copy, and Roll back puts it back. Rolling the console back leaves
-them: an earlier console reads the ledger, says its state word as it is, and its Undo removes the starter with its folders.
+that copy becomes `starters/<name>/.previous/`. A write refused in the middle puts the files and the day cap back from
+`.previous.next/`, and where that take back is refused too the ledger is left `partial`, with `next`, and the copy. A console
+stopped in the middle leaves the copy, and Roll back puts it back: it moves the copy to `starters/<name>/.previous.stopped/`
+while it works. No worker reads any of these folders (a dot folder, skipped by every read of a starter's files). Rolling the
+console back leaves them: an earlier console reads the ledger, says its state word as it is, and its Undo removes the starter with its folders.
 An upgrade's preview and an apply's are paid acts now, as a schedule or a page it keeps can spend from its first start (a
 record that changes nothing else is not), and the audit log names them `starter-upgrade` and `starter-rollback` under the rows
 it already has. Undo now takes back a starter's day cap after another starter's apply rewrote the limits file, where it kept
@@ -1368,7 +1373,11 @@ issue" does, which every 5.7 worker reads, so its follow-ups stand on the person
 GitHub's maker now answers the new issue's own `id` beside its number, for GitHub's blocked-by link; nothing stores it but the
 plan. Nothing stored changes shape for the link: a task's `linked` and `unlinked` are the plan's own, as on Forgejo. The
 console writes a goal's acts as `plan-create`, `plan-close` and `plan-task-again` in the audit log, and the fleet chat's
-`dispatch_plan` keeps its card (`chat:card:*`) bound to its very body, as an answer card is.
+`dispatch_plan` keeps its card (`chat:card:*`) bound to its very body, as an answer card is. In the roadmap's log a move a plan
+made is a `person-move` row with `ask: "plan"` and `plan: <id>`, and `moving: true` for one Keep the goal moving made later,
+which a console of 5.7.8 draws as the person's move it is, without the plan; and drive's journal (`roadmap:<p>:drive`) gains
+the reason `waits-for-blockers`, with `waits: { ref, on }`, and `check` beside a `would` whose blockers the read could not
+judge, which a console of 5.7.8 says as a reason it does not know.
 
 Rolling back: a console of an earlier release does not draw plans, and a worker of an earlier release leaves them alone;
 the key has no expiry of its own, so delete `roadmap:*:plans` by hand if you roll back for good. Issues already made stay
@@ -1396,6 +1405,7 @@ get findings. Nothing is refused for an older image.
 | Work records | The work record gains `verdicts` (the word, how many findings and their signature, never a key or a line), and its lane facts `verdict`. A record an older worker writes keeps both. A follow-up's cause can be `review`. |
 | Valkey keys | NEW `work:fd:<item>` ([backup](backup.md)), beside the work record: what the newest three reviews of an item found, for operators, 35 days after its last write. |
 | Job data | A review, its looks and a follow-up of the cause `review` are version 27. No other job moves. |
+| Merge gate keys | `merge-gate:review:<stageReviewKey>` holds a head's verdict beside its run's (`merge-gate:review:<run id>`), so a head is reviewed once by the same review whichever run asks, and `merge-gate:review:<stageReviewKey>:missed` marks a review of that head that never ran, never settled or never completed, with how many times. The same family, kept 35 days; a worker of 5.7.8 never reads either. |
 | Job input | `/job/merge-review.json` is version 2 on an image that declares `reviewFindings`, and `merge_verdict` takes `findings` there; an older image is handed version 1 and records the word alone. |
 | Migration | None, and no older-state detector: nothing of an older shape is left behind. |
 | Rolling back | An older worker leaves the fields alone and the key expires by itself; a queued review or follow-up of this release waits for a worker of it, so finish or cancel them before rolling back for good. |
