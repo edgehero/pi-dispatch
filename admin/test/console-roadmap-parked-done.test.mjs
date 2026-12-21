@@ -182,7 +182,7 @@ test("the bounds hold: at most 50 done bars, the fleet's too, and no done item r
   assert.equal([...table.matchAll(/<td data-l="Lane">Done \(14 days\)<\/td>/g)].length, ROADMAP_DONE_MAX, "the table holds the newest 50");
   assert.ok([...table.matchAll(/<td data-l="Project"><a class="link" href="\/projects\/(a|b)\/roadmap\?view=timeline">\1<\/a><\/td><td data-l="Item"><span class="code">[^<]+<\/span><\/td><td data-l="Lane">Done/g)].length === ROADMAP_DONE_MAX, "each named by its project");
   assert.match(html, /may be missing/, "and says the rest were cut");
-  assert.match(html, /: \d+ items are in the table below\./, "and that the drawing leaves some to the table");
+  assert.match(html, /: \d+ more items are in the table below\./, "and that the drawing leaves some to the table");
 });
 
 test("the chart draws a done bar with its mark, a wait and a resident's question as a parked bar, and every word as text", () => {

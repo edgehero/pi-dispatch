@@ -301,8 +301,9 @@ const GRP_PX = 8;
 const GRP_MAX = 60;
 
 /**
- * Every project on one timeline (the WorkTimeline card's `p-wtl-chart`): `{ svg, left, outside }`, `svg` null where nothing is
- * drawn. `bands` in order, each `{ words, kind, rows }` (`kind` "project", "list" or "done"); each row:
+ * Every project on one timeline (the WorkTimeline card's `p-wtl-chart`): `{ svg, left, outside, clipped, from, to, cut }`, `svg`
+ * null where nothing is drawn; `from` and `to` the weeks drawn, `cut` where the whole was cut at `GANTT_WEEKS_MAX` weeks, and
+ * `clipped` how many bars drawn run on past them and are cut at their edge, so the page can say every part it leaves out. `bands` in order, each `{ words, kind, rows }` (`kind` "project", "list" or "done"); each row:
  *   - `ref`, `label` (its reference as its project draws it short) and `title` (an operator's, else null);
  *   - its bar as `roadmapTimelineRows` or `roadmapDoneRows` give it (`start`, `end`, `status`, `blocked`, `closed`, `estimated`,
  *     `reason`), and `done` for a row of Done;
@@ -328,7 +329,8 @@ export function fleetGanttSvg({ bands, now, range = "all", label }) {
     budget -= take;
     if (take > 0) shown.push({ ...band, rows: inside.slice(0, take) });
   }
-  if (shown.length === 0) return { svg: null, left, outside: out, to: win.to, cut: win.cut };
+  const clipped = shown.reduce((c, b) => c + b.rows.filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && (r.start < win.from || r.end > win.to)).length, 0);
+  if (shown.length === 0) return { svg: null, left, outside: out, clipped, from: win.from, to: win.to, cut: win.cut };
   const x = (t) => xOf(win, t);
   const clipX = (t) => Math.min(CHART_END, Math.max(CHART_X, x(t)));
   const height = TOP + shown.reduce((h, b) => h + BAND_H + b.rows.length * ROW_H, 0) + 8;
@@ -386,7 +388,7 @@ export function fleetGanttSvg({ bands, now, range = "all", label }) {
     }
   }
   const svg = html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="wtl-gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wtl-gt-t"><title id="wtl-gt-t">${label}</title>${defsHtml("wtl")}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
-  return { svg, left, outside: out, to: win.to, cut: win.cut };
+  return { svg, left, outside: out, clipped, from: win.from, to: win.to, cut: win.cut };
 }
 
 /** A done row's note on every project's timeline, as a project's tab says it: a check or a cross, how and when it closed. */

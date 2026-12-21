@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "23e053b610dc55d959ee2b6a8467042d1a059a96b692e0352273751110946890";
+export const PULSE_CSS_SHA256 = "dc4fed237940106c4e64bcc13a664922afa144e4f0083b2ff3c021d2c6f390cb";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1593,8 +1593,6 @@ input.cst-n { width: 76px; }
 .gt-k--ms { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); border-radius: 1px; }
 .gt-k--np { background: var(--surface-2); border: 1.5px dotted var(--ink-faint); }
 .gt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
-/* Projects > Timeline (WorkTimeline, #1363): the path, what needs you and what is blocked, three cards under the chart. */
-.tl-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .gt-path { display: grid; gap: 6px; margin-bottom: 12px; counter-reset: none; list-style: none; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .gt-path li span { color: var(--ink-muted); }
@@ -1617,5 +1615,5 @@ input.cst-n { width: 76px; }
 .gt--dragging, .gt--dragging * { cursor: grabbing; }
 .gt-row--drag { opacity: .85; }
 .gt-drop { stroke: var(--focus); stroke-width: 2; }
-@media (max-width: 1180px) { .rms, .gt-row3, .tl-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
+@media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
 `;

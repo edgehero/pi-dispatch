@@ -51,6 +51,8 @@ export const TIMELINE_WORDS = Object.freeze({
   noneBody: "A project's items appear here once its roadmap is on and has kept an update.",
   noneStuck: "Nothing is blocked or parked",
   noneStuckBody: "No item on these roadmaps waits for a person or for an open item the forge says blocks it.",
+  noneInRange: (range, weeks) => (range === "2w" ? "Nothing in these weeks" : `Nothing in the ${weeks} weeks drawn`),
+  howDrawn: "How the bars are drawn",
   stalls: "A parked task stalls everything after it until it is answered: its arrows turn amber.",
   listsDrawn: "A central list's items are drawn again under the list, with the arrows between them.",
   foot: "Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.",
@@ -265,21 +267,50 @@ export function timelineChart(view) {
   ].filter(Boolean);
   const tables = tablesHtml(t, projectRows, doneRows, listed, unbarred);
   if (drawn.svg === null) {
-    const empty = t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody });
+    // Rows to draw, every one outside the weeks drawn: the range is named, and where they are; never "nothing on a roadmap".
+    const outOfRange = bands.length > 0 ? ui.empty({ status: "idle", icon: "clock", title: W.noneInRange(t.range, weeksOf(drawn)), body: `${plural(drawn.outside, "item")} ${drawn.outside === 1 ? "lies" : "lie"} outside ${t.range === "2w" ? "them" : "the weeks drawn"}, ${dayText(drawn.from, t.now)} to ${dayText(drawn.to, t.now)}, and ${drawn.outside === 1 ? "is" : "are"} in the table below${t.range === "2w" ? "; To the end draws every roadmap whole" : ""}.` }) : null;
+    const empty = outOfRange ?? (t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody }));
     return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${empty}${notes.map(note)}${tables}` });
   }
-  const leftOut = drawn.outside + drawn.left;
-  const after = [
+  // Under the legend, one line as the card's: what the drawing leaves out (every part of it, always), then what its arrows say. How
+  // an estimate and a wait are drawn, and that neither is a promise, fold under it.
+  const line = [leftWords(t, drawn), ...doneWords(t), W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" ");
+  const how = [
     estimated > 0 ? `${plural(estimated, "item")} ${estimated === 1 ? "has" : "have"} no forecast yet: drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in its roadmap's order, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
     waiting > 0 ? `${plural(waiting, "item")} ${waiting === 1 ? "waits" : "wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
+    W.foot,
+  ].filter(Boolean).join(" ");
+  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend()}${notes.map(note)}${note(line)}${fold(W.howDrawn, null, note(how))}${tables}` });
+}
+
+const weeksOf = (d) => Math.round((d.to - d.from) / (7 * DAY_MS));
+
+/**
+ * What the drawing leaves out, in one sentence each, or none: the weeks it draws, where a bar runs on past them (cut at their
+ * edge) or an item lies wholly outside them (in the table), and the rows past a band's or the whole's bound. Every part is said
+ * whenever it happens, so a bar never ends at the drawing's edge without a word.
+ */
+function leftWords(t, d) {
+  const out = [];
+  if (d.clipped > 0 || d.outside > 0) {
+    // The weeks by their days: "2 weeks" draws from the Monday a week back to the end of the week two weeks on.
+    const span = t.range === "all" && d.cut ? `${weeksOf(d)} weeks, ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}, so its bars stay readable` : `the weeks from ${dayText(d.from, t.now)} to ${dayText(d.to, t.now)}`;
+    const cut = d.clipped > 0 ? `${plural(d.clipped, "bar")} that run${d.clipped === 1 ? "s" : ""} on past them ${d.clipped === 1 ? "is" : "are"} cut at their edge` : null;
+    const lies = d.outside > 0 ? `${plural(d.outside, "item")} outside them ${d.outside === 1 ? "is" : "are"} in the table below` : null;
+    const tail = cut !== null && lies !== null ? `${cut}, and ${lies}, which says where each begins and ends.` : cut !== null ? `${cut}; the table below says where each begins and ends.` : `${lies}.`;
+    out.push(`The timeline draws ${span}: ${tail}`);
+  }
+  if (d.left > 0) out.push(`It draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all: ${plural(d.left, "more item")} ${d.left === 1 ? "is" : "are"} in the table below.`);
+  return out.length === 0 ? null : out.join(" ");
+}
+
+/** What Done (14 days) may be missing: the forge's closed lists cut, or not read. */
+function doneWords(t) {
+  if (t.only) return [];
+  return [
     t.doneCut || t.doneAll.length > t.done.length ? `Done (${ROADMAP_DONE_DAYS} days) holds the ${ROADMAP_DONE_MAX} most recently closed; the forge's closed lists may have been cut, so one closed earlier may be missing.` : null,
     t.doneUnread > 0 ? `The closed lists of ${plural(t.doneUnread, "repository", "repositories")} did not answer at the last read, so what ${t.doneUnread === 1 ? "it" : "they"} closed is not shown.` : null,
-    leftOut === 0 ? null : drawn.cut && t.range === "all" ? `The timeline draws ${GANTT_WEEKS_MAX} weeks, to ${dayText(drawn.to, t.now)}, and at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all, so its bars stay readable: ${plural(leftOut, "item")} ${leftOut === 1 ? "is" : "are"} in the table below.` : `The timeline draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all${t.range === "2w" ? ", in these two weeks" : ""}: ${plural(leftOut, "item")} ${leftOut === 1 ? "is" : "are"} in the table below.`,
-    W.stalls,
-    bands.some((b) => b.kind === "list") ? W.listsDrawn : null,
-    W.foot,
   ].filter(Boolean);
-  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend()}${[...notes, ...after].map(note)}${tables}` });
 }
 
 /** The same facts as the chart, as tables in folds: every project's items and what closed, and each central list's items. */

@@ -99,7 +99,7 @@ export function roadmapMetrics() {
 	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them; every
 	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it.
 	const boardEl = document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-wtl-chart");
-	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".tl-row3");
+	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row), chart,
 		board: boardEl && shown(boardEl) ? box(boardEl) : null, cards: cards && shown(cards) ? box(cards) : null,

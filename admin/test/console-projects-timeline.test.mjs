@@ -17,10 +17,11 @@ const fact = (ref, extra = {}) => ({ ref, member: ref.slice(0, ref.indexOf("#"))
 const read = (project, lanes, items, extra = {}) => ({ current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project, lanes: { notPlanned: [], ...lanes }, why: {}, forecast: {}, dependsOn: extra.dependsOn ?? {}, ...(extra.waitsFor ? { waitsFor: extra.waitsFor } : {}) } }, proposal: null, pins: {}, last: null, log: [], facts: { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [], items, done: extra.done ?? [] } });
 const projects = ["api", "web"].map((id) => ({ id, members: [`github:acme/${id}`], roadmap: { mode: "keep", nowLimit: 2 } }));
 // api#1 waits for an answer since three days and blocks api#2 on the forge; web#5 is blocked by api#2 across projects; web#6 comes
-// after api#3 in web's flow; web#7 waits for the owner, as web's update says, since five days.
+// after api#3 in web's flow, and the forge names api#99 as its blocker, which no roadmap read holds open (closed, or never read);
+// web#7 waits for the owner, as web's update says, since five days.
 const roadmaps = () => ({ rows: [
   { project: "api", read: read("api", { now: [A(1), A(2)], next: [A(3)], later: [] }, [fact(A(1)), fact(A(2), { blockedBy: [A(1)] }), fact(A(3))], { done: [{ ref: A(9), member: "github:acme/api", kind: "issue", createdAt: NOW - 5 * DAY, closedAt: NOW - DAY, reason: "completed", entered: null }] }) },
-  { project: "web", read: read("web", { now: [B(5), B(7)], next: [B(6)], later: [] }, [fact(B(5), { blockedBy: [A(2)] }), fact(B(6)), fact(B(7))], { dependsOn: { [B(6)]: [A(3)] }, waitsFor: { [B(7)]: { who: "owner", since: "2026-10-03", why: "x" } } }) },
+  { project: "web", read: read("web", { now: [B(5), B(7)], next: [B(6)], later: [] }, [fact(B(5), { blockedBy: [A(2)] }), fact(B(6), { blockedBy: [A(99)] }), fact(B(7))], { dependsOn: { [B(6)]: [A(3)] }, waitsFor: { [B(7)]: { who: "owner", since: "2026-10-03", why: "x" } } }) },
 ] });
 const snapshot = () => ({ projects: { projects }, triggers: { triggers: [] }, parked: [{ kind: "github", target: "acme/api#1", jobId: "gh-1", answered: false, question: { state: "open" }, parkedAt: NOW - 3 * DAY }] });
 
@@ -57,8 +58,8 @@ test("the head, the crumbs and the panels in the card's order: the chart, then t
   assert.match(html, /<h1>Projects<\/h1><p class="wf-sub">Every project on one timeline: what waits on what, across projects\.<\/p>/);
   assert.match(html, /<nav class="wf-crumbs" aria-label="Where you are"><a href="\/projects">Projects<\/a> <span aria-hidden="true">\/<\/span> <span aria-current="page">Timeline<\/span><\/nav>/);
   const at = (id) => html.indexOf(`<section id="${id}" data-panel>`);
-  assert.ok(at("p-wtl-chart") > 0 && at("p-wtl-chart") < html.indexOf('<div class="tl-row3">'));
-  assert.ok(html.indexOf('<div class="tl-row3">') < at("p-wtl-path") && at("p-wtl-path") < at("p-wtl-parked") && at("p-wtl-parked") < at("p-wtl-blocked"));
+  assert.ok(at("p-wtl-chart") > 0 && at("p-wtl-chart") < html.indexOf('<div class="gt-row3">'));
+  assert.ok(html.indexOf('<div class="gt-row3">') < at("p-wtl-path") && at("p-wtl-path") < at("p-wtl-parked") && at("p-wtl-parked") < at("p-wtl-blocked"));
   // The path and its slack: a tile that names #1308, and no number made up.
   assert.match(panelOf(html, "p-wtl-path"), /<b>Waits for #1308<\/b>/);
   assert.doesNotMatch(html, /data-roadmap-seed|style=/, "drawn by the server, every position an attribute");
@@ -73,6 +74,9 @@ test("what waits on what across projects: a forge link from another project's it
   const arrow = (to) => [...svg.matchAll(/<path class="([^"]+)" d="M[\d.]+,([\d.]+) H[\d.]+ V([\d.]+) H[\d.]+" marker-end="url\(#wtl-gt-(arr2?)\)"\/>/g)].filter((m) => Number(m[3]) === to).map((m) => ({ cls: m[1], from: Number(m[2]), head: m[4] }));
   assert.deepEqual(arrow(mid(B(5), "web")), [{ cls: "gt-dep gt-dep--stuck", from: mid(A(2), "api"), head: "arr2" }], "from api#2, stuck behind api#1, solid and amber");
   assert.deepEqual(arrow(mid(B(6), "web")), [{ cls: "gt-dep gt-dep--flow", from: mid(A(3), "api"), head: "arr" }], "from api#3, the flow's, dashed");
+  // A blocker in another project that no roadmap read holds open blocks nothing: web#6 is not hatched, and Blocked does not list it.
+  assert.doesNotMatch(rowOf(svg, B(6), "web").html, /gt-b--blocked|blocked by/);
+  assert.doesNotMatch(panelOf(await page(), "p-wtl-blocked"), /web#6/);
   assert.deepEqual(arrow(mid(A(2), "api")), [{ cls: "gt-dep gt-dep--stuck", from: mid(A(1), "api"), head: "arr2" }]);
   // What closed in 14 days at the foot, with its check; the flow's wait drawn from when it began.
   assert.match(rowOf(svg, A(9), "Done (14 days)").html, /<rect class="gt-b gt-b--fin"[\s\S]*✓ done 7 Oct/);
@@ -132,7 +136,7 @@ test("a long fleet: each band draws its first rows and the drawing at most its w
   const rows = [...svg.matchAll(/<g class="gt-row">/g)].length;
   assert.equal(rows, FLEET_ROWS_MAX, "the drawing stops at its whole");
   assert.equal(bands.length, FLEET_ROWS_MAX / FLEET_BAND_ROWS, "each band its first rows, until the whole is drawn");
-  assert.match(html, new RegExp(`: ${12 * 15 - FLEET_ROWS_MAX} items are in the table below\\.`));
+  assert.match(html, new RegExp(`It draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all: ${12 * 15 - FLEET_ROWS_MAX} more items are in the table below\\.`));
   assert.match(html, /<b>The same, as a table<\/b><span>180 rows<\/span>/, "the table holds every one");
 });
 
@@ -159,4 +163,23 @@ test("states: roadmaps not read, none kept yet, and an operator's titles of the 
   const titled = { roadmapTitles: { titles: { [A(1)]: "Export limit" } } };
   assert.match(await page("", { data: titled }), /<text class="gt-ttl"[^>]*>Export limit<\/text>/);
   assert.doesNotMatch(await page("", { role: "viewer", data: titled }), /Export limit/);
+});
+
+test("what the drawing leaves out is always said: a bar cut at the 16th week, items outside two weeks (never blamed on the bounds), and a range with nothing in it named", async () => {
+  // api#1 runs from two days back for 20 days; api#2 starts 95 days on and lasts 60, past the 16 weeks the whole roadmap draws.
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const forecast = { [A(1)]: { start: day(NOW - 2 * DAY), days: 20 }, [A(2)]: { start: day(NOW + 95 * DAY), days: 60 } };
+  const one = (lanes) => ({ rows: [{ project: "api", read: { ...read("api", lanes, [fact(A(1)), fact(A(2))]), current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project: "api", lanes: { notPlanned: [], ...lanes }, why: {}, forecast, dependsOn: {} } } } }] });
+  const both = one({ now: [A(1)], next: [A(2)], later: [] });
+  const whole = panelOf(await page("", { data: { roadmaps: both } }), "p-wtl-chart");
+  assert.match(whole, /The timeline draws 16 weeks, 28 Sep to 18 Jan 2027, so its bars stay readable: 1 bar that runs on past them is cut at their edge; the table below says where each begins and ends\./, "nothing lies wholly outside, and the cut is said");
+  const two = panelOf(await page("range=2w", { data: { roadmaps: both } }), "p-wtl-chart");
+  assert.match(two, /The timeline draws the weeks from 28 Sep to 26 Oct: 1 item outside them is in the table below\./);
+  assert.doesNotMatch(two, /at most 12 items a band/, "an item outside the weeks is not one past the bounds");
+  // Every row outside two weeks: the range is named, never "nothing on a roadmap", and the table still holds the row.
+  const none = panelOf(await page("range=2w", { data: { roadmaps: one({ now: [], next: [A(2)], later: [] }) } }), "p-wtl-chart");
+  assert.match(none, /<div class="empty">[\s\S]*?<b>Nothing in these weeks<\/b>/);
+  assert.match(none, /1 item lies outside them, 28 Sep to 26 Oct, and is in the table below; To the end draws every roadmap whole\./);
+  assert.doesNotMatch(none, /Nothing on a roadmap yet/);
+  assert.match(none, /<b>The same, as a table<\/b><span>1 row<\/span>/);
 });

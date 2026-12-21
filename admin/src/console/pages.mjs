@@ -555,7 +555,7 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1259: the ProjectsScreen, ProjectHome and AutomationScreen cards: the list beside what sums it.
   projects: [{ cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-projects-list"] }, { cls: "stack", items: ["p-projects-stuck", "p-roadmap-now"] }] }],
   // Issue #1363: the WorkTimeline card's chart, and its path, what needs you and what is blocked in a row of three under it.
-  "projects-timeline": ["p-wtl-chart", { cls: "tl-row3", items: ["p-wtl-path", "p-wtl-parked", "p-wtl-blocked"] }],
+  "projects-timeline": ["p-wtl-chart", { cls: "gt-row3", items: ["p-wtl-path", "p-wtl-parked", "p-wtl-blocked"] }],
   // The RoadmapLists card: every list first, then the chosen one's board across the page's width, as a project's
   // Roadmap tab draws its own, and what it says and what changed in a grid under it.
   "projects-lists": [{ cls: "stack", items: ["p-lists-state", "p-lists"] }, { cls: "stack rm-board", items: ["p-list-lanes"] }, { cls: "rm-cards", items: ["p-list-about", "p-list-changes"] }],
