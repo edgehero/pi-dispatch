@@ -143,7 +143,7 @@ newer copy and Edited here as for any other, its upgrade replaces what you did n
 offers **Record what it wrote**, which writes version 2 and changes nothing else. A starter from a folder or a repository says
 **Not known**: its upgrade records what it wrote, and a file that differs from the new copy is kept unless you tick it, since
 nothing can tell your edit from what was written. Doctor names each such ledger as older state until then ([upgrading a
-deployment](upgrading.md#next-release-a-starters-ledger-version-2)).
+deployment](upgrading.md#a-starters-ledger-version-2-its-upgrade-and-each-machines-copy-1324)).
 
 ### Rolling back, one step
 
