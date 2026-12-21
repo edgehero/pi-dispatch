@@ -12,9 +12,9 @@ const ROADMAP = { version: 1, project: "web", lanes: { now: [R(12)], next: [R(15
 const FACTS = { at: "2026-10-08T14:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [12, 15, 9, 21, 4].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", draft: false, updatedAt: NOW - 3_600_000, blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) };
 const ID = "3f9a0c1d2e4b5a67";
 
-function snapshot(mode, extra = {}, members = ["github:acme/web"], settings = {}) {
+function snapshot(mode, extra = {}, members = ["github:acme/web"], settings = {}, own = {}) {
   return {
-    projects: { projects: [{ id: "web", members, roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"], ...settings } }] },
+    projects: { projects: [{ id: "web", members, ...own, roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"], ...settings } }] },
     triggers: { triggers: [{ index: 3, id: "roadmap-web", type: "cron", roadmap: "web" }] },
     parked: [],
     ...extra,
@@ -124,11 +124,11 @@ export const ROADMAP_PLAN = Object.freeze({ v: 1, id: "0f1e2d3c4b5a6978", projec
  * Issue #1363: one item's own page (the WorkRoadmapItem card) as a load hands it: the roadmap read, its log whole, the item's
  * work record and its project's measured item cost (`roadmapItem`), the titles an operator reads. Sample data.
  */
-async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep" }) {
+async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep", own = {} }) {
   const parsed = parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "web", item }));
   assert.ok(parsed.query, parsed.refusal);
-  const own = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
-  const result = await renderPage("project-roadmap-item", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members), roadmap, now: NOW, roadmapItem: { work, cost }, ...own, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  const reads = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
+  const result = await renderPage("project-roadmap-item", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, {}, own), roadmap, now: NOW, roadmapItem: { work, cost }, ...reads, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -161,14 +161,26 @@ const itemMany = () => {
   return { ...w, log, facts: { ...w.facts, items: [...items, ...parts.slice(1, 13).map((ref) => ({ ...FACTS.items[0], ref, parent: R(12) }))] } };
 };
 
+/** web's council, in shadow, with roadmap in its mandate: the requests it would settle itself wait for #1241. */
+const SHADOW_COUNCIL = Object.freeze({ council: { mode: "shadow", mandate: { classes: ["roadmap"] } } });
+/**
+ * #12's history in advise mode: the flow proposed moving it from Next into Now, and alice applied the proposal whole, a row
+ * that names no item (`apply-proposal`), so it was alice who put it in Now.
+ */
+const ITEM_APPLIED = [
+  { at: iso(NOW - 2 * 3_600_000), outcome: "applied", kind: "apply-proposal", applied: 1, pinned: 0, writer: { kind: "person", by: "alice" } },
+  { at: iso(NOW - 6 * 3_600_000), outcome: "proposed", changes: [{ ref: R(12), from: "next", to: "now", kind: "into-now", outcome: "proposed" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759910400000" } },
+];
+
 /** The item page's states (issue #1363), each a whole page drawn from a load's data. */
 const ROADMAP_ITEM_DRAW = Object.freeze({
   // On Next, parked on a question, a part of #12, blocked by #9 on the forge, #21 after it; a request into Now the council
   // looked at; its history; what an item of web costs and what it cost so far.
-  "roadmap-item.operator": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, residentItems: RESIDENT_ITEMS, councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] } }),
-  "roadmap-item.viewer": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, role: "viewer", councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] } }),
-  // In Now and being worked, with its own two parts, one closed, and its pull request; the cost measured in part.
-  "roadmap-item-now.operator": () => drawItem({ item: R(12), roadmap: itemWorking(), live: WORKING, residentItems: RESIDENT_ITEMS, cost: ITEM_EVIDENCE({ items: 7, medianMicros: 410_000, p80Micros: 2_300_000, medianDays: 3, p80Days: 9, complete: false }) }),
+  "roadmap-item.operator": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, residentItems: RESIDENT_ITEMS, councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] }, own: SHADOW_COUNCIL }),
+  "roadmap-item.viewer": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, role: "viewer", councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] }, own: SHADOW_COUNCIL }),
+  // In Now and being worked, put there by alice applying the flow's proposal, with its own two parts, one closed, and its pull
+  // request; the cost measured in part.
+  "roadmap-item-now.operator": () => drawItem({ item: R(12), roadmap: { ...itemWorking(), log: [...ITEM_APPLIED, ...ITEM_LOG] }, live: WORKING, residentItems: RESIDENT_ITEMS, cost: ITEM_EVIDENCE({ items: 7, medianMicros: 410_000, p80Micros: 2_300_000, medianDays: 3, p80Days: 9, complete: false }) }),
   // Open on the forge and on no lane: Add to Now, Next or Later; under five items closed, so the cost is not known; nothing run on it.
   "roadmap-item-off.operator": () => drawItem({ item: R(50), roadmap: asked(), members: ["github:acme/web"], cost: ITEM_EVIDENCE(null, "too-few-items"), work: { none: true, item: R(50) } }),
   // Asked of the host to add, and not read yet: being added; no portfolio snapshot kept, and its work record unread. The project

@@ -22,6 +22,7 @@ import { WORK_FORGE_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ITEM_COST_DAYS } from "@edgehero/pi-dispatch/portfolio-evidence";
 import { workSpentTail } from "../../work-view.mjs";
+import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { itemMark } from "../needs-you.mjs";
 import { dayText, exactTimeHtml, moneyHtml, snapshotMissingText, timeHtml } from "./common.mjs";
@@ -39,12 +40,13 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   offTitle: "Not on the roadmap",
   openTask: "Open the task",
   pinNote: "A pin keeps an item where you put it: no update of the flow moves a pinned item.",
+  councilTile: "Waits for #1241",
   depsNote: "From the forge solid, from the roadmap dashed, as on the Timeline.",
   depsNone: "Nothing it waits on, and nothing waits on it.",
   costNote: "Measured from closed items, never a model's guess.",
   costPart: "In part: some of those days, or of their runs, were not read.",
   historyNone: "No change to it in the roadmap's log.",
-  historyNote: "From the roadmap's log, its newest 50 rows; a pin is kept in its audit file alone.",
+  historyNote: `From the roadmap's log, its newest ${ROADMAP_ITEM_LOG_ROWS} rows; a pin is kept in its audit file alone.`,
   offNone: "Every open item of the last read is on a lane.",
   offUnread: "Not read yet: the open items show after the next read of the forge.",
   makeNote: "Make a new item opens an issue on the forge, after a preview. An operator makes one here; the fleet chat or an agent only proposes one, which a person confirms.",
@@ -206,14 +208,11 @@ const PLACED_BY = Object.freeze({ person: "a person", agent: "an agent", job: "a
  * history's, not this); for one in Now the log does not name, who placed it; else null.
  */
 function putThere(x) {
-  for (const row of x.m.log) {
-    // A person's move of one item, or a request applied, is the row itself; an update's or a move of several, each change.
-    const changes = Array.isArray(row?.changes) && row.changes.length > 0 ? row.changes : [row];
-    const put = changes.find((c) => c?.ref === x.ref && c.to === x.lane && c.from !== c.to && c.outcome === "applied");
-    if (put) return html`${whoOf(row)}, ${exactTimeHtml(Date.parse(row?.at ?? ""))}`;
-  }
+  // A person's move, a request applied, an update's applied change, or the flow's proposal applied whole (`itemHistory`).
+  const put = itemHistory(x.m.log, x.ref).find((l) => l.placed && l.to === x.lane && l.from !== l.to);
+  if (put) return html`${whoOf(put.row)}${put.viaProposal ? ", applying the flow's proposal" : null}, ${exactTimeHtml(Date.parse(put.row?.at ?? ""))}`;
   const placer = x.lane === "now" ? x.item?.placer : null;
-  return typeof placer === "string" ? `by ${PLACED_BY[placer] ?? PLACED_BY.unknown}; when is not in the log's newest 50 rows` : null;
+  return typeof placer === "string" ? `by ${PLACED_BY[placer] ?? PLACED_BY.unknown}; when is not in the log's newest ${ROADMAP_ITEM_LOG_ROWS} rows` : null;
 }
 
 /** Who made a log row, as the history says it: by a person or an agent, the flow's update and its run, a job or a resident. */
@@ -246,7 +245,21 @@ function requestLine(x) {
   const r = requests[n];
   const council = m.councils?.rows?.[n] ?? null;
   // The flow's reason is the item's own, under Why there; one a member of the council flagged has the flag's triangle (#1242).
-  return say("Waits for you:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${WHY_WAITS[r.kind] ?? "the flow may not make it alone"}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">Answer it on the roadmap</a>`);
+  // In the reader's words, as the tab's Waiting for you: a viewer reads that it waits for a person, and answers nothing.
+  return say(m.operator ? "Waits for you:" : "Waits for a person:", html`${councilFlagged(council) ? html`${itemMark({ flagged: true })} ` : null}${askWords(m, r)}; ${WHY_WAITS[r.kind] ?? "the flow may not make it alone"}.${councilLine(m, council)}${council === null ? " " : " · "}<a class="link" href="${`${hrefOf("project-roadmap", { id: m.id })}#p-wrm-waiting`}">${m.operator ? "Answer it on the roadmap" : "See it on the roadmap"}</a>`);
+}
+
+/**
+ * Issue #1363, the carry-over's last part: the roadmap requests a project's council settles itself, where roadmap is in its
+ * mandate, come with #1241 (a council that decides); until then it advises or records what it would choose, and a person
+ * settles each. A tile names the issue, as the round's rule for data not built yet says; nothing where no council could.
+ */
+function councilTile(m) {
+  const c = m.project?.council;
+  const classes = Array.isArray(c?.mandate?.classes) ? c.mandate.classes : [];
+  if (!c || c.mode === "off" || !classes.includes("roadmap")) return null;
+  const does = c.mode === "shadow" ? "only records what it would choose" : "only advises";
+  return html`<article class="stt">${ui.mark()}<div><b>${W.councilTile}</b><p>${`${m.id}'s council has roadmap in its mandate and ${does}; the requests it settles itself come with #1241.`}</p></div></article>`;
 }
 
 /** The Move menu: to the top, to the bottom and to each other lane, each the tab's `roadmap-move`, previewed and confirmed. */
@@ -302,7 +315,7 @@ export function roadmapItemOn(view) {
   const rows = [
     ["Lane", `${laneLabel(x.lane)}, ${ordinal(x.at + 1)} of ${x.whole.length}${it?.closed ? ": closed on the forge, it leaves the roadmap at the next update" : ""}`],
     why === null ? null : ["Why there", why],
-    ["Put there", putThere(x) ?? "not in the log's newest 50 rows"],
+    ["Put there", putThere(x) ?? `not in the log's newest ${ROADMAP_ITEM_LOG_ROWS} rows`],
     ["Pinned", pinned],
     ["Starts", startsWords(x)],
     facts.length === 0 ? null : ["What holds it", html`${ui.icon("shield", { size: "sm" })}<span class="sr">pi-dispatch's facts: </span>${facts.map((f, i) => html`${i > 0 ? "; " : ""}${f}`)}`],
@@ -310,7 +323,7 @@ export function roadmapItemOn(view) {
   const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
   const acts = m.act && !it?.closed ? html`<div class="tk__acts">${ui.actForm({ action: Object.hasOwn(m.pins, x.ref) ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: Object.hasOwn(m.pins, x.ref) ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>${moveFold(x)}` : null;
   const legend = html`<p class="rm-legend">${m.operator ? html`<span><b>Title</b>: from the issue</span><span>${ui.icon("edit", { size: "sm" })}the flow's reason</span>` : null}<span>${ui.icon("shield", { size: "sm" })}pi-dispatch's facts</span></p>`;
-  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${acts}${note(W.pinNote)}${legend}${viewer}` });
+  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote)}${legend}${viewer}` });
 }
 
 // ---- its parent and parts ---------------------------------------------------------------------------------------------------
@@ -440,10 +453,13 @@ export function roadmapItemCost(view) {
 
 // ---- its history ------------------------------------------------------------------------------------------------------------
 
-/** What became of a change the flow's update made or asked for, as the history says it; nothing for one that applied. */
-const HISTORY_OUTCOMES = Object.freeze({
-  request: "asked of you: the flow may not make it alone",
-  proposed: "proposed, for you to apply whole",
+/**
+ * What became of a change the flow's update made or asked for, as the history says it to `who` ("you" for an operator, "a
+ * person" for a viewer, as the tab's Waiting for you says it); nothing for one that applied.
+ */
+const historyOutcomes = (who) => ({
+  request: `asked of ${who}: the flow may not make it alone`,
+  proposed: `proposed, for ${who} to apply whole`,
   pinned: "not made: it is pinned",
   clamped: "not made: the update had moved as many items as it may",
 });
@@ -457,19 +473,35 @@ function movedTitle(from, to, ask = null) {
 }
 
 /** Every change of the log to this item, newest first: `{ icon, title, extra, row }`. */
-export function itemHistory(log, ref) {
+export function itemHistory(log, ref, { who = "you" } = {}) {
+  const HISTORY_OUTCOMES = historyOutcomes(who);
+  const rows = Array.isArray(log) ? log : [];
   const lines = [];
-  for (const row of Array.isArray(log) ? log : []) {
+  // A proposal applied whole (`apply-proposal`, advise mode) names no item: its row holds counts alone. What it moved is the
+  // proposal the newest row of proposed changes older than it holds, so that row's change of this item is the apply's,
+  // made by whoever applied it, at its row's place in the history. `apply` the newest apply not yet matched, read newest first.
+  let apply = null;
+  rows.forEach((row, at) => {
+    if (row?.kind === "apply-proposal") {
+      apply = { row, at };
+      return;
+    }
     if ((row?.kind === "person-move" || row?.kind === "apply-request") && !(Array.isArray(row.changes) && row.changes.length > 1)) {
-      if (row.ref === ref) lines.push({ icon: "info", title: movedTitle(row.from, row.to, row.ask ?? null), extra: row.kind === "apply-request" ? "a request applied" : null, row });
-      continue;
+      if (row.ref === ref) lines.push({ at, icon: "info", title: movedTitle(row.from, row.to, row.ask ?? null), extra: row.kind === "apply-request" ? "a request applied" : null, row, from: row.from ?? null, to: row.to, placed: true, viaProposal: false });
+      return;
     }
-    for (const c of Array.isArray(row?.changes) ? row.changes : []) {
+    const changes = Array.isArray(row?.changes) ? row.changes : [];
+    const proposed = changes.some((c) => c?.outcome === "proposed");
+    for (const c of changes) {
       if (c?.ref !== ref) continue;
-      lines.push({ icon: HISTORY_ICONS[c.outcome] ?? "info", title: movedTitle(c.from, c.to), extra: HISTORY_OUTCOMES[c.outcome] ?? null, row });
+      if (c.outcome === "proposed" && apply !== null) lines.push({ at: apply.at, icon: "info", title: movedTitle(c.from, c.to), extra: "the flow's proposal, applied whole", row: apply.row, from: c.from ?? null, to: c.to, placed: true, viaProposal: true });
+      lines.push({ at, icon: HISTORY_ICONS[c.outcome] ?? "info", title: movedTitle(c.from, c.to), extra: HISTORY_OUTCOMES[c.outcome] ?? null, row, from: c.from ?? null, to: c.to, placed: c.outcome === "applied", viaProposal: false });
     }
-  }
-  return lines;
+    // That proposal is the one the apply took; an older one was another apply's, or none's.
+    if (proposed) apply = null;
+  });
+  // Newest first, each at the row it is of (an apply's line at its own row, above the proposal it took).
+  return lines.map((l, n) => [l, n]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([l]) => l);
 }
 
 /** `p-wri-history`: each move of the item, by whom and when, and what the flow asked or was refused, from the roadmap's log. */
@@ -477,7 +509,7 @@ export function roadmapItemHistory(view) {
   const x = roadmapItemModel(view);
   const m = x.m;
   if (m.project === null || m.unreadable || x.member === null || m.roadmap === null) return null;
-  const lines = itemHistory(m.log, x.ref);
+  const lines = itemHistory(m.log, x.ref, { who: m.operator ? "you" : "a person" });
   if (lines.length === 0) return card({ title: W.historyTitle, body: html`${note(W.historyNone)}${note(W.historyNote)}` });
   const rows = lines.slice(0, ROADMAP_ITEM_ROWS).map((l) => nextRow(l.icon, l.title, html`${exactTimeHtml(Date.parse(l.row?.at ?? ""))}, ${whoOf(l.row)}${l.extra === null ? null : `: ${l.extra}`}`));
   return card({ title: W.historyTitle, sub: String(lines.length), body: html`<ul class="wf-next">${rows}</ul>${lines.length > ROADMAP_ITEM_ROWS ? note(`and ${lines.length - ROADMAP_ITEM_ROWS} older`) : null}${note(W.historyNote)}` });
@@ -506,6 +538,7 @@ export function roadmapItemOff(view) {
   if (!m.act) return card({ title: W.offTitle, sub: String(off.length), body: table });
   // Its preview says the rest; the page says its first sentence, in a line a card holds.
   const azure = m.members.some((r) => r.startsWith("azure:")) ? note(`${ITEM_MAKE_AZURE_UNTESTED.split(". ")[0]}.`) : null;
-  const forms = html`<div class="wf-stack">${fold("Add by reference", "an item the roadmap does not hold", addForm(m))}${makeHtml(m)}${azure}</div>`;
+  // Each fold's line short enough for this column's width (the tab's say more beside its wider lanes).
+  const forms = html`<div class="wf-stack">${fold("Add by reference", "#n or its address", addForm(m))}${makeHtml(m, { sub: "on the forge" })}${azure}</div>`;
   return card({ title: W.offTitle, sub: String(off.length), body: html`${table}${forms}${asksHtml(m)}${note(W.makeNote)}` });
 }

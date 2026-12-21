@@ -138,6 +138,7 @@ kept on the right, and the timeline across the page under them.
   `github:billing#41` for `github:acme/billing` and `gitlab:acme/billing-ui`). A reference of a repository that is not
   one of the project's stays whole. Point at one for the whole reference; forms and the tables keep it whole too.
 - **Moving items**: drag an item to another lane, or up and down its own; the place it will land shows while you drag.
+  Take hold of it anywhere but its reference, which opens the item's own page.
   Hold Cmd (on a Mac) or Ctrl and click items to pick several, then drag one of them to move them together, in the order they stood. On
   a phone, and from the keyboard, the small **Move** under an item opens to **To the top**,
   **Up**, **Down**, **To the bottom**, one button for each other lane, and **Pin**. A move applies at once: the board
@@ -225,9 +226,11 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
 (#1363). Every item on the lanes and in the timeline's table links to it.
 
 - **On the roadmap**: its lane and its place in it, its badge and marks as the lanes draw them, the flow's reason (an
-  operator's), who put it in its lane and when (from the roadmap's log; for an item in Now the log no longer names, who
-  placed it), whether it is pinned, what holds it, when it starts, and a request on it that waits for you, with what the
-  project's council made of it and the way to answer it on the tab. **Pin here** (or **Unpin**) and **Move** (to the top,
+  operator's), who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
+  it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it, when it starts, and a
+  request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
+  the project's council has roadmap in its mandate, a tile says that the requests it settles itself come with #1241: until
+  then it advises, or records what it would choose, and a person settles each. **Pin here** (or **Unpin**) and **Move** (to the top,
   to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
@@ -252,7 +255,8 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
   (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
   new item is made by an operator here, after its preview; the fleet chat or an agent only proposes one, which a person
-  confirms.
+  confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
+  written in one of its boxes or have a preview open.
 
 A viewer reads references, lanes, statuses and pi-dispatch's facts, never a title or the flow's reasons, and no form; a
 console that takes no changes draws no form either.

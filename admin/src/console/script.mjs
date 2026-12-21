@@ -3588,6 +3588,8 @@ ${FIT_JS}
   // ([data-roadmap-asks-pending]) the board is drawn again every few seconds, the asks' answers and the lanes with it, and
   // never while a person is typing in the board's forms, whose words a redraw would take.
   var boardWatching = false;
+  // How often a page reads what was asked of the host again while one waits: the board's, below, and an item's page's.
+  var ASKS_AGAIN_MS = 5000;
   function boardTyping() {
     var panel = boardPanel();
     if (!panel) return false;
@@ -3611,7 +3613,7 @@ ${FIT_JS}
       if (boardBusy || boardTyping()) { boardWatch(); return; }
       var inAdd = document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-board-add] input[name=item]");
       boardRefresh(id, function () { if (inAdd) boardAddFocus(); boardWatch(); });
-    }, 5000);
+    }, ASKS_AGAIN_MS);
   }
   // The board's panels drawn again from the server, then done(ok): a project's (its page's query kept), else a list's.
   function boardRefresh(project, done, list) {
@@ -5418,6 +5420,21 @@ ${FIT_JS}
       document.head.appendChild(boardJs);
     }
   }
+  // Issue #1363: a roadmap item's page draws what was asked of the host that keeps the roadmap (an add it reads, a make it
+  // opens) and has no board of its own to draw again, so while one waits ([data-roadmap-asks-pending]) it reads itself again
+  // every few seconds, as the tab's board does: never while a person has written in one of its boxes (what the page drew
+  // there, the item's own reference, is no one's writing) or has a preview open, whose words a reload would take.
+  function itemAsksWatch() {
+    if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending]")) return;
+    later(function () {
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea") : [];
+      var written = false;
+      for (var i = 0; i < boxes.length; i++) if (boxes[i].type !== "hidden" && String(boxes[i].value || "") !== String(boxes[i].defaultValue || "")) written = true;
+      if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }
+      location.reload();
+    }, ASKS_AGAIN_MS);
+  }
+  if (page === "project-roadmap-item" && slot) itemAsksWatch();
   // A central list's board (Projects > Lists): the line and live region where an operator's board or Move menu is drawn,
   // and the drag above a phone's width, as on a project's board.
   if (page === "projects-lists" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-list-board]") || document.querySelector("[data-board-menu]"))) {

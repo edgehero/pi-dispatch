@@ -70,9 +70,16 @@ test("where it stands: its place in its lane, the flow's reason an operator's, w
   assert.doesNotMatch(viewer, /the flow's own words|Why there/, "a reason is an operator's");
   assert.match(viewer, /Pinned yes, to Next, by a person/);
   assert.match(viewer, /As a viewer/);
+  // A request on it reads as the tab's Waiting for you reads it, to each role.
+  const proposal = { at: iso(NOW - 3_600_000), jobId: "j", requests: [{ kind: "into-now", ref: R(3), from: "next", to: "now", why: "the flow's own words" }] };
+  const asked = (role) => page(R(3), data({ proposal }), { role }).then((p) => text(panel(p.html, "p-wri-item")));
+  assert.match(await asked("operator"), /Waits for you: Approve moving web#3 into Now; the flow may not move an item into Now alone\. Answer it on the roadmap/);
+  const theirs = await asked("viewer");
+  assert.match(theirs, /Waits for a person: Approve moving web#3 into Now;[\s\S]*See it on the roadmap/);
+  assert.doesNotMatch(theirs, /Waits for you|Answer it/);
   // An item of Now the log no longer names says who placed it.
   const now = text(panel((await page(R(1), data({ placed: { [R(1)]: "job" } }))).html, "p-wri-item"));
-  assert.match(now, /Put there by a job; when is not in the log's newest 50 rows/);
+  assert.match(now, new RegExp(`Put there by a job; when is not in the log's newest ${ROADMAP_LOG_MAX} rows`));
   assert.match(now, /Lane Now, first of 1/);
   assert.deepEqual([1, 2, 3, 10, 11, 12, 13, 21, 22, 23, 101, 112].map(ordinal), ["first", "second", "third", "tenth", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "112th"]);
 });
@@ -165,6 +172,34 @@ test("what it may cost: the project's measured median to its 80th percentile, in
   assert.match(await cost(data({ work: { unread: true } })), /So far not known its work record could not be read/);
 });
 
+test("a proposal applied whole names no item: its applier put the item there, from the proposal the flow's update made before it", async () => {
+  const apply = (by, at) => ({ at: iso(at), outcome: "applied", kind: "apply-proposal", applied: 2, pinned: 0, writer: { kind: "person", by } });
+  const proposed = (changes, at) => ({ at: iso(at), outcome: "proposed", changes, writer: { kind: "roadmap-job", jobId: "j1" } });
+  const log = [apply("alice", NOW - 1000), proposed([{ ref: R(3), from: "later", to: "next", kind: "next-later", outcome: "proposed" }, { ref: R(4), from: "next", to: "later", outcome: "proposed" }], NOW - 2000)];
+  assert.deepEqual(itemHistory(log, R(3)).map((l) => [l.title, l.extra, l.row.writer.by ?? l.row.writer.kind]), [
+    ["Later to Next", "the flow's proposal, applied whole", "alice"],
+    ["Later to Next", "proposed, for you to apply whole", "roadmap-job"],
+  ]);
+  assert.match(text(panel((await page(R(3), data({ log }))).html, "p-wri-item")), /Put there by alice, applying the flow's proposal, 2026-10-08 15:39 UTC/);
+  // An apply takes the newest proposal before it: an older one was another apply's, or none's, and a proposal no apply took is
+  // only proposed.
+  const older = [apply("bob", NOW - 1000), proposed([{ ref: R(9), from: "later", to: "next", outcome: "proposed" }], NOW - 2000), proposed([{ ref: R(3), from: "later", to: "next", outcome: "proposed" }], NOW - 3000)];
+  assert.deepEqual(itemHistory(older, R(3)).map((l) => l.extra), ["proposed, for you to apply whole"]);
+  assert.match(text(panel((await page(R(3), data({ log: older }))).html, "p-wri-item")), new RegExp(`Put there not in the log's newest ${ROADMAP_LOG_MAX} rows`));
+  assert.deepEqual(itemHistory(log, R(3), { who: "a person" })[1].extra, "proposed, for a person to apply whole", "a viewer reads whom it waits for as a person");
+});
+
+test("the requests a council settles itself wait for #1241: a tile where the project's council has roadmap in its mandate, and none where it could not", async () => {
+  const tile = (council) => {
+    const d = data();
+    if (council !== null) d.snapshot.projects.projects[0].council = council;
+    return page(R(3), d).then((p) => text(panel(p.html, "p-wri-item")));
+  };
+  assert.match(await tile({ mode: "shadow", mandate: { classes: ["roadmap", "question"] } }), /Waits for #1241 web's council has roadmap in its mandate and only records what it would choose; the requests it settles itself come with #1241\./);
+  assert.match(await tile({ mode: "advise", mandate: { classes: ["roadmap"] } }), /and only advises;/);
+  for (const council of [null, { mode: "off", mandate: { classes: ["roadmap"] } }, { mode: "shadow", mandate: { classes: ["question"] } }, { mode: "shadow" }]) assert.doesNotMatch(await tile(council), /#1241/, JSON.stringify(council));
+});
+
 test("its history: each change of it the log holds, newest first, by whom, and what the flow only asked for or could not make", async () => {
   const log = [
     { at: iso(NOW - 1000), outcome: "applied", changes: [{ ref: R(3), from: "next", to: "now", kind: "into-now", outcome: "request" }, { ref: R(4), from: "next", to: "later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "j1" } },
@@ -183,6 +218,10 @@ test("its history: each change of it the log holds, newest first, by whom, and w
   const history = text(panel((await page(R(3), data({ log }))).html, "p-wri-history"));
   assert.match(history, /Its history 5 Next to Now/);
   assert.match(history, /by agent bot/);
+  // A viewer reads whom a request waits for as a person, as the tab says it.
+  const theirs = text(panel((await page(R(3), data({ log }), { role: "viewer" })).html, "p-wri-history"));
+  assert.match(theirs, /asked of a person: the flow may not make it alone/);
+  assert.doesNotMatch(theirs, /asked of you/);
   // A long history is cut at its rows, and says how many are older.
   const many = Array.from({ length: ROADMAP_ITEM_ROWS + 3 }, (_, i) => ({ ...log[1], at: iso(NOW - i * 1000) }));
   assert.match(text(panel((await page(R(3), data({ log: many }))).html, "p-wri-history")), /and 3 older/);

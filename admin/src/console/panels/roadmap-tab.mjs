@@ -363,12 +363,12 @@ function notOnHtml(m) {
 }
 
 /** Make a new item, folded: a form previewed and confirmed as every action is, since it writes on the forge. */
-export function makeHtml(m) {
+export function makeHtml(m, { sub = "an issue on the forge, then a lane" } = {}) {
   const repos = m.members.filter((r) => ROADMAP_MAKE_FORGES.includes(r.split(":")[0]));
   if (repos.length === 0) return note("A new item is made on a repository on a forge; this project has none.");
   const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-make-repo", control: ui.select({ id: "rm-make-repo", name: "repository", options: repos.map((r) => ({ value: r, label: r })), value: repos[0] }) }) : html`<input type="hidden" name="repository" value="${repos[0]}">`;
   const form = html`<form class="act wf-cardform" data-action="roadmap-make" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Title", id: "rm-make-title", control: ui.input({ id: "rm-make-title", name: "title" }), hint: `One line, up to ${ROADMAP_ASK_TITLE_MAX} characters.` })}${ui.field({ label: "Description", id: "rm-make-body", control: ui.textarea({ id: "rm-make-body", name: "body", value: "", rows: 4, maxlength: 8192 }), hint: "Optional, up to 8 KiB, written on the forge as you write it." })}${pick}${ui.field({ label: "Lane", id: "rm-make-lane", control: ui.select({ id: "rm-make-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-make-place", control: ui.select({ id: "rm-make-place", name: "position", options: PLACE_CHOICES, value: "" }) })}${note("The host that keeps this roadmap opens the issue as pi-dispatch, recorded as yours, then puts it in the lane. The preview shows what it writes, and where.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Preview", icon: "eye" })}</div></form>`;
-  return fold("Make a new item", "an issue on the forge, then a lane", form);
+  return fold("Make a new item", sub, form);
 }
 
 /** Whether an ask still waits for its host (a settled or expired one does not). */
