@@ -1517,7 +1517,8 @@ input.cst-n { width: 76px; }
 .rm li > .wf-fold > .wf-fold__b { padding: 2px 8px 8px; }
 .wf-card > .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* a choice of one right in a card (the repositories) scrolls inside it on a phone */
 .rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
-.rm-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.rm-legend span { display: inline-flex; align-items: center; }
+.rm-legend span > .ic, .rm-legend span > .gt-k { margin-right: 4px; }  /* a mark stands a little from its words; a word in bold runs on into its colon */
 .gt-wrap { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .gt-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gt { display: block; font-size: 12px; }
@@ -1549,6 +1550,7 @@ input.cst-n { width: 76px; }
 .gt-b--fin { fill: var(--ok); stroke: var(--ok); }
 .gt-b--np { fill: var(--surface-2); stroke: var(--ink-faint); stroke-dasharray: 1.5 2.5; }
 .gt-note--fin { fill: var(--ok-ink); }
+.gt-note--plan, .gt-note--later { fill: var(--ink-muted); }  /* a forecast's or an estimate's note (held, after, pinned, from a plan): the note's own tone */
 .gt-hatch-bg { fill: var(--attention-tint); }
 .gt-hatch { stroke: var(--attention); stroke-width: 2; }
 .gt-b--crit { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
@@ -1578,4 +1580,22 @@ input.cst-n { width: 76px; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .gt-path li span { color: var(--ink-muted); }
 .gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+/* A board dragged (#1294): an item of Now, Next or Later taken by the pointer, the place it will land, several picked together,
+   an empty lane to drop into, and the line above the board that says what moved, with its Undo. A timeline's row is dragged
+   within its lane by the band under its label (#1363), a line at the edge where it will land. */
+.rm-lanes--board .rm-item[data-ref]:not([data-fixed]) { cursor: grab; }
+.rm-lanes--dragging, .rm-lanes--dragging .rm-item { cursor: grabbing; }
+.rm-items--drop { min-height: 44px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); }  /* an empty lane, as tall as a press */
+.rm-items--drop:empty { display: block; }
+.rm-ghost { background: var(--surface-2); color: var(--ink-faint); outline: 2px dashed var(--ink-faint); outline-offset: 2px; }
+.rm-chosen { background: var(--surface-2); }
+.rm-dragging { background: var(--surface); outline: 2px solid var(--line-strong); }
+.rm-picked { background: var(--running-tint); }
+.rm-moved { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface); }
+.rm-moved__s { min-width: 0; overflow-wrap: anywhere; }
+.gt-hit { fill: transparent; }
+.gt--rows .gt-row[data-ref]:not([data-fixed]) :is(.gt-hit, .gt-ref, .gt-ttl) { cursor: grab; }
+.gt--dragging, .gt--dragging * { cursor: grabbing; }
+.gt-row--drag { opacity: .85; }
+.gt-drop { stroke: var(--focus); stroke-width: 2; }
 @media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
