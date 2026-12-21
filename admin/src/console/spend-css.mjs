@@ -1287,6 +1287,10 @@ main > div > section:has(.sp-unread) { grid-column: 1 / -1; }
 #p-over .sp-plot { border: 0; border-radius: 0; }
 #p-sizes .sp-hist { display: block; width: 100%; height: 180px; max-width: 100%; }
 #p-split .sp-split { display: block; width: 100%; height: 34px; }
+/* Issue #1318: a project row's line of what the last portfolio snapshot gave, under its bar and amounts, wrapping,
+   in the row's own small type: in the amounts' column it held them to one line and pushed the card past its edge. */
+.al-row__e { grid-column: 2 / -1; font-size: 11px; line-height: 16px; color: var(--ink-muted); }
+@media (max-width: 760px) { .al-row__e { grid-column: 1 / -1; } }
 .sp-costs { min-width: 0; }
 .sp-costs section { min-width: 0; }
 .sp-costs .card__body { gap: 10px; }

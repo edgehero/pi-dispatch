@@ -506,3 +506,26 @@ test("a pruning reader hands on only a start it trusted before the removal", asy
 	assert.deepEqual([...redis.zset.keys()], ["b2"]);
 	assert.deepEqual(redis.since.value, { at: AT - 30 * DAY, member: "gone" }, "never handed to a run of the new index");
 });
+
+test("untilMs reads the runs that ended after sinceMs and at or before it, so a longer window reads past a shorter one and no run twice (#1318)", async () => {
+	const redis = fakeRedis();
+	const m = anchored({ redis, retentionDays: 7 });
+	for (let i = 0; i < 6; i++) await m.mirror(record(`j${i}`, new Date(Date.UTC(2026, 7, 30, 12, i)).toISOString()), `j${i}`);
+	const at = (i) => Date.UTC(2026, 7, 30, 12, i);
+	const newer = await readMirroredRuns(redis, { limit: 10, sinceMs: at(2) });
+	const older = await readMirroredRuns(redis, { limit: 10, sinceMs: at(0), untilMs: at(2) });
+	assert.deepEqual(newer.runs.map((r) => r.jobId), ["j5", "j4", "j3"]);
+	assert.deepEqual(older.runs.map((r) => r.jobId), ["j2", "j1"], "the shorter read's start, included; its own start, not");
+	assert.equal(older.degraded, "ok");
+});
+
+test("readMirrorStart: the index's trusted start and its last trim, by the capacity reader's one script, null when empty or silent (#1318)", async () => {
+	const { READ_SCRIPT, RUNS_HORIZON_MEMBER, readMirrorStart } = await import("../src/run-mirror.mjs");
+	const answering = (reply) => ({ async eval(script, n, ...rest) { assert.equal(script, READ_SCRIPT); assert.deepEqual([n, ...rest.slice(0, 4)], [3, RUNS_INDEX, RUNS_HORIZON, RUNS_SINCE, RUNS_HORIZON_MEMBER]); assert.equal(rest[4], "1790000000000"); return reply; } });
+	const at = { nowMs: 1_790_000_000_000 };
+	assert.deepEqual(await readMirrorStart(answering([4, "100", "200", "150", 1, []]), at), { startMs: 150, horizonMs: 200 });
+	assert.deepEqual(await readMirrorStart(answering([4, "100", null, "150", 0, []]), at), { startMs: null, horizonMs: null }, "a start whose run left the index vouches for nothing");
+	assert.equal(await readMirrorStart(answering([0]), at), null, "an empty index");
+	assert.equal(await readMirrorStart({ async eval() { throw new Error("down"); } }, at), null);
+	assert.equal(await readMirrorStart(null, at), null);
+});

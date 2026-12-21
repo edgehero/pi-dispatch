@@ -936,9 +936,47 @@ export function splitPlanKpi(v) {
   );
 }
 
+/**
+ * Why the last portfolio snapshot gave a project no roadmap or no item cost (issue #1318, portfolio-evidence.mjs
+ * `ROADMAP_NULL_WHYS` and `ITEM_COST_NULL_WHYS`), in words; a word this console does not know reads "not known" alone.
+ */
+export const SPLIT_EVIDENCE_WHY_WORDS = Object.freeze({ off: "no roadmap", none: "no update yet", unread: "not read", "too-few-items": "under 5 items closed", oversize: "left out of a full snapshot" });
+const evidenceWhy = (why) => (typeof why === "string" && Object.hasOwn(SPLIT_EVIDENCE_WHY_WORDS, why) ? ` (${SPLIT_EVIDENCE_WHY_WORDS[why]})` : "");
+const whole = (n) => (Number.isSafeInteger(n) && n >= 0 ? String(n) : "not known");
+
+/**
+ * One project's line of what the last portfolio snapshot gave it (issue #1318): its Now and Next, and what a finished item
+ * cost and took, the median; "not known" with why where the snapshot had null. Null for `_other`, which is no project.
+ */
+export function splitEvidenceLine(evidence, id) {
+  if (id === "_other") return null;
+  const row = evidence?.projects?.[id] ?? null;
+  const r = row?.roadmap ?? null;
+  const c = row?.itemCost ?? null;
+  const lanes = r ? `Now ${whole(r.now)}, Next ${whole(r.next)}` : `Now and Next not known${evidenceWhy(row?.roadmapWhy)}`;
+  const cost = c ? `an item ${usd(c.medianMicros)} in ${whole(c.medianDays)} days (median of ${whole(c.items)}${c.complete === true ? "" : ", in part"})` : `an item's cost not known${evidenceWhy(row?.itemCostWhy)}`;
+  return `${lanes}; ${cost}`;
+}
+
+/** The sentence under the rows: when the numbers were given, what an item's cost is, and what waits for #1308. */
+export const SPLIT_EVIDENCE_TEXT = "Now, Next and an item's cost are what the last portfolio snapshot gave: an item's cost and days are the median of the items closed as done in 90 days that runs worked on, at least 5. In part means some of those 90 days or of their runs were not read.";
+export const SPLIT_EVIDENCE_NONE_TEXT = "No portfolio snapshot has kept a project's Now, Next or item cost. A portfolio job keeps them when it starts on a worker of this release or later; with no portfolio trigger, or only earlier workers, there are none.";
+export const SPLIT_EVIDENCE_NEWER_TEXT = "The last portfolio snapshot's Now, Next and item cost were kept by a newer pi-dispatch. Upgrade this console to read them.";
+export const SPLIT_EVIDENCE_UNREAD_TEXT = "The last portfolio snapshot's Now, Next and item cost could not be read.";
+export const SPLIT_OUTCOMES_TEXT = "Merged pull requests in 30 days and the cost of each come with #1308.";
+
+function splitEvidenceNote(evidence) {
+  if (evidence === null || evidence === undefined) return note(SPLIT_EVIDENCE_NONE_TEXT);
+  if (evidence.newer) return note(SPLIT_EVIDENCE_NEWER_TEXT);
+  if (evidence.corrupt) return note(SPLIT_EVIDENCE_UNREAD_TEXT);
+  return html`<p class="sp-note note">${SPLIT_EVIDENCE_TEXT} Given ${when(evidence.at)}${evidence.triggerId ? html` for <span class="code">${evidence.triggerId}</span>` : null}.</p>`;
+}
+
 export function splitRows(v) {
   const a = allocation(v);
   const p = payload(v).allocation;
+  const evidence = p?.snapshot ?? null;
+  const evidenceShown = evidence !== null && !evidence.newer && !evidence.corrupt;
   if (a?.kind !== "live")
     return empty(
       "Budget split",
@@ -1047,14 +1085,14 @@ export function splitRows(v) {
                       : null
                   }</small
                 ></span
-              >
+              >${evidenceShown && splitEvidenceLine(evidence, r.id) !== null ? html`<p class="al-row__e">${splitEvidenceLine(evidence, r.id)}</p>` : null}
             </li>`;
           })}
       </ul>
       <p class="keyrow"><span><i class="al-k al-k--alloc"></i>Allocation</span><span><i class="al-k al-k--spent"></i>Spend, held included</span><span><i class="al-k al-k--floor"></i>Floor</span><span><i class="al-k al-k--over"></i>Over the allocation</span></p>
       ${note(
         "A project may spend up to the smaller of its allocation and its own scoped limit. allocation-cap means the split refused it; dollar-cap means the operator's own limit refused it.",
-      )}`,
+      )}${splitEvidenceNote(evidence)}${note(SPLIT_OUTCOMES_TEXT)}`,
     splitChanges(v)
       ? ui.btn({
           label: "Set priorities",

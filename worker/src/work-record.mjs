@@ -200,6 +200,15 @@ function reviewOf(data) {
 export const WORK_REVIEW_ACTION = "review_submitted";
 
 /**
+ * What one run record cost, in micro-dollars: what it settled against the dollar windows, else what its meter counted (a
+ * deployment that sets no dollar window settles nothing), else null. The one rule for a run's spend on an item: the work
+ * record's (`workRunOf`) and the portfolio snapshot's measured item cost (issue #1318) read it here, so the two agree.
+ */
+export function runBilledMicros(record) {
+	return record?.dollars?.settledMicros ?? meteredMicros(record?.tokens?.cost);
+}
+
+/**
  * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, final }`.
  * `runId` is the run's, `runIdOf(job)`, so a recovery's `.rN` record lands on the run it continues.
  * `final` is the caller's (`isFinalOutcome`): an attempt the queue retries or a recovery continues is not, and adds its
@@ -229,7 +238,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 	}
 	if (item === null) return null;
 	if (typeof runId !== "string" || !RUN_ID_RE.test(runId)) return null;
-	const micros = record.dollars?.settledMicros ?? meteredMicros(record.tokens?.cost);
+	const micros = runBilledMicros(record);
 	return {
 		item,
 		type,

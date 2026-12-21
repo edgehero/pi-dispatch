@@ -172,12 +172,51 @@ function spendSection(snapshot, snapshotProblem) {
 	return lines;
 }
 
+/** A count from the snapshot, or `?` for anything that is not one. */
+function whole(value) {
+	return Number.isSafeInteger(value) && value >= 0 ? String(value) : "?";
+}
+
+/** What a null block's why means, in words (portfolio-evidence.mjs `ROADMAP_NULL_WHYS`, `ITEM_COST_NULL_WHYS`). */
+const WHY_WORDS = Object.freeze({ off: "no roadmap", none: "no update yet", unread: "not read", "too-few-items": "under 5 items", oversize: "left out" });
+
+/** Why a block is not there: its why in words, `not known` for a word this script does not know, or `not in the snapshot` from an older worker. */
+function unknown(row, key) {
+	if (!Object.hasOwn(row ?? {}, key)) return "not in the snapshot";
+	const why = row[`${key}Why`];
+	return typeof why === "string" && Object.hasOwn(WHY_WORDS, why) ? WHY_WORDS[why] : "not known";
+}
+
+/**
+ * The numbers the plan could weigh besides spend (issue #1318): per project, its roadmap's Now and Next and what holds
+ * them, and what a finished item cost and how long it took, median and 80th percentile. The report names every number
+ * the flow was given, so a reader can check a weight against them; an estimate the flow made from them (an item's cost
+ * times Now and Next, say) is in its reasons, and is only that.
+ */
+function evidenceSection(snapshot) {
+	if (!snapshot) return [];
+	const lines = ["## What the numbers say", ""];
+	lines.push("| Project | Now | Next | Waiting | Blocked | Done in 14 days | An item costs | An item takes | Items |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+	for (const p of Array.isArray(snapshot.projects) ? snapshot.projects : []) {
+		if (p?.id === "_other") continue;
+		const r = p?.roadmap && typeof p.roadmap === "object" ? p.roadmap : null;
+		const c = p?.itemCost && typeof p.itemCost === "object" ? p.itemCost : null;
+		const lanes = r ? [whole(r.now), whole(r.next), whole(r.waiting), r.blocked === null ? "not read" : whole(r.blocked), r.done14d === null ? "not read" : whole(r.done14d)] : [unknown(p, "roadmap"), "", "", "", ""];
+		const cost = c ? [`${dollars(c.medianMicros)} (80%: ${dollars(c.p80Micros)})`, `${whole(c.medianDays)} days (80%: ${whole(c.p80Days)})`, `${whole(c.items)}${c.complete === true ? "" : ", in part"}`] : [unknown(p, "itemCost"), "", ""];
+		lines.push(`| ${id(p?.id)} | ${[...lanes, ...cost].join(" | ")} |`);
+	}
+	lines.push("", "An item's cost and time are the median of the items closed as done in the last 90 days that runs worked on.");
+	if (snapshot.fleet?.blocksOmitted === true) lines.push("The snapshot left these numbers out: with them it would have passed 64 KiB.");
+	return lines;
+}
+
 /**
  * The report text. `snapshot` and `plan` are parsed objects or null; `snapshotProblem` and `planError` say why one is
  * missing; `now` is the clock (a Date). The first line is always `Last plan: ...`.
  */
 export function buildReport({ snapshot = null, snapshotProblem = "no snapshot: is run.portfolio set?", plan = null, planError = null, now }) {
-	const lines = [lastPlanLine(snapshot, snapshotProblem), "", inForceLine(snapshot), "", ...requestedSection(plan, planError), "", ...spendSection(snapshot, snapshotProblem)];
+	const evidence = evidenceSection(snapshot);
+	const lines = [lastPlanLine(snapshot, snapshotProblem), "", inForceLine(snapshot), "", ...requestedSection(plan, planError), "", ...spendSection(snapshot, snapshotProblem), ...(evidence.length > 0 ? ["", ...evidence] : [])];
 	lines.push("", `Written ${now.toISOString()} by the portfolio-manager flow.`);
 	return `${lines.join("\n")}\n`;
 }

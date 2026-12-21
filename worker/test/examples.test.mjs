@@ -61,7 +61,7 @@ test("every example skill's frontmatter name matches its directory and SKILL_NAM
 test("neither the flow nor the fixture sets validUntil, so a plan lives maxPlanDays, past the next weekly run (#506 review)", () => {
 	const skill = read(`${EXAMPLE}.pi/skills/portfolio-manager/SKILL.md`);
 	assert.ok(skill.includes("Do not add a `validUntil`"));
-	const shape = /```json\n([\s\S]*?)\n```/.exec(skill.slice(skill.indexOf("## Step 5")))[1];
+	const shape = /```json\n([\s\S]*?)\n```/.exec(skill.slice(skill.indexOf("## Step 6: write the plan")))[1];
 	assert.ok(!shape.includes("validUntil"), "the plan shape the flow copies has no validUntil");
 	assert.equal("validUntil" in JSON.parse(read(`${EXAMPLE}plan.fixture.json`)), false);
 	const parsed = parsePlan(read(`${EXAMPLE}plan.fixture.json`), { envelope: ENVELOPE, projects: PROJECTS, now: NOW });

@@ -4676,6 +4676,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
       history after each of the five changes, ...", "two plans racing on one basis: ..."),
       `admin/test/insights-assembly.test.mjs` (the test named #987), `admin/test/console-spend-goldens.test.mjs` and
       the goldens `spend-split-expected-other.operator` and `spend-split-history-behind.operator`.
+      AMENDED 2026-12-21 (#1318): each project row but `_other`'s also says its roadmap's Now and Next and what a finished
+      item cost and took, the median and how many items, as the last portfolio snapshot gave them (`alloc:snapshot`,
+      `INT-CONTAINER-JOB-INPUTS`), to viewers and operators alike: counts and amounts only. Where that snapshot had a null
+      block the row says "not known" and why in words ("no roadmap", "no update yet", "not read", "under 5 items closed",
+      "left out of a full snapshot"; a word this console does not know, nothing more), and an item cost that is not
+      complete says "in part", which the note explains. A note under the rows says when the snapshot was made and for
+      which trigger (an operator's and a viewer's console view alike, never a shared export); with no copy kept it says
+      none is kept and when one is (a portfolio job on a worker of this release or later), with a newer worker's copy
+      that it was kept by a newer pi-dispatch, and with one that does not decode that it could not be read, and no row says a number. Merged
+      pull requests in 30 days and their cost are a sentence naming #1308, which they wait for. This page is the old
+      layout's: the lines are drawn in its own style (`.al-row__e`), and WorkSpendViews, which replaces it (#1361), holds
+      the carry-over box for these columns. Tests: `admin/test/console-spend.test.mjs` (the test named #1318),
+      `admin/test/console-spend-goldens.test.mjs` and the goldens `spend-split.viewer`, `spend-split-no-snapshot.viewer`
+      and `spend-split-snapshot-newer.operator`.
     - Capacity offers 24 hours, 7 days and 30 days, supports carried mtd, and draws the shared capacity report's fleet
       KPIs, per-host charts and missing/truncated coverage. It always says jobs only; project size suggestions remain
       below host cards until the project page takes them.
@@ -14636,7 +14650,10 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   links its roadmap, for a project whose roadmap is on; Home and Projects show each project's Now by reference; the
   fleet chat reads a roadmap by reference (no flow reason, no goals, no item text) and proposes a move, a pin or taking
   one off as a card the person confirms, never applied by the chat alone, since an item in Now is what drive may
-  start; settings, applying a flow's proposal and Update now stay at the console.
+  start; settings, applying a flow's proposal and Update now stay at the console. AMENDED 2026-12-21 (#1318): a
+  portfolio job's snapshot counts each project's roadmap (its lanes, what waits, what is blocked, its open pull requests
+  and its Done of 14 days) and the items it closed as done, READ ONLY: the snapshot writes no roadmap, no pin and no
+  facts, and names no item (`INT-CONTAINER-JOB-INPUTS`). Tests: `worker/test/portfolio-evidence.test.mjs`.
 - **Acceptance (drive's shadow)**: a label trigger may opt in to a project's drive (`run.roadmapDrive`), never beside a
   command or a merge grant, and no other trigger type may; each update kept in drive mode journals what drive would
   start (the first issue in Now that nothing works on, in a repository a drive trigger serves, while Now holds fewer
@@ -15505,3 +15522,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1359, its last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the Automations section done": every page of the section from its Work card and the old cards, their ledgers and the stylesheets pasted from them gone; the section's views with the tab Always on (its page's title and every link that names it); every address the section had before #1534 answering 308 to its page in one redirect with its query, a sign-in's next returning there, and a resident's `?message=` going straight to its Messages tab through one function the old address, the page's 308 and `returnPathOf` share; the week's lane labels cut by the browser where the panel ends. **`REQ-RESIDENT-SERVICES`** and **`REQ-DISPATCHERS`**: their notes naming the old cards say those cards and ledgers were deleted and which Work cards draw them. Every other entry UNCHANGED, checked. |
 | 2026-12-21 (#1310, row A of #1363: GitHub's "blocked by" link measured) | **`REQ-NEW-TASK` CORRECTED**, "A goal": a goal's confirm writes "blocked by" on GitHub too, since the link was measured on github.com on 2026-12-21 with a user token of the gh login (not the GitHub App's, which is not measured); "Needs #N" stands in the text on GitLab, Azure DevOps, between two forges and for a GitHub issue whose own id is not known; a link the forge refused is said on the plan's page with its status. Its acceptance names the fixture replayed through the real writer, readers, plan taker and drive. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (the card's Links row is the preview's line), `REQ-ROADMAPS` (drive waits for a forge's link as it did). |
 | 2026-12-21 (#1310, row A's review) | **`REQ-NEW-TASK` CORRECTED**, "A goal": "blocked by" is written within one GitHub repository; a need of another GitHub repository stands in the text until the GitHub App's token is measured across two, and a link not written because the plan changed while its issue was made is said on the plan's page. The form says where a need stands in its text whenever one may (a forge with no link here, two forges, two GitHub repositories). **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its card's Links row is the preview's line, which says the same). |
+| 2026-12-21 (#1318, a project's roadmap and item cost in the portfolio snapshot) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (e) Spend's Budget split: each project row says its Now and Next and an item's median cost and days as the last portfolio snapshot gave them (`alloc:snapshot`), "not known" and why in words where it had none, a note saying when and for which trigger, the three states with no copy, a newer worker's and an unreadable one, and #1308 named for merged pull requests; drawn in the old layout's own style. **`REQ-ROADMAPS` AMENDED**, the roadmap elsewhere: the portfolio snapshot reads a roadmap's counts and never writes one. **`REQ-DELEGATED-ALLOCATION` UNCHANGED, checked**: envelope, floors, step, interval, basis and validity bound every plan as before, and the plan stays weights only. |
+| 2026-12-21 (#1318, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, (e) Budget split of the same day: an item cost that is not complete says "in part", which the note explains, where it said "some runs not read" (it is also not complete wherever the 90 days are cut, `INT-CONTAINER-JOB-INPUTS`); the note names the snapshot's trigger with "for", in the console's view alone and never a shared export; with no copy kept it says none is kept and when one is, where it said they appear after the manager's next run, which an earlier worker or no portfolio trigger made untrue. |

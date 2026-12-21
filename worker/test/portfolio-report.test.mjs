@@ -10,6 +10,8 @@ import { weekKey } from "../src/budget.mjs";
 import { parseEnvelope, envelopeDigest } from "../src/envelope.mjs";
 import { makeCollectPlan } from "../src/outbox-plan.mjs";
 import { buildPortfolioSnapshot } from "../src/portfolio-snapshot.mjs";
+import { roadmapKeys } from "../src/roadmap-store.mjs";
+import { workFactsKey } from "../src/work-record.mjs";
 import { PLAN_FIELDS, allocate, neutralAllocation, parsePlan } from "../src/priorities.mjs";
 import { scopeDollarKeyPrefix } from "../src/scoped-limits.mjs";
 import { PLAN_FIELDS as REPORT_PLAN_FIELDS, main } from "../../examples/portfolio-manager/.pi/skills/portfolio-manager/report.mjs";
@@ -24,7 +26,7 @@ const USD = 1_000_000;
 const NOW = new Date("2026-10-12T06:00:05.000Z");
 const RAN = new Date("2026-10-12T06:03:00.000Z");
 const PROJECTS = [
-	{ id: "shop", members: ["github:acme/shop"] },
+	{ id: "shop", members: ["github:acme/shop"], roadmap: { mode: "keep" } },
 	{ id: "platform", members: ["github:acme/platform"] },
 	{ id: "ops", members: ["/home/me/pm"] },
 ];
@@ -47,8 +49,17 @@ const week = (scope) => weekKey(NOW, scopeDollarKeyPrefix(scope));
 const SPEND = { [week("project:shop")]: "12345678", [week("project:platform")]: "4000000", [week("project:ops")]: "1995000" };
 const fakeRedis = (values) => ({ mget: async (...keys) => keys.map((k) => values[k] ?? null) });
 
+// Issue #1318: shop keeps a roadmap (two in Now, three in Next, one of them waiting on a person, one blocked), and platform
+// finished five issues in the window, each run once: 0.20 to 1.00 dollars, 1 to 5 days.
+const DAY = 86_400_000;
+const T = NOW.getTime();
+const shop = (n) => `github:acme/shop#${n}`;
+const ROADMAP = { [roadmapKeys("shop").roadmap]: JSON.stringify({ id: "0123456789abcdef", roadmap: { lanes: { now: [shop(1), shop(2)], next: [shop(3), shop(4), shop(5)], later: [], notPlanned: [] }, waitsFor: { [shop(3)]: { who: "owner", since: "2026-10-09" } } } }), [roadmapKeys("shop").items]: JSON.stringify({ items: [{ ref: shop(1), kind: "issue", blockedBy: [shop(9)] }, { ref: shop(9), kind: "issue", blockedBy: [] }], done: [{ ref: shop(8), closedAt: T - DAY, reason: "completed" }] }) };
+const FINISHED = [1, 2, 3, 4, 5].map((n) => ({ jobId: `j${n}`, kind: "github", target: `acme/platform#${n}`, project: "platform", outcome: "completed", startedAt: new Date(T - (n + 2) * DAY).toISOString(), endedAt: new Date(T - (n + 2) * DAY + 3600_000).toISOString(), dollars: { reservedMicros: 2 * USD, settledMicros: n * 200_000, basis: "metered", modelBasis: null } }));
+const WORK = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [workFactsKey(`github:acme/platform#${n}`), JSON.stringify({ v: 1, type: "issue", itemState: "closed", closedAt: T - 2 * DAY, since: T - (n + 2) * DAY, pr: { number: 100 + n, state: "merged", closedAt: T - 2 * DAY } })]));
+
 async function snapshot(lastAttempt = { at: "2026-10-05T06:01:10.000Z", outcome: "applied", reason: null, planId: FIXTURE.id, writer: "portfolio-job", triggerId: "pm-weekly" }) {
-	return buildPortfolioSnapshot({ envelope: ENVELOPE, digest: envelopeDigest(ENVELOPE), projects: PROJECTS, allocation: { state: appliedState(), lastAttempt }, redis: fakeRedis(SPEND), runs: { records: [], complete: false }, now: NOW });
+	return buildPortfolioSnapshot({ envelope: ENVELOPE, digest: envelopeDigest(ENVELOPE), projects: PROJECTS, allocation: { state: appliedState(), lastAttempt }, redis: fakeRedis({ ...SPEND, ...ROADMAP, ...WORK }), runs: { records: FINISHED, complete: false }, now: NOW });
 }
 
 /**
@@ -111,6 +122,16 @@ The host judges this request after the job ends. The next report says what it me
 
 Total spent $18.34 of $100.00.
 Run counts in the snapshot cover this host only.
+
+## What the numbers say
+
+| Project | Now | Next | Waiting | Blocked | Done in 14 days | An item costs | An item takes | Items |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ops | no roadmap |  |  |  |  | under 5 items |  |  |
+| platform | no roadmap |  |  |  |  | $0.60 (80%: $0.80) | 3 days (80%: 4) | 5, in part |
+| shop | 2 | 3 | 1 | 1 | 1 | under 5 items |  |  |
+
+An item's cost and time are the median of the items closed as done in the last 90 days that runs worked on.
 
 Written 2026-10-12T06:03:00.000Z by the portfolio-manager flow.
 `;
@@ -319,6 +340,24 @@ test("spend rows: a member with a share gets its own row, its label gated; a pro
 	assert.ok(out.includes("| shop | $12.35 | $47.50 | $10.00 |\n| shop `github:acme/shop \u2039!here\u203a\\|x` | $5.00 | $30.00 | |\n| ? | $0.00 | $0.00 | $0.00 |\n"), out);
 	assert.ok(!out.includes("local:other"), "a member with no repo weight has no row");
 	assert.ok(!out.includes("Evil"));
+});
+
+test("the numbers the plan could weigh: a read not kept, a snapshot from an older worker, one that left them out, a why it does not know (#1318)", async () => {
+	const snap = await snapshot();
+	const shop = snap.projects.find((p) => p.id === "shop");
+	shop.roadmap = { ...shop.roadmap, blocked: null, done14d: null };
+	const platform = snap.projects.find((p) => p.id === "platform");
+	platform.itemCost = { ...platform.itemCost, complete: true };
+	const ops = snap.projects.find((p) => p.id === "ops");
+	delete ops.roadmap;
+	delete ops.roadmapWhy;
+	ops.itemCostWhy = "constructor";
+	const { out } = await run([...files({ snap: { ...snap, fleet: { ...snap.fleet, blocksOmitted: true } } }).argv, "--dry-run"]);
+	assert.ok(out.includes("| ops | not in the snapshot |  |  |  |  | not known |  |  |\n"), out);
+	assert.ok(out.includes("| platform | no roadmap |  |  |  |  | $0.60 (80%: $0.80) | 3 days (80%: 4) | 5 |\n"), out);
+	assert.ok(out.includes("| shop | 2 | 3 | 1 | not read | not read | under 5 items |  |  |\n"), out);
+	assert.ok(out.includes("The snapshot left these numbers out: with them it would have passed 64 KiB.\n"));
+	assert.ok(!out.includes("| _other |", out.indexOf("## What the numbers say")), "_other is no project and has no row there");
 });
 
 test("an http webhook is refused unless it is this machine, and a redirect is not followed (#506 review)", async () => {

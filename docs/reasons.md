@@ -365,8 +365,8 @@ What to do: keep fewer repositories in the project, or close items that are done
 
 ### portfolio-snapshot-oversize
 
-The snapshot a portfolio job reads (the projects, their spend and their runs) was larger than a job may carry. Nothing
-was spent.
+The snapshot a portfolio job reads (the projects, their spend and their runs) was larger than a job may carry, even
+without each project's roadmap and item cost, which are left out first. Nothing was spent.
 
 What to do: govern fewer projects or members in the envelope. See [allocation.md](allocation.md).
 

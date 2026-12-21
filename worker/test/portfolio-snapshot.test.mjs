@@ -59,15 +59,24 @@ const STATE = {
 };
 const LAST = { v: 1, at: "2026-10-06T06:00:01.000Z", host: "mini1", writer: "portfolio-job", jobId: "repeat:pm-weekly:2", triggerId: "pm-weekly", outcome: "refused", reason: "plan-too-soon", field: null, planId: "0123456789abcdef", weights: { shop: 1 } };
 
-/** Counters by key, read through MGET only. */
-function fakeRedis(values = {}, { fail = false } = {}) {
+/**
+ * Counters by key, read through MGET only; `failOn` fails a read that asks for a key it matches (issue #1318: the
+ * roadmap's and the work records' keys apart from the counters). `set` keeps what the copy for the console wrote.
+ */
+function fakeRedis(values = {}, { fail = false, failOn = null } = {}) {
 	const calls = [];
+	const written = {};
 	return {
 		calls,
+		written,
 		async mget(...keys) {
 			calls.push(keys);
-			if (fail) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
+			if (fail || (failOn && keys.some((k) => failOn.test(k)))) throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
 			return keys.map((k) => values[k] ?? null);
+		},
+		async set(key, value) {
+			written[key] = value;
+			return "OK";
 		},
 	};
 }
@@ -97,8 +106,8 @@ const EXPECTED = {
 	plan: { id: "3f9a0c1d2e4b5a67", writer: "portfolio-job", appliedAt: "2026-10-05T06:00:00.000Z", validUntil: "2026-10-19T06:00:00.000Z", clamped: false },
 	lastAttempt: { at: "2026-10-06T06:00:01.000Z", outcome: "refused", reason: "plan-too-soon", planId: "0123456789abcdef" },
 	projects: [
-		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } } },
-		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} } },
+		{ id: "_other", floorMicros: 0, weight: 0, allocationMicros: 0, spentMicros: 0, members: [], runs7d: { completed: 0, policy: 1, failed: 1, byReason: { "scope-cap": 1 } }, roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
+		{ id: "platform", floorMicros: 10_000_000, weight: 1, allocationMicros: 30_000_000, spentMicros: 5_000_000, members: [{ ref: INFRA, label: "github:acme/infra" }], runs7d: { completed: 1, policy: 0, failed: 0, byReason: {} }, roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" },
 		{
 			id: "shop",
 			floorMicros: 10_000_000,
@@ -110,6 +119,10 @@ const EXPECTED = {
 				{ ref: WEB, label: "github:acme/web", weight: 2, allocationMicros: 46_666_667, spentMicros: 20_000_000 },
 			],
 			runs7d: { completed: 1, policy: 2, failed: 0, byReason: { "allocation-cap": 1, other: 1 } },
+			roadmap: null,
+			roadmapWhy: "off",
+			itemCost: null,
+			itemCostWhy: "too-few-items",
 		},
 	],
 	fleet: { runsComplete: true },
@@ -184,8 +197,10 @@ test("the mirror read asks for this host's run index cap, the default 5000 unles
 	const readMirror = async (_redis, opts) => (asked.push(opts), { runs: MIRRORED, degraded: "ok" });
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror }).build(JOB);
 	await factory({ logsDir: logsDirWith(LOCAL), readMirror, indexMax: 12_000 }).build(JOB);
-	assert.deepEqual(asked.map((o) => o.limit), [5_000, 12_000]);
-	assert.equal(asked[1].sinceMs, NOW.getTime() - 7 * 24 * 3600 * 1000, "the same window, only the cap moves");
+	// Issue #1318: each build reads the 7 days, then the days past them for itemCost, both to this host's cap.
+	assert.deepEqual(asked.map((o) => o.limit), [5_000, 5_000, 12_000, 12_000]);
+	assert.equal(asked[2].sinceMs, NOW.getTime() - 7 * 24 * 3600 * 1000, "the same window, only the cap moves");
+	assert.deepEqual([asked[3].sinceMs, asked[3].untilMs], [NOW.getTime() - 90 * 24 * 3600 * 1000, NOW.getTime() - 7 * 24 * 3600 * 1000]);
 });
 
 test("a mirror that could not be read, or was cut short, makes runsComplete false; a mirror with nothing in it does not (#505)", async () => {

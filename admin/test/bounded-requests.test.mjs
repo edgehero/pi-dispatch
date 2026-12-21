@@ -909,7 +909,7 @@ test("the split's reader asked to fail fast connects first on the budget writes'
   // whole bound on a Valkey that refused the connection.
   const made = [];
   const answering = writeFake(made, { get: async () => null, lrange: async () => [] });
-  assert.deepEqual(await readAllocations({ url: "redis://127.0.0.1:1", redisFn: answering, limit: 1, failFast: true }), { state: null, expected: null, log: [] });
+  assert.deepEqual(await readAllocations({ url: "redis://127.0.0.1:1", redisFn: answering, limit: 1, failFast: true }), { state: null, expected: null, log: [], snapshot: null });
   assert.deepEqual(made[0], { failFast: true, lazyConnect: true, commandTimeoutMs: 5000, disconnectTimeoutMs: 0 });
   assert.equal(made.dropped, 1);
   // Every other caller keeps the client it had.

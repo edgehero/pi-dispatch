@@ -19,18 +19,31 @@
  * this host's alone, and `fleet.runsComplete` says so. A run record from a NEWER pi-dispatch (issue #761, run-history.mjs
  * `recordReadable`) is not counted, from either source, and makes `fleet.runsComplete` false the same way: a count that
  * reads a record past its stable core could count a field that release gave another meaning.
+ *
+ * WHAT A PROJECT'S MONEY BOUGHT (issue #1318). Each project row also carries two blocks of counts (portfolio-evidence.mjs
+ * holds their shapes): `roadmap`, its lanes and what holds them, read from the roadmap store (`roadmap:<p>` and the last
+ * read's facts, `roadmap:<p>:items`), and `itemCost`, what an item it finished cost and how long it took, from its run
+ * records grouped by the item they ran on. Both are read here and never written: the snapshot changes no roadmap
+ * (`REQ-ROADMAPS`). A source that does not answer makes its block null with `unread` beside it and the job still runs:
+ * a manager can plan without them, as it planned before them. `runs7d` and `fleet.runsComplete` are read as before; the
+ * days past them, 90 back, are read for `itemCost` alone.
  */
 
 import * as nodeFs from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { AUDIT_OUTCOMES, STATE_WRITERS, memberDollarKeyPrefix } from "./allocation.mjs";
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
+import { targetSeparator, isForgeKind } from "./forges.mjs";
+import { ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS, PORTFOLIO_EVIDENCE_KEY, ROADMAP_BLOCK_MODES, ROADMAP_DONE_WINDOW_DAYS, evidenceOf, portfolioEvidenceOf } from "./portfolio-evidence.mjs";
 import { OTHER, PLAN_FIELDS, PLAN_RULES, envelopeEntries, scopeRef } from "./priorities.mjs";
 import { InfraRetry } from "./processor.mjs";
 import { isProjectId } from "./project-id.mjs";
+import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordReadable } from "./run-history.mjs";
-import { RUNS_INDEX_MAX, mergeRuns, readMirroredRuns } from "./run-mirror.mjs";
+import { RUNS_INDEX_MAX, mergeRuns, readMirrorStart, readMirroredRuns } from "./run-mirror.mjs";
 import { scopeDollarKeyPrefix } from "./scoped-limits.mjs";
+import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, workFactsKey } from "./work-record.mjs";
+import { WORK_KEPT_MS } from "./retention.mjs";
 
 /** The snapshot's shape version. */
 export const PORTFOLIO_SNAPSHOT_VERSION = 1;
@@ -161,15 +174,250 @@ function planAllowedAfter(state, envelope) {
 	return new Date(last + hours * 60 * 60 * 1000).toISOString();
 }
 
+/** A value a store kept as JSON, parsed: null for none, `{ corrupt: true }` for one that does not decode. */
+function stored(raw) {
+	if (typeof raw !== "string" || raw === "") return null;
+	try {
+		return JSON.parse(raw);
+	} catch {
+		return { corrupt: true };
+	}
+}
+const plainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const lane = (roadmap, name) => (Array.isArray(roadmap?.lanes?.[name]) ? roadmap.lanes[name] : []);
+
+/**
+ * A project's `roadmap` block (issue #1318): `{ block }`, or `{ why }` for a null one. `settings` is the project's
+ * projects.json roadmap block, `record` the stored roadmap (`roadmap:<p>`, `{ id, roadmap, at, writer }`) and `facts` the
+ * last read's facts (`roadmap:<p>:items`), each as `stored` parsed it. Counts only, by the Roadmap page's own rules: an
+ * item waits when the roadmap in force says whom it waits for (`waitsFor`) and it is on Now, Next or Later; it is blocked
+ * when an item the forge says blocks it is still open in the last read; an open pull request is one the last read holds;
+ * done is what the last read says closed in the Done window, as done (`completed`, `merged`, or `closed` where the forge
+ * keeps no reason), never `not-planned`. The three the last read gives are null while no read is kept.
+ */
+export function roadmapCountsOf({ settings, record, facts, nowMs }) {
+	if (!ROADMAP_BLOCK_MODES.includes(settings?.mode)) return { why: "off" };
+	if (record === null || record === undefined) return { why: "none" };
+	if (!plainObject(record) || record.corrupt || !plainObject(record.roadmap) || !plainObject(record.roadmap.lanes)) return { why: "unread" };
+	const roadmap = record.roadmap;
+	const open = ["now", "next", "later"].flatMap((name) => lane(roadmap, name)).filter((ref) => typeof ref === "string");
+	const waits = plainObject(roadmap.waitsFor) ? roadmap.waitsFor : {};
+	const read = plainObject(facts) && !facts.corrupt && Array.isArray(facts.items) ? facts : null;
+	const held = new Map((read?.items ?? []).filter((i) => typeof i?.ref === "string").map((i) => [i.ref, i]));
+	const doneSince = nowMs - ROADMAP_DONE_WINDOW_DAYS * DAY_MS;
+	return {
+		block: {
+			mode: settings.mode,
+			now: lane(roadmap, "now").length,
+			next: lane(roadmap, "next").length,
+			later: lane(roadmap, "later").length,
+			notPlanned: lane(roadmap, "notPlanned").length,
+			waiting: open.filter((ref) => Object.hasOwn(waits, ref) && typeof waits[ref]?.who === "string" && typeof waits[ref]?.since === "string").length,
+			blocked: read === null ? null : open.filter((ref) => (Array.isArray(held.get(ref)?.blockedBy) ? held.get(ref).blockedBy : []).some((b) => held.has(b))).length,
+			openPullRequests: read === null ? null : read.items.filter((i) => i?.kind === "pr").length,
+			done14d: read === null ? null : (Array.isArray(read.done) ? read.done : []).filter((d) => d?.reason !== "not-planned" && Number.isFinite(d?.closedAt) && d.closedAt >= doneSince && d.closedAt <= nowMs).length,
+		},
+	};
+}
+
+/**
+ * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
+ * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
+ * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
+ */
+export function runItemOf(record) {
+	if (typeof record?.target !== "string") return null;
+	const whole = record.target.toLowerCase();
+	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
+	if (!isForgeKind(record.kind)) return null;
+	const item = `${record.kind}:${record.target}`.toLowerCase();
+	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
+}
+
+/** The pull request `number` of the repository `item` is in, as an item (`github:acme/web#15`, `gitlab:acme/web!15`), or null. */
+function pullRequestItemOf(item, number) {
+	const m = /^([a-z]+):(.+)[#!][0-9]+$/.exec(item);
+	if (m === null || !Number.isSafeInteger(number) || number < 1) return null;
+	const pull = `${m[1]}:${m[2]}${targetSeparator(m[1], "pull_request")}${number}`;
+	return WORK_FORGE_ITEM_RE.test(pull) ? pull : null;
+}
+
+/** The value at the nearest rank `p` (0 to 1) of ascending integers: one of them, never a mean of two. */
+function nearestRank(sorted, p) {
+	return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+/**
+ * When an item closed as done, by the facts the host keeps, or null while that is not known. The roadmap's last read
+ * says how it closed (`done`, the Done window's items), and that wins: `completed`, `merged`, and `closed` where the
+ * forge keeps no reason (as the roadmap's Done lane draws it), never `not-planned`. Else the item's work record, which
+ * its runs wrote (issue #1309): a pull request merged, or an issue closed whose own pull request merged. A work record
+ * keeps an issue's close and not how it closed, so an issue closed with no merged pull request may have been closed as
+ * not planned, and is no item done. `{ closedAt, startedAt }`, `startedAt` the first run its work record knew of (null
+ * with no work record: the first run read stands, and the count says it may be short); `{ newer: true }` for a work
+ * record this release cannot read.
+ */
+function doneOf(item, { done, work }) {
+	const d = done.get(item);
+	const f = work.get(item);
+	const newer = plainObject(f) && Number.isSafeInteger(f.v) && f.v > WORK_RECORD_VERSION;
+	const facts = plainObject(f) && f.v === WORK_RECORD_VERSION ? f : null;
+	const since = Number.isSafeInteger(facts?.since) ? facts.since : null;
+	if (d !== undefined) return d.reason === "not-planned" || !Number.isFinite(d.closedAt) ? null : { closedAt: d.closedAt, startedAt: since };
+	if (newer) return { newer: true };
+	if (facts === null) return null;
+	if (facts.type === "pull_request") return facts.pr?.state === "merged" && Number.isSafeInteger(facts.pr.closedAt ?? facts.closedAt) ? { closedAt: facts.pr.closedAt ?? facts.closedAt, startedAt: since } : null;
+	if (facts.type === "issue") return facts.itemState === "closed" && facts.pr?.state === "merged" && Number.isSafeInteger(facts.closedAt) ? { closedAt: facts.closedAt, startedAt: since } : null;
+	return null;
+}
+
+/**
+ * A project's `itemCost` block (issue #1318): `{ block }`, or `{ why }` for a null one. `runs` is the project's run
+ * records in the window (`sinceMs` to `nowMs`), `done` what its roadmap's last read says closed (item to `{ closedAt,
+ * createdAt, reason }`), `work` each item's work record lane facts, `reachMs` how far back the runs were read (the window,
+ * or the run history's retention where that is shorter), `runsComplete` whether they were read whole and `closesKnownMs`
+ * how long the host knows an item closed (`ITEM_CLOSES_KNOWN_MS`).
+ *
+ * An item counts when it closed as done inside the window and at least one of the project's runs ran on it: what it cost
+ * is every such run's billed micro-dollars (`runBilledMicros`, the work record's own rule), and how long it took the whole
+ * days, rounded up, from its first run to its close. A job's pull request, which its work record joined to the issue,
+ * is part of the issue's item: its runs count there, and it is no item of its own. Median and 80th percentile by nearest
+ * rank; fewer than `ITEM_COST_MIN_ITEMS` items is null. `complete` is false where the window is cut (the owner's decision
+ * of 9 Dec: bounded by retention and marked incomplete where it cuts): when the runs' reach is shorter than the window
+ * (`reachMs` after `sinceMs`), when a close is known for less than the window (an item that closed earlier is not
+ * found), when the runs were not read whole, when an item's first run is older than the reach or not known from a work
+ * record (its earlier runs may be past retention), or when a work record of a newer release left an item's close unknown.
+ */
+export function itemCostOf({ runs, done = new Map(), work = new Map(), sinceMs, reachMs, nowMs, runsComplete, closesKnownMs = ITEM_CLOSES_KNOWN_MS }) {
+	const byItem = new Map();
+	for (const r of runs) {
+		const item = runItemOf(r);
+		const at = Date.parse(r?.endedAt ?? r?.startedAt ?? "");
+		if (item === null || !Number.isFinite(at) || at < sinceMs) continue;
+		const start = Date.parse(r?.startedAt ?? r?.endedAt ?? "");
+		const micros = runBilledMicros(r);
+		const row = byItem.get(item) ?? { first: Number.POSITIVE_INFINITY, micros: 0 };
+		row.first = Math.min(row.first, start);
+		row.micros += Number.isSafeInteger(micros) && micros > 0 ? micros : 0;
+		byItem.set(item, row);
+	}
+	// A job's pull request, joined to its issue: its runs are the issue's.
+	for (const [item, row] of [...byItem]) {
+		const facts = work.get(item);
+		if (facts?.type !== "issue" || !byItem.has(item)) continue;
+		const pull = pullRequestItemOf(item, facts.pr?.number);
+		const joined = pull !== null && pull !== item ? byItem.get(pull) : undefined;
+		if (joined === undefined) continue;
+		row.first = Math.min(row.first, joined.first);
+		row.micros += joined.micros;
+		byItem.delete(pull);
+	}
+	const costs = [];
+	const days = [];
+	let complete = runsComplete === true && reachMs <= sinceMs && closesKnownMs >= nowMs - sinceMs;
+	for (const [item, row] of byItem) {
+		const closed = doneOf(item, { done, work });
+		if (closed?.newer) {
+			complete = false;
+			continue;
+		}
+		if (closed === null || closed.closedAt < sinceMs || closed.closedAt > nowMs) continue;
+		const first = Math.min(Number.isFinite(row.first) ? row.first : closed.closedAt, closed.startedAt ?? Number.POSITIVE_INFINITY);
+		if (closed.startedAt === null || first < reachMs) complete = false;
+		costs.push(row.micros);
+		days.push(Math.ceil(Math.max(0, closed.closedAt - first) / DAY_MS));
+	}
+	if (costs.length < ITEM_COST_MIN_ITEMS) return { why: "too-few-items" };
+	costs.sort((a, b) => a - b);
+	days.sort((a, b) => a - b);
+	return { block: { items: costs.length, medianMicros: nearestRank(costs, 0.5), p80Micros: nearestRank(costs, 0.8), medianDays: nearestRank(days, 0.5), p80Days: nearestRank(days, 0.8), complete } };
+}
+
+/**
+ * How long the host knows an item closed (issue #1318): the longer of how long its work record is kept after its last
+ * write (`WORK_KEPT_MS`, the look that saw it close being about the last) and the roadmap's Done window. Under
+ * `ITEM_COST_DAYS` it cuts the window, so an item cost says it is incomplete until closes are kept longer.
+ */
+export const ITEM_CLOSES_KNOWN_MS = Math.max(WORK_KEPT_MS, ROADMAP_DONE_WINDOW_DAYS * DAY_MS);
+
+/** How many keys one MGET of the evidence reads at most: a busy fleet's 90 days name thousands of items. */
+const EVIDENCE_MGET_MAX = 1000;
+
+/**
+ * Read what the two blocks are counted from, for the envelope's projects: each project's stored roadmap and last read
+ * (`roadmap:<p>`, `roadmap:<p>:items`), and the work record lane facts of every item `records` ran on, in MGETs of at most
+ * `EVIDENCE_MGET_MAX` keys. `{ roadmaps: Map(id -> { record, facts }), work: Map(item -> facts) }`; throws on a Valkey
+ * fault, which the caller turns into `unread` blocks.
+ */
+async function readEvidence(redis, ids, records) {
+	const items = [...new Set(records.map(runItemOf).filter((i) => i !== null))];
+	const keys = [...ids.flatMap((id) => [roadmapKeys(id).roadmap, roadmapKeys(id).items]), ...items.map((i) => workFactsKey(i))];
+	const values = [];
+	for (let i = 0; i < keys.length; i += EVIDENCE_MGET_MAX) values.push(...(await redis.mget(...keys.slice(i, i + EVIDENCE_MGET_MAX))));
+	// Every value is read by its key's place: a read that answered for fewer keys than it was asked would put one item's
+	// facts on another.
+	if (values.length !== keys.length) throw new Error("the evidence read answered for another number of keys");
+	const roadmaps = new Map(ids.map((id, n) => [id, { record: stored(values[2 * n]), facts: stored(values[2 * n + 1]) }]));
+	const work = new Map(items.map((item, n) => [item, stored(values[2 * ids.length + n])]).filter(([, f]) => plainObject(f) && !f.corrupt));
+	return { roadmaps, work };
+}
+
+/**
+ * Each envelope entry's two blocks, `{ roadmap, roadmapWhy?, itemCost, itemCostWhy? }` (portfolio-evidence.mjs
+ * `evidenceOf`), by id. `_other` is no project and has neither. A Valkey fault in their reads makes every block that
+ * needed them null and `unread`; a project whose roadmap is off says `off` whatever Valkey answered, since that is
+ * projects.json's to say.
+ */
+async function evidenceRows({ redis, entries, byId, records, runs, reachMs, closesKnownMs, nowMs }) {
+	const ids = entries.filter((id) => id !== OTHER);
+	const sinceMs = nowMs - ITEM_COST_DAYS * DAY_MS;
+	const reach = Number.isFinite(reachMs) ? Math.max(reachMs, sinceMs) : sinceMs;
+	let read = null;
+	try {
+		read = await readEvidence(redis, ids, records.filter((r) => isProjectId(r?.project) && ids.includes(r.project)));
+	} catch {
+		read = null;
+	}
+	const out = new Map([[OTHER, evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project" })]]);
+	for (const id of ids) {
+		const settings = byId.get(id)?.roadmap ?? null;
+		const r = !ROADMAP_BLOCK_MODES.includes(settings?.mode) ? { why: "off" } : read === null ? { why: "unread" } : roadmapCountsOf({ settings, record: read.roadmaps.get(id).record, facts: read.roadmaps.get(id).facts, nowMs });
+		const c =
+			read === null
+				? { why: "unread" }
+				: itemCostOf({ runs: records.filter((x) => x?.project === id), done: doneItemsOf(read.roadmaps.get(id).facts), work: read.work, sinceMs, reachMs: reach, nowMs, runsComplete: (runs.itemsComplete ?? runs.complete) === true, closesKnownMs });
+		out.set(id, evidenceOf({ roadmap: r.block ?? null, roadmapWhy: r.why ?? null, itemCost: c.block ?? null, itemCostWhy: c.why ?? null }));
+	}
+	return out;
+}
+
+/**
+ * `snapshot` as a snapshot before issue #1318 was, every row without its two blocks (a null one with its why costs about
+ * 110 bytes too), and `fleet.blocksOmitted` true, so a manager can tell them left out from a worker that has none.
+ */
+function withoutEvidence(snapshot) {
+	return { ...snapshot, projects: snapshot.projects.map(({ roadmap, roadmapWhy, itemCost, itemCostWhy, ...rest }) => rest), fleet: { ...snapshot.fleet, blocksOmitted: true } };
+}
+
+/** The roadmap's Done items of one project's last read, by lower-cased reference, for `itemCostOf`. */
+function doneItemsOf(facts) {
+	const list = plainObject(facts) && !facts.corrupt && Array.isArray(facts.done) ? facts.done : [];
+	return new Map(list.filter((d) => typeof d?.ref === "string").map((d) => [d.ref.toLowerCase(), d]));
+}
+
 /**
  * Build the snapshot object. `envelope` and `digest` are this host's (envelope.mjs), `projects` the parsed projects.json,
  * `limits` the parsed scoped-limits.json (a member's spend is read from the key its matched row settles in,
  * `memberDollarKeyPrefix`, the one enforcement uses),
  * `allocation` `{ state, lastAttempt }` (the applied state `alloc:plan` and the newest `alloc:log` row of this trigger's
- * portfolio jobs), `redis` the client the counters are read from (one MGET), `runs` `{ records, complete }` (the merged
- * history) and `now` the clock. Throws on a Valkey fault; the caller turns that into an InfraRetry.
+ * portfolio jobs), `redis` the client the counters are read from (one MGET), `runs` `{ records, complete, itemRecords?,
+ * itemsComplete? }` (the merged history of the last 7 days and whether it was read whole; for `itemCost` the runs back to
+ * `ITEM_COST_DAYS`, which default to `records`, and whether those were, which defaults to `complete`), `reachMs` how far
+ * back that history reaches (the window's start, or the run history's retention where that is shorter), `closesKnownMs`
+ * how long a close stays known (`ITEM_CLOSES_KNOWN_MS`) and `now` the clock. Throws on a Valkey fault in the counters; the caller
+ * turns that into an InfraRetry. A fault in the reads of the roadmap and the work records is the blocks' `unread`.
  */
-export async function buildPortfolioSnapshot({ envelope, digest, projects = [], limits = null, allocation = {}, redis, runs = { records: [], complete: false }, now }) {
+export async function buildPortfolioSnapshot({ envelope, digest, projects = [], limits = null, allocation = {}, redis, runs = { records: [], complete: false }, reachMs = null, closesKnownMs = ITEM_CLOSES_KNOWN_MS, now }) {
 	const at = asDate(now);
 	const state = allocation.state ?? null;
 	const kind = envelope.window;
@@ -191,7 +439,9 @@ export async function buildPortfolioSnapshot({ envelope, digest, projects = [], 
 		return { id, projectKey, memberRows };
 	});
 	const values = keys.length > 0 ? await redis.mget(...keys) : [];
-	const counted = countRuns(Array.isArray(runs.records) ? runs.records : [], entries, at.getTime() - RUNS_WINDOW_DAYS * DAY_MS);
+	const records = Array.isArray(runs.records) ? runs.records : [];
+	const counted = countRuns(records, entries, at.getTime() - RUNS_WINDOW_DAYS * DAY_MS);
+	const evidence = await evidenceRows({ redis, entries, byId, records: Array.isArray(runs.itemRecords) ? runs.itemRecords : records, runs, reachMs, closesKnownMs, nowMs: at.getTime() });
 
 	return {
 		version: PORTFOLIO_SNAPSHOT_VERSION,
@@ -215,6 +465,7 @@ export async function buildPortfolioSnapshot({ envelope, digest, projects = [], 
 			spentMicros: counterMicros(values[projectKey]),
 			members: memberRows.map((m) => ({ ref: m.ref, label: m.label, ...(m.weight === null ? {} : { weight: m.weight, allocationMicros: m.allocation, spentMicros: counterMicros(values[m.key]) }) })),
 			runs7d: counted[id],
+			...evidence.get(id),
 		})),
 		fleet: { runsComplete: runs.complete === true },
 	};
@@ -255,6 +506,88 @@ export function readLocalRuns({ logsDir, sinceMs, fs = nodeFs }) {
 }
 
 /**
+ * What `itemCost` keeps of a run record (issue #1318): the fields `runItemOf` and `runBilledMicros` read and its times, or
+ * null for a run on no item or of no project. The days past the last 7 are kept in this form alone, so 90 days of a busy
+ * host's records are never held whole.
+ */
+export function itemRunOf(record) {
+	if (!isProjectId(record?.project) || runItemOf(record) === null) return null;
+	const micros = runBilledMicros(record);
+	return { jobId: record.jobId, project: record.project, kind: record.kind ?? null, target: record.target, startedAt: record.startedAt ?? null, endedAt: record.endedAt ?? null, dollars: { settledMicros: Number.isSafeInteger(micros) ? micros : null } };
+}
+
+/**
+ * This host's run records (`PI_LOGS_DIR/*.json`) that ended after `sinceMs` and at or before `untilMs`, read without
+ * holding the event loop (issue #1318: the days past the last 7, for `itemCost` alone): every stat and read is awaited,
+ * and each record is kept as `itemRunOf` keeps it. `{ records, complete }`; never throws, a missing directory is no runs,
+ * any other fault, and a record from a newer pi-dispatch, reads as `complete: false`.
+ */
+export async function readLocalItemRuns({ logsDir, sinceMs, untilMs, fs = nodeFs.promises }) {
+	let names;
+	try {
+		names = await fs.readdir(logsDir);
+	} catch (error) {
+		return { records: [], complete: error?.code === "ENOENT" };
+	}
+	const records = [];
+	let complete = true;
+	for (const name of names) {
+		if (!name.endsWith(".json")) continue;
+		try {
+			const st = await fs.stat(join(logsDir, name));
+			if (!st.isFile() || st.mtimeMs < sinceMs) continue;
+			const rec = JSON.parse(await fs.readFile(join(logsDir, name), "utf8"));
+			if (!rec || typeof rec !== "object" || typeof rec.jobId !== "string") continue;
+			const at = Date.parse(rec.endedAt ?? rec.startedAt ?? "");
+			if (!(at > sinceMs && at <= untilMs)) continue;
+			if (!recordReadable(rec)) complete = false;
+			else {
+				const kept = itemRunOf(rec);
+				if (kept !== null) records.push(kept);
+			}
+		} catch (error) {
+			if (error?.code !== "ENOENT") complete = false;
+		}
+	}
+	return { records, complete };
+}
+
+/**
+ * The runs of the days past the last 7, back to `sinceMs`, for `itemCost` alone (issue #1318): `{ records, complete }`,
+ * each record as `itemRunOf` keeps it. From the mirror, one read of the index between the two instants; this host's files
+ * only when that read was not whole or there is no mirror. A read is whole when it answered in full AND the index holds
+ * every run back to `sinceMs` (`readMirrorStart`: its trusted start and its last trim at or before it): a mirror armed
+ * since, or refilling after a lost Valkey, holds none of this host's older runs, which its files still do. Never throws:
+ * a read that fails or is cut short, a newer release's record, and no mirror at all make `complete` false, and nothing else.
+ */
+async function readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, indexMax, logsDir, fsp, sinceMs, untilMs, nowMs }) {
+	const fromMirror = [];
+	let whole = false;
+	let complete = mirror === true;
+	if (mirror) {
+		try {
+			const read = await readMirror(redis, { limit: indexMax, sinceMs, untilMs, now: () => nowMs });
+			for (const r of Array.isArray(read?.runs) ? read.runs : []) {
+				if (recordReadable(r)) {
+					const kept = itemRunOf(r);
+					if (kept !== null) fromMirror.push(kept);
+				} else if (r !== null && typeof r === "object" && !Array.isArray(r)) complete = false;
+			}
+			if (read?.degraded === "ok" || read?.degraded === "off") {
+				const start = await mirrorStart(redis, { nowMs });
+				whole = Number.isFinite(start?.startMs) && start.startMs <= sinceMs && (start.horizonMs === null || start.horizonMs <= sinceMs);
+			}
+		} catch {
+			whole = false;
+		}
+		if (!whole) complete = false;
+	}
+	if (whole) return { records: fromMirror, complete };
+	const local = await readLocalItemRuns({ logsDir, sinceMs, untilMs, fs: fsp });
+	return { records: mergeRuns(local.records, fromMirror, { limit: Number.POSITIVE_INFINITY }), complete: complete && local.complete };
+}
+
+/**
  * The prepare-time builder the wiring hands `prepareLocalWorkspace` (through `makePrepareWorkspace`), as
  * `(job) => null | { body } | { outcome: "policy", reason }`. Called only for a job the processor confirmed as a
  * portfolio job at pickup, and it confirms again here: the LIVE triggers file must still flag the job's entry
@@ -270,9 +603,18 @@ export function readLocalRuns({ logsDir, sinceMs, fs = nodeFs }) {
  * Every writer trims the shared index to its own cap, this host included, so a read of this many is the whole index
  * unless a peer with a larger cap has written since this host last did; a read cut short says `truncated`, which makes
  * `runsComplete` false rather than leaving a short count unflagged.
+ *
+ * Issue #1318: `runs7d` and `runsComplete` come from the 7 days' read exactly as before. The days past them, back to
+ * `ITEM_COST_DAYS`, are read after it for `itemCost` alone (`readOlderItemRuns`: the mirror between the two instants, and
+ * this host's files without holding the event loop where that read was not whole), so a cut or failed longer read makes
+ * `itemCost` incomplete and changes nothing else. `retentionDays` is this host's `PI_LOG_RETENTION_DAYS` (0 keeps every
+ * record), the history's reach where it is shorter than the window. `closesKnownMs` is how long a close stays known
+ * (`ITEM_CLOSES_KNOWN_MS`), a seam for the tests of a future where it is longer. A snapshot that is written leaves a copy of its two blocks per
+ * project in `alloc:snapshot` (`PORTFOLIO_EVIDENCE_KEY`), what the console's Budget split draws as "what the last snapshot
+ * gave". The copy is a view: a write that fails is logged and costs the job nothing. `queueJobId` names the job there.
  */
-export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, indexMax = RUNS_INDEX_MAX, fs = nodeFs, now = () => new Date(), log = () => {} }) {
-	return async function portfolioSnapshot(job) {
+export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects = () => [], limits = () => null, allocation, redis, logsDir, mirror = false, readMirror = readMirroredRuns, mirrorStart = readMirrorStart, indexMax = RUNS_INDEX_MAX, retentionDays = 0, closesKnownMs = ITEM_CLOSES_KNOWN_MS, fs = nodeFs, now = () => new Date(), log = () => {} }) {
+	return async function portfolioSnapshot(job, { queueJobId = null } = {}) {
 		const flagged = await Promise.resolve()
 			.then(() => checkPortfolioFlag(job))
 			.catch(() => false);
@@ -286,7 +628,11 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 			return null;
 		}
 		const at = now();
-		const sinceMs = at.getTime() - RUNS_WINDOW_DAYS * DAY_MS;
+		const nowMs = at.getTime();
+		const sinceMs = nowMs - RUNS_WINDOW_DAYS * DAY_MS;
+		const readSinceMs = nowMs - ITEM_COST_DAYS * DAY_MS;
+		const keptDays = Number.isSafeInteger(retentionDays) && retentionDays > 0 ? retentionDays : ITEM_COST_DAYS;
+		const reachMs = Math.max(readSinceMs, nowMs - keptDays * DAY_MS);
 		let snapshot;
 		try {
 			const { state } = await allocation.reconcile({ envelope: g.envelope, digest: g.digest, now: at });
@@ -297,7 +643,7 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 			let complete = false;
 			let newerSkipped = local.newerSkipped ?? 0;
 			if (mirror) {
-				const read = await readMirror(redis, { limit: indexMax, sinceMs, now: () => at.getTime() });
+				const read = await readMirror(redis, { limit: indexMax, sinceMs, now: () => nowMs });
 				for (const r of Array.isArray(read?.runs) ? read.runs : []) {
 					if (recordReadable(r)) mirrored.push(r);
 					else if (r !== null && typeof r === "object" && !Array.isArray(r)) newerSkipped++;
@@ -307,17 +653,38 @@ export function makePortfolioSnapshot({ checkPortfolioFlag, governing, projects 
 			// A newer release's record left out of the counts leaves them short, which is what `runsComplete` says.
 			if (newerSkipped > 0) complete = false;
 			const records = mergeRuns(local.records, mirrored, { limit: Number.POSITIVE_INFINITY });
-			snapshot = await buildPortfolioSnapshot({ envelope: g.envelope, digest: g.digest, projects: projects(), limits: limits(), allocation: { state, lastAttempt: last }, redis, runs: { records, complete }, now: at });
+			// Issue #1318: the days past the 7, for itemCost alone, after the 7 days' read and whatever it said.
+			const older = await readOlderItemRuns({ mirror, readMirror, mirrorStart, redis, indexMax, logsDir, fsp: fs.promises ?? nodeFs.promises, sinceMs: readSinceMs, untilMs: sinceMs, nowMs });
+			const itemRecords = mergeRuns(records.map(itemRunOf).filter((r) => r !== null), older.records, { limit: Number.POSITIVE_INFINITY });
+			snapshot = await buildPortfolioSnapshot({ envelope: g.envelope, digest: g.digest, projects: projects(), limits: limits(), allocation: { state, lastAttempt: last }, redis, runs: { records, complete, itemRecords, itemsComplete: complete && older.complete }, reachMs, closesKnownMs, now: at });
 		} catch (error) {
 			log("portfolio_snapshot_failed", { code: typeof error?.code === "string" ? error.code : "error" });
 			throw new InfraRetry("the portfolio snapshot could not be read", { cause: error });
 		}
-		const body = JSON.stringify(snapshot, null, 2);
-		const bytes = Buffer.byteLength(body, "utf8");
+		let body = JSON.stringify(snapshot, null, 2);
+		let bytes = Buffer.byteLength(body, "utf8");
 		if (bytes > PORTFOLIO_SNAPSHOT_MAX_BYTES) {
-			log("refused_portfolio_snapshot_oversize", { projects: snapshot.projects.length, bytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
-			return { outcome: "policy", reason: PORTFOLIO_SNAPSHOT_OVERSIZE };
+			// Issue #1318: the two blocks add up to about 450 bytes a project, and projects.json sets no project count. A
+			// snapshot that fits without them is written without them (`fleet.blocksOmitted`), rather than refusing a
+			// manager that ran before they existed.
+			const without = withoutEvidence(snapshot);
+			const smaller = JSON.stringify(without, null, 2);
+			const smallerBytes = Buffer.byteLength(smaller, "utf8");
+			if (smallerBytes > PORTFOLIO_SNAPSHOT_MAX_BYTES) {
+				log("refused_portfolio_snapshot_oversize", { projects: snapshot.projects.length, bytes: smallerBytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
+				return { outcome: "policy", reason: PORTFOLIO_SNAPSHOT_OVERSIZE };
+			}
+			log("portfolio_snapshot_blocks_dropped", { projects: snapshot.projects.length, bytes, max: PORTFOLIO_SNAPSHOT_MAX_BYTES });
+			snapshot = without;
+			body = smaller;
+			bytes = smallerBytes;
 		}
+		// Not awaited: the copy is a view, and a Valkey that stopped answering since the reads above (a BullMQ connection queues
+		// a command forever) must not hold the job's prepare.
+		const copy = JSON.stringify(portfolioEvidenceOf(snapshot, { jobId: queueJobId, triggerId: job?.trigger?.id ?? null }));
+		Promise.resolve()
+			.then(() => redis.set(PORTFOLIO_EVIDENCE_KEY, copy))
+			.catch((error) => log("portfolio_evidence_unwritten", { code: typeof error?.code === "string" ? error.code : "error" }));
 		return { body };
 	};
 }

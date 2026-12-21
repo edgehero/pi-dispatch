@@ -210,12 +210,16 @@ test("losing every runs:* key, then one more write: a peer reads the lost runs a
 			clock = NOW - to * H;
 			assert.equal(await mirror.mirror(run(id, from, to), id), true);
 		}
+		// Issue #1318: where the index starts, as a portfolio snapshot reads it before it skips a host's own files.
+		const { readMirrorStart } = await import("../src/run-mirror.mjs");
+		assert.deepEqual(await readMirrorStart(redis, { nowMs: NOW }), { startMs: NOW - 15 * H, horizonMs: null }, "the write that made the index");
 		// A flushed Valkey: every runs:* key gone. Then one more job on hosta, written at its end.
 		const keys = await redis.keys(`${prefix}runs:*`);
 		assert.ok(keys.length >= 5, "the index, the start and the bodies were there");
 		await redis.del(...keys.map((k) => k.slice(prefix.length)));
 		clock = NOW - H;
 		assert.equal(await mirror.mirror(run("a4", 2, 1), "a4"), true);
+		assert.deepEqual(await readMirrorStart(redis, { nowMs: NOW }), { startMs: NOW - H, horizonMs: null }, "refilled: it holds nothing before its new start");
 
 		// hostb reads the fleet: no local files of its own runs, both hosts named.
 		const sinceMs = NOW - 24 * H;
