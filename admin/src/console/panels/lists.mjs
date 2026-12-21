@@ -37,7 +37,7 @@ import { hrefOf } from "../addresses.mjs";
 import { dayText, exactTimeHtml, snapshotMissingText, timeHtml } from "./common.mjs";
 import { itemStatuses, shortRefOf } from "../roadmap-status.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, writerText } from "./roadmap.mjs";
-import { CHANGED_ROWS_MAX, changeLines } from "./roadmap-tab.mjs";
+import { CHANGED_ROWS_MAX, ROADMAP_PARTS, changeLines } from "./roadmap-tab.mjs";
 import { projectSlot } from "./overview.mjs";
 import { ROADMAP_GOALS_MAX } from "@edgehero/pi-dispatch/roadmap-plan";
 import { ROADMAP_LIST_NAME_MAX, ROADMAP_LIST_NOW_LIMIT_MAX, ROADMAP_LIST_PROJECTS_MAX } from "@edgehero/pi-dispatch/roadmap-lists";
@@ -98,13 +98,12 @@ function projectsLine(ids) {
   return shown.length === ids.length ? shown.join(", ") : `${shown.join(", ")} and ${ids.length - shown.length} more`;
 }
 
-const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
-const say = (text) => html`<p class="wf-say"><span>${text}</span></p>`;
-const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
-const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
+// The roadmap's own parts (`ROADMAP_PARTS`, the Roadmap tab's), so a list's cards draw them one way with a project's: a card, a
+// line the card says (`say`, its bold lead first, none here), a note, facts, a fold and a line of What changed (`nextRow`).
+const { card, say, note, props, fold, nextRow } = ROADMAP_PARTS;
 /** The card's button that opens its own form under it, one control (bundle.css `.wl-open`): a fold whose summary is the button. */
 const opens = (id, label, body) => html`<details class="wl-open" id="${id}"><summary class="btn btn--sm">${label}</summary>${body}</details>`;
-const fold = (title, sub, body, { id = null, attrs = null } = {}) => html`<details class="wf-fold"${id === null ? null : html` id="${id}"`}${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
+/** A mark under an item, the lanes' `wf-tag`, as the Roadmap tab draws its own (whose helper it does not export). */
 const tag = (icon, words, title = null) => html`<span class="wf-tag"${title === null ? null : html` title="${title}"`}>${icon === null ? null : ui.icon(icon, { size: "sm" })}${words}</span>`;
 
 const models = new WeakMap();
@@ -170,7 +169,10 @@ const ptag = (m, id) => {
   return html`<span class="${`wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`}">${id}</span>`;
 };
 
-/** A reference as the lanes draw it: short by the list's repositories, whole in its title. */
+/**
+ * A reference as the card's lanes draw it, `tk__ref`, short by the list's repositories and whole in its title, as a project's
+ * lanes draw an item's: the Roadmap tab's `refHtml` is the code span of its other lines, titled only where it is short.
+ */
 const refHtml = (m, ref) => html`<span class="tk__ref" title="${ref}">${m.short(ref)}</span>`;
 
 /** What holds the page (Valkey or the projects file unread) and who reads it as what, at the top of its first card. */
@@ -290,13 +292,13 @@ export function listsBoard(view) {
   const m = listsModel(view);
   if (m.s === null || m.unreadable || m.id === null || m.board === null) return null;
   const states = statesHtml(view, m);
-  if (m.board.unreadable) return card({ title: m.id, body: html`${states}${say("The deployment's Valkey did not answer the read of this list; what it holds is not known. Reload in a moment.")}` });
+  if (m.board.unreadable) return card({ title: m.id, body: html`${states}${say(null, "The deployment's Valkey did not answer the read of this list; what it holds is not known. Reload in a moment.")}` });
   if (m.board.corrupt) {
     const what = m.board.corrupt === "list" ? "declaration does" : "lanes do";
     const remove = m.board.corrupt === "list" && m.act ? html`<div class="tk__acts">${ui.actForm({ action: "list-delete", hidden: [["id", m.id]], label: "Delete the list", kind: ["sm", "danger"] })}</div>` : null;
-    return card({ title: m.id, body: html`${states}${say(`This list's stored ${what} not decode, so nothing is drawn. ${m.act ? "Delete it, then declare it again." : "An operator can delete it and declare it again."}`)}${remove}` });
+    return card({ title: m.id, body: html`${states}${say(null, `This list's stored ${what} not decode, so nothing is drawn. ${m.act ? "Delete it, then declare it again." : "An operator can delete it and declare it again."}`)}${remove}` });
   }
-  if (m.list === null) return card({ title: W.noSuchList, body: html`${states}${say(html`No list <span class="code">${m.id}</span> is declared. <a class="link" href="${hrefOf("projects-lists")}">See every list</a>.`)}` });
+  if (m.list === null) return card({ title: W.noSuchList, body: html`${states}${say(null, html`No list <span class="code">${m.id}</span> is declared. <a class="link" href="${hrefOf("projects-lists")}">See every list</a>.`)}` });
   const projects = m.list.projects;
   const sub = `${projects.length === 0 ? "no project left" : projectsLine(projects)} · ${Number.isSafeInteger(m.list.nowLimit) ? `Now limit ${m.list.nowLimit}` : "no Now limit"}`;
   const lanes = ROADMAP_LANE_ORDER.map((lane) => html`<section class="rm rm-lane"${m.act ? html` data-lane="${lane}"` : null}><h3 class="wf-h3">${laneLabel(lane)}</h3>${laneList(m, lane)}</section>`);
@@ -353,8 +355,8 @@ export function listsIndex(view) {
   const end = m.act && m.s !== null && !m.unreadable ? addHtml(m) : null;
   // What holds the page stands here where no board is drawn above.
   const states = m.board === null || m.unreadable ? statesHtml(view, m) : null;
-  if (m.s === null) return card({ title: W.listsTitle, body: say(snapshotMissingText(view)) });
-  if (m.unreadable) return card({ title: W.listsTitle, body: html`${states}${say("The deployment's Valkey did not answer the read of the lists; nothing is drawn rather than no list. Reload in a moment.")}` });
+  if (m.s === null) return card({ title: W.listsTitle, body: say(null, snapshotMissingText(view)) });
+  if (m.unreadable) return card({ title: W.listsTitle, body: html`${states}${say(null, "The deployment's Valkey did not answer the read of the lists; nothing is drawn rather than no list. Reload in a moment.")}` });
   if (m.lists.length === 0) return card({ title: W.listsTitle, end, body: html`${states}${ui.empty({ status: "idle", icon: "folder", title: "No list yet", body: LISTS_EMPTY_WORDS[m.act ? "act" : m.operator ? "readOnly" : "viewer"] })}` });
   const rows = m.lists.map((row) => {
     const here = row.id === m.id;
@@ -396,7 +398,7 @@ export function listsChanged(view) {
     const undo = m.act && moved && !seen.has(l.ref) && laneNow.get(l.ref) === to ? ui.actForm({ action: "list-move", hidden: [["list", m.id], ["ref", l.ref], ...(from === null || from === undefined ? [["lane", "null", "json"]] : [["lane", from]])], label: "Undo", kind: ["sm", "ghost"] }) : null;
     if (l.ref !== null) seen.add(l.ref);
     const small = html`${l.extra === null || l.extra === undefined ? null : html`${l.extra}; `}by ${writerText(l.row)}, ${timeHtml(Date.parse(l.row?.at ?? ""), m.now)}`;
-    return html`<li>${ui.icon(l.icon, { size: "sm" })}<span><b>${l.title}</b> <small>${small}</small>${undo === null ? null : html`<span class="tk__acts">${undo}</span>`}</span></li>`;
+    return nextRow(l.icon, l.title, small, undo === null ? null : html`<span class="tk__acts">${undo}</span>`);
   });
   const more = lines.length > CHANGED_ROWS_MAX ? note(`and ${lines.length - CHANGED_ROWS_MAX} more changes in the log`) : null;
   return card({ title: W.changedTitle, body: html`<ul class="wf-next">${rows}</ul>${more}` });
@@ -424,5 +426,5 @@ export function listsWho(view) {
   if (m.list === null) return null;
   const words = m.list.projectEdits === false ? W.whoOff : W.whoOn;
   const acts = m.act ? changeHtml(m) : null;
-  return card({ title: W.whoTitle, body: html`${say(words)}${note(LIST_PROJECT_EDITS_HINT)}${acts}` });
+  return card({ title: W.whoTitle, body: html`${say(null, words)}${note(LIST_PROJECT_EDITS_HINT)}${acts}` });
 }
