@@ -2889,6 +2889,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363 row D), one roadmap item's page from its card.** `/projects/<id>/roadmap/<item>`, the item's
+  reference one segment of the address after its project's (a page whose path carries two parameters, `addresses.mjs`),
+  shall be drawn as the WorkRoadmapItem card draws it, in the one shell under the project's Roadmap tab, its panels in the
+  card's order: where the item stands (`p-wri-item`: its lane and place, its badge and marks, the flow's reason an
+  operator's, who put it in its lane and when from the roadmap's log, its pin, what holds it, when it starts, a request on
+  it that waits with what the project's council made of it; Pin here or Unpin and the Move menu, an item closed in 14 days
+  with how it closed, one on no lane with Add to Now, Next or Later, one the last read does not hold with the Add box), its
+  parent and parts as its forge gives them (`p-wri-parts`), what it waits on and what waits on it across repositories and
+  projects (`p-wri-deps`), what an item of the project may cost and take as the last portfolio snapshot measured it
+  (`alloc:snapshot`, `INT-CONTAINER-JOB-INPUTS`), "in part" or "not known" with why, beside what was spent on it so far
+  from its work record (`p-wri-cost`), its history from the roadmap's log (`p-wri-history`), and the open items no lane
+  holds with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap
+  (`p-wri-off`). Each item on the Roadmap tab's lanes and in its timeline's table links to it. Every move, pin, add and make
+  is the tab's action as it was, with its preview, Confirm, Undo and audit row; on this page each is previewed in the slot,
+  where the board's moves apply at once. A title is an operator's, read for an operator's page alone; a viewer and a
+  read-only console get no control.
+
 - **AMENDED 2026-12-21 (#1363 row C), a project's Roadmap tab from its card.** `/projects/<id>/roadmap` shall be drawn as the
   WorkRoadmap card draws it, in the one shell, its panels in the card's order: the goals (`p-wrm-goal`, an operator's to
   read, with how many items closed in 14 days against what is open, a tile until forecasts from outcomes, #1308, give the
@@ -14705,6 +14722,12 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   the fleet's timeline. What the flow may change alone is a switch each for the three keys projects.json knows, and into or
   out of Now, a drop and the goals are drawn as never alone. Every project's timeline and the central lists keep the
   browser's chart.
+- **Acceptance (an item's own page, AMENDED 2026-12-21, #1363 row D)**: each item has a page under its project's Roadmap
+  tab (`REQ-OPERATOR-CONSOLE-SCREENS`), which reads what the tab reads with the roadmap's log whole (its newest
+  `ROADMAP_LOG_MAX` rows, where the tab reads ten), the item's work record and the project's measured item cost; it names an
+  item's parent and parts as each forge gives them (GitHub and GitLab measured, Azure DevOps as documented, Forgejo none),
+  an item of another project by that project's page of it, and a change the flow could not make (pinned, clamped) or only
+  asked for, from the log. No key, field or write is new.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -15564,3 +15587,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1318, a project's roadmap and item cost in the portfolio snapshot) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, (e) Spend's Budget split: each project row says its Now and Next and an item's median cost and days as the last portfolio snapshot gave them (`alloc:snapshot`), "not known" and why in words where it had none, a note saying when and for which trigger, the three states with no copy, a newer worker's and an unreadable one, and #1308 named for merged pull requests; drawn in the old layout's own style. **`REQ-ROADMAPS` AMENDED**, the roadmap elsewhere: the portfolio snapshot reads a roadmap's counts and never writes one. **`REQ-DELEGATED-ALLOCATION` UNCHANGED, checked**: envelope, floors, step, interval, basis and validity bound every plan as before, and the plan stays weights only. |
 | 2026-12-21 (#1318, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, (e) Budget split of the same day: an item cost that is not complete says "in part", which the note explains, where it said "some runs not read" (it is also not complete wherever the 90 days are cut, `INT-CONTAINER-JOB-INPUTS`); the note names the snapshot's trigger with "for", in the console's view alone and never a shared export; with no copy kept it says none is kept and when one is, where it said they appear after the manager's next run, which an earlier worker or no portfolio trigger made untrue. |
 | 2026-12-21 (#1363 row C, the Roadmap tab) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Roadmap tab from its card": the WorkRoadmap card's panels in its order, How this roadmap is kept as controls, the timeline drawn by the server with its range, the lanes and the timeline on one page in the order the project's default or the address says, the lanes' cards and an operator's titles read, every action as it was. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `roadmap-settings` applies at once where it only narrows what the flow may do (`atOnce`, its plan's `narrows`); the moves bullet of 2026-12-08 stands as it was, a Gantt row still dragged within its lane. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (the tab as one page)", which supersedes the bullets above it where they say a view replaced the other, the project's own timeline drawn by the browser and a Done fold under the lanes; the server's timeline keeps the row drag, and draws the whole roadmap for at most 16 weeks with what lies outside said to be in its table. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a title is read for an operator's page alone, never a viewer's, an agent's or the fleet chat's; a viewer and a read-only console get no control), `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`. |
+| 2026-12-21 (#1363 row D, one roadmap item's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one roadmap item's page from its card": `/projects/<id>/roadmap/<item>`, the WorkRoadmapItem card's panels in its order, each item on the tab linking to it, the tab's actions previewed in the slot with their Undo, the project's measured item cost and the item's spend so far. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an item's own page)": it reads the log whole, the work record and the item cost, and names parts, links and the flow's refused changes; nothing stored is new. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; `roadmap-move`, `roadmap-pin`, `roadmap-unpin`, `roadmap-add` and `roadmap-make` are the tab's own), `REQ-CONSOLE-SECURITY` (a title and the flow's reason an operator's; the fleet chat's load reads no title), `REQ-FLEET-CHAT`, `REQ-PROJECT-COUNCIL`. |

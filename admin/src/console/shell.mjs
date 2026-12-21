@@ -387,6 +387,8 @@ function crumbsHtml(name, here, heading, query = null) {
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
   // Issue #1355: a project's skills are a page of the project, which its title names; issue #1363: and its roadmap.
   if (name === "project-skills" || name === "project-roadmap") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
+  // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).
+  else if (name === "project-roadmap-item") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1240: a project's councils are a page of it, and one council a page under them, by the request it judged.
   else if (name === "council") {
     parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`);

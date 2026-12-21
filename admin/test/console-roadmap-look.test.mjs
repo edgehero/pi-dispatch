@@ -33,7 +33,8 @@ async function page(name, qs, d, { role = "operator", readOnly = false } = {}) {
 const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
 /** The lane item `ref`, from its `<li>` to the next item or the end of its lane (issue #1363, the WorkRoadmap card's lanes). */
 const itemOf = (html, ref) => {
-  const at = html.indexOf(`<span class="tk__ref" title="${ref}">`);
+  // Issue #1363: each item's reference links to its own page.
+  const at = html.indexOf(`<a class="tk__ref" href="/projects/web/roadmap/${encodeURIComponent(ref)}" title="${ref}">`);
   assert.ok(at > 0, `${ref} is drawn`);
   const next = [html.indexOf('<li class="rm-item', at), html.indexOf("</ul>", at)].filter((i) => i > 0);
   return html.slice(html.lastIndexOf('<li class="rm-item', at), Math.min(...next));
@@ -68,7 +69,7 @@ test("the lanes: what an item is a part of on the forge and its parts still open
 
 test("the lanes: each reference short with the whole one in its title, each item's lane badge, and every mark with its glyph and words", async () => {
   const html = await page("project-roadmap", "id=web", data());
-  assert.match(html, /<span class="tk__ref" title="github:acme\/web#1">web#1<\/span>/);
+  assert.match(html, /<a class="tk__ref" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%231" title="github:acme\/web#1">web#1<\/a>/);
   const one = itemOf(html, R(1));
   assert.match(one, /<span class="wf-tag" title="github:acme\/web!9"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>pull request web!9 open<\/span>/, "an open pull request that closes it: the pr glyph, short, whole in its title");
   assert.match(one, /<span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>In review<\/span>/, "its lane badge: In review, as Home's lane says it");
@@ -86,8 +87,9 @@ test("the lanes: each reference short with the whole one in its title, each item
   // The table in the timeline's fold keeps the whole reference and its words, for a viewer and a phone too.
   const timeline = await page("project-roadmap", "id=web", data(), { role: "viewer" });
   const table = timeline.slice(timeline.indexOf("<table"));
-  assert.match(table, /<span class="code">github:acme\/web#5<\/span> \(pinned\)/);
-  assert.match(table, /<span class="code">github:acme\/web#3<\/span> \(closed on the forge\)/);
+  // Issue #1363: each the way to its item's own page.
+  assert.match(table, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%235">github:acme\/web#5<\/a> \(pinned\)/);
+  assert.match(table, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233">github:acme\/web#3<\/a> \(closed on the forge\)/);
   assert.match(table, /<td[^>]*>blocked<\/td>/);
 });
 
@@ -125,7 +127,7 @@ test("the repository filter shortens its names as the references do, whole in th
   const html = await page("project-roadmap", "id=web", data({ members: ["github:acme/web", LONG_MEMBER] }));
   assert.match(html, /<div class="seg" role="group" aria-label="Repositories"><a href="\/projects\/web\/roadmap" aria-current="page">Every repository<\/a><a href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fweb"><span title="github:acme\/web">acme\/web<\/span><\/a>/);
   assert.match(html, /<span title="github:northwind-platform\/checkout-api">northwind-platform\/checkout-api<\/span>/);
-  assert.match(html, /<span class="tk__ref" title="github:acme\/web#2">acme\/web#2<\/span>/, "one forge, two owners: the owner stays");
+  assert.match(html, /<a class="tk__ref" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%232" title="github:acme\/web#2">acme\/web#2<\/a>/, "one forge, two owners: the owner stays");
 });
 
 test("the timeline is the server's: each row its short reference, whole in its title, its bar in the card's marks, a legend under it, and no seed for a script", async () => {

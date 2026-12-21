@@ -120,6 +120,70 @@ export const ROADMAP_PLAN = Object.freeze({ v: 1, id: "0f1e2d3c4b5a6978", projec
   { n: 3, member: "github:acme/web", needs: [2], state: "made", ref: R(15), lane: "next", madeAt: iso(NOW - 2 * 86_400_000), linked: [2] },
 ] });
 
+/**
+ * Issue #1363: one item's own page (the WorkRoadmapItem card) as a load hands it: the roadmap read, its log whole, the item's
+ * work record and its project's measured item cost (`roadmapItem`), the titles an operator reads. Sample data.
+ */
+async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep" }) {
+  const parsed = parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "web", item }));
+  assert.ok(parsed.query, parsed.refusal);
+  const own = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
+  const result = await renderPage("project-roadmap-item", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members), roadmap, now: NOW, roadmapItem: { work, cost }, ...own, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  assert.equal(result.status, 200);
+  return String(result.html);
+}
+
+/** What the last portfolio snapshot measured of web's items (#1318): 11 closed as done in 90 days. Sample numbers. */
+const ITEM_EVIDENCE = (itemCost = { items: 11, medianMicros: 600_000, p80Micros: 1_500_000, medianDays: 2, p80Days: 6, complete: true }, why = null) => ({ at: iso(NOW - 9 * 3_600_000), jobId: null, triggerId: "portfolio", projects: { web: { roadmap: null, roadmapWhy: "unread", itemCost, ...(why === null ? {} : { itemCostWhy: why }) } } });
+
+/**
+ * #15's history: the flow added it to Later and moved it to Next, a person moved it within Next, an update asked to move it
+ * into Now (a request), and one wanted it back in Later and was clamped; with the tab's own row of #21 among them.
+ */
+const ITEM_LOG = [
+  { at: iso(NOW - 3_600_000), outcome: "applied", applied: 0, clamped: 1, requests: 1, changes: [{ ref: R(15), from: "next", to: "now", kind: "into-now", outcome: "request" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759932000000" } },
+  { at: iso(NOW - 26 * 3_600_000), outcome: "applied", kind: "person-move", ref: R(15), from: "next", to: "next", writer: { kind: "person", by: "alice" } },
+  { at: iso(NOW - 2 * DAY), outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(15), from: "later", to: "next", kind: "next-later", outcome: "applied" }, { ref: R(21), from: "next", to: "later", kind: "next-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759759200000" } },
+  { at: iso(NOW - 3 * DAY), outcome: "applied", applied: 0, clamped: 1, requests: 0, changes: [{ ref: R(15), from: "later", to: "next", kind: "next-later", outcome: "clamped" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759672800000" } },
+  { at: iso(NOW - 5 * DAY), outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(15), from: null, to: "later", kind: "add-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759500000000" } },
+];
+/** The working roadmap of the lanes' goldens, its log #15's history, and a request that waits to move #15 into Now. */
+const itemWorking = () => ({ ...working(), log: ITEM_LOG, proposal: { at: iso(NOW - 3_600_000), jobId: "manual:roadmap-web:1759932000000", requests: [{ kind: "into-now", ref: R(15), from: "next", to: "now", why: "Exports come before the launch." }] } });
+/**
+ * A long item: #1589 of the repository with a 31-character owner and name, a part of #12, which has 26 parts, with 26 moves
+ * in its history: a long name in every list, each list cut at its 20 rows.
+ */
+const itemMany = () => {
+  const w = working();
+  const parts = [LONG, ...Array.from({ length: 25 }, (_, i) => R(200 + i))];
+  const log = Array.from({ length: 26 }, (_, i) => ({ at: iso(NOW - (i + 1) * 3_600_000), outcome: "applied", kind: "person-move", ref: LONG, from: i % 2 === 0 ? "later" : "next", to: i % 2 === 0 ? "next" : "later", writer: { kind: "person", by: "a-person-with-a-long-name-of-forty-chars" } }));
+  const items = w.facts.items.map((i) => (i.ref === R(12) ? { ...i, children: parts } : i.ref === LONG ? { ...i, parent: R(12), blockedBy: ["github:northwind-platform/checkout-api-gateway-service#4410"], blocks: [R(15)] } : i));
+  return { ...w, log, facts: { ...w.facts, items: [...items, ...parts.slice(1, 13).map((ref) => ({ ...FACTS.items[0], ref, parent: R(12) }))] } };
+};
+
+/** The item page's states (issue #1363), each a whole page drawn from a load's data. */
+const ROADMAP_ITEM_DRAW = Object.freeze({
+  // On Next, parked on a question, a part of #12, blocked by #9 on the forge, #21 after it; a request into Now the council
+  // looked at; its history; what an item of web costs and what it cost so far.
+  "roadmap-item.operator": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, residentItems: RESIDENT_ITEMS, councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] } }),
+  "roadmap-item.viewer": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, role: "viewer", councils: { rows: [{ ...ROADMAP_MOVE().record, project: "web" }] } }),
+  // In Now and being worked, with its own two parts, one closed, and its pull request; the cost measured in part.
+  "roadmap-item-now.operator": () => drawItem({ item: R(12), roadmap: itemWorking(), live: WORKING, residentItems: RESIDENT_ITEMS, cost: ITEM_EVIDENCE({ items: 7, medianMicros: 410_000, p80Micros: 2_300_000, medianDays: 3, p80Days: 9, complete: false }) }),
+  // Open on the forge and on no lane: Add to Now, Next or Later; under five items closed, so the cost is not known; nothing run on it.
+  "roadmap-item-off.operator": () => drawItem({ item: R(50), roadmap: asked(), members: ["github:acme/web"], cost: ITEM_EVIDENCE(null, "too-few-items"), work: { none: true, item: R(50) } }),
+  // Asked of the host to add, and not read yet: being added; no portfolio snapshot kept, and its work record unread. The project
+  // has an Azure DevOps repository too, so a bare #44 needs its repository named, and a make there says it is not tested yet.
+  "roadmap-item-asked.operator": () => drawItem({ item: R(44), roadmap: asked(), members: ["github:acme/web", "azure:acme/web/web"], cost: null, work: { unread: true } }),
+  // Done in the last 14 days: how and when it closed.
+  "roadmap-item-done.operator": () => drawItem({ item: R(26), roadmap: itemWorking(), live: WORKING }),
+  // A long name in every list, and many parts and moves, each list cut at its rows.
+  "roadmap-item-many.operator": () => drawItem({ item: LONG, roadmap: itemMany(), live: WORKING }),
+  // A console that takes no changes: the same facts, no form.
+  "roadmap-item-read-only.operator": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, readOnly: true }),
+  // Valkey did not answer: said, never drawn as an item on no lane.
+  "roadmap-item-unread.operator": () => drawItem({ item: R(15), roadmap: { unreadable: "timeout" }, cost: { unread: true }, work: { unread: true } }),
+});
+
 export const ROADMAP_DRAW = Object.freeze({
   // Issue #1310: a plan on the lanes and in short beside them, as an operator and a viewer read it.
   "roadmap-plan.operator": () => draw({ roadmap: { ...kept(), plans: [ROADMAP_PLAN] } }),
@@ -159,6 +223,8 @@ export const ROADMAP_DRAW = Object.freeze({
   "roadmap-unread.operator": () => draw({ roadmap: { unreadable: "timeout" } }),
   // A console that takes no changes: the same facts, no form.
   "roadmap-read-only.operator": () => draw({ roadmap: kept(), readOnly: true }),
+  // Issue #1363: one item's own page, in each of its states.
+  ...ROADMAP_ITEM_DRAW,
 });
 
 export const ROADMAP_PANEL_STATES = Object.freeze(Object.keys(ROADMAP_DRAW));

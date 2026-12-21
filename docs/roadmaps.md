@@ -218,6 +218,45 @@ Your title and description are kept only until the host has made the issue (or t
 shows them. While something is being added or made, the page draws the board again every few seconds, never while you
 type in its boxes.
 
+### One item's page
+
+Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its reference one part of the address
+(`/projects/web/roadmap/github%3Aacme%2Fweb%2312`, the `#` written `%23`), drawn as the WorkRoadmapItem card draws it
+(#1363). Every item on the lanes and in the timeline's table links to it.
+
+- **On the roadmap**: its lane and its place in it, its badge and marks as the lanes draw them, the flow's reason (an
+  operator's), who put it in its lane and when (from the roadmap's log; for an item in Now the log no longer names, who
+  placed it), whether it is pinned, what holds it, when it starts, and a request on it that waits for you, with what the
+  project's council made of it and the way to answer it on the tab. **Pin here** (or **Unpin**) and **Move** (to the top,
+  to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
+  makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
+  that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
+  does not hold has the Add box with its reference in it, read by the host that keeps the roadmap first.
+- **Its parent and parts**: its parent and its parent's parts, this item among them, and its own parts, each with where
+  it stands (its lane, closed in 14 days, open and on no lane, another project's, or not read), as its forge gives
+  them: GitHub's parent issue and sub-issues and GitLab's tasks and their parent (#1301), both measured in their labs;
+  Azure DevOps' parent and child work items, as documented until its lab runs (#1274); Forgejo keeps none.
+- **What it waits on, and what waits on it**: what it comes after in the flow's order, what blocks it and what it holds
+  up on the forge (across repositories and projects: an item of another project links to that project's page of it),
+  and what comes after it, each with where it stands.
+- **What it may cost**: what an item of this project cost and took, the median to the 80th percentile of the items it
+  closed as done in the last 90 days that runs worked on, as the last portfolio snapshot measured them (#1318, the
+  numbers Budget split shows). "In part" where some of those days or runs were not read; "not known" with why where
+  fewer than 5 closed, or no portfolio job has run. Beside them, what was spent on this item so far, from its work
+  record (#1309). Measured, never a model's guess.
+- **Its history**: each change the roadmap's log holds of it, newest first, by whom and when: a person's or an agent's
+  move, an update of the flow and what became of its change (asked of you, proposed, or not made because the item is
+  pinned or the update had moved as many items as it may). The log keeps its newest 50 rows; a pin is in the audit file
+  alone.
+- **Not on the roadmap**: the project's other open items that no lane holds, each with when it last changed and **Add
+  to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
+  (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
+  new item is made by an operator here, after its preview; the fleet chat or an agent only proposes one, which a person
+  confirms.
+
+A viewer reads references, lanes, statuses and pi-dispatch's facts, never a title or the flow's reasons, and no form; a
+console that takes no changes draws no form either.
+
 ### A plan from a goal
 
 A goal of up to 8 tasks for this project, written in [New task](console.md#a-goal-as-several-tasks) or drafted by the fleet

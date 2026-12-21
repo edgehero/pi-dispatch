@@ -31,7 +31,9 @@ export function sectionTabs(view, id, current = COUNTS_AS[view?.page] ?? view?.p
 export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;
-  return ui.tabs(PROJECT_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { id }), label, icon, current: view.page === page })), { label: "Project views" });
+  // Issue #1363: a roadmap item's page stands under the Roadmap tab, which stays marked there.
+  const at = view.page === "project-roadmap-item" ? "project-roadmap" : view.page;
+  return ui.tabs(PROJECT_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { id }), label, icon, current: at === page })), { label: "Project views" });
 }
 
 /**

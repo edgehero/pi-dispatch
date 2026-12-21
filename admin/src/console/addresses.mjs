@@ -11,7 +11,8 @@
  * PATH PARAMETERS. Five pages carry their subject in the path: a task (`/tasks/github%3Aacme%2Fweb%2312`), a trigger (`/automation/triggers/3`), a resident and a
  * starter (`/automation/residents/triage`), a project (`/projects/billing/settings`). The path names the parameter the
  * page's query already takes (`:index`, `:name`, `:id`), so `parsePageQuery`, the live stream's `data-query` and every
- * panel see the same query as before; only the address changes. A trigger's segment is the row number a person sees, its
+ * panel see the same query as before; only the address changes. One page carries two (issue #1363): a roadmap item, under
+ * its project (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`), each its own segment. A trigger's segment is the row number a person sees, its
  * index plus one (the Automations list numbers its rows from 1, and a link reading "Trigger 3" opens `/automation/triggers/3`).
  *
  * OLD ADDRESSES answer for good with a 308 to the page they moved to, the query kept (`newAddressOf`), so a bookmark, a
@@ -82,6 +83,9 @@ export const PAGE_PATHS = Object.freeze({
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
+  // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), the item by its reference, as a task's page
+  // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
+  "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
   council: "/projects/:id/council",
   project: "/projects/:id/settings",
@@ -117,10 +121,22 @@ export const PROJECT_HOME_ALIAS = "/projects/:id/overview";
 /** A trigger's row number in a path: a whole number from 1, at most the index rule's bound (999999) plus one. */
 const ROW_RE = /^[1-9]\d{0,6}$/;
 
-/** The parameter a path template carries, or null: `{ key, before, after }` around its one `:key` segment. */
+/**
+ * The parameters a path template carries, or null for a fixed path: `{ keys, texts }`, each `:key` segment's key in the
+ * path's order and the fixed text around them (`texts` one longer than `keys`), so the path is `texts[0]`, `/` and the first
+ * value, `texts[1]`, and so on. Issue #1363: one roadmap item's page carries two, its project and the item
+ * (`/projects/:id/roadmap/:item`); every other page one or none.
+ */
 function templateOf(path) {
-  const m = /^(.*\/):([a-z]+)(\/.*)?$/.exec(path);
-  return m === null ? null : { before: m[1], key: m[2], after: m[3] ?? "" };
+  const pieces = path.split(/\/:([a-z]+)(?=\/|$)/);
+  if (pieces.length === 1) return null;
+  return { keys: pieces.filter((_, i) => i % 2 === 1), texts: pieces.filter((_, i) => i % 2 === 0) };
+}
+
+/** A path template as a regular expression's source: each parameter one segment, `segment` its pattern. */
+function patternSource(t, segment) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return t.texts.map((text, i) => (i === 0 ? esc(text) : `/${segment}${esc(text)}`)).join("");
 }
 
 /** The path segment for a page's parameter value, or null for a value the path cannot carry. */
@@ -150,10 +166,13 @@ function valueOf(name, segment) {
   return text;
 }
 
-/** The parameter key a page's path carries (`index`, `name`, `id`), or null for a page whose path is fixed. */
+/**
+ * The parameter key a page's path carries (`index`, `name`, `id`), or null for a page whose path is fixed. A path that
+ * carries two (issue #1363, a roadmap item's: its project, then the item) answers its last, the page's own subject.
+ */
 export function pathParamOf(name) {
   const path = Object.hasOwn(PAGE_PATHS, name) ? PAGE_PATHS[name] : null;
-  return path === null ? null : templateOf(path)?.key ?? null;
+  return path === null ? null : templateOf(path)?.keys.at(-1) ?? null;
 }
 
 /**
@@ -175,11 +194,15 @@ export function fillPath(name, template, query = null) {
   let path = template;
   const t = templateOf(template);
   if (t !== null) {
-    const values = q.getAll(t.key);
-    const segment = values.length === 1 ? segmentOf(name, values[0]) : null;
-    if (segment === null) return null;
-    q.delete(t.key);
-    path = `${t.before}${segment}${t.after}`;
+    const segments = [];
+    for (const key of t.keys) {
+      const values = q.getAll(key);
+      const segment = values.length === 1 ? segmentOf(name, values[0]) : null;
+      if (segment === null) return null;
+      segments.push(segment);
+    }
+    for (const key of t.keys) q.delete(key);
+    path = t.texts.map((text, i) => (i === 0 ? text : `/${segments[i - 1]}${text}`)).join("");
   }
   const s = q.toString();
   return s === "" ? path : `${path}?${s}`;
@@ -191,26 +214,28 @@ export function hrefOf(name, query = null) {
   return fillPath(name, PAGE_PATHS[name], query);
 }
 
-/** The patterns of the pages whose path carries a parameter, built once: `[name, regex, key]`. */
+/** The patterns of the pages whose path carries a parameter, built once: `[name, regex, keys]`. */
 const PATTERNS = Object.freeze([...Object.entries(PAGE_PATHS), ["project-home", PROJECT_HOME_ALIAS]].flatMap(([name, path]) => {
   const t = templateOf(path);
   if (t === null) return [];
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [Object.freeze([name, new RegExp(`^${esc(t.before)}([^/]+)${esc(t.after)}$`), t.key])];
+  return [Object.freeze([name, new RegExp(`^${patternSource(t, "([^/]+)")}$`), Object.freeze(t.keys)])];
 }));
 
 /**
  * The page a path names, for a path no page answers on exactly: `{ name, key, value }` (the path parameter as the
  * page's query takes it, not yet judged by `parsePageQuery`), or null. A fixed path wins over a pattern
- * (`/automation/triggers/new` is Add a trigger, never a trigger's row), so the caller looks fixed paths up first.
+ * (`/automation/triggers/new` is Add a trigger, never a trigger's row), so the caller looks fixed paths up first. A path
+ * that carries two parameters (issue #1363) answers its last as `key` and `value`, the page's own subject, and those
+ * before it in `within`, `[[key, value]]`, each value null where its segment is none.
  */
 export function matchPagePath(pathname) {
   if (typeof pathname !== "string") return null;
-  for (const [name, re, key] of PATTERNS) {
+  for (const [name, re, keys] of PATTERNS) {
     const m = re.exec(pathname);
     if (m === null) continue;
-    const value = valueOf(name, m[1]);
-    return value === null ? { name, key, value: null } : { name, key, value };
+    const values = keys.map((_, i) => valueOf(name, m[i + 1]));
+    const own = { name, key: keys.at(-1), value: values.at(-1) };
+    return keys.length === 1 ? own : { ...own, within: keys.slice(0, -1).map((key, i) => [key, values[i]]) };
   }
   return null;
 }
@@ -306,5 +331,5 @@ export function timelineAddressOf(searchParams = new URLSearchParams()) {
 export const BECAUSE_RUN_PATH_SOURCE = `^(?:${BECAUSE_RUN_PAGES.map((name) => {
   const t = templateOf(PAGE_PATHS[name]);
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return t === null ? esc(PAGE_PATHS[name]) : `${esc(t.before)}[^/]+${esc(t.after)}`;
+  return t === null ? esc(PAGE_PATHS[name]) : patternSource(t, "[^/]+");
 }).join("|")})$`;

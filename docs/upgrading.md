@@ -392,6 +392,16 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: one roadmap item's own page
+
+Each item of a project's roadmap has a page of its own, `/projects/<id>/roadmap/<item>` ([One item's
+page](roadmaps.md#one-items-page)), and every item on the Roadmap tab's lanes and in its timeline's table links to it. It
+reads what the tab reads, the roadmap's log whole (its newest 50 rows, where the tab reads 10), the item's work record and
+what the last portfolio snapshot measured of the project's items (`alloc:snapshot`, which Budget split reads). Upgrade the
+console alone: nothing stored changes shape, and no worker, receiver or job image needs this release. Its item cost shows
+once a worker of the release that keeps that snapshot (#1318) has run a portfolio job; before that it says no snapshot has
+measured it. Rolling the console back takes the page away, and its address then answers as no page.
+
 ## Next release: a project's Roadmap tab as one page
 
 A project's Roadmap tab ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one page of the goals, the lanes, a plan, what waits
