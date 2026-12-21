@@ -115,6 +115,8 @@ export const EDIT_WORDS = Object.freeze({
   restartButton: "Restart the receiver",
   alwaysLink: "Add an always-on automation",
   readOnly: "This console is read-only, so New automation is not drawn.",
+  // Issue #1359 row 6: the line under a change's title, where the address names a source or a learning automation.
+  changeLine: "Change it in its form; you see the change before it is saved.",
 });
 
 /** The kinds New automation starts from, each at its own address (`?starts=`). */
@@ -536,17 +538,19 @@ const shown = (value) => (Array.isArray(value) ? value.join(" ") : typeof value 
 const kindOf = (view) => (NEW_KINDS.some(([k]) => k === view?.query?.starts) ? view.query.starts : preOf(view).kind === "cron" ? "schedule" : ["watch", "learning"].includes(preOf(view).kind) ? preOf(view).kind : "forge");
 /** Whether a person may add one here. */
 const mayAdd = (view) => canAct(view) && changesOffered(view);
+/** Issue #1359 row 6: the address names a source or a learning automation to change, so the page is that one's form alone. */
+const changing = (view) => typeof view?.query?.source === "string" || typeof view?.query?.dispatcher === "string";
 
 /** `p-wae-sentence`: the sentence the Assistant reads, where one is set up. */
 export function newSentence(view) {
-  if (!mayAdd(view)) return null;
+  if (!mayAdd(view) || changing(view)) return null;
   if ((listedResidentsOf(view)?.fleetChat ?? null) === null) return null;
   return wfCard({ title: EDIT_WORDS.sentenceTitle, help: EDIT_WORDS.sentenceHelp, body: html`<textarea class="wf-box" id="wae-say" rows="3" maxlength="2000" aria-label="Describe the automation" placeholder="When an issue gets the label pi:fix, fix it and open a pull request."></textarea><div class="tk__acts"><button class="btn btn--sm" type="button" data-chat-say="${EDIT_WORDS.sentenceLead}" data-chat-say-field="wae-say">${ui.icon("comment", { size: "sm" })}${EDIT_WORDS.sentenceFill}</button></div>${note(EDIT_WORDS.sentenceFoot)}` });
 }
 
 /** `p-wae-sentence-off`: where no Assistant is set up, in place of the box. */
 export function newSentenceOff(view) {
-  if (!mayAdd(view)) return null;
+  if (!mayAdd(view) || changing(view)) return null;
   if ((listedResidentsOf(view)?.fleetChat ?? null) !== null) return null;
   return wfCard({ title: EDIT_WORDS.offTitle, sub: "in place of the box", body: html`${say(EDIT_WORDS.offText)}<div class="tk__acts">${ui.outLink({ href: docsHref("docs/fleet-chat.md#declaring-it"), label: EDIT_WORDS.setUp, btn: ["sm"] })}</div>${note(EDIT_WORDS.offFoot)}` });
 }
@@ -594,6 +598,7 @@ export function newParts(view) {
   if (!canAct(view)) return null;
   if (!changesOffered(view)) return wfCard({ title: EDIT_WORDS.partsTitle, body: say(noChangeText(view), "attention") });
   const kind = kindOf(view);
+  if (changing(view)) return null;
   // Issue #1359 row 6: a watch and a learning automation are forms of their own below this (`p-wae-watch`, `p-wae-learn`), so
   // this card only says what starts it and offers the other kinds.
   if (kind === "watch" || kind === "learning") return wfCard({ title: "Starts when", sub: NEW_KINDS.find(([k]) => k === kind)[1], body: html`${draftIn(view) === null ? null : say(view.data?.draftFromCard === true ? EDIT_WORDS.drafted : EDIT_WORDS.linked)}${newStarts(view, kind)}` });
@@ -650,4 +655,4 @@ export const newReach = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.rea
 export const newLabels = (view) => (mayAdd(view) ? wfCard({ title: EDIT_WORDS.labelsTitle, body: tile(EDIT_WORDS.labelsTile, EDIT_WORDS.labelsText) }) : null);
 
 /** New automation's line under its title, or why it is not drawn. */
-export const newTitleLine = (view) => (canAct(view) ? "Say it in a sentence or fill it in; you see the change before it is saved." : EDIT_WORDS.readOnly);
+export const newTitleLine = (view) => (!canAct(view) ? EDIT_WORDS.readOnly : changing(view) ? EDIT_WORDS.changeLine : "Say it in a sentence or fill it in; you see the change before it is saved.");

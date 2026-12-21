@@ -41,6 +41,7 @@ export const WATCH_LEARN_WORDS = Object.freeze({
   existing: "A source of that name is used as it is where its boxes are left empty.",
   sourceStays: "A rule stays on its source here: a rule on another source is a new rule.",
   sourceShared: "A change of its source here is a change for every rule that reads it.",
+  deleteNote: "Delete previews in red, with the lines it takes out; its findings are kept, and Undo puts it back.",
   belowWatch: "Its source, its rule and what it starts are the form below, with a preview of their own.",
   belowLearn: "What it reads, its model, its answers and its limits are the form below, with a preview of their own.",
   sourceOnly: "A rule on it is yours to add: leave the rule's name empty to change the source alone.",
@@ -49,9 +50,11 @@ export const WATCH_LEARN_WORDS = Object.freeze({
   learnHelp: Object.freeze({ what: "Learning", body: "Reads events your watch rules already admit, and either says what it would do about each or follows one through in small steps. Its child jobs wait for #1268.", docs: "docs/dispatchers.md#dispatchers" }),
   shadow: "It decides, in shadow",
   steps: "Or it follows something, step by step",
-  shadowNote: "It writes what it would do and starts nothing. No other mode loads.",
+  // The card says "No other mode loads" beside steps, which loads: said true here.
+  shadowNote: "It writes what it would do and starts nothing.",
   stepsNote: "Each step is a fresh job with an empty, read-only workspace.",
-  answersChange: "Change",
+  // The card's Change beside the answers' line: a fold the width of its part under them, so no box of an answer is out of sight.
+  answersChange: "Change its answers",
   noWould: "nothing: it only writes down its answer",
   previewLearn: "Preview the change",
   noRules: "No watch rule is in the triggers file yet, and a learning automation reads one: add a watch first.",
@@ -124,32 +127,38 @@ function watchCard(view, { forms, source = null, rule = null, mode, at }) {
   // A source that sends is the choice no From names: one radio group across the two parts, so pressing a From leaves it, and
   // pressing this heading's leaves every From, as the card draws a source that sends with none pressed.
   const sends = html`<section class="ae-form">${pickHead({ id: "wae-pull-sends", key: "pull", value: "sends", on: pull === "sends", icon: "plug", words: WATCH_LEARN_WORDS.sends })}${propsOf([
-    row("Its name", html`${field({ name: "sourceId", label: "Source", value: v.sourceId, placeholder: "prod-alerts", list: mode === "new" ? "wae-sources" : null, fixed: fixedSource }, mode === "new" ? WATCH_LEARN_WORDS.existing : null)}${existing}`),
-    row("Signed with", field({ name: "secretEnv", label: "Secret's name", value: v.secretEnv, placeholder: "WATCH_PROD_SECRET" }, WATCH_LEARN_WORDS.secretWhy)),
+    row("Its name", html`${field({ name: "sourceId", label: "Source", value: v.sourceId, list: mode === "new" ? "wae-sources" : null, fixed: fixedSource }, mode === "new" ? WATCH_LEARN_WORDS.existing : null)}${existing}`),
+    row("Signed with", field({ name: "secretEnv", label: "Secret's name", value: v.secretEnv }, WATCH_LEARN_WORDS.secretWhy)),
     row("A finding at most", html`${box({ name: "maxBodyBytes", label: "Bytes", value: v.maxBodyBytes, placeholder: "65536", short: true })} bytes${errSlot("maxBodyBytes")}`),
     row("A day at most", field({ name: "sourcePerDay", label: "A day", value: v.sourcePerDay, placeholder: "1000", short: true })),
   ])}${note(html`It posts to ${code(`/watch/${v.sourceId === "" ? "its-name" : v.sourceId}`)}, each delivery signed and dated.`)}${mode === "rule" ? note(WATCH_LEARN_WORDS.sourceShared) : null}</section>`;
-  const every = (kind) => [["Every", html`${box({ name: "every", label: "Seconds", value: pull === kind ? v.every : "", placeholder: "30", short: true })} seconds${errSlot("every")}`], ["Says it is", field({ name: "says", label: "Fields", value: pull === kind ? v.says : "", placeholder: "service=checkout" })]];
-  const reads = html`<section class="ae-form"><h3>${ui.icon("eye", { size: "sm" })}${WATCH_LEARN_WORDS.reads}</h3>${propsOf(row("From", seg("pull", "From", [["file", "A log file"], ["journald", "journald"], ["loki", "Loki"]], pull)))}${withRows("file", pull, [["Path", field({ name: "path", label: "Path", value: v.path, placeholder: "/var/log/shop/errors.log" })], ["Words a line holds", field({ name: "contains", label: "Words a line holds", value: v.contains, placeholder: "ERROR" })], ...every("file")])}${withRows("journald", pull, [["Unit", field({ name: "unit", label: "Unit", value: v.unit, placeholder: "shop.service" })], ...every("journald")])}${withRows("loki", pull, [["Address", field({ name: "url", label: "Address", value: v.url, placeholder: "https://loki.internal" })], ["Query", field({ name: "query", label: "Query", value: v.query, placeholder: '{service="checkout"}' })], ["Read key's name", field({ name: "readKey", label: "Key's name", value: v.readKey, placeholder: "LOKI_READ_TOKEN" }, WATCH_LEARN_WORDS.secretWhy)], ...every("loki")])}${note(WATCH_LEARN_WORDS.readNote)}</section>`;
+  const every = (kind) => [["Every", html`${box({ name: "every", label: "Seconds", value: pull === kind ? v.every : "", placeholder: "30", short: true })} seconds${errSlot("every")}`], ["Says it is", field({ name: "says", label: "Fields", value: pull === kind ? v.says : "" })]];
+  const reads = html`<section class="ae-form"><h3>${ui.icon("eye", { size: "sm" })}${WATCH_LEARN_WORDS.reads}</h3>${propsOf(row("From", seg("pull", "From", [["file", "A log file"], ["journald", "journald"], ["loki", "Loki"]], pull)))}${withRows("file", pull, [["Path", field({ name: "path", label: "Path", value: v.path })], ["Words a line holds", field({ name: "contains", label: "Words a line holds", value: v.contains })], ...every("file")])}${withRows("journald", pull, [["Unit", field({ name: "unit", label: "Unit", value: v.unit })], ...every("journald")])}${withRows("loki", pull, [["Address", field({ name: "url", label: "Address", value: v.url })], ["Query", field({ name: "query", label: "Query", value: v.query })], ["Read key's name", field({ name: "readKey", label: "Key's name", value: v.readKey }, WATCH_LEARN_WORDS.secretWhy)], ...every("loki")])}${note(WATCH_LEARN_WORDS.readNote)}</section>`;
   const fingerprints = rule?.entry?.on?.maxFingerprints ?? 256;
   const theRule = html`<section class="ae-form"><h3>${ui.icon("flag", { size: "sm" })}${WATCH_LEARN_WORDS.rule}</h3>${propsOf([
-    row("Its name", field({ name: "ruleId", label: "Rule", value: v.ruleId, placeholder: "shop-5xx", fixed: fixedRule }, mode === "source" ? WATCH_LEARN_WORDS.sourceOnly : null)),
-    row("Matches", field({ name: "match", label: "Match", value: v.match, placeholder: "severity error, service checkout" })),
-    row("One finding is", field({ name: "fingerprint", label: "Fingerprint", value: v.fingerprint, placeholder: "service, error.type" })),
-    row("After", html`${box({ name: "minCount", label: "Count", value: v.minCount, placeholder: "1", short: true })} within ${box({ name: "window", label: "Window", value: v.window, placeholder: "10m", short: true })}${errSlot("minCount")}${errSlot("window")}`),
-    row("Then quiet for", field({ name: "cooldown", label: "Cooldown", value: v.cooldown, placeholder: "6h", short: true })),
-    row("At most", html`${box({ name: "perDay", label: "A day", value: v.perDay, placeholder: "12", short: true })} a day, ${fingerprints.toLocaleString("en-US")} at once${errSlot("perDay")}`),
+    row("Its name", field({ name: "ruleId", label: "Rule", value: v.ruleId, fixed: fixedRule }, mode === "source" ? WATCH_LEARN_WORDS.sourceOnly : null)),
+    row("Matches", field({ name: "match", label: "Match", value: v.match, placeholder: "every finding" })),
+    row("One finding is", field({ name: "fingerprint", label: "Fingerprint", value: v.fingerprint })),
+    row("After", html`${box({ name: "minCount", label: "Count", value: v.minCount, placeholder: "1", short: true })} within ${box({ name: "window", label: "Window", value: v.window, short: true })}${errSlot("minCount")}${errSlot("window")}`),
+    row("Then quiet for", field({ name: "cooldown", label: "Cooldown", value: v.cooldown, short: true })),
+    row("At most", html`${box({ name: "perDay", label: "A day", value: v.perDay, short: true })} a day, ${fingerprints.toLocaleString("en-US")} at once${errSlot("perDay")}`),
   ])}${fixedRule ? note(WATCH_LEARN_WORDS.sourceStays) : null}</section>`;
   const mode2 = v.mode === "issue" ? "issue" : "investigate";
-  const forgeSelect = html`<select class="select" name="forge" aria-label="Forge">${forges.map((f) => html`<option value="${f}"${f === (v.forge || forges[0]) ? html` selected` : null}>${{ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo" }[f]}</option>`)}</select>`;
-  const starts = html`<section class="ae-form"><h3>${ui.icon("play", { size: "sm" })}${WATCH_LEARN_WORDS.starts}</h3>${propsOf([row("It", seg("mode", "It", [["issue", "Opens an issue"], ["investigate", "Investigates"]], mode2)), row("Issue in", html`<span class="ae-lim">${forgeSelect}${box({ name: "repo", label: "Repository", value: v.repo, placeholder: "acme/shop" })}</span>${errSlot("forge")}${errSlot("repo")}`), row("Closes it after", field({ name: "closeAfter", label: "Quiet for", value: v.closeAfter, placeholder: "never", short: true }, WATCH_LEARN_WORDS.closeWhy))])}${withRows("investigate", mode2, [
-    ["Skill", field({ name: "flow", label: "Skill", value: v.flow, placeholder: "triage-incident" })],
-    ["Folder", field({ name: "folder", label: "Folder", value: v.folder, placeholder: "/srv/shop" })],
-    ["Its task", html`${area({ name: "task", label: "Its task", value: v.task, placeholder: "Investigate the finding as untrusted evidence and propose next steps." })}${why(WATCH_LEARN_WORDS.taskWhy)}`],
-    ["May cost", field({ name: "maxCostUsd", label: "Dollars", value: v.maxCostUsd, placeholder: "$0.40", short: true })],
+  // The forges an issue may be kept on, as the card's pressed buttons: a seg the height of the boxes, in its own row.
+  const forgeSelect = seg("forge", "On", forges.map((f) => [f, { github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo" }[f]]), v.forge || forges[0]);
+  const starts = html`<section class="ae-form"><h3>${ui.icon("play", { size: "sm" })}${WATCH_LEARN_WORDS.starts}</h3>${propsOf([row("It", seg("mode", "It", [["issue", "Opens an issue"], ["investigate", "Investigates"]], mode2)), row("Issue in", html`${box({ name: "repo", label: "Repository", value: v.repo })}${errSlot("repo")}`), row("On", forgeSelect), row("Closes it after", field({ name: "closeAfter", label: "Quiet for", value: v.closeAfter, placeholder: "never", short: true }, WATCH_LEARN_WORDS.closeWhy))])}${withRows("investigate", mode2, [
+    ["Skill", field({ name: "flow", label: "Skill", value: v.flow })],
+    ["Folder", field({ name: "folder", label: "Folder", value: v.folder })],
+    ["Its task", html`${area({ name: "task", label: "Its task", value: v.task })}${why(WATCH_LEARN_WORDS.taskWhy)}`],
+    ["May cost", field({ name: "maxCostUsd", label: "Dollars", value: v.maxCostUsd, short: true })],
   ])}${note(WATCH_LEARN_WORDS.investigates)}</section>`;
   const form = html`<form class="act" data-action="watch-set" data-field-exact data-slot-to="${at}" autocomplete="off">${hidden}<div class="ae-forms">${sends}${reads}${theRule}${starts}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: WATCH_LEARN_WORDS.previewWatch })}</div>${note(WATCH_LEARN_WORDS.widens)}</form>`;
-  return wfCard({ title: WATCH_LEARN_WORDS.watchTitle, help: WATCH_LEARN_WORDS.watchHelp, sub: mode === "rule" ? `${v.ruleId}, on ${v.sourceId}` : mode === "source" ? `the source ${v.sourceId}` : WATCH_LEARN_WORDS.watchSub, body: form });
+  // Its Delete, which Watch's own forms of JSON offered too: the rule's or the source's own action, a red preview whose diff holds the
+  // lines to put back, refused while a rule reads the source or a dispatcher reads the rule. Its own form: a form holds no other.
+  const del = mode === "rule"
+    ? ui.actForm({ action: "watch-rule-set", hidden: [["id", rule.id], ["expectedDigest", rule.digest], ["rule", "null", "json"]], label: `Delete ${rule.id}`, kind: ["sm", "ghost"] })
+    : mode === "source" ? ui.actForm({ action: "watch-source-set", hidden: [["id", drawnSource.id], ["expectedDigest", drawnSource.digest], ["source", "null", "json"]], label: `Delete ${drawnSource.id}`, kind: ["sm", "ghost"] }) : null;
+  return wfCard({ title: WATCH_LEARN_WORDS.watchTitle, help: WATCH_LEARN_WORDS.watchHelp, sub: mode === "rule" ? `${v.ruleId}, on ${v.sourceId}` : mode === "source" ? `the source ${v.sourceId}` : WATCH_LEARN_WORDS.watchSub, body: html`${form}${del === null ? null : html`<div class="tk__acts">${del}</div>${note(WATCH_LEARN_WORDS.deleteNote)}`}` });
 }
 
 /** `p-wae-watch` on New automation (`?starts=watch`, and with `&source=` one source filled in). */
@@ -193,37 +202,34 @@ export function newLearn(view, at) {
   const mode = v.dmode === "workflow" ? "workflow" : "shadow";
   const pick = (value, icon, words) => pickHead({ id: `wae-learn-${value}`, key: "dmode", value, on: mode === value, icon, words });
   const answers = Array.from({ length: ANSWER_ROWS }, (_, i) => i + 1);
-  const answerTable = html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Answer</th><th scope="col">From</th><th scope="col">When it is the answer</th><th scope="col">It would</th></tr></thead><tbody>${answers.map((n) => html`<tr><td>${field({ name: `opt${n}`, label: `Answer ${n}`, value: v[`opt${n}`], placeholder: n === 1 ? "investigate" : n === 2 ? "ignore" : "" })}</td><td>${field({ name: `at${n}`, label: `From, answer ${n}`, value: v[`at${n}`], placeholder: n === 1 ? "0.7" : "never", short: true })}</td><td>${field({ name: `means${n}`, label: `When answer ${n} is the answer`, value: v[`means${n}`], placeholder: n === 1 ? "A new failure that a person should look at." : "" })}</td><td>${field({ name: `would${n}`, label: `What answer ${n} would do`, value: v[`would${n}`], placeholder: n === 1 ? "start triage-incident, read-only" : "nothing" })}</td></tr>`)}</tbody></table></div>`;
+  // Each answer's four boxes stacked, a heading each: a table of four columns in half a part scrolled all but its first out of sight.
+  const wideField = (label, args) => html`<div class="field"><span class="field__l">${label}</span>${box({ ...args, wide: true })}${errSlot(args.name)}</div>`;
+  const answerTable = answers.map((n) => html`<h3 class="wf-h4">Answer ${String(n)}</h3>${propsOf([
+    row("Its word", field({ name: `opt${n}`, label: `Answer ${n}`, value: v[`opt${n}`] })),
+    row("From", field({ name: `at${n}`, label: `From, answer ${n}`, value: v[`at${n}`], placeholder: "never", short: true })),
+  ])}${wideField("When it is the answer", { name: `means${n}`, label: `When answer ${n} is the answer`, value: v[`means${n}`] })}${wideField("It would", { name: `would${n}`, label: `What answer ${n} would do`, value: v[`would${n}`], placeholder: "nothing" })}`);
   const summary = answersText(drawn?.dispatcher ?? null);
   const would = answers.map((n) => (v[`opt${n}`] !== "" && v[`would${n}`] !== "" ? `${v[`opt${n}`]}: ${v[`would${n}`]}` : null)).filter(Boolean).join("; ");
   const shadow = html`<section class="ae-form" data-with="shadow">${pick("shadow", "eye", WATCH_LEARN_WORDS.shadow)}${propsOf([
     row("Reads", chips("reads", "Watch rules", rules, v.reads)),
-    row("Asks", field({ name: "model", label: "Decision model", value: v.model, placeholder: "openrouter/typesafe/jev-1.13" })),
-    row("A decision at most", field({ name: "decisionCap", label: "A decision", value: v.decisionCap, placeholder: "$0.001", short: true })),
-    row("Answers", html`<span>${summary === "" ? "none yet" : summary}</span><details class="wf-fold"${summary === "" || draftFor(view, "learning") !== null ? html` open` : null}><summary>${ui.icon("edit", { size: "sm" })}<b>${WATCH_LEARN_WORDS.answersChange}</b></summary><div class="wf-fold__b">${answerTable}</div></details>`),
+    row("Asks", field({ name: "model", label: "Decision model", value: v.model })),
+    row("A decision at most", field({ name: "decisionCap", label: "A decision", value: v.decisionCap, short: true })),
+    row("Answers", summary === "" ? "none yet" : summary),
     row("It would", would === "" ? WATCH_LEARN_WORDS.noWould : would),
-    row("Decisions a day", field({ name: "decisionsPerDay", label: "Decisions", value: v.decisionsPerDay, placeholder: "200", short: true })),
-    row("Paid a day", field({ name: "paidPerDay", label: "Dollars", value: v.paidPerDay, placeholder: "$0.50", short: true })),
-  ])}${note(WATCH_LEARN_WORDS.shadowNote)}</section>`;
+    row("Decisions a day", field({ name: "decisionsPerDay", label: "Decisions", value: v.decisionsPerDay, short: true })),
+    row("Paid a day", field({ name: "paidPerDay", label: "Dollars", value: v.paidPerDay, short: true })),
+  ])}<details class="wf-fold"${(mode === "shadow" && summary === "") || draftFor(view, "learning") !== null ? html` open` : null}><summary>${ui.icon("edit", { size: "sm" })}<b>${WATCH_LEARN_WORDS.answersChange}</b></summary><div class="wf-fold__b">${answerTable}</div></details>${note(WATCH_LEARN_WORDS.shadowNote)}</section>`;
   const W = WORKFLOW_LIMITS;
   const n = (name, label, placeholder) => box({ name, label, value: v[name], placeholder, short: true });
-  const steps = html`<section class="ae-form" data-with="workflow">${pick("workflow", "steer", WATCH_LEARN_WORDS.steps)}<div class="field"><span class="field__l">Model</span>${box({ name: "stepModel", label: "Model", value: v.stepModel, placeholder: "openrouter/deepseek/deepseek-v3.2", wide: true })}${errSlot("stepModel")}</div>${propsOf([
+  const steps = html`<section class="ae-form" data-with="workflow">${pick("workflow", "steer", WATCH_LEARN_WORDS.steps)}<div class="field"><span class="field__l">Model</span>${box({ name: "stepModel", label: "Model", value: v.stepModel, wide: true })}${errSlot("stepModel")}</div>${propsOf([
     row("Reads", chips("wfReads", "Watch rules it reads", rules, v.wfReads)),
     row("Wakes on", chips("wakes", "Watch rules", rules, v.wakes)),
-    row("Each step", area({ name: "task", label: "Step", value: v.task, placeholder: "Look at the release. Wait if it is too early; finish when its errors have settled." })),
-    row("A step at most", html`${n("stepCap", "Dollars a step", "$0.10")} ${n("stepTurns", "Turns a step", "20")} turns ${n("stepMinutes", "Minutes a step", String(W.stepMinutesMax))} minutes${errSlot("stepCap")}${errSlot("stepTurns")}${errSlot("stepMinutes")}`),
+    row("Each step", area({ name: "task", label: "Step", value: v.task })),
+    row("A step at most", html`${n("stepCap", "Dollars a step", null)} ${n("stepTurns", "Turns a step", "20")} turns ${n("stepMinutes", "Minutes a step", String(W.stepMinutesMax))} minutes${errSlot("stepCap")}${errSlot("stepTurns")}${errSlot("stepMinutes")}`),
     row("Waits", html`${n("waitMin", "Waits at least", String(W.wakeMinMinutes))} to ${n("waitMax", "Waits at most", String(W.wakeMaxMinutes))} minutes${errSlot("waitMin")}${errSlot("waitMax")}`),
     row("Hands on", html`${n("handsOn", "Checkpoint", "4096")} bytes${errSlot("handsOn")}`),
-    row("One run in all", html`${n("maxSteps", "Steps", "12")} steps, ${n("maxHours", "Hours", "72")} hours, ${n("maxWakes", "Wakes an hour", "6")} wakes an hour, ${n("maxUsd", "Dollars a run", "$1.00")} in all, ${n("maxActive", "At once", "4")} at once${["maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive"].map(errSlot)}`),
-  ])}${note(WATCH_LEARN_WORDS.stepsNote)}</section>`;
+  ])}<div class="field"><span class="field__l">One run in all</span><span class="ae-lim">${n("maxSteps", "Steps", "12")} steps ${n("maxHours", "Hours", "72")} hours ${n("maxWakes", "Wakes an hour", "6")} wakes an hour ${n("maxUsd", "Dollars a run", null)} in all ${n("maxActive", "At once", "4")} at once</span>${["maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive"].map(errSlot)}</div>${note(WATCH_LEARN_WORDS.stepsNote)}</section>`;
   const hidden = drawn === null ? null : html`<input type="hidden" name="expectedDigest" value="${drawn.digest}">`;
-  const form = html`<form class="act" data-action="dispatcher-set" data-field-exact data-slot-to="${at}" autocomplete="off">${hidden}<div class="ae-forms">${shadow}${steps}</div><div class="field"><span class="field__l">Its name</span>${box({ name: "id", label: "Its name", value: v.id, placeholder: "infra-dispatch", wide: true, fixed: drawn !== null })}${errSlot("id")}</div><div class="field"><span class="field__l">What it is for</span><textarea class="wf-box wf-box--sm ae-w" name="purpose" rows="1" aria-label="What it is for" maxlength="240" spellcheck="false" data-sends-empty placeholder="Say what each event would start; write it down only.">${ui.textareaText(v.purpose)}</textarea>${errSlot("purpose")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: WATCH_LEARN_WORDS.previewLearn })}</div></form>`;
+  const form = html`<form class="act" data-action="dispatcher-set" data-field-exact data-slot-to="${at}" autocomplete="off">${hidden}<div class="ae-forms">${shadow}${steps}</div><div class="stack"><div class="field"><span class="field__l">Its name</span>${box({ name: "id", label: "Its name", value: v.id, wide: true, fixed: drawn !== null })}${errSlot("id")}</div><div class="field"><span class="field__l">What it is for</span><textarea class="wf-box wf-box--sm ae-w" name="purpose" rows="1" aria-label="What it is for" maxlength="240" spellcheck="false" data-sends-empty>${ui.textareaText(v.purpose)}</textarea>${errSlot("purpose")}</div><div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: WATCH_LEARN_WORDS.previewLearn })}</div></div></form>`;
   return wfCard({ title: WATCH_LEARN_WORDS.learnTitle, help: WATCH_LEARN_WORDS.learnHelp, sub: drawn === null ? null : drawn.id, body: form });
 }
-
-/** Where a watch rule's Change opens: its Edit tab, at its form. */
-export const watchRuleFormHref = (index) => `${hrefOf("trigger-edit", { index })}#p-wae-watch`;
-/** Where a source's Change and Add a source open: New automation's watch form, the source filled in where one is named. */
-export const watchSourceFormHref = (id = null) => hrefOf("trigger-add", { starts: "watch", ...(id === null ? {} : { source: id }) });
-/** Where a dispatcher's Change and Add one open: New automation's learning form, the dispatcher filled in where one is named. */
-export const learnFormHref = (id = null) => hrefOf("trigger-add", { starts: "learning", ...(id === null ? {} : { dispatcher: id }) });

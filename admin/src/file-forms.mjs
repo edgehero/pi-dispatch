@@ -43,8 +43,9 @@ import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
-import { DISPATCHER_ID_RE } from "@edgehero/pi-dispatch/dispatcher-contract";
-import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
+import { DISPATCHER_ID_RE, validateDispatchers } from "@edgehero/pi-dispatch/dispatcher-contract";
+import { workflowConfigDigest } from "@edgehero/pi-dispatch/dispatcher-workflow-runtime";
+import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE, dispatcherFromForm, watchFromForm } from "./watch-learn-forms.mjs";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { dryRunFs } from "./console/actions.mjs";
 import { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest } from "./file-form-fields.mjs";
@@ -317,6 +318,21 @@ function watchSetPlan(raw, doc) {
   };
 }
 
+/**
+ * What a workflow dispatcher's open workflows are bound to, the worker's own digest over its own reading of the entry
+ * (`validateDispatchers`, `workflowConfigDigest`), or null where it is no workflow dispatcher or does not load: a move out of
+ * steps or a delete is a change of binding too. Its limits are left out, as the worker leaves them out.
+ */
+function workflowBoundOf(id, entry, doc) {
+  if (!plain(entry) || entry.mode !== "workflow") return null;
+  try {
+    const rules = new Set((Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && typeof t.on.id === "string").map((t) => t.on.id));
+    return workflowConfigDigest(validateDispatchers({ [id]: entry }, "triggers.json", { watchRules: rules })[id]);
+  } catch {
+    return `unread:${fileFormValueDigest(entry)}`;
+  }
+}
+
 /** A dispatcher's line in words: its mode, what it reads and what it may spend. */
 function dispatcherSaid(d) {
   const reads = (Array.isArray(d?.inputs) ? d.inputs : []).map((i) => i?.watchRule).filter((x) => typeof x === "string");
@@ -338,6 +354,8 @@ function dispatcherWidenings(id, current, next) {
     return [next.mode === "workflow" ? `Starts: ${id} starts paid steps on the events its watch rules admit, up to $${w.step?.maxCostUsd ?? "?"} a step and $${w.limits?.maxUsdPerWorkflow ?? "?"} a run, ${w.limits?.maxActive ?? 4} at once.` : `Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`];
   }
   const lines = [];
+  // Issue #1359 row 6: out of steps, it asks a paid decision of every event again, as a new one in shadow does.
+  if (current.mode === "workflow" && next.mode !== "workflow") lines.push(`Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`);
   if ((current.mode ?? "shadow") !== "workflow" && next.mode === "workflow") lines.push(`Starts: ${id} follows events in paid steps instead of writing down, in shadow, what it would do.`);
   const readsOf = (d) => (Array.isArray(d?.inputs) ? d.inputs : []).map((i) => i?.watchRule);
   const more = readsOf(next).filter((r) => !readsOf(current).includes(r));
@@ -565,6 +583,9 @@ const PLANNERS = {
         // Issue #1359: a lower cap narrows, so only a new investigation or a higher cap is said as one.
         ...(next !== undefined && !isOff && !switchedOn && mode === "investigate" && (current === undefined || current.run?.mode !== "investigate" || raised(current.run?.maxCostUsd, cap)) ? [`Starts: each finding it admits may start a paid investigation, up to $${cap ?? "?"} a job.`] : []),
         ...(next !== undefined && current !== undefined && !isOff && raised(current.on?.maxPerDay, next.on?.maxPerDay) ? [`A higher cap: it admits up to ${next.on.maxPerDay} findings a day, where it admitted ${current.on.maxPerDay}.`] : []),
+        // Another folder or skill is a new read: what its investigations see, and what they run.
+        ...(next !== undefined && current !== undefined && mode === "investigate" && current.run?.mode === "investigate" && typeof next.run?.folder === "string" && next.run.folder !== current.run?.folder ? [`A read: its investigations read the folder ${next.run.folder}, where they read ${current.run?.folder ?? "none"}.`] : []),
+        ...(next !== undefined && current !== undefined && mode === "investigate" && current.run?.mode === "investigate" && typeof next.run?.flow === "string" && next.run.flow !== current.run?.flow ? [`Its skill: its investigations run ${next.run.flow}, where they ran ${current.run?.flow ?? "none"}.`] : []),
         ...(next !== undefined && !isOff && !switchedOn && mode === "issue" && current?.run?.mode !== "issue" ? [`A forge write: each finding it admits may open an issue in ${next.run?.issue?.repo ?? "its repository"}.`] : []),
         ...(newQueries.length ? [`Egress: its jobs may query ${listed(newQueries)}.`] : []),
       ],
@@ -708,6 +729,9 @@ const PLANNERS = {
     const guard = guardOf("learning automation", id, current, expectedDigest, next);
     if (guard) return guard;
     if (next !== undefined && !plain(next)) return refuse("the dispatcher must be an object, as the dispatchers block holds one");
+    // Issue #1359 row 6: a workflow is bound to its step, waits, checkpoint and inputs (`workflowConfigDigest`, the worker's): a
+    // change of any, a move out of steps or a delete stops each open one at its next step, which the preview says on its own line.
+    const stopsWorkflows = current?.mode === "workflow" && workflowBoundOf(id, current, doc) !== workflowBoundOf(id, next, doc);
     const edit = (d) => {
       const dispatchers = { ...(plain(d.dispatchers) ? d.dispatchers : {}) };
       if (next === undefined) delete dispatchers[id];
@@ -720,9 +744,13 @@ const PLANNERS = {
       row: `learning automation ${id}`,
       title: next === undefined ? `Delete learning automation ${id}` : current === undefined ? `Add learning automation ${id}` : `Change learning automation ${id}`,
       edit,
-      lines: next === undefined
-        ? [`Learning automation ${id} is removed: its journal and its workflows are kept until they expire, and no new event reaches it`]
-        : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"])],
+      lines: [
+        ...(next === undefined
+          ? [`Learning automation ${id} is removed: its journal and its workflows are kept until they expire, and no new event reaches it`]
+          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"])]),
+        ...(stopsWorkflows ? [WORKFLOWS_STOP_LINE] : []),
+      ],
+      stopsWorkflows,
       widenings: dispatcherWidenings(id, current, next),
       inverseOf: (afterDoc) => (next === undefined ? { id, dispatcher: structuredClone(current) } : { id, dispatcher: current === undefined ? null : structuredClone(current), expectedDigest: fileFormValueDigest(afterDoc.dispatchers?.[id]) }),
       undoWords: next === undefined ? `Add learning automation ${id} back` : current === undefined ? `Delete learning automation ${id} again` : `Put learning automation ${id} back as it was`,
@@ -840,7 +868,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

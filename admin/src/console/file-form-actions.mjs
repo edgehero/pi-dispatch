@@ -23,7 +23,7 @@ import { deploymentCapOf, eachRose, eachUnder, followUpsRunning } from "../follo
 import { FOLLOW_UP_COST_MOVED, followUpCostText, followUpShadowText, followUpsGoOnText } from "../follow-up-words.mjs";
 import { FORGE_LABELS } from "../words.mjs";
 import { diffHtmlOf } from "./confirm-view.mjs";
-import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS } from "../watch-learn-forms.mjs";
+import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, WORKFLOWS_STOP_LINE } from "../watch-learn-forms.mjs";
 
 /** The seven actions, by name. */
 export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "watch-set", "dispatcher-set"]);
@@ -126,12 +126,30 @@ const formActions = ["watch-set", "dispatcher-set"].map((name) => ({
     }
     if (out.afterText === undefined) return out;
     const deletes = raw && (sent.source === null || sent.rule === null || sent.dispatcher === null);
-    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(deletes ? { danger: true } : {}) };
+    const summary = out.plan?.stopsWorkflows ? await workflowsStopping(out.summary, typeof sent.id === "string" ? sent.id.trim() : "", ctx) : out.summary;
+    return { ...out, summary, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(deletes ? { danger: true } : {}) };
   },
   apply(entry, ctx) {
     return ctx.a.fileForms.apply(name, entry, who(ctx));
   },
 }));
+
+/**
+ * Issue #1359 row 6: the line that says a change stops a dispatcher's open workflows, with how many are open now, from the
+ * dispatchers' own read; where it does not answer, the line as the planner said it, which names no number.
+ */
+async function workflowsStopping(summary, id, ctx) {
+  let open = null;
+  try {
+    const one = typeof ctx.a.dispatchers?.one === "function" ? await ctx.a.dispatchers.one(id, "operator") : null;
+    open = Number.isSafeInteger(one?.row?.open) && !one.workflowsUnavailable ? one.row.open : null;
+  } catch {
+    open = null;
+  }
+  if (open === null) return summary;
+  const said = open === 0 ? "None of its workflows is open now; one that opens before this is confirmed stops for a person at its next step" : WORKFLOWS_STOP_LINE.replace("Its open workflows stop", `Its ${open === 1 ? "1 open workflow stops" : `${open} open workflows stop`}`);
+  return summary.map((line) => (line === WORKFLOWS_STOP_LINE ? said : line));
+}
 
 /** Whether a watch form's body deletes its rule or its source: the one value it sends for that is null. */
 const watchDelete = (name, body) => (name === "watch-rule-set" && body?.rule === null) || (name === "watch-source-set" && body?.source === null);

@@ -162,7 +162,7 @@ const DOCS_ADD = "https://github.com/edgehero/pi-dispatch/blob/main/docs/dispatc
 /** Issue #1359 row 6: the learning form, a dispatcher filled in where one is named; a person's, on a console that takes changes. */
 const learnHref = (id = null) => hrefOf("trigger-add", { starts: "learning", ...(id === null ? {} : { dispatcher: id }) });
 const mayChange = (view) => canAct(view) && changesOffered(view);
-const changeLink = (view, id) => (mayChange(view) ? html`<a class="link" href="${learnHref(id)}">Change</a>` : null);
+const changeLink = (view, id) => (mayChange(view) ? html`<a class="link" href="${learnHref(id)}#p-wae-learn">Change</a>` : null);
 
 /**
  * Whether an option's answer would have started something: the file gives it words (`would`), or, on an agent token's copy, which

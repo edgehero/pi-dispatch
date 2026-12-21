@@ -158,6 +158,13 @@ export async function checkConfigBrowser({
     ensure(posted?.url === "/api/act/dispatcher-set/preview" && posted.body.dmode === "shadow" && JSON.stringify(posted.body.reads) === JSON.stringify(["deploys"]), `the learning form's list was not sent: ${JSON.stringify(posted)}`);
     ensure(!("wfReads" in posted.body) && !("stepModel" in posted.body) && !("wakes" in posted.body), `a mode not picked was sent: ${JSON.stringify(posted.body)}`);
   }, { docOverride: docs.find((d) => d.file.endsWith("automation-new-learning.operator.html")) });
+  // Every box of every answer stands inside its part when its fold is open, on a phone and on a wide screen: a table of four
+  // columns in half a part once scrolled all but the first out of sight.
+  for (const width of [390, 1440])
+    await run(`learn-answers-${width}`, "trigger-add", async ({ evaluate }) => {
+      const out = await evaluate(`(()=>{const part=document.querySelector('form[data-action="dispatcher-set"] .ae-form');part.querySelectorAll('details.wf-fold').forEach(d=>{d.open=true;});const box=part.getBoundingClientRect();const outside=[...part.querySelectorAll('input[name^="opt"],input[name^="at"],input[name^="means"],input[name^="would"]')].filter(e=>{const r=e.getBoundingClientRect();return r.width<40||r.left<box.left-1||r.right>box.right+1;}).map(e=>e.name);return {outside,wide:document.scrollingElement.scrollWidth<=${width}};})()`);
+      ensure(out.outside.length === 0 && out.wide, `an answer's box stands out of sight: ${JSON.stringify(out)}`);
+    }, { width, docOverride: docs.find((d) => d.file.endsWith("automation-new-learning-shadow.operator.html")) });
   await run(
     "facts-without-javascript",
     "config",

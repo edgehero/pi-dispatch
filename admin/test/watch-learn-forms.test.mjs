@@ -9,6 +9,10 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
+import { FILE_FORM_ACTIONS } from "../src/console/file-form-actions.mjs";
+import { WORKFLOWS_STOP_LINE } from "../src/watch-learn-forms.mjs";
+import { parsePageQuery } from "../src/console/pages.mjs";
+import { triggerRequestRefusal } from "../src/write-plans.mjs";
 import { DISPATCHERS, WATCH_DRAFT, WATCH_FILE, WATCH_ROW, WATCH_RULES, WATCH_SOURCES, drawAutomation, drawNew } from "./helpers/automation-page-goldens.mjs";
 
 // Issue #1359 row 6: a watch and a learning automation as the WorkAutomationEdit card's forms (`p-wae-watch`, `p-wae-learn`).
@@ -112,4 +116,76 @@ test("an investigation's dollar limit raised is a widening on its own line, and 
   const said = (amount) => forms.preview("watch-set", body(amount), who).summary.filter((line) => line.startsWith("This widens"));
   assert.deepEqual(said("$0.80"), ["This widens what its jobs may do. Starts: each finding it admits may start a paid investigation, up to $0.80 a job."]);
   assert.deepEqual(said("$0.20"), [], "a lower limit narrows");
+});
+
+// ---- the review's fixes (row 6) ------------------------------------------------------------------------------------------
+
+const WHO = Object.freeze({ surface: "console", role: "operator" });
+/** The planner over a fresh copy of the story's file. */
+function planner() {
+  const triggersPath = join(tempDir("pd-watch-forms-"), "triggers.json");
+  writeFileSync(triggersPath, triggersFileText(DOC.triggers, DOC));
+  return createFileFormActions({ paths: { triggersPath } });
+}
+const SOURCE = WATCH_SOURCES["prod-alerts"];
+const drawnRule = (over = {}) => ({ ...watchFormValues({ sourceId: "prod-alerts", source: SOURCE, rule: SHOP }), sourceDigest: fileFormValueDigest(SOURCE), ruleDigest: fileFormValueDigest(SHOP), ...over });
+const drawnLearn = (id, over = {}) => ({ ...dispatcherFormValues(id, DISPATCHERS[id]), expectedDigest: fileFormValueDigest(DISPATCHERS[id]), ...over });
+
+test("a change that stops a learning automation's open workflows says so, with how many where the read answers; a limit raised does not", async () => {
+  const forms = planner();
+  for (const over of [{ stepCap: "$0.20" }, { stepModel: "openrouter/deepseek/deepseek-chat" }, { task: "Look again." }, { waitMax: "90" }, { handsOn: "8192" }, { wfReads: ["deploys", "shop-5xx"] }]) {
+    const out = forms.preview("dispatcher-set", drawnLearn("release-watch", over), WHO);
+    assert.ok(out.summary?.includes(WORKFLOWS_STOP_LINE), `${JSON.stringify(over)}: ${JSON.stringify(out.summary ?? out)}`);
+  }
+  const raised = forms.preview("dispatcher-set", drawnLearn("release-watch", { maxActive: "8", maxUsd: "$2.00" }), WHO);
+  assert.ok(raised.summary && !raised.summary.includes(WORKFLOWS_STOP_LINE), "a limit is read fresh at each hold, so raising one stops nothing");
+  // Out of steps, every open one stops too, and shadow's paid decisions are said as a new one's are.
+  const toShadow = forms.preview("dispatcher-set", { ...drawnLearn("release-watch"), dmode: "shadow", reads: ["deploys"], model: "openrouter/typesafe/jev-1.13", decisionCap: "$0.001", opt1: "look", at1: "0.8", means1: "Worth a look.", decisionsPerDay: "10", paidPerDay: "$0.05" }, WHO);
+  assert.ok(toShadow.summary.includes(WORKFLOWS_STOP_LINE));
+  assert.ok(toShadow.summary.includes("This widens what its jobs may do. Spend: release-watch makes a paid decision of each event its watch rules admit, up to $0.001 each and $0.05 a day."), toShadow.summary.join(" | "));
+  // The console's action counts them from the dispatchers' read, and keeps the planner's words where that read does not answer.
+  const action = FILE_FORM_ACTIONS.find((a) => a.name === "dispatcher-set");
+  const ctx = (one) => ({ session: { role: "operator" }, a: { fileForms: forms, dispatchers: { one } } });
+  const counted = await action.preview(drawnLearn("release-watch", { stepCap: "$0.20" }), ctx(async () => ({ row: { open: 2 } })));
+  assert.ok(counted.summary.some((line) => line.startsWith("Its 2 open workflows stop for a person at their next step")), counted.summary.join(" | "));
+  const unread = await action.preview(drawnLearn("release-watch", { stepCap: "$0.20" }), ctx(async () => { throw new Error("valkey"); }));
+  assert.ok(unread.summary.includes(WORKFLOWS_STOP_LINE));
+});
+
+test("the review's breaks: a stale part the form did not change, a source's higher cap, another decision model, a rule that keeps its source, a skill", () => {
+  const forms = planner();
+  // Only the rule changes, and the source the page drew changed since: the page is out of date all the same.
+  const stale = forms.preview("watch-set", drawnRule({ perDay: "20", sourceDigest: "0".repeat(64) }), WHO);
+  assert.equal(stale.status, 409);
+  assert.match(stale.refusal, /^watch source prod-alerts changed since its page was drawn/);
+  const higher = forms.preview("watch-set", drawnRule({ sourcePerDay: "5000" }), WHO);
+  assert.ok(higher.summary.includes("This widens what its jobs may do. A higher cap: source prod-alerts takes up to 5000 deliveries a day, where it took 1000."), higher.summary.join(" | "));
+  const model = forms.preview("dispatcher-set", drawnLearn("infra-dispatch", { model: "openrouter/typesafe/jev-1.14" }), WHO);
+  assert.ok(model.summary?.includes("This widens what its jobs may do. A model: its decisions are asked of openrouter/typesafe/jev-1.14, where they were asked of openrouter/typesafe/jev-1.13."), JSON.stringify(model.summary ?? model));
+  const moved = watchFromForm({ ...watchFormValues({ sourceId: "release-hook", source: WATCH_SOURCES["release-hook"], rule: SHOP }), sourceId: "release-hook" }, DOC, { sourceDrawn: true, ruleDrawn: true });
+  assert.deepEqual(moved, { refusal: "The rule shop-5xx stays on its source here: a rule on another source is a new rule. Nothing was changed.", field: "sourceId" });
+  // An investigation's skill is asked under its box, new or switched from an issue.
+  assert.equal(watchFromForm({ ...watchFormValues({}), sourceId: "prod-alerts", ruleId: "new-5xx", fingerprint: "service", window: "10m", cooldown: "1h", perDay: "5", folder: "/srv/shop", task: "Look.", maxCostUsd: "$0.10", flow: "" }, DOC).field, "flow");
+  const issue = watchFormValues({ sourceId: "release-hook", source: WATCH_SOURCES["release-hook"], rule: DEPLOYS });
+  assert.equal(watchFromForm({ ...issue, mode: "investigate", folder: "/srv/shop", task: "Look.", maxCostUsd: "$0.10" }, DOC, { sourceDrawn: true, ruleDrawn: true }).field, "flow");
+  // Another folder or skill is a read of its own line.
+  const read = forms.preview("watch-set", drawnRule({ folder: "/srv/payments", flow: "triage-payments" }), WHO).summary;
+  assert.ok(read.includes("This widens what its jobs may do. A read: its investigations read the folder /srv/payments, where they read /srv/shop."), read.join(" | "));
+  assert.ok(read.includes("This widens what its jobs may do. Its skill: its investigations run triage-payments, where they ran triage-incident."));
+  // A crafted body's box that is not text is refused under it.
+  assert.deepEqual([watchFromForm({ ...watchFormValues({}), sourceId: "edge", secretEnv: 12345 }, DOC).field, watchFromForm({ ...watchFormValues({}), sourceId: "edge", match: ["a"] }, DOC).field, dispatcherFromForm({ id: "edge", reads: "shop-5xx" }, DOC).field], ["secretEnv", "match", "reads"]);
+});
+
+test("a change of a source or a learning automation reads as one: its name in the title, no sentence, its Delete; a draft never fills one", async () => {
+  const page = await drawNew({ query: "starts=watch&source=prod-alerts", file: WATCH_FILE });
+  assert.match(page, /<h1>Change prod-alerts<\/h1>/);
+  assert.ok(!page.includes('id="p-wae-sentence" data-panel><') || /id="p-wae-sentence" data-panel><\/section>/.test(page), "no sentence card");
+  assert.match(page, /data-action="watch-source-set"[^]*?name="expectedDigest" value="[0-9a-f]{64}"[^]*?Delete prod-alerts/);
+  const learn = await drawNew({ query: "starts=learning&dispatcher=infra-dispatch", file: WATCH_FILE });
+  assert.match(learn, /<h1>Change infra-dispatch<\/h1>/);
+  const rule = await drawAutomation({ page: "trigger-edit", index: WATCH_ROW, file: WATCH_FILE });
+  assert.match(rule, /data-action="watch-rule-set"[^]*?Delete shop-5xx/);
+  assert.match(parsePageQuery("trigger-add", new URLSearchParams(`starts=watch&source=prod-alerts&draft=${encodeURIComponent(JSON.stringify({ kind: "watch", sourceId: "x" }))}`)).refusal, /never beside source or dispatcher/);
+  // The operator extension's tool says where a person adds one.
+  assert.match(triggerRequestRefusal({ kind: "learning" }), /a person adds one on New automation \(\/automation\/triggers\/new\?starts=learning\)/);
 });

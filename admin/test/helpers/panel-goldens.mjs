@@ -1316,6 +1316,13 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const answer = await world.preview("dispatcher-set", NEW_LEARN);
     return openSlotIn(String(await AUTOMATION_DRAW["automation-new-learning.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a new learning automation"));
   },
+  // release-watch's step may cost more: every open workflow of it stops at its next step, said on its own line.
+  "automation-learn-stops.operator": async () => {
+    const { world, triggersPath } = await watchFormWorld();
+    const drawn = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).dispatchers["release-watch"];
+    const answer = await world.preview("dispatcher-set", { ...dispatcherFormValues("release-watch", drawn), stepCap: "$0.20", expectedDigest: fileFormValueDigest(drawn) });
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-new-learning-steps.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a step that may cost more"));
+  },
   // infra-dispatch moved from shadow to steps: it starts paid steps, said as the widening it is.
   "automation-learn-widening.operator": async () => {
     const { world, triggersPath } = await watchFormWorld();

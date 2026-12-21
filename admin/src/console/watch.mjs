@@ -218,7 +218,7 @@ const boardHref = (rule, finding = null) => hrefOf("watch-board", { rule, ...(fi
  * Edit tab, at its form, and New automation's watch form, a source filled in where one is named.
  */
 export const watchRuleFormHref = (index) => `${hrefOf("trigger-edit", { index })}#p-wae-watch`;
-export const watchSourceFormHref = (id = null) => hrefOf("trigger-add", { starts: "watch", ...(id === null ? {} : { source: id }) });
+export const watchSourceFormHref = (id = null) => `${hrefOf("trigger-add", { starts: "watch", ...(id === null ? {} : { source: id }) })}${id === null ? "" : "#p-wae-watch"}`;
 const ruleOf = (data, id) => rows(data.rules).find((r) => r.id === id) ?? null;
 const fileFormsOf = (view) => (changesOffered(view) && view.data?.fileForms && !view.data.fileForms.unread ? view.data.fileForms : null);
 

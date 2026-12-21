@@ -495,6 +495,8 @@ export function triggerRequestRefusal(params, tool = "dispatch_trigger_add") {
   // never as a mere unknown field.
   // The kinds it takes are named and the sent one never is (issue #737, the rule for a field: a caller's bytes do not
   // travel into a sentence a page or a model reads).
+  // Issue #1359 row 6: a watch and a learning automation are a person's forms, which the fleet chat may only fill.
+  if (params.kind === "watch" || params.kind === "learning") return `${tool} does not add a ${params.kind === "watch" ? "watch" : "learning automation"}: a person adds one on New automation (/automation/triggers/new?starts=${params.kind}), and the fleet chat may propose its form. Nothing was changed`;
   if (typeof params.kind !== "string" || !Object.hasOwn(TRIGGER_ADD_FIELDS, params.kind)) return `unknown trigger kind: kind must be one of ${Object.keys(TRIGGER_ADD_FIELDS).join(", ")}`;
   const unknown = unknownTriggerField(params, params.kind);
   if (unknown !== null) return `${tool} does not take ${fieldNamed(unknown)} for a ${params.kind} trigger; it takes ${TRIGGER_ADD_FIELDS[params.kind].join(", ")}. Nothing was changed`;

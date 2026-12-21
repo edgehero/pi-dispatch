@@ -202,7 +202,7 @@ test("a row's Change and Delete are an operator's, from the file's own read, wit
   // Issue #1359 row 6: Change opens the rule's own Edit tab at its watch form, a source's New automation's watch form with it filled in.
   assert.ok(rules.includes('data-action="watch-rule-set"') && rules.includes(`value="${"d".repeat(64)}"`) && rules.includes('href="/automation/triggers/3/edit#p-wae-watch"'));
   const sources = String(watchSources(operator(false)));
-  assert.ok(sources.includes('data-action="watch-source-set"') && sources.includes('href="/automation/triggers/new?starts=watch&amp;source=alerts"'), sources);
+  assert.ok(sources.includes('data-action="watch-source-set"') && sources.includes('href="/automation/triggers/new?starts=watch&amp;source=alerts#p-wae-watch"'), sources);
   assert.ok(rules.includes('href="/automation/triggers/new?starts=watch"'), "Add a rule opens New automation's watch form");
   assert.ok(!String(watchRules(operator(true))).includes("data-action"), "a read-only console draws no button");
 });

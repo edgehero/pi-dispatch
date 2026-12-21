@@ -34,6 +34,12 @@ const WORKFLOW_FIELDS = Object.freeze(["stepModel", "wfReads", "wakes", "task", 
 /** Every field the learning form sends: its name, what it is for, its mode, each mode's fields, and the digest the page drew. */
 export const DISPATCHER_FORM_FIELDS = Object.freeze(["id", "purpose", "dmode", ...SHADOW_FIELDS, ...WORKFLOW_FIELDS, "expectedDigest"]);
 
+/**
+ * What every open workflow of a dispatcher whose binding moved meets at its next step (issue #1359 row 6): the planner says it,
+ * and the console's action puts in how many are open where the dispatchers' read answers.
+ */
+export const WORKFLOWS_STOP_LINE = "Its open workflows stop for a person at their next step: each was started under the step, waits, checkpoint and watch rules it had, which this changes, so none goes on under the new ones (dispatcher-config-changed); cancel them, and the next event starts one";
+
 /** The ways a source is read, as the form's choice names them: `sends` is a source that posts, and is read by nothing. */
 export const PULL_KINDS = Object.freeze(["sends", "file", "journald", "loki"]);
 /** What a rule does with a finding. */
@@ -79,6 +85,20 @@ const durationMs = (text) => {
     return null;
   }
 };
+/** The boxes sent as lists: the watch rules a learning automation reads and wakes on. */
+const LIST_BOXES = Object.freeze(["reads", "wfReads", "wakes"]);
+/**
+ * A box of a crafted body that is not what the form sends (a number, a list where text goes): refused under it, before any box is
+ * read, rather than failing on it.
+ */
+function boxTypeRefusal(form) {
+  for (const [key, value] of Object.entries(form)) {
+    if (value === undefined) continue;
+    if (LIST_BOXES.includes(key) ? !(Array.isArray(value) && value.every((x) => typeof x === "string")) : typeof value !== "string") return refuse(key, LIST_BOXES.includes(key) ? "This takes the names of watch rules, ticked" : "This box takes text");
+  }
+  return null;
+}
+
 /** Words split on commas and spaces. */
 const wordsOf = (text) => text.split(/[\s,]+/).filter(Boolean);
 
@@ -321,10 +341,11 @@ function ruleFrom(form, current, sourceId) {
   }
   if (mode === "investigate") {
     if (fresh || wasMode !== mode || changed("flow")) {
+      // The loader asks an investigation's skill: refused here, under its box, rather than above the form in the loader's words.
       const v = (form.flow ?? "").trim();
-      if (v === "") delete run.flow;
-      else if (v.length > 128 || CONTROL_RE.test(v)) return refuse("flow", "A skill's name is at most 128 characters");
-      else run.flow = v;
+      if (v === "") return refuse("flow", "An investigation runs a skill: name it, such as triage-incident");
+      if (v.length > 128 || CONTROL_RE.test(v)) return refuse("flow", "A skill's name is at most 128 characters");
+      run.flow = v;
     }
     if (fresh || wasMode !== mode || changed("task")) {
       // A finding has no issue to read, so this is the job's whole prompt, as a schedule's task is; the finding is handed to it as data.
@@ -355,6 +376,8 @@ function ruleFrom(form, current, sourceId) {
  * it; `sourceDrawn` and `ruleDrawn` say which parts the page drew (it carried their digests), which the planner has held to the file.
  */
 export function watchFromForm(form, doc, { sourceDrawn = false, ruleDrawn = false } = {}) {
+  const typed = boxTypeRefusal(form);
+  if (typed) return typed;
   const sources = plain(doc?.watchSources) ? doc.watchSources : {};
   const triggers = Array.isArray(doc?.triggers) ? doc.triggers : [];
   const sourceId = (form.sourceId ?? "").trim();
@@ -439,6 +462,8 @@ const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string")
  * watch rules it may read.
  */
 export function dispatcherFromForm(form, doc, { drawn: pageDrew = false } = {}) {
+  const typed = boxTypeRefusal(form);
+  if (typed) return typed;
   const block = plain(doc?.dispatchers) ? doc.dispatchers : {};
   const id = (form.id ?? "").trim();
   if (!DISPATCHER_ID_RE.test(id)) return refuse("id", "Its name is 1 to 48 lowercase letters, digits and dashes, starting with a letter, such as infra-dispatch");
