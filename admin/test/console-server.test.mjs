@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { ROADMAP_ADDRESSES_BEFORE_1556, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { LOOPBACK_HOSTS, makeLoginLimiter } from "../src/console/guards.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
 import { STATIC_ASSETS, STATIC_CACHE_CONTROL } from "../src/console/static-assets.mjs";
@@ -2429,6 +2430,25 @@ test("every address the Automations section had before #1534 answers 308 once at
     assert.equal(out.status, 200, `${address} -> ${path}: ${out.status}`);
     assert.ok(hops <= 1, `${address}: ${hops} redirects`);
     assert.equal(loads.at(-1)?.name, name, `${address} -> ${path}`);
+  }
+});
+
+// Issue #1363, its last part: every address the roadmap pages answered on before #1556, with the queries they took, through
+// the server as a signed-in browser sends it (never its fragment): each draws its page at once (200), its query read by it.
+test("every address the roadmap pages had before #1556 draws its page at once, with its query", async () => {
+  const loads = [];
+  const c = await start({ pages: fakePages(loads) });
+  const { cookie } = await c.login();
+  for (const [address, name] of ROADMAP_ADDRESSES_BEFORE_1556) {
+    const path = sentOf(address);
+    const out = await c.send({ path, headers: { cookie } });
+    assert.equal(out.status, 200, `${path}: ${out.status} ${out.headers.location ?? ""}`);
+    assert.equal(loads.at(-1)?.name, name, path);
+    const url = new URL(path, "http://x");
+    // The project its path names, the view and the repository filter, and the list: each read by the page as it was asked.
+    const id = /^\/projects\/([^/]+)\/roadmap$/.exec(url.pathname)?.[1] ?? url.searchParams.get("id");
+    if (id !== null) assert.equal(loads.at(-1).query.id, id, path);
+    for (const key of ["view", "repo"]) if (url.searchParams.has(key)) assert.equal(loads.at(-1).query[key], url.searchParams.get(key), `${path}: ${key}`);
   }
 });
 

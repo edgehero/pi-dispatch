@@ -303,6 +303,34 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
   return hrefOf(name, params);
 }
 
+/**
+ * Issue #1363, its last part: the panels of the old layout's roadmap pages (a project's Roadmap tab, Projects > Timeline and
+ * Projects > Lists, before #1556 drew the first of them from its card), by the anchor a link or a bookmark named one with,
+ * and what took its part on the page at the same address. Needs you and a council's page linked `#p-roadmap-waiting` until
+ * then. A fragment never reaches the server, so no redirect can move it: the page's script swaps it in place
+ * (`script.mjs`), where the page draws the new one and nothing of the old id. The old Goals card lands on Goals, which every
+ * role reads (its box to change them is an operator's fold under How this roadmap is kept); the roadmap's states stand at the
+ * top of Goals; drive and the settings are parts of How this roadmap is kept; About this list is a fold of the board with no
+ * anchor of its own, so its old anchor lands on the board, and so does what held the old page, which stands at its top.
+ */
+export const OLD_PANEL_ANCHORS = Object.freeze({
+  "p-roadmap-state": "p-wrm-goal",
+  "p-roadmap-lanes": "p-wrm-lanes",
+  "p-roadmap-plan": "p-wrm-plan",
+  "p-roadmap-timeline": "p-wrm-timeline",
+  "p-roadmap-waiting": "p-wrm-waiting",
+  "p-roadmap-drive": "p-wrm-keep",
+  "p-roadmap-goals": "p-wrm-goal",
+  "p-roadmap-settings": "p-wrm-keep",
+  "p-roadmap-changes": "p-wrm-changed",
+  "p-projects-timeline": "p-wtl-chart",
+  "p-lists-state": "p-wl-board",
+  "p-lists": "p-wl-lists",
+  "p-list-lanes": "p-wl-board",
+  "p-list-about": "p-wl-board",
+  "p-list-changes": "p-wl-changed",
+});
+
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */
 const MAP_KEPT_KEYS = Object.freeze(["view", "select", "paths", "project"]);
 

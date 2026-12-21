@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PANEL_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
 import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
 import { projectsList } from "../src/console/panels/projects.mjs";
 import { PAGES, pageOfPath, parsePageQuery, renderPage, returnPathOf } from "../src/console/pages.mjs";
@@ -204,6 +205,60 @@ test("every address the Automations section had before #1534, with its old queri
   assert.equal(residentMessagesAddressOf(twoNames), null, "two names move nowhere");
   assert.equal(newAddressOf("/fleet/resident", twoNames), null, "and the old address keeps its 400");
   assert.equal(returnPathOf(`/fleet/resident?${twoNames}`), null, "and a sign-in's next is refused");
+});
+
+// Issue #1363, its last part: every address the roadmap pages answered on before #1556 drew the first of them from its card,
+// each with the query forms its page took then, still opens its page at that address (each kept its address), a sign-in's
+// next returns there, and an old panel's anchor names what took its part, which that page draws for every role.
+test("every address the roadmap pages had before #1556, with its old queries and anchors, lands on its page", () => {
+  const golden = (name, role) => readFileSync(new URL(`./fixtures/console/${name}.${role}.html`, import.meta.url), "utf8");
+  for (const [address, name] of ROADMAP_ADDRESSES_BEFORE_1556) {
+    const sent = sentOf(address);
+    const landed = landOf(sent);
+    assert.equal(landed.name, name, address);
+    assert.equal(landed.hops, 0, `${address}: still its page's own address`);
+    assert.equal(returnPathOf(sent), landed.at, `${address}: a sign-in's next returns there`);
+    const anchor = anchorOf(address);
+    if (anchor === null) continue;
+    assert.ok(anchor.to, `${address}: an old panel's anchor moves`);
+    for (const role of ["operator", "viewer"]) {
+      const page = golden(name, role);
+      assert.ok(page.includes(` id="${anchor.to}"`), `${address}: the ${role}'s page draws ${anchor.to}`);
+      assert.ok(!page.includes(` id="${anchor.id}"`), `${address}: and nothing of the old id, which the script would then leave`);
+    }
+  }
+  // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
+  const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
+  assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked].sort());
+  for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
+  // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
+  const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
+  assert.deepEqual(Object.entries(OLD_ADDRESSES).filter(([, page]) => ROADMAP_PAGES.includes(page)), []);
+  // The old Roadmap tab's views both open the page, each its own way (the timeline first or the lanes), never a refusal.
+  for (const view of ["lanes", "timeline"]) assert.deepEqual(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&view=${view}`)).query, { id: "web", view });
+});
+
+// Issue #1363, its last part: a link or a bookmark to an old roadmap panel by its anchor lands on what took its part, swapped in
+// place by the page's script (a fragment never reaches the server), and only where the page draws it and nothing of the old id.
+test("an old roadmap panel's anchor is swapped by the page's script for what took its part, and brought into view", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const tab = readFileSync(new URL("./fixtures/console/project-roadmap.operator.html", import.meta.url), "utf8");
+  const moved = runConsoleScript(CONSOLE_SCRIPT, tab, { url: "/projects/web/roadmap?view=lanes#p-roadmap-waiting" });
+  assert.equal(moved.location.hash, "#p-wrm-waiting");
+  assert.deepEqual(moved.history.states, ["/projects/web/roadmap?view=lanes#p-wrm-waiting"], "in place, the query kept, no new entry");
+  assert.ok(moved.document.scrolls.some((s) => s.el === moved.document.getElementById("p-wrm-waiting")), "and brought into view");
+  const lists = readFileSync(new URL("./fixtures/console/projects-lists.viewer.html", import.meta.url), "utf8");
+  assert.equal(runConsoleScript(CONSOLE_SCRIPT, lists, { url: "/projects/lists?id=launch#p-list-about" }).location.hash, "#p-wl-board");
+  // A fragment the page draws, one no old page had, an old one whose new panel this page does not draw, and an old one a page
+  // still holds an element of (whatever it is, it is what the link names) stay as they are.
+  const both = '<!doctype html><html><body data-page="project-roadmap"><section id="p-roadmap-waiting"></section><section id="p-wrm-waiting" data-panel></section></body></html>';
+  for (const [markup, url] of [[tab, "/projects/web/roadmap#p-wrm-lanes"], [tab, "/projects/web/roadmap#p-roadmap-nothing"], [lists, "/projects/lists#p-roadmap-waiting"], [both, "/projects/web/roadmap#p-roadmap-waiting"]]) {
+    const left = runConsoleScript(CONSOLE_SCRIPT, markup, { url });
+    assert.equal(left.location.hash, new URL(url, "http://x").hash, url);
+    assert.deepEqual(left.history.states, [], `${url}: the address is left as it is`);
+  }
 });
 
 test("a saved what-if on the old Spend address goes straight to Breakdown, one redirect and not two", () => {
