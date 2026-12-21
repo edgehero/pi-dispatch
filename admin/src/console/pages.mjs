@@ -114,9 +114,11 @@ import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, proj
 import { projectsList, projectsStuck, projectWaiting, projectSettingsSummary } from "./panels/projects.mjs";
 import { nowByProject, projectGoals, projectNow, projectsTimeline } from "./panels/roadmap.mjs";
 import { roadmapChangedTab, roadmapGoal, roadmapHeadEnd, roadmapHeadline, roadmapKeep, roadmapLanesTab, roadmapLayout, roadmapPlanTab, roadmapTimelineTab, roadmapTitle, roadmapWaitingTab } from "./panels/roadmap-tab.mjs";
+import { roadmapItemCost, roadmapItemRefs, roadmapItemCrumb, roadmapItemDeps, roadmapItemHeadEnd, roadmapItemHeadline, roadmapItemHistory, roadmapItemOff, roadmapItemOn, roadmapItemParts, roadmapItemTitle } from "./panels/roadmap-item.mjs";
 import { listAbout, listChanges, listLanes, listsIndex, listsState } from "./panels/lists.mjs";
 import { isListId } from "@edgehero/pi-dispatch/roadmap-lists";
-import { ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
+import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
+import { ROADMAP_ITEM_LOG_ROWS, ROADMAP_LOG_ROWS } from "../roadmap-view.mjs";
 import { driveStartsOf, nowOf } from "../goal-view.mjs";
 import { lanesOf as goalLanesMap } from "./panels/goal.mjs";
 import { AUTOMATION_FILTERS, AUTOMATIONS_WORDS, automationsAsk, automationsCount, automationsKinds, automationsList, automationsNever, automationsTemplates, automationsTitleEnd, automationsViewer, automationsWeek } from "./panels/automation.mjs";
@@ -308,6 +310,8 @@ export const PAGES = Object.freeze({
   "project-runs": Object.freeze({ path: PAGE_PATHS["project-runs"], auth: "viewer", live: false, title: "Project runs", nav: null, icon: "folder", section: "projects" }),
   // Issue #1254: a project's roadmap, its lanes, what waits for a person, its goals and settings.
   "project-roadmap": Object.freeze({ path: PAGE_PATHS["project-roadmap"], auth: "viewer", live: false, title: "Roadmap", nav: null, icon: "folder", section: "projects" }),
+  // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), under its Roadmap tab.
+  "project-roadmap-item": Object.freeze({ path: PAGE_PATHS["project-roadmap-item"], auth: "viewer", live: false, title: "Roadmap item", nav: null, icon: "folder", section: "projects" }),
   // Issue #1355: a project's skills and the steps each declares (the WorkSkills card), live: a read it asked for comes in.
   "project-skills": Object.freeze({ path: PAGE_PATHS["project-skills"], auth: "viewer", live: true, title: "Skills", nav: null, icon: "skill", section: "projects" }),
   // Issue #1240: one council of a project with `?run=`, its latest without (the WorkCouncil card); live, since it votes meanwhile.
@@ -351,7 +355,7 @@ function tabRowOf(name, view) {
   if (["automation", "automation-map", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "starters", "starter"].includes(name)) return automationTabs(view);
   // Issue #1359: an always-on automation's own views, Overview, Messages, Edit and History (the WorkResident card).
   if (RESIDENT_PAGES.includes(name)) return residentViews(view, name);
-  if (["project", "project-home", "project-runs", "project-roadmap", "project-skills"].includes(name)) return projectTabs(view);
+  if (["project", "project-home", "project-runs", "project-roadmap", "project-roadmap-item", "project-skills"].includes(name)) return projectTabs(view);
   // Issue #1359: an automation's own tabs, and on its Tasks tab what it shows and how.
   if (name === "trigger-tasks") return html`${automationPageTabs(view)}${automationTasksTools(view)}`;
   if (TRIGGER_PAGES.includes(name)) return automationPageTabs(view);
@@ -387,6 +391,8 @@ const PAGE_PANELS = Object.freeze({
   "project-runs": [["p-runs", runsTable]],
   // Issue #1363: the WorkRoadmap card's panels, in its order.
   "project-roadmap": [["p-wrm-goal", roadmapGoal], ["p-wrm-lanes", roadmapLanesTab], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-timeline", roadmapTimelineTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep]],
+  // Issue #1363: the WorkRoadmapItem card's panels, in its order (`panels/roadmap-item.mjs`).
+  "project-roadmap-item": [["p-wri-item", roadmapItemOn], ["p-wri-parts", roadmapItemParts], ["p-wri-deps", roadmapItemDeps], ["p-wri-cost", roadmapItemCost], ["p-wri-history", roadmapItemHistory], ["p-wri-off", roadmapItemOff]],
   // Issue #1355 (`panels/skills.mjs`).
   "project-skills": [["p-wsk-list", skillsList], ["p-wsk-bad", skillsToFix], ["p-wsk-where", skillsWhere], ["p-wsk-skill", skillOpened]],
   // Issue #1240 (`panels/council.mjs`): one council's panels, and the list without one.
@@ -492,7 +498,7 @@ function hostHeadline(view) {
   return html`${venues.length ? venues.map((name) => `${name}${host.backends.default === name ? " (default)" : ""}`).join(", ") : "Venues not published"} · worker ${host.version ?? "not published"} · ${occupied} · last beat ${beat === null ? "not known" : `${ageText(beat)} ago`}`;
 }
 
-const PAGE_HEADLINES = Object.freeze({ "project-skills": skillsHeadline, "project-roadmap": roadmapHeadline, council: councilHeadline, overview: overviewHeadline, tasks: tasksHeadline, task: taskHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
+const PAGE_HEADLINES = Object.freeze({ "project-skills": skillsHeadline, "project-roadmap": roadmapHeadline, "project-roadmap-item": roadmapItemHeadline, council: councilHeadline, overview: overviewHeadline, tasks: tasksHeadline, task: taskHeadline, timeline: () => TIMELINE_HEADLINE, run: runHeadline, host: hostHeadline, secrets: secretsHeadline });
 
 /**
  * How a screen's panels are laid out (issue #737), for a screen whose cards stand in a grid rather than one under
@@ -561,6 +567,9 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1363, the WorkRoadmap card: the goal, the lanes and a plan beside what waits for you, what changed and how the roadmap
   // is kept, and the timeline under them across the page (`roadmapLayout` puts it first where the tab opens on it).
   "project-roadmap": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan"] }, { cls: "wf-stack", items: ["p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"] }] }, "p-wrm-timeline"],
+  // Issue #1363: the WorkRoadmapItem card's two columns: the item, its parts and what it waits on; what it may cost, its history
+  // and the work on no lane.
+  "project-roadmap-item": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wri-item", "p-wri-parts", "p-wri-deps"] }, { cls: "wf-stack", items: ["p-wri-cost", "p-wri-history", "p-wri-off"] }] }],
   // Issue #1359: the WorkAutomations card: what a viewer reads, the filters and the line under them, then the list beside the
   // sentence box, what never takes effect, the week and the templates.
   automation: ["p-wau-viewer", "p-wau-kinds", "p-wau-count", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wau-list"] }, { cls: "wf-stack", items: ["p-wau-ask", "p-wau-never", "p-wau-week", "p-wau-templates"] }] }],
@@ -706,6 +715,8 @@ const PAGE_PARAMS = Object.freeze({
   "projects-lists": ["id"],
   "project-home": ["id"],
   "project-roadmap": ["id", "repo", "view", "range"],
+  // Issue #1363: an item of the roadmap, by its reference, written into the path after its project.
+  "project-roadmap-item": ["id", "item"],
   "project-runs": ["id", "before"],
   // Issue #1355: the skill open beside the list, and which of two with one name.
   "project-skills": ["id", "skill", "of"],
@@ -972,6 +983,15 @@ export function parsePageQuery(name, searchParams) {
       // Issue #1254: a view named in the address overrides the project's default (`roadmap-view`); none, the default.
       return { query: Object.freeze({ id, ...(repo !== null ? { repo } : {}), ...(shown !== null ? { view: shown } : {}), ...(range !== null ? { range } : {}) }) };
     }
+    case "project-roadmap-item": {
+      // Issue #1363: a project's id and an item's reference as the roadmap spells it (its case kept: a roadmap keeps the
+      // member's spelling), each one segment of the address.
+      const id = one("id");
+      if (id === null || !PROJECT_ID_RE.test(id)) return { refusal: "id must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
+      const item = one("item");
+      if (item === null || !ROADMAP_REF_RE.test(item)) return { refusal: "an item is named by its forge, repository and number (github:acme/web#12, gitlab:acme/web!3), written as one part of the address" };
+      return { query: Object.freeze({ id, item }) };
+    }
     case "projects-lists": {
       // Central lists: the list drawn whole, by its id (the project id's rule); none, the first.
       const id = one("id");
@@ -1223,6 +1243,9 @@ export function pageQueryString(name, query) {
     if (q.repo) p.set("repo", q.repo);
     if (q.view === "timeline" || q.view === "lanes") p.set("view", q.view);
     if (q.range === "2w" || q.range === "all") p.set("range", q.range);
+  } else if (name === "project-roadmap-item") {
+    // Issue #1363: its project and its item, which the address writes into its path.
+    for (const k of PAGE_PARAMS["project-roadmap-item"]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   } else if (name === "council") {
     for (const k of PAGE_PARAMS.council) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   } else if (name === "project-skills") {
@@ -1347,6 +1370,12 @@ export function pageOfPath(pathname, searchParams = new URLSearchParams()) {
   const m = matchPagePath(pathname);
   if (m === null) return null;
   const params = new URLSearchParams(searchParams);
+  // Issue #1363: a page under another subject (a roadmap item, under its project) names that one first, by the same rules.
+  for (const [key, value] of m.within ?? []) {
+    if (params.has(key)) return { name: m.name, refusal: `the address already names the ${key}; leave ${key} out of the query` };
+    if (value === null) return { name: m.name, refusal: `the address must name the ${key}` };
+    params.set(key, value);
+  }
   if (params.has(m.key)) return { name: m.name, refusal: `the address already names the ${m.key}; leave ${m.key} out of the query` };
   if (m.value === null) return { name: m.name, refusal: m.key === "index" ? "the address must end in a trigger's row number, from 1" : `the address must end in the ${m.key}` };
   params.set(m.key, m.value);
@@ -1423,6 +1452,9 @@ export const PAGE_READS = Object.freeze({
   // Issue #1254: the roadmap's store, and the snapshot for the project's settings and the trigger that keeps it. Issue #1363:
   // the lanes' cards, for each item's lane badge and what it cost so far, and an operator's titles of the items (`roadmapTitles`).
   "project-roadmap": ["snapshot", "waiting", "workCards", "roadmap", "roadmapTitles", "residentItems"],
+  // Issue #1363: an item's page reads what its tab reads, the roadmap's log whole, and its own: its work record (#1309) and
+  // its project's measured item cost from the last portfolio snapshot (#1318, `roadmapItem`).
+  "project-roadmap-item": ["snapshot", "waiting", "workCards", "roadmap", "roadmapTitles", "residentItems", "roadmapItem"],
   "project-runs": ["snapshot", "runsPage", "subscriptions"],
   // Issue #1355: the snapshot for the project, its triggers and the hosts, and what was read of their skills.
   "project-skills": ["snapshot", "projectSkills"],
@@ -2110,7 +2142,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
     if (reads.includes("roadmap")) {
-      data.roadmap = await askedOr(() => deps.roadmap.read(q.id), { unreadable: "timeout" });
+      // Issue #1363: an item's page reads every row the log keeps, for that item's history; the tab its newest ten.
+      data.roadmap = await askedOr(() => (name === "project-roadmap-item" ? deps.roadmap.read(q.id, { logRows: ROADMAP_ITEM_LOG_ROWS }) : deps.roadmap.read(q.id)), { unreadable: "timeout" });
       // Issue #1242: what the project's council made of each request that waits here, in their order. A record holds no words of it.
       const ids = (Array.isArray(data.roadmap?.proposal?.requests) ? data.roadmap.proposal.requests : []).map(roadmapAskOf).map((ask) => (ask === null ? null : roadmapRequestId(q.id, ask)));
       if (ids.some((id) => id !== null) && typeof deps.fleet?.councils?.ofRoadmap === "function") {
@@ -2122,7 +2155,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const operator = who?.role === "operator" || (who?.live === true && who?.role === undefined);
       if (reads.includes("roadmapTitles") && operator && who?.chat !== true && typeof deps.fleet?.workTitles === "function") {
         const lanes = data.roadmap?.current?.roadmap?.lanes;
-        const refs = lanes && typeof lanes === "object" ? ["now", "next", "later", "notPlanned"].flatMap((lane) => (Array.isArray(lanes[lane]) ? lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e))).filter((r) => typeof r === "string") : [];
+        const onLanes = lanes && typeof lanes === "object" ? ["now", "next", "later", "notPlanned"].flatMap((lane) => (Array.isArray(lanes[lane]) ? lanes[lane] : []).map((e) => (lane === "notPlanned" ? e?.ref : e))).filter((r) => typeof r === "string") : [];
+        // Issue #1363: an item's page draws the item, its parent, its parts, what it is linked to and the open items no lane
+        // holds, each with its title; the tab draws the lanes'.
+        const refs = name === "project-roadmap-item" ? roadmapItemRefs(data.roadmap, q.item) : onLanes;
         if (refs.length > 0) data.roadmapTitles = await askedOr(() => deps.fleet.workTitles([...new Set(refs)]), { unreachable: true });
       }
     }
@@ -2146,6 +2182,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         data.roadmapWaiting = words && ids.length > 0 ? await askedOr(() => deps.roadmap.waiting(ids, { words: true }), { unreadable: "timeout" }) : { rows: waiting.rows };
       }
     }
+  };
+  // Issue #1363: an item's own reads beside its roadmap's: its work record (#1309), for what was spent on it, as a task's page
+  // reads it, and its project's measured item cost, what the last portfolio snapshot kept (#1318). Counts and money, every role's.
+  const roadmapItemRead = async () => {
+    if (!reads.includes("roadmapItem")) return;
+    const task = typeof q.item === "string" ? q.item.toLowerCase() : null;
+    const [work, cost] = await Promise.all([
+      deps.work && task !== null ? askedOr(() => deps.work.ofItem(task), { unread: true }) : null,
+      typeof deps.portfolioEvidence === "function" ? askedOr(() => Promise.resolve(deps.portfolioEvidence()).catch(() => ({ unread: true })), { unread: true }) : null,
+    ]);
+    data.roadmapItem = { work, cost };
   };
   // Central lists: every declared list (with its lanes, on the fleet's Timeline), and on the Lists tab the one drawn
   // whole (`?id=`, else the first). A page's read (`keep: false`), so a GET writes nothing: not even the drop of a
@@ -2957,7 +3004,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -3599,7 +3646,7 @@ export async function renderPage(name, ctx) {
   if (places !== null && !places.shown && places.unread.length === 0) {
     return errorPage({ kind: "no-run", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme, runId: typeof ctx?.query?.id === "string" ? ctx.query.id : null });
   }
-  if (((name === "project" || name === "project-home") && ctx?.data?.projectView?.state === "missing") || (["project-runs", "project-roadmap", "project-skills", "council"].includes(name) && projectAbsent(ctx?.data?.snapshot, ctx?.query?.id))) {
+  if (((name === "project" || name === "project-home") && ctx?.data?.projectView?.state === "missing") || (["project-runs", "project-roadmap", "project-roadmap-item", "project-skills", "council"].includes(name) && projectAbsent(ctx?.data?.snapshot, ctx?.query?.id))) {
     return errorPage({ kind: "no-project", status: 404, session: ctx?.session ?? null, readOnly: Boolean(ctx?.readOnly), restart: ctx?.restart ?? null, theme });
   }
   // Issue #1136: a name the triggers file's residents block does not hold, the file read and loaded, is the page's own 404.
@@ -3632,7 +3679,7 @@ export async function renderPage(name, ctx) {
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(role, zeroTouchStateOf(viewOf(name, ctx))) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "trigger-add" ? triggerAddLayout(viewOf(name, ctx)) : name === "trigger-edit" ? triggerEditLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "automation-map" ? mapLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : name === "project-roadmap" ? roadmapLayout(viewOf(name, ctx), PAGE_LAYOUT[name]) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
-  const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "project-roadmap" ? { title: roadmapTitle(viewOf(name, ctx)), end: roadmapHeadEnd(viewOf(name, ctx)) } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
+  const configOptions = name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title, description: NEEDS_WORDS_OF_PAGE.sub } : name === "connections" ? { description: connectionsDescription() } : name === "updates" ? { description: updatesDescription() } : name === "devices" ? { description: DEVICES_WORDS.description } : name === "project" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView), end: html`<a class="btn" href="${`/runs?project=${encodeURIComponent(ctx?.query?.id ?? "")}`}">Open in Runs</a>` } : name === "project-home" ? { title: projectTitle(ctx?.data?.projectView), description: projectDescription(ctx?.data?.projectView) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: ctx?.query?.id ?? "Project" } : name === "project-roadmap" ? { title: roadmapTitle(viewOf(name, ctx)), end: roadmapHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-item" ? { title: roadmapItemTitle(viewOf(name, ctx)), crumb: roadmapItemCrumb(viewOf(name, ctx)), end: roadmapItemHeadEnd(viewOf(name, ctx)) } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects" ? { description: "Every project: what waits for a person and what waits in line. A project opens on its own Overview." } : name === "automation" ? { title: AUTOMATIONS_WORDS.title, description: canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? `${AUTOMATIONS_WORDS.sub}. ${noChangeText(viewOf(name, ctx))}` : AUTOMATIONS_WORDS.sub, end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1359: Watch and a rule's board under the Automations head, as the WorkWatchLearn card draws them.
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;

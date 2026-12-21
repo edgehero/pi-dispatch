@@ -80,6 +80,9 @@ const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k
 const fold = (title, sub, body, { cls = null, attrs = null } = {}) => html`<details class="${cls === null ? "wf-fold" : `wf-fold ${cls}`}"${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
 
+/** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItem card), which each item the tab draws links to. */
+export const roadmapItemHref = (id, ref) => hrefOf("project-roadmap-item", { id, item: ref });
+
 /** A reference as the tab draws it: short where the project's members let it be, whole in its title. */
 function refHtml(m, ref) {
   const shown = m.short(ref);
@@ -163,7 +166,7 @@ export function roadmapGoal(view) {
 // ---- Now, Next, Later ---------------------------------------------------------------------------------------------------------
 
 /** The work lane each item's task stands in (Home's and Tasks' six), by reference, with what it cost so far. */
-function workOf(m) {
+export function workOf(m) {
   const cards = m.s?.work?.cards;
   const out = new Map();
   if (cards === null || typeof cards !== "object") return out;
@@ -175,7 +178,7 @@ function workOf(m) {
  * An item's lane badge, as the card draws it: its task's lane where pi-dispatch works on it (In line, Working, Needs you, In
  * review, Ready to merge, Done), else what the snapshot says holds it, else Blocked or Not started.
  */
-function laneBadge(item, work) {
+export function laneBadge(item, work) {
   if (item.closed) return ui.badge("ok", HOME_LANES.done.name, { icon: "done" });
   const lane = work?.lane ?? (item.status?.parked?.length > 0 ? "you" : item.status?.running?.length > 0 ? "work" : item.status?.held?.length > 0 ? "line" : item.pull ? "review" : null);
   if (lane !== null && Object.hasOwn(HOME_LANES, lane)) return html`<span class="${`badge tone-${HOME_LANES[lane].tone}`}">${ui.icon(HOME_LANES[lane].icon)}${HOME_LANES[lane].name}</span>`;
@@ -188,7 +191,7 @@ const placerWords = (item) => (item.placer && item.placer !== "person" && (item.
 const tag = (icon, words, title = null) => html`<span class="wf-tag"${title === null ? null : html` title="${title}"`}>${icon === null ? null : ui.icon(icon, { size: "sm" })}${words}</span>`;
 
 /** The marks beside an item's badge: from a plan, pinned, who put it there, blocked, its open pull request, closed, a draft. */
-function itemTags(m, item) {
+export function itemTags(m, item) {
   const placer = placerWords(item);
   return [
     fromPlanTag(m.read, item.ref),
@@ -201,7 +204,7 @@ function itemTags(m, item) {
 }
 
 /** What holds an item now, in the reader's words: a run's question or approval, a resident's question, the flow's wait, a hold. */
-function holdWords(m, item) {
+export function holdWords(m, item) {
   const st = item.status;
   if (!st) return [];
   const words = st.parked.map((p) => {
@@ -268,7 +271,7 @@ function moveHtml(m, item, lane, n) {
 }
 
 /**
- * One item of a lane: its reference, its title (an operator's, where pi-dispatch knows it), its lane badge and its marks, the
+ * One item of a lane: its reference (a link to the item's own page, issue #1363), its title (an operator's, where pi-dispatch knows it), its lane badge and its marks, the
  * flow's reason (an operator's), pi-dispatch's facts, where to answer what holds it, and the Move menu. Each item an operator's
  * board draws names itself (`data-ref`) for the board's drag; one closed on the forge is fixed there (`data-fixed`).
  */
@@ -277,7 +280,7 @@ function itemHtml(m, item, lane, n, work, titles) {
   const title = m.operator && typeof titles[item.ref] === "string" && titles[item.ref] !== "" ? html`<b>${titles[item.ref]}</b>` : null;
   const why = m.operator && typeof item.why === "string" ? html`<p class="wf-sys__l">${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${item.why}</p>` : null;
   const move = m.act && !item.closed ? moveHtml(m, item, lane, n) : null;
-  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><span class="tk__ref" title="${item.ref}">${m.short(item.ref)}</span>${title}<span class="tk__acts">${laneBadge(item, w)}${itemTags(m, item)}</span>${why}${factsLine(m, item, w)}${answerLine(m, item)}${move}</li>`;
+  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><a class="tk__ref" href="${roadmapItemHref(m.id, item.ref)}" title="${item.ref}">${m.short(item.ref)}</a>${title}<span class="tk__acts">${laneBadge(item, w)}${itemTags(m, item)}</span>${why}${factsLine(m, item, w)}${answerLine(m, item)}${move}</li>`;
 }
 
 /** A lane's items, or its empty sentence; where an operator may move, the list names its lane for the board's drag. */
@@ -322,8 +325,8 @@ export function roadmapLanesTab(view) {
   return card({ title: W.lanesTitle, sub, body });
 }
 
-const LANE_CHOICES = Object.freeze(ROADMAP_LANE_ORDER.map((lane) => ({ value: lane, label: laneLabel(lane) })));
-const PLACE_CHOICES = Object.freeze([{ value: "", label: "At the end" }, { value: "1", label: "At the top" }]);
+export const LANE_CHOICES = Object.freeze(ROADMAP_LANE_ORDER.map((lane) => ({ value: lane, label: laneLabel(lane) })));
+export const PLACE_CHOICES = Object.freeze([{ value: "", label: "At the end" }, { value: "1", label: "At the top" }]);
 
 /**
  * Adding on the board (issue #1294), an operator's on a console that takes changes, under the lanes: the Add box (an item's
@@ -333,11 +336,19 @@ const PLACE_CHOICES = Object.freeze([{ value: "", label: "At the end" }, { value
  * drop does (`data-board-menu`, script.mjs).
  */
 function addHtml(m) {
+  return html`<div class="wf-stack" data-board-menu data-board-add>${fold("Add an item", "by its reference or its address", addForm(m))}${asksHtml(m)}${notOnHtml(m)}${makeHtml(m)}</div>`;
+}
+
+/**
+ * The Add box (`roadmap-add`): an item's reference or its forge address, which repository a bare `#n` is of where the project
+ * has several, a lane and where in it. `item` fills the box (an item's own page, issue #1363, adds itself by its reference), and
+ * `prefix` names its fields apart where a page draws two.
+ */
+export function addForm(m, { item = "", prefix = "rm-add" } = {}) {
   const repos = m.members;
-  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-add-repo", control: ui.select({ id: "rm-add-repo", name: "repository", options: [{ value: "", label: "As the item says" }, ...repos.map((r) => ({ value: r, label: r }))], value: "" }) }) : null;
-  const fields = html`${ui.field({ label: "Add an item", id: "rm-add-item", control: ui.input({ id: "rm-add-item", name: "item", code: true, placeholder: "#1589, repo#1589 or its address", autocomplete: "off", spellcheck: false }) })}${pick}${ui.field({ label: "Lane", id: "rm-add-lane", control: ui.select({ id: "rm-add-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-add-place", control: ui.select({ id: "rm-add-place", name: "position", options: PLACE_CHOICES, value: "" }) })}`;
-  const add = ui.actForm({ action: "roadmap-add", hidden: [["project", m.id]], label: "Add", kind: ["sm"], fields });
-  return html`<div class="wf-stack" data-board-menu data-board-add>${fold("Add an item", "by its reference or its address", add)}${asksHtml(m)}${notOnHtml(m)}${makeHtml(m)}</div>`;
+  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: `${prefix}-repo`, control: ui.select({ id: `${prefix}-repo`, name: "repository", options: [{ value: "", label: "As the item says" }, ...repos.map((r) => ({ value: r, label: r }))], value: "" }) }) : null;
+  const fields = html`${ui.field({ label: "Add an item", id: `${prefix}-item`, control: ui.input({ id: `${prefix}-item`, name: "item", code: true, placeholder: "#1589, repo#1589 or its address", autocomplete: "off", spellcheck: false, value: item === "" ? null : item }) })}${pick}${ui.field({ label: "Lane", id: `${prefix}-lane`, control: ui.select({ id: `${prefix}-lane`, name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: `${prefix}-place`, control: ui.select({ id: `${prefix}-place`, name: "position", options: PLACE_CHOICES, value: "" }) })}`;
+  return ui.actForm({ action: "roadmap-add", hidden: [["project", m.id]], label: "Add", kind: ["sm"], fields });
 }
 
 /** Not on the roadmap, folded: each open item of the last read that no lane holds, with a button per lane. */
@@ -352,12 +363,12 @@ function notOnHtml(m) {
 }
 
 /** Make a new item, folded: a form previewed and confirmed as every action is, since it writes on the forge. */
-function makeHtml(m) {
+export function makeHtml(m, { sub = "an issue on the forge, then a lane" } = {}) {
   const repos = m.members.filter((r) => ROADMAP_MAKE_FORGES.includes(r.split(":")[0]));
   if (repos.length === 0) return note("A new item is made on a repository on a forge; this project has none.");
   const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-make-repo", control: ui.select({ id: "rm-make-repo", name: "repository", options: repos.map((r) => ({ value: r, label: r })), value: repos[0] }) }) : html`<input type="hidden" name="repository" value="${repos[0]}">`;
   const form = html`<form class="act wf-cardform" data-action="roadmap-make" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Title", id: "rm-make-title", control: ui.input({ id: "rm-make-title", name: "title" }), hint: `One line, up to ${ROADMAP_ASK_TITLE_MAX} characters.` })}${ui.field({ label: "Description", id: "rm-make-body", control: ui.textarea({ id: "rm-make-body", name: "body", value: "", rows: 4, maxlength: 8192 }), hint: "Optional, up to 8 KiB, written on the forge as you write it." })}${pick}${ui.field({ label: "Lane", id: "rm-make-lane", control: ui.select({ id: "rm-make-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-make-place", control: ui.select({ id: "rm-make-place", name: "position", options: PLACE_CHOICES, value: "" }) })}${note("The host that keeps this roadmap opens the issue as pi-dispatch, recorded as yours, then puts it in the lane. The preview shows what it writes, and where.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Preview", icon: "eye" })}</div></form>`;
-  return fold("Make a new item", "an issue on the forge, then a lane", form);
+  return fold("Make a new item", sub, form);
 }
 
 /** Whether an ask still waits for its host (a settled or expired one does not). */
@@ -369,7 +380,7 @@ const askWaits = (a) => a.state === "pending" || a.state === "taken";
  * why it was not placed. While one waits the list is marked (`data-roadmap-asks-pending`) and the page draws the board again
  * every few seconds until it settles (script.mjs). References, lanes and the host's own sentences; never a make's title.
  */
-function asksHtml(m) {
+export function asksHtml(m) {
   if (m.asks.length === 0) return null;
   const rows = m.asks.map((a) => {
     const lane = laneLabel(a.lane);
@@ -428,8 +439,8 @@ export function roadmapTimelineTab(view) {
     stack: true,
     heads: ["Item", "Lane", "Now", "From", "Until", "Depends on", "Blocks"],
     rows: [
-      ...rows.map((r) => [html`<span class="code">${r.ref}</span>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
-      ...done.map((d) => [html`<span class="code">${d.ref}</span>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-", "-"]),
+      ...rows.map((r) => [html`<a class="link code" href="${roadmapItemHref(m.id, r.ref)}">${r.ref}</a>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
+      ...done.map((d) => [html`<a class="link code" href="${roadmapItemHref(m.id, d.ref)}">${d.ref}</a>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-", "-"]),
     ],
     empty: W.timelineEmpty,
   });
@@ -481,7 +492,7 @@ const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
 const COUNCIL_UNREAD = "A council was asked about it, and what it came to could not be read: a newer release wrote its record, or the record is damaged.";
 
 /** What the project's council made of a waiting request (#1242), with the way to its own page; nothing where it has none. */
-function councilLine(m, record) {
+export function councilLine(m, record) {
   if (record === null) return null;
   if (councilStands(record, m.now) === null) return html` ${COUNCIL_UNREAD}`;
   const said = m.operator ? html`Why you: ${councilWhy(record, { labelOf: (key) => ANSWERS[key] ?? null, now: m.now })}.` : councilViewerText(record, m.now);
@@ -489,7 +500,7 @@ function councilLine(m, record) {
 }
 
 /** Why a request waits for a person: what the flow may not do alone. */
-const WHY_WAITS = Object.freeze({
+export const WHY_WAITS = Object.freeze({
   "into-now": "the flow may not move an item into Now alone",
   "out-of-now": "the flow may not move an item out of Now alone",
   drop: "the flow may not drop an item to Not planned alone",
@@ -499,7 +510,7 @@ const WHY_WAITS = Object.freeze({
 });
 
 /** A request's ask, as the card's line says it: Approve moving, dropping or adding an item, or new goals. */
-function askWords(m, request) {
+export function askWords(m, request) {
   if (request.kind === "goals") return "Approve new goals";
   const ref = m.short(request.ref);
   if (request.to === "notPlanned") return `Approve dropping ${ref} to Not planned`;

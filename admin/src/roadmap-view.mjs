@@ -8,7 +8,7 @@
  * and a write's `{ outcome: "stale" }` or `{ outcome: "busy" }` passed on for the action to say.
  */
 import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-drive";
-import { makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
+import { ROADMAP_LOG_MAX, makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
@@ -16,6 +16,8 @@ import { makeListsService } from "./list-view.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
+/** Issue #1363: how many an item's own page reads, for its history: every row the log keeps. */
+export const ROADMAP_ITEM_LOG_ROWS = ROADMAP_LOG_MAX;
 /** The most projects one page draws whole, and how many one round of the read of what waits (Needs you) asks at once. */
 export const ROADMAP_WAITING_MAX = 64;
 /** How long a read of each project's Now is kept: the live Overview asks every second, and Now changes with updates. */
@@ -62,10 +64,13 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     store,
     // Central lists (list-view.mjs): their declarations and roadmaps, on the same client and audit file.
     lists: makeListsService({ redis, audit, store, host, now }),
-    /** Everything a Roadmap page draws for one project. */
-    read(project) {
+    /**
+     * Everything a Roadmap page draws for one project. `logRows` the newest log rows it reads: the tab's ten, or an item's
+     * own page (issue #1363) every row the log keeps, which it reads for that item's history.
+     */
+    read(project, { logRows = ROADMAP_LOG_ROWS } = {}) {
       return guarded(async () => {
-        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped, asked, planned] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, ROADMAP_LOG_ROWS), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped(), asks.list(project), plans.rows(project)]);
+        const [current, proposal, pins, last, log, facts, journal, compared, shownBy, real, stopped, asked, planned] = await Promise.all([store.current(project), store.proposal(project), store.pins(project), store.last(project), store.log(project, logRows), store.items(project), drive.journalRows(project, 5), drive.comparedRows(project, 10), store.view(project), driveSwitch.state(project), driveSwitch.stopped(), asks.list(project), plans.rows(project)]);
         // A plan this release does not read is left out, never drawn as none.
         return { current, proposal, pins: pins ?? {}, last, log, facts, drive: { journal, compared, real, stopped }, view: shownBy, asks: asked, plans: planned.map((r) => r.plan).filter(Boolean) };
       });

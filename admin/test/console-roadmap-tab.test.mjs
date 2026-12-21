@@ -23,7 +23,8 @@ async function page(d, { role = "operator", readOnly = false } = {}) {
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly, theme: null, maxStreams: 4 })).html);
 }
 const itemOf = (html, ref) => {
-  const at = html.indexOf(`<span class="tk__ref" title="${ref}">`);
+  // Issue #1363: each item's reference links to its own page.
+  const at = html.indexOf(`<a class="tk__ref" href="/projects/web/roadmap/${encodeURIComponent(ref)}" title="${ref}">`);
   assert.ok(at > 0, `${ref} is drawn`);
   return html.slice(at, html.indexOf("</li>", at));
 };

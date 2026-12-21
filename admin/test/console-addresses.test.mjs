@@ -25,7 +25,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-roadmap", "project-roadmap-item", "project-runs", "project-skills", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
 });
 
 test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {
@@ -70,6 +70,36 @@ test("a trigger's address is its row number, its index plus one, and reads back 
   assert.deepEqual(parsePageQuery("trigger", page.searchParams).query, { index: 2 });
   // The index rule's own form: no sign, no leading zero, at most six digits.
   for (const index of ["-1", "01", "1.5", "x", "", "9999999"]) assert.equal(hrefOf("trigger", { index }), null, index);
+});
+
+test("issue #1363: a roadmap item's page carries its project and the item, each one segment, and reads both back", () => {
+  const item = "github:acme/web#12";
+  assert.equal(hrefOf("project-roadmap-item", { id: "web", item }), "/projects/web/roadmap/github%3Aacme%2Fweb%2312");
+  assert.equal(hrefOf("project-roadmap-item", { id: "web", item: "gitlab:acme/web!3" }), "/projects/web/roadmap/gitlab%3Aacme%2Fweb!3");
+  assert.equal(hrefOf("project-roadmap-item", { id: "web" }), null, "no item, no address");
+  assert.equal(hrefOf("project-roadmap-item", { item }), null, "no project, no address");
+  assert.equal(pathParamOf("project-roadmap-item"), "item", "its own subject is the item");
+  assert.deepEqual(matchPagePath("/projects/web/roadmap/github%3Aacme%2Fweb%2312"), { name: "project-roadmap-item", key: "item", value: item, within: [["id", "web"]] });
+  // The pages one segment shorter keep their own: the tab, and a project's Overview.
+  assert.deepEqual(matchPagePath("/projects/web/roadmap"), { name: "project-roadmap", key: "id", value: "web" });
+  assert.equal(matchPagePath("/projects/web/roadmap/a/b"), null, "an item is one segment");
+  const opened = pageOfPath("/projects/web/roadmap/github%3Aacme%2Fweb%2312");
+  assert.equal(opened.name, "project-roadmap-item");
+  assert.deepEqual(parsePageQuery("project-roadmap-item", opened.searchParams).query, { id: "web", item });
+  assert.match(pageOfPath("/projects/web/roadmap/github%3Aacme%2Fweb%2312", new URLSearchParams("id=api")).refusal, /already names the id/);
+  assert.match(pageOfPath("/projects/web/roadmap/github%3Aacme%2Fweb%2312", new URLSearchParams("item=x")).refusal, /already names the item/);
+  assert.match(pageOfPath("/projects/%E0/roadmap/github%3Aacme%2Fweb%2312").refusal, /must name the id/);
+  // The query's own rule refuses what is no project or no item, never echoing it.
+  for (const bad of ["github:acme/api", "#41", "local:ops#15", "<script>#1"]) {
+    const refusal = parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "web", item: bad })).refusal;
+    assert.ok(refusal, bad);
+    assert.ok(!refusal.includes(bad), `${bad} is not echoed`);
+  }
+  assert.ok(parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "Web!", item })).refusal);
+  // The route table answers it, behind the page's own auth.
+  const route = lookupRoute("GET", "/projects/web/roadmap/github%3Aacme%2Fweb%2312")?.route;
+  assert.equal(route?.page, "project-roadmap-item");
+  assert.equal(route?.auth, "viewer");
 });
 
 test("a resident, a starter and a project carry their name in the path, encoded, and read it back", () => {

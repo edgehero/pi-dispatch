@@ -156,6 +156,9 @@ export const SHOTS = Object.freeze([
   ["project-roadmap-none", "project-roadmap", "id=api"],
   // The same roadmap as a timeline: its forecasts and what each waits on, with the table beside the chart.
   ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
+  // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItem card): #44, which the flow added to Next,
+  // alice moved to Later and a job put into Now, so its history has three rows; no portfolio snapshot has measured billing.
+  ["project-roadmap-item", "project-roadmap-item", "id=billing&item=github%3Aacme%2Fbilling%2344"],
   // Issue #1355: web's skills as the workers keep them (`seedSkills`).
   ["project-skills", "project-skills", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
@@ -650,6 +653,9 @@ async function renderInChild() {
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,
+      // Issue #1363: a roadmap item's project's measured item cost, `alloc:snapshot` through the reader Budget split's goes
+      // through, as serve hands it, over the seeded store, which keeps no snapshot.
+      portfolioEvidence: () => RM.readPortfolioEvidence({ redis: admin }),
       newTask: async (query) => ({ drafter: { capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5" }, ...taskPlaces({ projects: projectsRead(RM.readProjects({ projectsPath: fleetPaths.projectsFile })), triggers: readTaskTriggers({ path: fleetPaths.triggersPath, fs: { readFileSync } }), query, reserveOf: (run) => RM.estimateReserve(run, { env }) }) }),
       paths: fleetPaths,
       // Issue #1359: the switches' digests, of the file with its folders at one path whatever this run's temporary folder is, so
@@ -744,10 +750,13 @@ async function renderInChild() {
         }),
       },
     };
+    // Issue #1363: a roadmap item's page reads its work record too (`fleet.work`, as serve hands it), which no other shot here
+    // is given, so theirs stay as they were drawn.
+    const ITEM_SHOT = { ...deps, work: reader.work };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.

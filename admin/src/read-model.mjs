@@ -2598,9 +2598,9 @@ export async function readAllocations({ url, envelope = null, projects = [], now
     const left = failFast ? Math.max(1, timeoutMs - (performance.now() - startedAt)) : timeoutMs;
     const keys = allocKeys(prefix);
     const work = (async () => {
-      const [planText, expected, logRaw, snapshotText] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected), redis.lrange(keys.log, 0, Math.max(0, limit - 1)), redis.get(keys.snapshot)]);
+      const [planText, expected, logRaw, snapshot] = await Promise.all([redis.get(keys.plan), redis.get(keys.expected), redis.lrange(keys.log, 0, Math.max(0, limit - 1)), readPortfolioEvidence({ redis, prefix })]);
       const parsed = parseState(planText);
-      const out = { state: null, expected: expected ?? null, log: [], snapshot: parsePortfolioEvidence(snapshotText) };
+      const out = { state: null, expected: expected ?? null, log: [], snapshot };
       if (parsed?.newer) out.stateProblem = "newer";
       else if (parsed && parsed.corrupt !== undefined) out.stateProblem = "unreadable";
       else if (parsed) out.state = { ...pick(parsed, STATE_FIELDS), ...(withReasons ? { reasons: isPlainObject(parsed.reasons) ? { ...parsed.reasons } : {} } : {}) };
@@ -2627,6 +2627,16 @@ export async function readAllocations({ url, envelope = null, projects = [], now
       }
     }
   }
+}
+
+/**
+ * What the last portfolio snapshot gave per project (issue #1318), `alloc:snapshot` alone, rebuilt by the worker's own reader
+ * (`parsePortfolioEvidence`): `{ at, jobId, triggerId, projects }`, `{ newer }`, `{ corrupt }`, or null when none was kept.
+ * Budget split reads it through `readAllocations`; a roadmap item's page (issue #1363) reads it alone, for its project's measured
+ * item cost, on a client it holds. Counts and why words only: a block names no item.
+ */
+export async function readPortfolioEvidence({ redis, prefix = null }) {
+  return parsePortfolioEvidence(await redis.get(allocKeys(prefix).snapshot));
 }
 
 /** The window key builder of an envelope window, the worker's own (budget.mjs). */

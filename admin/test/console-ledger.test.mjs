@@ -96,6 +96,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkCouncil: 1240,
   // Issue #1363: a project's Roadmap tab, the WorkRoadmap card, with How this roadmap is kept as controls.
   WorkRoadmap: 1363,
+  // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.
+  WorkRoadmapItem: 1363,
   // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
   WorkWatchLearn: 1359,
   // Issue #1359: Check an event, and a whole triggers file.

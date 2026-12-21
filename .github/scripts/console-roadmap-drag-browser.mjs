@@ -17,7 +17,9 @@
  * Next above another, and then, on the same page's timeline (drawn by the server since #1363), one row above another by
  * its label, and Escape putting a row back with nothing sent; and then, on
  * Projects > Lists (`panels/lists-board.operator.html`), one item of a central list's Later into its Next, whose drop
- * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`. It fails unless:
+ * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`; and last a roadmap item's page
+ * (`panels/roadmap-item-asked.operator.html`, issue #1363) with an ask of the host still waiting, which reads itself again
+ * every few seconds while no box holds a person's words, and not once one does. It fails unless:
  *   - each drop sent exactly the body a person's drop means (its item, the lane, the item it now stands above);
  *   - the confirm followed each preview, the board was drawn again from the server's panels (the lanes' order is the
  *     server's), and the page was never reloaded (a mark set before the first drag is still there);
@@ -48,6 +50,9 @@ const GOLDEN = new URL("../../admin/test/fixtures/console/panels/roadmap-kept.op
 const PAGE = "/projects/web/roadmap";
 const LIST_GOLDEN = new URL("../../admin/test/fixtures/console/panels/lists-board.operator.html", import.meta.url);
 const LIST_PAGE = "/projects/lists";
+// Issue #1363: a roadmap item's page with an ask of the host that keeps the roadmap still waiting (#44 being added).
+const ITEM_GOLDEN = new URL("../../admin/test/fixtures/console/panels/roadmap-item-asked.operator.html", import.meta.url);
+const ITEM_PAGE = "/projects/web/roadmap/github%3Aacme%2Fweb%2344";
 
 /** The console's side of a move, over the lanes it holds: what each request asked, and what it answered. */
 async function listen() {
@@ -91,6 +96,7 @@ async function listen() {
 					const panels = (await pagePanels("project-roadmap", keptContext(lanes, url.searchParams.get("view")))).filter((p) => ROADMAP_BOARD_PANELS.includes(p.id));
 					return json(200, { panels });
 				}
+				if (req.method === "GET" && url.pathname === ITEM_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(ITEM_GOLDEN));
 				// A central list's board: its golden page, and its move planned by the worker's own planner over its lanes.
 				if (req.method === "GET" && url.pathname === LIST_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(LIST_GOLDEN));
 				if (req.method === "POST" && url.pathname === "/api/act/list-move/preview") {
@@ -169,10 +175,10 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's reference (a span: no control, so a drag starts there; a project's `.tk__ref` since #1363, a
-		// list's `.code`), or a point `dy` below an item's
+		// The middle of an item's lane badge (no control, so a drag starts there: a project's item's reference is the link to its
+		// own page since #1363, which a drag leaves alone), else of a list's `.code`, or a point `dy` below an item's
 		// top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.tk__ref, .code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .tk__acts > .badge') || li.querySelector('.code')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
@@ -284,6 +290,29 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(server.listLanes().next, [LIST_A3, R(21), R(15)]);
 		assert.deepEqual(await said(), { text: `Moved ${R(21)} to Next on the list's lanes, 2 of 3.`, undo: true });
 		assert.equal(await evaluate("window.__notReloaded"), 3, "the Lists tab was never reloaded");
+
+		// Issue #1363: a roadmap item's page, an ask of the host still waiting (being added). It has no board to draw again, so it
+		// reads itself again every few seconds while nobody has written in its boxes, and not once one holds what a person wrote.
+		const itemLoads = () => server.requests.filter((r) => r.method === "GET" && r.path === ITEM_PAGE).length;
+		const itemLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the item page's load", 20_000);
+		await tab.send("Page.navigate", { url: server.origin + ITEM_PAGE });
+		await itemLoaded;
+		assert.equal(await evaluate("document.body.getAttribute('data-page') === 'project-roadmap-item' && document.querySelector('[data-roadmap-asks-pending]') !== null"), true, "an ask waits on the item's page");
+		await evaluate("window.__notReloaded = 4");
+		const settle = async (what, ok) => {
+			for (let i = 0; i < 120; i++) {
+				const got = await evaluate(ok).catch(() => false);
+				if (got) return;
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			throw new Error(`timed out waiting for ${what}`);
+		};
+		await settle("the item's page to read itself again", `document.readyState === "complete" && window.__notReloaded === undefined`);
+		assert.equal(itemLoads(), 2, "read again once, a few seconds on");
+		await evaluate("(() => { const box = document.querySelector('#p-wri-off input[name=item]'); box.value = 'github:acme/web#45'; window.__notReloaded = 5; return true; })()");
+		await new Promise((resolve) => setTimeout(resolve, 7_000));
+		assert.equal(itemLoads(), 2, "not read again while a box holds what a person wrote");
+		assert.equal(await evaluate("window.__notReloaded"), 5, "the item's page kept what was written");
 
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");

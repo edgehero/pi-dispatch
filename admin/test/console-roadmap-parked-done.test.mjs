@@ -202,7 +202,7 @@ test("an item a lane still holds is shown there as closed on the forge, never al
   assert.equal(rows.filter((r) => r.ref === R(2)).length, 1, "one row for #2");
   assert.equal(rows.find((r) => r.ref === R(2)).lane, "next", "on its lane, closed");
   const lanes = await page("id=web", d);
-  assert.match(lanes, new RegExp(`<span class="tk__ref" title="${R(2)}">web#2</span><span class="tk__acts"><span class="badge tone-ok">`), "drawn on its lane, done");
+  assert.match(lanes, new RegExp(`<a class="tk__ref" href="/projects/web/roadmap/${encodeURIComponent(R(2))}" title="${R(2)}">web#2</a><span class="tk__acts"><span class="badge tone-ok">`), "drawn on its lane, done");
   assert.equal(svgOf(lanes).split(`<title>${R(2)}</title>`).length, 2, "and one row of the timeline");
 });
 

@@ -36,6 +36,7 @@
         "panels/read-only",
         "panels/resident-edit-read-only",
         "panels/resident-history-elsewhere-read-only",
+        "panels/roadmap-item-read-only",
         "panels/roadmap-read-only",
         "panels/run-workspace-readonly",
         "panels/sandboxes-browser-readonly",

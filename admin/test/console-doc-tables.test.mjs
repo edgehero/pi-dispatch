@@ -133,7 +133,8 @@ test("docs/console.md's table of the screens: a row for every page's route, and 
   const rows = tableRows(read("docs/console.md"), "| Page | What it shows |");
   const routed = new Map(rows.map(([route, says]) => [/^`([^`?]+)/.exec(route)?.[1], says]));
   // Issue #1259: a page whose path carries its subject is written as people read it, `/automation/triggers/<row>`.
-  const shown = (path) => path.replace(":index", "<row>").replace(/:([a-z]+)/, "<$1>");
+  // Issue #1363: a roadmap item's carries two, `/projects/<id>/roadmap/<item>`.
+  const shown = (path) => path.replace(":index", "<row>").replace(/:([a-z]+)/g, "<$1>");
   const paths = Object.values(PAGES).map((page) => shown(page.path));
   // Spend's four other views share its row, which names each, since they are tabs of one page.
   const insights = routed.get("/spend");

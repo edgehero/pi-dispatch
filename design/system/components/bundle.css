@@ -1081,6 +1081,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .sk-name { color: inherit; text-decoration: none; }  /* a skill's name opens it beside the list, and reads as its name */
 .sk-name:hover { text-decoration: underline; }
 .wf-next li > span, .wf-step > span { min-width: 0; overflow-wrap: anywhere; }  /* a step's or a skill's name is a repository's: 64 characters with no space wrap, and push no page aside */
+.wf-next li > span .code { white-space: normal; overflow-wrap: anywhere; }  /* a reference in a line of a list wraps where its card ends: a roadmap item's parts and links name a long repository's (#1363) */
 .wf-panel__top b, .wf-props dd > * { min-width: 0; overflow-wrap: anywhere; }  /* and so do the open skill's own name and what starts it */
 .wt .sk-name b { display: inline-block; width: max-content; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }  /* the longest name there can be, 64 characters, in two lines */
 .sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }

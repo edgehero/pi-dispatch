@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "e4e5d9377b4ba8c07702edbce83133051bfd271935f1999d4d2603d5e2fc7568";
+export const PULSE_CSS_SHA256 = "dc4fed237940106c4e64bcc13a664922afa144e4f0083b2ff3c021d2c6f390cb";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1097,6 +1097,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .sk-name { color: inherit; text-decoration: none; }  /* a skill's name opens it beside the list, and reads as its name */
 .sk-name:hover { text-decoration: underline; }
 .wf-next li > span, .wf-step > span { min-width: 0; overflow-wrap: anywhere; }  /* a step's or a skill's name is a repository's: 64 characters with no space wrap, and push no page aside */
+.wf-next li > span .code { white-space: normal; overflow-wrap: anywhere; }  /* a reference in a line of a list wraps where its card ends: a roadmap item's parts and links name a long repository's (#1363) */
 .wf-panel__top b, .wf-props dd > * { min-width: 0; overflow-wrap: anywhere; }  /* and so do the open skill's own name and what starts it */
 .wt .sk-name b { display: inline-block; width: max-content; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }  /* the longest name there can be, 64 characters, in two lines */
 .sk-one .wf-props { grid-template-columns: minmax(0, 1fr); }

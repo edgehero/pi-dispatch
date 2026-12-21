@@ -1191,6 +1191,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
+      // (`alloc:snapshot`, the reader Budget split's goes through), over the console's held client.
+      portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),
       // Issue #1358: where a new task may go and what may pick it up, from this host's projects and triggers files as they are
       // now (new-task-view.mjs).
       newTask: async (query = {}) => ({ drafter: { ...draftTerms(), needsMicros: draftNeeds(draftTerms(), { words: TASK_DRAFT_TYPICAL_WORDS }) }, ...await withFolderLook(taskPlaces({
