@@ -15,6 +15,7 @@ test("the served board script is reproducible from the pinned SortableJS and boa
   assert.equal(pkg.devDependencies.sortablejs, "1.15.7", "an exact pin, never a range");
   assert.match(BOARD_SCRIPT, /\/\*! sortablejs 1\.15\.7\nMIT License/);
   assert.match(BOARD_SCRIPT, /window\.piDispatchBoard=/);
+  assert.match(BOARD_SCRIPT, /window\.piDispatchTimelineRows=/, "and a project's timeline rows' drag (#1363)");
 });
 
 test("the board script is a static file of the console's own, and nothing in it writes a style element or eval", () => {

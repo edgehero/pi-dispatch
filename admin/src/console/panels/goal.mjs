@@ -331,7 +331,7 @@ function viewerPlanHtml(plan, lanes) {
 }
 
 /**
- * `p-roadmap-plan` (WorkRoadmap's `p-wrm-plan`): each plan of the project in short, the newest first, for an operator its words and
+ * `p-wrm-plan`, the WorkRoadmap card's: each plan of the project in short, the newest first, for an operator its words and
  * Close plan, for a viewer and an agent its state, counts and references alone. Nothing where the project has none.
  */
 export function roadmapPlans(view, m) {

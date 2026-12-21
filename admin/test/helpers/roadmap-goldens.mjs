@@ -12,9 +12,9 @@ const ROADMAP = { version: 1, project: "web", lanes: { now: [R(12)], next: [R(15
 const FACTS = { at: "2026-10-08T14:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [12, 15, 9, 21, 4].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", draft: false, updatedAt: NOW - 3_600_000, blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) };
 const ID = "3f9a0c1d2e4b5a67";
 
-function snapshot(mode, extra = {}, members = ["github:acme/web"]) {
+function snapshot(mode, extra = {}, members = ["github:acme/web"], settings = {}) {
   return {
-    projects: { projects: [{ id: "web", members, roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"] } }] },
+    projects: { projects: [{ id: "web", members, roadmap: { mode, goals: "Stable exports for the billing launch on 15 Jan.", hour: 6, nowLimit: 2, movesPerUpdate: 3, alone: ["reorder", "next-later", "add-later"], ...settings } }] },
     triggers: { triggers: [{ index: 3, id: "roadmap-web", type: "cron", roadmap: "web" }] },
     parked: [],
     ...extra,
@@ -23,12 +23,19 @@ function snapshot(mode, extra = {}, members = ["github:acme/web"]) {
 
 const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: ROADMAP }, proposal: null, pins: { [R(9)]: "next" }, last: { at: "2026-10-08T14:00:00.000Z", outcome: "applied", reason: null, keptAt: "2026-10-08T14:00:00.000Z" }, log: [{ at: "2026-10-08T14:00:00.000Z", outcome: "applied", applied: 1, clamped: 0, requests: 0, changes: [{ ref: R(21), from: "next", to: "later", kind: "next-later", outcome: "applied" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759932000000" } }], facts: FACTS, ...extra });
 
-async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null }) {
+/**
+ * Issue #1363: the titles pi-dispatch keeps of the items it worked on, which an operator's load reads (`roadmapTitles`); one
+ * of a long title, so a lane and the timeline's label hold it. Sample data.
+ */
+export const ROADMAP_TITLES = Object.freeze({ [R(12)]: "Export filters, in the API", [R(15)]: "Clear error for expired keys", [R(9)]: "Rate limit docs page", [R(21)]: "A read-only GraphQL API for every account that exports more than a thousand rows a day" });
+
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {} }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
-  // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does.
-  const items = role === "operator" && residentItems !== null ? { residentItems } : {};
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members), roadmap, now: NOW, ...items, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does, and
+  // so are the titles of the items (`roadmapTitles`).
+  const items = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings), roadmap, now: NOW, ...items, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -43,6 +50,8 @@ const WORKING = {
   active: [{ jobId: "gh-7a1b", queue: "pi-jobs", kind: "github", target: "acme/web#12" }],
   parked: [{ kind: "github", target: "acme/web#15", jobId: "gh-5c2d", answered: false, question: { state: "open" } }, { kind: "github", target: "acme/web#9", jobId: "gh-3e4f", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }, { target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null }],
   held: { rows: [{ jobId: "gh-8a9b", target: "acme/web#21", after: NOW + 2 * DAY }] },
+  // Issue #1363: #12's task, being worked, and what it cost so far, which its facts line says.
+  work: { cards: { line: [], work: [{ item: R(12), project: "web", spentMicros: 1_870_000 }], you: [], review: [], merge: [], done: [] } },
 };
 const RESIDENT_ITEMS = { items: { [QID]: R(30) } };
 // Issue #1291: a second repository whose owner and name are 31 characters, so the lanes, the dependency lists and the
@@ -71,6 +80,15 @@ const working = () => {
 // (its title the person's words, which the page never draws), a make placed with its Undo, an add refused, an add no host
 // took, and a make whose answer said nothing; and an open item no lane holds, under Not planned's fold.
 const iso = (ms) => new Date(ms).toISOString();
+
+// Issue #1363: a long roadmap, a hundred and one items with a Now of one, so its estimates run most of a year: the timeline
+// draws its first 16 weeks, a week's day only where it does not run into the next, and says the rest are in its table.
+const many = () => {
+  const refs = Array.from({ length: 101 }, (_, i) => R(100 + i));
+  const roadmap = { version: 1, project: "web", lanes: { now: refs.slice(0, 1), next: refs.slice(1, 31), later: refs.slice(31), notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const facts = { ...FACTS, items: refs.map((ref) => ({ ...FACTS.items[0], ref })) };
+  return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, pins: {}, facts });
+};
 const ASK = (n, fields) => ({ v: 1, id: String(n).padStart(16, "0"), member: "github:acme/web", lane: "next", position: null, above: null, below: null, by: "ops", role: "person", at: iso(NOW - n * 60_000), ...fields });
 export const ROADMAP_ASKS = Object.freeze([
   ASK(1, { kind: "add", ref: R(44), state: "pending" }),
@@ -113,6 +131,8 @@ export const ROADMAP_DRAW = Object.freeze({
   "roadmap-working.viewer": () => draw({ roadmap: working(), live: WORKING, residentItems: RESIDENT_ITEMS, role: "viewer", members: MEMBERS }),
   "roadmap-gantt.operator": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-gantt.viewer": () => draw({ roadmap: working(), live: WORKING, query: "id=web&view=timeline", role: "viewer", residentItems: RESIDENT_ITEMS, members: MEMBERS }),
+  // A hundred and one items with a Now of one: the timeline cut at 16 weeks, and how it says so.
+  "roadmap-many.operator": () => draw({ roadmap: many(), settings: { nowLimit: 1 }, query: "id=web&view=timeline" }),
   // Kept by its trigger: Update now beside the lanes, a pinned item, the flow's reason and its forecast.
   "roadmap-kept.operator": () => draw({ roadmap: kept() }),
   "roadmap-kept.viewer": () => draw({ roadmap: kept(), role: "viewer" }),
@@ -152,5 +172,6 @@ export const ROADMAP_KEPT_LANES = ROADMAP.lanes;
  */
 export function keptContext(lanes = ROADMAP.lanes, view = null) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(view === null ? "id=web" : `id=web&view=${view}`));
-  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: snapshot("keep", {}), roadmap: kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } }), now: NOW }, readOnly: false, theme: null, maxStreams: 4 };
+  // Issue #1363: and the operator's titles of the items, as `draw` hands them, so the page is the golden's byte for byte.
+  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: snapshot("keep", {}), roadmap: kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } }), now: NOW, roadmapTitles: { titles: ROADMAP_TITLES } }, readOnly: false, theme: null, maxStreams: 4 };
 }

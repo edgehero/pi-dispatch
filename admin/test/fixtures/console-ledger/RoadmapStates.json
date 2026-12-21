@@ -7,121 +7,133 @@
       "el": "p-rstate-1",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-2",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-3",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-4",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-5",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-6",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-7",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-8",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-9",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-10",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-11",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     },
     {
       "el": "p-rstate-12",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-state",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapState",
+      "as": "p-wrm-goal",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapGoal",
       "golden": [
         "project-roadmap.operator"
-      ]
+      ],
+      "reason": "Issue #1363: the states stand at the top of the goal panel, p-wrm-goal"
     }
   ]
 }

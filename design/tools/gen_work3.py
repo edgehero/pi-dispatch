@@ -14,7 +14,7 @@ Cards:
 from gen_work2 import *
 import datetime as _dt
 import gen_roadmaps as _rm
-from gen_roadmaps import gantt, R, G, GT_LEGEND, GT_CSS
+from gen_roadmaps import gantt, R, G, GT_LEGEND
 
 _rm.TODAY = _dt.date(2026, 12, 9)  # the Work first story reads on 9 Dec
 
@@ -758,8 +758,8 @@ def goal_page():
 # WorkShell alone: room under the head of its sample card for what opens over it.
 TIP_CSS = ".sh-tip { min-height: 264px; }\n"
 
-CSS3 = GT_CSS + """
-.rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
+# The lanes (.rms, .rm), the timeline (.gt-*) and its legend (.rm-legend) are bundle.css's since #1363 builds WorkRoadmap.
+CSS3 = """
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -776,10 +776,6 @@ CSS3 = GT_CSS + """
 .sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
 @media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
-.rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -793,7 +789,7 @@ CSS3 = GT_CSS + """
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 """
 
@@ -839,7 +835,8 @@ README3 = {
                       "- **Goal**: how much is merged, the slack, what is on its path.\n- **Now, Next, Later**: each task with its lane badge, and how full Now is. An item that a plan placed (#1310) carries the mark **from a plan**, for every role.\n- **A plan** (`p-wrm-plan`, #1310), made in New task: its words, how many of its tasks are done, its state (open, done or closed), who confirmed it and when, its date, until when it keeps moving, which of its tasks stand in Now, which the plan moves there next by itself, and how one is started. **Open the plan** opens the whole record (WorkGoal). **Close plan** shows its preview first: it moves nothing back, closes no issue and stops no run, and has no undo. Two open plans are two of these, the newest first; with none, nothing is drawn. A viewer reads the state, the counts and the references, never the plan's words or its date. It is called a plan here, never a goal: the goals on this page are the project's own, a setting of its roadmap, with their path and slack, and a plan leaves them as they are.\n- **Timeline**: forecasts to the goal date, dependencies (solid from the forge, dashed from the flow), blocked hatched, parked stalled, the path and its slack, and other projects that wait on this one; 2 weeks or to the goal.\n- **Waiting for you** and **What changed this morning**, each move with its reason and Undo. A request the project's council looked at (#1242) says what it came to, with the way to its votes. One a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason, and recommends neither answer. One whose council's record cannot be read says that.\n- **How this roadmap is kept**: the mode (off, advise, keep, drive), what it may change alone, its limits, when it runs, its pinned issue, and drive's shadow record. Last update opens WorkRoadmapRun.",
                       ["p-wrm-goal", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting", "p-wrm-changed", "p-wrm-keep"],
                       "The roadmap flow's items, goals and moves (#1254), a plan and which items it placed (#1310), work records (#1309), forecasts from outcomes (#1308).",
-                      "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab.\n\n**Added for #1310.** The mark on an item and the plan in short, from the carry-over list. The plan is WorkGoal's, confirmed this morning, so its four items stand in Now and Next here, in the order it gave them, after what was there. Now says its limit, 5 here: it was full after the plan, and the request to move api#170 says that it would go past it.\n\n**One roadmap for api on every card.** Now holds api#131, api#165, api#160 and the plan's two; Next holds six, api#147 first. api#165 is the task at work that the board, Home and the project's page draw, so it stands in Now, and api#147 waits in Next, as Home says."),
+                      "It replaces RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates and RoadmapLists with one project tab.\n\n**Added for #1310.** The mark on an item and the plan in short, from the carry-over list. The plan is WorkGoal's, confirmed this morning, so its four items stand in Now and Next here, in the order it gave them, after what was there. Now says its limit, 5 here: it was full after the plan, and the request to move api#170 says that it would go past it.\n\n**One roadmap for api on every card.** Now holds api#131, api#165, api#160 and the plan's two; Next holds six, api#147 first. api#165 is the task at work that the board, Home and the project's page draw, so it stands in Now, and api#147 waits in Next, as Home says.",
+                      "**Built (#1363).** The Roadmap tab at `/projects/<id>/roadmap`, in these panels and this order, with the old cards' controls: the lanes' drag, Move menu, Add box, Not on the roadmap and Make a new item, and RoadmapSettings' as How this roadmap is kept (the mode, what the flow may change alone, the limits, the goals' box and drive's switches, a narrowing at once and a widening on a Confirm). As built it draws otherwise: the goals as a person wrote them, with how many items closed in 14 days against what is open, where this card has a goal's name, date, slack and path (no goal has a date in projects.json; the slack and the path wait for #1308, a tile there); a title only where pi-dispatch worked on the item (the roadmap keeps no issue text); What changed over the log's newest rows, not this morning's alone; the timeline's range The whole roadmap in place of To the goal, with no goal row and no other project's items, drawn for at most 16 weeks with the rest in its table, and a row dragged within its lane (#1294); in How this roadmap is kept, what the flow may change alone, when it runs, the goals' box and drive's record folded; into or out of Now and a drop as never alone rather than switches (projects.json holds no such setting); and Last update opening the update's run until WorkRoadmapRun is built."),
     "WorkSignIn": rd("Signing in, and the access and error pages: one-time link, viewer, read-only, restart needed, 404 and 503; remembered browsers.",
                      "- **Sign in**: on this computer (approve in the terminal), the sign-in code, or a pasted token, folded. Remember this browser.\n- **Access and error pages**: each in one sentence with its way back. Error pages keep the sidebar.\n- **Remembered browsers**: forget one, or sign everyone out after a preview.",
                      ["p-wsi-card", "p-wsi-states", "p-wsi-browsers"],

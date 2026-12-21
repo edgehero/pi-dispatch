@@ -3477,8 +3477,9 @@ ${FIT_JS}
   });
   // ---- the roadmap board (issue #1294) ----
   // A person's move on a project's Roadmap tab applies at once, with a one-click Undo (the owner's decision of 7 Dec,
-  // REQ-OPERATOR-CONSOLE-ACTIONS): a drop on the board (board-client.mjs, /static/board.js), a drag of a Gantt row
-  // within its lane (timeline-client.mjs) and a Move menu's button (data-board-menu, roadmap.mjs) all send the same
+  // REQ-OPERATOR-CONSOLE-ACTIONS): a drop on the board (board-client.mjs, /static/board.js), a drag of a timeline's row
+  // within its lane (the same script's mountTimelineRows on a project's tab since #1363; timeline-client.mjs on the
+  // browser's chart) and a Move menu's button (data-board-menu, roadmap-tab.mjs) all send the same
   // roadmap-move, and boardMove previews and confirms it itself, never opening the slot: nothing scrolls and the focus
   // stays where it was. A move whose preview says it fills Now past its limit (overNow) opens the slot's preview
   // instead, as every other write does. After the confirm the board is drawn again in place (GET /api/roadmap/board:
@@ -3491,6 +3492,7 @@ ${FIT_JS}
   // Undo and live region (REQ-OPERATOR-CONSOLE-ACTIONS).
   var boardBusy = false;
   var boardHandle = null;
+  var rowsHandle = null;
   var boardUndoBody = null;
   var boardUndoAction = null;
   var BOARD_LANE_RE = /^(?:now|next|later|notPlanned)$/;
@@ -3498,7 +3500,7 @@ ${FIT_JS}
   var BOARD_LIST_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
   // The panel that holds the page's board: a project's lanes, else a central list's.
   function boardPanel() {
-    return document.getElementById("p-roadmap-lanes") || document.getElementById("p-list-lanes");
+    return document.getElementById("p-wrm-lanes") || document.getElementById("p-list-lanes");
   }
   function boardElement() {
     return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
@@ -3560,10 +3562,12 @@ ${FIT_JS}
     }
     return said + ".";
   }
-  // The board's drag and the Gantt's row drag off, before their panels are swapped, and on again after.
+  // The board's drag and the timeline's row drag off, before their panels are swapped, and on again after.
   function boardUnmount() {
     if (boardHandle) { try { boardHandle.destroy(); } catch (e) { /* the old board goes with its panel */ } }
     boardHandle = null;
+    if (rowsHandle) { try { rowsHandle.destroy(); } catch (e) { /* the old drawing goes with its panel */ } }
+    rowsHandle = null;
     if (roadmapChart) { try { roadmapChart.destroy(); } catch (e) { /* the old chart goes with its panel */ } }
     roadmapChart = null;
   }
@@ -3571,6 +3575,11 @@ ${FIT_JS}
     var root = typeof document.querySelector === "function" ? boardElement() : null;
     if (root && slot && typeof window.piDispatchBoard === "function") {
       try { boardHandle = window.piDispatchBoard({ root: root, move: boardMove }); } catch (e) { boardHandle = null; }
+    }
+    // A project's own timeline, drawn by the server: its rows dragged within their lane, by the same script.
+    var rows = typeof document.querySelector === "function" ? document.querySelector("svg[data-roadmap-rows]") : null;
+    if (rows && slot && typeof window.piDispatchTimelineRows === "function") {
+      try { rowsHandle = window.piDispatchTimelineRows({ root: rows, move: boardMove }); } catch (e) { rowsHandle = null; }
     }
     roadmapChartMount();
     boardWatch();
@@ -3649,8 +3658,8 @@ ${FIT_JS}
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
   function boardPreview(body, b, action) {
-    var host = document.getElementById(action === "list-move" ? "p-list-lanes" : "p-roadmap-lanes");
-    if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-roadmap-timeline");
+    var host = document.getElementById(action === "list-move" ? "p-list-lanes" : "p-wrm-lanes");
+    if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-wrm-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");
     form.setAttribute("data-action", action);
@@ -5368,7 +5377,7 @@ ${FIT_JS}
   // operator on a console that takes changes (data-roadmap-move), a row dragged within its lane moves the item there.
   var roadmapChart = null;
   var roadmapChartOn = false;
-  var roadmapChartPanelId = page === "projects-timeline" ? "p-projects-timeline" : "p-roadmap-timeline";
+  var roadmapChartPanelId = page === "projects-timeline" ? "p-projects-timeline" : "p-wrm-timeline";
   function roadmapFallback() {
     var panel = document.getElementById(roadmapChartPanelId);
     var app = panel ? panel.querySelector("[data-roadmap-app]") : null, said = panel ? panel.querySelector("[data-roadmap-status]") : null;
@@ -5403,7 +5412,7 @@ ${FIT_JS}
     // What was asked of the host that keeps the roadmap and still waits: the board is drawn again until it settles, on a
     // phone too, where no board script loads.
     if (page === "project-roadmap" && slot) boardWatch();
-    if (page === "project-roadmap" && slot && !narrow && typeof document.querySelector === "function" && document.querySelector("[data-roadmap-board]")) {
+    if (page === "project-roadmap" && slot && !narrow && typeof document.querySelector === "function" && (document.querySelector("[data-roadmap-board]") || document.querySelector("svg[data-roadmap-rows]"))) {
       var boardJs = document.createElement("script"); boardJs.src = "/static/board.js";
       boardJs.onload = function () { if (!boardHandle) boardMount(); };
       document.head.appendChild(boardJs);

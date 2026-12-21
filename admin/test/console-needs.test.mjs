@@ -269,7 +269,7 @@ test("what is past the console's own read is counted, never cut silently, and on
 
 test("a waiting roadmap is a row for every role, its words an operator's, and it counts on Home, here and in the badge; one unread leaves all three a floor", async () => {
   const s = await needsSnapshot();
-  const row = (page) => rowsOf(page).find((r) => r.includes("/projects/api/roadmap#p-roadmap-waiting"));
+  const row = (page) => rowsOf(page).find((r) => r.includes("/projects/api/roadmap#p-wrm-waiting"));
   const operator = row(await drawNeeds({ snapshot: s })), viewer = row(await drawNeeds({ snapshot: s, role: "viewer" }));
   assert.match(text(operator), /Move api#170 from Next to Now.*it is on the launch path|api#170.*launch path/);
   assert.match(operator, />Decide</);
@@ -286,7 +286,7 @@ test("a waiting roadmap is a row for every role, its words an operator's, and it
 test("a roadmap with a change a member of its council flagged says so in the list, on Home and to every role, and the flow's reason is nowhere: not the row's, not the item's", async () => {
   const s = await flaggedRoadmaps();
   const WHY = "without looking";
-  const of = (page, id) => rowsOf(page).find((r) => r.includes(`/projects/${id}/roadmap#p-roadmap-waiting`));
+  const of = (page, id) => rowsOf(page).find((r) => r.includes(`/projects/${id}/roadmap#p-wrm-waiting`));
   const MARK = '<span class="mk mk--fix" aria-hidden="true">';
   const list = await drawNeeds({ snapshot: s, roadmap: FLAGGED_WORDS });
   for (const id of ["api", "web"]) assert.ok(of(list, id).includes(MARK) && text(of(list, id)).includes("Flagged by the council"), text(of(list, id)));

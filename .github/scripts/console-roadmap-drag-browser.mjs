@@ -14,7 +14,8 @@
  * (planned by the worker's own `planPersonMove` over the lanes the server holds, so a wrong body is refused as the console
  * would refuse it), the confirm, and `GET /api/roadmap/board`, which draws the board's panels from the new lanes with the
  * page's own renderers. With real mouse events it drags an item of Later into Next, between two items, then one item of
- * Next above another, and then, on the same roadmap's Timeline, one Gantt row above another by its label; and then, on
+ * Next above another, and then, on the same page's timeline (drawn by the server since #1363), one row above another by
+ * its label, and Escape putting a row back with nothing sent; and then, on
  * Projects > Lists (`panels/lists-board.operator.html`), one item of a central list's Later into its Next, whose drop
  * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`. It fails unless:
  *   - each drop sent exactly the body a person's drop means (its item, the lane, the item it now stands above);
@@ -31,7 +32,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
-import { chartReadySource } from "./console-roadmap-browser.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { pagePanels, renderPage } from "../../admin/src/console/pages.mjs";
@@ -68,8 +68,6 @@ async function listen() {
 			const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 			try {
 				if (req.method === "GET" && url.pathname === PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(GOLDEN));
-				// The Gantt of the same roadmap, as it stands after the board's moves (no golden holds that state).
-				if (req.method === "GET" && url.pathname === PAGE && url.search === "?view=timeline") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(String((await renderPage("project-roadmap", keptContext(lanes, "timeline"))).html));
 				if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 				if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 				if (req.method === "POST" && url.pathname === "/api/act/roadmap-move/preview") {
@@ -171,18 +169,26 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's reference (a span: no control, so a drag starts there), or a point `dy` below an item's
+		// The middle of an item's reference (a span: no control, so a drag starts there; a project's `.tk__ref` since #1363, a
+		// list's `.code`), or a point `dy` below an item's
 		// top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = li.querySelector('.tk__ref, .code').getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
 			const b = await point(onto, dy);
 			await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y });
 			await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: a.x, y: a.y, button: "left", buttons: 1, clickCount: 1 });
-			for (let i = 1; i <= 20; i++) {
-				await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x + (b.x - a.x) * i / 20, y: a.y + (b.y - a.y) * i / 20, button: "left", buttons: 1 });
-				await new Promise((resolve) => setTimeout(resolve, 30));
+			// Issue #1363: up or down the item's own lane to the target's height first, then across to it, so the pointer enters
+			// the target from its side at its top and never passes over the items above it in that lane: the place the item will
+			// land opens as tall as the item, and the WorkRoadmap card's items are tall enough that crossing one on the way would
+			// move the place there.
+			const steps = [[a.x, a.y, a.x, b.y, 10], [a.x, b.y, b.x, b.y, 20]];
+			for (const [x0, y0, x1, y1, n] of steps) {
+				for (let i = 1; i <= n; i++) {
+					await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + (x1 - x0) * i / n, y: y0 + (y1 - y0) * i / n, button: "left", buttons: 1 });
+					await new Promise((resolve) => setTimeout(resolve, 30));
+				}
 			}
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x, y: b.y, button: "left", buttons: 0, clickCount: 1 });
@@ -219,34 +225,45 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.equal(await evaluate("window.__notReloaded"), 1, "the page was never reloaded");
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 
-		// The Gantt: a row dragged by its label within its lane (vis-timeline's group reorder) sends the same move.
-		const timelineLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the Timeline's load", 20_000);
-		await tab.send("Page.navigate", { url: `${server.origin}${PAGE}?view=timeline` });
-		await timelineLoaded;
-		await until(chartReadySource(), "the Gantt drawn");
-		await evaluate("window.__notReloaded = 2");
-		const rows = (lane) => evaluate(`(() => { const heads = [...document.querySelectorAll('.rm-chart .vis-labelset .vis-label')]; const out = []; let on = null; for (const h of heads) { const t = h.textContent.trim(); if (h.classList.contains('rm-g-head')) on = t; else if (on === ${JSON.stringify(lane)}) out.push(h.querySelector('.rm-g-label')?.getAttribute('title')); } return out; })()`);
-		const label = (ref) => evaluate(`(() => { const l = [...document.querySelectorAll('.rm-chart .rm-g-label')].find((x) => x.getAttribute('title') === ${JSON.stringify(ref)}).closest('.vis-label'); const r = l.getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
-		assert.deepEqual(await rows("Next"), [R(9), R(15), R(21)]);
-		await evaluate("document.querySelector('.rm-chart').scrollIntoView({ block: 'start' })");
-		const a = await label(R(21));
-		const b = await label(R(9));
+		// The timeline (#1294, drawn by the server since #1363): a row dragged by its label within its lane sends the same move,
+		// and the drawing comes back from the server's lanes with the board, the page never reloaded.
+		await until("document.querySelector('svg[data-roadmap-rows].gt--rows') !== null", "the timeline's row drag mounted");
+		const rows = (lane) => evaluate(`[...document.querySelectorAll('svg[data-roadmap-rows] g.gt-row[data-lane="${lane}"]')].map((g) => g.getAttribute('data-ref'))`);
+		const label = (ref) => evaluate(`(() => { const g = [...document.querySelectorAll('svg[data-roadmap-rows] g.gt-row[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = g.querySelector('.gt-hit').getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
+		assert.deepEqual(await rows("next"), [R(9), R(15), R(21)], "the timeline drawn again with the board");
+		await evaluate("document.querySelector('#p-wrm-timeline .gt-wrap').scrollIntoView({ block: 'center' })");
+		const ra = await label(R(21));
+		const rb = await label(R(9));
 		from = server.requests.length;
-		await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y });
-		await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: a.x, y: a.y, button: "left", buttons: 1, clickCount: 1 });
+		await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: ra.x, y: ra.y });
+		await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: ra.x, y: ra.y, button: "left", buttons: 1, clickCount: 1 });
 		for (let i = 1; i <= 16; i++) {
-			await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a.x, y: a.y + (b.y - a.y) * i / 16, button: "left", buttons: 1 });
+			await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: ra.x, y: ra.y + (rb.y - ra.y) * i / 16, button: "left", buttons: 1 });
 			await new Promise((resolve) => setTimeout(resolve, 30));
 		}
-		await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: a.x, y: b.y, button: "left", buttons: 0, clickCount: 1 });
-		await until(`(() => { const s = document.querySelector('[data-board-said]'); return s && !s.hidden && s.textContent.includes(${JSON.stringify(R(21))}); })()`, "the Gantt drawn again after the row's drop");
-		const gantt = moves(from);
-		assert.deepEqual(gantt.map((r) => `${r.method} ${r.path}${r.search}`), ["POST /api/act/roadmap-move/preview", "POST /api/act/roadmap-move/confirm", "GET /api/roadmap/board?id=web&view=timeline"]);
-		assert.deepEqual(gantt[0].body, { project: "web", ref: R(21), lane: "next", above: R(9) }, "the row's drop");
-		await until(chartReadySource(), "the Gantt mounted again");
-		assert.deepEqual(await rows("Next"), [R(21), R(9), R(15)], "the chart drawn again from the server's lanes");
-		assert.equal(await evaluate("window.__notReloaded"), 2, "the Timeline was never reloaded");
-
+		assert.equal(await evaluate("document.querySelector('svg[data-roadmap-rows] .gt-drop') !== null && document.querySelector('svg[data-roadmap-rows] .gt-row--drag') !== null"), true, "the row follows the pointer and a line says where it lands");
+		await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: ra.x, y: rb.y, button: "left", buttons: 0, clickCount: 1 });
+		await until(`(() => { const s = document.querySelector('[data-board-said]'); return s && !s.hidden && s.textContent.includes(${JSON.stringify(R(21))}) && !document.querySelector('[data-roadmap-board]').hasAttribute('aria-busy'); })()`, "the timeline drawn again after the row's drop");
+		const timeline = moves(from);
+		assert.deepEqual(timeline.map((r) => `${r.method} ${r.path}`), ["POST /api/act/roadmap-move/preview", "POST /api/act/roadmap-move/confirm", "GET /api/roadmap/board"]);
+		assert.deepEqual(timeline[0].body, { project: "web", ref: R(21), lane: "next", above: R(9) }, "the row's drop");
+		await until("document.querySelector('svg[data-roadmap-rows].gt--rows') !== null", "the timeline's row drag mounted again");
+		assert.deepEqual(await rows("next"), [R(21), R(9), R(15)], "the timeline drawn again from the server's lanes");
+		assert.deepEqual(await order("next"), [R(21), R(9), R(15)], "and the lanes with it");
+		assert.deepEqual(await said(), { text: `Moved ${R(21)} to Next, 1 of 3.`, undo: true });
+		// Let go where it was, a row sends nothing; Escape while it moves puts it back and sends nothing.
+		from = server.requests.length;
+		const rc = await label(R(15));
+		await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rc.x, y: rc.y });
+		await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rc.x, y: rc.y, button: "left", buttons: 1, clickCount: 1 });
+		await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rc.x, y: rc.y - 40, button: "left", buttons: 1 });
+		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+		await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+		assert.equal(await evaluate("document.querySelector('svg[data-roadmap-rows] .gt-row--drag') === null && !document.querySelector('svg[data-roadmap-rows] g.gt-row[transform]')"), true, "Escape puts the row back");
+		await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rc.x, y: rc.y - 40, button: "left", buttons: 0, clickCount: 1 });
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.deepEqual(moves(from), [], "nothing sent");
+		assert.equal(await evaluate("window.__notReloaded"), 1, "the page was never reloaded");
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 
 		// A central list's board (Projects > Lists): the same drag, sent as list-move, drawn again from its own panels.
@@ -271,7 +288,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, drops: [across[0].body, within[0].body, gantt[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
+		return { ok: true, drops: [across[0].body, within[0].body, timeline[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
 	} finally {
 		try {
 			await browser?.close();

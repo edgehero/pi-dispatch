@@ -7,63 +7,71 @@
       "el": "p-roadmap-goals",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapGoals",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
-        "project-roadmap.operator",
-        "project-roadmap.viewer"
+        "project-roadmap.operator"
       ],
-      "shows": "Goals"
+      "shows": "Your goals",
+      "as": "p-wrm-keep",
+      "reason": "Issue #1363: under How this roadmap is kept, the WorkRoadmap card's p-wrm-keep: the goals in a form of their own, saved with a Confirm; the goal panel (p-wrm-goal) reads them first"
     },
     {
       "el": "p-roadmap-lanes",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapLanesTab",
       "golden": [
         "project-roadmap.operator",
         "project-roadmap.viewer"
       ],
-      "shows": "Lanes"
+      "shows": "Now, Next, Later",
+      "as": "p-wrm-lanes",
+      "reason": "Issue #1363: drawn as the WorkRoadmap card draws it's p-wrm-lanes: Now, Next and Later side by side, Not planned folded under them"
     },
     {
       "el": "p-roadmap-waiting",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapWaitingTab",
       "golden": [
         "project-roadmap.operator",
         "project-roadmap.viewer"
       ],
-      "shows": "Waiting for you"
+      "shows": "Waiting for you",
+      "as": "p-wrm-waiting",
+      "reason": "Issue #1363: drawn as the WorkRoadmap card draws it's p-wrm-waiting"
     },
     {
       "el": "p-roadmap-changes",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapChanges",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapChangedTab",
       "golden": [
         "project-roadmap.operator",
         "project-roadmap.viewer"
       ],
-      "shows": "What changed"
+      "shows": "What changed, and why",
+      "as": "p-wrm-changed",
+      "reason": "Issue #1363: drawn as the WorkRoadmap card draws it's p-wrm-changed: a line a change"
     },
     {
       "el": "p-roadmap-drive",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-shadow.operator"
       ],
-      "shows": "in shadow",
-      "reason": "drive's shadow: what it would start and how its choices compared with people's starts; its real starts come with its next part"
+      "shows": "Shadow record",
+      "reason": "Issue #1363: under How this roadmap is kept, the WorkRoadmap card's p-wrm-keep: drive's part, in drive mode",
+      "as": "p-wrm-keep"
     },
     {
       "el": "Drive waits for what blocks an item (#1310)",
       "kind": "state",
       "status": "new",
-      "panel": "p-roadmap-drive",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "panel": "p-wrm-keep",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-waits.operator"
       ],
@@ -74,8 +82,8 @@
       "el": "Drive reads alone what the read could not judge (#1310)",
       "kind": "state",
       "status": "new",
-      "panel": "p-roadmap-drive",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapDrive",
+      "panel": "p-wrm-keep",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapKeep",
       "golden": [
         "panels/roadmap-drive-check.operator"
       ],
@@ -92,15 +100,15 @@
         "parked.operator",
         "parked.viewer"
       ],
-      "shows": "/projects/billing/roadmap#p-roadmap-waiting",
+      "shows": "/projects/billing/roadmap#p-wrm-waiting",
       "reason": "a waiting roadmap is a row of Tasks' Needs you (issue #1357), with Decide, which opens its tab, where each request is applied or kept as is; it counts there, on Home and in Tasks' badge; what the project's council made of a request stands on it there (#1242)"
     },
     {
       "el": "A request the project's council looked at says what it came to, with the way to its votes",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-waiting",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "panel": "p-wrm-waiting",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapWaitingTab",
       "golden": [
         "panels/roadmap-council.operator",
         "panels/roadmap-council.viewer"
@@ -112,8 +120,8 @@
       "el": "A request a member flagged says Flagged by the council beside the triangle, leaves out the flow's reason and recommends neither answer",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-waiting",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "panel": "p-wrm-waiting",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapWaitingTab",
       "golden": [
         "panels/roadmap-flagged.operator"
       ],
@@ -128,8 +136,8 @@
       "el": "Where the councils could not be read and a flag is counted, a line says so before the requests, and none of them gives the flow's reason",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-waiting",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapWaiting",
+      "panel": "p-wrm-waiting",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapWaitingTab",
       "golden": [
         "panels/roadmap-flag-unread.operator",
         "panels/roadmap-flag-unread.viewer"
@@ -153,57 +161,55 @@
       "el": "Lanes or Timeline switches to the Gantt view",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-lanes",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "panel": "p-wrm-timeline",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapTimelineTab",
       "golden": [
         "project-roadmap.operator",
         "project-roadmap.viewer"
       ],
-      "shows": "Timeline",
-      "reason": "the Timeline view is drawn with the console's timeline library rather than a hand-drawn Gantt"
+      "shows": "This tab opens on the lanes first.",
+      "reason": "Issue #1363: the lanes and the timeline stand on one page, as the WorkRoadmap card draws them; the project's default (roadmap-view) says which comes first"
     },
     {
       "el": "Update now runs the flow at once",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-lanes",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapLanes",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapHeadEnd",
       "golden": [
         "panels/roadmap-kept.operator"
       ],
       "shows": "Update now",
-      "reason": "a paid run with its own preview (roadmap-update-now, a person's), drawn where a cron trigger keeps the roadmap"
+      "reason": "Issue #1363: at the head's end, as the WorkRoadmap card draws it"
     },
     {
       "el": "The lanes, across the page's whole width, with Waiting for you, Drive and Goals in a row under them",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-lanes",
-      "source": "admin/src/console/roadmap-css.mjs#ROADMAP_CSS",
-      "holds": ".rm-cards{display:grid",
+      "panel": "p-wrm-lanes",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapLayout",
       "golden": [
         "project-roadmap.operator",
         "project-roadmap.viewer"
       ],
-      "shows": "class=\"stack rm-board\"",
-      "reason": "the board row holds the lanes or the Timeline, and Settings joins the cards in the grid under it (one column on a phone); What changed is a row of its own under them"
+      "shows": "<div class=\"wf-cols\"><div class=\"wf-stack\"><section id=\"p-wrm-goal\" data-panel>",
+      "reason": "Issue #1363: the WorkRoadmap card's layout: the goal, the lanes and a plan beside what waits for you, what changed and how the roadmap is kept, the timeline under them"
     },
     {
       "el": "Each status in its tone",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-lanes",
-      "source": "admin/src/console/panels/roadmap.mjs#markChips",
+      "panel": "p-wrm-lanes",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapLanesTab",
       "golden": [
         "panels/roadmap-working.operator",
         "panels/roadmap-working.viewer"
       ],
       "shows": [
-        "chip tone-attention",
-        "chip tone-ok",
-        "chip tone-idle"
+        "badge tone-running",
+        "badge tone-parked",
+        "wf-tag"
       ],
-      "reason": "blocked in the attention tone with the chain, an open pull request that closes an item and closed on the forge in the ok tone, a pin in the idle tone with the flag; each says its state in words. A project's Overview draws the same chips"
+      "reason": "Issue #1363: each item's lane badge in its tone, as Home's lanes say it, and its marks beside it"
     }
   ]
 }

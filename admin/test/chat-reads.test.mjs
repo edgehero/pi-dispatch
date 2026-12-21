@@ -150,7 +150,7 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
     const was = await d.pageDeps.fleet.snapshot();
     d.pageDeps.fleet.snapshot = async () => ({ ...structuredClone(was), roadmapsWaiting: { rows: [{ ...was.roadmapsWaiting.rows[0], flagged: 1 }] } });
     assert.equal((await parkedForChat({}, d, { role })).roadmaps[0].flagged, 1);
-    assert.match(text, /web's roadmap \(\/projects\/web\/roadmap#p-roadmap-waiting\) It waits with 1 request/, `${role}: the roadmap that waits is a row of the same list`);
+    assert.match(text, /web's roadmap \(\/projects\/web\/roadmap#p-wrm-waiting\) It waits with 1 request/, `${role}: the roadmap that waits is a row of the same list`);
   }
 });
 

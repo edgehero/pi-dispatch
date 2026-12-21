@@ -4,9 +4,10 @@ import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { TIMELINE_SCRIPT } from "../src/console/timeline-assets.generated.mjs";
+import { roadmapModel, roadmapTimelineRows } from "../src/console/panels/roadmap.mjs";
 
-// Issue #1254: the Roadmap tab's Timeline view: its forecasts drawn by the console's timeline library from a seed of
-// references, lanes and dates alone, over a table of the same facts.
+// Issue #1254: the Roadmap tab's timeline: its forecasts drawn from references, lanes and dates alone, over a table of the same
+// facts; since issue #1363 drawn by the server as the WorkRoadmap card draws it, beside the lanes on one page.
 
 const NOW = Date.UTC(2026, 9, 8, 12);
 const R = (n) => `github:acme/web#${n}`;
@@ -23,48 +24,55 @@ async function page(qs, role = "operator") {
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: data(), readOnly: false, theme: null, maxStreams: 4 })).html);
 }
 
-test("the Timeline view: a seed of references, lanes and dates alone, every item a bar (its forecast, or an estimate after what it depends on), and a table that holds them all", async () => {
-  const html = await page("id=web&view=timeline");
-  const raw = /data-roadmap-seed="([^"]+)"/.exec(html)?.[1];
-  assert.ok(raw, "the chart's seed");
-  const seed = JSON.parse(decodeURIComponent(raw));
-  assert.deepEqual(seed.rows.map((r) => [r.ref, r.lane, r.after, r.estimated]), [[R(1), "now", [], false], [R(2), "next", [R(1)], false], [R(3), "next", [], true]]);
-  assert.equal(seed.rows[0].end - seed.rows[0].start, 3 * 86_400_000);
-  assert.ok(seed.rows[2].start >= Date.UTC(2026, 9, 8), "an estimate starts no earlier than today");
-  assert.equal(seed.now, NOW);
-  for (const secret of ["secret drop reason", "secret goals"]) assert.ok(!decodeURIComponent(raw).includes(secret), `${secret} never reaches the seed`);
-  // The flow's one-line reason sits beside its row as the RoadmapGantt card draws it: an operator's to read (set as text by
-  // the chart), never in a viewer's seed.
-  assert.ok(decodeURIComponent(raw).includes("secret flow reason"), "an operator's seed holds the flow's reason");
-  const viewerRaw = /data-roadmap-seed="([^"]+)"/.exec(await page("id=web&view=timeline", "viewer"))?.[1];
-  assert.ok(!decodeURIComponent(viewerRaw).includes("secret flow reason"), "a viewer's never does");
+/** Issue #1363: the timeline's rows as the server draws them (`roadmap-gantt.mjs`), from the page's own model. */
+function barsOf(qs, d, role = "operator") {
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
+  const m = roadmapModel({ query: parsed.query, role, readOnly: false, data: d, now: d.now });
+  return roadmapTimelineRows(m, d.now);
+}
+const svgOf = (html) => /<svg class="gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+
+test("the timeline: references, lanes and dates alone, every item a bar (its forecast, or an estimate after what it depends on), and a table that holds them all", async () => {
+  const html = await page("id=web");
+  const rows = barsOf("id=web", data());
+  assert.deepEqual(rows.map((r) => [r.ref, r.lane, r.after, r.estimated]), [[R(1), "now", [], false], [R(2), "next", [R(1)], false], [R(3), "next", [], true]]);
+  assert.equal(rows[0].end - rows[0].start, 3 * 86_400_000);
+  assert.ok(rows[2].start >= Date.UTC(2026, 9, 8), "an estimate starts no earlier than today");
+  const svg = svgOf(html);
+  assert.ok(svg, "the server draws it on the page itself");
+  assert.equal([...svg.matchAll(/<text class="gt-ref"/g)].length, 3, "a row each");
+  assert.match(svg, /<rect class="gt-b gt-b--later"/, "an estimate, dashed and grey");
+  assert.match(svg, /<rect class="gt-b gt-b--plan"/, "a forecast, dashed in the running tint");
+  // Nothing the flow or the person wrote: references, lanes and dates. The flow's reason is the lane's, an operator's.
+  for (const secret of ["secret drop reason", "secret goals", "secret flow reason"]) assert.ok(!svg.includes(secret), `${secret} never reaches the timeline`);
   assert.match(html, /\d{4}-\d\d-\d\d \(estimated\)/, "an item with no forecast is drawn as an estimate, and the table says so");
-  assert.doesNotMatch(html, /id="p-roadmap-lanes"[^>]*>\s*<div class="card/, "the lanes give way to the timeline");
-  assert.match(await page("id=web"), /aria-label="Roadmap view"/, "Lanes or Timeline on the lanes too");
+  assert.ok(html.includes('<section id="p-wrm-lanes"') && html.includes('<section id="p-wrm-timeline"'), "the lanes and the timeline on one page, as the card draws them");
   for (const bad of ["view=gantt", "view=Timeline"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /view must be lanes or timeline/);
+  for (const bad of ["range=1w", "range=All"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /range must be 2w or all/);
 });
 
-test("the Timeline card as the RoadmapGantt card draws it: the open pull request beside its item, the repository filter keeping the view, Update now and when the roadmap was kept", async () => {
+test("the timeline as the WorkRoadmap card draws it: the open pull request beside its item, the repository filter keeping the view, Update now and when the roadmap was kept", async () => {
   const base = data();
   const two = { ...base.snapshot, projects: { projects: [{ ...base.snapshot.projects.projects[0], members: ["github:acme/web", "github:acme/api"] }] }, triggers: { triggers: [{ index: 0, id: "keeper", roadmap: "web" }] } };
   const facts = { items: [{ ref: "github:acme/web!40", kind: "pr", member: "github:acme/web", closes: [R(2)] }, { ref: R(1), kind: "issue", member: "github:acme/web", closes: [] }], repos: [{ member: "github:acme/web", state: "read" }] };
+  const d = { ...base, snapshot: two, roadmap: { ...base.roadmap, facts } };
   const render = async (qs, role = "operator") => {
     const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
-    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: { ...base, snapshot: two, roadmap: { ...base.roadmap, facts } }, readOnly: false, theme: null, maxStreams: 4 })).html);
+    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
   };
   const html = await render("id=web&view=timeline");
-  const seed = JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
-  assert.deepEqual(seed.rows.map((r) => [r.ref, r.pull]), [[R(1), null], [R(2), "github:acme/web!40"], [R(3), null]], "the pull request that closes it, by reference");
-  assert.match(html, /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=timeline"/, "the filter keeps the Timeline");
-  assert.match(await render("id=web&view=lanes"), /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=lanes"/, "and the Lanes, whatever the default");
-  assert.match(html, /data-action="roadmap-update-now"|name="action" value="roadmap-update-now"|roadmap-update-now/, "Update now on the Timeline card");
-  assert.match(html, /kept <time datetime="2026-10-08T10:00:00\.000Z" title="2026-10-08 10:00 UTC">[^<]+<\/time>, /, "when the roadmap was kept");
+  assert.deepEqual(barsOf("id=web", d).map((r) => [r.ref, r.pull]), [[R(1), null], [R(2), "github:acme/web!40"], [R(3), null]], "the pull request that closes it, by reference");
+  assert.match(html, /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=timeline"/, "the filter keeps the view the address names");
+  assert.match(await render("id=web&view=lanes"), /href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fapi&amp;view=lanes"/, "whatever the default");
+  assert.match(html, /<div class="wf-head__end"><form class="act" data-action="roadmap-update-now"/, "Update now at the head's end, as the card draws it");
+  assert.match(html, /updated <time datetime="2026-10-08T10:00:00\.000Z"[^>]*>[^<]+<\/time>/, "when the roadmap was kept");
   assert.doesNotMatch(await render("id=web&view=timeline", "viewer"), /roadmap-update-now/, "a viewer starts nothing");
 });
 
-test("the console's script loads the timeline library on the roadmap's own page alone, and the bundle mounts the roadmap's chart", () => {
-  assert.match(CONSOLE_SCRIPT, /roadmapChartPanelId = page === "projects-timeline" \? "p-projects-timeline" : "p-roadmap-timeline"[\s\S]{0,2000}if \(page === "project-roadmap" \|\| page === "projects-timeline"\)/);
-  // Issue #1294: a project's own Gantt, for an operator on a console that takes changes, reorders a row in its lane.
+test("the console's script loads the timeline library for every project's timeline, and a project's own is the server's", () => {
+  assert.match(CONSOLE_SCRIPT, /roadmapChartPanelId = page === "projects-timeline" \? "p-projects-timeline" : "p-wrm-timeline"[\s\S]{0,2000}if \(page === "project-roadmap" \|\| page === "projects-timeline"\)/);
+  // A panel with no seed loads nothing: a project's own timeline has none (issue #1363), so the library stays off its page.
+  assert.match(CONSOLE_SCRIPT, /if \(roadmapPanel && roadmapPanel\.querySelector\("\[data-roadmap-seed\]"\) && !narrow\)/);
   assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: panel, move: slot && panel\.querySelector\("\[data-roadmap-move\]"\) \? boardMove : null \}\)/);
   assert.match(TIMELINE_SCRIPT, /piDispatchRoadmapTimeline/);
   // Text only: the roadmap's chart sets every reference with textContent (`element`), never innerHTML. The bundle is
@@ -75,6 +83,64 @@ test("the console's script loads the timeline library on the roadmap's own page 
   assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML|setAttribute\("style"/);
   // Its arrows (timeline-arrows) carry no title: the add-on writes a title as markup.
   assert.doesNotMatch(mount, /title:/);
+});
+
+test("a row of the project's own timeline is dragged within its lane by an operator who may move it: the drawing names each row's item and lane, the board's script mounts on it, and a viewer or a console that takes no changes gets none", async () => {
+  const draw = async (role, readOnly = false) => {
+    const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+    return svgOf(String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: data(), readOnly, theme: null, maxStreams: 4 })).html));
+  };
+  const svg = await draw("operator");
+  assert.match(svg, /<svg class="gt" [^>]*data-roadmap-rows="web">/, "the drawing names the project whose rows move");
+  assert.deepEqual([...svg.matchAll(/<g class="gt-row" data-ref="([^"]+)" data-lane="(\w+)">/g)].map((m) => [m[1], m[2]]), [[R(1), "now"], [R(2), "next"], [R(3), "next"]], "each row of Now, Next and Later, in the lane's order");
+  assert.equal([...svg.matchAll(/<rect class="gt-hit" x="0" y="[\d.]+" width="246" height="30"\/>/g)].length, 3, "a band under each label to take hold of");
+  for (const [role, readOnly] of [["viewer", false], ["operator", true]]) {
+    const other = await draw(role, readOnly);
+    assert.ok(other.includes('<g class="gt-row">'), `${role}${readOnly ? ", read-only" : ""}: the rows are drawn`);
+    assert.doesNotMatch(other, /data-roadmap-rows|data-ref=|gt-hit/, `${role}${readOnly ? ", read-only" : ""}: nothing moves`);
+  }
+  // A Done row never moves (the working golden holds three), nor an item closed on the forge (the last read holds no #2).
+  const golden = svgOf(readFileSync(new URL("./fixtures/console/panels/roadmap-gantt.operator.html", import.meta.url), "utf8"));
+  assert.equal([...golden.matchAll(/<g class="gt-row">/g)].length, 3, "the three Done rows name no item");
+  const d = data();
+  d.roadmap.facts = { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: "github:acme/web", state: "read" }], items: [R(1), R(3)].map((ref) => ({ ref, member: "github:acme/web", kind: "issue", draft: false, updatedAt: NOW, blockedBy: [], blocks: [], parent: null, children: [], closes: [] })) };
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+  const closed = svgOf(String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html));
+  assert.deepEqual([...closed.matchAll(/<g class="gt-row" data-ref="([^"]+)" data-lane="\w+"( data-fixed)?>/g)].map((m) => [m[1], m[2] !== undefined]), [[R(1), false], [R(2), true], [R(3), false]], "closed on the forge: fixed where it is");
+  // The board's script mounts the drag where the drawing is, and loads where only the drawing is.
+  assert.match(CONSOLE_SCRIPT, /var rows = typeof document\.querySelector === "function" \? document\.querySelector\("svg\[data-roadmap-rows\]"\) : null;\s+if \(rows && slot && typeof window\.piDispatchTimelineRows === "function"\) \{\s+try \{ rowsHandle = window\.piDispatchTimelineRows\(\{ root: rows, move: boardMove \}\);/);
+  assert.match(CONSOLE_SCRIPT, /document\.querySelector\("\[data-roadmap-board\]"\) \|\| document\.querySelector\("svg\[data-roadmap-rows\]"\)\)\) \{\s+var boardJs/);
+  // Its drop is the board's body, and it moves nothing but by attributes: no markup, no style.
+  const source = readFileSync(new URL("../src/console/board-client.mjs", import.meta.url), "utf8");
+  const mount = source.slice(source.indexOf("export function mountTimelineRows"), source.indexOf("window.piDispatchBoard ="));
+  assert.match(mount, /move\(\{ project, ref: g\.getAttribute\("data-ref"\), lane, \.\.\.\(at \+ 1 < refs\.length \? \{ above: refs\[at \+ 1\] \} : \{ below: refs\[at - 1\] \}\) \}\)/);
+  assert.match(mount, /if \(!moved \|\| at === from\) return;/, "a row let go where it was sends nothing");
+  assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML|\.style\b|setAttribute\("style"/);
+});
+
+test("a long roadmap's timeline: at most 16 weeks from at most four back, a week's day only where it does not run into the next, and the rest said to be in the table", async () => {
+  const refs = Array.from({ length: 101 }, (_, i) => R(100 + i));
+  const d = data();
+  d.snapshot.projects.projects[0].roadmap.nowLimit = 1;
+  d.roadmap.current.roadmap = { ...d.roadmap.current.roadmap, lanes: { now: refs.slice(0, 1), next: refs.slice(1, 31), later: refs.slice(31), notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} };
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+  const html = String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
+  const svg = svgOf(html);
+  const rows = [...svg.matchAll(/<g class="gt-row" data-ref="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(rows.length > 20 && rows.length < 60, `a part drawn: ${rows.length}`);
+  assert.deepEqual(rows, refs.slice(0, rows.length), "the first in the roadmap's order");
+  const outside = 101 - rows.length;
+  assert.ok(html.includes(`The timeline draws 16 weeks, to `) && html.includes(`: ${outside} items after that are in the table below.`), "the rest said, with where the timeline ends");
+  assert.match(html, /<b>The same, as a table<\/b><span>101 rows<\/span>/, "the table holds every one");
+  // Sixteen weeks: a day every other week, each at least its own width and a gap from the next.
+  const weeks = [...svg.matchAll(/<text class="gt-wk" x="([\d.]+)" y="22">([^<]+)<\/text>/g)].map((m) => [Number(m[1]), m[2]]);
+  assert.ok(weeks.length >= 6 && weeks.length <= 9, `${weeks.length} days written`);
+  for (let i = 1; i < weeks.length; i++) assert.ok(weeks[i][0] - weeks[i - 1][0] >= weeks[i - 1][1].length * 6.8 + 12, `${weeks[i - 1][1]} and ${weeks[i][1]} stand apart`);
+  // Every bar a reader can see.
+  for (const m of svg.matchAll(/<rect class="gt-b [^"]+" x="[\d.]+" y="[\d.]+" width="([\d.]+)"/g)) assert.ok(Number(m[1]) >= 15, `a bar ${m[1]} wide`);
+  // Two weeks: what lies outside is said too.
+  const two = String((await renderPage("project-roadmap", { query: parsePageQuery("project-roadmap", new URLSearchParams("id=web&range=2w")).query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
+  assert.match(two, /\d+ items outside these weeks are in the table below\./);
 });
 
 test("what an item is doing and what depends on what: its parked, held and running runs from the snapshot, by reference, and the scheduler's order", async () => {
@@ -102,18 +168,22 @@ test("what an item is doing and what depends on what: its parked, held and runni
   assert.ok(bars.every((b) => b.estimated));
 });
 
-test("the Roadmap tab opens in the project's default view, and an address that names one wins", async () => {
-  const render = async (qs, view) => {
+test("the Roadmap tab opens with the project's default first, the lanes or the timeline, and an address that names one wins", async () => {
+  const render = async (qs, view, role = "operator") => {
     const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
     const d = data();
-    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { ...d, roadmap: { ...d.roadmap, view } }, readOnly: false, theme: null, maxStreams: 4 })).html);
+    return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: { ...d, roadmap: { ...d.roadmap, view } }, readOnly: false, theme: null, maxStreams: 4 })).html);
   };
-  assert.match(await render("id=web", "timeline"), /data-roadmap-seed/, "the default is the Gantt: it opens as one");
-  assert.doesNotMatch(await render("id=web&view=lanes", "timeline"), /data-roadmap-seed/, "an address that names Lanes wins");
-  assert.match(await render("id=web&view=timeline", "lanes"), /data-roadmap-seed/);
-  assert.match(await render("id=web&view=timeline", "lanes"), /data-action="roadmap-view"/, "a view other than the default offers to become it");
-  assert.doesNotMatch(await render("id=web", "timeline"), /data-action="roadmap-view"/, "the default offers nothing");
-  assert.match(await render("id=web", "lanes"), /href="\/projects\/web\/roadmap\?view=timeline"/, "the switch names its view, so a default never hides the other");
+  const first = (html) => (html.indexOf('<section id="p-wrm-timeline"') < html.indexOf('<div class="wf-cols">') ? "timeline" : "lanes");
+  assert.equal(first(await render("id=web", "timeline")), "timeline", "the default is the timeline: it opens on it");
+  assert.equal(first(await render("id=web&view=lanes", "timeline")), "lanes", "an address that names the lanes wins");
+  assert.equal(first(await render("id=web&view=timeline", "lanes")), "timeline");
+  assert.equal(first(await render("id=web", "lanes")), "lanes", "the card's own order");
+  // Under the timeline: which it opens on, and the press that makes it the other (an operator's on a console that takes changes).
+  const lanes = await render("id=web", "lanes");
+  assert.match(lanes, /<p class="wf-sys__l">This tab opens on the lanes first\.<\/p><form class="act" data-action="roadmap-view" autocomplete="off"><input type="hidden" name="project" value="web"><input type="hidden" name="view" value="timeline"><button class="btn btn--sm btn--ghost" type="submit">Open it on the timeline first<\/button><\/form>/);
+  assert.match(await render("id=web", "timeline"), /This tab opens on the timeline first\.<\/p><form class="act" data-action="roadmap-view"[^]*?name="view" value="lanes"/);
+  assert.doesNotMatch(await render("id=web", "lanes", "viewer"), /data-action="roadmap-view"/, "a viewer reads it and changes nothing");
 });
 
 test("the code check's cases: Azure pull requests, an ambiguous or another project's held row, a forecast out of bounds, a cycle beside its dependant", async () => {

@@ -71,6 +71,7 @@ STATUS = {
     "WorkIntegrations": (PLANNED, "#1323. An integration in one Confirm, in the one layout of #1352."),
     "WorkCredentials": (PLANNED, "#1311. What jobs hold, in the one layout of #1352."),
     "WorkOutcomes": (PLANNED, "#1308. Run outcomes and #1327's delivered work, in the one layout of #1352."),
+    "WorkRoadmap": (BUILT, "Built by #1363, part of #1352: a project's Roadmap tab, its goals, lanes, a plan, what waits for you, what changed, how it is kept as controls and its timeline. The goal's slack and path wait for #1308; Last update opens the run until WorkRoadmapRun."),
     "WorkGoal": (BUILT, "Built by #1310, part of #1352: a goal as several tasks in New task, its plan's page with Close plan, the plan on the Roadmap, and drive waiting for what a task needs. Home's date of a plan waits for a later part."),
     "SetupScreen": (BUILT, "Built by PR #784 (#774). Bounded local setup; browser GitHub App creation remains open."),
     "RunsScreen": (BUILT, "In main since #746."), "RunsPhone": (BUILT, "In main since #746."),

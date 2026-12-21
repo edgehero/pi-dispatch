@@ -130,8 +130,8 @@ test("the Add box adds at once as a drop moves, the focus back in it; Not on the
   assert.equal(w.document.activeElement, w.document.querySelector("[data-board-add] input[name=item]"), "the focus back in the Add box, for the next item");
   assert.ok(shown(w.document.querySelector("[data-board-undo]")), "its Undo takes it off the lanes again");
   // Not on the roadmap: #6 is open and on no lane; its Add to Later is the item's move, at once.
-  const notOn = w.document.querySelector("details.rm-notin");
-  assert.deepEqual(notOn.querySelectorAll("li.rm-item .code").map((c) => c.getAttribute("title") ?? c.textContent), [R(6)]);
+  const notOn = w.document.querySelector("details[data-roadmap-noton]");
+  assert.deepEqual(notOn.querySelectorAll("li .code").map((c) => c.getAttribute("title") ?? c.textContent), [R(6)]);
   const later = notOn.querySelectorAll("button[type=submit]").find((b) => b.textContent.trim() === "Add to Later");
   w.submit(later.closest("form"), later);
   assert.deepEqual(w.fetch.open("/api/act/roadmap-move/preview").body, { project: "web", ref: R(6), lane: "later" });
@@ -165,11 +165,11 @@ test("an ask that waits shows until it settles: the board drawn again every few 
   await w.fetch.open("/api/roadmap/board?id=web").answer(200, await askedBoard([made]));
   assert.equal(w.document.activeElement, w.document.querySelector("[data-board-add] input[name=item]"), "the focus is back in the Add box");
   assert.equal(w.document.querySelector("[data-roadmap-asks-pending]"), null, "settled: nothing waits");
-  assert.match(w.document.querySelector(".rm-asks").textContent, /Made web#77 on web and put it in Next, 3 from the top/);
+  assert.match(w.document.querySelector("[data-roadmap-asks]").textContent, /Made web#77 on web and put it in Next, 3 from the top/);
   w.tick(10_000);
   assert.equal(w.fetch.calls.filter((c) => c.url.startsWith("/api/roadmap/board")).length, 1, "no more redraws once nothing waits");
   // Its Undo: off the lanes again, at once, and the line says the issue stays open on the forge.
-  const undo = w.document.querySelector(".rm-asks button[type=submit]");
+  const undo = w.document.querySelector("[data-roadmap-asks] button[type=submit]");
   w.submit(undo.closest("form"), undo);
   const preview = w.fetch.open("/api/act/roadmap-move/preview");
   assert.deepEqual(preview.body, { project: "web", ref: R(77), lane: null });
@@ -187,6 +187,6 @@ test("the asks' words, the Add box, Not on the roadmap and Make a new item are a
   assert.match(html, /github:acme\/web#45 is closed on the forge\./);
   for (const [role, readOnly] of [["viewer", false], ["operator", true]]) {
     const other = await askedPage(asks, { role, readOnly, items: [6] });
-    assert.doesNotMatch(other, /data-board-add|rm-asks|Not on the roadmap|data-action="roadmap-make"|data-action="roadmap-add"/, `${role}${readOnly ? ", read-only" : ""}`);
+    assert.doesNotMatch(other, /data-board-add|data-roadmap-asks|Not on the roadmap|data-action="roadmap-make"|data-action="roadmap-add"/, `${role}${readOnly ? ", read-only" : ""}`);
   }
 });

@@ -1159,6 +1159,21 @@ function roadmapTriggerRow(ctx, project) {
   return index < 0 ? { refusal: `No cron trigger keeps ${project}'s roadmap (run.roadmap with this project); add one, as examples/roadmap does. Nothing was changed.` } : { index };
 }
 
+/**
+ * Issue #1363: a file action whose plan says it only narrows (`narrows`, planRoadmapSettings') answers its preview with `atOnce`,
+ * which a form marked `data-at-once` confirms itself (script.mjs, "a press that applies at once"): every check, the audit row and
+ * the Undo as for any other. A plan that widens, or says nothing, waits for a person's Confirm.
+ */
+function atOnceWhenNarrows(action) {
+  return {
+    ...action,
+    async preview(body, ctx) {
+      const out = await action.preview(body, ctx);
+      return out?.plan?.narrows === true ? { ...out, extra: { ...out.extra, atOnce: true } } : out;
+    },
+  };
+}
+
 /** The roadmap settings form's checkboxes, one per change the flow may make alone. */
 const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": "reorder", "alone-next-later": "next-later", "alone-add-later": "add-later" });
 /**
@@ -1453,8 +1468,9 @@ const configActions = [
   })),
   // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
   projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
-  // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings).
-  fileAction({
+  // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
+  // that only narrows what the flow may do says so (`atOnce`), and the Roadmap tab's form confirms it itself.
+  atOnceWhenNarrows(fileAction({
     name: "roadmap-settings",
     kind: "roadmap-settings",
     build: (body, ctx) => ctx.a.plans.planRoadmapSettings({ params: roadmapSettingsOf(body), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
@@ -1470,7 +1486,7 @@ const configActions = [
       const read = await ctx.a.roadmap.read(project);
       if (read?.drive?.real) await ctx.a.roadmap.driveSwitch("off", { project, by: typeof ctx.session?.name === "string" ? ctx.session.name : "console", role: ctx.session?.role === "agent" ? "agent" : "person" });
     },
-  }),
+  })),
   ...councilActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   optOutEndAction(fileAction({
     name: "project-delete",

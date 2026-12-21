@@ -1361,6 +1361,11 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const narrowed = [...wasAlone].filter((k) => !(after.alone ?? []).includes(k));
   if (widened.length > 0) lines.push(`the flow may now ${widened.join(", ")} alone`);
   if (narrowed.length > 0) lines.push(`${narrowed.join(", ")} now waits for you`);
+  // Issue #1363: a change that only narrows what the flow may do applies at once, as a council's does (DES-COUNCIL-NARROWS-ALONE):
+  // a mode no higher, limits no higher, nothing more it may do alone, the goals and the hour as they were. Anything else, a goal
+  // changed included, waits for a person's Confirm. A roadmap that had no block is no narrowing: its first block may start it.
+  const MODE_RANK = { off: 0, advise: 1, keep: 2, drive: 3 };
+  const narrows = was !== null && lines.length > 0 && widened.length === 0 && (MODE_RANK[after.mode] ?? 9) <= (MODE_RANK[was.mode] ?? -1) && (after.goals ?? null) === (was.goals ?? null) && (after.hour ?? null) === (was.hour ?? null) && after.nowLimit <= was.nowLimit && after.movesPerUpdate <= was.movesPerUpdate;
   return projectPlan({
     paths,
     env,
@@ -1368,7 +1373,7 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
     planned: judged.planned,
     title: `Change ${cur.id}'s roadmap settings`,
     message: `project ${cur.id} roadmap:\n${JSON.stringify(storedRoadmap(was) ?? null)}\nto ${JSON.stringify(storedRoadmap(after))}${lines.length > 0 ? `\n${lines.join("\n")}` : ""}`,
-    extra: { before: was, after, project: cur.id },
+    extra: { before: was, after, project: cur.id, narrows },
     fs,
   });
 }

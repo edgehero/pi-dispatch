@@ -114,24 +114,32 @@ when it finishes (within 10 minutes of the last one kept).
 
 ## The Roadmap tab
 
-Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap).
+Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap), drawn as the WorkRoadmap card
+draws it (#1363): the goals, the lanes and a plan on the left, what waits for you, what changed and how the roadmap is
+kept on the right, and the timeline across the page under them.
 
-- **Lanes**: Now (with its limit), Next and Later side by side across the page's width (one under another on a
-  phone), and, folded under them, Not planned. Each item shows its reference, whether it is a pull request or a draft, the open pull
-  request that closes it, its pin, what blocks it, its forecast and, for an operator, the flow's one-line reason. An
-  item the last read no longer found open is marked closed on the forge; it leaves at the next update. A project with
-  several repositories has a filter per repository. The page shows references, not titles: pi-dispatch keeps no issue
-  text.
+- **Goals**: your goals, as you wrote them (only an operator sees them), how many items closed in the last 14 days
+  against what is open on Now, Next and Later, and a tile for the slack and the path to a goal, which wait for
+  forecasts from outcomes (#1308). Above them, each state the roadmap is in, with what is left to do: no roadmap yet,
+  no trigger keeps it, its automation switched off, the first update not run, the last update refused or clamped, the
+  forge mirror not written, items closed on the forge, a viewer's page, a console that takes no changes.
+- **Now, Next, Later**: Now (of its limit), Next and Later side by side (one under another on a narrow screen), and,
+  folded under them, Not planned. Each item shows its reference, its lane badge (where its task stands, as Home and
+  Tasks name it: In line, Working, Needs you, In review, Ready to merge, Done; else Blocked or Not started) and its
+  marks: from a plan, pinned by you, put here by an agent, a job or a resident, blocked by an item, its open pull
+  request. Under it, for an operator, its title where pi-dispatch has worked on it (the roadmap itself keeps no issue
+  text) and the flow's one-line reason after the pencil; for everyone, pi-dispatch's facts after the shield: what holds
+  it, what it cost so far, its forecast, what it is a part of and what it waits on and holds up. A legend under the lanes
+  says the three marks: a title in bold is the issue's, the pencil the flow's, the shield pi-dispatch's. An item the
+  last read no longer found open says Done; it leaves at the next update. A project with several repositories has a
+  filter per repository.
 - **Short references**: a reference drops what every repository of the project shares: the forge when they are all on
   one forge, the owner when they all have one owner (`web#12` for a project of `github:acme/web` alone,
   `github:billing#41` for `github:acme/billing` and `gitlab:acme/billing-ui`). A reference of a repository that is not
   one of the project's stays whole. Point at one for the whole reference; forms and the tables keep it whole too.
-- **Each mark in its tone**, with its glyph and its words: being worked blue, parked purple, held grey, blocked yellow
-  with the chain, an open pull request and closed on the forge green, pinned grey with the flag ("pinned by you"; a
-  viewer reads "pinned by a person"). A project's Overview draws the same marks.
 - **Moving items**: drag an item to another lane, or up and down its own; the place it will land shows while you drag.
   Hold Cmd (on a Mac) or Ctrl and click items to pick several, then drag one of them to move them together, in the order they stood. On
-  a phone, and from the keyboard, the small **Move** at the end of an item's first line opens to **To the top**,
+  a phone, and from the keyboard, the small **Move** under an item opens to **To the top**,
   **Up**, **Down**, **To the bottom**, one button for each other lane, and **Pin**. A move applies at once: the board
   is drawn again where you are, a line above it says what moved and where ("Moved github:acme/web#21 to Next, 2 of
   3."), a screen reader hears the same, and **Undo** beside it puts each item back in its lane at its place, as the
@@ -141,19 +149,37 @@ Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, t
   every change on the console does. Viewers, and a console that takes no changes, show no drag and no Move.
 - **Adding items**: under the lanes, the **Add** box, **Not on the roadmap** and **Make a new item**
   ([Adding and making items](#adding-and-making-items), below).
-- **Under the lanes**, side by side where there is room: Waiting for you, Drive, Goals and Settings.
-- **Waiting for you**: in advise mode, the last update's whole proposal, with Apply the proposal and Keep as is. In
-  keep mode, each request the flow could not make alone (into or out of Now, a drop, new goals), with what Apply and
-  Keep as is each do and the flow's reason. Each is checked again against the roadmap as it is when you answer: a
-  proposal made on an older roadmap, and a request whose item moved, closed or is pinned, are refused with what to do.
-  Tasks > Needs you lists each project whose roadmap waits for you, and Decide on its row opens its tab.
-- **Goals and Settings**: your goals (only an operator sees them), the mode, the Now limit, the moves an update makes
-  and what the flow may change alone. Drive is not offered yet.
-- **What changed**: the newest changes from the roadmap's log, each with who made it: the flow (with its run) or a
-  person.
-- **Timeline**: switch Lanes to Timeline for the roadmap as a Gantt ([The Timeline](#the-timeline), below).
+- **Waiting for you**: a line for each thing that waits: an item a run parks (Answer it, in Needs you) or a resident
+  asks about (its question on its page), an item the flow's update says waits for you, and then what the update left:
+  in advise mode its whole proposal, with Apply the proposal and Keep as is; in keep mode each request the flow could
+  not make alone (into or out of Now, a drop, new goals), with why it waits, what Apply and Keep as is each do, the
+  flow's reason and what the project's council made of it. Each is checked again against the roadmap as it is when you
+  answer: a proposal made on an older roadmap, and a request whose item moved, closed or is pinned, are refused with
+  what to do. Tasks > Needs you lists each project whose roadmap waits for you, and Decide on its row opens this list.
+- **What changed, and why**: a line for each change of the roadmap's log, newest first: what became of it, who made it
+  (the flow with its run, a job, a resident, a person or an agent) and when, and for an operator the flow's reason for
+  where the item stands. The newest line of an item that still stands where that change put it has **Undo**, which moves
+  it back, as a move does.
+- **How this roadmap is kept**: the mode (Off, Advise, Keep, Drive), the limits (how many Now holds, how many moves an
+  update makes, a row each with its box) and, folded, what the flow may change alone (a switch each for reordering Next
+  and Later, moving between them and adding to Later; moving into or out of Now, dropping and the goals are never the
+  flow's alone), with **Preview changes**. A project with no roadmap yet starts from projects.json's defaults: off, Now
+  of 2, 3 moves an update, all three switches on. A change that only narrows what the flow may do (a lower mode or
+  limit, a box unticked, nothing else changed) applies at once, with its Undo; one that widens it, or turns drive on,
+  shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
+  the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
+  of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
+  fleet chat** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
+  update's run. In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
+  switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
+  apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
+  the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
+  never happens, in any mode.
+- **Timeline**: the roadmap as a timeline, under the rest ([The Timeline](#the-timeline), below).
+- **Update now**, at the head of the page, runs the flow at once where a trigger keeps the roadmap (a paid run, with a
+  preview; a person's).
 
-Viewers see references, lanes, pins and pi-dispatch's facts; the flow's reasons and the goals are shown to operators.
+Viewers see references, lanes, statuses, pins and pi-dispatch's facts; titles, the flow's reasons and the goals are shown to operators.
 Every change is audited, and every change but a move or an add on the board goes through a preview and a confirm (a
 move or an add applies at once, with its Undo beside it: the owner's decisions of 7 and 8 Dec 2026, #1294). An agent token may make the same changes at once
 (below); the goals, the mode, Update now, drive's switch and making a new item on the forge are yours alone (an agent's
@@ -258,34 +284,42 @@ items API. A parent the host's GitLab account cannot see is not named.
 
 ### The Timeline
 
-**Lanes or Timeline** switches the tab to a Gantt: a row per item under its lane, its reference and (for an operator)
-the flow's one-line reason beside it. Every item of Now, Next and Later is a bar: the flow's forecast where it made one
-(outlined), otherwise an estimate (dashed): the roadmap's order in time, three days an item, your Now limit at a time,
-never before what it depends on. An item being worked or parked is solid up to today; one blocked on the forge is
-hatched. An item that waits for a person (a run of it parked, a resident's question about it, the flow's word that it
-waits) and has no forecast takes no Now slot: it is drawn as parked from the day it began waiting to three days after
-today, and what depends on it starts after that. A note beside each bar says what holds it (parked: waits for you,
-parked with a resident's cue words, waits for you since a day, held until a date, blocked by, being worked, its open
-pull request, closed on the forge, pinned by you, after an item that waits for you, or starts when a Now slot frees).
-What it waits on is a cornered arrow, the forge's blocking links in the attention colour; today is a dashed line. Each
-row's reference is short as on the lanes. A legend under the chart names each mark: done, being worked, parked to
-today, waits for a person after today, held, blocked, a forecast, an estimate, closed as not planned, and the two kinds
-of arrow. The table beside it says the same in words, with whole references, and is what a phone shows.
+**Timeline: what waits on what** draws the roadmap in time, under the lanes and the rest (or first, where the project
+opens on it): a band each for Now, Next and Later, a row per item with its short reference (whole when you point at it)
+and, for an operator, its title where pi-dispatch knows it. Every item is a bar: the flow's forecast where it made one
+(dashed, in the running tint), otherwise an estimate (dashed, grey): the roadmap's order in time, three days an item,
+your Now limit at a time, never before what it depends on. An item being worked is solid up to today and its forecast
+after it; one parked is solid from when it began to wait and stalled (dashed) after today; one blocked on the forge is
+hatched in the attention tone. An item that waits for a person (a run of it parked, a resident's question about it, the
+flow's word that it waits) and has no forecast takes no Now slot: it is drawn from the day it began waiting to three
+days after today, and what depends on it starts after that. One note beside each bar says what holds it, in your words
+(needs you and which run asks, needs your approval, a resident's cue, waits for you since a day, blocked by, running,
+held until a day, its open pull request, after an item that waits for you, from a plan, pinned). What an item waits on
+is an arrow from the end of that item to its start: solid for the forge's links, dashed where only the flow named it,
+in the attention tone from an item that is stuck. Today is a dashed red line, and the weeks start on Mondays (UTC). The
+range is **The whole roadmap** or **2 weeks** (from the week before today to two weeks after it, `?range=2w`). The whole
+roadmap is drawn from at most four weeks before today and for at most 16 weeks, so a long roadmap keeps bars you can
+read and a week's day is written only where it does not run into the next; a line under it says how many items lie
+after those weeks, and the table holds every one. A legend under it names each mark; the notes say what an estimate is and what the forge's lists left out; and **The same, as a
+table**, folded, says every row in words with whole references, for a screen reader and a phone.
 
-Under the lanes, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, solid green
+The server draws it, in the page itself: it needs no script, and the same roadmap on the same day draws the same
+picture. Its path to a goal date, the goal's slack and other projects' items that wait on this one are not drawn: no
+goal has a date in projects.json, and a forecast from outcomes waits for #1308.
+
+Under Later, **Done (14 days)**: every item of the project closed in the last 14 days as a finished bar, solid green
 (the ok tone) with a check (done, merged, or closed), or dotted grey with a cross when it was closed as not planned,
 ending the day it closed. An item a lane still holds that was closed on the forge is drawn green too. It
 starts where the roadmap first held the item on Now, Next or Later, else when it was opened, and never more than 28
-days back (the table says the real day). The lanes fold the same items under Not planned, as **Done**, with how and
-when each was closed.
+days back (the table says the real day).
 
-On a project's own Timeline an operator drags a row by its reference up or down within its lane, which moves the item
-there as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A move to another lane is
-made on the lanes or from the item's Move.
+On a project's own timeline an operator drags a row by its label up or down within its lane, which moves the item there
+as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
+and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
-The tab opens in the project's default view: Lanes, unless you (or an agent, the fleet chat included:
-`dispatch_roadmap_view`) made the Gantt the default with **Make this the default**. An address that names a view opens
-that one.
+The tab opens with the lanes first, unless you (or an agent, the fleet chat included: `dispatch_roadmap_view`) made the
+timeline the project's default with **Open it on the timeline first** under it. An address that names a view
+(`?view=lanes` or `?view=timeline`) opens that one first.
 
 **Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
 arrows across projects, and one Done (14 days) group at the bottom: every project's most recently closed 50, each
@@ -380,15 +414,18 @@ Drive will start the runs of the items in Now. Before it may, it keeps a record 
 4. Each time a person starts that trigger's job on an issue (by applying its label), the start is compared with what
    drive would have started just before it.
 
-The Roadmap tab's Drive card shows the last choice and the record. Real starts open at nine matching starts of the last
-ten, and only once someone switches them on (below). A start is compared with the last update's choice: when you move an item
+The Roadmap tab shows the last choice and the record under How this roadmap is kept, in drive mode: the record as a bar
+of ten, what drive would start now or why nothing (Now is empty or full, nothing in it to start, nothing a person put
+there, it waits for what blocks it, no trigger opts in, the queues could not be read), and, in the fold Drive's record,
+its last start, the label automation it starts runs with and each start compared. Real starts open at nine matching starts of the last ten, and only once someone switches
+them on (below); below the bar the switch is drawn shut, with how far there is to go. A start is compared with the last update's choice: when you move an item
 into Now yourself, drive's choice follows at the next update. Replicas, a question's or an approval's follow-up run,
 and a recovery are not new starts and are not compared.
 
 ### Real starts
 
 Once the shadow record meets its bar (nine of the last ten), real starts may be switched on for the project: **Switch
-real starts on** on the Drive card, an agent (`dispatch_roadmap_drive_on`), or a job or a resident of the project. From then on, after each update, drive starts the item it would start, with the
+real starts on** under How this roadmap is kept, an agent (`dispatch_roadmap_drive_on`), or a job or a resident of the project. From then on, after each update, drive starts the item it would start, with the
 drive trigger's job, exactly the job that trigger's label would start on that issue. Before each start it checks
 everything again: the mode is drive, real starts are on, nothing stopped drive, the queues are not paused, the trigger
 is still in the triggers file, and the issue is open and still in Now, put there by a person, an agent, a job or a

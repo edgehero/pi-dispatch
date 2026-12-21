@@ -7891,6 +7891,19 @@ test("issue #1254: a person, or an operator's agent, moves, pins, applies and ke
   const file = JSON.parse(readFileSync(paths.projectsFile, "utf8"));
   assert.equal(file.version, 2, "a roadmap block needs version 2");
   assert.deepEqual(file.projects[0].roadmap, { mode: "keep", goals: "Ship the checkout", nowLimit: 2, movesPerUpdate: 3, alone: ["reorder"] });
+  // Issue #1363: a change that only narrows what the flow may do says so (`atOnce`), and the Roadmap tab's form confirms it
+  // itself; one that widens it, new goals and drive wait for a person's Confirm.
+  const atOnce = async (body) => (await c.act("roadmap-settings", { project: "web", ...body })).json().atOnce === true;
+  assert.equal(await atOnce({ mode: "advise", aloneSet: "1", "alone-reorder": true }), true, "a lower mode");
+  assert.equal(await atOnce({ aloneSet: "1" }), true, "a box unticked");
+  assert.equal(await atOnce({ nowLimit: "1", movesPerUpdate: "2" }), true, "lower limits");
+  assert.equal(await atOnce({ aloneSet: "1", "alone-reorder": true, "alone-add-later": true }), false, "a box ticked widens");
+  assert.equal(await atOnce({ mode: "drive" }), false, "drive, though it starts nothing yet");
+  assert.equal(await atOnce({ nowLimit: "3" }), false, "a higher Now limit");
+  assert.equal(await atOnce({ movesPerUpdate: "5" }), false, "more moves an update");
+  assert.equal(await atOnce({ hour: 7 }), false, "another hour is no narrowing");
+  assert.equal(await atOnce({ goals: "Ship the export first" }), false, "new goals are the person's to confirm");
+  assert.equal(await atOnce({ mode: "advise", goals: "Ship the export first" }), false, "a narrowing beside new goals waits for the goals");
   // Settled by what it is, never by its number: a dismiss previewed on #2 removes that request after another person
   // dismissed #1 in between, and an Apply of a request settled since is refused.
   const req = (n, to) => ({ kind: "next-later", ref: ref(n), from: "next", to });

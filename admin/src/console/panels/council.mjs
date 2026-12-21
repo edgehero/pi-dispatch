@@ -132,7 +132,7 @@ function waitingRow(view, record) {
   return s.parked.find((row) => row?.answered !== true && councilIdOfRow(row) === record.id) ?? null;
 }
 /** Where a person decides that row: its task, or the roadmap it waits on. */
-const decideHref = (view, record, row) => (isRoadmap(record) ? `${hrefOf("project-roadmap", { id: record.project })}#p-roadmap-waiting` : askHref(view, row));
+const decideHref = (view, record, row) => (isRoadmap(record) ? `${hrefOf("project-roadmap", { id: record.project })}#p-wrm-waiting` : askHref(view, row));
 
 const tookOf = (record) => (councilStarted(record) && record.endedAt !== null ? durText(record.endedAt - record.startedAt) : null);
 const spentHtml = (record) => (!councilStarted(record) ? "nothing spent" : record.state !== "finished" ? html`up to ${moneyHtml(record.capMicros)}` : record.costMicros === null ? "cost not known" : moneyHtml(record.costMicros, { spent: true }));

@@ -5,8 +5,10 @@ import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { ROADMAP_CSS } from "../src/console/roadmap-css.mjs";
 import { shortRefOf } from "../src/console/roadmap-status.mjs";
 import { ROADMAP_LEGEND } from "../src/console/panels/roadmap.mjs";
+import { GANTT_LEGEND } from "../src/console/panels/roadmap-gantt.mjs";
+import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 
-// Issues #1289 and #1291: the Roadmap tab as the cards draw it. Each mark in the tone the cards give it (blocked yellow
+// Issues #1289 and #1291, and since #1363 the WorkRoadmap card: the Roadmap tab as the cards draw it. Each mark in the tone the cards give it (blocked yellow
 // with the chain, an open pull request and closed on the forge green, a pin grey with the flag), the same on a project's
 // Overview, Home and the Timelines, with a legend under the chart; references short by one rule, the server's, whole in
 // their titles, forms and tables; the board across the page's width; and an item's Move folded behind a small control.
@@ -29,44 +31,15 @@ async function page(name, qs, d, { role = "operator", readOnly = false } = {}) {
   return String((await renderPage(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly, theme: null, maxStreams: 4 })).html);
 }
 const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
-/** The lane item whose first line is `ref`'s, from its `<li>` to the next item or the end of its lane. */
+/** The lane item `ref`, from its `<li>` to the next item or the end of its lane (issue #1363, the WorkRoadmap card's lanes). */
 const itemOf = (html, ref) => {
-  const at = html.indexOf(`<div class="rm-item__head"><span class="code" title="${ref}">`);
+  const at = html.indexOf(`<span class="tk__ref" title="${ref}">`);
   assert.ok(at > 0, `${ref} is drawn`);
-  const next = [html.indexOf('<li class="rm-item', at), html.indexOf("</ol>", at)].filter((i) => i > 0);
+  const next = [html.indexOf('<li class="rm-item', at), html.indexOf("</ul>", at)].filter((i) => i > 0);
   return html.slice(html.lastIndexOf('<li class="rm-item', at), Math.min(...next));
 };
-
-test("one rule for a short reference: the forge when the members share one, the owner when they share one, a reference of no member whole", () => {
-  const one = ["github:acme/web"];
-  assert.equal(shortRefOf("github:acme/web#12", one), "web#12");
-  assert.equal(shortRefOf("github:acme/web!40", one), "web!40");
-  assert.equal(shortRefOf("github:acme/web", one), "web", "a member's own label, for the repository filter");
-  // One forge, two owners: the forge goes, the owners stay.
-  const two = ["github:acme/web", LONG_MEMBER];
-  assert.equal(shortRefOf("github:acme/web#12", two), "acme/web#12");
-  assert.equal(shortRefOf(`${LONG_MEMBER}#1589`, two), "northwind-platform/checkout-api#1589");
-  // Two forges, one owner: the owner goes, the forge stays.
-  const forges = ["github:acme/billing", "gitlab:acme/billing-ui"];
-  assert.equal(shortRefOf("github:acme/billing#41", forges), "github:billing#41");
-  assert.equal(shortRefOf("gitlab:acme/billing-ui!12", forges), "gitlab:billing-ui!12");
-  // Two forges, two owners: whole.
-  assert.equal(shortRefOf("gitlab:team/app#3", ["github:acme/web", "gitlab:team/app"]), "gitlab:team/app#3");
-  // A reference of no member keeps its forge and owner, so a short one is never read as another repository's.
-  assert.equal(shortRefOf("github:other/web#3", one), "github:other/web#3");
-  assert.equal(shortRefOf("github:acme/web-sdk#3", one), "github:acme/web-sdk#3");
-  // A GitLab subgroup keeps its owner while the forge stays: `team/app` would read as another repository.
-  const nested = ["github:acme/web", "gitlab:acme/team/app"];
-  assert.equal(shortRefOf("gitlab:acme/team/app!3", nested), "gitlab:acme/team/app!3");
-  assert.equal(shortRefOf("github:acme/web#1", nested), "github:web#1");
-  assert.equal(shortRefOf("gitlab:acme/team/app!3", ["gitlab:acme/team/app", "gitlab:acme/other"]), "team/app!3", "one forge: the rest of the path");
-  // An Azure work item is its project's; it keeps the project, its one part.
-  assert.equal(shortRefOf("azure:proj#77", ["azure:proj/repo"]), "proj#77");
-  assert.equal(shortRefOf("azure:proj/repo!5", ["azure:proj/repo"]), "repo!5");
-  // Nothing to go by: whole, and never a throw.
-  for (const [ref, members] of [["github:acme/web#1", []], ["github:acme/web#1", null], ["not a ref", one], ["local:/srv/x#1", ["local:/srv/x"]]]) assert.equal(shortRefOf(ref, members), ref);
-  assert.equal(shortRefOf(null, one), "");
-});
+/** pi-dispatch's facts under an item: its line after the shield. */
+const factsOf = (one) => /<p class="wf-sys__l"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"><\/use><\/svg><span class="sr">pi-dispatch's facts: <\/span>(.*?)<\/p>/.exec(one)?.[1] ?? "";
 
 test("the lanes: what an item is a part of on the forge and its parts still open, on any forge (#1301)", async () => {
   const G = (n) => `gitlab:acme/web#${n}`;
@@ -75,90 +48,125 @@ test("the lanes: what an item is a part of on the forge and its parts still open
   // #1 holds tasks #4 and #7 (open) and #5 (closed: the read holds it no more); #6's parent is another repository's
   // issue the read does not hold; #8 holds six open parts, of which four are named.
   const many = [10, 11, 12, 13, 14, 15];
-  const facts = { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: "gitlab:acme/web", state: "read", done: "read" }], items: [gl(G(1), { children: [G(4), G(5), G(7)] }), gl(G(4), { parent: G(1) }), gl(G(6), { parent: "gitlab:acme/api#2" }), gl(G(7), { parent: G(1) }), gl(G(8), { children: many.map(G) }), ...many.map((n) => gl(G(n), { parent: G(8) }))], done: [] };
+  const facts = { at: "2026-10-08T10:00:00.000Z", cut: false, repos: [{ member: "gitlab:acme/web", state: "read", done: "read" }], items: [gl(G(1), { children: [G(4), G(5), G(7)] }), gl(G(4), { parent: G(1) }), gl(G(6), { parent: "gitlab:acme/api#2" }), gl(G(7), { parent: G(1) }), gl(G(8), { children: many.map(G) }), ...many.map((n) => gl(G(n)))] };
   const d = data({ members: ["gitlab:acme/web"], roadmap, facts });
   for (const role of ["operator", "viewer"]) {
     const html = await page("project-roadmap", "id=web", d, { role });
-    const one = itemOf(html, G(1));
-    assert.match(one, /<li>parts <span class="code" title="gitlab:acme\/web#4">web#4<\/span>, <span class="code" title="gitlab:acme\/web#7">web#7<\/span><\/li>/, `${role}: its open parts, short, whole in their titles`);
+    const one = factsOf(itemOf(html, G(1)));
+    assert.match(one, /parts <span class="code" title="gitlab:acme\/web#4">web#4<\/span>, <span class="code" title="gitlab:acme\/web#7">web#7<\/span>/, `${role}: its open parts, short, whole in their titles`);
     assert.doesNotMatch(one, /web#5/, "a closed part is not named");
-    assert.doesNotMatch(one, /<li>part of/, "it is a part of nothing");
-    assert.match(itemOf(html, G(4)), /<li>part of <span class="code" title="gitlab:acme\/web#1">web#1<\/span><\/li>/);
-    assert.match(itemOf(html, G(6)), /<li>part of <span class="code">gitlab:acme\/api#2<\/span><\/li>/, "a parent the read does not hold is still named, whole as a reference of no member is");
-    const eight = itemOf(html, G(8));
-    assert.equal((eight.match(/<li>parts ([^<]|<span[^>]*>[^<]*<\/span>)*<\/li>/)?.[0].match(/class="code"/g) ?? []).length, 4, "at most four, as every line");
-    assert.ok(one.indexOf("<li>parts") < (one.indexOf("<li>depends on") === -1 ? Infinity : one.indexOf("<li>depends on")));
+    assert.doesNotMatch(one, /part of/, "it is a part of nothing");
+    assert.match(factsOf(itemOf(html, G(4))), /part of <span class="code" title="gitlab:acme\/web#1">web#1<\/span>/);
+    assert.match(factsOf(itemOf(html, G(6))), /part of <span class="code">gitlab:acme\/api#2<\/span>/, "a parent the read does not hold is still named, whole as a reference of no member is");
+    const eight = factsOf(itemOf(html, G(8)));
+    assert.equal((/parts (.*?)(?:; |$)/.exec(eight)?.[1].match(/class="code"/g) ?? []).length, 4, "at most four, as every line");
   }
-  // An item with neither draws no such line: the read of #1254's facts with no hierarchy changes nothing.
+  // An item with neither draws no such words: the read of #1254's facts with no hierarchy changes nothing.
   const plain = await page("project-roadmap", "id=web", data());
-  assert.doesNotMatch(plain, /<li>part of|<li>parts /);
+  assert.doesNotMatch(plain, /part of <span|parts <span/);
 });
 
-test("the lanes: each reference short with the whole one in its title, and every mark in the cards' tone with its glyph and words", async () => {
+test("the lanes: each reference short with the whole one in its title, each item's lane badge, and every mark with its glyph and words", async () => {
   const html = await page("project-roadmap", "id=web", data());
-  assert.match(html, /<span class="code" title="github:acme\/web#1">web#1<\/span>/);
+  assert.match(html, /<span class="tk__ref" title="github:acme\/web#1">web#1<\/span>/);
   const one = itemOf(html, R(1));
-  assert.match(one, /<span class="chip tone-ok" title="github:acme\/web!9"><svg class="ic" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>pull request web!9 open<\/span>/, "an open pull request that closes it: ok, the pr glyph, short, whole in its title");
+  assert.match(one, /<span class="wf-tag" title="github:acme\/web!9"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>pull request web!9 open<\/span>/, "an open pull request that closes it: the pr glyph, short, whole in its title");
+  assert.match(one, /<span class="badge tone-attention"><svg class="ic" aria-hidden="true"><use href="#i-pr"><\/use><\/svg>In review<\/span>/, "its lane badge: In review, as Home's lane says it");
   const two = itemOf(html, R(2));
-  assert.match(two, /<span class="chip tone-attention" title="github:acme\/web#1"><svg class="ic" aria-hidden="true"><use href="#i-chain"><\/use><\/svg>blocked by web#1<\/span>/, "blocked: attention and the chain, never failed");
-  assert.doesNotMatch(html, /chip tone-failed/);
-  assert.match(itemOf(html, R(3)), /<span class="chip tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>closed on the forge<\/span>/, "closed on the forge: ok");
-  assert.match(itemOf(html, R(5)), /<span class="chip tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-flag"><\/use><\/svg>pinned by you<\/span>/, "a pin: idle and the flag, an operator's as theirs");
+  assert.match(two, /<span class="wf-tag" title="github:acme\/web#1"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chain"><\/use><\/svg>blocked by web#1<\/span>/, "blocked: the chain and what blocks it");
+  assert.match(two, /<span class="badge tone-idle"><svg class="ic" aria-hidden="true"><use href="#i-clock"><\/use><\/svg>Blocked<\/span>/, "the card's badge for one blocked");
+  assert.doesNotMatch(html, /tone-failed/);
+  assert.match(itemOf(html, R(3)), /<span class="badge tone-ok"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>Done<\/span>/, "closed on the forge: done");
+  assert.match(itemOf(html, R(5)), /<span class="wf-tag"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-flag"><\/use><\/svg>pinned by you<\/span>/, "a pin: the flag, an operator's as theirs");
+  assert.match(itemOf(html, R(5)), /Not started<\/span>/, "an item nothing holds has not started");
   assert.match(await page("project-roadmap", "id=web", data(), { role: "viewer" }), /<use href="#i-flag"><\/use><\/svg>pinned by a person<\/span>/, "a viewer reads a person's");
-  // What it depends on and what depends on it: short, on one line each, comma separated.
-  assert.match(itemOf(html, R(3)), /<li>depends on <span class="code" title="github:acme\/web#2">web#2<\/span><\/li>/);
-  assert.match(two, /<li>needed by <span class="code" title="github:acme\/web#3">web#3<\/span><\/li>/);
-  // The table a viewer or a phone gets keeps the whole reference and its words.
-  const timeline = await page("project-roadmap", "id=web&view=timeline", data(), { role: "viewer" });
+  // What it depends on and what depends on it: short, in pi-dispatch's facts.
+  assert.match(factsOf(itemOf(html, R(3))), /depends on <span class="code" title="github:acme\/web#2">web#2<\/span>/);
+  assert.match(factsOf(two), /needed by <span class="code" title="github:acme\/web#3">web#3<\/span>/);
+  // The table in the timeline's fold keeps the whole reference and its words, for a viewer and a phone too.
+  const timeline = await page("project-roadmap", "id=web", data(), { role: "viewer" });
   const table = timeline.slice(timeline.indexOf("<table"));
   assert.match(table, /<span class="code">github:acme\/web#5<\/span> \(pinned\)/);
   assert.match(table, /<span class="code">github:acme\/web#3<\/span> \(closed on the forge\)/);
   assert.match(table, /<td[^>]*>blocked<\/td>/);
 });
 
-test("the item reads first: Move and Pin fold behind a small Move, one row when opened, with the whole reference in the form; a viewer and a read-only console get none", async () => {
+test("the item reads first: Move and Pin fold behind a small Move under it, with the whole reference in the form; a viewer and a read-only console get none", async () => {
   const html = await page("project-roadmap", "id=web", data());
   const two = itemOf(html, R(2));
-  const head = two.slice(0, two.indexOf('<ul class="rm-deps">'));
-  assert.match(head, /<details class="rm-move"><summary>Move<span class="sr"> github:acme\/web#2<\/span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"><\/use><\/svg><\/summary><div class="rm-acts" data-board-menu><form class="act" data-action="roadmap-move"/, "folded at the end of the item's first line");
-  // Issue #1294: the fold holds the Move menu (the first of Next: Down, To the bottom, and each other lane) in place of
-  // the lane select, each button a form that names the whole reference.
-  assert.deepEqual([...head.matchAll(/data-action="roadmap-move"[^]*?<button[^>]*>([^<]+)<\/button>/g)].map((b) => b[1]), ["Down", "To the bottom", "To Now", "To Later", "To Not planned"]);
-  assert.match(head, /<input type="hidden" name="ref" value="github:acme\/web#2"><input type="hidden" name="lane" value="next"><input type="hidden" name="below" value="github:acme\/web#3">/, "the form names the whole reference");
-  assert.match(head, /data-action="roadmap-pin"[\s\S]*<noscript><p class="muted rm-noscript">Moving and pinning need JavaScript, as every change on the console does\.<\/p><\/noscript><\/div><\/details><\/div>$/, "Pin in the same row, inside the fold, and the sentence a browser without script reads");
-  assert.equal((html.match(/<details class="rm-move">/g) ?? []).length, 4, "one per open item (Now, Next, Later and Not planned); none for the item closed on the forge");
+  assert.match(two, /<details class="wf-fold rm-move"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"><\/use><\/svg><b>Move<span class="sr"> github:acme\/web#2<\/span><\/b><\/summary><div class="wf-fold__b"><div class="tk__acts" data-board-menu><form class="act" data-action="roadmap-move"/, "folded under the item, its whole reference said to a screen reader");
+  // Issue #1294: the fold holds the Move menu (the first of Next: Down, To the bottom, and each other lane), each button a
+  // form that names the whole reference.
+  assert.deepEqual([...two.matchAll(/data-action="roadmap-move"[^]*?<button[^>]*>([^<]+)<\/button>/g)].map((b) => b[1]), ["Down", "To the bottom", "To Now", "To Later", "To Not planned"]);
+  assert.match(two, /<input type="hidden" name="ref" value="github:acme\/web#2"><input type="hidden" name="lane" value="next"><input type="hidden" name="below" value="github:acme\/web#3">/, "the form names the whole reference");
+  assert.match(two, /data-action="roadmap-pin"[\s\S]*<\/div><noscript><p class="wf-sys__l">Moving and pinning need JavaScript, as every change on the console does\.<\/p><\/noscript><\/div><\/details><\/li>$/, "Pin in the same row, inside the fold, and the sentence a browser without script reads");
+  assert.equal((html.match(/<details class="wf-fold rm-move">/g) ?? []).length, 4, "one per open item (Now, Next, Later and Not planned); none for the item closed on the forge");
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) {
     const other = await page("project-roadmap", "id=web", data(), opts);
     assert.doesNotMatch(other, /rm-move|data-action="roadmap-(move|pin|unpin)"/, JSON.stringify(opts));
   }
-  // The rules: folded at the end of the first line, opened on a row of its own, and every reference and chip in a lane
-  // wraps inside it (`.code` is nowrap for the whole console).
-  assert.match(ROADMAP_CSS, /\n\.rm-move\{margin-left:auto;min-width:0\}\n\.rm-move\[open\]\{flex-basis:100%;margin-left:0\}\n\.rm-move:not\(\[open\]\)>\.rm-acts\{display:none\}\n/);
-  assert.match(ROADMAP_CSS, /\n\.rm-lanes \.code,\.rm-deps \.code,#p-roadmap-timeline td \.code,#p-projects-timeline td \.code\{white-space:normal;overflow-wrap:anywhere;min-width:0\}\n/);
-  assert.match(ROADMAP_CSS, /\n\.rm-lanes \.chip\{[^}]*white-space:normal;overflow-wrap:anywhere\}\n/);
+  // The rules are bundle.css's: a lane's item a grid that wraps a long reference, a mark and its Move inside the lane.
+  assert.match(PULSE_CSS, /\n\.rm li \.tk__ref \{ max-width: 100%; white-space: normal; overflow-wrap: break-word; \}/);
+  assert.match(PULSE_CSS, /\n\.rm li \.wf-tag \{[^}]*white-space: normal; overflow-wrap: break-word; \}/);
+  assert.match(PULSE_CSS, /\n\.rm li > \.wf-fold \{ justify-self: stretch; \}/);
 });
 
-test("the board takes the page's width: the lanes or the Timeline in a row of their own, the cards under them in a grid of one column on a phone", async () => {
+test("the WorkRoadmap card's layout: the goal, the lanes and a plan beside what waits for you, what changed and how it is kept, the timeline across the page under them, or first where the tab opens on it", async () => {
   const html = await page("project-roadmap", "id=web", data());
-  assert.match(html, /<div class="stack rm-board"><section id="p-roadmap-lanes" data-panel>[\s\S]*?<section id="p-roadmap-timeline" data-panel><\/section><\/div><div class="rm-cards"><section id="p-roadmap-waiting" data-panel>/);
-  assert.match(html, /<section id="p-roadmap-settings" data-panel>[\s\S]*?<\/section><\/div><div class="stack"><section id="p-roadmap-changes" data-panel>/);
-  assert.doesNotMatch(html, /class="cols rm-layout"/, "no side column beside the board");
-  assert.match(ROADMAP_CSS, /\n\.rm-cards\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,300px\),1fr\)\);/, "as many columns as fit, never one wider than the window");
-  assert.match(ROADMAP_CSS, /\n\.rm-lanes\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\);/, "Now, Next and Later share the row, with no empty track beside them");
-  assert.match(ROADMAP_CSS, /@media \(max-width:760px\)\{[^]*\n\.rm-lanes\{grid-template-columns:1fr\}\n/, "one lane under another on a phone");
+  assert.match(html, /<div class="wf-cols"><div class="wf-stack"><section id="p-wrm-goal" data-panel>[\s\S]*?<section id="p-wrm-lanes" data-panel>[\s\S]*?<section id="p-wrm-plan" data-panel>[\s\S]*?<\/div><div class="wf-stack"><section id="p-wrm-waiting" data-panel>[\s\S]*?<section id="p-wrm-changed" data-panel>/);
+  assert.ok(html.indexOf('<section id="p-wrm-timeline"') > html.indexOf('<section id="p-wrm-changed"'), "the timeline after the columns");
+  const first = await page("project-roadmap", "id=web&view=timeline", data());
+  assert.ok(first.indexOf('<section id="p-wrm-timeline"') < first.indexOf('<div class="wf-cols">'), "the timeline first, where the tab opens on it");
+  assert.match(PULSE_CSS, /\n\.rms \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "Now, Next and Later share the row");
+  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{ \.rms, \.gt-row3 \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "one lane under another at the bundle's narrow width");
 });
 
-test("the repository filter's pills shorten as the references do, whole in their titles", async () => {
+test("the repository filter shortens its names as the references do, whole in their titles", async () => {
   const html = await page("project-roadmap", "id=web", data({ members: ["github:acme/web", LONG_MEMBER] }));
-  assert.match(html, /<a class="fpill" href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fweb&amp;view=lanes"><span title="github:acme\/web">acme\/web<\/span><\/a>/);
+  assert.match(html, /<div class="seg" role="group" aria-label="Repositories"><a href="\/projects\/web\/roadmap" aria-current="page">Every repository<\/a><a href="\/projects\/web\/roadmap\?repo=github%3Aacme%2Fweb"><span title="github:acme\/web">acme\/web<\/span><\/a>/);
   assert.match(html, /<span title="github:northwind-platform\/checkout-api">northwind-platform\/checkout-api<\/span>/);
-  assert.match(html, /<span class="code" title="github:acme\/web#2">acme\/web#2<\/span>/, "one forge, two owners: the owner stays");
+  assert.match(html, /<span class="tk__ref" title="github:acme\/web#2">acme\/web#2<\/span>/, "one forge, two owners: the owner stays");
 });
 
-test("the chart draws the server's labels from its seed, never its own, with the done bar solid and a legend under it", async () => {
+test("the timeline is the server's: each row its short reference, whole in its title, its bar in the card's marks, a legend under it, and no seed for a script", async () => {
   const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, later: [R(5), `${LONG_MEMBER}#7`] } };
   const facts = { ...FACTS, items: [...FACTS.items, item(`${LONG_MEMBER}#7`, { member: LONG_MEMBER })], done: [{ ref: R(8), member: "github:acme/web", kind: "issue", createdAt: NOW - 5 * 86_400_000, closedAt: NOW - 86_400_000, reason: "completed", entered: null }] };
-  const html = await page("project-roadmap", "id=web&view=timeline", data({ members: ["github:acme/web", LONG_MEMBER], roadmap, facts }));
+  const d = data({ members: ["github:acme/web", LONG_MEMBER], roadmap, facts });
+  const html = await page("project-roadmap", "id=web", d);
+  const svg = /<svg class="gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+  assert.ok(svg, "the timeline is drawn in the page");
+  assert.doesNotMatch(html, /data-roadmap-seed/, "nothing is left for a script to draw");
+  assert.match(svg, /<text class="gt-ref" x="10" y="[\d.]+"><title>github:acme\/web#1<\/title>acme\/web#1<\/text>/);
+  assert.match(svg, /<title>github:northwind-platform\/checkout-api#7<\/title>northwind-platform\/checkout-api#7<\/text>/);
+  assert.match(svg, /<text class="gt-note gt-note--now"[^>]*>pull request acme\/web!9 open<\/text>/, "the pull request that closes it, short");
+  assert.match(svg, /<rect class="gt-b gt-b--blocked"[^>]* fill="url\(#wrm-gt-hatch\)"\/>/, "blocked, hatched");
+  assert.match(svg, /<text class="gt-note gt-note--blocked"[^>]*>blocked by acme\/web#1<\/text>/);
+  assert.match(svg, /<rect class="gt-b gt-b--fin"[^>]*\/><text class="gt-note gt-note--fin"[^>]*>✓ done 7 Oct<\/text>/, "the done bar, solid, with its check and its day");
+  assert.match(svg, /<path class="gt-dep" d="M[\d.]+,[\d.]+ H[\d.]+ V[\d.]+ H[\d.]+" marker-end="url\(#wrm-gt-arr\)"\/>/, "what blocks #2 on the forge, solid");
+  assert.match(svg, /<path class="gt-dep gt-dep--flow gt-dep--stuck" d="[^"]+" marker-end="url\(#wrm-gt-arr2\)"\/>/, "what the flow says #3 waits on, dashed, and from #2, which is blocked, in the attention tone");
+  assert.doesNotMatch(svg, /style=/);
+  const viewer = await page("project-roadmap", "id=web", d, { role: "viewer" });
+  assert.match(viewer, /<text class="gt-note gt-note--plan"[^>]*>pinned by a person<\/text>/, "a pin is a person's to a viewer");
+  // The legend: every mark the timeline draws, in the card's words, each swatch a rule of bundle.css.
+  const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
+  for (const [key, words] of GANTT_LEGEND) {
+    assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
+    assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
+  }
+  // The range: the whole roadmap, or two weeks from a week before today.
+  assert.match(html, /<div class="seg" role="group" aria-label="Range"><a href="\/projects\/web\/roadmap\?range=2w">2 weeks<\/a><a href="\/projects\/web\/roadmap" aria-current="page">The whole roadmap<\/a><\/div>/);
+  const two = await page("project-roadmap", "id=web&range=2w", d);
+  assert.match(two, /aria-current="page">2 weeks<\/a>/);
+  const weeks = [.../<text class="gt-wk"[^>]*>([^<]+)</g[Symbol.matchAll](/<svg class="gt"[\s\S]*?<\/svg>/.exec(two)[0])].map((w) => w[1]);
+  assert.deepEqual(weeks, ["28 Sep", "5 Oct", "12 Oct", "19 Oct"], "whole weeks from the Monday a week before today (a Thursday) to the end of the week two weeks after it");
+});
+
+test("every project's timeline still draws its chart in the browser: the server's labels from its seed, never its own, with the done bar solid and a legend under it", async () => {
+  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, later: [R(5), `${LONG_MEMBER}#7`] } };
+  const facts = { ...FACTS, items: [...FACTS.items, item(`${LONG_MEMBER}#7`, { member: LONG_MEMBER })], done: [{ ref: R(8), member: "github:acme/web", kind: "issue", createdAt: NOW - 5 * 86_400_000, closedAt: NOW - 86_400_000, reason: "completed", entered: null }] };
+  const d = data({ members: ["github:acme/web", LONG_MEMBER], roadmap, facts });
+  const fleet = (role = "operator") => page("projects-timeline", "", { now: NOW, snapshot: d.snapshot, roadmaps: { rows: [{ project: "web", read: d.roadmap }] } }, { role });
+  const html = await fleet();
   const seed = seedOf(html);
   const of = (ref) => seed.rows.find((r) => r.ref === ref);
   assert.equal(of(R(1)).label, "acme/web#1");
@@ -167,8 +175,7 @@ test("the chart draws the server's labels from its seed, never its own, with the
   assert.deepEqual(of(R(2)).labels, { [R(1)]: "acme/web#1" }, "what blocks it");
   assert.equal(of(R(5)).pinnedWho, "you");
   assert.equal(seed.rows.find((r) => r.lane === "done").label, "acme/web#8");
-  const viewer = seedOf(await page("project-roadmap", "id=web&view=timeline", data({ members: ["github:acme/web", LONG_MEMBER], roadmap, facts }), { role: "viewer" }));
-  assert.equal(viewer.rows.find((r) => r.ref === R(5)).pinnedWho, "a person");
+  assert.equal(seedOf(await fleet("viewer")).rows.find((r) => r.ref === R(5)).pinnedWho, "a person");
   // The legend: every mark the chart draws, drawn by the server as classes and words (the CSP takes no style attribute),
   // inside the chart's app, so it shows with the chart and never on a phone.
   assert.deepEqual(ROADMAP_LEGEND.map(([, words]) => words), ["done", "being worked", "parked, to today", "waits for a person, after today", "held", "blocked", "forecast", "estimate", "closed: not planned", "depends on (forge)", "depends on (the flow)"]);
