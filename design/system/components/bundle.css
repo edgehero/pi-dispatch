@@ -1515,6 +1515,7 @@ input.cst-n { width: 76px; }
 .rm li > .wf-fold { justify-self: stretch; }  /* an item's Move, folded under it */
 .rm li > .wf-fold summary { padding: 4px 8px; font-size: 12.5px; line-height: 18px; }
 .rm li > .wf-fold > .wf-fold__b { padding: 2px 8px 8px; }
+.wf-card > .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* a choice of one right in a card (the repositories) scrolls inside it on a phone */
 .rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
 .rm-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .gt-wrap { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
