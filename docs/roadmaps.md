@@ -171,7 +171,7 @@ kept on the right, and the timeline across the page under them.
   the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
   of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
   fleet chat** where one is declared (**Edit goals** on the goals opens it). **Last update** at its head opens the newest
-  update's run. In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
+  update's own page ([an update's own page](#an-updates-own-page)). In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
   switches, and its record folded; what the fleet chat may do here (read and say what is next; move, add or pin an item;
   apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
   the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
@@ -493,6 +493,33 @@ resident (or pinned there).
 The flow may keep a copy of the roadmap in one pinned issue on the forge, written with its own token, and say in its
 update what became of it (`mirror`). pi-dispatch keeps that in the project's last outcome and shows a failure on the
 tab; it never reads the issue back, so a hand edit there changes nothing. The issue is never an item of the roadmap.
+
+### An update's own page
+
+Last update, under How this roadmap is kept, opens the newest update at `/projects/<id>/roadmap/update`, drawn as the
+WorkRoadmapRun card draws it (#1363):
+
+- **Each change, its reason and result**: a line a change, where it moved from, the flow's reason (an operator's) and
+  what came of it: applied, waits for you (a request, or in advise mode the whole plan), or refused, past the moves one
+  update may make ("a 4th move") or because the item is pinned. An advise update has Apply the proposal and Keep as is
+  under it, the tab's own actions; a keep update's requests are answered under the tab's Waiting for you. A refused
+  update says its reason instead.
+- **What it read**: the roadmap it named, the goals, the open items and their lanes from the forge's read, the forge's
+  links, what it may change alone, and what happened since the update before it (what closed on the forge, and the
+  changes others made). Folded, the keys of `/job/roadmap.json`.
+- **The checks**, made by worker code in the judge's order: a plan in the contract's shape, every item open, its basis the
+  roadmap in force, inside its limits (with what the run spent of what it held), nothing into Now without a person,
+  pinned items stay, and the pinned issue as the flow reports it. A refused update fails the check its reason names, and
+  the ones after it were not judged. Folded, what a plan may hold and every word an update and a change can record.
+- **The roadmap in its other states**: every state a roadmap can be in, as a tile: no roadmap yet, off, advise, an update
+  failed, the pinned issue not written, a console that takes no changes, an update running, clamped, a stale plan, no
+  plan, drive held by a spent share of the budget split, an item closed on the forge, and as a viewer. A state the
+  roadmap is in now carries its mark and its act: Add a goal, Review and apply, Update now, Open the update.
+
+Update now stands at its head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job: the
+page draws the newest update from the roadmap's store (its last outcome, the log row it wrote, the proposal it left, the
+roadmap in force and the last read's facts) and its run record. An older update is its run's page, and the tab's What
+changed. A viewer reads the same page with no reason, no goals' text and no action.
 
 ## Central lists
 

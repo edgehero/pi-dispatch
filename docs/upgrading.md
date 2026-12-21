@@ -392,6 +392,14 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a roadmap update's own page
+
+A project's roadmap update has a page of its own, `/projects/<id>/roadmap/update` ([an update's own
+page](roadmaps.md#an-updates-own-page)): each change with its reason and result, what the flow read, the checks and every
+state a roadmap can be in. Last update on the Roadmap tab opens it, where it opened the update's run before. Upgrade the
+console alone: it reads what the roadmap's store and the run history already keep, and nothing stored changes shape. Rolling
+the console back takes the page away, and Last update opens the run again.
+
 ## Next release: one roadmap item's own page
 
 Each item of a project's roadmap has a page of its own, `/projects/<id>/roadmap/<item>` ([One item's

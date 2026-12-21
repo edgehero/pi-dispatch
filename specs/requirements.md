@@ -2889,6 +2889,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-21 (#1363 row E), a roadmap update's own page from its card.** `/projects/<id>/roadmap/update` shall draw
+  the newest update of the project's roadmap as the WorkRoadmapRun card draws it, in the one shell, the Roadmap tab's Last
+  update opening it: each change with its reason and result (`p-wru-changes`: applied, waits for you, or refused past the
+  moves an update may make, counted as "a 4th move", or because the item is pinned; the flow's reason an operator's, never a
+  viewer's and never one of a request a member of the project's council flagged; an advise update's Apply the proposal and
+  Keep as is, the Roadmap tab's own actions), what the flow read (`p-wru-read`: the roadmap it named, the goals, the open
+  items and their lanes from the forge's read, the forge's links, what it may change alone, what happened since the update
+  before it, and folded the keys of `/job/roadmap.json`, held to the worker's snapshot by a test), the checks worker code
+  made (`p-wru-judge`, in the judge's order, a refused update failing the check its reason names and the ones after it not
+  judged, the field and the rule a refused plan broke read from its run record, and folded what a plan may hold, from the
+  judge's own `ROADMAP_PLAN_KEYS`, and every word an update and a change can record), and every state a roadmap can be in
+  (`p-wru-states`, a tile each, a state it is in now marked with its act: Add a goal, Review and apply, Update now, Open the
+  update). Update now stands at the head beside Open the roadmap, the tab's own paid action with its preview. The page reads
+  the roadmap's store, the snapshot (whether an update of the roadmap's trigger runs) and the newest update's run record,
+  and in drive mode the record of the run drive last started; no update's snapshot or plan is kept after its job, so the
+  page draws the newest update alone and says so. Every action keeps its preview, Confirm and audit row.
+
 - **AMENDED 2026-12-21 (#1363 row D), one roadmap item's page from its card.** `/projects/<id>/roadmap/<item>`, the item's
   reference one segment of the address after its project's (a page whose path carries two parameters, `addresses.mjs`),
   shall be drawn as the WorkRoadmapItem card draws it, in the one shell under the project's Roadmap tab, its panels in the
@@ -14731,6 +14748,11 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   item's parent and parts as each forge gives them (GitHub and GitLab measured, Azure DevOps as documented, Forgejo none),
   an item of another project by that project's page of it, and a change the flow could not make (pinned, clamped) or only
   asked for, from the log. No key, field or write is new.
+- **Acceptance (an update's own page, AMENDED 2026-12-21, #1363 row E)**: Last update, under How this roadmap is kept,
+  opens `/projects/<id>/roadmap/update` (`REQ-OPERATOR-CONSOLE-SCREENS`) wherever an update has been recorded, in place of
+  the update's run. The page draws the newest update from what the store keeps (its last outcome, the log row a kept update
+  wrote, the proposal it left, the roadmap in force, the last read's facts) and its run record; a reason the store does not
+  keep is not drawn, and an older update is its run's page and the tab's What changed.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -15591,3 +15613,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1318, the review's fixes) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**, (e) Budget split of the same day: an item cost that is not complete says "in part", which the note explains, where it said "some runs not read" (it is also not complete wherever the 90 days are cut, `INT-CONTAINER-JOB-INPUTS`); the note names the snapshot's trigger with "for", in the console's view alone and never a shared export; with no copy kept it says none is kept and when one is, where it said they appear after the manager's next run, which an earlier worker or no portfolio trigger made untrue. |
 | 2026-12-21 (#1363 row C, the Roadmap tab) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a project's Roadmap tab from its card": the WorkRoadmap card's panels in its order, How this roadmap is kept as controls, the timeline drawn by the server with its range, the lanes and the timeline on one page in the order the project's default or the address says, the lanes' cards and an operator's titles read, every action as it was. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: NEW top bullet, `roadmap-settings` applies at once where it only narrows what the flow may do (`atOnce`, its plan's `narrows`); the moves bullet of 2026-12-08 stands as it was, a Gantt row still dragged within its lane. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (the tab as one page)", which supersedes the bullets above it where they say a view replaced the other, the project's own timeline drawn by the browser and a Done fold under the lanes; the server's timeline keeps the row drag, and draws the whole roadmap for at most 16 weeks with what lies outside said to be in its table. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a title is read for an operator's page alone, never a viewer's, an agent's or the fleet chat's; a viewer and a read-only console get no control), `REQ-PROJECT-COUNCIL`, `REQ-FLEET-CHAT`. |
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "one roadmap item's page from its card": `/projects/<id>/roadmap/<item>`, the WorkRoadmapItem card's panels in its order, each item on the tab linking to it, the tab's actions previewed in the slot with their Undo, the project's measured item cost and the item's spend so far, what was asked of the host read again while it waits, a proposal applied whole its applier's, and a tile naming #1241 where the council has roadmap in its mandate. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an item's own page)": it reads the log whole, the work record and the item cost, and names parts, links and the flow's refused changes; nothing stored is new. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (no action changes; `roadmap-move`, `roadmap-pin`, `roadmap-unpin`, `roadmap-add` and `roadmap-make` are the tab's own), `REQ-CONSOLE-SECURITY` (a title and the flow's reason an operator's; the fleet chat's load reads no title), `REQ-FLEET-CHAT`, `REQ-PROJECT-COUNCIL`. |
+| 2026-12-21 (#1363 row E, a roadmap update's own page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "a roadmap update's own page from its card": the WorkRoadmapRun card's panels at `/projects/<id>/roadmap/update`, each change with its reason and result, what the flow read, the checks in the judge's order with a refusal failing the check its reason names, every state as a tile with its act, Update now at the head, the newest update alone since no snapshot or plan is kept after its job. **`REQ-ROADMAPS` AMENDED**: NEW "Acceptance (an update's own page)", Last update opens the page in place of the run. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (a reason is an operator's alone and never a flagged request's; a viewer and a read-only console get no form), `REQ-OPERATOR-CONSOLE-ACTIONS` (Update now, Apply the proposal and Keep as is are the actions they were), `REQ-PROJECT-COUNCIL`. |
