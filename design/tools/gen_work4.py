@@ -99,7 +99,9 @@ def lists_page():
         ["<b>Q1 reliability</b> " + code("q1-rel"), ptag("api") + " " + ptag("ops"), "1 of 3", "ops left it on 2 Dec"]]), id_="p-wl-lists", end=btn("Add a list", "", "plus"))
     cols = ""
     for lane, items in LIST.items():
-        it = "".join(f'<li>{ptag(p)}<span class="tk__ref">{r}</span>{mark("ask") if m == "you" else ""}<button class="roundbtn wl-move" type="button" aria-label="Move {r}">{ic("more", "ic ic--sm")}</button></li>' for p, r, m in items)
+        # Move is a fold whose summary is the round button, as the console draws it (bundle.css, WorkLists): opened, its menu
+        # stands on a line of its own under the item.
+        it = "".join(f'<li>{ptag(p)}<span class="tk__ref">{r}</span>{mark("ask") if m == "you" else ""}<details class="wl-move"><summary class="roundbtn" title="Move">{ic("more", "ic ic--sm")}<span class="sr">Move {r}</span></summary></details></li>' for p, r, m in items)
         cols += f'<section class="rm"><h3 class="wf-h3">{lane}</h3><ul>{it}</ul></section>'
     board = wcard("Launch", f'<div class="rms rms--4">{cols}</div><p class="wf-sys__l">Items by project and reference only: a list holds its projects&#39; facts, no issue text. Drag, or use Move; each move says itself with Undo.</p>',
                   sub="api, web, billing · Now limit 4", id_="p-wl-board")
@@ -236,12 +238,8 @@ CSS4 = """
 .kp__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .kp__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
 .kp__btn--on { box-shadow: inset 0 0 0 2px var(--attention); }
-.rms--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.rm li .wl-move { margin-left: auto; width: 26px; height: 26px; }
-.rms--4 .rm li { display: flex; gap: 6px; align-items: center; justify-items: initial; }
-@media (max-width: 1180px) { .rms--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } }
 """
+# A list's four lanes (.rms--4) and an item's Move (.wl-move) are bundle.css's since #1363 builds WorkLists.
 
 P4 = "**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed."
 README4 = {
