@@ -68,7 +68,7 @@ export const EDIT_WORDS = Object.freeze({
   // Issue #1310: Its chain, with its own review switched here (run.review), a person's field.
   reviewedBy: "a skill of the default branch, never the change's own",
   reviewCarries: "it carries this automation's model, venue and time limits; no packages, no keys, no forge token",
-  reviewAfter: "A review runs once a head's checks passed, or once a head with no checks stayed the same for two looks. It posts nothing on the forge, and an approval merges nothing.",
+  reviewAfter: "A review runs once a head's checks passed, or once a head with no checks stayed the same for two looks. It posts nothing, and an approval merges nothing.",
   reviewGrant: "Under a merge grant its review is this one, once a head: it is set with the grant, on its Merging tab.",
   howMany: "How many run at a time is its project's to say, under the project's Settings.",
   watch: "A watch rule's forms are Watch's until they move here: its source, its rule and what it starts.",

@@ -363,6 +363,8 @@ const LONG_SUBS = [
   [/^The first ones go into Now while it has room, up to /, "the WorkGoal card's words under where its tasks go: whose say-so each move is, beside the Confirm that gives it"],
   [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoal card's words while a plan's issues are made: why a second press makes nothing twice"],
   [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoal card's words beside Close plan: what it does not undo"],
+  // Issue #1310: the WorkRun card's own line under The review.
+  [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRun card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
 ];
 
 test("over every golden: no row of a list shows three chips, no card's line is longer than 160 characters but the listed ones, and a ? is shut as drawn, in its head", () => {
