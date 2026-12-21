@@ -311,10 +311,11 @@ export const PAGES = Object.freeze({
   "project-runs": Object.freeze({ path: PAGE_PATHS["project-runs"], auth: "viewer", live: false, title: "Project runs", nav: null, icon: "folder", section: "projects" }),
   // Issue #1254: a project's roadmap, its lanes, what waits for a person, its goals and settings.
   "project-roadmap": Object.freeze({ path: PAGE_PATHS["project-roadmap"], auth: "viewer", live: false, title: "Roadmap", nav: null, icon: "folder", section: "projects" }),
+  // Issue #1363: the newest update of a project's roadmap (the WorkRoadmapRun card), which the tab's Last update opens. Before
+  // the item's page: the server tries the pages' routes in this order, and its fixed `/update` must win over the item's `/:item`.
+  "project-roadmap-update": Object.freeze({ path: PAGE_PATHS["project-roadmap-update"], auth: "viewer", live: false, title: "Roadmap update", nav: null, icon: "folder", section: "projects" }),
   // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), under its Roadmap tab.
   "project-roadmap-item": Object.freeze({ path: PAGE_PATHS["project-roadmap-item"], auth: "viewer", live: false, title: "Roadmap item", nav: null, icon: "folder", section: "projects" }),
-  // Issue #1363: the newest update of a project's roadmap (the WorkRoadmapRun card), which the tab's Last update opens.
-  "project-roadmap-update": Object.freeze({ path: PAGE_PATHS["project-roadmap-update"], auth: "viewer", live: false, title: "Roadmap update", nav: null, icon: "folder", section: "projects" }),
   // Issue #1355: a project's skills and the steps each declares (the WorkSkills card), live: a read it asked for comes in.
   "project-skills": Object.freeze({ path: PAGE_PATHS["project-skills"], auth: "viewer", live: true, title: "Skills", nav: null, icon: "skill", section: "projects" }),
   // Issue #1240: one council of a project with `?run=`, its latest without (the WorkCouncil card); live, since it votes meanwhile.
