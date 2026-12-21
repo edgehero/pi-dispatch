@@ -18,6 +18,12 @@
 /** The ledgers whose "state" elements must each be reached here. */
 export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "WorkAutomationEdit", "WorkConfirm", "WorkLive"]);
 
+/**
+ * The ledgers above whose "state" elements also name states the server draws, each shown by a golden (WorkAutomationEdit's watch
+ * and learning forms, #1359): of those, only the states the browser script switches to, the ones that cite `script.mjs`, are rows here.
+ */
+export const SCRIPT_STATES_ONLY = Object.freeze(["WorkAutomationEdit"]);
+
 const row = (card, state, reached) => Object.freeze({ card, state, reached });
 
 export const T = Object.freeze({
