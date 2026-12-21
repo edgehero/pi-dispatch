@@ -5,6 +5,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { ROADMAP_CHANGE_WORDS, ROADMAP_PLAN_WORDS, ROADMAP_SNAPSHOT_ITEM_WORDS, ROADMAP_SNAPSHOT_WORDS, UPDATE_ROWS_MAX, roadmapUpdateModel } from "../src/console/panels/roadmap-update.mjs";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_PLAN_KEYS } from "@edgehero/pi-dispatch/roadmap-plan";
 import { buildRoadmapSnapshot } from "../../worker/src/roadmap-snapshot.mjs";
+import { ROADMAP_ITEM_LOG_ROWS } from "../src/roadmap-view.mjs";
 
 // Issue #1363: the newest update of a project's roadmap on its own page, as the WorkRoadmapRun card draws it: each change with its
 // reason (an operator's) and result, what the flow read, the checks worker code made, and the roadmap in its other states.
@@ -207,12 +208,14 @@ test("the contract's words are the worker's: the snapshot's keys, the plan's key
 test("its load reads the newest update's run record, and drive's last started run, for every role", async () => {
   const asked = [];
   const journal = [{ at: AT, start: "started", startedJob: "gh-drive-1" }];
-  const deps = (r) => ({ now: () => NOW, fleet: { snapshot: async () => data().snapshot, runById: async (id) => (asked.push(id), { record: { jobId: id } }) }, roadmap: { read: async () => r } });
+  const reads = [];
+  const deps = (r) => ({ now: () => NOW, fleet: { snapshot: async () => data().snapshot, runById: async (id) => (asked.push(id), { record: { jobId: id } }) }, roadmap: { read: async (...args) => (reads.push(args), r) } });
   const load = (r, who = { role: "viewer" }) => loadPageData("project-roadmap-update", parsePageQuery("project-roadmap-update", new URLSearchParams("id=web")).query, deps(r), who);
   const got = await load(read({ drive: { journal, compared: [] } }));
   assert.deepEqual(asked, [JOB, "gh-drive-1"]);
   assert.deepEqual(got.roadmapUpdateRun, { record: { jobId: JOB } });
   assert.deepEqual(got.roadmapDriveRun, { record: { jobId: "gh-drive-1" } });
+  assert.deepEqual(reads[0], ["web", { logRows: ROADMAP_ITEM_LOG_ROWS }], "the log whole, as an item's page reads it: the update's own row and the one before it");
   // A refused newest update writes no log row: its record is :last's job's, never the kept update's before it.
   asked.length = 0;
   const refused = await load(read({ last: { at: AT, outcome: "refused", reason: "plan-stale", jobId: "repeat:roadmap-web:9" } }));

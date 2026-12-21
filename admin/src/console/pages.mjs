@@ -2163,8 +2163,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
     if (reads.includes("roadmap")) {
-      // Issue #1363: an item's page reads every row the log keeps, for that item's history; the tab its newest ten.
-      data.roadmap = await askedOr(() => (name === "project-roadmap-item" ? deps.roadmap.read(q.id, { logRows: ROADMAP_ITEM_LOG_ROWS }) : deps.roadmap.read(q.id)), { unreadable: "timeout" });
+      // Issue #1363: an item's page reads every row the log keeps, for that item's history, and an update's page for its own row
+      // and the update before it; the tab its newest ten.
+      data.roadmap = await askedOr(() => (name === "project-roadmap-item" || name === "project-roadmap-update" ? deps.roadmap.read(q.id, { logRows: ROADMAP_ITEM_LOG_ROWS }) : deps.roadmap.read(q.id)), { unreadable: "timeout" });
       // Issue #1242: what the project's council made of each request that waits here, in their order. A record holds no words of it.
       const ids = (Array.isArray(data.roadmap?.proposal?.requests) ? data.roadmap.proposal.requests : []).map(roadmapAskOf).map((ask) => (ask === null ? null : roadmapRequestId(q.id, ask)));
       if (ids.some((id) => id !== null) && typeof deps.fleet?.councils?.ofRoadmap === "function") {
