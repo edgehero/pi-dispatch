@@ -91,7 +91,7 @@ export function listsLongData() {
   const repo = (n) => `github:northwind-platform/checkout-platform-service-${n}`;
   const ref = (n, k) => `${repo(n)}#${1580 + k}`;
   const projects = ids.map((id, n) => ({ id, members: [repo(n + 1)] }));
-  const long = { id: "northwind-checkout-launch-2027-q1", name: "The northwind checkout launch across every service, before the first quarter closes", projects: ids, goals: "Every service takes the new checkout before the quarter closes.", nowLimit: 20, dropped: [{ project: "northwind-legacy-billing-exports", at: "2026-10-07T09:00:00.000Z" }] };
+  const long = { id: "northwind-checkout-launch-2027q1", name: "The northwind checkout launch across every service, before the first quarter closes", projects: ids, goals: "Every service takes the new checkout before the quarter closes.", nowLimit: 20, dropped: [{ project: "northwind-legacy-billing-exports", at: "2026-10-07T09:00:00.000Z" }] };
   const lists = [{ id: long.id, list: long, current: { id: "abcdefabcdef0123", roadmap: { lanes: { now: Array.from({ length: 14 }, (_, k) => ref((k % 10) + 1, k)) } } } }, ...Array.from({ length: 11 }, (_, n) => ({ id: `list-${n + 1}`, list: { id: `list-${n + 1}`, name: `Release train ${n + 1}`, projects: ids.slice(0, (n % 4) + 1), nowLimit: 5, ...(n % 3 === 0 && { projectEdits: false }) }, current: { id: "0011223344556677", roadmap: { lanes: { now: [ref(1, 40 + n)] } } } }))];
   const now = Array.from({ length: 14 }, (_, k) => ref((k % 10) + 1, k));
   const facts = [...now.map((r, k) => item(r, ids[k % 10], { ...(k % 3 === 1 && { blockedBy: [now[0]] }), ...(k % 4 === 2 && { kind: "pr", draft: k % 8 === 2 }) })), item(ref(2, 30), ids[1], { kind: "pr", closes: [now[3]] }), item(ref(3, 31), ids[2])];

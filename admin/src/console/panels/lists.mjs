@@ -53,7 +53,7 @@ export const LISTS_WORDS = Object.freeze({
   move: "Move",
   noscript: "Moving and pinning need JavaScript, as every change on the console does.",
   notOn: "Not on the list",
-  notOnSay: "The open items of its projects, as each project's last read holds them, that no lane of the list holds. A new list starts here: its lanes are empty. A project whose roadmap is off keeps no such read.",
+  notOnSay: "Open items of its projects that no lane holds, as each project's last read has them: a new list starts here. A project whose roadmap is off has none.",
   notOnNone: "Every open item of its projects is on a lane, or their roadmaps have not read any yet.",
   about: "About this list",
   aboutSub: "its id, Now limit and goals",
@@ -89,8 +89,14 @@ export const LIST_CHANGE_ID = "wl-change";
 
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 const memberLabels = (project) => (Array.isArray(project?.members) ? project.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string" && /^(github|gitlab|forgejo|azure):/.test(m));
-/** Projects written in a sentence: "web", "web and api", "web, api and billing". */
-export const projectWords = (ids) => (ids.length <= 1 ? (ids[0] ?? "") : `${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}`);
+/** The most characters of project ids the board's line names before "and N more" (an id is up to 64): a card's line stays short. */
+const PROJECTS_LINE_MAX = 100;
+/** A list's projects in its board's line, as the card writes them ("api, web, billing"), the rest counted where they run long. */
+function projectsLine(ids) {
+  const shown = [];
+  for (const id of ids) if (shown.length === 0 || [...shown, id].join(", ").length <= PROJECTS_LINE_MAX) shown.push(id); else break;
+  return shown.length === ids.length ? shown.join(", ") : `${shown.join(", ")} and ${ids.length - shown.length} more`;
+}
 
 const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
 const say = (text) => html`<p class="wf-say"><span>${text}</span></p>`;
@@ -142,7 +148,7 @@ export function listsModel(view) {
   const onAny = new Set(ROADMAP_LANE_ORDER.flatMap((lane) => lanes[lane].map((i) => i.ref)));
   const notOn = facts.filter((i) => typeof i?.ref === "string" && !onAny.has(i.ref));
   const log = list && Array.isArray(board.log) ? board.log : [];
-  const model = { view, operator, act, s, projects, unreadable, lists, id, board, list, members, short, lanes, notOn, pins, log, now, roadmap, stored: list ? board.current : null };
+  const model = { operator, act, s, projects, unreadable, lists, id, board, list, members, short, lanes, notOn, pins, log, now, roadmap, stored: list ? board.current : null };
   if (view) models.set(view, model);
   return model;
 }
@@ -290,7 +296,7 @@ export function listsBoard(view) {
   }
   if (m.list === null) return card({ title: W.noSuchList, body: html`${states}${say(html`No list <span class="code">${m.id}</span> is declared. <a class="link" href="${hrefOf("projects-lists")}">See every list</a>.`)}` });
   const projects = m.list.projects;
-  const sub = `${projects.length === 0 ? "no project left" : projects.join(", ")} · ${Number.isSafeInteger(m.list.nowLimit) ? `Now limit ${m.list.nowLimit}` : "no Now limit"}`;
+  const sub = `${projects.length === 0 ? "no project left" : projectsLine(projects)} · ${Number.isSafeInteger(m.list.nowLimit) ? `Now limit ${m.list.nowLimit}` : "no Now limit"}`;
   const lanes = ROADMAP_LANE_ORDER.map((lane) => html`<section class="rm rm-lane"${m.act ? html` data-lane="${lane}"` : null}><h3 class="wf-h3">${laneLabel(lane)}</h3>${laneList(m, lane)}</section>`);
   const body = html`${states}${droppedHtml(m)}<div class="rms rms--4 rm-lanes"${m.act ? html` data-list-board="${m.id}"` : null}>${lanes}</div>${note(m.act ? W.boardNote : W.boardNoteRead)}${note(LIST_NO_DRIVE)}${m.act ? notOnHtml(m) : null}${aboutHtml(m)}`;
   return card({ title: nameOf(m.list, m.id), sub, body });

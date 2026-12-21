@@ -7,7 +7,7 @@ import { LIST_BOARD_PANELS, lookupRoute } from "../src/console/server.mjs";
 import { agentListBoard, agentLists, agentReadProjection } from "../src/agent-read.mjs";
 import { LISTS_EMPTY_WORDS, LISTS_WORDS, LIST_ADD_ID, LIST_CHANGE_ID, LIST_GOALS_HIDDEN, LIST_PROJECT_EDITS_HINT, LIST_PROJECT_EDITS_LABEL, LIST_PROJECT_EDITS_OFF_NOTE } from "../src/console/panels/lists.mjs";
 import { html } from "../src/console/html.mjs";
-import { LAUNCH, LAUNCH_OFF, LISTS_BOARD_LANES, LISTS_NOW, drawLists, listsContext, listsData } from "./helpers/list-goldens.mjs";
+import { LAUNCH, LAUNCH_OFF, LISTS_BOARD_LANES, LISTS_NOW, drawLists, listsContext, listsData, listsLongData } from "./helpers/list-goldens.mjs";
 import { Event, runConsoleScript, shown, trapGlobalFetch } from "./helpers/script-dom.mjs";
 
 // Central lists, the console half: Projects > Lists (`/projects/lists`) for each role, its empty state, the note of a
@@ -391,4 +391,12 @@ test("a move draws again the board, the table of every list and what changed: ea
   // The table's Now is drawn from the board's lanes for the list drawn whole, so a move into Now is counted at once.
   const after = (await boardOf({ ...LISTS_BOARD_LANES, now: [W(12), A(3)], next: [W(15)] })).panels.find((p) => p.id === "p-wl-lists").html;
   assert.match(after, /<td class="num">2 of 2<\/td>/);
+});
+
+test("a list of many long project ids names the first in its board's line and counts the rest, so the line stays short (#1363)", async () => {
+  const page = ruleOf(await drawLists({ data: listsLongData() }));
+  assert.match(page, /<span class="wf-card__sub">northwind-checkout-platform-service-1, northwind-checkout-platform-service-2 and 8 more · Now limit 20<\/span>/);
+  // Every project still stands in About this list, and in its row of the table.
+  for (let n = 1; n <= 10; n += 1) assert.ok(page.includes(`>northwind-checkout-platform-service-${n}</span>`), String(n));
+  assert.match(ruleOf(await drawLists()), /<span class="wf-card__sub">web, api · Now limit 2<\/span>/, "a short list is named whole");
 });
