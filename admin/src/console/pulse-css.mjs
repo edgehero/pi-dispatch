@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1082e16a5494dd3d3111b75fc70fc69d2e10eb55ee88ff09cf980c68c28f4f7b";
+export const PULSE_CSS_SHA256 = "89c87a57d74d60d45e58b8f7be1747ed7c3cdfd4fccc403ed9bdafb689ecfbbb";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1594,6 +1594,5 @@ input.cst-n { width: 76px; }
 .gt-path li { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 13px; }
 .gt-path li span { color: var(--ink-muted); }
 .gt-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-@media (max-width: 1180px) { .rms { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1100px) { .gt-row3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
 `;
