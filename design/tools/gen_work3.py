@@ -14,7 +14,7 @@ Cards:
 from gen_work2 import *
 import datetime as _dt
 import gen_roadmaps as _rm
-from gen_roadmaps import gantt, R, G, GT_LEGEND, GT_CSS
+from gen_roadmaps import gantt, R, G, GT_LEGEND
 
 _rm.TODAY = _dt.date(2026, 12, 9)  # the Work first story reads on 9 Dec
 
@@ -758,8 +758,8 @@ def goal_page():
 # WorkShell alone: room under the head of its sample card for what opens over it.
 TIP_CSS = ".sh-tip { min-height: 264px; }\n"
 
-CSS3 = GT_CSS + """
-.rm-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); }
+# The lanes (.rms, .rm), the timeline (.gt-*) and its legend (.rm-legend) are bundle.css's since #1363 builds WorkRoadmap.
+CSS3 = """
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
 .lv__t { color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -776,10 +776,6 @@ CSS3 = GT_CSS + """
 .sh-canvas { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--canvas); }  /* the row as a page draws it: on the canvas, under the head */
 @media (max-width: 760px) { .sh-person { grid-template-columns: minmax(0, 1fr); } .sh-top { display: flex; } }
 .sh-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 19px; }
-.rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.rm { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: var(--surface-2); }
-.rm ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rm li { display: grid; gap: 4px; justify-items: start; padding: 10px; border-radius: 10px; background: var(--surface); font-size: 13px; }
 .si { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 32px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 48px 32px; box-sizing: border-box; min-height: 100vh; background: var(--canvas); }
 .si__card { display: grid; gap: 14px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .si__card h1 { margin: 0; font-size: 22px; font-weight: 800; }
@@ -793,7 +789,7 @@ CSS3 = GT_CSS + """
 .vw-frame { display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; color: var(--ink-muted); }
 .vw-c { height: 18px; border-radius: 4px; background: var(--surface-2); }
 .vw-c--1 { background: var(--running-tint); } .vw-c--2 { background: var(--running); opacity: .55; } .vw-c--3 { background: var(--running); }
-@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rms { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .stts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); } .si { grid-template-columns: minmax(0, 1fr); padding: 24px 16px; } }
 """
 
