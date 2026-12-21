@@ -180,6 +180,8 @@ const ROADMAP_ITEM_DRAW = Object.freeze({
   "roadmap-item-many.operator": () => drawItem({ item: LONG, roadmap: itemMany(), live: WORKING }),
   // A console that takes no changes: the same facts, no form.
   "roadmap-item-read-only.operator": () => drawItem({ item: R(15), roadmap: itemWorking(), live: WORKING, readOnly: true }),
+  // A project that keeps no roadmap: said, with how one is turned on; nothing else of the roadmap is drawn.
+  "roadmap-item-none.operator": () => drawItem({ item: R(15), mode: "off", roadmap: { current: null, proposal: null, pins: {}, last: null, log: [], facts: null, asks: [] }, cost: null, work: { none: true, item: R(15) } }),
   // Valkey did not answer: said, never drawn as an item on no lane.
   "roadmap-item-unread.operator": () => drawItem({ item: R(15), roadmap: { unreadable: "timeout" }, cost: { unread: true }, work: { unread: true } }),
 });

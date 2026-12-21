@@ -100,6 +100,13 @@ test("an item no lane holds: added to Now, Next or Later where the last read hol
   assert.match(text(unread), /Not on the roadmap, and the last read does not hold it\./);
   assert.match(unread, /<input id="wri-add-item" class="input input--code" name="item" value="github:acme\/web#44"/, "the Add box, its reference in it, its fields named apart from the one below");
   assert.match(text(unread), /being added Being added: web#44 to Next/);
+  // A project that keeps no roadmap says so, and draws nothing of one.
+  const none = data();
+  none.snapshot.projects.projects[0].roadmap = { mode: "off" };
+  none.roadmap = { current: null, proposal: null, pins: {}, last: null, log: [], facts: null, asks: [] };
+  const empty = (await page(R(3), none)).html;
+  assert.match(text(panel(empty, "p-wri-item")), /No roadmap kept yet\. web keeps no roadmap/);
+  assert.ok(!empty.includes('<section id="p-wri-off" data-panel><div'), "no work on no lane of a roadmap that is not kept");
   // An item of none of its repositories is said, never added.
   assert.match(text(panel((await page("github:acme/other#3", data())).html, "p-wri-item")), /No item of this project\./);
   // Closed in the last 14 days: how and when.
