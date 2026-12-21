@@ -370,7 +370,8 @@ Done (14 days) band at the foot with every project's most recently closed 50 (th
 named by its project). An arrow crosses projects: a roadmap's flow may name another project's item in `dependsOn`, and the
 forge's blocked-by link from another project's open item blocks the item too. An item with no forecast is placed in its own
 project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
-items a band and 96 in all, the rest in its table; the project filter (`?project=`) and **Only what is blocked or parked**
+items a band and 96 in all, the rest in its table, and the line under it always says what it leaves out: a bar that runs on
+past the weeks drawn is cut at their edge, and an item wholly outside them is in the table. The project filter (`?project=`) and **Only what is blocked or parked**
 (`?only=stuck`) narrow it, and its range is **2 weeks** or **To the end**.
 
 Under it, **Needs you, and what each holds up** lists every item a person is waited on for (a run's question, approval or To
