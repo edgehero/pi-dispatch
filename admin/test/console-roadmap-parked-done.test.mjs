@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, doneItems, itemStatuses, refOfItem } from "../src/console/roadmap-status.mjs";
 import { agentRoadmap } from "../src/agent-read.mjs";
+import { roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "../src/console/panels/roadmap.mjs";
 
 // The owner's question of 7 Dec, on the Timeline: "why can't I see what is parked and what is already done?" An item a
 // resident's open question names is parked (an operator's to see, since which item is the resident's words); an item the
@@ -36,13 +37,26 @@ async function page(qs, d, role = "operator") {
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
 }
 const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
+/**
+ * Issue #1363: a project's timeline is drawn by the server from these rows (`roadmap-gantt.mjs`): each bar of Now, Next and
+ * Later, then each done bar, as the page's model makes them for the reader.
+ */
+function barsOf(qs, d, role = "operator") {
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams(qs));
+  assert.ok(parsed.query, parsed.refusal);
+  const m = roadmapModel({ query: parsed.query, role, readOnly: false, data: d, now: d.now });
+  return { rows: [...roadmapTimelineRows(m, d.now), ...roadmapDoneRows(m).map((r) => ({ ...r, done: r.reason }))] };
+}
+/** The timeline's drawing in a page. */
+const svgOf = (html) => /<svg class="gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
 
 test("a resident's open question that names an item parks that item, on the lanes and the timeline, with the way to the question on its page", async () => {
   const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: "github:Acme/Web#2" } } });
   const lanes = await page("id=web", d);
-  assert.match(lanes, /parked: awaiting owner decision/, "the cue's own words");
-  assert.match(lanes, new RegExp(`resident <span class="code">planner</span> asks: <a class="link" href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}">read and answer it on its page</a>`), "the question on its resident's page, where its answer is given");
-  const seed = seedOf(await page("id=web&view=timeline", d));
+  assert.match(lanes, /resident planner asks: awaiting owner decision/, "the cue's own words");
+  assert.match(lanes, new RegExp(`<b>Answer planner about web#2</b> <small>awaiting owner decision\\. <a class="link" href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}">Read and answer it on its page</a>`), "the question on its resident's page, where its answer is given");
+  assert.match(svgOf(lanes), /<text class="gt-note gt-note--parked"[^>]*>resident planner: awaiting owner decision<\/text>/, "the timeline says it beside the bar");
+  const seed = barsOf("id=web", d);
   const row = seed.rows.find((r) => r.ref === R(2));
   assert.deepEqual([row.status, row.parkedBy, row.parkedWords, row.parkedResident, row.waiting], ["parked", "resident", "awaiting owner decision", "planner", true]);
   assert.equal(row.start, Date.UTC(2026, 9, 5), "drawn from the day it was asked, as a parked run");
@@ -62,8 +76,8 @@ test("the mark goes when the question does, and needs the operator's read of its
   assert.deepEqual(statuses([asked(QID, { answered: true })], { [QID]: R(2) }), []);
   assert.deepEqual(statuses([asked(QID)], null), [], "no item read: nothing marked");
   assert.deepEqual(statuses([asked(QID2)], { [QID]: R(2) }), [], "a question whose item was not read");
-  const viewer = await page("id=web&view=timeline", data({ parked: [asked(QID)] }), "viewer");
-  assert.ok(!seedOf(viewer).rows.some((r) => r.parkedBy === "resident"), "a viewer's load holds no item, so nothing is marked");
+  const viewer = await page("id=web", data({ parked: [asked(QID)] }), "viewer");
+  assert.ok(!barsOf("id=web", data({ parked: [asked(QID)] }), "viewer").rows.some((r) => r.parkedBy === "resident"), "a viewer's load holds no item, so nothing is marked");
   assert.doesNotMatch(viewer, /planner/);
   const unread = await page("id=web", data({ parked: [asked(QID)], residentItems: { unreachable: true } }));
   assert.doesNotMatch(unread, /awaiting owner decision/);
@@ -87,13 +101,13 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
   const op = await page("id=web", data({ roadmap }));
   assert.match(op, /waits for you since 3 Oct/);
   assert.match(op, /waits for the billing team since 6 Oct/, "an operator reads the flow's own label");
-  assert.match(op, /waits for you: secret wait reason/, "and its why");
+  assert.match(op, /<b>web#2 waits for you<\/b> <small>the flow's update says so, since 3 Oct\. <svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"><\/use><\/svg><span class="sr">The flow's reason: <\/span>secret wait reason<\/small>/, "and its why, with the flow's mark, under Waiting for you");
   const viewer = await page("id=web", data({ roadmap }), "viewer");
   assert.match(viewer, /waits for a person since 3 Oct/);
   assert.match(viewer, /waits for a person since 6 Oct/);
   for (const secret of ["secret wait reason", "billing team"]) assert.ok(!viewer.includes(secret), `a viewer never reads ${secret}`);
-  const html = await page("id=web&view=timeline", data({ roadmap }));
-  const seed = seedOf(html);
+  const html = await page("id=web", data({ roadmap }));
+  const seed = barsOf("id=web", data({ roadmap }));
   const of = (ref) => seed.rows.find((r) => r.ref === ref);
   assert.deepEqual([of(R(2)).parkedBy, of(R(2)).parkedWho, of(R(2)).parkedSince, of(R(2)).waiting, of(R(2)).start], ["wait", "you", Date.UTC(2026, 9, 3), true, Date.UTC(2026, 9, 3)]);
   assert.equal(of(R(2)).end, Date.UTC(2026, 9, 8) + 3 * DAY, "to the estimate after today: no Now slot starts it");
@@ -102,11 +116,12 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
   assert.ok(!seed.rows.some((r) => r.ref === R(4)), "a dropped item is no bar, wait or not");
   assert.match(html, /waits for you<\/td>|waits for you</);
   assert.match(html, /2026-10-03 \(waiting since\)/);
-  const vseed = seedOf(await page("id=web&view=timeline", data({ roadmap }), "viewer"));
+  const vseed = barsOf("id=web", data({ roadmap }), "viewer");
+  assert.match(svgOf(await page("id=web", data({ roadmap }), "viewer")), /waits for a person since 6 Oct/, "the timeline's note in the viewer's words");
   assert.equal(vseed.rows.find((r) => r.ref === R(5)).parkedWho, "a person", "the flow's label is an operator's");
   assert.ok(!JSON.stringify(vseed).includes("secret wait reason"));
   // A wait that is not one (a bad day, a label too long) is no wait.
-  const odd = seedOf(await page("id=web&view=timeline", data({ roadmap: { ...ROADMAP, waitsFor: { [R(2)]: { who: "owner", since: "3 Oct" }, [R(5)]: { who: "x".repeat(41), since: "2026-10-01" } } } })));
+  const odd = barsOf("id=web", data({ roadmap: { ...ROADMAP, waitsFor: { [R(2)]: { who: "owner", since: "3 Oct" }, [R(5)]: { who: "x".repeat(41), since: "2026-10-01" } } } }));
   assert.ok(odd.rows.every((r) => r.parkedBy !== "wait"));
   // An agent reads whom for as a closed word and since when: never the label or the why.
   const agent = agentRoadmap({ current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap }, proposal: null, pins: {}, last: null, log: [], facts: null });
@@ -114,8 +129,8 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
 });
 
 test("what was done in the last 14 days: finished bars under the lanes from where the roadmap first held each, a not-planned close told apart, and gone after 14 days", async () => {
-  const html = await page("id=web&view=timeline", data());
-  const seed = seedOf(html);
+  const html = await page("id=web", data());
+  const seed = barsOf("id=web", data());
   const done = seed.rows.filter((r) => r.lane === "done");
   assert.deepEqual(done.map((r) => [r.ref, r.done]), [["github:acme/web#8", "merged"], [R(7), "completed"], [R(9), "not-planned"]], "the most recently closed first; one closed 20 days ago is gone");
   const of = (ref) => done.find((r) => r.ref === ref);
@@ -124,17 +139,16 @@ test("what was done in the last 14 days: finished bars under the lanes from wher
   assert.equal(of("github:acme/web#8").start, NOW - 5 * DAY, "else from its creation");
   assert.equal(of(R(9)).start, Date.UTC(2026, 9, 8) - 28 * DAY, "held to the chart's window");
   assert.equal(of(R(9)).capped, true);
-  for (const r of done) assert.deepEqual(Object.keys(r).sort(), ["capped", "done", "end", "label", "lane", "ref", "start"], "references, dates and closed words");
+  for (const r of done) assert.deepEqual(Object.keys(r).sort(), ["began", "capped", "done", "end", "from", "kind", "label", "lane", "reason", "ref", "start"], "references, dates and closed words");
   assert.equal(of(R(7)).label, "web#7", "its label short by the project's one member (#1291)");
   assert.match(html, /Done \(14 days\)/);
   assert.match(html, /closed: not planned/, "the table tells a not-planned close apart");
   assert.match(html, /2026-09-29 \(entered the roadmap\)/);
-  assert.match(html, /3 done in 14 days/);
-  // The lanes fold them under Not planned: a check for a done item, the stop square for a not-planned one.
-  const lanes = await page("id=web", data(), "viewer");
-  assert.match(lanes, /<details class="rm-lane rm-lane--fold rm-lane--done"><summary><h3 class="rm-lane__t">Done <span class="muted">3, the last 14 days<\/span><\/h3><\/summary>/);
-  assert.match(lanes, /tone-ok[^>]*>[\s\S]{0,200}?merged/);
-  assert.match(lanes, /tone-idle[^>]*>[\s\S]{0,200}?closed: not planned/);
+  // The timeline's own band, as the WorkRoadmap card draws it: a check for a done item, a cross for a not-planned one, every role's.
+  const lanes = svgOf(await page("id=web", data(), "viewer"));
+  assert.match(lanes, /<text class="gt-grp" x="10" y="[\d.]+">Done \(14 days\)<\/text>/);
+  assert.match(lanes, /<rect class="gt-b gt-b--fin"[^>]*\/><text class="gt-note gt-note--fin"[^>]*>\u2713 merged 7 Oct<\/text>/);
+  assert.match(lanes, /<rect class="gt-b gt-b--np"[^>]*\/><text class="gt-note gt-note--fin"[^>]*>\u2715 closed: not planned 5 Oct<\/text>/);
   // Gone 14 days after it closed: the same facts read later draw none of it.
   assert.deepEqual(doneItems(facts({ done: DONE }), { now: NOW + 13 * DAY }).map((d) => d.ref), ["github:acme/web#8"]);
   assert.deepEqual(doneItems(facts({ done: DONE }), { now: NOW + 14 * DAY }), []);
@@ -145,12 +159,12 @@ test("what was done in the last 14 days: finished bars under the lanes from wher
   // Under the repository filter, only its own.
   const other = data({ done: [...DONE, { ref: "github:acme/api#1", member: "github:acme/api", kind: "issue", closedAt: NOW - DAY, reason: "completed" }] });
   other.snapshot.projects.projects[0].members.push("github:acme/api");
-  assert.ok(!seedOf(await page("id=web&view=timeline&repo=github%3Aacme%2Fweb", other)).rows.some((r) => r.ref === "github:acme/api#1"));
+  assert.ok(!barsOf("id=web&repo=github%3Aacme%2Fweb", other).rows.some((r) => r.ref === "github:acme/api#1"));
 });
 
 test("the bounds hold: at most 50 done bars, the fleet's too, and no done item reaches the open lanes", async () => {
   const many = Array.from({ length: 80 }, (_, i) => ({ ref: R(100 + i), member: "github:acme/web", kind: "pr", closedAt: NOW - i * 60_000, reason: "merged" }));
-  const seed = seedOf(await page("id=web&view=timeline", data({ done: many })));
+  const seed = barsOf("id=web", data({ done: many }));
   assert.equal(seed.rows.filter((r) => r.lane === "done").length, ROADMAP_DONE_MAX);
   assert.equal(seed.rows.filter((r) => r.lane !== "done").length, 4, "the lanes' own bars, as they were");
   assert.equal(ROADMAP_DONE_DAYS, 14);
@@ -184,13 +198,12 @@ test("an item a lane still holds is shown there as closed on the forge, never al
   const facts2 = { ...DONE[0], ref: R(2), closedAt: NOW - DAY, entered: NOW - 8 * DAY };
   const d = { ...data({ done: [facts2, ...DONE] }) };
   d.roadmap.facts.items = d.roadmap.facts.items.filter((i) => i.ref !== R(2));
-  const html = await page("id=web&view=timeline", d);
-  const rows = seedOf(html).rows;
+  const rows = barsOf("id=web", d).rows;
   assert.equal(rows.filter((r) => r.ref === R(2)).length, 1, "one row for #2");
   assert.equal(rows.find((r) => r.ref === R(2)).lane, "next", "on its lane, closed");
   const lanes = await page("id=web", d);
-  assert.match(lanes.slice(0, lanes.indexOf("rm-lane--done")), new RegExp(`<span class="code" title="${R(2)}">web#2</span>`), "drawn on its lane");
-  assert.doesNotMatch(lanes.slice(lanes.indexOf("rm-lane--done")), new RegExp(`title="${R(2)}"`), "and not in the Done fold");
+  assert.match(lanes, new RegExp(`<span class="tk__ref" title="${R(2)}">web#2</span><span class="tk__acts"><span class="badge tone-ok">`), "drawn on its lane, done");
+  assert.equal(svgOf(lanes).split(`<title>${R(2)}</title>`).length, 2, "and one row of the timeline");
 });
 
 test("which item a resident's question names is an operator's alone, whatever data a viewer's page is handed", async () => {
@@ -206,6 +219,5 @@ test("a repository whose closed lists did not answer is said so, not called cut"
   const lanes = await page("id=web", d);
   assert.match(lanes, /The closed lists of 1 repository did not answer at the last read, so what it closed is not shown\./);
   assert.doesNotMatch(lanes, /were cut at their bound/);
-  const timeline = await page("id=web&view=timeline", d);
-  assert.match(timeline, /the closed lists of 1 repository did not answer at the last read, so what it closed is not shown/);
+  assert.equal(lanes.split("The closed lists of 1 repository").length, 2, "said once, under the timeline");
 });

@@ -7,14 +7,14 @@
       "el": "p-gantt-chart",
       "kind": "panel",
       "status": "new",
-      "as": "p-roadmap-timeline",
-      "source": "admin/src/console/panels/roadmap.mjs#roadmapTimeline",
+      "as": "p-wrm-timeline",
+      "source": "admin/src/console/panels/roadmap-tab.mjs#roadmapTimelineTab",
       "golden": [
         "project-roadmap-timeline.operator",
         "project-roadmap-timeline.viewer"
       ],
-      "shows": "data-roadmap-seed",
-      "reason": "drawn in the browser by the console's own timeline library (vis-timeline, with timeline-arrows for what depends on what), every item of Now, Next and Later a bar (its forecast, or an estimate in the roadmap's order) with what holds it (parked, held, being worked), over a table of the same"
+      "shows": "<svg class=\"gt\"",
+      "reason": "Issue #1363: the timeline drawn by the server in the WorkRoadmap card's marks, beside the lanes"
     },
     {
       "el": "p-gantt-stuck",
@@ -44,7 +44,7 @@
       "el": "What waits for a person is parked whatever asks it",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-timeline",
+      "panel": "p-wrm-timeline",
       "source": "admin/src/console/panels/roadmap.mjs#roadmapTimelineRows",
       "holds": "waitSince",
       "golden": [
@@ -61,7 +61,7 @@
       "el": "Done (14 days), at the bottom",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-timeline",
+      "panel": "p-wrm-timeline",
       "source": "admin/src/console/panels/roadmap.mjs#roadmapDoneRows",
       "golden": [
         "panels/roadmap-gantt.operator",
@@ -79,8 +79,8 @@
       "el": "The legend under the chart",
       "kind": "readme",
       "status": "new",
-      "panel": "p-roadmap-timeline",
-      "source": "admin/src/console/panels/roadmap.mjs#ROADMAP_LEGEND",
+      "panel": "p-wrm-timeline",
+      "source": "admin/src/console/panels/roadmap-gantt.mjs#GANTT_LEGEND",
       "golden": [
         "panels/roadmap-gantt.operator",
         "panels/roadmap-gantt.viewer",
@@ -88,10 +88,10 @@
         "project-roadmap-timeline.viewer"
       ],
       "shows": [
-        "rm-legend",
+        "rm-legend gt-legend",
         "depends on (the flow)"
       ],
-      "reason": "drawn by the server for the marks the console's chart draws (done, being worked, parked, waits for a person, held, blocked, forecast, estimate, not planned and both kinds of dependency), shown with the chart; goal dates and their path are not drawn yet, so neither is in it"
+      "reason": "Issue #1363: the WorkRoadmap card's legend"
     }
   ]
 }

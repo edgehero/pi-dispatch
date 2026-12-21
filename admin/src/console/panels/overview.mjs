@@ -1050,7 +1050,7 @@ export function needsItemsOf(need, view, projects) {
     const ask = roadmapAsk(view, r.project, first);
     const parts = roadmapParts(r);
     const more = (r.requests ?? 0) + (r.proposal === true ? 1 : 0) + (r.goals === true ? 1 : 0) - 1;
-    const page = `${hrefOf("project-roadmap", { id: r.project })}#p-roadmap-waiting`;
+    const page = `${hrefOf("project-roadmap", { id: r.project })}#p-wrm-waiting`;
     const at = typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) ? Date.parse(r.at) : null;
     // Issue #1242: where a member of the project's council flagged one of its requests, the flow's reason is what may have been
     // flagged, so it is said nowhere here and nothing is recommended by it: the council's own page quotes it as what it judged.

@@ -1,0 +1,629 @@
+/**
+ * A project's Roadmap tab as the WorkRoadmap card draws it (issue #1363, `/projects/<id>/roadmap`): the goal and how far it is,
+ * Now, Next and Later, a plan in short, what waits for you, what changed and why, how the roadmap is kept, and the timeline of
+ * what waits on what. Every read and every write is the tab's own from before (`roadmap.mjs`'s model, `roadmap-actions.mjs`):
+ * a move, a pin, applying a request, keeping the roadmap as it is, drive's switches and Update now each keep their preview, their
+ * Confirm or their Undo, and their audit row. This file draws them.
+ *
+ * WHO SEES WHAT. An operator reads the flow's one-line reasons, the goals and, where pi-dispatch has worked on an item, its title
+ * (`roadmapTitles`, read for an operator's page alone and never for the fleet chat's copy of it). A viewer reads references,
+ * lanes, statuses and pi-dispatch's facts: a reason is model text, a title a stranger's, the goals the person's
+ * (REQ-CONSOLE-SECURITY). Forms are drawn for an operator on a console that takes changes.
+ *
+ * THE THREE MARKS (the old RoadmapPage card's): a title in bold is the issue's, a line with the pencil is the flow's reason, a line
+ * with the shield is pi-dispatch's facts (what holds it, what it cost so far, its forecast, what it waits on). The legend under
+ * the lanes says so.
+ *
+ * WHAT THE CARD DRAWS AND THIS DOES NOT: the goal's date, its slack and its path (no goal has a date in projects.json, and a
+ * forecast from outcomes waits for #1308, which a tile says), and other projects' items that wait on this one.
+ */
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
+import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
+import { councilFlagged, councilStands } from "../../council-view.mjs";
+import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
+import { HOME_LANES } from "./home.mjs";
+import { fromPlanTag, roadmapPlans } from "./goal.mjs";
+import { roadmapUpdateText } from "./run.mjs";
+import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml } from "./common.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS } from "../roadmap-status.mjs";
+import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
+import { GANTT_RANGES, GANTT_RANGE_WORDS, ganttLegend, ganttSvg } from "./roadmap-gantt.mjs";
+
+/** The tab's own words, exported for the ledger and the tests. */
+export const ROADMAP_TAB_WORDS = Object.freeze({
+  goalTitle: "Goals",
+  goalViewer: "This project has goals; they are shown to operators.",
+  goalNone: "No goals are set: the flow keeps the roadmap from the items alone.",
+  editGoals: "Edit goals",
+  slackTile: "Waits for #1308",
+  slackText: "How much slack the goals have and what stands on their path, once a forecast comes from what each kind of task took.",
+  lanesTitle: "Now, Next, Later",
+  marks: "the issue's title in bold; the flow's reason; pi-dispatch's facts",
+  fromPlanNote: "from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes.",
+  nowEmpty: "Nothing is being worked.",
+  laneEmpty: "Empty.",
+  notPlanned: "Not planned",
+  noRoadmap: "No roadmap kept yet",
+  noRoadmapBody: "The lanes appear after the first update is kept.",
+  move: "Move",
+  noscript: "Moving and pinning need JavaScript, as every change on the console does.",
+  timelineTitle: "Timeline: what waits on what",
+  timelineEmpty: "Nothing on Now, Next or Later, and nothing done in the last 14 days.",
+  timelineFoot: "A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.",
+  asTable: "The same, as a table",
+  waitingTitle: "Waiting for you",
+  waitingNone: "Nothing waits for you on this roadmap.",
+  waitingFoot: "The flow may not make these alone; each is judged again against the roadmap as it is when you answer.",
+  changedTitle: "What changed, and why",
+  changedNone: "No change is logged yet.",
+});
+const W = ROADMAP_TAB_WORDS;
+
+const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
+const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+const say = (bold, text = null) => html`<p class="wf-say"><span>${bold === null ? null : html`<b>${bold}</b> `}${text}</span></p>`;
+const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
+const tile = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
+const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+const fold = (title, sub, body, { cls = null, attrs = null } = {}) => html`<details class="${cls === null ? "wf-fold" : `wf-fold ${cls}`}"${attrs}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
+const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
+
+/** A reference as the tab draws it: short where the project's members let it be, whole in its title. */
+function refHtml(m, ref) {
+  const shown = m.short(ref);
+  return shown === ref ? html`<span class="code">${ref}</span>` : html`<span class="code" title="${ref}">${shown}</span>`;
+}
+
+/** The project's display name, else its id: the page's heading. */
+export const roadmapTitle = (view) => {
+  const m = roadmapModel(view);
+  return m.project?.name || m.id || "Project";
+};
+
+/** Under the heading: the project's tag, its repositories in short, and that this is its roadmap (the card's line). */
+export function roadmapHeadline(view) {
+  const m = roadmapModel(view);
+  if (m.project === null) return null;
+  const repos = m.members.map((r) => m.short(r));
+  return html`<span class="wf-ptag">${m.id}</span> ${repos.length > 0 ? `${repos.join(", ")} · ` : ""}the roadmap`;
+}
+
+/** Update now, at the head's end: a person starts the project's roadmap trigger once (a paid run, with its own preview). */
+export function roadmapHeadEnd(view) {
+  const m = roadmapModel(view);
+  if (!m.act || !m.trigger || m.trigger.off === true || !m.settings || m.settings.mode === "off" || m.unreadable) return null;
+  return ui.actForm({ action: "roadmap-update-now", hidden: [["project", m.id]], label: "Update now", kind: ["sm"], icon: "rerun" });
+}
+
+/** The page's layout: the card's columns and the timeline under them, or the timeline first where the tab opens on it. */
+export function roadmapLayout(view, layout) {
+  const m = roadmapModel(view);
+  return m.timeline ? [...layout.slice(-1), ...layout.slice(0, -1)] : layout;
+}
+
+// ---- the goal, and the roadmap's state ----------------------------------------------------------------------------------------
+
+/** The roadmap's states, each with what is left to do: no roadmap, not kept, a refused update and the rest. */
+function statesHtml(view, m) {
+  const states = [];
+  const add = (bold, text) => states.push(say(bold, text));
+  if (m.unreadable) add("The roadmap could not be read.", "The deployment's Valkey did not answer; what the roadmap holds is not known. Reload in a moment.");
+  if (m.settings === null || m.settings.mode === "off") {
+    add("No roadmap yet.", m.act ? "Choose a mode under How this roadmap is kept, then add a cron trigger that keeps it (run.roadmap with this project; examples/roadmap has one)." : "An operator turns a project's roadmap on, and adds the trigger that keeps it.");
+  } else if (m.triggers !== null && m.trigger === null) {
+    add("No trigger keeps this roadmap.", html`The mode is ${m.settings.mode}, but no cron trigger names this project in <span class="code">run.roadmap</span>, so no update runs. examples/roadmap has one to copy.`);
+  } else if (m.trigger?.off === true) {
+    add("This roadmap is not kept now.", html`Its automation, <a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index)}</a>, is switched off, so no update runs until it is on again.`);
+  } else if (!m.unreadable && m.stored === null && m.last === null) {
+    add("The first update has not run yet.", "The roadmap appears here after its trigger's first update; until then there is nothing to keep.");
+  }
+  if (m.last?.outcome === "refused") add("The last update was refused.", html`${clockHtml(Date.parse(m.last.at ?? ""))}: ${roadmapUpdateText({ project: m.id, outcome: m.last.outcome, reason: m.last.reason })}. The roadmap stays as it was.`);
+  if (m.last?.mirror?.outcome === "failed") add("The forge mirror was not written.", "The flow could not write the roadmap's pinned issue on the forge. pi-dispatch's store is the roadmap's truth, so nothing here changed; the next update tries again.");
+  const clamped = m.log.find((row) => row?.writer?.kind === "roadmap-job");
+  if ((Number.isSafeInteger(clamped?.clamped) && clamped.clamped > 0) || clamped?.clamped === true) add("The last update was clamped.", `It moved as many items between Next and Later as one update may (${m.settings?.movesPerUpdate ?? 3}); the rest stayed where they were, and the next update may move them.`);
+  if (m.closed.length > 0) add(`${m.closed.length} item${m.closed.length === 1 ? " was" : "s were"} closed on the forge.`, `${m.closed.slice(0, 4).map(m.short).join(", ")}${m.closed.length > 4 ? ` and ${m.closed.length - 4} more` : ""} ${m.closed.length === 1 ? "leaves" : "leave"} the roadmap at the next update.`);
+  if (!m.operator) add("As a viewer.", "You see references, lanes, statuses and pi-dispatch's facts; titles, the flow's reasons and the goals are shown to operators.");
+  else if (view?.readOnly === true) add("This console takes no changes.", "Moves, pins and settings are made on a console that takes changes.");
+  return states;
+}
+
+/**
+ * `p-wrm-goal`: the project's goals (an operator's to read), how far the roadmap is, and a tile for the slack and the path (#1308);
+ * above them every state the roadmap is in. Where the project or its file cannot be read, that alone.
+ */
+export function roadmapGoal(view) {
+  const m = roadmapModel(view);
+  if (m.s === null) return card({ title: W.goalTitle, body: html`<p class="note">${snapshotMissingText(view)}</p>` });
+  if (m.projects === null) return card({ title: W.goalTitle, body: say("The projects file could not be read.", "Which project this is, and its roadmap settings, are projects.json's; look at it on the Settings tab.") });
+  if (m.project === null) return card({ title: W.goalTitle, body: say(`No project ${m.id}.`, html`projects.json names no project ${m.id}. <a class="link" href="${hrefOf("projects")}">See every project</a>.`) });
+  const states = statesHtml(view, m);
+  const goals = typeof m.settings?.goals === "string" && m.settings.goals !== "" ? m.settings.goals : null;
+  const words = goals === null ? note(W.goalNone) : m.operator ? html`${goals.split("\n").filter((l) => l.trim() !== "").map((l) => html`<p class="gps__goal">${l}</p>`)}` : note(W.goalViewer);
+  // How far it is: what closed in the last 14 days against that and what is open on Now, Next and Later, under the filter.
+  const open = ["now", "next", "later"].reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
+  const done = m.done.length + m.closed.length;
+  const of = done + open;
+  const prog = m.roadmap === null || of === 0 ? null : html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${of} done`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / of) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${of} done</small></div>${note(`${done} closed in the last ${ROADMAP_DONE_DAYS} days, ${open} open on Now, Next and Later${m.repo === null ? "" : ` of ${m.short(m.repo)}`}.`)}`;
+  const edit = m.act && m.settings !== null ? html`<a class="link" href="#rm-goals">${W.editGoals}</a>` : null;
+  return card({ title: W.goalTitle, end: edit, body: html`${states}${m.settings === null || m.unreadable ? null : html`${words}${prog}${tile(W.slackTile, W.slackText)}`}` });
+}
+
+// ---- Now, Next, Later ---------------------------------------------------------------------------------------------------------
+
+/** The work lane each item's task stands in (Home's and Tasks' six), by reference, with what it cost so far. */
+function workOf(m) {
+  const cards = m.s?.work?.cards;
+  const out = new Map();
+  if (cards === null || typeof cards !== "object") return out;
+  for (const lane of WORK_LANES) for (const c of Array.isArray(cards[lane]) ? cards[lane] : []) if (typeof c?.item === "string" && !out.has(c.item)) out.set(c.item, { lane, spentMicros: Number.isSafeInteger(c.spentMicros) ? c.spentMicros : null });
+  return out;
+}
+
+/**
+ * An item's lane badge, as the card draws it: its task's lane where pi-dispatch works on it (In line, Working, Needs you, In
+ * review, Ready to merge, Done), else what the snapshot says holds it, else Blocked or Not started.
+ */
+function laneBadge(item, work) {
+  if (item.closed) return ui.badge("ok", HOME_LANES.done.name, { icon: "done" });
+  const lane = work?.lane ?? (item.status?.parked?.length > 0 ? "you" : item.status?.running?.length > 0 ? "work" : item.status?.held?.length > 0 ? "line" : item.pull ? "review" : null);
+  if (lane !== null && Object.hasOwn(HOME_LANES, lane)) return html`<span class="${`badge tone-${HOME_LANES[lane].tone}`}">${ui.icon(HOME_LANES[lane].icon)}${HOME_LANES[lane].name}</span>`;
+  return html`<span class="badge tone-idle">${ui.icon("clock")}${item.blockers.length > 0 ? "Blocked" : "Not started"}</span>`;
+}
+
+/** Who put an item into Now, when it is not a person: drive leaves it until it is pinned (the lanes' mark since #1254). */
+const PLACER_WORDS = Object.freeze({ agent: "put here by an agent", job: "put here by a job", resident: "put here by a resident", "roadmap-job": "put here by the flow", unknown: "put here by an unknown writer" });
+const placerWords = (item) => (item.placer && item.placer !== "person" && (item.placer === "agent" || item.pinned !== "now") ? PLACER_WORDS[item.placer] ?? PLACER_WORDS.unknown : null);
+const tag = (icon, words, title = null) => html`<span class="wf-tag"${title === null ? null : html` title="${title}"`}>${icon === null ? null : ui.icon(icon, { size: "sm" })}${words}</span>`;
+
+/** The marks beside an item's badge: from a plan, pinned, who put it there, blocked, its open pull request, closed, a draft. */
+function itemTags(m, item) {
+  const placer = placerWords(item);
+  return [
+    fromPlanTag(m.read, item.ref),
+    item.pinned !== null ? tag("flag", `pinned by ${m.operator ? "you" : "a person"}`) : null,
+    placer === null ? null : tag(null, placer),
+    item.blockers.length > 0 ? tag("chain", `blocked by ${item.blockers.slice(0, 2).map(m.short).join(", ")}${item.blockers.length > 2 ? " and more" : ""}`, item.blockers.join(", ")) : null,
+    item.pull ? tag("pr", `pull request ${m.short(item.pull)} open`, item.pull) : null,
+    item.kind === "pr" ? tag(null, item.draft ? "draft pull request" : "pull request") : null,
+  ];
+}
+
+/** What holds an item now, in the reader's words: a run's question or approval, a resident's question, the flow's wait, a hold. */
+function holdWords(m, item) {
+  const st = item.status;
+  if (!st) return [];
+  const words = st.parked.map((p) => {
+    if (p.by === "approval") return `parked: waiting for approval${p.action ? ` of ${p.action}` : ""}`;
+    if (p.by === "resident") return m.operator ? `resident ${p.resident} asks: ${(p.cueWords ?? "Awaiting input").toLowerCase()}` : "parked: waiting for a person";
+    if (p.by === "wait") return `waits for ${waitWho(p, m.operator)} since ${dayText(p.since, m.now)}`;
+    return p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer";
+  });
+  const held = st.held.slice(0, 1).map((h) => (Number.isFinite(h.until) ? html`held until ${exactTimeHtml(h.until)}` : "held: waiting for its condition"));
+  const running = st.running.length > 0 ? [st.running.length > 1 ? `being worked: ${st.running.length} runs` : "being worked"] : [];
+  return [...words, ...held, ...running];
+}
+
+/** pi-dispatch's facts of an item: what holds it, what it cost so far, its forecast, and what it waits on and holds up. */
+function factsLine(m, item, work) {
+  const refs = (list) => list.slice(0, 4).map((r, i) => html`${i > 0 ? ", " : ""}${refHtml(m, r)}`);
+  const parts = [
+    ...holdWords(m, item),
+    work?.spentMicros > 0 ? html`${moneyHtml(work.spentMicros, { spent: true })} spent` : null,
+    item.forecast ? `from ${item.forecast.start}, ${item.forecast.days} day${item.forecast.days === 1 ? "" : "s"}` : null,
+    item.parent !== null ? html`part of ${refs([item.parent])}` : null,
+    item.parts.length > 0 ? html`parts ${refs(item.parts)}` : null,
+    item.dependsOn.length > 0 ? html`depends on ${refs(item.dependsOn)}` : null,
+    item.blocks.length > 0 ? html`blocks ${refs(item.blocks)}` : null,
+    item.neededBy.length > 0 ? html`needed by ${refs(item.neededBy)}` : null,
+  ].filter((p) => p !== null);
+  if (parts.length === 0) return null;
+  return html`<p class="wf-sys__l">${ui.icon("shield", { size: "sm" })}<span class="sr">pi-dispatch's facts: </span>${parts.map((p, i) => html`${i > 0 ? "; " : ""}${p}`)}</p>`;
+}
+
+/** Where a person answers what holds an item: its run in Needs you, a resident's question on its page (an operator's). */
+function answerLine(m, item) {
+  const st = item.status;
+  if (!st || !m.operator) return null;
+  const runs = [...st.parked, ...st.running].map((r) => r.jobId).filter((id) => typeof id === "string").slice(0, 2);
+  const asked = st.parked.filter((p) => p.by === "resident").slice(0, 1);
+  const bits = [
+    st.parked.some((p) => p.by === "question" || p.by === "approval") ? html`<a class="link" href="${hrefOf("parked", {})}">Answer it in Needs you</a>` : null,
+    ...runs.map((id) => html`<a class="link code" href="${hrefOf("run", { id })}">${id}</a>`),
+    ...asked.map((p) => html`<a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">Read ${p.resident}'s question</a>`),
+  ].filter(Boolean);
+  return bits.length === 0 ? null : html`<p class="wf-sys__l">${bits.map((b, i) => html`${i > 0 ? " · " : ""}${b}`)}</p>`;
+}
+
+/**
+ * The Move menu (issue #1294) folded under an item: To the top, Up, Down, To the bottom and each other lane, each the same
+ * `roadmap-move` a drop sends, applied at once with an Undo (`data-board-menu`, script.mjs), and Pin or Unpin. Each button is
+ * drawn only where it moves the item. A viewer, and an operator on a console that takes no changes, get none.
+ */
+function moveHtml(m, item, lane, n) {
+  const shown = m.lanes[lane];
+  const whole = (m.roadmap?.lanes?.[lane] ?? []).map((e) => (lane === "notPlanned" ? e.ref : e));
+  const at = whole.indexOf(item.ref);
+  const go = (label, fields) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", item.ref], ...fields], label, kind: ["sm", "ghost"] });
+  const buttons = [
+    at > 0 ? go("To the top", [["lane", lane], ["position", "1"]]) : null,
+    n > 0 ? go("Up", [["lane", lane], ["above", shown[n - 1].ref]]) : null,
+    n + 1 < shown.length && n + 1 < ROADMAP_LANE_ROWS ? go("Down", [["lane", lane], ["below", shown[n + 1].ref]]) : null,
+    at >= 0 && at < whole.length - 1 ? go("To the bottom", [["lane", lane], ["position", String(whole.length)]]) : null,
+    ...ROADMAP_LANE_ORDER.filter((l) => l !== lane).map((l) => go(`To ${laneLabel(l)}`, [["lane", l]])),
+    ui.actForm({ action: item.pinned !== null ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", item.ref]], label: item.pinned !== null ? "Unpin" : "Pin", kind: ["sm", "ghost"] }),
+  ].filter(Boolean);
+  return html`<details class="wf-fold rm-move"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${W.move}<span class="sr"> ${item.ref}</span></b></summary><div class="wf-fold__b"><div class="tk__acts" data-board-menu>${buttons}</div><noscript><p class="wf-sys__l">${W.noscript}</p></noscript></div></details>`;
+}
+
+/**
+ * One item of a lane: its reference, its title (an operator's, where pi-dispatch knows it), its lane badge and its marks, the
+ * flow's reason (an operator's), pi-dispatch's facts, where to answer what holds it, and the Move menu. Each item an operator's
+ * board draws names itself (`data-ref`) for the board's drag; one closed on the forge is fixed there (`data-fixed`).
+ */
+function itemHtml(m, item, lane, n, work, titles) {
+  const w = work.get(item.ref) ?? null;
+  const title = m.operator && typeof titles[item.ref] === "string" && titles[item.ref] !== "" ? html`<b>${titles[item.ref]}</b>` : null;
+  const why = m.operator && typeof item.why === "string" ? html`<p class="wf-sys__l">${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${item.why}</p>` : null;
+  const move = m.act && !item.closed ? moveHtml(m, item, lane, n) : null;
+  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><span class="tk__ref" title="${item.ref}">${m.short(item.ref)}</span>${title}<span class="tk__acts">${laneBadge(item, w)}${itemTags(m, item)}</span>${why}${factsLine(m, item, w)}${answerLine(m, item)}${move}</li>`;
+}
+
+/** A lane's items, or its empty sentence; where an operator may move, the list names its lane for the board's drag. */
+function laneList(m, lane, work, titles) {
+  const items = m.lanes[lane];
+  const named = m.act ? html` data-lane="${lane}"` : null;
+  if (items.length === 0) return note(lane === "now" ? W.nowEmpty : W.laneEmpty);
+  return html`<ul class="rm-items"${named}>${items.slice(0, ROADMAP_LANE_ROWS).map((item, n) => itemHtml(m, item, lane, n, work, titles))}</ul>${items.length > ROADMAP_LANE_ROWS ? note(`and ${items.length - ROADMAP_LANE_ROWS} more`) : null}`;
+}
+
+/** The repository filter of a project with several, as a choice of one: each repository short, whole in its title. */
+function repoFilter(m) {
+  if (m.members.length <= 1) return null;
+  const at = (member) => hrefOf("project-roadmap", { id: m.id, ...(member ? { repo: member } : {}), ...(m.query.view ? { view: m.query.view } : {}), ...(m.query.range ? { range: m.query.range } : {}) });
+  const label = (member) => (m.short(member) === member ? member : html`<span title="${member}">${m.short(member)}</span>`);
+  return ui.seg([{ label: "Every repository", href: at(null), on: m.repo === null }, ...m.members.map((member) => ({ label: label(member), href: at(member), on: member === m.repo }))], { label: "Repositories" });
+}
+
+/**
+ * `p-wrm-lanes`: Now (how full, of its limit), Next and Later side by side, Not planned folded under them, the marks' legend, and
+ * for an operator on a console that takes changes the board's drag, each item's Move menu, and adding: the Add box, what was
+ * asked of the host that keeps the roadmap, Not on the roadmap and Make a new item.
+ */
+export function roadmapLanesTab(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return null;
+  const kept = m.trigger ? html`kept by <a class="link" href="${hrefOf("trigger", { index: m.trigger.index })}">${automationName(m.trigger, m.trigger.index)}</a>` : "no automation keeps it";
+  const at = typeof m.stored?.at === "string" ? html`, updated ${timeHtml(Date.parse(m.stored.at), m.now)}` : null;
+  const sub = html`${kept}${at}`;
+  if (m.roadmap === null) return card({ title: W.lanesTitle, sub, body: html`${repoFilter(m)}${ui.empty({ status: "idle", icon: "folder", title: W.noRoadmap, body: W.noRoadmapBody })}` });
+  const work = workOf(m);
+  const titles = m.titles;
+  const limit = Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : null;
+  const head = (lane) => html`<h3 class="wf-h3">${laneLabel(lane)}${lane === "now" && limit !== null ? ` · ${m.lanes.now.length} of ${limit}` : lane === "now" ? ` · ${m.lanes.now.length}` : ""}</h3>`;
+  const lanes = ["now", "next", "later"].map((lane) => html`<section class="rm rm-lane"${m.act ? html` data-lane="${lane}"` : null}>${head(lane)}${laneList(m, lane, work, titles)}</section>`);
+  const np = m.lanes.notPlanned;
+  const notPlanned = fold(W.notPlanned, String(np.length), laneList(m, "notPlanned", work, titles), { cls: "rm-lane", attrs: m.act ? html` data-lane="notPlanned"` : null });
+  const planned = (m.read?.plans ?? []).length > 0 && ["now", "next", "later"].some((lane) => m.lanes[lane].some((i) => fromPlanTag(m.read, i.ref) !== null));
+  // The three marks, as a reader reads them: a viewer reads no title and no reason, so neither is said to them.
+  const legend = html`<p class="rm-legend">${m.operator ? html`<span><b>Title</b>: from the issue</span><span>${ui.icon("edit", { size: "sm" })}the flow's reason</span>` : null}<span>${ui.icon("shield", { size: "sm" })}pi-dispatch's facts</span><span>${ui.icon("flag", { size: "sm" })}pinned by ${m.operator ? "you" : "a person"}</span></p>`;
+  const body = html`${repoFilter(m)}<div class="rms rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${lanes}</div>${notPlanned}${legend}${planned ? note(W.fromPlanNote) : null}${m.act ? addHtml(m) : null}`;
+  return card({ title: W.lanesTitle, sub, body });
+}
+
+const LANE_CHOICES = Object.freeze(ROADMAP_LANE_ORDER.map((lane) => ({ value: lane, label: laneLabel(lane) })));
+const PLACE_CHOICES = Object.freeze([{ value: "", label: "At the end" }, { value: "1", label: "At the top" }]);
+
+/**
+ * Adding on the board (issue #1294), an operator's on a console that takes changes, under the lanes: the Add box (an item's
+ * reference or its forge address, a lane and where in it, `roadmap-add`), what was asked of the host that keeps the roadmap
+ * (`asksHtml`), Not on the roadmap (the open items no lane holds, each with a button per lane, `roadmap-move`) and Make a new
+ * item (`roadmap-make`, previewed and confirmed: it writes on the forge). The add and the moves apply at once with an Undo, as a
+ * drop does (`data-board-menu`, script.mjs).
+ */
+function addHtml(m) {
+  const repos = m.members;
+  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-add-repo", control: ui.select({ id: "rm-add-repo", name: "repository", options: [{ value: "", label: "As the item says" }, ...repos.map((r) => ({ value: r, label: r }))], value: "" }) }) : null;
+  const fields = html`${ui.field({ label: "Add an item", id: "rm-add-item", control: ui.input({ id: "rm-add-item", name: "item", code: true, placeholder: "#1589, repo#1589 or its address", autocomplete: "off", spellcheck: false }) })}${pick}${ui.field({ label: "Lane", id: "rm-add-lane", control: ui.select({ id: "rm-add-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-add-place", control: ui.select({ id: "rm-add-place", name: "position", options: PLACE_CHOICES, value: "" }) })}`;
+  const add = ui.actForm({ action: "roadmap-add", hidden: [["project", m.id]], label: "Add", kind: ["sm"], fields });
+  return html`<div class="wf-stack" data-board-menu data-board-add>${fold("Add an item", "by its reference or its address", add)}${asksHtml(m)}${notOnHtml(m)}${makeHtml(m)}</div>`;
+}
+
+/** Not on the roadmap, folded: each open item of the last read that no lane holds, with a button per lane. */
+function notOnHtml(m) {
+  const items = m.notOn;
+  const go = (item, lane) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", item.ref], ["lane", lane]], label: `Add to ${laneLabel(lane)}`, kind: ["sm", "ghost"] });
+  const list = items.length === 0
+    ? note(m.facts === null ? "Not read yet: the open items show after the next read of the forge." : "Every open item of the last read is on a lane.")
+    : html`<ul class="wf-att">${items.slice(0, ROADMAP_LANE_ROWS).map((item) => html`<li>${refHtml(m, item.ref)}${item.kind === "pr" ? ui.chip(item.draft === true ? "draft pull request" : "pull request") : null}<span class="tk__acts">${["now", "next", "later"].map((lane) => go(item, lane))}</span></li>`)}</ul>${items.length > ROADMAP_LANE_ROWS ? note(`and ${items.length - ROADMAP_LANE_ROWS} more: add one by its reference above`) : null}`;
+  const cut = m.facts !== null && !m.complete ? note("The last read stopped short of some repository, so an item it missed is added by its reference above.") : null;
+  return fold("Not on the roadmap", String(items.length), html`${note("Open items of the last read that no lane holds: a new one waits here for you unless the flow may add it to Later alone.")}${list}${cut}`, { attrs: html` data-roadmap-noton` });
+}
+
+/** Make a new item, folded: a form previewed and confirmed as every action is, since it writes on the forge. */
+function makeHtml(m) {
+  const repos = m.members.filter((r) => ROADMAP_MAKE_FORGES.includes(r.split(":")[0]));
+  if (repos.length === 0) return note("A new item is made on a repository on a forge; this project has none.");
+  const pick = repos.length > 1 ? ui.field({ label: "Repository", id: "rm-make-repo", control: ui.select({ id: "rm-make-repo", name: "repository", options: repos.map((r) => ({ value: r, label: r })), value: repos[0] }) }) : html`<input type="hidden" name="repository" value="${repos[0]}">`;
+  const form = html`<form class="act" data-action="roadmap-make" autocomplete="off"><input type="hidden" name="project" value="${m.id}">${ui.field({ label: "Title", id: "rm-make-title", control: ui.input({ id: "rm-make-title", name: "title" }), hint: `One line, up to ${ROADMAP_ASK_TITLE_MAX} characters.` })}${ui.field({ label: "Description", id: "rm-make-body", control: ui.textarea({ id: "rm-make-body", name: "body", value: "", rows: 4, maxlength: 8192 }), hint: "Optional, up to 8 KiB, written on the forge as you write it." })}${pick}${ui.field({ label: "Lane", id: "rm-make-lane", control: ui.select({ id: "rm-make-lane", name: "lane", options: LANE_CHOICES, value: "next" }) })}${ui.field({ label: "Where", id: "rm-make-place", control: ui.select({ id: "rm-make-place", name: "position", options: PLACE_CHOICES, value: "" }) })}${note("The host that keeps this roadmap opens the issue as pi-dispatch, recorded as yours, then puts it in the lane. The preview shows what it writes, and where.")}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm"], label: "Preview", icon: "eye" })}</div></form>`;
+  return fold("Make a new item", "an issue on the forge, then a lane", form);
+}
+
+/** Whether an ask still waits for its host (a settled or expired one does not). */
+const askWaits = (a) => a.state === "pending" || a.state === "taken";
+
+/**
+ * What was asked of the host that keeps the roadmap (issue #1294), newest first: each add or make being done, then its answer:
+ * where it went with an Undo that takes it off the lanes again (a made issue stays open on the forge, and the line says so), or
+ * why it was not placed. While one waits the list is marked (`data-roadmap-asks-pending`) and the page draws the board again
+ * every few seconds until it settles (script.mjs). References, lanes and the host's own sentences; never a make's title.
+ */
+function asksHtml(m) {
+  if (m.asks.length === 0) return null;
+  const rows = m.asks.map((a) => {
+    const lane = laneLabel(a.lane);
+    const made = a.kind === "make";
+    if (askWaits(a)) return html`<li>${ui.badge("running", made ? "being made" : "being added")}<span>${made ? html`Being made on ${refHtml(m, a.member)}, then to ${lane}` : html`Being added: ${refHtml(m, a.ref)} to ${lane}`}</span></li>`;
+    const r = a.result ?? {};
+    if (a.state === "placed" && typeof r.ref === "string") {
+      const undo = r.from === r.to ? null : ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", r.ref], ...(r.from === null || r.from === undefined ? [["lane", "null", "json"]] : [["lane", r.from], ...(Number.isSafeInteger(r.fromAt) ? [["position", String(r.fromAt)]] : [])])], label: "Undo", kind: ["sm", "ghost"] });
+      const kept = made ? `The issue stays open on ${a.member}: nothing is deleted on a forge.` : null;
+      return html`<li>${ui.badge("ok", made ? "made" : "added")}<span>${made ? html`Made ${refHtml(m, r.ref)} on ${refHtml(m, a.member)} and put it in ${laneLabel(r.to)}` : html`Added ${refHtml(m, r.ref)} to ${laneLabel(r.to)}`}${Number.isSafeInteger(r.toAt) ? `, ${r.toAt} from the top` : null}</span>${undo === null ? null : kept === null ? undo : html`<span data-board-note="${kept}">${undo}</span>`}</li>`;
+    }
+    const word = a.state === "unknown" ? "not known" : made ? "not made" : "not added";
+    const sentence = typeof r.sentence === "string" ? r.sentence : "it was not placed";
+    return html`<li>${ui.badge("attention", word)}<span>${made ? html`Make on ${refHtml(m, a.member)}` : html`Add ${refHtml(m, a.ref)}`}: ${sentence}.</span></li>`;
+  });
+  return html`<ul class="wf-att" aria-label="What you asked the host that keeps this roadmap" data-roadmap-asks${m.asks.some(askWaits) ? html` data-roadmap-asks-pending` : null}>${rows}</ul>`;
+}
+
+// ---- a plan ---------------------------------------------------------------------------------------------------------------------
+
+/** `p-wrm-plan` (#1310): each plan a person confirmed in New task, in short, newest first; nothing where there is none. */
+export function roadmapPlanTab(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return null;
+  return roadmapPlans(view, m) ?? null;
+}
+
+// ---- the timeline -------------------------------------------------------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+const STATUS_WORDS = Object.freeze({ parked: "parked", held: "held", running: "being worked" });
+const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
+const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (waiting since)` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
+const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
+
+/**
+ * `p-wrm-timeline`: the roadmap as a timeline the server draws (`roadmap-gantt.mjs`): Now, Next and Later as bars and what each
+ * waits on as arrows, Done (14 days) under them; the range two weeks or the whole roadmap (`?range=`); the legend, what an
+ * estimate is and what was cut, and the same facts as a table in a fold, which a screen reader and a phone read too.
+ */
+export function roadmapTimelineTab(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return null;
+  const range = GANTT_RANGES.includes(m.query.range) ? m.query.range : "all";
+  const at = (r) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(m.query.view ? { view: m.query.view } : {}), ...(r === "all" ? {} : { range: r }) });
+  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: GANTT_RANGE_WORDS[r], href: at(r), on: r === range })), { label: "Range" });
+  if (m.roadmap === null) return card({ title: W.timelineTitle, end: seg, body: ui.empty({ status: "idle", icon: "folder", title: W.noRoadmap, body: "The timeline appears after the first update is kept." }) });
+  const rows = roadmapTimelineRows(m, m.now);
+  const done = roadmapDoneRows(m);
+  const svg = ganttSvg(m, { rows, done, now: m.now, range, titles: m.titles, fromPlan: (ref) => fromPlanTag(m.read, ref) !== null, label: `${m.id}'s roadmap, Now, Next, Later and what closed in ${ROADMAP_DONE_DAYS} days` });
+  const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
+  const table = ui.tbl({
+    label: "The roadmap's order",
+    stack: true,
+    heads: ["Item", "Lane", "Now", "From", "Until", "Depends on", "Blocks"],
+    rows: [
+      ...rows.map((r) => [html`<span class="code">${r.ref}</span>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
+      ...done.map((d) => [html`<span class="code">${d.ref}</span>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-", "-"]),
+    ],
+    empty: W.timelineEmpty,
+  });
+  const estimated = rows.filter((r) => r.estimated && !r.waiting).length;
+  const waiting = rows.filter((r) => r.waiting).length;
+  const notes = [
+    estimated > 0 ? `${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
+    waiting > 0 ? `${waiting} item${waiting === 1 ? " waits" : "s wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
+    m.facts?.doneCut === true ? `The forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier in the window may be missing.` : null,
+    doneUnreadOf(m.facts) > 0 ? `The closed lists of ${doneUnreadOf(m.facts)} repositor${doneUnreadOf(m.facts) === 1 ? "y" : "ies"} did not answer at the last read, so what ${doneUnreadOf(m.facts) === 1 ? "it" : "they"} closed is not shown.` : null,
+    W.timelineFoot,
+  ].filter(Boolean);
+  const body = svg === null ? html`${note(W.timelineEmpty)}${notes.map(note)}` : html`${svg}${ganttLegend()}${notes.map(note)}${fold(W.asTable, `${rows.length + done.length} row${rows.length + done.length === 1 ? "" : "s"}`, table)}`;
+  return card({ title: W.timelineTitle, end: seg, body: html`${body}${opensOn(m)}` });
+}
+
+/**
+ * Which the tab opens with first, the lanes or the timeline (`roadmap-view`, the project's default, a person's or an agent's),
+ * and the press that makes it the other: an address that names a view (`?view=`) still opens that one.
+ */
+function opensOn(m) {
+  const first = m.shownDefault === "timeline" ? "the timeline" : "the lanes";
+  const other = m.shownDefault === "timeline" ? "lanes" : "timeline";
+  const press = m.act ? ui.actForm({ action: "roadmap-view", hidden: [["project", m.id], ["view", other]], label: `Open it on the ${other} first`, kind: ["sm", "ghost"] }) : null;
+  return html`<div class="tk__acts">${note(`This tab opens on ${first} first.`)}${press}</div>`;
+}
+
+const doneUnreadOf = (facts) => (Array.isArray(facts?.repos) ? facts.repos.filter((r) => r?.done === "unread").length : 0);
+
+// ---- what waits for you ----------------------------------------------------------------------------------------------------
+
+/** The council the waiting request `n` was put to, its last; null where none was, or none can have been. */
+const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
+const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
+const COUNCIL_UNREAD = "A council was asked about it, and what it came to could not be read: a newer release wrote its record, or the record is damaged.";
+
+/** What the project's council made of a waiting request (#1242), with the way to its own page; nothing where it has none. */
+function councilLine(m, record) {
+  if (record === null) return null;
+  if (councilStands(record, m.now) === null) return html` ${COUNCIL_UNREAD}`;
+  const said = m.operator ? html`Why you: ${councilWhy(record, { labelOf: (key) => ANSWERS[key] ?? null, now: m.now })}.` : councilViewerText(record, m.now);
+  return html` ${said} <a class="link" href="${councilHref(m.id, record.id)}">The council's own page</a>`;
+}
+
+/** Why a request waits for a person: what the flow may not do alone. */
+const WHY_WAITS = Object.freeze({
+  "into-now": "the flow may not move an item into Now alone",
+  "out-of-now": "the flow may not move an item out of Now alone",
+  drop: "the flow may not drop an item to Not planned alone",
+  "next-later": "this roadmap does not let the flow move items between Next and Later alone",
+  "add-later": "this roadmap does not let the flow add new items to Later alone",
+  goals: "the goals are yours: the flow may only propose them",
+});
+
+/** A request's ask, as the card's line says it: Approve moving, dropping or adding an item, or new goals. */
+function askWords(m, request) {
+  if (request.kind === "goals") return "Approve new goals";
+  const ref = m.short(request.ref);
+  if (request.to === "notPlanned") return `Approve dropping ${ref} to Not planned`;
+  if (request.from === null || request.from === undefined) return `Approve adding ${ref} to ${laneLabel(request.to)}`;
+  if (request.to === "now") return `Approve moving ${ref} into Now`;
+  if (request.from === "now") return `Approve moving ${ref} out of Now, to ${laneLabel(request.to)}`;
+  return `Approve moving ${ref} from ${laneLabel(request.from)} to ${laneLabel(request.to)}`;
+}
+
+/**
+ * One request an update left for a person, as a line of the card's list: what it asks, why it waits, the flow's reason (an
+ * operator's, never where a member flagged it), what the council made of it, and Apply and Keep as is with what each does. One a
+ * member flagged has the flag's triangle and its words, and both answers weigh the same.
+ */
+function requestHtml(m, request, n) {
+  const number = n === null ? null : String(n + 1);
+  const council = councilAt(m, n);
+  const flagged = councilFlagged(council);
+  const silent = flagged || (n !== null && m.flagUnread > 0);
+  const weight = silent ? ["sm"] : ["sm", "ghost"];
+  // One a member flagged has the triangle every flagged request has, and to an operator the same words (the card's line); a viewer
+  // reads that a member flagged it in the council's own sentence, never who.
+  const title = !flagged ? askWords(m, request) : m.operator ? html`${itemMark({ flagged })} ${NEED_FLAGGED}: ${askWords(m, request).replace(/^Approve /, "").replace(/^moving/, "move").replace(/^dropping/, "drop").replace(/^adding/, "add")}` : html`${itemMark({ flagged })} ${askWords(m, request)}`;
+  const why = m.operator && !silent && typeof request.why === "string" ? `; the flow recommends it: ${request.why}` : "";
+  const small = html`${WHY_WAITS[request.kind] ?? "the flow may not make it alone"}${why}.${flagged && m.operator ? " The flow's reason is left out." : ""}${councilLine(m, council)}`;
+  if (request.kind === "goals") {
+    const text = m.operator ? html`<span class="gps__goal">${request.text}</span>` : html`<span>New goals, shown to operators.</span>`;
+    const saved = typeof request.text === "string" && request.text === m.settings?.goals;
+    const keep = number === null ? null : ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight });
+    const acts = m.act ? html`<span class="tk__acts">${saved ? null : ui.actForm({ action: "roadmap-settings", hidden: [["project", m.id], ["goals", String(request.text ?? "")]], label: "Use these goals", kind: ["sm"] })}${keep}</span>` : null;
+    return nextRow(flagged ? "attention" : "shield", saved ? "These are your goals now" : title, html`${small}${saved && number !== null ? " Keep as is clears this request." : ""}`, html`${text}${acts}`);
+  }
+  const choices = html`<small><b>Apply</b>: ${m.short(request.ref)} moves to ${laneLabel(request.to)}. <b>Keep as is</b>: it stays ${request.from === null || request.from === undefined ? "off the roadmap" : `in ${laneLabel(request.from)}`}.</small>`;
+  const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id], ["request", number]], label: "Apply", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id], ["request", number]], label: "Keep as is", kind: weight })}</span>` : null;
+  return nextRow(flagged ? "attention" : "shield", title, small, html`${choices}${acts}`);
+}
+
+/** An item a run of it, or a resident's question, parks: Answer it, where; the flow's own wait for you. */
+function parkedRows(m) {
+  const rows = [];
+  for (const lane of ["now", "next", "later"]) {
+    for (const item of m.lanes[lane]) {
+      for (const p of item.status?.parked ?? []) {
+        const ref = m.short(item.ref);
+        if (p.by === "wait") {
+          if (p.who !== "owner" && p.who !== "person") continue;
+          // Whom it waits for and why are the flow's words: an operator reads them with the flow's mark, a viewer neither.
+          rows.push(nextRow("parked", `${ref} waits for ${m.operator ? "you" : "a person"}`, html`the flow's update says so, since ${dayText(p.since, m.now)}${m.operator && typeof p.why === "string" ? html`. ${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${p.why}` : "."}`));
+        } else if (p.by === "resident") {
+          if (!m.operator) continue;
+          rows.push(nextRow("parked", `Answer ${p.resident} about ${ref}`, html`${(p.cueWords ?? "Awaiting input").toLowerCase()}. <a class="link" href="${residentQuestionHref(p.resident, p.questionId)}">Read and answer it on its page</a>`));
+        } else {
+          const what = p.by === "approval" ? `Approve ${p.action ?? "what"} ${ref} asks` : `Answer ${ref}`;
+          rows.push(nextRow("parked", what, html`${p.by === "approval" ? "parked: waiting for approval" : p.todo === true ? "parked: waiting for a person to do it" : "parked: waiting for an answer"}${m.operator && p.jobId ? html`, run <a class="link code" href="${hrefOf("run", { id: p.jobId })}">${p.jobId}</a>` : null}. <a class="link" href="${hrefOf("parked", {})}">Answer it in Needs you</a>`));
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+/**
+ * `p-wrm-waiting`: what waits for you on this roadmap: the items a run or a resident parks, and the flow's waits for you; then an
+ * advise-mode proposal to apply whole, or a keep-mode update's requests one by one, each with what the project's council made of it.
+ */
+export function roadmapWaitingTab(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return null;
+  const p = m.proposal;
+  const parked = parkedRows(m);
+  const rows = [...parked];
+  if (p?.roadmap) {
+    const changes = (Array.isArray(p.changes) ? p.changes : []).filter((c) => c.outcome === "proposed" || c.outcome === "applied");
+    const list = changes.length === 0 ? null : html`<small>${changes.slice(0, 12).map((c, i) => html`${i > 0 ? "; " : ""}${c.ref === null ? `${laneLabel(c.from)} reordered` : html`${m.short(c.ref)} ${laneLabel(c.from)} to ${laneLabel(c.to)}`}`)}${changes.length > 12 ? `; and ${changes.length - 12} more` : ""}</small>`;
+    const acts = m.act ? html`<span class="tk__acts">${ui.actForm({ action: "roadmap-apply", hidden: [["project", m.id]], label: "Apply the proposal", kind: ["sm"] })}${ui.actForm({ action: "roadmap-dismiss", hidden: [["project", m.id]], label: "Keep as is", kind: ["sm", "ghost"] })}</span>` : null;
+    rows.push(nextRow("shield", `Apply a proposal of ${changes.length} change${changes.length === 1 ? "" : "s"}`, html`the roadmap is in advise mode: each update waits for you to apply it whole${typeof p.at === "string" ? html`; from the update of ${clockHtml(Date.parse(p.at))}` : null}`, html`${list}${acts}`));
+    if (typeof p.goalsProposal === "string") rows.push(requestHtml(m, { kind: "goals", text: p.goalsProposal }, null));
+  }
+  const requests = Array.isArray(p?.requests) ? p.requests : [];
+  // The line before the requests where a member flagged one of them and the councils could not be read: which it is nobody can
+  // say here, so no request gives the flow's reason and no answer weighs more.
+  let flag = null;
+  if (requests.length > 0 && m.flagUnread > 0) {
+    const what = requests.length === 1 ? "this request" : `${m.flagUnread === 1 ? "one" : m.flagUnread} of these requests, and which ${m.flagUnread === 1 ? "one" : "ones"} could not be read`;
+    flag = nextRow("attention", html`${itemMark({ flagged: true })} A member of the project's council flagged ${what}.`, m.operator ? `The flow's ${requests.length === 1 ? "reason is" : "reasons are"} left out.` : null);
+  }
+  rows.push(...requests.map((r, n) => requestHtml(m, r, n)));
+  const unreached = requests.length > 0 && m.councils?.unreachable ? note("What the project's council made of them could not be read.") : null;
+  if (rows.length === 0) return card({ title: W.waitingTitle, body: note(W.waitingNone) });
+  const at = parked.length + (p?.roadmap ? 1 : 0) + (typeof p?.goalsProposal === "string" && p?.roadmap ? 1 : 0);
+  const list = flag === null ? rows : [...rows.slice(0, at), flag, ...rows.slice(at)];
+  return card({ title: W.waitingTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>${unreached}${p ? note(W.waitingFoot) : null}` });
+}
+
+// ---- what changed --------------------------------------------------------------------------------------------------------------
+
+/** Where a move took an item: from a lane to a lane, or within one (a reorder). */
+const movedWords = (from, to) => (from !== null && from !== undefined && from === to ? `moved within ${laneLabel(to)}` : `${laneLabel(from)} to ${laneLabel(to)}`);
+/** What became of an update's change, as the old card's list said it. */
+const OUTCOME_WORDS = Object.freeze({ applied: "applied", request: "waits for you", refused: "refused", proposed: "proposed" });
+/** The most lines What changed draws: an update of many changes says the rest in a count. */
+export const CHANGED_ROWS_MAX = 20;
+
+/**
+ * The log as the card's list: one line a change, newest first. A person's or an agent's move, an add or a make, a request
+ * applied and a proposal applied are one line each; an update's row is a line for each change it made or asked for (its own
+ * outcome beside it), or one line of its counts where it changed nothing by name. `{ icon, title, small, ref, row }`.
+ */
+function changeLines(m, row) {
+  const ref = (r) => m.short(r);
+  const one = (icon, title, extra = null) => ({ icon, title, extra, row, ref: typeof row?.ref === "string" ? row.ref : null });
+  if (row?.kind === "person-move" && Array.isArray(row.changes) && row.changes.length > 1) return [one("flag", `${row.changes.length} items moved: ${row.changes.slice(0, 4).map((c) => `${ref(c.ref)} ${movedWords(c.from, c.to)}`).join(", ")}${row.changes.length > 4 ? ` and ${row.changes.length - 4} more` : ""}`)];
+  if (row?.kind === "person-move" && (row.ask === "add" || row.ask === "make") && row.from === null) return [one("flag", `${ref(row.ref)} ${row.ask === "make" ? "made and added to" : "added to"} ${laneLabel(row.to)}`)];
+  if (row?.kind === "person-move" || row?.kind === "apply-request") return [one("flag", `${ref(row.ref)} ${movedWords(row.from, row.to)}${row.kind === "apply-request" ? ", a request applied" : ""}`)];
+  if (row?.kind === "apply-proposal") return [one("flag", `A proposal applied: ${row.applied ?? 0} change${row.applied === 1 ? "" : "s"}`)];
+  const changes = Array.isArray(row?.changes) ? row.changes.filter((c) => typeof c?.ref === "string") : [];
+  if (changes.length === 0) {
+    const counts = [Number.isSafeInteger(row?.applied) ? `${row.applied} applied` : null, Number.isSafeInteger(row?.clamped) && row.clamped > 0 ? "clamped" : null, Number.isSafeInteger(row?.requests) && row.requests > 0 ? `${row.requests} waiting for you` : null].filter(Boolean);
+    return [one("info", `An update: ${counts.length > 0 ? counts.join(", ") : String(row?.outcome ?? "no change")}`)];
+  }
+  return changes.map((c) => ({ icon: c.outcome === "applied" ? "flag" : c.outcome === "request" ? "shield" : "info", title: `${ref(c.ref)} ${movedWords(c.from, c.to)}`, extra: OUTCOME_WORDS[c.outcome] ?? (typeof c.outcome === "string" ? c.outcome : null), row, ref: c.ref, change: c }));
+}
+
+/**
+ * `p-wrm-changed`: what changed and why, newest first, from the roadmap's own log: each change with what became of it, who made
+ * it and when, and for an operator the flow's reason for where the item stands now. The newest line of an item that still stands
+ * where that change put it has its Undo, which moves it back (`roadmap-move`, a person's move, as the board's Undo is).
+ */
+export function roadmapChangedTab(view) {
+  const m = roadmapModel(view);
+  if (m.project === null || m.unreadable) return null;
+  if (m.log.length === 0) return card({ title: W.changedTitle, body: note(W.changedNone) });
+  const laneNow = new Map(ROADMAP_LANE_ORDER.flatMap((lane) => (m.roadmap?.lanes?.[lane] ?? []).map((e) => [lane === "notPlanned" ? e?.ref : e, lane])));
+  const lines = m.log.flatMap((row) => changeLines(m, row));
+  const seen = new Set();
+  const rows = lines.slice(0, CHANGED_ROWS_MAX).map((l) => {
+    const from = l.change ? l.change.from : l.row?.from;
+    const to = l.change ? l.change.to : l.row?.to;
+    const moved = l.ref !== null && (l.change ? l.change.outcome === "applied" : l.row?.kind === "person-move" || l.row?.kind === "apply-request") && from !== to && to !== undefined;
+    // An item's newest line alone may be undone, and only while the item stands where that change put it.
+    const undo = m.act && moved && !seen.has(l.ref) && laneNow.get(l.ref) === to ? ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", l.ref], ...(from === null || from === undefined ? [["lane", "null", "json"]] : [["lane", from]])], label: "Undo", kind: ["sm", "ghost"] }) : null;
+    if (l.ref !== null) seen.add(l.ref);
+    const why = m.operator && l.ref !== null && typeof m.roadmap?.why?.[l.ref] === "string" ? html`; ${m.roadmap.why[l.ref]}` : null;
+    const small = html`${l.extra === null || l.extra === undefined ? null : html`${l.extra}; `}${writerText(l.row)}, ${exactTimeHtml(Date.parse(l.row?.at ?? ""))}${why}`;
+    return nextRow(l.icon, l.title, small, undo === null ? null : html`<span class="tk__acts">${undo}</span>`);
+  });
+  const more = lines.length > CHANGED_ROWS_MAX ? note(`and ${lines.length - CHANGED_ROWS_MAX} more changes in the log`) : null;
+  return card({ title: W.changedTitle, sub: `the newest ${m.log.length} in the log`, body: html`<ul class="wf-next">${rows}</ul>${more}` });
+}

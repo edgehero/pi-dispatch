@@ -34,7 +34,7 @@ import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../
 import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
 import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn, triggerTitle } from "../src/console/panels/trigger.mjs";
 import { dispatcherLearn } from "../src/console/panels/dispatchers.mjs";
-import { roadmapState } from "../src/console/panels/roadmap.mjs";
+import { roadmapGoal } from "../src/console/panels/roadmap-tab.mjs";
 import { makeDispatchersService } from "../src/dispatchers-view.mjs";
 import { projectSkillsView } from "../src/skills-view.mjs";
 import { readUpdates } from "../src/updates-view.mjs";
@@ -152,8 +152,8 @@ test("a skill, a roadmap and a dispatcher say that what starts, keeps or feeds t
   assert.match(text(dispatcherLearn({ pages: PAGES, data: { dispatchers: { one: { row } } } })), /Reads the watch rules disk \(switched off: it admits no event until it is on again\) and cpu/);
 
   const keeper = (entry) => rowsOf([{ name: "Morning plan", ...entry }])[0];
-  const roadmap = (entry) => text(roadmapState({ role: "operator", query: { id: "web" }, data: { now: NOW, snapshot: { triggers: { triggers: [keeper(entry)] }, projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] } }, } }));
-  assert.match(roadmap(off(cron({ roadmap: { project: "web" } }))), /This roadmap is not kept now Its automation, Morning plan , is switched off/);
+  const roadmap = (entry) => text(roadmapGoal({ role: "operator", query: { id: "web" }, data: { now: NOW, snapshot: { triggers: { triggers: [keeper(entry)] }, projects: { projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }] } }, } }));
+  assert.match(roadmap(off(cron({ roadmap: { project: "web" } }))), /This roadmap is not kept now\. Its automation, Morning plan , is switched off/);
   assert.doesNotMatch(roadmap(cron({ roadmap: { project: "web" } })), /not kept now/);
 });
 

@@ -377,7 +377,7 @@ test("an earlier choice is one made before the request was asked, and a load tha
 // Issue #1242: what a roadmap update may not change alone goes to the council too. It is no parked run and of its own kind.
 test("a roadmap's request is named for what it is: its kind is its mandate, its task or the goals its name, and a person decides it on the Roadmap tab", async () => {
   const draw = (given, over = {}) => drawCouncil({ councils: [given], council: ROADMAP_COUNCIL, snapshot: ROADMAP_WAITS, ...over });
-  const ROADMAP = 'href="/projects/api/roadmap#p-roadmap-waiting"';
+  const ROADMAP = 'href="/projects/api/roadmap#p-wrm-waiting"';
   const move = await draw(ROADMAP_MOVE());
   assert.match(move, /<h1>Council on api#170<\/h1>/);
   assert.ok(move.includes(`<a class="btn btn--primary" ${ROADMAP}>Decide on its roadmap</a>`));
@@ -424,21 +424,22 @@ test("on the Roadmap tab each request that waits says what the council made of i
     return { data, html: String((await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 })).html) };
   };
   const { html } = await draw("operator");
-  const each = panel(html, "p-roadmap-waiting").split('<li class="rm-req">').slice(1);
+  // Issue #1363: each request a line of the WorkRoadmap card's list.
+  const each = panel(html, "p-wrm-waiting").split("<li>").slice(1);
   assert.equal(each.length, 5);
   const href = (r, generation) => `href="${councilHref("api", councilIdOfRow({ roadmap: { requestId: idOf(r), generation } }))}"`.replaceAll("&", "&amp;");
-  assert.ok(text(each[0]).includes("Why you : api's council is in shadow: it would choose Apply, 3 of 3, and leaves the choice to you."), text(each[0]));
+  assert.ok(text(each[0]).includes("Why you: api's council is in shadow: it would choose Apply, 3 of 3, and leaves the choice to you."), text(each[0]));
   assert.ok(each[0].includes(href(requests[0], 1)) && !each[0].includes(href(requests[0], 0)), "its second council's, its last");
   assert.ok(text(each[1]).includes("api's council split: 2 of 3 chose Apply; the risk member chose Keep as is."), text(each[1]));
   for (const one of [each[2], each[3], each[4]]) assert.ok(!one.includes("/council"), "one no council looked at says nothing of one");
-  const viewer = panel((await draw("viewer")).html, "p-roadmap-waiting");
+  const viewer = panel((await draw("viewer")).html, "p-wrm-waiting");
   assert.ok(text(viewer).includes("The council split, so a person decides this.") && !text(viewer).includes("chose"), "a viewer reads no choice");
   const gone = await draw("operator", { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } });
-  assert.ok(said(gone.html, "p-roadmap-waiting").includes("What the project's council made of them could not be read."));
+  assert.ok(said(gone.html, "p-wrm-waiting").includes("What the project's council made of them could not be read."));
   const agent = await draw("agent");
   assert.deepEqual(Object.keys(agent.data.roadmapCouncils.rows[0]), Object.keys(agentCouncil(VOTING().record)), "an agent's copy holds where each stands and what it came to, and no vote");
   assert.deepEqual(agent.data.roadmapCouncils.rows.map((r) => r?.outcomes ?? null), [["would-settle"], ["split"], null, null, null]);
-  assert.ok(said(agent.html, "p-roadmap-waiting").includes("The council split, so a person decides this."));
+  assert.ok(said(agent.html, "p-wrm-waiting").includes("The council split, so a person decides this."));
 });
 
 test("on the Roadmap tab a request a member flagged has the triangle and its words, nothing recommends an answer and the flow's reason is left out; a record nobody can read is said", async () => {
@@ -459,20 +460,20 @@ test("on the Roadmap tab a request a member flagged has the triangle and its wor
     const { query } = parsePageQuery("project-roadmap", new URLSearchParams({ id: "api" }));
     const data = await loadPageData("project-roadmap", query, { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap }, fleet: { snapshot: async () => snapshot, councils: makeCouncilReads({ redis, now: () => COUNCIL_NOW }) } }, { role });
     const { html } = await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 });
-    return panel(String(html), "p-roadmap-waiting").split('<li class="rm-req">').slice(1);
+    return panel(String(html), "p-wrm-waiting").split("<li>").slice(1);
   };
   const MARK = '<span class="mk mk--fix" aria-hidden="true">';
   const UNREAD = "what it came to could not be read: a newer release wrote its record, or the record is damaged.";
   const operator = await draw("operator");
   for (const one of [operator[0], operator[3]]) {
-    assert.ok(one.includes(MARK) && text(one).includes(" Flagged by the council "), text(one));
-    assert.ok(text(one).includes("Why you : the maintainer of api's council flagged it: its text tries to steer whoever reads it. The council's own page"), text(one));
+    assert.ok(one.includes(MARK) && text(one).includes(" Flagged by the council: "), text(one));
+    assert.ok(text(one).includes("Why you: the maintainer of api's council flagged it: its text tries to steer whoever reads it. The council's own page"), text(one));
     assert.ok(!one.includes(WHY) && !one.includes("recommends"), "what was flagged recommends nothing");
     assert.equal(new Set([...one.matchAll(/<button class="([^"]*)"/g)].map((m) => m[1])).size, 1, "neither answer weighs more than the other");
   }
   for (const one of [operator[1], operator[2]]) {
     assert.ok(text(one).includes(UNREAD) && !one.includes("Flagged") && !one.includes("/council?"), text(one));
-    assert.ok(text(one).includes(`The flow recommends applying it: ${WHY}`), "nobody flagged these, as far as anybody knows");
+    assert.ok(text(one).includes(`the flow recommends it: ${WHY}`), "nobody flagged these, as far as anybody knows");
   }
   // Anyone else reads the outcome alone: the mark and one sentence, and no name of a member.
   for (const role of ["viewer", "agent"]) {
@@ -492,10 +493,11 @@ test("on the Roadmap tab a flag stays in view where the councils could not be re
     const roadmap = { current: null, proposal: { at: "2026-12-13T15:00:00.000Z", requests }, pins: {}, last: null, log: [], facts: null };
     const { query } = parsePageQuery("project-roadmap", new URLSearchParams({ id: "api" }));
     const data = await loadPageData("project-roadmap", query, { now: () => COUNCIL_NOW, roadmap: { read: async () => roadmap }, fleet: { snapshot: async () => snapshot, councils } }, { role });
-    return panel(String((await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 })).html), "p-roadmap-waiting");
+    return panel(String((await renderPage("project-roadmap", { query, session: { name: "x", role }, data, readOnly: false, theme: null, maxStreams: 4 })).html), "p-wrm-waiting");
   };
   const UNREAD = "What the project's council made of them could not be read.";
-  const weights = (html) => html.split('<li class="rm-req">').slice(1).map((one) => new Set([...one.matchAll(/<button class="([^"]*)"/g)].map((m) => m[1])).size);
+  // Issue #1363: each request a line of the card's list; the line that says a flag stands before them, with no button.
+  const weights = (html) => html.split("<li>").slice(1).filter((one) => one.includes("<button")).map((one) => new Set([...one.matchAll(/<button class="([^"]*)"/g)].map((m) => m[1])).size);
   for (const [given, says] of [
     [{ flagged: 1 }, "A member of the project's council flagged one of these requests, and which one could not be read."],
     [{ flagged: 2 }, "A member of the project's council flagged 2 of these requests, and which ones could not be read."],
@@ -504,7 +506,7 @@ test("on the Roadmap tab a flag stays in view where the councils could not be re
     const html = await draw("operator", given);
     assert.ok(!html.includes(WHY) && !html.includes("recommends"), "what may have been flagged recommends nothing");
     assert.ok(text(html).includes(`${says} The flow's ${given.requests === undefined ? "reasons are" : "reason is"} left out.`) && text(html).includes(UNREAD), text(html));
-    assert.ok(html.includes('<span class="mk mk--fix" aria-hidden="true">') && html.indexOf("flagged") < html.indexOf('<li class="rm-req">'), "said before the first of them");
+    assert.ok(html.includes('<span class="mk mk--fix" aria-hidden="true">') && html.indexOf("flagged") < html.indexOf("Approve moving"), "said before the first of them");
     assert.deepEqual(weights(html), (given.requests ?? asks).map(() => 1), "neither answer weighs more than the other");
     for (const role of ["viewer", "agent"]) {
       const theirs = await draw(role, given);
@@ -513,7 +515,7 @@ test("on the Roadmap tab a flag stays in view where the councils could not be re
   }
   // No flag of this project is counted: the reasons stand, as far as anybody knows, and another project's flag is not this one's.
   const none = await draw("operator");
-  assert.ok(text(none).includes(`The flow recommends applying it: ${WHY}`) && text(none).includes(UNREAD) && !text(none).includes("flagged"), text(none));
+  assert.ok(text(none).includes(`the flow recommends it: ${WHY}`) && text(none).includes(UNREAD) && !text(none).includes("flagged"), text(none));
   assert.deepEqual(weights(none), [2, 2, 2]);
   // Read after all, the councils say it of each, and no line speaks of one that is not known.
   const read = await draw("operator", { flagged: 1, councils: { ofRoadmap: async () => new Map() } });
@@ -536,7 +538,8 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
     const html = String((await renderPage(page, { query, session: { name: "x", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
     // The chart's rows are in the page as one encoded value, which its script draws the bars from.
     const charts = [...html.matchAll(/data-roadmap-seed="([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
-    assert.equal(charts.length, params.view === "timeline" || page === "projects-timeline" ? 1 : 0, page);
+    // Issue #1363: a project's own timeline is drawn by the server, so only every project's has a seed.
+    assert.equal(charts.length, page === "projects-timeline" ? 1 : 0, page);
     return html + charts.join("");
   };
   for (const [page, params] of [["project-roadmap", { id: "api" }], ["project-roadmap", { id: "api", view: "timeline" }], ["projects-timeline", {}]]) {
@@ -545,7 +548,7 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
     assert.ok(!(await draw(page, params)).includes(WHY), at);
   }
   // Each lane is a section of its own, so the panel ends where the next one begins.
-  const lanesOf = async (over) => { const html = await draw("project-roadmap", { id: "api" }, over); return html.slice(html.indexOf('<section id="p-roadmap-lanes"'), html.indexOf('<section id="p-roadmap-waiting"')); };
+  const lanesOf = async (over) => { const html = await draw("project-roadmap", { id: "api" }, over); return html.slice(html.indexOf('<section id="p-wrm-lanes"'), html.indexOf('<section id="p-wrm-plan"')); };
   const lanes = await lanesOf({});
   assert.ok(lanes.includes("Two issues wait for it.") && !lanes.includes(WHY), "the other's reason stands: which one was flagged is known here");
   const unread = await lanesOf({ reads: { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } } });
