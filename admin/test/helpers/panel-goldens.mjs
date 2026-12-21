@@ -26,6 +26,7 @@ import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-gold
 import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { ROADMAP_UPDATE_DRAW } from "./roadmap-update-goldens.mjs";
+import { TIMELINE_DRAW } from "./timeline-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { WATCH_DRAW, drawWatch } from "./watch-goldens.mjs";
 import { watchStoreFixture } from "./watch-fixture.mjs";
@@ -1858,6 +1859,8 @@ const DRAW = {
   ...ROADMAP_DRAW,
   // Issue #1363: the newest update of a roadmap on its own page (the WorkRoadmapRun card), in its states.
   ...ROADMAP_UPDATE_DRAW,
+  // Issue #1363: Projects > Timeline, the WorkTimeline card, in its states.
+  ...TIMELINE_DRAW,
   ...SKILLS_DRAW,
   // Issue #1359: Watch and a rule's board in their other states (the WorkWatchLearn card).
   ...WATCH_DRAW,

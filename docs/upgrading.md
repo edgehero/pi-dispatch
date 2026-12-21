@@ -392,6 +392,18 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: every project on one timeline, drawn by the server
+
+Projects > Timeline ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
+had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
+them and Done (14 days) at the foot, then the path to a goal (a tile until #1308), what needs you with what each item holds up
+and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline
+library on a roadmap page; the run timeline still does. It takes `?project=`, `?only=stuck` and `?range=2w`, and the old
+address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) opens the page at its top. An
+operator's page reads the titles pi-dispatch keeps of the items on every roadmap, as a project's tab reads its own. Upgrade the
+console alone: nothing stored changes shape, and no worker, receiver or job image needs this release. Rolling the console back
+brings the old chart back.
+
 ## Next release: a roadmap update's own page
 
 A project's roadmap update has a page of its own, `/projects/<id>/roadmap/update` ([an update's own

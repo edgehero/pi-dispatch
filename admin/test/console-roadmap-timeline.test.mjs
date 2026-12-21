@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { TIMELINE_SCRIPT } from "../src/console/timeline-assets.generated.mjs";
 import { roadmapModel, roadmapTimelineRows } from "../src/console/panels/roadmap.mjs";
 
 // Issue #1254: the Roadmap tab's timeline: its forecasts drawn from references, lanes and dates alone, over a table of the same
@@ -69,20 +68,13 @@ test("the timeline as the WorkRoadmap card draws it: the open pull request besid
   assert.doesNotMatch(await render("id=web&view=timeline", "viewer"), /roadmap-update-now/, "a viewer starts nothing");
 });
 
-test("the console's script loads the timeline library for every project's timeline, and a project's own is the server's", () => {
-  assert.match(CONSOLE_SCRIPT, /roadmapChartPanelId = page === "projects-timeline" \? "p-projects-timeline" : "p-wrm-timeline"[\s\S]{0,2000}if \(page === "project-roadmap" \|\| page === "projects-timeline"\)/);
-  // A panel with no seed loads nothing: a project's own timeline has none (issue #1363), so the library stays off its page.
-  assert.match(CONSOLE_SCRIPT, /if \(roadmapPanel && roadmapPanel\.querySelector\("\[data-roadmap-seed\]"\) && !narrow\)/);
-  assert.match(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline\(\{ panel: panel, move: slot && panel\.querySelector\("\[data-roadmap-move\]"\) \? boardMove : null \}\)/);
-  assert.match(TIMELINE_SCRIPT, /piDispatchRoadmapTimeline/);
-  // Text only: the roadmap's chart sets every reference with textContent (`element`), never innerHTML. The bundle is
-  // its source's (console-timeline-library.test holds it to a fresh build), so the source is what is read.
-  const source = readFileSync(new URL("../src/console/timeline-client.mjs", import.meta.url), "utf8");
-  const mount = source.slice(source.indexOf("export function mountRoadmapTimeline"), source.indexOf("window.piDispatchRoadmapTimeline"));
-  assert.ok(mount.length > 500);
-  assert.doesNotMatch(mount, /innerHTML|insertAdjacentHTML|setAttribute\("style"/);
-  // Its arrows (timeline-arrows) carry no title: the add-on writes a title as markup.
-  assert.doesNotMatch(mount, /title:/);
+test("no roadmap page loads the timeline library: a project's own timeline and every project's are the server's (#1363)", () => {
+  // The library is the run timeline's alone now: the one place the script loads it is that page's.
+  assert.equal(CONSOLE_SCRIPT.split('"/static/timeline.js"').length - 1, 1, "loaded in one place");
+  assert.match(CONSOLE_SCRIPT, /if \(page === "timeline"\) \{[\s\S]{0,600}timelineJs\.src = "\/static\/timeline\.js"/, "the run timeline's");
+  assert.doesNotMatch(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline|data-roadmap-seed|data-roadmap-move/, "no roadmap chart is mounted");
+  // The board's line still speaks for a project's timeline drawn with draggable rows.
+  assert.match(CONSOLE_SCRIPT, /document\.querySelector\("\[data-board-menu\]"\) \|\| document\.querySelector\("svg\[data-roadmap-rows\]"\)\)\) boardLine\(\);/);
 });
 
 test("a row of the project's own timeline is dragged within its lane by an operator who may move it: the drawing names each row's item and lane, the board's script mounts on it, and a viewer or a console that takes no changes gets none", async () => {
@@ -210,8 +202,13 @@ test("the fleet's timeline: a bar per project for an item two projects hold, an 
   const kept = (p) => ({ current: { id: "0123456789abcdef", at: "2026-10-08T10:00:00.000Z", roadmap: { version: 1, project: p, lanes: { now: ["azure:Proj#77"], next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} } }, proposal: null, pins: {}, last: null, log: [], facts: null });
   const page = async (roadmaps, snapshot = { projects: { projects }, triggers: { triggers: [] }, parked: [] }) => String((await render("projects-timeline", { query: q("projects-timeline", new URLSearchParams("")).query, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot, roadmaps }, readOnly: false, theme: null, maxStreams: 4 })).html);
   const html = await page({ rows: [{ project: "a", read: kept("a") }, { project: "b", read: kept("b") }, { project: "c", read: { current: { corrupt: true }, proposal: null, pins: {}, last: null, log: [], facts: null } }], more: 2 });
-  const seed = JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
-  assert.deepEqual(seed.rows.map((r) => r.id), ["a azure:Proj#77", "b azure:Proj#77"], "one bar per project, each its own id");
+  // Issue #1363: drawn by the server, a band a project, the item in each project's own band.
+  const svg = /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+  const bands = [...svg.matchAll(/<text class="gt-grp" x="10" y="([\d.]+)">([^<]+)<\/text>/g)].map((m) => [m[2], Number(m[1])]);
+  assert.deepEqual(bands.map(([words]) => words), ["a", "b"], "a band a project");
+  const rows = [...svg.matchAll(/<text class="gt-ref" x="10" y="([\d.]+)"><title>azure:Proj#77<\/title>/g)].map((m) => Number(m[1]));
+  assert.equal(rows.length, 2, "one bar per project");
+  assert.ok(rows[0] > bands[0][1] && rows[0] < bands[1][1] && rows[1] > bands[1][1], "each in its own project's band");
   assert.match(html, /c: the roadmap could not be read/);
   assert.match(html, /2 more projects with a roadmap are not drawn/);
   assert.match(html, /aria-label="[^"]*"[^>]*>[\s\S]{0,400}All projects[\s\S]{0,300}Timeline/, "the Projects section's tabs");

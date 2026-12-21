@@ -12,10 +12,11 @@
  * the attention tone from an item that is stuck (parked or blocked). One note beside each bar says what holds it, in the
  * reader's words (an operator reads whom it waits for and which run; a viewer "a person"). The weeks are Mondays, UTC.
  *
- * WHY THE SERVER DRAWS IT. The card's timeline is a picture of a few dozen bars and their arrows, which the server knows whole;
- * the browser's timeline library (`timeline-client.mjs`) still draws every project's timeline and a central list's rows, where
- * a person scrolls and zooms across projects. Drawn here, the tab's timeline is the same bytes for the same roadmap and the
- * same day, reads without a script and needs no second stylesheet.
+ * WHY THE SERVER DRAWS IT. The card's timeline is a picture of a few dozen bars and their arrows, which the server knows whole.
+ * Drawn here, a timeline is the same bytes for the same roadmap and the same day, reads without a script and needs no second
+ * stylesheet. Every project's timeline (Projects > Timeline, the WorkTimeline card) is drawn by the same parts (`fleetGanttSvg`):
+ * a band a project, each central list's band under them, and Done (14 days) at the foot, with arrows across projects. It once
+ * drew with the browser's timeline library; that library now draws the run timeline alone.
  *
  * WHAT IT DOES NOT DRAW: the card's path to a goal date and its slack, and the goal's diamond (no goal has a date in
  * projects.json, and a forecast from outcomes waits for #1308), and other projects' items that wait on this one (the page
@@ -202,30 +203,16 @@ export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromP
       const x1 = clipX(r.start);
       const x2 = Math.max(x1 + BAR_MIN, clipX(r.end));
       const today = clipX(now);
-      const rect = (cls, a, b, extra = null) => html`<rect class="${`gt-b ${cls}`}" x="${n(a)}" y="${n(barY)}" width="${n(Math.max(BAR_MIN, b - a), BAR_MIN)}" height="${BAR_H}" rx="4"${extra}/>`;
       let note = null;
       if (band.key === "done") {
-        row.push(rect(r.reason === "not-planned" ? "gt-b--np" : "gt-b--fin", x1, x2));
+        row.push(barHtml(r, x1, x2, today, barY, "wrm", true));
         note = doneNote(m, r);
       } else {
-        const stuck = r.status === "parked" || r.blocked;
-        if (r.closed) row.push(rect("gt-b--fin", x1, x2));
-        else if (r.status === "parked" && x1 < today && today < x2) row.push(html`${rect("gt-b--parked", x1, today)}${rect("gt-b--stall", today, x2)}`);
-        else if (r.status === "parked") row.push(rect(x2 <= today ? "gt-b--parked" : "gt-b--stall", x1, x2));
-        else if (r.blocked) row.push(rect("gt-b--blocked", x1, x2, html` fill="url(#wrm-gt-hatch)"`));
-        else if (r.status === "running" && x1 < today && today < x2) row.push(html`${rect("gt-b--now", x1, today)}${rect("gt-b--plan", today, x2)}`);
-        else if (r.status === "running") row.push(rect("gt-b--now", x1, x2));
-        else row.push(rect(r.estimated ? "gt-b--later" : "gt-b--plan", x1, x2));
-        at.set(r.ref, { x1, x2, y: barY + BAR_H / 2, stuck });
+        row.push(barHtml(r, x1, x2, today, barY, "wrm"));
+        at.set(r.ref, { x1, x2, y: barY + BAR_H / 2, stuck: r.status === "parked" || r.blocked });
         note = noteOf(m, r, item, fromPlan(r.ref));
       }
-      if (note !== null) {
-        const [words, kind] = note;
-        const wide = words.length * NOTE_PX;
-        // Beside the bar where it fits, else before it: a note never runs past the drawing's edge where it can be read.
-        const right = x2 + 6 + wide <= GANTT_W - 4 || x1 - 6 - wide < CHART_X;
-        row.push(html`<text class="${`gt-note gt-note--${kind}`}" x="${n(right ? x2 + 6 : x1 - 6)}" y="${n(base)}"${right ? null : html` text-anchor="end"`}>${words}</text>`);
-      }
+      if (note !== null) row.push(noteHtml(note, x1, x2, base));
     }
   }
   // The arrows: from what an item waits on (the flow's dependsOn and the forge's blocked-by) to the item.
@@ -241,22 +228,171 @@ export function ganttSvg(m, { rows, done, now, range = "all", titles = {}, fromP
       arrows.push(html`<path class="${cls}" d="${`M${n(from.x2)},${n(from.y)} H${n(from.x2 + 6)} V${n(to.y)} H${n(to.x1 - 1)}`}" marker-end="${from.stuck ? "url(#wrm-gt-arr2)" : "url(#wrm-gt-arr)"}"/>`);
     }
   }
-  // The weeks, each Monday's line and its day, and today: a day written every `step` weeks, so that no two run together where
-  // many weeks share the drawing's width, and a line at each week written.
+  return html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wrm-gt-t"${movable ? html` data-roadmap-rows="${m.id}"` : null}><title id="wrm-gt-t">${label}</title>${defsHtml("wrm")}${bandParts}${weeksHtml(win, now, height)}${arrows}${parts.map((p) => p())}</svg></div>`;
+}
+
+// ---- the parts both timelines draw ----------------------------------------------------------------------------------------
+
+/** Where `t` stands across the chart, for the window `win`. */
+const xOf = (win, t) => CHART_X + ((t - win.from) / (win.to - win.from)) * (CHART_END - CHART_X);
+
+/**
+ * A row's bar, as the card says its state: running solid to today and its forecast after it; parked solid to today and stalled
+ * after; blocked hatched (the drawing's own pattern, `<prefix>-gt-hatch`); an estimate grey, a forecast dashed; done in the ok
+ * tone, closed as not planned dotted (`done`); one closed on the forge done. `today` is where today stands, held to the chart.
+ */
+function barHtml(r, x1, x2, today, barY, prefix, done = false) {
+  const rect = (cls, a, b, extra = null) => html`<rect class="${`gt-b ${cls}`}" x="${n(a)}" y="${n(barY)}" width="${n(Math.max(BAR_MIN, b - a), BAR_MIN)}" height="${BAR_H}" rx="4"${extra}/>`;
+  if (done) return rect(r.reason === "not-planned" ? "gt-b--np" : "gt-b--fin", x1, x2);
+  if (r.closed) return rect("gt-b--fin", x1, x2);
+  if (r.status === "parked" && x1 < today && today < x2) return html`${rect("gt-b--parked", x1, today)}${rect("gt-b--stall", today, x2)}`;
+  if (r.status === "parked") return rect(x2 <= today ? "gt-b--parked" : "gt-b--stall", x1, x2);
+  if (r.blocked) return rect("gt-b--blocked", x1, x2, html` fill="${`url(#${prefix}-gt-hatch)`}"`);
+  if (r.status === "running" && x1 < today && today < x2) return html`${rect("gt-b--now", x1, today)}${rect("gt-b--plan", today, x2)}`;
+  if (r.status === "running") return rect("gt-b--now", x1, x2);
+  return rect(r.estimated ? "gt-b--later" : "gt-b--plan", x1, x2);
+}
+
+/** A bar's note, `[words, kind]`: beside the bar where it fits, else before it, so it never runs past the drawing's edge. */
+function noteHtml([words, kind], x1, x2, base) {
+  const wide = words.length * NOTE_PX;
+  const right = x2 + 6 + wide <= GANTT_W - 4 || x1 - 6 - wide < CHART_X;
+  return html`<text class="${`gt-note gt-note--${kind}`}" x="${n(right ? x2 + 6 : x1 - 6)}" y="${n(base)}"${right ? null : html` text-anchor="end"`}>${words}</text>`;
+}
+
+/**
+ * The weeks, each Monday's line and its day, and today: a day written every `step` weeks, so that no two run together where
+ * many weeks share the drawing's width, and a line at each week written.
+ */
+function weeksHtml(win, now, height) {
+  const span = win.to - win.from;
   const weekW = ((CHART_END - CHART_X) * 7 * DAY_MS) / span;
   const longest = Math.max(0, ...Array.from({ length: Math.round(span / (7 * DAY_MS)) }, (_, i) => dayText(win.from + i * 7 * DAY_MS, now).length));
   const step = Math.max(1, Math.ceil((6 + longest * WEEK_PX + WEEK_GAP) / weekW));
   const weeks = [];
   for (let t = win.from, i = 0; t <= win.to; t += 7 * DAY_MS, i++) {
     if (i % step !== 0 && t < win.to) continue;
-    const wx = x(t);
+    const wx = xOf(win, t);
     weeks.push(html`<line class="gt-grid" x1="${n(wx)}" y1="30" x2="${n(wx)}" y2="${n(height)}"/>${t < win.to ? html`<text class="gt-wk" x="${n(wx + 6)}" y="22">${dayText(t, now)}</text>` : null}`);
   }
-  const tx = x(now);
+  const tx = xOf(win, now);
   const todayLine = tx >= CHART_X && tx <= CHART_END ? html`<line class="gt-today" x1="${n(tx)}" y1="26" x2="${n(tx)}" y2="${n(height)}"/><text class="gt-today-l" x="${n(tx + 4)}" y="35">today</text>` : null;
-  const defs = html`<defs><pattern id="wrm-gt-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="gt-hatch-bg" width="6" height="6"/><line class="gt-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern><marker id="wrm-gt-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr" d="M0,0 L8,4 L0,8 z"/></marker><marker id="wrm-gt-arr2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr gt-arr--stuck" d="M0,0 L8,4 L0,8 z"/></marker></defs>`;
-  return html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wrm-gt-t"${movable ? html` data-roadmap-rows="${m.id}"` : null}><title id="wrm-gt-t">${label}</title>${defs}${bandParts}${weeks}${todayLine}${arrows}${parts.map((p) => p())}</svg></div>`;
+  return html`${weeks}${todayLine}`;
 }
+
+/** The drawing's hatch and its two arrowheads, the second in the attention tone, each id under the drawing's own prefix. */
+const defsHtml = (p) => html`<defs><pattern id="${`${p}-gt-hatch`}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="gt-hatch-bg" width="6" height="6"/><line class="gt-hatch" x1="0" y1="0" x2="0" y2="6"/></pattern><marker id="${`${p}-gt-arr`}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr" d="M0,0 L8,4 L0,8 z"/></marker><marker id="${`${p}-gt-arr2`}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="gt-arr gt-arr--stuck" d="M0,0 L8,4 L0,8 z"/></marker></defs>`;
 
 /** The legend under the timeline, in the card's words. */
 export const ganttLegend = () => html`<p class="rm-legend gt-legend">${GANTT_LEGEND.map(([key, words]) => html`<span><i class="${`gt-k gt-k--${key}`}"></i>${words}</span>`)}</p>`;
+
+// ---- every project's timeline ------------------------------------------------------------------------------------------------
+
+/**
+ * The most rows a band of every project's timeline draws, and the most it draws in all, so a fleet of many roadmaps stays a
+ * drawing a reader can scroll: a band's first rows are its Now, then its Next and Later, the most pressing first, and the page
+ * says how many are left to its table.
+ */
+export const FLEET_BAND_ROWS = 12;
+export const FLEET_ROWS_MAX = 96;
+/** How wide a band's name is read at, a character each (12.5 px, bold), so a list's mark stands after it. */
+const GRP_PX = 8;
+/** The longest band name drawn whole; a longer one is cut with an ellipsis (the table names it whole). */
+const GRP_MAX = 60;
+
+/**
+ * Every project on one timeline (the WorkTimeline card's `p-wtl-chart`): `{ svg, left, outside, clipped, from, to, cut }`, `svg`
+ * null where nothing is drawn; `from` and `to` the weeks drawn, `cut` where the whole was cut at `GANTT_WEEKS_MAX` weeks, and
+ * `clipped` how many bars drawn run on past them and are cut at their edge, so the page can say every part it leaves out. `bands` in order, each `{ words, kind, rows }` (`kind` "project", "list" or "done"); each row:
+ *   - `ref`, `label` (its reference as its project draws it short) and `title` (an operator's, else null);
+ *   - its bar as `roadmapTimelineRows` or `roadmapDoneRows` give it (`start`, `end`, `status`, `blocked`, `closed`, `estimated`,
+ *     `reason`), and `done` for a row of Done;
+ *   - `scope`, the rows its arrows run between (every project's rows share one, so an arrow crosses projects; a central list's
+ *     rows their own), and `after`, what it waits on, `[{ ref, flow }]` (`flow` where only a roadmap's flow named it);
+ *   - `note`, `[words, kind]` beside its bar, or null.
+ * The weeks are the whole of every row's (`ganttWindow`): a row wholly outside them is left to the table (`outside`), and so are
+ * the rows past `FLEET_BAND_ROWS` in a band or `FLEET_ROWS_MAX` in all (`left`). Nothing here moves: a row is moved on its
+ * project's own tab.
+ */
+export function fleetGanttSvg({ bands, now, range = "all", label }) {
+  const all = bands.flatMap((b) => b.rows);
+  const win = ganttWindow(all, now, range);
+  let budget = FLEET_ROWS_MAX;
+  let left = 0;
+  let out = 0;
+  const shown = [];
+  for (const band of bands) {
+    const inside = band.rows.filter((r) => !outside(r, win));
+    out += band.rows.length - inside.length;
+    const take = Math.min(inside.length, FLEET_BAND_ROWS, budget);
+    left += inside.length - take;
+    budget -= take;
+    if (take > 0) shown.push({ ...band, rows: inside.slice(0, take) });
+  }
+  const clipped = shown.reduce((c, b) => c + b.rows.filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && (r.start < win.from || r.end > win.to)).length, 0);
+  if (shown.length === 0) return { svg: null, left, outside: out, clipped, from: win.from, to: win.to, cut: win.cut };
+  const x = (t) => xOf(win, t);
+  const clipX = (t) => Math.min(CHART_END, Math.max(CHART_X, x(t)));
+  const height = TOP + shown.reduce((h, b) => h + BAND_H + b.rows.length * ROW_H, 0) + 8;
+  const today = clipX(now);
+  const bandParts = [];
+  const rowParts = [];
+  // Where each bar was drawn, by its scope and reference, with its band: an arrow runs from the end of what an item waits on to
+  // its own start, from the same band where both stand in it (an item two projects hold is drawn in each).
+  const at = new Map();
+  const place = (scope, ref, pos) => {
+    if (!at.has(scope)) at.set(scope, new Map());
+    const refs = at.get(scope);
+    if (!refs.has(ref)) refs.set(ref, []);
+    refs.get(ref).push(pos);
+  };
+  const drawn = [];
+  let y = TOP;
+  shown.forEach((band, bandIndex) => {
+    const words = cut(band.words, GRP_MAX * GRP_PX, GRP_PX);
+    const list = band.kind === "list";
+    bandParts.push(html`<rect class="${list ? "gt-band gt-band--list" : "gt-band"}" x="0" y="${n(y)}" width="${GANTT_W}" height="${BAND_H}"/><text class="gt-grp" x="10" y="${n(y + 18)}">${words}</text>${list ? html`<text class="gt-kind" x="${n(10 + words.length * GRP_PX + 6)}" y="${n(y + 18)}">list</text>` : null}`);
+    y += BAND_H;
+    for (const r of band.rows) {
+      const top = y;
+      y += ROW_H;
+      const base = top + 19;
+      const barY = top + 7;
+      const shownRef = cut(r.label, CHART_X - 18, REF_PX);
+      const titleX = 10 + shownRef.length * REF_PX + 8;
+      const row = [html`<text class="gt-ref" x="10" y="${n(base)}"><title>${r.ref}</title>${shownRef}</text>`];
+      if (typeof r.title === "string" && r.title !== "" && titleX < CHART_X - 30) row.push(html`<text class="gt-ttl" x="${n(titleX)}" y="${n(base)}">${cut(r.title, CHART_X - 10 - titleX, TITLE_PX)}</text>`);
+      if (Number.isFinite(r.start) && Number.isFinite(r.end)) {
+        const x1 = clipX(r.start);
+        const x2 = Math.max(x1 + BAR_MIN, clipX(r.end));
+        row.push(barHtml(r, x1, x2, today, barY, "wtl", r.done === true));
+        if (r.done !== true) {
+          const pos = { x1, x2, y: barY + BAR_H / 2, stuck: r.status === "parked" || r.blocked, band: bandIndex };
+          place(r.scope, r.ref, pos);
+          drawn.push({ r, pos });
+        }
+        if (r.note) row.push(noteHtml(r.note, x1, x2, base));
+      }
+      rowParts.push(html`<g class="gt-row">${row}</g>`);
+    }
+  });
+  // The arrows: from what an item waits on (a roadmap's dependsOn, the forge's blocked-by) to the item, within its scope.
+  const arrows = [];
+  for (const { r, pos: to } of drawn) {
+    for (const a of r.after) {
+      const from = at.get(r.scope)?.get(a.ref);
+      if (!from) continue;
+      const f = from.find((p) => p.band === to.band) ?? from[0];
+      const cls = `gt-dep${a.flow ? " gt-dep--flow" : ""}${f.stuck ? " gt-dep--stuck" : ""}`;
+      arrows.push(html`<path class="${cls}" d="${`M${n(f.x2)},${n(f.y)} H${n(f.x2 + 6)} V${n(to.y)} H${n(to.x1 - 1)}`}" marker-end="${f.stuck ? "url(#wtl-gt-arr2)" : "url(#wtl-gt-arr)"}"/>`);
+    }
+  }
+  const svg = html`<div class="gt-wrap" tabindex="0" aria-label="${`${label}, scrolls sideways`}"><svg class="gt" id="wtl-gt" viewBox="${`0 0 ${GANTT_W} ${n(height)}`}" width="${GANTT_W}" height="${n(height)}" role="img" aria-labelledby="wtl-gt-t"><title id="wtl-gt-t">${label}</title>${defsHtml("wtl")}${bandParts}${weeksHtml(win, now, height)}${arrows}${rowParts}</svg></div>`;
+  return { svg, left, outside: out, clipped, from: win.from, to: win.to, cut: win.cut };
+}
+
+/** A done row's note on every project's timeline, as a project's tab says it: a check or a cross, how and when it closed. */
+export const fleetDoneNote = (now, d) => doneNote({ now }, d);
+
+/** A bar's note on every project's timeline, as its project's tab says it (`noteOf`), from the row's own project's model. */
+export const fleetNote = (m, r, item, fromPlan) => noteOf(m, r, item, fromPlan);

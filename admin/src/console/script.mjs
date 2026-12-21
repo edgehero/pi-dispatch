@@ -3568,8 +3568,6 @@ ${FIT_JS}
     boardHandle = null;
     if (rowsHandle) { try { rowsHandle.destroy(); } catch (e) { /* the old drawing goes with its panel */ } }
     rowsHandle = null;
-    if (roadmapChart) { try { roadmapChart.destroy(); } catch (e) { /* the old chart goes with its panel */ } }
-    roadmapChart = null;
   }
   function boardMount() {
     var root = typeof document.querySelector === "function" ? boardElement() : null;
@@ -3581,7 +3579,6 @@ ${FIT_JS}
     if (rows && slot && typeof window.piDispatchTimelineRows === "function") {
       try { rowsHandle = window.piDispatchTimelineRows({ root: rows, move: boardMove }); } catch (e) { rowsHandle = null; }
     }
-    roadmapChartMount();
     boardWatch();
   }
   // What was asked of the host that keeps the roadmap (an add it reads, a make it opens): while one waits
@@ -5373,44 +5370,17 @@ ${FIT_JS}
     var past = openView.getBoundingClientRect().right - viewRow.getBoundingClientRect().right;
     if (past > 0) viewRow.scrollLeft += Math.ceil(past);
   }
-  // Issue #1254: a roadmap's Timeline view draws its forecasts with the same timeline library, loaded only here and not
-  // on a phone, where the table the page draws beside it is the view; a script or style that does not load says so.
-  // Issue #1294: mounted again after a move draws the board again (boardMount), and on a project's own Gantt, for an
-  // operator on a console that takes changes (data-roadmap-move), a row dragged within its lane moves the item there.
-  var roadmapChart = null;
-  var roadmapChartOn = false;
-  var roadmapChartPanelId = page === "projects-timeline" ? "p-projects-timeline" : "p-wrm-timeline";
-  function roadmapFallback() {
-    var panel = document.getElementById(roadmapChartPanelId);
-    var app = panel ? panel.querySelector("[data-roadmap-app]") : null, said = panel ? panel.querySelector("[data-roadmap-status]") : null;
-    if (said) { said.textContent = "The timeline could not load; the table below holds the same items."; said.hidden = false; }
-    if (app) app.hidden = false;
-  }
-  function roadmapChartMount() {
-    var panel = document.getElementById(roadmapChartPanelId);
-    if (!roadmapChartOn || roadmapChart || !panel || !panel.querySelector("[data-roadmap-seed]") || typeof window.piDispatchRoadmapTimeline !== "function") return;
-    try { roadmapChart = window.piDispatchRoadmapTimeline({ panel: panel, move: slot && panel.querySelector("[data-roadmap-move]") ? boardMove : null }); } catch (e) { roadmapFallback(); }
-  }
-  if (page === "project-roadmap" || page === "projects-timeline") {
-    var roadmapPanel = document.getElementById(roadmapChartPanelId);
+  // Issue #1363: every roadmap's timeline is drawn by the server (a project's own on its Roadmap tab, every project's on Projects >
+  // Timeline), so no page but the run timeline loads the timeline library. Issue #1294: on a project's own, for an operator on a
+  // console that takes changes, a row dragged within its lane moves the item there (the board's script, below).
+  if (page === "project-roadmap") {
     // A page's phone layout serves up to the window whose content is a phone's (shell-geometry.mjs shellMedia: 988 px
     // beside the sidebar), so the boards load where the page draws them, never where it draws its phone menus.
     var narrow = typeof window.matchMedia === "function" && window.matchMedia(${JSON.stringify(`(max-width: ${PAGE_PHONE_MAX}px)`)}).matches;
-    if (roadmapPanel && roadmapPanel.querySelector("[data-roadmap-seed]") && !narrow) {
-      var roadmapCss = document.createElement("link"); roadmapCss.rel = "stylesheet"; roadmapCss.href = "/static/timeline.css";
-      var roadmapJs = document.createElement("script"); roadmapJs.src = "/static/timeline.js";
-      roadmapCss.onerror = roadmapFallback;
-      roadmapCss.onload = function () {
-        roadmapJs.onload = function () { roadmapChartOn = true; roadmapChartMount(); };
-        roadmapJs.onerror = roadmapFallback;
-        document.head.appendChild(roadmapJs);
-      };
-      document.head.appendChild(roadmapCss);
-    }
     // Issue #1294: where the page drew an operator's board or Move menu, the line and live region that say each move are
     // made now, before the first one speaks; and the board's drag (SortableJS, /static/board.js) is loaded for the
     // lanes, not on a phone, where the Move menu is the way. A board whose script does not load keeps its menus.
-    if (page === "project-roadmap" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-roadmap-board]") || document.querySelector("[data-board-menu]") || document.querySelector("[data-roadmap-move]"))) boardLine();
+    if (page === "project-roadmap" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-roadmap-board]") || document.querySelector("[data-board-menu]") || document.querySelector("svg[data-roadmap-rows]"))) boardLine();
     // What was asked of the host that keeps the roadmap and still waits: the board is drawn again until it settles, on a
     // phone too, where no board script loads.
     if (page === "project-roadmap" && slot) boardWatch();

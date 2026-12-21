@@ -257,38 +257,51 @@ const timelineOf = async (data, role = "operator") => {
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(""));
   return String((await renderPage("projects-timeline", { query: parsed.query, session: { name: "ops", role }, data: role === "agent" ? agentReadProjection(data) : data, readOnly: false, theme: null, maxStreams: 4 })).html);
 };
-const seedOf = (page) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(page)[1]));
-
-test("the fleet's Timeline: each list a header row, its items as their projects' bars in the list's order, its arrows to its own items", async () => {
-  const page = await timelineOf(timelineData([listRow()]));
-  const seed = seedOf(page);
-  assert.deepEqual(seed.groups.map((g) => g.id), ["web", "api", "list:launch"], "the list's header row under the projects'");
-  assert.deepEqual(seed.groups[2], { id: "list:launch", label: "Launch week", kind: "list" });
-  const rows = seed.rows.filter((r) => r.group === "list:launch");
-  assert.deepEqual(rows.map((r) => r.ref), [A(5), W(2), W(1)], "Now, Next and Later in the list's order; Not planned is no bar");
-  assert.deepEqual(rows.map((r) => r.where), ["api, Now on the list", "web, Next on the list", "web, Next on the list"]);
-  assert.ok(rows.every((r) => r.list === "launch"), "each row names its list, which keeps its arrows to the list's own items");
-  // Each is its project's bar: the same dates.
-  for (const r of rows) {
-    const own = seed.rows.find((x) => x.group === (r.ref.includes("/api#") ? "api" : "web") && x.ref === r.ref);
-    assert.deepEqual([r.start, r.end, r.estimated], [own.start, own.end, own.estimated], r.ref);
+/**
+ * Issue #1363: every project's timeline as the server draws it (the WorkTimeline card's chart): its bands in order, each
+ * `{ words, list, y, rows }`, each row `{ ref, y, bar: [x, width], note }` in the band above it.
+ */
+function bandsOf(page) {
+  const svg = /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(page)?.[0] ?? "";
+  const bands = [...svg.matchAll(/<rect class="(gt-band(?: gt-band--list)?)" x="0" y="([\d.]+)"[^>]*\/><text class="gt-grp" x="10" y="[\d.]+">([^<]+)<\/text>(<text class="gt-kind"[^>]*>list<\/text>)?/g)].map((m) => ({ words: m[3], list: m[1].endsWith("--list") && m[4] !== undefined, y: Number(m[2]), rows: [] }));
+  for (const m of svg.matchAll(/<g class="gt-row"><text class="gt-ref" x="10" y="([\d.]+)"><title>([^<]+)<\/title>[\s\S]*?<\/g>/g)) {
+    const y = Number(m[1]);
+    const bar = /<rect class="gt-b [^"]+" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/.exec(m[0]);
+    bands.filter((b) => b.y < y).at(-1).rows.push({ ref: m[2], y, bar: bar ? [Number(bar[1]), Number(bar[2])] : null, note: /<text class="gt-note[^"]*"[^>]*>([^<]+)<\/text>/.exec(m[0])?.[1] ?? null });
   }
-  assert.deepEqual(rows.find((r) => r.ref === W(2)).after, [W(1)], "what it waits on, which the client draws from the list's own row");
+  return { svg, bands };
+}
+
+test("the fleet's Timeline: each list a band of its own, its items as their projects' bars in the list's order, its arrows to its own items", async () => {
+  const page = await timelineOf(timelineData([listRow()]));
+  const { svg, bands } = bandsOf(page);
+  assert.deepEqual(bands.map((b) => [b.words, b.list]), [["web", false], ["api", false], ["Launch week", true]], "the list's band under the projects', marked as a list");
+  const list = bands[2].rows;
+  assert.deepEqual(list.map((r) => r.ref), [A(5), W(2), W(1)], "Now, Next and Later in the list's order; Not planned is no bar");
+  assert.deepEqual(list.map((r) => r.note), ["api, Now on the list", "web, Next on the list", "web, Next on the list"]);
+  // Each is its project's bar: the same dates.
+  for (const r of list) {
+    const own = bands.find((b) => b.words === (r.ref.includes("/api#") ? "api" : "web")).rows.find((x) => x.ref === r.ref);
+    assert.deepEqual(r.bar, own.bar, r.ref);
+  }
+  // What it waits on is an arrow within the list's band too: #2 waits on #1 in web's band and again in the list's.
+  const ends = [...svg.matchAll(/<path class="gt-dep gt-dep--flow" d="M[\d.]+,[\d.]+ H[\d.]+ V([\d.]+) H[\d.]+"/g)].map((m) => Number(m[1]));
+  const at = (band, ref) => band.rows.find((r) => r.ref === ref).y - 4;
+  assert.deepEqual(ends.sort((a, b) => a - b), [at(bands[0], W(2)), at(bands[2], W(2))], "one arrow in web's band and one in the list's, each to its own row");
   // The table names each, and the item with no bar says why.
   assert.match(page, /aria-label="Every central list"/);
   assert.match(page, /<a class="link" href="\/projects\/lists\?id=launch">Launch week<\/a><\/td><td data-l="Item"><span class="code">github:acme\/web#77<\/span><\/td><td data-l="Project">-<\/td><td data-l="Lane on the list">Later<\/td><td data-l="Now">no bar: not on its project&#39;s Now, Next or Later<\/td>/);
-  assert.match(page, /1 list,/);
+  assert.match(page, /<b>The central lists, as a table<\/b><span>4 items<\/span>/);
   // An agent's copy of the lists names each by its id (`agentLists`), and so does the chart drawn from it.
   const data = timelineData([listRow()]);
-  assert.deepEqual(seedOf(await timelineOf({ ...data, centralLists: agentLists(data.centralLists) })).groups[2].label, "launch");
+  assert.equal(bandsOf(await timelineOf({ ...data, centralLists: agentLists(data.centralLists) })).bands[2].words, "launch");
 });
 
-test("the fleet's Timeline draws no list row for a list with no bar, one that does not decode, or none at all", async () => {
-  const none = seedOf(await timelineOf(timelineData([])));
-  assert.deepEqual(none.groups.map((g) => g.id), ["web", "api"]);
+test("the fleet's Timeline draws no list band for a list with no bar, one that does not decode, or none at all", async () => {
+  assert.deepEqual(bandsOf(await timelineOf(timelineData([]))).bands.map((b) => b.words), ["web", "api"]);
   const empty = { ...listRow(), current: { id: null, roadmap: { version: 1, list: "launch", lanes: { now: [], next: [], later: [], notPlanned: [] } } } };
   const page = await timelineOf(timelineData([empty, { id: "bad", list: { corrupt: true } }]));
-  assert.deepEqual(seedOf(page).groups.map((g) => g.id), ["web", "api"]);
+  assert.deepEqual(bandsOf(page).bands.map((b) => b.words), ["web", "api"]);
   assert.doesNotMatch(page, /Every central list/);
   assert.match(page, /The list bad did not decode, so it is not drawn\./, "a list that does not decode is named, never drawn as empty");
   // Lists that could not be read are said, never drawn as none.

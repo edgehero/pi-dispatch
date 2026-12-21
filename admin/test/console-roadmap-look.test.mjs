@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { ROADMAP_CSS } from "../src/console/roadmap-css.mjs";
 import { shortRefOf } from "../src/console/roadmap-status.mjs";
-import { ROADMAP_LEGEND } from "../src/console/panels/roadmap.mjs";
 import { GANTT_LEGEND } from "../src/console/panels/roadmap-gantt.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 
@@ -30,7 +27,10 @@ async function page(name, qs, d, { role = "operator", readOnly = false } = {}) {
   assert.ok(parsed.query, parsed.refusal);
   return String((await renderPage(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly, theme: null, maxStreams: 4 })).html);
 }
-const seedOf = (html) => JSON.parse(decodeURIComponent(/data-roadmap-seed="([^"]+)"/.exec(html)[1]));
+/** Issue #1363: every project's timeline, as the server draws it (the WorkTimeline card's chart). */
+const fleetSvgOf = (html) => /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+/** Each row's reference as the drawing labels it, by its whole reference (its title). */
+const labelsOf = (svg) => Object.fromEntries([...svg.matchAll(/<text class="gt-ref" x="10" y="[\d.]+"><title>([^<]+)<\/title>([^<]+)<\/text>/g)].map((m) => [m[1], m[2]]));
 /** The lane item `ref`, from its `<li>` to the next item or the end of its lane (issue #1363, the WorkRoadmap card's lanes). */
 const itemOf = (html, ref) => {
   // Issue #1363: each item's reference links to its own page.
@@ -120,7 +120,7 @@ test("the WorkRoadmap card's layout: the goal, the lanes and a plan beside what 
   const first = await page("project-roadmap", "id=web&view=timeline", data());
   assert.ok(first.indexOf('<section id="p-wrm-timeline"') < first.indexOf('<div class="wf-cols">'), "the timeline first, where the tab opens on it");
   assert.match(PULSE_CSS, /\n\.rms \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, "Now, Next and Later share the row");
-  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{ \.rms, \.gt-row3 \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "one lane under another at the bundle's narrow width");
+  assert.match(PULSE_CSS, /\n@media \(max-width: 1180px\) \{ \.rms, \.gt-row3 \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "one lane under another at the bundle's narrow width, and every project's timeline's row of three one card under another (#1363)");
 });
 
 test("the repository filter shortens its names as the references do, whole in their titles", async () => {
@@ -163,44 +163,33 @@ test("the timeline is the server's: each row its short reference, whole in its t
   assert.deepEqual(weeks, ["28 Sep", "5 Oct", "12 Oct", "19 Oct"], "whole weeks from the Monday a week before today (a Thursday) to the end of the week two weeks after it");
 });
 
-test("every project's timeline still draws its chart in the browser: the server's labels from its seed, never its own, with the done bar solid and a legend under it", async () => {
+test("every project's timeline draws each reference by the server's one rule, a done bar solid, and the legend under it", async () => {
   const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, later: [R(5), `${LONG_MEMBER}#7`] } };
   const facts = { ...FACTS, items: [...FACTS.items, item(`${LONG_MEMBER}#7`, { member: LONG_MEMBER })], done: [{ ref: R(8), member: "github:acme/web", kind: "issue", createdAt: NOW - 5 * 86_400_000, closedAt: NOW - 86_400_000, reason: "completed", entered: null }] };
   const d = data({ members: ["github:acme/web", LONG_MEMBER], roadmap, facts });
   const fleet = (role = "operator") => page("projects-timeline", "", { now: NOW, snapshot: d.snapshot, roadmaps: { rows: [{ project: "web", read: d.roadmap }] } }, { role });
   const html = await fleet();
-  const seed = seedOf(html);
-  const of = (ref) => seed.rows.find((r) => r.ref === ref);
-  assert.equal(of(R(1)).label, "acme/web#1");
-  assert.equal(of(`${LONG_MEMBER}#7`).label, "northwind-platform/checkout-api#7");
-  assert.deepEqual(of(R(1)).labels, { "github:acme/web!9": "acme/web!9" }, "the pull request its note may name");
-  assert.deepEqual(of(R(2)).labels, { [R(1)]: "acme/web#1" }, "what blocks it");
-  assert.equal(of(R(5)).pinnedWho, "you");
-  assert.equal(seed.rows.find((r) => r.lane === "done").label, "acme/web#8");
-  assert.equal(seedOf(await fleet("viewer")).rows.find((r) => r.ref === R(5)).pinnedWho, "a person");
-  // The legend: every mark the chart draws, drawn by the server as classes and words (the CSP takes no style attribute),
-  // inside the chart's app, so it shows with the chart and never on a phone.
-  assert.deepEqual(ROADMAP_LEGEND.map(([, words]) => words), ["done", "being worked", "parked, to today", "waits for a person, after today", "held", "blocked", "forecast", "estimate", "closed: not planned", "depends on (forge)", "depends on (the flow)"]);
-  const legend = /<div data-roadmap-app hidden><p class="muted" data-roadmap-status>Drawing the timeline\.<\/p><div data-roadmap-chart><\/div>(<ul class="rm-legend"[^>]*>[\s\S]*?<\/ul>)<\/div><\/div>/.exec(html)?.[1];
-  assert.ok(legend, "the legend under the chart, inside its app");
+  const svg = fleetSvgOf(html);
+  const labels = labelsOf(svg);
+  assert.equal(labels[R(1)], "acme/web#1");
+  assert.equal(labels[`${LONG_MEMBER}#7`], "northwind-platform/checkout-api#7");
+  assert.equal(labels[R(8)], "acme/web#8", "a done row too");
+  assert.match(svg, /<text class="gt-note gt-note--now"[^>]*>pull request acme\/web!9 open<\/text>/, "the pull request its note names");
+  assert.match(svg, /<text class="gt-note gt-note--blocked"[^>]*>blocked by acme\/web#1<\/text>/, "what blocks it");
+  assert.match(svg, /<text class="gt-note gt-note--plan"[^>]*>pinned by you<\/text>/);
+  assert.match(fleetSvgOf(await fleet("viewer")), /<text class="gt-note gt-note--plan"[^>]*>pinned by a person<\/text>/);
+  // A done bar and an item closed on the forge: solid in the ok tone, never faded.
+  assert.match(svg, /<rect class="gt-b gt-b--fin"/);
+  assert.match(PULSE_CSS, /\.gt-b--fin \{[^}]*fill: var\(--ok\)/);
+  // The legend: every mark the chart draws, drawn by the server as classes and words (the CSP takes no style attribute).
+  const legend = /<p class="rm-legend gt-legend">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
   assert.doesNotMatch(legend, /style=/);
-  for (const [key, words] of ROADMAP_LEGEND) {
-    assert.ok(legend.includes(`<li><span class="rm-key rm-key--${key}" aria-hidden="true"></span>${words}</li>`), key);
-    assert.match(ROADMAP_CSS, new RegExp(`\\.rm-key--${key}[,{]`), `${key}'s swatch is drawn`);
+  for (const [key, words] of GANTT_LEGEND) {
+    assert.ok(legend.includes(`<span><i class="gt-k gt-k--${key}"></i>${words}</span>`), key);
+    assert.match(PULSE_CSS, new RegExp(`\\.gt-k--${key} \\{`), `${key}'s swatch is drawn`);
   }
-  // The client reads the labels and makes none: the old rule that dropped every forge and owner is gone.
-  const source = readFileSync(new URL("../src/console/timeline-client.mjs", import.meta.url), "utf8");
-  const mount = source.slice(source.indexOf("const ROADMAP_LANES"), source.indexOf("window.piDispatchRoadmapTimeline"));
-  assert.doesNotMatch(mount, /shortRef|\.exec\(ref\)/);
-  assert.match(mount, /element\("span", typeof r\.label === "string" \? r\.label : r\.ref, "rm-g-ref"\)/);
-  assert.match(mount, /`blocked by \$\{r\.blockedBy\.slice\(0, 2\)\.map\(\(ref\) => labelOf\(r, ref\)\)\.join\(", "\)\}`/);
-  assert.match(mount, /`pinned by \$\{r\.pinnedWho\}`/);
-  // A done bar and an item closed on the forge: solid in the ok tone with the ok ink, never faded.
-  assert.match(ROADMAP_CSS, /\n\.rm-chart \.vis-item\.rm-bar--closed,\.rm-chart \.vis-item\.rm-bar--done\{background:var\(--ok\);border-color:var\(--ok\);border-style:solid\}\n/);
-  assert.match(ROADMAP_CSS, /\n\.rm-bar__note--done,\.rm-bar__note--closed\{color:var\(--ok-ink\)/);
-  assert.doesNotMatch(ROADMAP_CSS, /opacity:\./, "no bar is faded");
-  // The row label never cuts its reference: the reason is cut first.
-  assert.match(ROADMAP_CSS, /\n\.rm-g-ref\{flex:none;/);
+  // A reference is never cut where the drawing has room for it: the title gives way first.
+  assert.doesNotMatch(svg, /<text class="gt-ref"[^>]*><title>[^<]+<\/title>[^<]*…<\/text>/);
 });
 
 test("the same tones and references on a project's Overview, Home and the fleet's timeline", async () => {
@@ -217,6 +206,6 @@ test("the same tones and references on a project's Overview, Home and the fleet'
   const overview = await page("overview", "", { snapshot: data().snapshot, waiting: null, roadmapNow: { rows: [{ project: "web", now: [R(1), "github:other/x#2"] }] } });
   assert.match(overview, /<span class="code" title="github:acme\/web#1">web#1<\/span>, <span class="code">github:other\/x#2<\/span>/);
   // The fleet's timeline: each project's rows labelled by its own members.
-  const fleet = seedOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } }));
-  assert.equal(fleet.rows.find((r) => r.ref === R(1)).label, "web#1");
+  const fleet = labelsOf(fleetSvgOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } })));
+  assert.equal(fleet[R(1)], "web#1");
 });

@@ -364,9 +364,22 @@ The tab opens with the lanes first, unless you (or an agent, the fleet chat incl
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one first.
 
-**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, a row per project, with
-arrows across projects, and one Done (14 days) group at the bottom: every project's most recently closed 50, each
-row naming its project.
+**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, drawn the same way by the
+server: a band a project, each central list's band under them with its items drawn again as their projects' bars, and one
+Done (14 days) band at the foot with every project's most recently closed 50 (the first 12 drawn, all 50 in its table, each
+named by its project). An arrow crosses projects: a roadmap's flow may name another project's item in `dependsOn`, and the
+forge's blocked-by link from another project's open item blocks the item too. An item with no forecast is placed in its own
+project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
+items a band and 96 in all, the rest in its table, and the line under it always says what it leaves out: a bar that runs on
+past the weeks drawn is cut at their edge, and an item wholly outside them is in the table. The project filter (`?project=`) and **Only what is blocked or parked**
+(`?only=stuck`) narrow it, and its range is **2 weeks** or **To the end**.
+
+Under it, **Needs you, and what each holds up** lists every item a person is waited on for (a run's question, approval or To
+do, a resident's question about it, the flow's wait for you), with everything that waits on it, followed down every arrow and
+across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
+resident's question. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
+chain has waited. The path to a goal and its slack wait for goals with dates and forecasts from outcomes (#1308), a tile
+until then.
 
 ### What was done
 
@@ -544,10 +557,10 @@ its own, and jobs and residents edit it as below. The fleet chat's list tools ar
   Undo that puts each item back; a move past the list's Now limit shows its preview first. Pin and Unpin, and adding,
   changing and deleting a list, preview and confirm. A viewer, and a console that takes no changes, see the same lanes
   and no control.
-- **On the Timeline.** Each list is a header row of its own under the projects, marked as a list, its items of Now,
-  Next and Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between
-  them. A table under the chart names each list's items; an item that is not on its project's Now, Next or Later (or
-  whose project's roadmap is off) has no bar, and the table says so.
+- **On the Timeline.** Each list is a band of its own under the projects, marked as a list, its items of Now, Next and
+  Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between them, each
+  saying its project and its lane on the list. A table under the chart, folded, names each list's items; an item that is
+  not on its project's Now, Next or Later (or whose project's roadmap is off) has no bar, and the table says so.
 
 - **Declared by a person.** On the Lists tab, or through the console's actions (`/api/act/list-add/...`,
   [console.md](console.md#actions)): `list-add` takes an id (lowercase letters, digits and dashes, as a project id), a name, 1 to

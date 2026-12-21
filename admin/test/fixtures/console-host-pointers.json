@@ -33,6 +33,7 @@
         "panels/needs-read-only",
         "panels/project-council-read-only",
         "panels/project-readonly",
+        "panels/projects-timeline-read-only",
         "panels/read-only",
         "panels/resident-edit-read-only",
         "panels/resident-history-elsewhere-read-only",
