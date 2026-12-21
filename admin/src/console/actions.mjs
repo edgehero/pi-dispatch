@@ -68,7 +68,7 @@ import { createHash } from "node:crypto";
 import { usd2 } from "../panel.mjs";
 import { partsHtml, partsText, waitWhy } from "./wait-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { isNoLimit, turnsText } from "../no-limit-words.mjs";
+import { NO_LIMIT_CONFIRM, NO_LIMIT_WORDS, isNoLimit, noLimitConfirmLines, noLimitFacts, turnsText } from "../no-limit-words.mjs";
 import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
@@ -91,7 +91,7 @@ import { deviceIdOf } from "@edgehero/pi-dispatch/console-devices";
 import { resolverTextShown } from "./secrets-privacy.mjs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { html, raw } from "./html.mjs";
-import { ASKED_BY_HEADER, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
+import { ASKED_BY_HEADER, CHAT_FILL_REFUSAL, CHAT_PERSON_REFUSAL, PAGE_ASK_AGENT_REFUSAL, PAGE_ASK_NOT_THIS, PAGE_ASK_SETUP_REFUSAL, PAGE_ASK_CHAT_NOT_YOURS, askedByOf, askedLine } from "./page-ask.mjs";
 import { triggerWhoMayFire } from "../trigger-policy.mjs";
 import { fallback, icon } from "./kit.mjs";
 import * as ui from "./kit.mjs";
@@ -101,7 +101,7 @@ import { PAUSED_UNKNOWN_TEXT, exactTimeHtml, utcText } from "./panels/common.mjs
 import { FLASH_MAX_BYTES } from "./sessions.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateActionPolicy, PERSON_MODES } from "../action-policy.mjs";
 import { answerCardDigest } from "../chat-card.mjs";
-import { CHAT_UNDO_ACTION } from "./chat-parts.mjs";
+import { CHAT_FILL_ACTION, CHAT_UNDO_ACTION } from "./chat-parts.mjs";
 export { evaluateActionPolicy } from "../action-policy.mjs";
 import { checkAgentRerun, paidStartEnvironment } from "../agent-starts.mjs";
 import { ANSWERER_ACTIONS, ANSWERER_WRITE_RULES } from "./answerer-actions.mjs";
@@ -417,6 +417,9 @@ export function reserveText(r) {
   if (r.drawn) return drawnReserveText(r);
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";
   if (r.unreserved) return `It holds 1 job slot and $0.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing (as the hosts publish their connections now). Its ${Number.isSafeInteger(r.capMicros) ? `$${formatMicros(r.capMicros)} ` : ""}job cap still applies to any call that could be billed.`;
+  // Issue #1456 (the WorkConfirm card's No limit): its automation lifted its own dollar cap, and what still stops it is said.
+  if (r.noLimit && !Number.isSafeInteger(r.dollarsMicros)) return `It holds 1 job slot. ${NO_LIMIT_CONFIRM.noCap}`;
+  if (r.noLimit) return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (this deployment's cap, PI_MAX_COST_USD) in each dollar window that applies, until it settles. ${NO_LIMIT_CONFIRM.lifts} What can still stop it: that $${formatMicros(r.dollarsMicros)}, ${NO_LIMIT_CONFIRM.rest}`;
   if (!Number.isSafeInteger(r.dollarsMicros)) return "It holds 1 job slot. No per-job dollar cap is set, so nothing is held for it in dollars, and the worker refuses it before it starts where a dollar window applies to it.";
   return `It holds 1 job slot and $${formatMicros(r.dollarsMicros)} (the per-job cap) in each dollar window that applies, until it settles.`;
 }
@@ -1011,6 +1014,35 @@ function runCatalogNotes(run, ctx) {
   return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : [])], ctx);
 }
 /** A trigger edit's plan with its notes: the provider and model it sets, when it sets both. */
+/**
+ * Issue #1456: what the Confirm of a proposal that lifts a limit says, a tool's add or edit as the Edit tab's own: the widening
+ * (`capWidens`, the plan's `widens`), what still stops a run (`noLimitConfirmLines`, of the deployment as this host reads it and of
+ * the automation's own run), and that a person confirms it. Nothing where the run keeps its limits.
+ */
+function noLimitProposalLines(run, widens, ctx) {
+  const turns = isNoLimit(run?.maxTurns);
+  const dollars = isNoLimit(run?.maxCostUsd);
+  let facts = {};
+  try {
+    facts = turns || dollars ? noLimitFacts(ctx.a.env ?? {}, overlayOf(ctx)) : {};
+  } catch {
+    facts = {};
+  }
+  return [
+    ...(typeof widens === "string" && widens !== "" ? [`This widens what its jobs may do: ${widens}.`] : []),
+    ...noLimitConfirmLines({ turns, dollars, facts, own: run ?? {} }),
+    ...(turns || dollars ? [`${NO_LIMIT_WORDS.agent}: this Confirm is yours.`] : []),
+  ];
+}
+
+/** A tool's edit with the lines above added to its summary, where it lifts a limit or widens one. */
+function withNoLimitLines(result, ctx) {
+  const p = result?.plan;
+  if (!p) return result;
+  const lines = noLimitProposalLines(p.runAfter ?? {}, p.widens, ctx);
+  return lines.length === 0 ? result : { ...result, plan: { ...p, summary: [...(Array.isArray(p.summary) ? p.summary : []), ...lines] } };
+}
+
 function withCatalogNotes(result, ctx) {
   const ref = result?.plan?.ref;
   if (typeof ref?.provider !== "string" || typeof ref?.model !== "string") return result;
@@ -1271,7 +1303,7 @@ const configActions = [
       const starts = on.type === "cron" ? `${on.id} (${on.pattern})` : (on.phrase ?? [Array.isArray(on.action) ? on.action.join(", ") : null, on.any?.length ? `labels ${on.any.join(", ")}` : null, on.reviewState?.length ? `verdict ${on.reviewState.join(", ")}` : null, on.number ? `#${on.number}` : null, on.once ? "once" : null].filter(Boolean).join("; ")) || "its configured event";
       let reserve;
       try { reserve = ctx.a.rm.estimateReserve(run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
-      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...runCatalogNotes(run, ctx)] } };
+      return { plan: { ...p, summary: [`${on.type} ${starts} runs flow ${run.flow}${on.type === "cron" ? " locally" : ` on ${run.kind}`}.`, triggerWhoMayFire(p.entry), `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`, ...noLimitProposalLines(run, p.widens, ctx), ...runCatalogNotes(run, ctx)] } };
     },
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
@@ -1280,7 +1312,7 @@ const configActions = [
     name: "trigger-edit",
     kind: "trigger-edit",
     // Issue #1252: a provider and model this host binds to a ChatGPT sign-in that does not offer the model is said.
-    build: (body, ctx) => withCatalogNotes(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx),
+    build: (body, ctx) => withCatalogNotes(withNoLimitLines(ctx.a.plans.planTriggerEdit({ params: { index: index(body), flow: str(body, "flow"), backend: str(body, "backend"), provider: str(body, "provider"), model: str(body, "model"), ...(body.maxTurns !== undefined && body.maxTurns !== "" ? { maxTurns: typeof body.maxTurns === "string" && /^\d+$/.test(body.maxTurns) ? Number(body.maxTurns) : body.maxTurns } : {}), ...Object.fromEntries(["progress", "statusComment", "recover", "steer"].filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) }, paths: ctx.a.paths, env: ctx.a.env, surface: "console", fs: ctx.fs }), ctx), ctx),
     target: (ctx) => ctx.a.paths.triggersPath,
     write: writeTriggersOf,
     bar: (p) => [html`${p.row} (${p.type}) ${changesHtml(p.changes)}`, ...(Array.isArray(p.summary) ? p.summary.slice(1) : []), "New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run."],
@@ -3719,6 +3751,13 @@ const WRITE_RULES = {
     confirmLabel: (out) => `Back to shadow for ${out.plan.row}`,
     done: (out) => `${out.plan.row}'s merge grant is back in shadow mode; nothing merges`,
   },
+  "automation-add": {
+    fields: ["trigger", "entry"], danger: false,
+    undo: (out) => out.plan.undo,
+    inverse: (out) => out.plan.inverse,
+    confirmLabel: () => "Save automation",
+    done: (out) => `Saved ${out.plan.row}; no run was started`,
+  },
   "trigger-environment-edit": {
     fields: TRIGGER_ENVIRONMENT_EDIT_FIELDS, danger: false,
     undo: (out) => out.plan.undo,
@@ -4070,12 +4109,34 @@ const modelRoleActions = [{
  * `cli.mjs`: a tool's `ctx.a` does not carry it, so `needs` refuses there too, behind the policy's own refusal.
  */
 const triggerEnvironmentActions = [{
+  // Issue #1359: New automation, a person's (the WorkAutomationEdit card): the form's fields or pasted lines, through the add tool's
+  // own planner and the file's loader, with what only a person sets on top. Audited as `trigger-add`, as the tool's add is.
+  name: "automation-add", kind: "trigger-add", paid: false, bulk: false, needs: ["triggerEnvironment"],
+  async preview(body, ctx) {
+    const params = { ...(body.trigger !== undefined ? { trigger: body.trigger } : {}), ...(body.entry !== undefined ? { entry: body.entry } : {}) };
+    const out = await ctx.a.triggerEnvironment.add.preview(params, { surface: "console", role: ctx.session?.role, name: ctx.session?.name });
+    if (!out.plan) return out;
+    // Each future run is paid: what one holds before it starts, as the add tool's preview says it.
+    let reserve;
+    try { reserve = ctx.a.rm.estimateReserve(out.plan.entry.run, reserveInputs(ctx)); } catch { reserve = { unknown: true }; }
+    const held = `Each future run is paid. ${reserveText(reserve) ?? "The per-run reserve could not be estimated here."}`;
+    return { ...out, summary: [out.summary[0], ...out.summary.slice(1, 3), held, ...out.summary.slice(3), ...runCatalogNotes(out.plan.entry.run, ctx)], diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) };
+  },
+  apply(entry, ctx) {
+    return ctx.a.triggerEnvironment.add.apply(entry, { surface: "console", role: ctx.session?.role });
+  },
+}, {
   // Paid where its job cap lets follow-ups start that none of its tasks got before (issue #1309), and free as any other edit.
   name: "trigger-environment-edit", kind: "trigger-edit", paid: true, mayBeFree: true, bulk: false, needs: ["triggerEnvironment"],
   async preview(body, ctx) {
     const params = Object.fromEntries(TRIGGER_ENVIRONMENT_EDIT_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.triggerEnvironment.preview(params, { surface: "console", role: ctx.session?.role, name: ctx.session?.name });
-    return out.plan ? withFollowUpCost({ ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx) : out;
+    if (!out.plan) return out;
+    // Issue #1359 (the WorkAutomationEdit card): a model the change names that this host's ChatGPT sign-in does not offer is said,
+    // a line and never a refusal, since bindings are per host (#1252): its main model, its lists and its pool's candidates.
+    const refs = [...(typeof params.provider === "string" && typeof params.model === "string" ? [`${params.provider}/${params.model}`] : []), ...(Array.isArray(params.models) ? params.models : []), ...(Array.isArray(params.fallbackModels) ? params.fallbackModels : []), ...(Array.isArray(params.modelSelection?.candidates) ? params.modelSelection.candidates : [])];
+    const notes = catalogNotesOf(refs, ctx);
+    return withFollowUpCost({ ...out, ...(notes.length === 0 ? {} : { summary: [...out.summary, ...notes] }), diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx);
   },
   apply(entry, ctx) {
     if (!followUpCostHolds(entry?.payload?.cost, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
@@ -4620,6 +4681,8 @@ export async function previewAction(ctx, action) {
   // whichever action it names. Before every list below, so that none of them lets one through.
   const chatAsks = typeof asked?.chat === "string";
   if (chatAsks && action.agent.mode === "person") return refuse(ctx, "preview", 403, CHAT_PERSON_REFUSAL);
+  // Issue #1359 (the owner's decision 2): the fleet chat's new automation is a draft in New automation's form, saved there by a person.
+  if (chatAsks && action.name === CHAT_FILL_ACTION) return refuse(ctx, "preview", 403, CHAT_FILL_REFUSAL);
   if (asked !== null && (action.name.startsWith("setup-") || action.private === true)) return refuse(ctx, "preview", 403, PAGE_ASK_SETUP_REFUSAL);
   // Issues #834 and #1228: a merge grant's mode and resuming merging are asked from the console's own pages alone.
   // What no kept page may ask the chat's own card still may (issue #1441): the card is the console's, not a page a job wrote.
@@ -4686,7 +4749,8 @@ export async function previewAction(ctx, action) {
   }
   // A refusal names its bar's state only where its status cannot (the snapshot's timeout, a 503 that is not Valkey's),
   // and only one of the slot's own states: a planner's answer may carry a field of that name for something else.
-  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null);
+  // Issue #1359: a planner that names the control its refusal is about (`field`, a key) has it said there, under that control.
+  if (out?.refusal) return refuse(ctx, "preview", out.status ?? 400, out.refusal, typeof out.state === "string" && Object.hasOwn(REFUSAL_STATES, out.state) ? out.state : null, out.refusalHtml ?? null, false, typeof out.field === "string" && /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(out.field) ? { field: out.field } : null);
   if (out?.unchanged) {
     const summary = [session.role === "agent" ? `${action.name}: no change needed` : String(out.unchanged)];
     return ctx.json(200, { unchanged: true, action: action.name, summary, ...(session.role === "agent" ? {} : out.extra ?? {}), html: String(unchangedBarHtml({ summary, sentenceHtml: session.role === "agent" ? null : out.unchangedHtml ?? null })) });
@@ -4750,7 +4814,7 @@ export async function previewAction(ctx, action) {
     danger: meta.danger,
     confirmLabel,
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
+    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: reserveText(out.reserve) ?? out.costNote ?? null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
   });
 }
 

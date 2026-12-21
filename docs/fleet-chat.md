@@ -187,7 +187,8 @@ page shows the answer):
 
 | Tool | What it does | How |
 |---|---|---|
-| `dispatch_trigger_add`, `dispatch_trigger_edit`, `dispatch_trigger_delete` | Adds, changes or deletes a trigger. | A proposal |
+| `dispatch_trigger_add` | Proposes a new automation. Its card writes nothing: **Fill New automation** opens [New automation](console.md#new-automation) with the fields filled in, which you read, change and save there. | A card that fills the form |
+| `dispatch_trigger_edit`, `dispatch_trigger_delete` | Changes or deletes a trigger. | A proposal |
 | `dispatch_trigger_off` | Switches one automation [off](triggers.md#a-name-and-switching-one-off): nothing new starts it, what it began goes on. | At once |
 | `dispatch_trigger_on`, `dispatch_trigger_name` | Switches one on again, or changes what it is called. | A proposal |
 | `dispatch_pause_add` | Adds a pause window (quiet hours for a repository, a folder or everything). | At once |

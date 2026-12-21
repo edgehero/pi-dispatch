@@ -2146,7 +2146,7 @@ ${FIT_JS}
       }
       var b = r.body || {};
       if (signedOut(r)) return;
-      if (!r.ok) fieldErrors(form, b.refusal || b.error || errorOf(r));
+      if (!r.ok) fieldErrors(form, b.refusal || b.error || errorOf(r), typeof b.field === "string" ? b.field : null);
       if (typeof b.html === "string") {
         var ticket = r.ok && b.unchanged !== true && typeof b.ticket === "string" ? b.ticket : null;
         if (ticket !== null && quiet && b.atOnce === true && b.paid !== true) {
@@ -2599,7 +2599,7 @@ ${FIT_JS}
   }
   enableAnswererControls(document);
   function enableConfigControls(root) {
-    var controls = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-config-controls]") : [];
+    var controls = typeof root.querySelectorAll === "function" ? root.querySelectorAll("[data-config-controls], [data-enable]") : [];
     for (var ci = 0; ci < controls.length; ci++) controls[ci].disabled = false;
     var keyForms = typeof root.querySelectorAll === "function" ? root.querySelectorAll("form[data-provider-key-form]") : [];
     for (var kf = 0; kf < keyForms.length; kf++) syncProviderKeyForm(keyForms[kf], false);
@@ -2705,6 +2705,11 @@ ${FIT_JS}
       var active = groups[i].getAttribute("data-trigger-kind") === kind.value;
       groups[i].hidden = !active;
       groups[i].disabled = !active;
+      // A group that is no fieldset (New automation's, issue #1359) disables its own controls, so a hidden one sends nothing.
+      if (groups[i].tagName !== "FIELDSET" && typeof groups[i].querySelectorAll === "function") {
+        var held = groups[i].querySelectorAll("input, select, textarea");
+        for (var hc = 0; hc < held.length; hc++) held[hc].disabled = !active;
+      }
     }
     var activeGroup = form.querySelector('[data-trigger-kind="' + kind.value + '"]');
     var forge = activeGroup && activeGroup.querySelector('[name="forge"]');
@@ -2724,15 +2729,17 @@ ${FIT_JS}
       var issueOption = document.createElement("option"); issueOption.value = forge.value === "gitlab" ? "close" : "closed"; issueOption.textContent = issueOption.value; action.appendChild(issueOption);
     }
     var review = activeGroup && activeGroup.querySelector('[name="reviewState"]');
-    if (review && action && forge) { var narrowed = forge.value === "github" && action.value === "review_submitted"; review.disabled = !narrowed; review.closest(".field").hidden = !narrowed; }
+    if (review && action && forge) { var narrowed = forge.value === "github" && action.value === "review_submitted"; review.disabled = !narrowed; var reviewField = review.closest(".field"); if (reviewField) reviewField.hidden = !narrowed; }
     if (activeGroup && action && kind.value === "pull_request") {
       var closeOnly = action.value === "closed" || action.value === "close";
-      for (var oneKey of ["once", "number"]) { var oneControl = activeGroup.querySelector('[name="' + oneKey + '"]'); if (oneControl) { oneControl.disabled = !closeOnly; oneControl.closest(".field").hidden = !closeOnly; } }
+      for (var oneKey of ["once", "number"]) { var oneControl = activeGroup.querySelector('[name="' + oneKey + '"]'); if (oneControl) { oneControl.disabled = !closeOnly; var oneField = oneControl.closest(".field"); if (oneField) oneField.hidden = !closeOnly; } }
     }
     var cron = kind.value === "cron";
     for (var key of ["statusComment", "recover"]) {
       var control = form.querySelector('[name="' + key + '"]');
-      if (control) { control.disabled = cron; control.closest(".field").hidden = cron; }
+      // New automation (issue #1359) draws them as switches in a row, not in a field, and not at all on a schedule's page.
+      var controlField = control ? control.closest(".field") : null;
+      if (control) { control.disabled = cron; if (controlField) controlField.hidden = cron; }
     }
   }
   var triggerForms = typeof document.querySelectorAll === "function" ? document.querySelectorAll('form[data-structured="trigger"]') : [];
@@ -2746,8 +2753,16 @@ ${FIT_JS}
   function refusalLine(message) {
     return message + (/[.!?]$/.test(message) ? "" : ".") + (/${SAYS_NOTHING_CHANGED.source}/i.test(message) ? "" : " Nothing was changed.");
   }
-  function fieldErrors(form, message) {
-    var slots = form.querySelectorAll("[data-field-error]");
+  // The controls a form holds that match \`selector\`, as a list.
+  function inForm(form, selector) {
+    var out = [];
+    var inside = typeof form.querySelectorAll === "function" ? form.querySelectorAll(selector) : [];
+    for (var i = 0; i < inside.length; i++) out.push(inside[i]);
+    return out;
+  }
+  // \`field\` (issue #1359): the control the planner named, by its key, said there and nowhere else, never found from the words.
+  function fieldErrors(form, message, field) {
+    var slots = inForm(form, "[data-field-error]");
     var matched = false;
     var tokens = typeof message === "string" ? message.toLowerCase().split(/[^a-z0-9_]+/) : [];
     // A validator's "run.provider ... provider id" names provider, not the separate scheduler id field.
@@ -2762,7 +2777,10 @@ ${FIT_JS}
         }
       }
     }
-    var targets = mentioned.length > 0 ? mentioned : tokens;
+    var named = typeof field === "string" && field !== "" ? [field.toLowerCase()] : null;
+    // A form that takes only the field its planner names (\`data-field-exact\`, an automation's Edit tab and New automation): a
+    // refusal's words can name another row's run.flow, or a word like flow in passing, and are said in the slot alone.
+    var targets = named !== null ? named : form.hasAttribute("data-field-exact") ? [] : mentioned.length > 0 ? mentioned : tokens;
     for (var i = 0; i < slots.length; i++) {
       var key = slots[i].getAttribute("data-field-error");
       var control = slots[i].parentElement.querySelector("input, select, textarea");
@@ -2798,10 +2816,24 @@ ${FIT_JS}
   // file says, so a change is a control that differs from how it was drawn (\`defaultValue\`, \`defaultChecked\`), and that is all the
   // browser works out: whether a model fits a cap, or a host reads a field, is the server's to say at the preview. A blank text box
   // that held a value is null, which deletes the key: the planner refuses a blank rather than read it as not sent.
+  // Issue #1456: the No limit beside a limit's box, by the box's name, or null.
+  function getsNoLimit(form, name) {
+    var ticks = inForm(form, "[data-gets-nolimit]");
+    for (var i = 0; i < ticks.length; i++) if (ticks[i].getAttribute("data-gets-nolimit") === name) return ticks[i];
+    return null;
+  }
+  // Whether a control differs from how the page drew it: a box by its text (an amount by its value), a list by the option drawn
+  // selected, a tick or a switch by its tick.
+  function getsControlMoved(el) {
+    if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    // A list drawn with what the page drew (\`data-gets-was\`), so its move is its value against that.
+    if (el.tagName === "SELECT") return el.value !== (el.getAttribute("data-gets-was") || "");
+    return getsTextMoved(el);
+  }
   function getsLists(form) {
     var lists = Object.create(null);
     function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
-    var chips = form.querySelectorAll("[data-gets-list]");
+    var chips = inForm(form, "[data-gets-list]");
     for (var i = 0; i < chips.length; i++) {
       var inverse = chips[i].hasAttribute("data-gets-inverse");
       var row = listOf(chips[i].getAttribute("data-gets-list"));
@@ -2815,7 +2847,7 @@ ${FIT_JS}
     }
     // Issue #1293 (PR 7): a pool candidate's weight, typed beside it; empty is no weight. A box moved from what the page
     // drew is a change of the pool, so the pool is sent with the weights of the candidates that stay.
-    var weightBoxes = form.querySelectorAll("[data-gets-weight-for]");
+    var weightBoxes = inForm(form, "[data-gets-weight-for]");
     for (var w = 0; w < weightBoxes.length; w++) {
       var pooled = listOf("randomCandidates");
       var ref = weightBoxes[w].getAttribute("data-gets-weight-for");
@@ -2824,7 +2856,7 @@ ${FIT_JS}
       else pooled.weights[ref] = Number(typedWeight);
       if (typedWeight !== weightBoxes[w].defaultValue.trim()) pooled.weightsMoved = true;
     }
-    var adds = form.querySelectorAll("[data-gets-add]");
+    var adds = inForm(form, "[data-gets-add]");
     for (var j = 0; j < adds.length; j++) {
       var into = listOf(adds[j].getAttribute("data-gets-add"));
       var typed = adds[j].value.split(/[\\s,]+/);
@@ -2839,6 +2871,7 @@ ${FIT_JS}
   // typed there means are the server's, so anything else moved and is sent as typed.
   var GETS_PLAIN_AMOUNT = /^\\d+(\\.\\d+)?$/;
   function getsTextMoved(box) {
+    if (box.tagName === "SELECT") return getsControlMoved(box);
     var now = box.value.trim();
     var was = box.defaultValue.trim();
     if (box.hasAttribute("data-gets-amount") && GETS_PLAIN_AMOUNT.test(now) && GETS_PLAIN_AMOUNT.test(was)) return Number(now) !== Number(was);
@@ -2848,17 +2881,24 @@ ${FIT_JS}
     var out = {};
     var hidden = form.querySelectorAll("input[type=hidden]");
     for (var h = 0; h < hidden.length; h++) out[hidden[h].name] = hidden[h].getAttribute("data-type") === "int" ? Number(hidden[h].value) : hidden[h].value;
-    var boxes = form.querySelectorAll("input[name][data-gets-word]");
+    var boxes = inForm(form, "[name][data-gets-word]");
     for (var i = 0; i < boxes.length; i++) {
       var next = boxes[i].value.trim();
-      if (getsTextMoved(boxes[i])) out[boxes[i].name] = next === "" ? null : next;
+      // Issue #1456: a limit's box beside its No limit sends the word while that is ticked, and its number else.
+      var lifted = getsNoLimit(form, boxes[i].name);
+      if (lifted !== null && (lifted.checked !== lifted.defaultChecked || (!lifted.checked && getsTextMoved(boxes[i])))) { out[boxes[i].name] = lifted.checked ? (lifted.getAttribute("data-gets-nolimit-sends") === "null" ? null : "none") : next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\\d+$/.test(next) ? Number(next) : next; continue; }
+      if (lifted !== null) continue;
+      if (getsTextMoved(boxes[i])) out[boxes[i].name] = next === "" ? null : boxes[i].getAttribute("data-gets-type") === "int" && /^\\d+$/.test(next) ? Number(next) : next;
     }
-    var flags = form.querySelectorAll("[data-gets-flag]");
+    // Issue #1359: a run option's switch is true or false as it stands once moved (\`data-gets-bool\`).
+    var bools = inForm(form, "[data-gets-bool]");
+    for (var bo = 0; bo < bools.length; bo++) if (bools[bo].checked !== bools[bo].defaultChecked) out[bools[bo].getAttribute("data-gets-bool")] = bools[bo].checked;
+    var flags = inForm(form, "[data-gets-flag]");
     // On is the key's default, so on from a drawn off takes the file's false away. REJECTED: writing true over it, which leaves a line in the file saying what no key would.
     for (var f = 0; f < flags.length; f++) if (flags[f].checked !== flags[f].defaultChecked) out[flags[f].getAttribute("data-gets-flag")] = flags[f].checked ? null : false;
     var lists = getsLists(form);
     for (var key in lists) if (JSON.stringify(lists[key].now) !== JSON.stringify(lists[key].was)) out[key] = lists[key].now.length > 0 ? lists[key].now : null;
-    var mode = form.querySelector("[data-gets-mode]");
+    var mode = inForm(form, "[data-gets-mode]")[0];
     if (mode) {
       var wasMode = mode.getAttribute("data-gets-was");
       var pool = lists.randomCandidates || { was: [], now: [], weights: {} };
@@ -2885,24 +2925,24 @@ ${FIT_JS}
   // The bar's count and words, each from the server's own text on the control that changed (\`data-gets-*\`), through \`textContent\`.
   function getsRefresh(form) {
     var words = [];
-    var mode = form.querySelector("[data-gets-mode]");
+    var mode = inForm(form, "[data-gets-mode]")[0];
     if (mode) {
-      var fixed = form.querySelector("[data-gets-fixed]");
-      var random = form.querySelector("[data-gets-random]");
-      var fallback = form.querySelector("[data-gets-fallback]");
+      var fixed = inForm(form, "[data-gets-fixed]")[0];
+      var random = inForm(form, "[data-gets-random]")[0];
+      var fallback = inForm(form, "[data-gets-fallback]")[0];
       if (fixed) fixed.hidden = mode.value === "random";
       if (random) random.hidden = mode.value !== "random";
       if (fallback) fallback.hidden = mode.value !== "fallback";
       if (mode.value !== mode.getAttribute("data-gets-was")) words.push("model selection mode changed");
     }
     var lists = getsLists(form);
-    var boxes = form.querySelectorAll("input[data-gets-word]");
+    var boxes = inForm(form, "[data-gets-word]");
     for (var i = 0; i < boxes.length; i++) {
       // An add box is a change only for a name not on its list already: the same name again is what the file says.
       var addsTo = boxes[i].getAttribute("data-gets-add");
       if (addsTo ? lists[addsTo].added : getsTextMoved(boxes[i])) words.push(boxes[i].getAttribute("data-gets-word"));
     }
-    var ticks = form.querySelectorAll("[data-gets-list], [data-gets-flag]");
+    var ticks = inForm(form, "[data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit]");
     for (var t = 0; t < ticks.length; t++) {
       var moved = ticks[t].checked !== ticks[t].defaultChecked;
       if (moved) words.push(ticks[t].getAttribute(ticks[t].checked ? "data-gets-on" : "data-gets-off"));
@@ -2911,6 +2951,13 @@ ${FIT_JS}
       if (moved) item.classList.add("te-changed"); else item.classList.remove("te-changed");
       var pend = item.querySelector(".te-pend");
       if (pend) pend.hidden = !moved;
+    }
+    // Issue #1359: each part of an automation's Edit tab says Changed while a control in it differs from how the page drew it.
+    var parts = inForm(form, "[data-gets-part]");
+    for (var pa = 0; pa < parts.length; pa++) {
+      var mark = parts[pa].querySelector("[data-gets-changed]"), inner = parts[pa].querySelectorAll("[data-gets-word], [data-gets-mode], [data-gets-list], [data-gets-flag], [data-gets-bool], [data-gets-nolimit], [data-gets-weight-for]"), any = false;
+      for (var pi = 0; pi < inner.length; pi++) if (getsControlMoved(inner[pi])) any = true;
+      if (mark) mark.hidden = !any;
     }
     var bar = form.querySelector("[data-gets-bar]");
     if (!bar) return;
@@ -2924,10 +2971,15 @@ ${FIT_JS}
   // A preview is of the form as it stood. After any move its Confirm would write what the page no longer shows, or drop what it does, under a
   // banner that names the row and neither, so it goes. A Confirm already sent stays: only its answer can say what happened.
   function getsPreviewGone(form) {
-    if (slot && !slot.hidden && !slotConfirming && slotOwner === form.closest("section[data-panel]")) closeSlot();
+    // Of this form, not of its panel (issue #1359): on an automation's Edit tab the job image's own form stands in the same panel.
+    if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
+  }
+  // The gets form a control belongs to: the one around it.
+  function getsFormOf(el) {
+    return el && typeof el.closest === "function" ? el.closest(GETS_FORM) : null;
   }
   function getsMoved(ev) {
-    var form = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(GETS_FORM) : null;
+    var form = getsFormOf(ev.target);
     if (!form) return;
     getsRefresh(form);
     getsPreviewGone(form);
@@ -3103,6 +3155,12 @@ ${FIT_JS}
     later(function () { entryRefresh(form); }, 0);
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   });
+  // Issue #1359: an address that names a part of an automation's Edit tab (#p-wae-limits) opens that part.
+  (function openNamedPart() {
+    var id = typeof location === "object" && location && typeof location.hash === "string" ? location.hash.slice(1) : "";
+    var el = id !== "" && /^[a-z0-9-]{1,64}$/.test(id) && typeof document.getElementById === "function" ? document.getElementById(id) : null;
+    if (el && el.tagName === "DETAILS" && typeof el.hasAttribute === "function" && el.hasAttribute("data-entry-part")) el.open = true;
+  })();
   // A group's own link says what a press on its line does: Change to open it, Close to close it.
   document.addEventListener("toggle", function (ev) {
     var part = ev.target;
@@ -3119,7 +3177,8 @@ ${FIT_JS}
       var el = els[i];
       if (!el.name || el.disabled || (typeof el.closest === "function" && el.closest("fieldset[disabled]"))) continue;
       if (el.type === "submit" && opener && el !== opener) continue;
-      if (el.type === "checkbox") { if (el.checked) out[el.name] = true; continue; }
+      // Issue #1456: a tick that sends a word of its own (\`data-sends\`), as No limit beside a number sends "none" over it.
+      if (el.type === "checkbox") { if (el.checked) out[el.name] = el.getAttribute("data-sends") || true; continue; }
       // A request's rows (issue #1357): the picked one is sent under its own key, and a row's words only while it is picked.
       if (el.type === "radio") { if (el.checked && el.getAttribute("data-key")) out[el.getAttribute("data-key")] = el.getAttribute("data-posts") || el.value; continue; }
       var of = typeof el.closest === "function" ? el.closest("[data-with]") : null, on = !of;

@@ -38,13 +38,16 @@ const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
  */
 const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
-/** Its Edit tab: its fields, and what its jobs get, changed in place (moved here from History by #1359 row 4). */
-const EDIT_FORMS = ["trigger-edit", "trigger-environment-edit", "trigger-name", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
+/**
+ * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
+ * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head.
+ */
+const EDIT_FORMS = ["trigger-environment-edit", "trigger-off", "trigger-run-set", "trigger-run-set", "trigger-run-set", "trigger-run-set"];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["trigger-add", "trigger-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-off"], "trigger-edit?index=0": EDIT_FORMS, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "limit-add", "project-delete", "project-edit", "project-follow-ups"], "models?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 1, "trigger-edit": 2, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
+const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, "trigger-add": 1, automation: 1, project: 2, models: 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -143,26 +146,8 @@ test("an operator's trigger page with no snapshot reads the instructions and the
   // A file nobody may read gives no text and no row: the page says that of the file, in its own word.
   const shut = await drawn("trigger-edit", "index=1", on({ ...DOWN(), files: { triggers: "unreadable" } }), "operator");
   assert.deepEqual(shut.data.fileTexts, { instructions: {}, tasks: {} });
-  assert.ok(shut.words.includes("What starts it The triggers file could not be read.") && !shut.words.includes(TASK) && !shut.words.includes("Who and what it trusts"));
-});
-
-test("the trigger card's image, extensions and MCP rows say the hosts were not read; hosts that were read and are none keep their own words", async () => {
-  const NO_HOST = [W.noExtensionsKnown, W.noServersKnown, "each host’s own PI_JOB_IMAGE; no host says which"];
-  const UNREAD = [W.extensionsUnread, W.serversUnread, W.imageUnread];
-  const said = (got, sentences) => sentences.map((sentence) => got.words.includes(sentence));
-  // Valkey down: the doctor runs and the live hosts could not be read. The local row has no forge server, so its MCP
-  // row is the sentence; the same for a viewer, whose card is the same view.
-  for (const role of ["operator", "viewer"]) {
-    const down = await drawn("trigger-edit", "index=1", on(DOWN()), role);
-    assert.deepEqual([said(down, UNREAD), said(down, NO_HOST)], [[true, true, true], [false, false, false]], role);
-    // A server the row names: how it is defined is the hosts' to say, and they were not read.
-    const named = await drawn("trigger-edit", "index=2", on(DOWN()), role);
-    assert.deepEqual(said(named, [W.serverUnread, "no host says how it is defined"]), [true, false], role);
-  }
-  // Every read answering, and no host: "no host says" is the read's answer.
-  const none = await drawn("trigger-edit", "index=1", on({ redis: healthy() }), "operator");
-  assert.deepEqual([said(none, UNREAD), said(none, NO_HOST)], [[false, false, false], [true, true, true]]);
-  assert.deepEqual(said(await drawn("trigger-edit", "index=2", on({ redis: healthy() }), "operator"), [W.serverUnread, "no host says how it is defined"]), [false, true]);
+  // Issue #1359: the tab draws the card every tab draws for a row it cannot show, in the file's own word.
+  assert.ok(shut.words.includes("No such row The triggers file cannot be read (EACCES).") && !shut.words.includes(TASK) && !shut.words.includes("Who and what it trusts"), shut.words.slice(0, 600));
 });
 
 test("a run mirror that did not answer makes a trigger's and a project's counts floors and its history unread; a mirror that answered, or is off, does not", async () => {
@@ -270,7 +255,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.ok(unreadPages >= 60, `${unreadPages} pages were drawn over a deployment that was not read`);
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
-  for (const form of ["trigger-edit", "automation-delete", "trigger-environment-edit", "trigger-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
+  for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
   assert.deepEqual([...DRAWN_UNREAD.keys()], ["data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
@@ -308,10 +293,10 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // Nothing answered.
   const silent = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
   // Issue #1359 row 4: the Edit tab says it twice, where its fields' form and what its jobs get's form would be.
-  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 2]);
+  assert.deepEqual([deploymentUnreadWhy({ data: silent.data }), silent.words.split(says("silent")).length - 1], ["silent", 1]);
   // Valkey answered, with an error (a key of another type): the same rule, and its own words.
   const error = await drawn("trigger-edit", "index=0", on({ redis: failingKey(healthy(HOST), /^budget:/) }), "operator");
-  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 2, false]);
+  assert.deepEqual([error.data.snapshotFailure, deploymentUnreadWhy({ data: error.data }), error.words.split(saysCode("WRONGTYPE")).length - 1, error.words.includes("Valkey could not be read, so this page offers no change")], [{ kind: "error", code: "WRONGTYPE" }, "error", 1, false]);
   assert.ok(!error.words.includes(`${saysCode("WRONGTYPE")} Reload to try again.`), "no reload over a cause that waiting does not end");
   assert.deepEqual(actionsOf(error.whole), [], "no form either");
   // The page's deadline cut the read of a Valkey that answers late: it could not read the deployment IN TIME.
@@ -330,13 +315,3 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   assert.equal(deploymentUnreadWhy({ data: (await drawn("trigger", "index=0", on({ redis: healthy(HOST) }), "operator")).data }), null);
 });
 
-test("the card that says how a change applies has its own words for a page that could not read the deployment, and never calls a console that takes changes read-only", async () => {
-  const how = (got) => between(got.words, "How a change applies", "A person, at the console.");
-  const down = await drawn("trigger-edit", "index=0", on(DOWN()), "operator");
-  assert.ok(how(down).includes(`No change from this page just now. ${W.unreadHow}`) && !how(down).includes("Read only here") && !down.words.includes(W.readOnly), how(down));
-  // A console that takes no change still says that, and a page that read the deployment says how to change it.
-  const well = await drawn("trigger-edit", "index=0", on({ redis: healthy(HOST) }), "operator");
-  assert.ok(how(well).includes("Change it in place.") && !well.words.includes(W.unreadHow));
-  const viewer = await drawn("trigger-edit", "index=0", on(DOWN()), "viewer");
-  assert.ok(how(viewer).includes("Read only here.") && !viewer.words.includes(W.unreadHow));
-});

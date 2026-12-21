@@ -127,7 +127,8 @@ export function countdownText(ms) {
 /**
  * A preview: what will happen and the button that does it (the Actions card's bar).
  *   - `.confirm`, ringed `confirm--paid` for a paid act or `confirm--danger` for a destructive one (never both: the
- *     action table holds the two apart), with the spend, attention or done icon in its head and `title` beside it;
+ *     action table holds the two apart), with the spend, attention or done icon in its head and `title` beside it; a change
+ *     that lifts a limit (`widens`, issue #1456) wears the paid ring and fill too, and a destructive one keeps its own;
  *   - `about`, on a line of its own under the title: what the act is about where the title cannot say it (the question an
  *     answer answers);
  *   - `lines`, the summary's other lines, one `<li>` each (a string, or a fragment for a line with markup: a change's
@@ -143,12 +144,14 @@ export function countdownText(ms) {
  * (a tunnel from a laptop) still counts the same five minutes. The script disables Confirm at 0:00; the server refuses
  * an expired ticket whatever the page says.
  */
-export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
+export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
-  const ring = paid ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
-  const fill = paid ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
+  // Issue #1456: a change that lifts a limit wears the paid act's yellow, as the WorkAutomationEdit card draws its Confirm.
+  const yellow = paid || (widens && !danger);
+  const ring = yellow ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
+  const fill = yellow ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(paid ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: wayOut })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
+  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(yellow ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: wayOut })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
 }
 
 /**

@@ -214,7 +214,7 @@ test("/config/trigger with no snapshot names the trigger's bundle from the files
   assert.ok(neither.words.includes(`Stalls not known of ${STALL_CAP_UNREAD}`), "neither a snapshot nor the files hold the cap");
   // Nobody could read the file: the views say so, and so does the load's own reading of it.
   const unreadFile = await triggerPage({ fs: { readFileSync: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); }, existsSync: () => true }, fleet: noSnapshotFleet({ fileViews: () => ({ ...BOUND, triggers: { unreadable: "EACCES" } }) }) });
-  assert.ok(unreadFile.words.includes("What starts it The triggers file could not be read.") && !unreadFile.words.includes("no declared project bundle") && !unreadFile.words.includes("Bundle: shop"), "a triggers file nobody could read gives no row, and nothing is said of its bundles");
+  assert.ok(unreadFile.words.includes("No such row The triggers file cannot be read (EACCES).") && !unreadFile.words.includes("no declared project bundle") && !unreadFile.words.includes("Bundle: shop"), "a triggers file nobody could read gives no row, and nothing is said of its bundles");
   // A snapshot that was read answers for itself, whatever the files would say.
   const snapshot = { readAt: NOW, triggers: { triggers: BOUND.triggers.triggers }, runs: [], waiting: { rows: [] }, schedulers: [], settings: { overlay: {} }, secretBundles: null };
   const read = await triggerPage({ fleet: { snapshot: async () => snapshot } });

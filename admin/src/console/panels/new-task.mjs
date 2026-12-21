@@ -26,7 +26,7 @@ import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from ".
 import { poolBoundLine } from "../../pool-cost-words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { turnLimitText } from "../../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, isNoLimit, turnLimitText } from "../../no-limit-words.mjs";
 import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
@@ -125,11 +125,18 @@ export function limitOf(automation, view) {
   const left = row !== null && Number.isSafeInteger(row.capMicros) && Number.isSafeInteger(row.counterMicros) ? Math.max(0, row.capMicros - row.counterMicros) : null;
   const of = (v) => (automation !== null && Number.isSafeInteger(v) ? v : null);
   const pool = automation !== null && view.data?.newTask?.pool ? view.data.newTask.pool : null;
-  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left, pool };
+  // Issue #1456: where the automation has No limit, its own dollar cap (the reserve's word) or its turns, Limit says so with what is left.
+  const lifted = automation === null ? null : { dollars: view.data?.newTask?.capLifted === true, turns: isNoLimit(automation.run?.maxTurns) };
+  return { cap: of(view.data?.newTask?.limitMicros), holds: of(view.data?.newTask?.holdMicros), left, pool, lifted };
 }
-export function limitHtml({ cap, left, pool = null }) {
+export function limitHtml({ cap, left, pool = null, lifted = null }) {
+  const today = left === null ? null : html`; today has ${moneyHtml(left)} left`;
+  if (lifted?.dollars || lifted?.turns) {
+    const held = lifted.dollars ? (cap === null ? html`no cap for one run, since this deployment sets none (PI_MAX_COST_USD)` : html`this deployment's cap for one run, ${moneyHtml(cap)} (PI_MAX_COST_USD), which applies wherever it is set`) : cap === null ? "no cap for one run" : html`its own ${moneyHtml(cap)} a run`;
+    return html`<span>${lifted.dollars ? "No limit of its own" : "No limit on turns"}${lifted.dollars && lifted.turns ? " and on turns" : null}, and what is left: ${held}; a plan's window; the idle limit; Stop${today}</span>`;
+  }
   const run = pool !== null ? poolBoundLine(pool, cap) : cap === null ? "no limit of its own" : html`${moneyHtml(cap)} a run`;
-  return html`<span>${run}${left === null ? null : html`; today has ${moneyHtml(left)} left`}</span>`;
+  return html`<span>${run}${today}</span>`;
 }
 
 /** A list in the form, as the card's box; `go` names what the script takes to the address, so it is no field of the body. */
@@ -179,10 +186,11 @@ function taskSection(nt, view) {
   const model = run === null ? null : run.pool ? "drawn from its pool" : run.model === null ? "the deployment's" : run.provider === null ? run.model : `${run.provider}/${run.model}`;
   const options = a === null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>${NEW_TASK_WORDS.optionsSub}</span></summary><div class="wf-fold__b">${props([
     ["Model", run.pool ? html`<span>${model}</span>` : box({ name: "model", label: "Model, as provider/model", placeholder: model })],
-    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: run.maxTurns === null ? "the deployment's" : turnLimitText(run.maxTurns), type: "turns", says: "Turns at most" })],
+    // Issue #1456: No limit beside the number, a word and never 0, for this one task.
+    ["Turns at most", html`<span class="ae-lim">${box({ name: "maxTurns", label: "Turns at most", placeholder: run.maxTurns === null ? "the deployment's" : turnLimitText(run.maxTurns), type: "turns", says: "Turns at most" })}<label class="wf-check"><input type="checkbox" name="maxTurns" data-sends="none"> ${NO_LIMIT_WORDS.label}</label></span>`],
     ["Skill", box({ name: "flow", label: "Skill", placeholder: a.flow })],
     ["Image", box({ name: "image", label: "Image", placeholder: own(run.image, "the deployment's"), mono: true })],
-  ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote}</p></div></details>`;
+  ])}<p class="wf-hint">${NEW_TASK_WORDS.optionsNote}</p><p class="wf-hint">${NO_LIMIT_WORDS.task}</p></div></details>`;
   const none = a !== null || nt.unplaced === true ? null : tile(nt.triggersUnread ? NEW_TASK_WORDS.triggersUnreadTitle : NEW_TASK_WORDS.noneTitle, nt.triggersUnread ? NEW_TASK_WORDS.triggersUnread : `${nt.automations.length === 0 ? `No automation of ${nt.project.id} starts on a label.` : `No automation of ${nt.project.id} that starts on a label can be started from here.`} Open the issue alone, or add an automation first.`, { fix: nt.triggersUnread === true, acts: nt.triggersUnread ? null : ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) });
   return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${shown ? "pi's draft" : "The task"}"><h3 class="wf-h3">${shown ? html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>` : NEW_TASK_WORDS.task}</h3>${props(rows)}${none}${leftOut(nt, view)}${r.kind === "azure" ? tile(NEW_TASK_WORDS.azureTitle, NEW_TASK_WORDS.azureText) : null}${shown ? html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>` : null}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${options}</section>`;
 }

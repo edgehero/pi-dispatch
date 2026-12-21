@@ -255,12 +255,13 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "shadow" }) })), "p-wa1-follow"), /btn--paid/);
   // The form is named for what it does, stands right under what starts it on the Edit tab, and shows an amount as one; Change
   // on the Overview's card opens it there.
-  assert.match(own, /href="\/automation\/triggers\/1\/edit#p-trigger-follow-edit"/);
+  // Issue #1359: on the Edit tab it is the Follow-ups part, after the one form of the other parts, with a form of its own.
+  assert.match(own, /href="\/automation\/triggers\/1\/edit#p-wae-follow"/);
   const page = String(await followPage({ page: "trigger-edit" }));
-  const order = ["p-trigger-on", "p-trigger-follow-edit", "p-trigger-run"].map((id) => page.indexOf(`id="${id}"`));
+  const order = ["p-wae-it", "wae-edit", "p-wae-follow", "p-wae-change"].map((id) => page.indexOf(`id="${id}"`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
-  assert.match(textOf(panel(page, "p-trigger-follow-edit")), /Change follow-ups When a pull request/);
-  assert.match(panel(page, "p-trigger-follow-edit"), /name="maxItemUsd"[^>]*value="\$6\.00"/);
+  assert.match(textOf(panel(page, "p-wae-follow")), /Follow-ups .* When a pull request/);
+  assert.match(panel(page, "p-wae-follow"), /name="maxItemUsd"[^>]*value="\$6\.00"/);
   const viewer = String(await followPage({ role: "viewer" }));
   assert.doesNotMatch(viewer, /data-action="trigger-follow-up"/);
   assert.match(textOf(viewer), /For failed checks and merge conflicts At most 3 tries a pull request, both together Each may cost \$2\.00, the automation's limit One task in all \$6\.00 Last 30 days 3 sent, 2 turned green Came to a person 1 ?, after the same checks failed again/);
@@ -673,20 +674,20 @@ test("where another form holds a change not applied, such a press shows its prev
     w.submit(form);
     return { w, answer: (over = {}, status = 200) => w.fetch.open("/api/act/trigger-off/preview").answer(status, { ticket: "tk-1", action: "trigger-off", kind: "trigger-off", html: atOnceBar(), ...over }) };
   };
-  const typed = (w) => { w.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]').value = "9.00"; };
+  const typed = (w) => { w.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]').value = "9.00"; };
   const offConfirms = (w) => w.fetch.calls.filter((c) => c.url === "/api/act/trigger-off/confirm").map((c) => JSON.parse(c.init.body));
   const { w, answer } = await pressOff({ before: typed });
   assert.equal(slotOf(w).hidden, false);
   await answer({ atOnce: true });
   assert.deepEqual(offConfirms(w), [], "nothing is confirmed for the person");
   assert.ok(slotOf(w).textContent.includes(AT_ONCE_WAITS), slotOf(w).textContent);
-  assert.equal(w.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]').value, "9.00");
+  assert.equal(w.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]').value, "9.00");
   slotOf(w).querySelector("[data-confirm]").click();
   assert.deepEqual(offConfirms(w), [{ ticket: "tk-1" }]);
   // A box ticked the other way and a list's other choice are changes too; a field typed back as it was is none.
-  const box = await pressOff({ before: (p) => { const b = p.document.getElementById("p-trigger-follow-edit").querySelector("input[type=checkbox]"); b.checked = !b.checked; } });
+  const box = await pressOff({ before: (p) => { const b = p.document.getElementById("p-wae-follow").querySelector("input[type=checkbox]"); b.checked = !b.checked; } });
   assert.equal(slotOf(box.w).hidden, false);
-  const same = await pressOff({ before: (p) => { const f = p.document.getElementById("p-trigger-follow-edit").querySelector('input[name="maxItemUsd"]'); f.value = String(f.defaultValue); } });
+  const same = await pressOff({ before: (p) => { const f = p.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]'); f.value = String(f.defaultValue); } });
   assert.equal(slotOf(same.w).hidden, true);
 });
 
@@ -707,7 +708,7 @@ test("whatever such a press is answered but its change made opens the slot: a re
 
 test("the form sends the mode picked, the causes ticked and the boxes filled, and nothing of an empty one", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, String(await followPage({ page: "trigger-edit" })), { url: "/automation/triggers/1/edit" });
-  const form = w.document.getElementById("p-trigger-follow-edit").querySelector("form[data-action]");
+  const form = w.document.getElementById("p-wae-follow").querySelector("form[data-action]");
   w.submit(form);
   const { pageDigest, ...body } = JSON.parse(w.fetch.open("/api/act/trigger-follow-up/preview").init.body);
   assert.deepEqual(body, { index: 0, form: true, mode: "on", checks: true, conflict: true, maxTries: 3, maxItemUsd: "$6.00" }, "an amount as the box shows it, which the planner reads as 6.00");

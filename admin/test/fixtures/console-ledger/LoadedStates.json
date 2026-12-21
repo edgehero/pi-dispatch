@@ -108,15 +108,12 @@
       "el": "p-loaded-trigger",
       "kind": "panel",
       "status": "new",
-      "as": "p-trigger-gets",
-      "source": "admin/src/console/panels/trigger-gets.mjs#triggerGets",
+      "as": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": [
-        "Last run on mini1",
-        "The rows say what the next job gets, from the triggers file."
-      ]
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "p-loaded-viewer",
@@ -468,12 +465,12 @@
       "el": "On a trigger, under each row of What its jobs get, what its last run had",
       "kind": "readme",
       "status": "new",
-      "panel": "p-trigger-gets",
-      "source": "admin/src/loaded-words.mjs#triggerLastRun",
+      "panel": "p-wae-it",
+      "source": "admin/src/console/panels/automation-edit.mjs#editParts",
       "golden": [
         "panels/trigger-gets.operator"
       ],
-      "shows": "Last run on mini1"
+      "reason": "moved to an automation's Edit tab, the WorkAutomationEdit card's parts (#1359 row 5): its words are that card's now, and what its jobs get on each machine is History's"
     },
     {
       "el": "The run record's new loaded field",

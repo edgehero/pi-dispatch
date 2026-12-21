@@ -117,7 +117,7 @@ export function triggerFollowUps(v) {
   // On a forge that only records, turning them on starts nothing until its checks are measured.
   const starts = s.why !== "forge-not-measured" && FOLLOW_UP_ACTS[t.forge] === true;
   // Change opens the form on the automation's Edit tab (issue #1359), where the page's other forms are.
-  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#p-trigger-follow-edit`;
+  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#p-wae-follow`;
   const acts = mayChange(v)
     ? html`<div class="tk__acts">${ui.btn({ href: change, kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
     : null;
@@ -136,6 +136,15 @@ export function triggerFollowUps(v) {
 
 /** `p-trigger-follow-edit`: the WorkAutomationEdit card's Follow-ups, every setting in one form with one preview. */
 export function triggerFollowUpEdit(v) {
+  const body = triggerFollowUpForm(v);
+  return body === null ? null : ui.card({ title: FOLLOW_WORDS.titleEdit, body });
+}
+
+/**
+ * The form alone, which an automation's Edit tab draws in its Follow-ups part (issue #1359): its own preview, beside the change of
+ * the rest, since the card's "Follow-ups: the preview, when only they change" says what they may cost.
+ */
+export function triggerFollowUpForm(v) {
   const s = settingsOf(v);
   if (s === null || s.none || !mayChange(v)) return null;
   const choice = (mode, label) => html`<label><input type="radio" name="mode" data-key="mode" value="${mode}"${s.said.mode === mode ? html` checked` : null}>${label}</label>`;
@@ -143,16 +152,22 @@ export function triggerFollowUpEdit(v) {
   const amount = (name, label, value, held) => html`<input class="wf-box wf-box--sm" type="text" name="${name}" inputmode="decimal" maxlength="16" autocomplete="off" aria-label="${label}, in dollars" placeholder="${held}" value="${value === null ? "" : `$${value}`}">`;
   // What holds while a box is empty: the automation's own limit, or this deployment's, or that there is none.
   const eachHeld = followUpEachText(followUpSettingsOf({ ...rowOf(v), followUp: { ...rowOf(v).followUp, mode: "on", on: s.on, maxTries: s.maxTries, maxCostUsd: undefined, maxItemUsd: undefined } }, { deployment: v.data?.followUps?.deployment }).each);
-  return ui.card({
-    title: FOLLOW_WORDS.titleEdit,
-    body: html`<div class="wf-set"><p class="wf-say"><span>${FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
-      action: "trigger-follow-up", hidden: hiddenOf(v, [["form", true, "json"]]), label: "Preview the change", kind: ["sm", "primary"],
+  return html`<div class="wf-set"><p class="wf-say"><span>${FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
+      action: "trigger-follow-up", hidden: hiddenOf(v, [["form", true, "json"]]), label: "Preview the change", kind: ["sm"],
       fields: html`<div class="wf-set"><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups">${choice("on", "On")}${choice("shadow", "Shadow")}${choice("off", "Off")}</div>${cause("checks", "Failed checks")}${cause("conflict", "Merge conflicts")}</div>${props([
         ["Tries a pull request", html`<input class="wf-box wf-box--sm" type="number" name="maxTries" data-type="int" min="1" max="${FOLLOW_UP_TRIES_MAX}" aria-label="Tries a pull request" value="${s.maxTries}">`],
         ["Each may cost", amount("maxCostUsd", "What each may cost", s.said.maxCostUsd, eachHeld)],
         ["One task in all", amount("maxItemUsd", "What one task may cost in all", s.said.maxItemUsd, followUpItemText(null))],
         ["Its session", FOLLOW_WORDS.session],
       ])}${stopsHtml(s, false, false)}</div>`,
-    })}<p class="wf-sys__l">${FOLLOW_WORDS.forgesEdit}</p></div>`,
-  });
+    })}<p class="wf-sys__l">${FOLLOW_WORDS.forgesEdit}</p></div>`;
+}
+
+/** Its follow-ups in a line, for the Edit tab's Follow-ups part (issue #1359): on, in shadow or off, for what, and what they may cost. */
+export function followUpLine(v) {
+  const s = settingsOf(v);
+  if (s === null) return null;
+  if (s.none) return FOLLOW_UP_NONE_WORDS[s.none];
+  const word = { on: "on", shadow: "in shadow", off: "off" }[s.mode] ?? s.mode;
+  return s.mode === "off" ? "off" : `${word}, for ${followUpCausesText(s.on)}: ${followUpAtMostText(s)}`;
 }

@@ -18,9 +18,11 @@ test("trigger pages keep prompt text private, escape the operator's text, and en
  const tabs=["trigger","trigger-tasks","trigger-edit","trigger-merging","trigger-history"];
  const operator=(await Promise.all(tabs.map((page)=>draw("operator",false,page)))).join(""),viewer=(await Promise.all(tabs.map((page)=>draw("viewer",false,page)))).join(""),ro=(await Promise.all(tabs.map((page)=>draw("operator",true,page)))).join("");
  assert.match(operator,/Private instructions &lt;script&gt;/);assert.match(operator,/Private task text/);
- assert.doesNotMatch(viewer,/Private instructions|Private task text|data-action="trigger-(?:edit|delete|fire|on|off)"/);
- assert.doesNotMatch(ro,/data-action="trigger-(?:edit|delete|fire|on|off)"/);
- assert.match(operator,/data-action="trigger-edit"/);assert.match(operator,/name="index"\s+value="0"\s+data-type="int"/);assert.match(operator,/row 1/);
+ assert.doesNotMatch(viewer,/Private instructions|Private task text|data-action="(?:trigger-(?:edit|environment-edit|delete|fire|on|off)|automation-(?:add|delete))"/);
+ assert.doesNotMatch(ro,/data-action="(?:trigger-(?:edit|environment-edit|delete|fire|on|off)|automation-(?:add|delete))"/);
+ // Issue #1359: its Edit tab's parts post the person's planner over the digest of the entry the page drew, and with no triggers
+ // file to read that digest from, the tab offers no form and says why.
+ assert.match(operator,/This row could not be read whole, so it cannot be changed here\./);assert.doesNotMatch(operator,/data-action="trigger-environment-edit"/);assert.match(operator,/row 1/);
  // Its words stand on its Edit tab alone, in Every field's fold; no other tab draws them.
  assert.match(await draw("operator",false,"trigger-edit"),/Private instructions &lt;script&gt;/);
  for(const page of ["trigger","trigger-tasks","trigger-merging","trigger-history"]) assert.doesNotMatch(await draw("operator",false,page),/Private instructions|Private task text/,page);
@@ -60,7 +62,8 @@ test("editor refusal examples are the shared planner's exact sentences and the r
  const { TRIGGER_DRAW }=await import("./helpers/trigger-goldens.mjs");
  const examples=triggerRefusalExamples();assert.equal(examples.length,4);assert.ok(examples.every(e=>typeof e.sentence==="string"&&e.sentence.includes(e.field)));
  const page=String(await TRIGGER_DRAW["trigger-editor-refusals.operator"]());
- assert.match(page,/aria-invalid="true" aria-describedby="trigger-turns-error"/);assert.match(page,/id="trigger-turns-error"/);assert.ok(page.replaceAll("&quot;",'"').includes(examples.find(e=>e.field==="maxTurns").sentence));
+ assert.match(page,/aria-invalid="true" aria-describedby="trigger-turns-error"/);assert.match(page,/id="trigger-turns-error"/);// Issue #1359: New automation's own planner says a turn limit that is none in the card's words, under the field.
+ const { TURNS_REFUSED }=await import("../src/trigger-environment-plans.mjs");assert.ok(page.includes(`${TURNS_REFUSED}. Nothing was changed.`));
 });
 
 test("comment detail explains the actual phrase-and-flow override syntax, escaped for either role", async () => {

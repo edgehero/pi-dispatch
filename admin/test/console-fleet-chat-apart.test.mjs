@@ -188,3 +188,106 @@ test("Fleet's host row says when its count holds the fleet chat, and the kill sw
   assert.match(alone, /stops the fleet chat \(fleet-chat\)/);
   assert.match(alone, /<a href="\/automation\/residents\/fleet-chat">The fleet chat<\/a>/);
 });
+
+// ---- issue #1359, the owner's decision 2: the Assistant's proposal of a new automation fills New automation's form ----------
+
+test("a new automation's proposal is a card that fills New automation's form, on the page and in the bundle alike, and confirms nothing", async () => {
+  const { CHAT_FILL_LABEL, CHAT_FILL_PATH, CHAT_FILLED_WORDS, fillHrefOf } = await import("../src/console/chat-parts.mjs");
+  const { PAGE_PATHS } = await import("../src/console/addresses.mjs");
+  const { proposalCardHtml } = await import("../src/console/panels/chat.mjs");
+  const { messageNode } = await import("../src/console/chat-client.mjs");
+  assert.equal(CHAT_FILL_PATH, PAGE_PATHS["trigger-add"]);
+  const trigger = { kind: "label", forge: "github", labels: ["pi:fix"], flow: "fix", maxTurns: "none" };
+  const message = { id: "a1", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "c1", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger }, why: "this action needs the person's confirm" } }] };
+  const view = messageView(message).parts[0];
+  assert.equal(view.proposal.fill, `${CHAT_FILL_PATH}?draft=${encodeURIComponent(JSON.stringify(trigger))}`);
+  assert.equal(fillHrefOf("trigger-edit", { trigger }), null, "any other proposal keeps its Review");
+  assert.equal(fillHrefOf("trigger-add", { trigger: { task: "x".repeat(5000) } }), CHAT_FILL_PATH, "too much to carry opens the form empty, never a card that writes");
+  const page = String(proposalCardHtml(view.proposal, "conv1", "a1:c1"));
+  assert.match(page, new RegExp(`<a class="btn btn--sm" href="${view.proposal.fill.replace(/[?]/g, "\\?")}" data-chat-fill>${CHAT_FILL_LABEL}</a>`), "with no call to name, the draft alone");
+  // With its call, the link names the card it came from, which New automation reads back in the person's conversation.
+  const named = String(proposalCardHtml(view.proposal, "conv1abcd", "a1:c1", { call: "c1" }));
+  assert.ok(named.includes(`${view.proposal.fill}&amp;from=${encodeURIComponent("conv1abcd:c1")}`), named);
+  assert.doesNotMatch(page, /data-chat-review|Review and confirm/);
+  assert.ok(String(proposalCardHtml(view.proposal, "conv1", "a1:c1", { confirmed: true })).includes(CHAT_FILLED_WORDS.replace(/'/g, "&#39;")));
+  // Its head names what it proposes in the form's fields, never an object's word.
+  assert.match(page, /<b>New automation<\/b> kind label, forge github, labels \[&quot;pi:fix&quot;\], flow fix, maxTurns none<\/span><\/p><div class="fc-card__a">/, "and no word that it waits for a confirm");
+  const doc = parseDocument("<!doctype html><html><head></head><body></body></html>");
+  const was = globalThis.document;
+  globalThis.document = doc;
+  try {
+    const node = messageNode(message, { conv: "conv1" });
+    const markup = node.outerHTML;
+    assert.match(markup, /data-chat-fill/);
+    assert.ok(markup.includes(CHAT_FILL_LABEL));
+    assert.doesNotMatch(markup, /data-chat-review|Review and confirm/);
+  } finally {
+    globalThis.document = was;
+  }
+});
+
+test("New automation opened from a proposal draws its fields filled, as a draft, and writes nothing", async () => {
+  const { TRIGGER_ADD_FIELDS } = await import("../src/write-plans.mjs");
+  const { DRAFT_FIELDS, EDIT_WORDS, newParts } = await import("../src/console/panels/automation-edit.mjs");
+  const { parsePageQuery } = await import("../src/console/pages.mjs");
+  assert.deepEqual([...DRAFT_FIELDS].sort(), [...new Set(Object.values(TRIGGER_ADD_FIELDS).flat())].sort(), "a draft fills what the add takes, and nothing else");
+  const trigger = { kind: "comment", forge: "gitlab", phrase: "@pi please", flow: "fix", model: "claude-haiku-4-5", provider: "anthropic", maxTurns: "none", progress: true };
+  const parsed = parsePageQuery("trigger-add", new URLSearchParams({ draft: JSON.stringify(trigger) }));
+  assert.deepEqual(parsed.query.draft, trigger);
+  for (const bad of [JSON.stringify({ name: "a person's" }), "{", JSON.stringify(["kind"]), JSON.stringify({ kind: { nested: true } })]) assert.match(parsePageQuery("trigger-add", new URLSearchParams({ draft: bad })).refusal, /^draft must be/, bad);
+  const view = { role: "operator", query: parsed.query, data: { triggerEditor: { forges: ["github", "gitlab"], backends: ["local"], flows: ["fix"], defaults: { maxTurns: 30 } }, snapshot: {} } };
+  const markup = String(newParts(view));
+  // No card read back: a link's fields, filled in all the same.
+  assert.ok(markup.includes(EDIT_WORDS.linked.replace(/'/g, "&#39;")));
+  assert.match(markup, /<option value="gitlab" selected>/);
+  assert.match(markup, /<option value="comment" selected>/);
+  assert.match(markup, /name="phrase" aria-label="Phrase" value="@pi please"/);
+  assert.match(markup, /name="flow" aria-label="Skill"[^>]*value="fix"/);
+  assert.match(markup, /name="model" aria-label="Model" value="claude-haiku-4-5"/);
+  assert.match(markup, /name="maxTurnsNone" checked/);
+  assert.match(markup, /name="progress" aria-label="Say its steps" checked/);
+  // A form, never a write: its Save previews it, and the person's Confirm writes it.
+  assert.match(markup, /<form class="act" id="wae-new" data-action="automation-add"/);
+});
+
+test("a new automation's card counts the fields past its line, and the page calls a draft the Assistant's only where the person's own card proposed it", async () => {
+  const { fillLine, draftCardHolds } = await import("../src/console/chat-parts.mjs");
+  const { loadPageData, parsePageQuery } = await import("../src/console/pages.mjs");
+  const { EDIT_WORDS, newParts } = await import("../src/console/panels/automation-edit.mjs");
+  assert.equal(fillLine({ kind: "label", flow: "fix" }), "kind label, flow fix");
+  const long = { kind: "cron", id: "docs-links", pattern: "0 2 * * *", folder: "/srv/docs", task: "Look for broken links in docs/ and fix them. Change nothing else, and say what you changed.", flow: "fix", model: "claude-haiku-4-5", provider: "anthropic", progress: true };
+  const said = fillLine(long);
+  assert.match(said, /, and \d+ more$/, said);
+  assert.ok(!said.includes("...,") || said.length < 260, said);
+  assert.ok(said.replace(/, and \d+ more$/, "").length <= 160, "the line keeps to its room and counts the rest, never cut inside a field");
+  const trigger = { kind: "label", forge: "github", labels: ["pi:fix"], flow: "fix", maxTurns: 60 };
+  const conversation = { id: "conv1abcd", messages: [{ id: "m1", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "c1", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger }, why: "this action needs the person's confirm" } }] }] };
+  assert.equal(draftCardHolds(conversation, "c1", trigger), true);
+  assert.equal(draftCardHolds(conversation, "c1", { ...trigger, maxTurns: "none" }), false, "other fields than the card's");
+  assert.equal(draftCardHolds(conversation, "c2", trigger), false, "another call");
+  const query = (from) => parsePageQuery("trigger-add", new URLSearchParams({ draft: JSON.stringify(trigger), ...(from ? { from } : {}) })).query;
+  assert.match(parsePageQuery("trigger-add", new URLSearchParams({ from: "conv1abcd:c1" })).refusal, /^from must name a card/, "a card names a draft");
+  const reads = [];
+  const deps = { fleetChat: { conversation: async (person, id) => { reads.push([person, id]); return id === "conv1abcd" ? conversation : null; } } };
+  const drawn = async (q) => {
+    const data = await loadPageData("trigger-add", q, deps, { role: "operator", person: "ops" });
+    return String(newParts({ role: "operator", query: q, data: { ...data, triggerEditor: { forges: ["github"], backends: ["local"], flows: ["fix"], defaults: { maxTurns: 30, maxCostUsd: "8.00" } }, snapshot: {} } }));
+  };
+  const esc = (t) => t.replace(/'/g, "&#39;");
+  const fromCard = await drawn(query("conv1abcd:c1"));
+  assert.ok(fromCard.includes(esc(EDIT_WORDS.drafted)), "the person's own card proposed these fields");
+  assert.deepEqual(reads, [["ops", "conv1abcd"]]);
+  for (const q of [query(null), query("conv2abcd:c1"), query("conv1abcd:c9")]) {
+    const page = await drawn(q);
+    assert.ok(page.includes(esc(EDIT_WORDS.linked)) && !page.includes(esc(EDIT_WORDS.drafted)), "a link's fields, from no card of the person's");
+  }
+  // Each part says what the draft set, and the Limits part it sets a limit in is open.
+  const part = (page, key) => page.slice(page.indexOf(`data-entry-part="${key}"`), page.indexOf("</summary>", page.indexOf(`data-entry-part="${key}"`)));
+  assert.match(part(fromCard, "start"), /<span>an issue gets pi:fix on GitHub<\/span>/);
+  assert.match(part(fromCard, "runs"), /<span>the skill fix<\/span>/);
+  assert.match(part(fromCard, "limits"), /<span>the deployment&#39;s \$8\.00 a run; 60 turns<\/span>/);
+  assert.match(part(fromCard, "limits"), /^data-entry-part="limits" data-gets-part open>/);
+  assert.doesNotMatch(part(fromCard, "start"), / open>/, "a filled part is closed, as the card draws one");
+  const lifted = parsePageQuery("trigger-add", new URLSearchParams({ draft: JSON.stringify({ ...trigger, maxTurns: "none" }) })).query;
+  assert.match(part(String(newParts({ role: "operator", query: lifted, data: { triggerEditor: { forges: ["github"], defaults: { maxCostUsd: "8.00" } }, snapshot: {} } })), "limits"), /; no turn limit<\/span>/);
+});

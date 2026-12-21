@@ -25,10 +25,19 @@ import { readTriggers, triggerVenue, writeInputs } from "./read-model.mjs";
 export const CARD_FIELDS = Object.freeze(["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools"]);
 
 /**
- * Every key `trigger-environment-edit` takes: which row, what the page saw (`pageDigest`), the fields, and the key order an
- * Undo puts back (`keyOrder`, which only an Undo sends).
+ * The other fields of a trigger's `run` its Edit tab changes in the same form (issue #1359, the WorkAutomationEdit card): the
+ * venue, the turn limit and the four run options, which `dispatch_trigger_edit` sets too. On the page they go through the person's
+ * planner with the rest, so one preview and one Confirm say every change a person made, as the card's bar counts them.
  */
-export const TRIGGER_ENVIRONMENT_EDIT_FIELDS = Object.freeze(["index", "pageDigest", ...CARD_FIELDS, "keyOrder"]);
+export const PAGE_RUN_FIELDS = Object.freeze(["backend", "maxTurns", "progress", "statusComment", "steer", "recover"]);
+/** Each run option as the Edit tab and its preview name it (the WorkAutomationEdit card's While a run goes). */
+export const RUN_OPTION_WORDS = Object.freeze({ progress: "Say its steps", statusComment: "One comment it keeps up to date", steer: "Take messages", recover: "Go on after a machine stops" });
+
+/**
+ * Every key `trigger-environment-edit` takes: which row, what the page saw (`pageDigest`), what it is called (`name`, issue
+ * #1359), the fields, and the key order an Undo puts back (`keyOrder`, which only an Undo sends).
+ */
+export const TRIGGER_ENVIRONMENT_EDIT_FIELDS = Object.freeze(["index", "pageDigest", "name", ...CARD_FIELDS, ...PAGE_RUN_FIELDS, "keyOrder", "entryKeyOrder"]);
 
 /**
  * What a page proves it saw: the sha256 of one raw entry as the file holds it. Captured when the page draws its form and
@@ -267,6 +276,8 @@ export function planTriggerEditCore({ params, paths, env, surface, fs = nodeFs, 
       // Why its new turn limit lets its jobs do more, or null (issue #1456). An entry with none runs under the deployment's,
       // which this file does not say.
       widens: ref.maxTurns === undefined ? null : capWidens("maxTurns", rawRun.maxTurns ?? undefined, ref.maxTurns),
+      // Its `run` as this edit leaves it, for what a Confirm says still stops a run with No limit (issue #1456).
+      runAfter: { ...rawRun, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags },
       mutate: (raw) => raw.map((tr, i) => (i === index ? { ...tr, run: { ...tr.run, ...(flow !== undefined && { flow }), ...(backend !== undefined && { backend }), ...ref, ...flags } } : tr)),
       target: paths.triggersPath,
       expect,

@@ -34,7 +34,7 @@ const panelOf = (page, id) => {
 };
 const textOf = (markup) => markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const withRun = (over) => ({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, ...over } });
-const card = async (over = {}, options = {}) => panelOf(await triggerGetsPage({ entry: withRun(over), ...options }), "p-trigger-gets");
+const card = async (over = {}, options = {}) => panelOf(await triggerGetsPage({ entry: withRun(over), ...options }), "p-wae-it");
 const PI_LINT = Object.freeze({ name: "pi-lint", version: "1.4.2" });
 const GUARD = Object.freeze({ name: "git-guard.ts", kind: "file" });
 
@@ -131,15 +131,17 @@ test("the name a row switches is the shortest the worker's and the runner's own 
 
 test("under the file's false a package has no switch of its own, an overlay entry keeps one, and a name in the file keeps its place in the list", async () => {
   const off = await card({ packages: false, excludeExtensions: ["pi-lint"] });
-  assert.ok(off.includes('<input type="checkbox" disabled data-gets-list="excludeExtensions" data-gets-value="pi-lint"'), "named and moot: its box stays, disabled and off");
+  // Issue #1359: the Edit tab's Its jobs get draws each as a switch; a box by its value, whatever the order of its words.
+  const boxOf = (markup, value) => new RegExp(`<input [^>]*data-gets-list="excludeExtensions" data-gets-value="${value}"[^>]*>`).exec(markup)?.[0] ?? null;
+  assert.match(boxOf(off, "pi-lint") ?? "", /^<input type="checkbox" disabled /, "named and moot: its box stays, disabled and off, with no mark the script enables");
+  assert.ok(!/ checked/.test(boxOf(off, "pi-lint")));
   assert.ok(!off.includes('data-gets-value="pi-test-runner"'), "not named and moot: nothing to send, and no switch");
-  assert.ok(off.includes('<input type="checkbox" checked data-gets-list="excludeExtensions" data-gets-value="git-guard"'), "the overlay is another switch");
+  assert.match(boxOf(off, "git-guard") ?? "", / checked/, "the overlay is another switch");
   assert.ok(textOf(off).includes(W.extensionsMoot));
   assert.ok(!textOf(await card()).includes(W.extensionsMoot));
-  const seen = textOf(await card({ packages: false }, { role: "viewer" }));
-  assert.ok(seen.includes("pi-lint 1.4.2: off"), seen.slice(0, 2500));
-  assert.ok(!seen.includes(W.extensionsMoot), "a viewer can turn nothing on");
-  assert.ok(seen.includes("git-guard: on"));
+  // A viewer reads the tab as Settings: Every field, with no switch at all (the WorkAutomationEdit card's Who may).
+  const seen = await triggerGetsPage({ entry: withRun({ packages: false }), role: "viewer" });
+  assert.ok(!seen.includes("data-gets-list") && !seen.includes('data-action="trigger-environment-edit"'), "a viewer can turn nothing on");
 });
 
 // ---- a file the worker refuses ---------------------------------------------------------------------------------------------
@@ -164,30 +166,6 @@ const REFUSED = "The triggers file does not load; run pi-dispatch doctor for the
  */
 const fileLine = async (options) => textOf(panelOf(await triggerGetsPage({ ...options, page: "trigger-history" }), "p-wah-runs"));
 
-test("a file the worker's own parser refuses: the page says so, each pill reads unknown and never the same, and the form stays, so it can be fixed here", async () => {
-  // The control: the same hosts over a file that loads.
-  const good = await triggerGetsPage({ loads: SAME_HOSTS(), live: SAME_LIVE, records: [] });
-  assert.ok(!(await fileLine({ loads: SAME_HOSTS(), live: SAME_LIVE, records: [] })).includes(REFUSED));
-  assert.match(textOf(panelOf(good, "p-trigger-gets")), /mini1 the same .*mini2 the same/);
-  assert.ok(textOf(panelOf(good, "p-trigger-gets")).includes(W.fileSays));
-  for (const [what, text, says] of REFUSED_FILES) {
-    assert.throws(() => parseTriggers(text, TRIGGER_GETS_PATH), says, what);
-    for (const options of [{}, { role: "viewer" }, { readOnly: true }]) {
-      const page = await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], ...options });
-      const change = await fileLine({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], ...options });
-      assert.ok(change.includes(REFUSED), `${what}: ${change}`);
-      const gets = textOf(panelOf(page, "p-trigger-gets"));
-      assert.match(gets, /mini1 unknown .*mini2 unknown/, what);
-      assert.doesNotMatch(gets, /the same \S|\bthe only\b/, what);
-      assert.ok(gets.includes(W.fileRefused), `${what}: ${gets.slice(0, 900)}`);
-      assert.ok(!gets.includes(W.fileSays), what);
-      assert.ok(!gets.includes("as a job of trigger"), `${what}: the card's own heading does not say it either`);
-    }
-    const operator = panelOf(await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [] }), "p-trigger-gets");
-    assert.ok(operator.includes('data-action="trigger-environment-edit"'), `${what}: the row that needs fixing can be reached`);
-  }
-});
-
 test("the card asks of its one read, so a file the worker refuses says so with the rest of the page unread, and a good file adds no key anywhere", () => {
   const [[, refused]] = REFUSED_FILES;
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 2, fs: fileOnlyFs(refused) }).fileRefused, true);
@@ -198,70 +176,6 @@ test("the card asks of its one read, so a file the worker refuses says so with t
   assert.equal(agentReadProjection(readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(refused) })).doesNotLoad, true);
 });
 
-test("a file the worker refuses reads so with Valkey down, where only the card's read speaks, and with the card's read gone, where only the snapshot's does", async () => {
-  const [[, refused]] = REFUSED_FILES;
-  const down = panelOf(await triggerGetsPage({ text: refused, deps: { fleet: { snapshot: async () => { throw new Error("down"); }, parkedCount: async () => 0 } } }), "p-trigger-gets");
-  assert.ok(textOf(down).includes(W.fileRefused), textOf(down).slice(0, 400));
-  assert.ok(!textOf(down).includes(W.fileSays));
-  const raced = panelOf(await triggerGetsPage({ text: refused, loads: SAME_HOSTS(), live: SAME_LIVE, deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), "p-trigger-gets");
-  assert.ok(textOf(raced).includes(W.fileRefused), textOf(raced).slice(0, 400));
-  assert.match(textOf(raced), /mini1 unknown .*mini2 unknown/);
-});
-
-test("a hand-written version 2 file beside a host that publishes it reads less: that host holds the file's jobs, its pill does not read the same, and a line says so", async () => {
-  // Through the real reader, from what each worker's registry row publishes. A worker's gate reads the same number (`start.mjs`, `TRIGGERS_FILE_VERSION`).
-  const redis = { smembers: async () => ["mini1", "mini2"], mget: async (...keys) => keys.map(() => null), pipeline: () => { throw new Error("unused"); } };
-  const beats = (mini2) => ({ hosts: [{ name: "mini1", image: "pi-job:4.3.1", piVersion: "1.5.0", triggersVersion: "2", jobDataVersion: "3" }, { name: "mini2", image: "pi-job:4.3.1", piVersion: "1.5.0", ...mini2 }] });
-  const published = async (mini2) => {
-    const read = await readHostLoadsView(redis, { now: () => NOW, readHosts: async () => beats(mini2), readLoads: async () => SAME_HOSTS() });
-    return read;
-  };
-  const stamped = `${JSON.stringify({ version: 2, ...JSON.parse(getsFile()) }, null, 2)}\n`;
-  parseTriggers(stamped, TRIGGER_GETS_PATH);
-  const draw = async (text, mini2) => textOf(panelOf(await triggerGetsPage({ text, loads: await published(mini2), live: SAME_LIVE, records: [] }), "p-trigger-gets"));
-  const SAYS = "mini2 reads this file only below version 2, so it holds this file’s jobs until it is upgraded.";
-  const older = await draw(stamped, { triggersVersion: "1", jobDataVersion: "2" });
-  assert.ok(older.includes(`mini2 ${W.pillHolds}`), older.slice(0, 500));
-  assert.ok(older.includes(SAYS), older.slice(0, 700));
-  assert.doesNotMatch(older, /mini1 the same|mini2 the same/);
-  assert.ok(older.includes("mini1 the only one known"), older.slice(0, 500));
-  // The same host once it reads the file: nothing held, and the two compare again.
-  const reads = await draw(stamped, { triggersVersion: "2", jobDataVersion: "3" });
-  assert.match(reads, /mini1 the same .*mini2 the same/);
-  assert.ok(!reads.includes(W.pillHolds) && !reads.includes(SAYS));
-  // A worker that publishes no version: unknown, by that reason, never said to hold what it may run.
-  const silent = await draw(stamped, {});
-  assert.ok(silent.includes("mini2 unknown"), silent.slice(0, 500));
-  assert.ok(silent.includes("Unknown, because nothing says which version of this file it reads: mini2."), silent.slice(0, 700));
-  assert.ok(!silent.includes(W.pillHolds));
-  // Two of each: the same sentences, of both.
-  const both = (versions) => triggerGetsOf({ trigger: { index: 2, type: "comment", flow: "fix", packages: true, forge: "github" }, hostLoads: { hosts: Object.entries(versions).map(([name, triggersVersion]) => ({ ...SAME_HOSTS().hosts[0], name, triggersVersion })) }, liveHosts: Object.keys(versions), fileVersion: 2 }).hostsNote.filter((part) => typeof part === "string").join("");
-  assert.ok(both({ a: "1", b: "1" }).includes("a and b read this file only below version 2, so they hold this file’s jobs until they are upgraded."));
-  assert.ok(both({ a: null, b: null }).includes("Unknown, because nothing says which version of this file they read: a and b."));
-  // A file at 1: every release reads it, so the same hosts ask nothing of a version.
-  for (const mini2 of [{ triggersVersion: "1" }, {}]) assert.match(await draw(getsFile(), mini2), /mini1 the same .*mini2 the same/);
-  // A file the worker refuses says what it said: its pills unknown, whatever each publishes.
-  assert.match(await draw(getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, excludeExtensions: ["pi-lint"] } }), { triggersVersion: "1" }), /mini1 unknown .*mini2 unknown/);
-});
-
-test("each golden of this card is drawn over a file the worker loads, or its pills and its sentences say nothing of a real file", async () => {
-  for (const [state, draw] of Object.entries(TRIGGER_GETS_DRAW)) assert.ok(textOf(panelOf(await draw(), "p-trigger-gets")).includes(state === "trigger-gets-file-refused.operator" ? W.fileRefused : W.fileSays), state);
-});
-
-test("a viewer and a read-only console read the same rows, no control, and each extension and tool says which it is", async () => {
-  for (const options of [{ role: "viewer" }, { readOnly: true }]) {
-    const panel = await card({ excludeExtensions: ["pi-lint"], excludeExtensionTools: ["run_tests"] }, options);
-    assert.doesNotMatch(panel, /<(?:input|select|textarea|form|button)\b/);
-    assert.ok(textOf(panel).includes("pi-lint 1.4.2: off"));
-    assert.ok(textOf(panel).includes("pi-test-runner 0.9.0: on"));
-    assert.ok(panel.includes('<span class="te-chip te-chip--ro te-chip--off">run_tests</span>'));
-    assert.ok(panel.includes('<span class="te-chip te-chip--ro">test_report</span>'));
-    assert.ok(textOf(panel).includes(W.packagesLoadLess), "and what it loads is not all that is staged");
-    assert.ok(!textOf(panel).includes(W.extensionSwitch));
-  }
-  assert.ok(textOf(await card({}, { role: "viewer" })).includes(W.packagesLoad));
-});
-
 // ---- a watch rule -----------------------------------------------------------------------------------------------------------
 
 const watchFile = watchRuleFile;
@@ -269,70 +183,8 @@ const INVESTIGATE = WATCH_INVESTIGATE;
 const ISSUE = Object.freeze({ kind: "local", mode: "issue", issue: { kind: "github", repo: "acme/shop" } });
 const GOT = ["pi-lint", "git-guard", "linear", "Staged packages", "the same", "the only", "Open Updates", "Doctor’s answer", "as a job of trigger"];
 
-test("a watch rule's job loads nothing a host publishes, so its card names none of it, for whoever reads it, and what it does say is the worker's and the runner's", async () => {
-  // A real rule, in a file the worker loads, on hosts that publish a package, an overlay entry, a server and an answer for its flow.
-  const text = watchFile(INVESTIGATE);
-  const [, , rule] = parseTriggers(text, TRIGGER_GETS_PATH);
-  assert.equal(rule.run.packages, false, "the loader's own word");
-  const loads = SAME_HOSTS();
-  for (const row of loads.hosts) Object.assign(row, { flows: [{ trigger: 2, flow: "triage", tier: "overlay", package: null, repo: "unknown" }], skills: ["triage"], mcp: [{ name: "linear", transport: "http", where: "mcp.example.com", exposure: "codemode", enabled: true, keys: ["LINEAR_API_KEY"] }] });
-  for (const options of [{}, { role: "viewer" }, { readOnly: true }]) {
-    const page = await triggerGetsPage({ text, loads, live: SAME_LIVE, records: [], ...options });
-    const panel = panelOf(page, "p-trigger-gets");
-    const words = textOf(panel);
-    for (const never of GOT) assert.ok(!words.includes(never), `${JSON.stringify(options)}: ${never}: ${words}`);
-    assert.ok(words.includes(W.watchLoads), words);
-    assert.ok(words.includes("triage"), "its flow");
-    assert.ok(words.includes("pi-job:4.3.1"), "its image");
-    assert.doesNotMatch(panel, /<form\b|data-gets-list|te-hosts/);
-    assert.ok(textOf(panelOf(page, "p-trigger-gets-how")).includes(W.watch), "and How a change applies does not offer one");
-    assert.ok(!textOf(panelOf(page, "p-trigger-gets-how")).includes("Change it in place"));
-    assert.ok(!(await fileLine({ text, loads, live: SAME_LIVE, records: [], ...options })).includes(REFUSED));
-    const how = textOf(panelOf(page, "p-trigger-gets-how"));
-    assert.ok(how.includes("This card only reads."), how);
-    assert.ok(!how.includes("Read only here"), "the page's Edit form still writes what a rule takes");
-    // Issue #1359: What it runs is on the automation's Edit tab.
-    const runs = textOf(panelOf(await triggerGetsPage({ text, loads, live: SAME_LIVE, records: [], ...options, page: "trigger-edit" }), "p-trigger-run"));
-    assert.ok(runs.includes(W.holdsWatch), runs.slice(0, 300));
-    assert.ok(!runs.includes(W.holdsRows), "the card has no row for the packages, the servers or the tools");
-    // A watch job carries no `trigger`, so the worker's bundle read passes it over as manual.
-    assert.ok(words.includes("Secrets: none named on this trigger."), words);
-    assert.doesNotMatch(words, /project’s bundle|project's bundle/);
-  }
-  // A doctor's answer that the flow is nowhere is an answer about tiers this job does not read: no warning from it either.
-  const nowhere = SAME_HOSTS();
-  for (const row of nowhere.hosts) row.flows = [{ trigger: 2, flow: "triage", tier: "none", package: null, repo: "absent" }];
-  assert.ok(!textOf(panelOf(await triggerGetsPage({ text, loads: nowhere, live: SAME_LIVE, records: [] }), "p-trigger-gets")).includes("would not find"));
-  // What the sentence says, of what a job of it is given, by each side's own function.
-  assert.ok(W.watchLoads.includes(`Its tools are ${WATCH_READ_TOOLS.slice(0, -1).join(", ")} and ${WATCH_READ_TOOLS.at(-1)}, less what the file removes`));
-  assert.deepEqual(watchToolOptions(["read"], ["read", "bash"], ["query_logs"]), { tools: [...WATCH_READ_TOOLS, "query_logs"], excludeTools: ["read", "bash", "codemode"] }, "what the file removes comes off, and the watch's own stay");
-  assert.equal(leftOutOf({ watch: { findingId: "f" }, packages: false }).packages, true);
-  assert.equal(leftOutOf({ watch: { findingId: "f" }, packages: false }).restricted, true);
-  // What the file removes is its own line, with the loader's four it cannot add back left to the sentence.
-  const removes = textOf(panelOf(await triggerGetsPage({ text: watchFile({ ...INVESTIGATE, excludeTools: ["grep"] }), loads, live: SAME_LIVE, records: [] }), "p-trigger-gets"));
-  assert.ok(removes.includes("The file removes grep."), removes);
-  assert.equal(parseTriggers(watchFile({ ...INVESTIGATE, excludeTools: ["grep"] }), TRIGGER_GETS_PATH)[2].run.excludeTools.includes("grep"), true);
-  // The display says the same wherever a trigger's reach is read.
-  assert.equal(normalizeTriggerForDisplay(JSON.parse(text).triggers[2]).packages, false);
-});
-
-test("a watch rule that only files an issue starts no agent and no container, so it has none of the rows", async () => {
-  const text = watchFile(ISSUE);
-  assert.equal(parseTriggers(text, TRIGGER_GETS_PATH)[2].run.mode, "issue");
-  const page = await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [] });
-  const words = textOf(panelOf(page, "p-trigger-gets"));
-  assert.ok(words.includes(W.watchIssue), words);
-  assert.ok(words.includes("files an issue with no agent and no container"), words);
-  for (const never of [...GOT, "Model", "Image and secrets", "What it can use", W.fileSays]) assert.ok(!words.includes(never), `${never}: ${words}`);
-  const runs = textOf(panelOf(await triggerGetsPage({ text, loads: SAME_HOSTS(), live: SAME_LIVE, records: [], page: "trigger-edit" }), "p-trigger-run"));
-  assert.ok(runs.includes(W.holdsIssue), runs.slice(0, 300));
-  assert.ok(runs.includes("this rule starts no agent and no container"), runs.slice(0, 300));
-  assert.ok(!runs.includes(W.holdsWatch) && !runs.includes(W.holdsRows), "the card has none of those rows");
-  assert.ok(textOf(panelOf(page, "p-trigger-gets-how")).includes("This card only reads."));
-});
-
 test("a row the file did not give back draws no switch", async () => {
-  const gone = panelOf(await triggerGetsPage({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), "p-trigger-gets");
+  const gone = panelOf(await triggerGetsPage({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), "p-wae-it");
   assert.doesNotMatch(gone, /data-gets-list/);
 });
 
@@ -371,12 +223,12 @@ test("what the file would refuse is shown and not switched, and one name has one
   assert.deepEqual(second.chips.map((chip) => [chip.name, chip.switched]), [["shared_tool", false]]);
   // Drawn so: a box only where one is switched, for an operator's form.
   return triggerGetsPage({ records: [record] }).then((page) => {
-    const panel = panelOf(page, "p-trigger-gets");
+    const panel = panelOf(page, "p-wae-it");
     assert.ok(panel.includes('data-gets-list="excludeExtensionTools" data-gets-value="shared_tool"'));
     assert.equal(panel.split('data-gets-list="excludeExtensionTools" data-gets-value="shared_tool"').length, 2, "one box for one name");
     assert.ok(!panel.includes('data-gets-list="excludeExtensionTools" data-gets-value="read"'));
     assert.ok(!panel.includes('data-gets-list="excludeExtensionTools" data-gets-value="report_progress"'));
-    assert.ok(panel.includes('<span class="te-chip te-chip--ro">report_progress</span>'));
+    assert.ok(panel.includes('<span class="ae-tool">report_progress</span>'));
   });
 });
 
@@ -504,11 +356,11 @@ test("a moot package's name stays in the list an edit of the rest sends, and the
 test("any move of a new control closes an open preview, Discard clears the bar and the mark, and a stale page is refused", async () => {
   const f = await form();
   const box = f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', false);
-  const row = box.closest("[data-gets-item]");
-  assert.ok(row.classList.contains("te-changed"));
-  assert.equal(row.querySelector(".te-pend").hidden, false);
+  // Issue #1359: the part it stands in says Changed while a control in it differs from how the page drew it.
+  const mark = box.closest("[data-gets-part]").querySelector("[data-gets-changed]");
+  assert.equal(mark.hidden, false);
   f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', true);
-  assert.ok(!row.classList.contains("te-changed"));
+  assert.equal(mark.hidden, true);
   assert.equal(barOf(f).hidden, true, "back as drawn");
   f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', false);
   const body = f.send();

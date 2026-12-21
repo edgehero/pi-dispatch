@@ -147,3 +147,11 @@ export const LOADED_STATE_GOLDENS = Object.freeze({
   invalid: Object.freeze({ golden: "run-loaded-invalid.operator", sample: "invalid" }),
   cut: Object.freeze({ golden: "run-loaded-no-room.operator", sample: "noRoom" }),
 });
+
+/**
+ * Issue #1456: a run whose turns had no limit, its turns taken with no "of", the deployment's cap it ran under and what could still
+ * stop it (the WorkRun card's p-wr-nolimit). A run page's own golden, not one of what a run loaded.
+ */
+export const RUN_NO_LIMIT_DRAW = Object.freeze({
+  "run-no-limit.operator": () => runPage({ ...SAMPLES.everything(), maxTurns: "none", turns: 74, tokens: { ...SAMPLES.everything().tokens, cost: 1.84 }, limits: { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "deployment" } }),
+});

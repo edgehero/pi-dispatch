@@ -241,6 +241,10 @@ test("the container is told a number, never the word, and the run record keeps t
 	assert.deepEqual([env("none"), env(30), env(0)], ["9007199254740991", "30", "0"]);
 	const record = (maxTurns) => buildRecord({ job: { id: "j", data: { kind: "github", repo: "acme/web" } }, result: { outcome: "completed", exitCode: 0 }, startedAt: "2026-12-15T00:00:00.000Z", endedAt: "2026-12-15T00:01:00.000Z", maxTurns }).maxTurns;
 	assert.deepEqual([record("none"), record(30), record(0), record("None"), record(null)], ["none", 30, undefined, undefined, undefined]);
+	// Its automation's own dollar cap lifted is kept as the word too, for its page; any other record has no such key at all.
+	const capOf = (maxCostUsd) => buildRecord({ job: { id: "j", data: { kind: "github", repo: "acme/web", ...(maxCostUsd === undefined ? {} : { maxCostUsd }) } }, result: { outcome: "completed", exitCode: 0 }, startedAt: "2026-12-15T00:00:00.000Z", endedAt: "2026-12-15T00:01:00.000Z" });
+	assert.equal(capOf("none").maxCostUsd, "none");
+	for (const kept of ["5.00", undefined, null, "None"]) assert.equal(Object.hasOwn(capOf(kept), "maxCostUsd"), false, String(kept));
 });
 
 test("PI_MAX_TURNS takes none, and 0, an empty value and a typo stay what they were", () => {

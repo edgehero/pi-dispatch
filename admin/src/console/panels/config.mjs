@@ -6,7 +6,7 @@
 import { secretCountTrouble } from "../../secrets-view.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { VENUE_LABEL } from "../../words.mjs";
-import { capText } from "../../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, capText, isNoLimit } from "../../no-limit-words.mjs";
 import { html as escapedHtml } from "../html.mjs";
 // Keep indented source readable without emitting whitespace-only lines when an optional fragment is absent.
 const html = (strings, ...values) => escapedHtml(strings.map(s => s.replace(/[ \t]*\n[ \t]*/g, "\n")), ...values);
@@ -209,7 +209,7 @@ export const configTriggers = fromSnapshot("Triggers", (s, view) => {
             ${canAct(view)
               ? html`${ui.btn({
                   label: `Edit row ${i + 1}`,
-                  href: `${ui.pageHref(view.pages, "trigger-edit", { index: i })}#p-trigger-edit`,
+                  href: `${ui.pageHref(view.pages, "trigger-edit", { index: i })}#p-wae-it`,
                   kind: "sm",
                 })}${ui.btn({
                   // Issue #1359 row 4: one way to delete an automation, on its History tab, whose preview names what it cancels.
@@ -253,10 +253,10 @@ function settingsEditor(view) {
       fields: html`${field("key", "Key", { options: KNOWN_KEYS })}${field(
         "value",
         "Value",
-        { required: true },
+        { required: true, hint: "maxTurns takes a number, or none for No limit." },
       )}`,
       label: "Preview the change",
-    })}${actForm("setting-unset", {
+    })}<p class="muted">${NO_LIMIT_WORDS.settings}</p>${actForm("setting-unset", {
       fields: field("key", "Key", { options: KNOWN_KEYS }),
       label: "Preview the unset",
     })}`,
@@ -298,7 +298,8 @@ export const configSettings = fromSnapshot("Settings overlay", (s, view) => {
     : facts(
         shown.map((k) => [
           k,
-          overlay[k] === undefined ? "deployment default" : String(overlay[k]),
+          // Issue #1456: the word that lifts the deployment's turns reads No limit, with what still holds a run beside it.
+          overlay[k] === undefined ? "deployment default" : k === "maxTurns" && isNoLimit(overlay[k]) ? "No limit" : String(overlay[k]),
         ]),
       )}${others.length > 0
     ? html`<p class="note">Also set: ${others.join(", ")}</p>`

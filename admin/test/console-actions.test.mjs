@@ -446,6 +446,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-edit": "trigger-edit",
     "trigger-delete": "trigger-delete",
     // Issue #1359: an automation's Delete from its History tab, audited as the delete it extends.
+    "automation-add": "trigger-add",
     "automation-delete": "trigger-delete",
     // Issue #1359: an automation's switch and its name, the direction of a switch in its audit row.
     "trigger-off": "trigger-off", "trigger-on": "trigger-on", "trigger-name": "trigger-name",
@@ -486,7 +487,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
-    "trigger-environment-edit": ["index", "pageDigest", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "keyOrder"],
+    "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
+    "automation-add": ["trigger", "entry"],
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
@@ -544,7 +546,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // and deleted from its History tab with the tasks it has in line.
   // Issue #1359 (row 11): Fire now on another machine's schedule, Copy the triggers file and its Put back, and a log read on its machine.
   // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
-  assert.equal(ACTIONS.length, 187 + SETUP_ACTION_NAMES.length);
+  // Issue #1359 (row 5): New automation's own add, a person's.
+  assert.equal(ACTIONS.length, 188 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -888,6 +891,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1359: by its name where it has one, from the file as the act found it.
     ["trigger-delete", { beforeText: json({ triggers: [{ name: "Triage desk", run: { flow: "triage" } }] }), plan: { index: 0 } }, DEL, null, "Delete Triage desk (trigger row 1)", "Deleted Triage desk (trigger row 1)"],
     // Issue #1359: an automation's Delete from its History tab: no Undo, its lines are the way back; one that names secrets says where theirs are.
+    ["automation-add", { plan: { row: "Fix refund issues (trigger row 5)", undo: "Delete Fix refund issues (trigger row 5) again", inverse: { action: "automation-delete", body: { index: 4, pageDigest: "a".repeat(64) } } } }, twice("Delete Fix refund issues (trigger row 5) again"), { action: "automation-delete", body: { index: 4, pageDigest: "a".repeat(64) } }, "Save automation", "Saved Fix refund issues (trigger row 5); no run was started"],
     ["automation-delete", { plan: { index: 1, name: "Fix frontend issues, row 2", entry: { run: { flow: "frontend-fix" } } }, payload: { cancels: [{ jobId: "gh-d4f0" }] } }, [AUTOMATION_DELETE_BACK, AUTOMATION_DELETE_AFTER], null, "Delete Fix frontend issues, row 2", "Deleted Fix frontend issues, row 2"],
     ["automation-delete", { plan: { index: 0, name: "trigger row 1", entry: { run: { flow: "fix", secrets: { T: "op://v/r" } } } }, payload: { cancels: [] } }, [`${AUTOMATION_DELETE_BACK}, and its secret references, which no preview shows`, AUTOMATION_DELETE_AFTER], null, "Delete trigger row 1", "Deleted trigger row 1"],
     ["trigger-fire", { target: "daily", reserve: r(2_000_000), payload: { plan: { name: "Daily docs" } } }, twice(U.rerunBefore), null, "Fire now for up to $2.00", "Fired Daily docs once"],
@@ -1029,8 +1033,8 @@ test("every form a golden draws names a known action and sends only fields that 
         continue;
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
-      else assert.equal(action, structured === "trigger" ? "trigger-add" : structured === "priorities" ? "priorities-set" : "envelope-set");
-      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+      else assert.ok(structured === "trigger" ? ["trigger-add", "automation-add"].includes(action) : action === (structured === "priorities" ? "priorities-set" : "envelope-set"), `${file}: ${action}`);
+      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
     }
     for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
   }
@@ -8297,6 +8301,47 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   assert.match((await c.act("follow-up-stop", { item: ITEM })).json().summary[0], /stopped for web#538 already/);
 });
 
+test("New automation through the real pipeline: a person's add previews in words with its reserve, writes on Confirm and Undo deletes it; an agent token is refused (#1359)", async () => {
+  const { paths } = deployment();
+  const original = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const c = await start({ paths, a: { triggerEnvironment } });
+  const p = await c.act("automation-add", { trigger: { kind: "label", labels: ["pi:fix-refund"], flow: "fix", name: "Fix refund issues", maxTurnsNone: true } });
+  assert.equal(p.status, 200, p.text);
+  const said = p.json().summary.join("\n");
+  assert.match(said, /1 automation added, as row 2/);
+  assert.match(said, /Each future run is paid\./);
+  assert.match(said, /This widens what a run may do: turns go from 30 to no limit\./);
+  // Issue #1456: a lifted limit is the yellow Confirm, and the audit is said once.
+  assert.match(p.json().html, /class="confirm confirm--paid"/);
+  assert.equal((p.json().html.match(/[Aa]udited as trigger-add/g) ?? []).length, 1, p.json().html);
+  const done = await c.confirm("automation-add", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  const written = JSON.parse(read(paths.triggersPath)).triggers[1];
+  assert.deepEqual([written.name, written.run.maxTurns, written.run.secretBundle], ["Fix refund issues", "none", false]);
+  const refused = await c.act("automation-add", { trigger: { kind: "label", labels: ["x"], flow: "fix", maxTurns: 0 } });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.json().field, "maxTurns", "said under the field it names");
+});
+
+test("the Edit tab's change and New automation say a model this host's ChatGPT sign-in does not offer, a line and no refusal (#1359, #1252)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } }] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0" }, now: () => T0 });
+  const c = await start({ paths, a: { triggerEnvironment, catalogHeld: () => [{ provider: "openai", kind: "subscription" }] } });
+  const line = /openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to on this console's host/;
+  const pageDigest = triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[0]);
+  const edit = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.4-mini" });
+  assert.equal(edit.status, 200, edit.text);
+  assert.match(edit.json().summary.join("\n"), line);
+  const add = await c.act("automation-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.4-mini" } });
+  assert.equal(add.status, 200, add.text);
+  assert.match(add.json().summary.join("\n"), line);
+  const offered = await c.act("trigger-environment-edit", { index: 0, pageDigest, provider: "openai", model: "gpt-5.6-luna" });
+  assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
+});
+
 test("a person's change that changes nothing reads as no change through the real pipeline, with nothing to confirm", async () => {
   const { paths } = deployment();
   const original = { triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", models: ["anthropic/claude-haiku-4-5"] } }] };
@@ -11999,6 +12044,35 @@ test("issue #1310: a goal's preview keeps nothing, its confirm keeps its plan fo
   assert.equal((await c.confirm("plan-close", close.json().ticket)).status, 200);
   assert.deepEqual([JSON.parse(plans.get(plan.id)).state, JSON.parse(plans.get(plan.id)).closedBy], ["closed", "alice"]);
   assert.equal((await c.act("plan-close", { project: "api", plan: plan.id })).status, 400, "closed already");
+});
+
+test("issue #1359, the owner's decision 2: no card of the fleet chat opens a new automation's Confirm; its card fills New automation's form, which only a person saves", async () => {
+  const { CHAT_FILL_REFUSAL } = await import("../src/console/page-ask.mjs");
+  const c = await chatConsole(deployment().paths);
+  const before = c.audit.rows.length;
+  for (const by of [`chat=${CHAT_CONV}`, `chat=${CHAT_CONV}&card=call_1`]) {
+    const r = await c.asks("trigger-add", { trigger: { kind: "label", labels: ["pi:x"], flow: "fix" } }, by);
+    assert.deepEqual([r.status, r.json().error], [403, CHAT_FILL_REFUSAL], by);
+  }
+  assert.deepEqual(c.audit.rows.slice(before).filter((row) => row.action === "write" && row.outcome === "ok"), [], "nothing was written");
+  // What the form posts is a person's alone: no agent token and no card reaches it.
+  assert.equal(ACTIONS.find((action) => action.name === "automation-add").agent.mode, "person");
+});
+
+test("issue #1456: the Confirm of a proposal that lifts a turn limit says the widening, what still stops a run, and whose Confirm it is", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  for (const [name, body] of [["trigger-edit", { index: 0, maxTurns: "none" }], ["trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", maxTurns: "none" } }]]) {
+    const out = (await c.act(name, body)).json();
+    const said = (out.summary ?? []).join("\n");
+    assert.match(said, /This widens what its jobs may do: with no turn limit a job goes on until it is done or something else stops it\./, `${name}: ${out.error ?? said}`);
+    assert.match(said, /Turns: no limit\. A run goes on until it is done, idle for \d+ minutes, or stopped\./, name);
+    assert.match(said, /Stop still ends it, at any time\./, name);
+    assert.match(said, /An agent's proposal of it waits for a person: this Confirm is yours\./, name);
+    assert.match(out.html, /Turns: no limit\./, `${name}: the bar says it too`);
+  }
+  const plain = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
+  assert.ok(!plain.summary.some((line) => /no limit/i.test(line)), plain.summary.join("\n"));
 });
 
 // ---- Create task (issue #1358, REQ-NEW-TASK): what a person's confirm asks a worker for, and who may never ask -------------------

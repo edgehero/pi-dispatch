@@ -190,6 +190,75 @@ export const CHAT_CONFIRMED_WORDS = "Confirmed in your session.";
 export const CHAT_UNDO_ACTION = "council-undo";
 export const CHAT_UNDONE_WORDS = "Undone in your session.";
 export const CHAT_READ_ONLY_CARD = "This console takes no changes, so it cannot be confirmed here.";
+/**
+ * Issue #1359 (the owner's decision 2): the Assistant's proposal of a new automation fills New automation's form, and writes nothing.
+ * Its card opens that page with the proposed fields as a draft (`?draft=`), which the person reads, changes, previews and saves there.
+ * The page's address (`PAGE_PATHS["trigger-add"]`, which a test holds this to), and what the card says beside its button and once opened.
+ */
+export const CHAT_FILL_PATH = "/automation/triggers/new";
+export const CHAT_FILL_ACTION = "trigger-add";
+export const CHAT_FILL_TITLE = "New automation";
+export const CHAT_FILL_LABEL = "Fill New automation";
+export const CHAT_FILL_FOOT = "It writes nothing: the form opens with these fields, and you read, change and save it there.";
+export const CHAT_FILLED_WORDS = "Opened in New automation's form; it is saved only there.";
+/** The most a draft may hold in the address, in characters of its JSON: a form's fields, never a file. */
+export const CHAT_DRAFT_MAX = 4096;
+
+/**
+ * The address that opens New automation filled with a proposal's fields, or null for any other proposal. A proposal with no fields
+ * to carry, or too many, opens the form empty: never a card that writes on its own.
+ */
+export function fillHrefOf(action, body) {
+  if (action !== CHAT_FILL_ACTION) return null;
+  const draft = isObject(body?.trigger) ? JSON.stringify(body.trigger) : "";
+  return draft === "" || draft.length > CHAT_DRAFT_MAX ? CHAT_FILL_PATH : `${CHAT_FILL_PATH}?draft=${encodeURIComponent(draft)}`;
+}
+
+/** The most a card's line of a new automation's fields holds before it counts the rest ("and 2 more"), and the most of one value. */
+const FILL_LINE_MAX = 160;
+const FILL_VALUE_MAX = 60;
+
+/** A new automation's proposed fields in a line, as `key value`, whole fields only: the ones past the line's room are counted. */
+export function fillLine(fields) {
+  const said = (v) => (typeof v === "string" ? v : JSON.stringify(v));
+  const parts = Object.entries(isObject(fields) ? fields : {}).map(([k, v]) => `${k} ${said(v).length > FILL_VALUE_MAX ? `${said(v).slice(0, FILL_VALUE_MAX - 3)}...` : said(v)}`);
+  let line = "";
+  let shown = 0;
+  for (const part of parts) {
+    const next = line === "" ? part : `${line}, ${part}`;
+    if (shown > 0 && next.length > FILL_LINE_MAX) break;
+    line = next;
+    shown += 1;
+  }
+  return shown < parts.length ? `${line}, and ${parts.length - shown} more` : line;
+}
+
+/**
+ * The address a card's Fill New automation opens: its draft, and where it has one, the card that proposed it (`from`, its
+ * conversation and call), which the page reads back in the person's own conversation before it calls the draft the Assistant's.
+ */
+export function fillLinkOf(fill, conv, call) {
+  if (typeof fill !== "string" || !fill.includes("?draft=") || typeof conv !== "string" || typeof call !== "string" || !CHAT_FILL_FROM.test(`${conv}:${call}`)) return fill;
+  return `${fill}&from=${encodeURIComponent(`${conv}:${call}`)}`;
+}
+/** A card's `from`: a conversation's id and a tool call's. */
+export const CHAT_FILL_FROM = /^[a-z0-9][a-z0-9-]{7,63}:[A-Za-z0-9_.-]{1,128}$/;
+
+/**
+ * Whether the person's conversation holds the card `from` names, proposing exactly this draft: a `dispatch_trigger_add` proposal at
+ * that call whose fields are the draft's. Any other link's fields are only a link's.
+ */
+export function draftCardHolds(conversation, call, draft) {
+  for (const message of Array.isArray(conversation?.messages) ? conversation.messages : []) {
+    if (!isObject(message) || message.role === "user") continue;
+    for (const part of Array.isArray(message.parts) ? message.parts : []) {
+      const view = partView(part);
+      if (view?.kind === "tool" && view.name === "dispatch_trigger_add" && view.id === call && typeof view.proposal?.fill === "string" && JSON.stringify(view.proposal.body?.trigger) === JSON.stringify(draft)) return true;
+    }
+  }
+  return false;
+}
+
 /** The states of a tool's row: a write that came back as a proposal is waiting for the person. */
 export const CHAT_TOOL_STATES = Object.freeze(["running", "done", "waiting", "failed"]);
 
@@ -256,7 +325,9 @@ function proposalOf(name, out) {
   const body = isObject(out.body) ? out.body : {};
   const card = cardOf(out.card);
   // Issue #1310: a goal's card is bound to its very body, as an answer card is (`dispatch_plan`, `chat-card`): its Review asks with its call.
-  const base = { action: out.action, body, why: card !== null && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}) };
+  // A new automation's card confirms nothing (issue #1359), so "needs the person's confirm" is not said of it.
+  const fill = fillHrefOf(out.action, body);
+  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };

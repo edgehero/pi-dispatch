@@ -102,6 +102,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "starter-rollback": rule("person", "Rolling back puts back what the last upgrade replaced; only a person does it, on the starter's page."),
   "fleet-chat-declare": rule("person", "Switching the fleet chat on is a person's choice, on Setup."),
   "trigger-environment-edit": rule("person", "A person writes these fields here; no tool reaches this action."),
+  // Issue #1359: New automation on the console, a person's: its name, its dollar limits and pasted lines are a person's to write.
+  "automation-add": rule("person", "A person adds an automation on New automation, with what only a person sets; a tool proposes one with dispatch_trigger_add."),
   // Issue #834: whether a merge grant merges is a person's, on the trigger's page; the grant itself is written by hand.
   // Issue #1228: the stop every worker reads. Stopping only prevents harm, so it is unattended, as the fleet pause is;
   // resuming lets every merge-mode grant merge again, a person's alone.

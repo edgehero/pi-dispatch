@@ -143,21 +143,20 @@ stateTest(T.getsBar, async () => {
   assert.equal(shown(bar), true);
   assert.equal(text(bar.querySelector("[data-gets-count]")), "1 change, not written yet:", "the server's words for one");
   assert.equal(text(bar.querySelector("[data-gets-words]")), "linear on.");
-  const row = form.querySelector('[data-gets-value="linear"]').closest("[data-gets-item]");
-  assert.ok(row.classList.contains("te-changed"), "the row is marked");
-  assert.equal(shown(row.querySelector(".te-pend")), true);
+  // Issue #1359: the part it stands in on the Edit tab says Changed.
+  const mark = form.querySelector('[data-gets-value="linear"]').closest("[data-gets-part]").querySelector("[data-gets-changed]");
+  assert.equal(shown(mark), true, "its part is marked");
   tick(form, "excludeTools", "bash", false);
   assert.equal(text(bar.querySelector("[data-gets-count]")), "2 changes, not written yet:");
   assert.equal(text(bar.querySelector("[data-gets-words]")), "linear on, bash off.");
   typeIn(w, form.querySelector('input[name="flow"]'), "review");
-  assert.equal(text(bar.querySelector("[data-gets-words]")), "flow changed, linear on, bash off.", "a text box says which field, in the server's word");
+  assert.equal(text(bar.querySelector("[data-gets-words]")), "skill changed, linear on, bash off.", "a text box says which field, in the server's word");
   // Set back as drawn, each is no change, and the bar goes: the browser compares with what the server drew, and judges nothing else.
   typeIn(w, form.querySelector('input[name="flow"]'), "fix");
   tick(form, "excludeTools", "bash", true);
   tick(form, "mcp", "linear", false);
   assert.equal(shown(bar), false);
-  assert.equal(row.classList.contains("te-changed"), false);
-  assert.equal(shown(row.querySelector(".te-pend")), false);
+  assert.equal(shown(mark), false);
 });
 
 stateTest(T.getsBody, async () => {
@@ -186,7 +185,7 @@ stateTest(T.getsBody, async () => {
   assert.deepEqual(sentBy(w, form), { ...base, maxCostUsd: "1.50", models: ["anthropic/claude-haiku-4-5", "kimi-coding/kimi-for-coding"] }, "typed, trimmed, and split as the file's list");
   typeIn(w, form.querySelector("[data-gets-add=models]"), "anthropic/claude-haiku-4-5 anthropic/claude-haiku-4-5");
   assert.deepEqual(sentBy(w, form).models, ["anthropic/claude-haiku-4-5"], "a name typed twice is one entry: the file refuses a list that repeats one");
-  assert.equal(text(form.querySelector("[data-gets-words]")), "job cap changed, allowed models changed.", "typing in an add box is a change, and says which list");
+  assert.equal(text(form.querySelector("[data-gets-words]")), "allowed models changed, dollars a run changed.", "typing in an add box is a change, and says which list");
 
   // What a key the file holds does when it is taken away: null, which is the one way to delete a key.
   const set = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "1.5", models: ["anthropic/claude-sonnet-5-5"], fallbackModels: ["anthropic/claude-sonnet-5-5"], mcp: ["linear"], excludeTools: ["bash"], packages: false } } }));
@@ -237,7 +236,7 @@ stateTest(T.getsBody, async () => {
   for (const moves of ["1.6", "1.5000001", "2", "abc", "1.5e0", "-1.5", ".5", "0x1"]) {
     typeIn(capped, cap, moves);
     assert.equal(shown(collected), true, `${JSON.stringify(moves)} moved`);
-    assert.equal(text(collected.querySelector("[data-gets-words]")), "job cap changed.", moves);
+    assert.equal(text(collected.querySelector("[data-gets-words]")), "dollars a run changed.", moves);
     assert.deepEqual(sentBy(capped, cappedForm), { ...cappedBase, maxCostUsd: moves }, moves);
   }
   typeIn(capped, cap, "");
@@ -316,14 +315,14 @@ stateTest(T.getsMoveCloses, async () => {
   typeIn(w, form.querySelector('input[name="flow"]'), "re");
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, ticket: "tk-2", action: GETS, html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), false, "a late answer is about the form as it was");
-  // A move in another form's preview's way is not this form's: another panel's slot stays. Issue #1359: this card is on the
-  // Edit tab, beside the Edit form (row 4 moved it there from History, whose card draws what its jobs get on each machine).
-  const other = formOf(w, "trigger-edit");
+  // A move in another form's preview's way is not this form's: another form's slot stays. Issue #1359: on the Edit tab the job
+  // image keeps a form of its own (`trigger-run-set`), after the one form of the parts.
+  const other = formOf(w, "trigger-run-set");
   w.submit(other);
-  await w.fetch.open("/api/act/trigger-edit/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-edit", html: bar(), kind: "trigger-edit" });
+  await w.fetch.open("/api/act/trigger-run-set/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-run-set", html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), true);
   tick(form, "excludeTools", "edit", false);
-  assert.equal(shown(slotOf(w)), true, "the Edit form's preview does not say what this form says");
+  assert.equal(shown(slotOf(w)), true, "the image form's preview does not say what this form says");
   w.document.querySelector("[data-cancel]").click();
   // A Confirm already sent is not abandoned: its answer has to reach the person.
   await open();

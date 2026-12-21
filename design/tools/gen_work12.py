@@ -926,17 +926,21 @@ CSS12 = """
 .cd-part__h > .cd-part__own { margin-left: auto; padding: 2px 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-muted); font-size: 12px; font-weight: 650; }
 """
 
-P12 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. "
-       "Drawn whole on 15 Dec, so the page can be built from this card alone.")
-BUILT12 = {"WorkAutomation": " Follow-ups (#1309) is built, on today's trigger page.", "WorkAutomationEdit": " Follow-ups (#1309) and When it asks (#1242) are built, on the Edit tab of an automation's page (#1359), with Every field and Who and what it trusts at its foot."}
 # Issue #1359: the page this card draws, in the console.
 B12A = ("**Built (#1359)**, at `/automation/triggers/<row>` with its Tasks and Merging tabs, light and dark, Copy the triggers file on a held schedule with it, and its chain's counts over 30 days by #1310. Not yet in the console: "
         "a review of its own on an automation with no merge grant (`run.review`, #1310's next part), Delivered (#1308) and What its jobs hold (#1311, #1320), each a tile that names its issue. "
-        "Its Edit tab holds the trigger page's cards until WorkAutomationEdit is built.")
+        "Its Edit tab is WorkAutomationEdit's.")
 # Issue #1359 row 4: the History tab, in the console.
-B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it. "
-        "Not yet in the console: a deleted automation's lines pasted on New automation (#1456), a tile that names it. "
-        "The form that changes what its jobs get is on the Edit tab until WorkAutomationEdit is built.")
+B12H = ("**Built (#1359)**, at `/automation/triggers/<row>/history`, light and dark, Fire now on another machine's schedule with it, "
+        "and a deleted automation's lines pasted back on New automation. "
+        "The form that changes what its jobs get is the Edit tab's Its jobs get, WorkAutomationEdit's.")
+# Issue #1359 row 5: New automation and the Edit tab, in the console.
+B12E = ("**Built (#1359)**, at `/automation/triggers/new`, each kind at its `?starts=`, and `/automation/triggers/<row>/edit`, light and dark. "
+        "Not yet in the console: the watch and learning forms (#1359's next part), its chain's review (#1310), May reach (#1416) and machine labels (#1321), each a tile or a link that names it. "
+        "Drawn otherwise than here: Follow-ups, When it asks and the image, skills folder and locks are parts after the bar, each its own preview, and a Confirm of one reloads the tab, which says so; "
+        "Starts when reads on the Edit tab, since another start is a new automation; the model's way is a list; on New, an empty list-price box is no limit, so it has no No limit of its own; "
+        "At a plan's reserve reads only, set in the file as before; the pool has no On column, since the editor's read does not say which sign-in each candidate is on; "
+        "and a draft fills a fresh form: what was typed before is not kept, and the sentence is not written again from the fields.")
 HOW_TO_READ = ("The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. "
                "Those are marked *For whoever builds it, not on the page*, and no page draws them together.\n\n")
 
@@ -1002,7 +1006,7 @@ README12 = {
         "It starts from a sentence, since that is what a person has, and ends with the change in words, since that is what they confirm; the file's own lines are one press further. One form draws one kind, so it never shows a field that does not apply.\n\n"
         "**Who sees what.** A person sets every field. The Assistant and an agent token may propose the skill, venue, model, turns and the four run options; a person confirms, and anything else is refused as a person's. A viewer has the tab as **Settings**: Every field and Who and what it trusts, with their values and nothing to change.\n\n"
         "**Added on 15 Dec**, from the carry-over list: editing one you have, changing what its jobs get, every kind and its fields, run fields and file-only settings, the trust model, a model a sign-in does not offer, learning and watch as forms, agent tokens, image, skills folder and pool weights (#1293); name and the switch; No limit (#1456). May reach waits for #1416 and machine labels for #1321, each a tile. Applying a starter has its own page, drawn with the starters.\n\n"
-        "**Where a newer decision changed the old words.** The old editor sent a person to the file for the job limit, models, servers and more; all of them are controls here (#1293). It named turns *a turn budget* with a number always; a person may now choose No limit (#1456). The form had a Repository box on a label rule and a count of runs at a time; the file has neither.", P12 + BUILT12["WorkAutomationEdit"]),
+        "**Where a newer decision changed the old words.** The old editor sent a person to the file for the job limit, models, servers and more; all of them are controls here (#1293). It named turns *a turn budget* with a number always; a person may now choose No limit (#1456). The form had a Repository box on a label rule and a count of runs at a time; the file has neither.", B12E),
 }
 
 CARDS12 = [

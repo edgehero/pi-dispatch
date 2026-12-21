@@ -542,6 +542,27 @@ built-in starter, applied none and could upgrade none. So did one run from a che
 build (`admin/dist/console.mjs`); a checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
 copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
 
+## Next release: New automation and an automation's Edit tab
+
+New automation and an automation's Edit tab ([An automation's Edit tab](console.md#an-automations-edit-tab), [New automation](console.md#new-automation))
+are drawn from their card: each part a line that opens in place, one form and one preview for the Edit tab's changes, refusals said
+under the field they name, and No limit with what still stops a run. The person's change of what a trigger's jobs get
+(`trigger-environment-edit`) now also takes its name, its venue, its turn limit and the four run options, so the Edit form and the
+name's own form are gone from the tab; the operator's pi tools keep `dispatch_trigger_edit` and `dispatch_trigger_name` as they
+were. New automation posts a new console action, `automation-add`, a person's: the add tool's own planner with a name and dollar
+limits on top, audited as `trigger-add`, a word every earlier audit page reads. A link kept to an old part of the tab
+(`#p-trigger-gets`, `#p-trigger-edit`) opens the tab at its top. New automation is judged as the Edit tab judges a change, so a
+machine whose release reads less than the new automation needs makes it wait, as it makes a change wait. Lines pasted on New
+automation are written with `"secretBundle": false` unless they name the key, as the form's entry always was. The fleet chat's
+card for a new automation no longer confirms on its own: it opens New automation filled with its fields, and the console refuses a
+card's ask of `trigger-add`; a conversation from before draws its card that way too.
+
+A run's record keeps one new key, `maxCostUsd: "none"`, for a run whose automation lifted its own dollar cap, so its page says No
+limit beside what it paid; every other record is as it was, and `v` stays 1. A worker from before writes no such key, so the page
+of a run it recorded says No limit for its turns alone, as before. Upgrade the worker with the console to have it; neither needs the
+other, and nothing else is stored that was not stored before: the reserve estimate only says, for a Confirm, that a job's automation
+lifted its own dollar cap. No receiver or job image needs this release, and rolling the console back brings the old tab back.
+
 ## Next release: an automation's History tab
 
 An automation's History tab ([Its History tab](console.md#its-history-tab)) is drawn from its card: its day and runs, what

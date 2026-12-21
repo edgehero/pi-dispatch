@@ -229,7 +229,9 @@ test("after at or since stands a clock and never an age: build3 at 16:39 (#1325)
   });
   assert.deepEqual([...odd], []);
   // As the reader reads it: the server writes an instant it has no clock for whole, which hid what the script made of it.
-  for (const [f, says] of [["trigger-gets-approval-preview.operator", /last doctor run published: build3 at 14:39, mini1 at 14:39\./], ["sandbox-loaded-flow-found.operator", /from its last doctor run at 14:39\b/]]) {
+  // Issue #1359: the Edit tab no longer dates each host's doctor run (History's What its jobs get, on each machine, does), so a
+  // sandbox's is the one left to read.
+  for (const [f, says] of [["sandbox-loaded-flow-found.operator", /from its last doctor run at 14:39\b/]]) {
     const w = runConsoleScript(CONSOLE_SCRIPT, readFileSync(new URL(`./fixtures/console/panels/${f}.html`, import.meta.url), "utf8"));
     assert.match(w.document.body.textContent.replace(/\s+/g, " "), says, f);
   }

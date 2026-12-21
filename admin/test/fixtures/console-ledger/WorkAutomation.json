@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomation",
   "pr": 1359,
-  "words": "6a38d9c81fc50405a36439c0db1a3a9d81ac4034a8038d820cd73c49d2d7217c",
+  "words": "844192a7b6ab55ebf47088e0a997fc0772ac5d753963c551c67e8265e708b5f2",
   "elements": [
     {"el":"p-wa1-you","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationYou","golden":["panels/automation.operator","panels/automation.viewer"],"shows":"Needs you","reason":"Needs you is the same item Home and the board draw (`needItemHtml`), filtered to the requests of this automation's runs and the board's Needs you tasks it started; three shown, the rest on the Tasks tab"},
     {"el":"p-wa1-chain","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationChain","golden":["panels/automation.operator","panels/automation.viewer","panels/automation-chain-empty.operator","panels/automation-chain-unread.viewer"],"shows":["Its chain"],"reason":"the six boxes from its own fields, each with its counts over the last 30 days from the work records (#1310), not known where they were not read; a review of its own on an automation with no merge grant (run.review) is #1310's next part, a tile"},

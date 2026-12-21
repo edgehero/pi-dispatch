@@ -73,7 +73,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { isNoLimit } from "../../no-limit-words.mjs";
+import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { lineUnread, plural, SEC, MIN, cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, usdText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
@@ -1186,7 +1187,8 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)],
     ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
-    ["Turns", `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`],
+    // Issue #1456: a run with no turn limit reads its turns as taken, never "of" a number, and says No limit.
+    ["Turns", `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : isNoLimit(r.maxTurns) ? ", No limit" : ""}`],
     // Not for a run with no turn limit (issue #1456): a job image from before it watched the number that stands for none.
     ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")],
     ["Trigger", r.triggerIndex !== null && r.triggerIndex !== undefined ? html`<a href="${hrefOf("config")}">row ${r.triggerIndex + 1}</a> (${cell(r.triggerType)})${triggerMatchWords(view)}` : "-"],
@@ -1908,3 +1910,35 @@ function forkLine(r, view) {
 /** Private answer-rule text is mounted only on operator run pages. */
 /** The draft on the page of the run that wrote it; on the asking run's, the request itself draws it, with every way to answer. */
 export const runAnswerDraft = (view) => (offeredAnswerDraft(view)?.meta.runId === view.query?.id && requestOfRun(view.data) !== null ? html`` : answererRun(view));
+
+
+/**
+ * A run with No limit (issue #1456, the WorkRun card's `p-wr-nolimit`): its turns as taken and what it paid, then what could still
+ * stop it, from its record: the deployment's cap for one run where the record holds one, the idle, stall and time limits it ran
+ * under, a plan's window, and Stop. Drawn for a run whose record says its turns had no limit; a record holds no word for a lifted
+ * dollar cap of its own, so a run that lifted only that reads the cap it ran under in its cost.
+ */
+export function runNoLimit(view) {
+  const r = recordOf(view) ?? null;
+  if (r === null) return null;
+  // Either limit lifted (issue #1456): its turns (`maxTurns`), or its automation's own dollar cap (`maxCostUsd`, the record's word).
+  const turns = isNoLimit(r.maxTurns);
+  const dollars = isNoLimit(r.maxCostUsd);
+  if (!turns && !dollars) return null;
+  // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names. With its own cap lifted
+  // that is the deployment's; otherwise it is the one it ran under, its automation's or the deployment's, and never named as either.
+  const cap = capMicrosOf(r);
+  const paid = Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
+  const limits = r.limits ?? {};
+  const minutes = (n) => (n === 1 ? "1 minute" : `${n} minutes`);
+  const capWords = cap === null ? "none, so dollars show with no cap beside them" : dollars ? `$${formatMicros(cap)} a run, the deployment's (PI_MAX_COST_USD): its own is lifted` : `$${formatMicros(cap)} a run`;
+  const stops = [
+    ...(turns ? [] : [["Its turn limit", Number.isSafeInteger(r.maxTurns) ? `${r.maxTurns} turns` : "the one it ran under"]]),
+    ["The cap it ran under", capWords],
+    ["The idle limit", `${Number.isSafeInteger(limits.idleMinutes) ? minutes(limits.idleMinutes) : "the deployment's"} with nothing done; the stall and time limits too, where they are set${Number.isSafeInteger(limits.stallMinutes) && limits.stallMinutes > 0 ? ` (a stall after ${minutes(limits.stallMinutes)})` : ""}${Number.isSafeInteger(limits.maxMinutes) ? ` (${minutes(limits.maxMinutes)} at most)` : ""}`],
+    ["A plan's window", "for a run on a plan"],
+    ["Stop", "a person's, at any time"],
+  ];
+  const turnsWords = `${cell(r.turns)}${turns ? ", No limit" : Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`;
+  return ui.card({ title: "A run with No limit", body: html`<dl class="wf-props"><div><dt>Turns</dt><dd>${turnsWords}</dd></div><div><dt>Paid</dt><dd>${paid}${dollars ? ", No limit of its own" : ""}</dd></div></dl><h3 class="wf-h4">${NO_LIMIT_WORDS.runTitle}</h3><ul class="ny__list">${stops.map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul><p class="wf-sys__l">${NO_LIMIT_WORDS.lifts}</p>` });
+}

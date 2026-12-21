@@ -43,8 +43,8 @@ export function triggerGetsHolds(v) {
   return trigger.type !== "watch" ? W.holdsRows : trigger.mode === "issue" ? W.holdsIssue : W.holdsWatch;
 }
 
-/** The card's words for this view, from what the page read. */
-function getsOf(v) {
+/** The card's words for this view, from what the page read; the Edit tab's parts read the same (issue #1359). */
+export function getsOf(v) {
   if (!triggerGetsDrawn(v)) return null;
   const trigger = fileTrigger(v);
   const snapshot = v.data?.snapshot ?? {};

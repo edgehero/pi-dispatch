@@ -594,9 +594,11 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.deepEqual((await pill()).slice(0, 4), PILL, "the dialog's project pill");
 		await size(1440, 900);
 		await open("/tasks/new?project=billing&automation=4");
-		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft :is(input, select, .wf-title)')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
+		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft :is(input:not([type=checkbox]), select, .wf-title)')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
 		assert.deepEqual(new Set(Object.values(fields).map(([high]) => high)), new Set([42]), `the fields of the task are one height: ${JSON.stringify(fields)}`);
 		assert.equal(Object.keys(fields).length, 7, "the title, the repository, the automation and the four options");
+		// Issue #1456: Turns at most has No limit beside it, a box of its own and no field of the task's height.
+		assert.equal(await evaluate("document.querySelectorAll('.wf-dlg__draft input[type=checkbox][data-sends=none]').length"), 1, "No limit beside the turns");
 		for (const name of ["Model, as provider/model", "Image"]) assert.ok(fields[name][1] > fields["Turns at most"][1] * 2, `${name} has the row to itself: ${JSON.stringify(fields)}`);
 		assert.equal(await evaluate("getComputedStyle(document.querySelector('.wf-dlg__draft select')).textOverflow"), "ellipsis", "a name longer than its list is cut with a mark");
 		await open("/");

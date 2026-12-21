@@ -205,3 +205,64 @@ test("the trigger tools take a whole number or the word for maxTurns, refuse 0 a
     assert.equal(Object.hasOwn(chat.properties, "maxCostUsd"), false, name);
   }
 });
+
+// ---- issue #1359 row 5: what still stops a run, said where No limit shows (the WorkAutomationEdit, WorkConfirm and WorkRun cards) ----
+
+test("what still stops a run is listed from the deployment's facts, and a fact not read is said as not known, never as none", async () => {
+  const { noLimitFacts, noLimitStopItems, noLimitConfirmLines } = await import("../src/no-limit-words.mjs");
+  const facts = noLimitFacts({ PI_MAX_COST_USD: "10", PI_DAILY_CAP: "200", PI_DAILY_TOKEN_CAP: "40000000", PI_JOB_STALL_MINUTES: "0" }, { dailyCostUsd: "25.00" });
+  assert.deepEqual(facts, { idleMinutes: 15, stallMinutes: null, maxMinutes: null, capUsd: "10.00", dayJobs: 200, dayTokens: 40_000_000, dayUsd: "25.00" });
+  const items = Object.fromEntries(noLimitStopItems(facts));
+  assert.equal(items["Idle for 15 minutes"], "nothing happened in it at all");
+  assert.equal(items["A stall or a time limit"], "where you set one: both are off here");
+  assert.equal(items["The deployment's own cap"], "PI_MAX_COST_USD, where one is set: $10.00 a run here");
+  assert.match(items["The day's windows"], /\(200 jobs, 40M tokens, \$25\.00\): past one, no further run starts$/);
+  // An automation's own stall limit comes before the deployment's, and a cap nobody set is said as none.
+  assert.equal(Object.fromEntries(noLimitStopItems({ ...facts, capUsd: null }, { stallTimeoutMinutes: 20 }))["A stall or a time limit"], "where you set one: a stall after 20 minutes, no time limit");
+  assert.match(Object.fromEntries(noLimitStopItems({ ...facts, capUsd: null }))["The deployment's own cap"], /none is set here$/);
+  assert.match(Object.fromEntries(noLimitStopItems({ ...facts, dayJobs: undefined }))["The day's windows"], /not known here$/);
+  const lines = noLimitConfirmLines({ turns: true, dollars: true, facts });
+  assert.deepEqual(lines, [
+    "Turns: no limit. A run goes on until it is done, idle for 15 minutes, or stopped. No stall limit and no time limit is set.",
+    "Dollars: no limit of its own. The deployment's $10.00 a run still applies (PI_MAX_COST_USD).",
+    "On a plan its window still ends it, and the reserve an operator kept.",
+    "No further run starts past the day's windows: 200 jobs, 40M tokens, $25.00.",
+    "Stop still ends it, at any time.",
+  ]);
+  assert.match(noLimitConfirmLines({ dollars: true, facts: { ...facts, capUsd: null } })[0], /a job is refused before it starts, since a window needs a cap to hold/);
+  assert.deepEqual(noLimitConfirmLines({ facts }), [], "nothing lifted, nothing said");
+  // The settings overlay over .env, as the worker reads them: the cap for one run, and the day's dollars and jobs.
+  assert.deepEqual([noLimitFacts({ PI_MAX_COST_USD: "10" }, { maxCostUsd: "4" }).capUsd, noLimitFacts({ PI_DAILY_CAP: "200" }, { dailyCap: 50 }).dayJobs, noLimitFacts({ PI_MAX_COST_USD: "10" }, {}).capUsd], ["4.00", 50, "10.00"]);
+});
+
+test("a paid Confirm of a job whose automation lifted its dollar cap says the deployment's still holds it, and what still stops it", async () => {
+  const { reserveText } = await import("../src/console/actions.mjs");
+  const { estimateReserve } = await import("../src/read-model.mjs");
+  assert.equal(estimateReserve({ maxCostUsd: "none" }, { env: { PI_MAX_COST_USD: "10" } }).noLimit, true);
+  assert.equal(estimateReserve({ maxCostUsd: "5.00" }, { env: { PI_MAX_COST_USD: "10" } }).noLimit, undefined, "a number is no lifted cap");
+  const held = reserveText(estimateReserve({ maxCostUsd: "none", provider: "openrouter", model: "qwen/qwen3-coder" }, { env: { PI_MAX_COST_USD: "10" } }));
+  assert.match(held, /^It holds 1 job slot and \$10\.00 \(this deployment's cap, PI_MAX_COST_USD\) in each dollar window that applies, until it settles\. Its automation has No limit/);
+  assert.match(held, /What can still stop it: that \$10\.00, a plan's window, the idle limit, the stall and time limits where they are set, and Stop\.$/);
+  assert.match(reserveText(estimateReserve({ maxCostUsd: "none", provider: "openrouter", model: "qwen/qwen3-coder" }, { env: {} })), /^It holds 1 job slot\. Its automation has No limit, and this deployment sets no cap for one run/);
+});
+
+test("a run with no turn limit says No limit on its page, its turns taken and never of a number, with what could still stop it", async () => {
+  const { runNoLimit } = await import("../src/console/panels/run.mjs");
+  const record = { jobId: "gh-1", outcome: "completed", maxTurns: "none", turns: 74, tokens: { cost: 3.12, costCapMicros: 10_000_000 }, limits: { idleMinutes: 15, stallMinutes: 0, maxMinutes: null } };
+  const text = String(runNoLimit({ role: "operator", data: { run: { record } } }) ?? "");
+  assert.match(text, /A run with No limit/);
+  assert.match(text, /74, No limit/);
+  // The cap it ran under, whose it was not said: with its own cap kept that may be its automation's, never PI_MAX_COST_USD's.
+  assert.match(text, /The cap it ran under<\/b>: \$10\.00 a run</);
+  assert.doesNotMatch(text, /PI_MAX_COST_USD/);
+  assert.equal(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxTurns: 40 } } } }), null, "a number draws no card");
+  // A run that lifted only its dollar cap (the record's word): its turns of their number, and the deployment's cap it ran under.
+  const dollars = String(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxTurns: 40, maxCostUsd: "none" } } } }) ?? "");
+  assert.match(dollars, /A run with No limit/);
+  assert.match(dollars, /74 of 40/);
+  assert.match(dollars, /\$3\.12, No limit of its own/);
+  assert.match(dollars, /Its turn limit<\/b>: 40 turns/);
+  assert.match(dollars, /\$10\.00 a run, the deployment&#39;s \(PI_MAX_COST_USD\): its own is lifted/);
+  const uncapped = String(runNoLimit({ role: "operator", data: { run: { record: { ...record, maxCostUsd: "none", tokens: { cost: 1 } } } } }) ?? "");
+  assert.match(uncapped, /none, so dollars show with no cap beside them/);
+});

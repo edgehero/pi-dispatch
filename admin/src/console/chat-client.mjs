@@ -14,7 +14,7 @@
 // First: zod is told it may not compile, before the AI SDK builds a schema as it loads (`chat-zod.mjs`).
 import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
-import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
+import { CHAT_ANSWER_DECISIONS, CHAT_ANSWER_KINDS, CHAT_ANSWER_LINE, CHAT_ANSWER_WHY, CHAT_ASKED_LINE, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_CONFIRMED_WORDS, CHAT_FILLED_WORDS, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, fillLine, fillLinkOf, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD, CHAT_UNDONE_WORDS, answerAskedBy, answerChoiceWords, answerNoteText, answerSentWords, askStates, cardKey, chatStateLine, confirmedKeys, messageView, proposalLine, waitingWords } from "./chat-parts.mjs";
 import { answerNodes } from "./chat-markdown-dom.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
@@ -243,18 +243,44 @@ function cardNode(proposal, { conv, call = null, key, confirmed, canConfirm, onC
   if (asked) card.setAttribute("data-asked-by", asked);
   const head = el("p", "fc-card__h");
   const what = el("span");
-  what.append(el("b", null, proposal.action), document.createTextNode(` ${proposalLine(proposal.body)}`));
+  // A new automation's card (issue #1359) names it so, with the form's fields it fills.
+  const filling = typeof proposal.fill === "string";
+  what.append(el("b", null, filling ? CHAT_FILL_TITLE : proposal.action), document.createTextNode(` ${filling ? fillLine(proposal.body?.trigger) : proposalLine(proposal.body)}`));
   head.append(what);
   card.append(el("p", "fc-appr__h", CHAT_ASKED_LINE), ...(proposal.card ? cardRowsNodes(proposal.card) : [head]));
   if (proposal.why) card.append(el("p", "fc-card__s", proposal.why));
   const said = el("p", "fc-card__s");
   said.setAttribute("data-chat-confirmed", "");
+  // Issue #1359 (the owner's decision 2): a new automation's card opens New automation's form filled, and writes nothing.
+  const fill = typeof proposal.fill === "string" ? fillLinkOf(proposal.fill, conv, call) : null;
   if (confirmed.has(key) || !canConfirm) {
-    said.textContent = confirmed.has(key) ? CHAT_CONFIRMED_WORDS : CHAT_READ_ONLY_CARD;
+    said.textContent = confirmed.has(key) ? (fill === null ? CHAT_CONFIRMED_WORDS : CHAT_FILLED_WORDS) : CHAT_READ_ONLY_CARD;
     card.append(said);
     return card;
   }
   const actions = el("div", "fc-card__a");
+  if (fill !== null) {
+    const open = el("a", "btn btn--sm", CHAT_FILL_LABEL);
+    open.href = fill;
+    open.setAttribute("data-chat-fill", "");
+    actions.append(open, el("span", "fc-card__s", CHAT_FILL_FOOT));
+    said.hidden = true;
+    card.append(actions, said);
+    // Opened, it is settled here and in the conversation's note, so it no longer counts as waiting; the page then opens.
+    open.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      confirmed.add(key);
+      actions.hidden = true;
+      said.hidden = false;
+      said.textContent = CHAT_FILLED_WORDS;
+      const go = () => window.location.assign(fill);
+      if (!conv) return go();
+      void Promise.resolve(post("/api/chat/note", { conv, key, text: "You opened the proposed automation in New automation's form." })).then((got) => setDockWaiting(got?.body?.waiting)).finally(go);
+      onConfirmed(key);
+    });
+    return card;
+  }
   const review = el("button", "btn btn--confirm btn--sm", "Review and confirm");
   review.type = "button";
   review.setAttribute("data-chat-review", "");

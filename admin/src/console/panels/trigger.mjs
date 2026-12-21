@@ -189,7 +189,7 @@ export const HAND_FIELDS = Object.freeze([
   "thinkingLevel",
 ]);
 /** The keys of Set by a person here that the page's own two forms do not hold: the third form's choices. */
-const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));
+export const OTHER_PERSON_KEYS = Object.freeze(TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "image" && k !== "skillsDir"));
 /** Why `run.kind` has no form, in words. */
 export const KIND_STAYS_TEXT = "Its kind (run.kind) stays as it is: it follows what starts this trigger, and a trigger of another kind is a new trigger. Add that one, then delete this one.";
 /**

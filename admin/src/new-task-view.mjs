@@ -128,7 +128,7 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const asked = picked ?? setFor ?? (query.automation === undefined ? fits : undefined);
   const automation = asked ?? (unplaced ? null : automations.find((a) => a.not === null)) ?? null;
   const reserve = automation === null ? (folder === null ? null : reserveOf({ kind: "local" })) : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
-  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, ...(reserve?.pool ? { pool: reserve.pool } : {}), projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
+  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, ...(reserve?.pool ? { pool: reserve.pool } : {}), ...(reserve?.noLimit === true ? { capLifted: true } : {}), projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
 }
 
 /**
