@@ -756,12 +756,13 @@ test("docs/console.md's actions table has the card's action, by the button a per
   assert.match(read("admin/src/action-policy.mjs"), /"trigger-environment-edit": rule\("person",/);
 });
 
-test("what a trigger's jobs get stays Built, and its old card names the Work first card that replaces it (#1352)", () => {
+test("what a trigger's jobs get went with its page: its old card's row names the Work first card that replaced it (#1352, #1359)", () => {
   // #1352 decided one layout: the old Automation group left the published design for design/legacy, which names each
-  // old card's replacement. The built card keeps its status until the issue that replaces its page deletes it.
+  // old card's replacement. #1359 built the page and deleted the card; the row stays, and no status is kept for a card gone.
   assert.match(read("design/legacy/README.md"), /^\| TriggerEnvironment \| WorkAutomationHistory \| What its jobs get, on each machine \|$/m);
+  assert.equal(nodeFs.existsSync(new URL("../../design/legacy/components/TriggerEnvironment/", import.meta.url)), false);
   const markers = read("design/tools/fix_markers.py");
-  assert.match(markers, /\*\*\{n: \(BUILT, "Built by #800, parts 2 and 3: what a trigger's jobs get/);
+  assert.doesNotMatch(markers, /"TriggerEnvironment"|Built by #800, parts 2 and 3/);
 });
 
 

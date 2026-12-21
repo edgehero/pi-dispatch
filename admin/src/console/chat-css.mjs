@@ -123,7 +123,7 @@ export const PROJECT_DOCK_MAX = 1544;
  * `--side-w`, 470 px, and `.cols--wide-side`, 560 px) stands in one column beside the open dock: 1,699 and 1,789 px as
  * served. Beside the dock the page keeps the window less 724 px (716 at 1,440), so the main column kept the window less
  * 1,210 px: 230 px at 1,440, where a resident's page drew its questions about 25 characters to a line. From 1,700 px it
- * keeps 490, the width residents-css.mjs measured a resident page's tables for. A layout that sets columns of its own
+ * keeps 490, the width a resident page's old tables were measured for (issue #1167). A layout that sets columns of its own
  * (`OWN_COLUMNS`) is left as it is, and the project's stacks beside the dock already (#1242). A residual this leaves:
  * without the dock a plain `.cols` stands in two columns from 989 px as served, its main column under 490 px up to
  * 1,279 px (262 at 1,024), and `.cols--wide-side` up to 1,369 px (137 at 989), since bundle.css's own breakpoint is the old

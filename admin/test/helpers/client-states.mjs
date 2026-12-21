@@ -16,7 +16,7 @@
  */
 
 /** The ledgers whose "state" elements must each be reached here. */
-export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "TriggerEnvironment", "WorkConfirm", "WorkLive"]);
+export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "SignIn", "AccessStates", "WorkAutomationEdit", "WorkConfirm", "WorkLive"]);
 
 const row = (card, state, reached) => Object.freeze({ card, state, reached });
 
@@ -92,12 +92,12 @@ export const CLIENT_STATES = Object.freeze([
   // Issue #882: the Sign-in code field.
   row("SignIn", "A typed code signs in and lands where the answer says, the field cleared at once", T.code),
   row("SignIn", "A code that did not work says so in its own notice", T.codeRefused),
-  // TriggerEnvironment
-  row("TriggerEnvironment", "The bar collects the changes, with Preview the change and Discard", T.getsBar),
-  row("TriggerEnvironment", "Discard is the form's reset, and takes a preview of it away", T.getsDiscard),
-  row("TriggerEnvironment", "Each change is sent, and nothing else", T.getsBody),
-  row("TriggerEnvironment", "Any move of a control closes a preview it no longer matches", T.getsMoveCloses),
-  row("TriggerEnvironment", "Nothing to preview, and a refusal under no field", T.getsNothing),
+  // WorkAutomationEdit: the Edit tab's bar (the TriggerEnvironment card's until #1359 deleted it with its page)
+  row("WorkAutomationEdit", "The bar collects the changes, with Preview the change and Discard", T.getsBar),
+  row("WorkAutomationEdit", "Discard is the form's reset, and takes a preview of it away", T.getsDiscard),
+  row("WorkAutomationEdit", "Each change is sent, and nothing else", T.getsBody),
+  row("WorkAutomationEdit", "Any move of a control closes a preview it no longer matches", T.getsMoveCloses),
+  row("WorkAutomationEdit", "Nothing to preview, and a refusal under no field", T.getsNothing),
   // AccessStates: the link page's states are panels in its ledger (p-link-wait, -used, -expired, -signed-in, -nocode).
   row("AccessStates", "p-link-expired", T.linkEnds),
   row("AccessStates", "p-link-signed-in", T.linkEnds),

@@ -111,7 +111,7 @@ async function previewed(barOpts = {}) {
   return w;
 }
 
-// ---- what a trigger's jobs get (TriggerEnvironment) ---------------------------------------------------------------
+// ---- what a trigger's jobs get (WorkAutomationEdit's Edit tab) ---------------------------------------------------------------
 
 const GETS = "trigger-environment-edit";
 const moved = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
