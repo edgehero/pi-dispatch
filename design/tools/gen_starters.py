@@ -8,12 +8,11 @@ anything of the same name, and Undo removes what it added and nothing else.
 Setup starts with one model login, which opens the fleet chat (#1191); the chat asks the questions and applies the
 starters with one approval, then stays beside every page.
 
-Six cards:
+Four cards (a starter's own page was StarterApply's, and is WorkAutomations' now, #1359):
 - SetupLogin: one command, then a model login: an API key, Sign in with ChatGPT, or a Claude subscription.
 - SetupChat: the fleet chat sets up the rest: what it is for, where the work lives, which model does what, and the
   starters, applied with one approval.
 - SetupQuestions: the same questions as forms, for anyone who would rather not chat.
-- StarterApply: Apply Marketing as one preview, a clash refused, and Undo.
 - SetupReady: what is ready after the three questions, the one terminal step left, and the fleet chat beside it."""
 from pulse import *
 from gen_config2 import code, COMMON_CSS
@@ -161,48 +160,6 @@ def setup_chat():
                 sub="4 of 6", id_="p-setup-progress")
     inner = f'<div class="cols sc-cols"><div class="stack">{chat}</div><div class="stack">{prog}{done_card()}</div></div>'
     return with_chat_button(shell("Overview", inner, "Set up pi-dispatch", sub="With the fleet chat, on the model you signed in with.", parked=0), on=True)
-
-
-# ---------------------------------------------------------------- StarterApply
-DIFF_TRIG = [("ctx", '"modelRoles": {'),
-             ("add", f'  "marketing": {{ "strong": "{STRONG}", "cheap": "{CHEAP}" }},'),
-             ("ctx", '  ...'), ("ctx", '},'), ("ctx", '"triggers": ['),
-             ("add", '  { "on": { "type": "label", "label": "pi:draft" },'),
-             ("add", '    "run": { "kind": "github", "flow": "draft-post", "model": "role:cheap" } },'),
-             ("add", '  { "on": { "type": "cron", "name": "weekly-notes", "schedule": "0 6 * * 1" },'),
-             ("add", '    "run": { "kind": "github", "flow": "weekly-notes", "model": "role:strong" } },'),
-             ("ctx", '  ...'), ("ctx", '],'), ("ctx", '"residents": {'),
-             ("add", '  "drafts": { "purpose": "Keeps the drafts waiting and asks before any is final", "models": ["role:cheap"], "dayHoldUsd": "1.00", ... },'),
-             ("ctx", '}')]
-DIFF_PROJ = [("ctx", '"projects": ['), ("add", '  { "id": "marketing", "members": ["github:acme/site"] },'), ("ctx", '  ...')]
-DIFF_LIM = [("ctx", '"limits": ['), ("add", f'  {{ "scope": "project:marketing", "dayUsd": {CAP.split(".")[0]} }},'), ("ctx", '  ...')]
-FLOWS = [("draft-post", 38), ("weekly-notes", 52), ("drafts-page", 41)]
-
-
-def apply_page():
-    files = (diff("triggers.json: 2 triggers, 1 resident, 2 roles", DIFF_TRIG)
-             + '<div class="st-gap"></div>' + diff("projects.json: 1 project", DIFF_PROJ)
-             + '<div class="st-gap"></div>' + diff("scoped-limits.json: its day cap", DIFF_LIM)
-             + '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">starters/marketing/skills/{n}/SKILL.md</span><span>new, {l} lines</span></li>' for n, l in FLOWS) + "</ul>")
-    form = f"""<div class="st-form">
-  <div class="field"><label for="st-cap">Day cap for marketing</label><input id="st-cap" class="input input--code" value="{CAP}"></div>
-  <div class="field st-grow"><label for="st-repo">Its repository</label><input id="st-repo" class="input input--code" value="github:acme/site"></div>
-</div>"""
-    pv = confirm("paid", "Apply Marketing", [
-        f"<b>Writes 3 files and adds 3 flows</b>, all shown here: 2 triggers, the <b>drafts</b> resident, the project <b>marketing</b> with a day cap of <b>${CAP}</b>, and its two roles: strong is {code(STRONG)}, cheap is {code(CHEAP)}.",
-        "The flows go into starters/marketing/skills on this computer, named by each trigger's skillsDir, so no repository changes.",
-        "Nothing of the same name exists, so nothing is overwritten.",
-        f"It can spend from its first trigger: a label pi:draft on acme/site, or Monday 06:00 UTC. At most ${CAP} a day.",
-        "Nothing is sent or posted anywhere: it drafts, and a person answers before anything is final.",
-        "Audited as <b>starter-apply</b>.",
-    ], "Undo Marketing: removes what it added, and nothing else", "Apply Marketing")
-    readme = card("Marketing drafts", '<p>For a founder or a small team who knows what to say and has no time to write it five ways. It drafts; you read, change and send.</p><h4 class="st-h">A typical day</h4><p>About $0.50 a day on API keys at list price. An empty inbox costs one short look at the folder.</p><h4 class="st-h">What to connect</h4><p>Buffer, LinkedIn or X: not part of this release, nothing is posted for you.</p>', sub="its README", id_="p-starter-readme")
-    parts = card("What it sets up", '<ul class="rows">' + "".join(f'<li class="rowpill"><span class="code">{k}</span><span>{w}</span><span>{r}</span></li>' for k, w, r in [("repurpose", "hourly on weekdays", "explorer"), ("release-post", "Thursdays", "strong"), ("newsletter", "first Friday", "strong"), ("editor", "a desk, all day", "cheap")]) + '</ul>', id_="p-starter-parts")
-    apply = card("Apply it", form + f'<div class="st-pv">{files}{pv}</div>', sub="preview open", id_="p-starter-apply")
-    flist = card("Its files", '<ul class="rows st-flows">' + "".join(f'<li class="rowpill">{sm("skill")}<span class="code">starters/marketing/skills/{n}/SKILL.md</span><span>{l} lines</span></li>' for n, l in FLOWS) + '</ul>', id_="p-starter-files")
-    left, right = readme, parts + apply + flist
-    inner = f'<div class="cols st-two"><div class="stack">{left}</div><div class="stack">{right}</div></div>'
-    return shell("Automation", inner, "Apply Marketing", sub="One preview of everything it writes, then one Confirm.", back="Starters")
 
 
 # ---------------------------------------------------------------- SetupReady
@@ -405,26 +362,6 @@ README = {
 
 **Fixture note.** build3, the login, the chosen starters and models are sample data for a new deployment, as on SetupScreen.
 """,
-"StarterApply": f"""One starter's page: its README, what it sets up, its files, and the form whose preview shows every file the Confirm writes.
-
-**How a person uses it.**
-- **Its README**: what it does, a typical day, what it needs, what it sets up, its desk, what to connect, and undoing it.
-- **What it sets up**: each part, when it runs, its flow, its role and its cap per run, and its desk with its day hold.
-- **Apply it**: where the work lives (a forge and a repository, a folder on this computer, or both), the parts to leave out and the optional ones to add, and a lower day cap. The preview shows a diff of each file: the triggers and desks, the project, its cap and the starter's files; a clash is refused before anything is written.
-- **Its files**: what the Confirm writes to `starters/<name>/`, by path and size.
-
-**Panels.** `p-starter-readme`, `p-starter-parts`, `p-starter-apply`, `p-starter-files`.
-
-**The server provides.** The starter's own files, and the preview and Confirm of `starter-apply`: each write re-checked against the preview, a later refused write taking the earlier ones back, a ledger so Undo is exact.
-
-**Who sees what.** Operators apply. Viewers read the README, the parts and the files.
-
-**Why it works this way.** One preview for everything keeps a starter from landing half applied. Never overwriting by name means applying one cannot change what a person already runs, and two starters can sit side by side, sharing a project when they share a repository or folder.
-
-**Decided** (Rob, 5 Dec): flows go into the deployment's `starters/` folder through each trigger's `skillsDir`; roles are `strong` and `cheap`, `explorer` taking cheap; each starter sets a small project day cap; no starter wires in an MCP server.
-
-**Fixture note.** The page shows Dev team over this release's own starter.
-""",
 "SetupReady": f"""What is ready after setup, the one step left that needs a terminal and why, and the fleet chat docked beside it, carrying on the setup conversation.
 
 **How a person uses it.**
@@ -455,8 +392,6 @@ if __name__ == "__main__":
           "Set up pi-dispatch, with the fleet chat", setup_chat(), CSS)
     write("SetupQuestions", card_marker("Overview", 1300, 1440, "Setup without the chat: the same questions as forms, after the model login"),
           "Set up without the chat", setup_questions(), CSS)
-    write("StarterApply", card_marker("Configuration", 1700, 1440, "Apply a starter: every file and entry as one diff, one Confirm, a clash refused, and Undo"),
-          "Apply Marketing", apply_page(), CSS)
     write("SetupReady", card_marker("Overview", 1100, 1440, "After setup: what is ready, the one terminal step left and why, and the fleet chat docked beside it"),
           "pi-dispatch is ready", setup_ready(), CSS)
     for name, text in README.items():

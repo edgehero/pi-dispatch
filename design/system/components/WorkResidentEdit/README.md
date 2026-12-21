@@ -1,6 +1,6 @@
 An always-on automation's Edit tab: its entry in eight groups, only the changed ones open, beside the change in words. Then adding one from nothing, and the list of all of them with what needs a look.
 
-**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry names no model says it spends nothing. The section's tab keeps the word Residents until the part of #1359 that renames the old ones.
+**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry names no model says it spends nothing. The section's tab and the list's title say Always on, as this card does (#1359).
 
 **How a person uses it.**
 The card draws the page first. Under a dashed line come its other tabs, each with its address, and then the card's own explanation: a part opened, a state, another automation, the page as another role reads it. Those are marked *For whoever builds it, not on the page*, and no page draws them together.

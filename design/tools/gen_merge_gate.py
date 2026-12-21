@@ -1,11 +1,9 @@
 """Merge grants per trigger (#834), as built: shadow mode, where the gate records "would merge" or why not and a person
 still merges, and merge mode, where the worker merges with a merge identity once every condition holds.
 
-Two cards:
-- TriggerMergeGrant: a trigger's grant (runs, paths, limits, review), the floor no grant overrides, what merging stands on,
-  and the person-only preview that turns shadow off.
-- RunMergeGate: a run's merge gate against its exact head commit: each condition, a merged run, and every outcome the
-  gate can record."""
+One card: RunMergeGate, a run's merge gate against its exact head commit: each condition, a merged run, and every
+outcome the gate can record. A trigger's grant was TriggerMergeGrant's, whose page is WorkAutomation's Merging tab now
+(#1359), and its card went with it."""
 from pulse import *
 from gen_config2 import table, code, COMMON_CSS
 
@@ -23,44 +21,6 @@ def line(tone, glyph, text):
 
 
 HEAD = "7e2c19a"
-FLOOR = [".pi/ and .agents/ anywhere, and AGENTS.md and CLAUDE.md at the root: what every later job loads",
-         "CI and review rules: .github/, CODEOWNERS, .gitlab/, .forgejo/, the other CI folders and files, .gitmodules, .gitattributes",
-         "Renames, copies, symlinks, submodules and binary files",
-         "Manifests and lockfiles: package.json, package-lock.json and their kind, unless the grant allows them"]
-
-
-# ---------------------------------------------------------------- TriggerMergeGrant
-def grant_page():
-    grant = facts([
-        ("Mode", line("idle", "eye", "Shadow: the gate records what it would do, and a person still merges")),
-        ("Runs it covers", "cron, with its task from the file"),
-        ("Paths", f"{code('docs/**')}, read from the forge, never from the job"),
-        ("Limits", "10 files, 300 lines"),
-        ("Manifests and lockfiles", "On the floor"),
-        ("A second agent&#39;s review", f"Flow {code('review')}, read only, on the head commit, up to $0.30"),
-    ], 1)
-    p_grant = card("Merge grant", grant + f'<div class="mg-act">{btn("Turn shadow off", "danger", "play")}</div>',
-                   sub="written by hand in triggers.json", id_="p-trigger-merge")
-    floor = card("Never merged, whatever the paths say", '<ul class="mg-floor">' + "".join(f"<li>{sm('shield')}<span>{f}</span></li>" for f in FLOOR) + "</ul>"
-                 + '<p class="mg-foot">A change touching any of these is left for a person, with the reason named.</p>', sub="the floor", id_="p-trigger-merge-floor")
-    branch = card("What merging stands on", f"""<ul class="mg-checks">
-  <li>{line('ok', 'done', 'A merge identity on this host, a second GitHub App no job holds')}</li>
-  <li>{line('ok', 'done', '1 approving review, which only the merge identity gives')}</li>
-  <li>{line('ok', 'done', 'Stale approvals dismissed on a push, and the checks the branch names')}</li>
-  <li>{line('ok', 'done', 'No code owner&#39;s review required: the merge identity cannot give one')}</li>
-</ul><p class="mg-foot">The gate reads the branch&#39;s rulesets and its classic rule before every merge, and each run&#39;s page shows what it read.</p>""", id_="p-trigger-merge-branch")
-    pv = confirm("danger", "Turn shadow off for trigger row 8", [
-        "When every condition of its merge grant holds for a pull request&#39;s exact head commit, the worker approves that commit and merges it with the merge identity.",
-        f"Its paths ({code('docs/**')}), at most 10 files and 300 lines, the floor, the checks, a second agent&#39;s review and the default branch&#39;s protection still decide; anything unknown leaves the pull request for a person.",
-        "A worker with no merge identity, or whose jobs do not run as a GitHub App, leaves every run merge-identity-missing: pi-dispatch doctor on each worker says whether it has one.",
-        "A merge cannot be taken back, only reverted.",
-        "It applies from the gate&#39;s next look, on each host whose worker reads this triggers file.",
-        "Audited as <b>merge-grant-on</b>.",
-    ], "Back to shadow for trigger row 8", "Turn shadow off for trigger row 8")
-    p_on = card("Turning shadow off", pv, sub="preview open, a person only", id_="p-trigger-merge-on")
-    inner = (f'<div class="cols mg-two"><div class="stack">{p_grant}{p_on}</div><div class="stack">{floor}{branch}</div></div>')
-    sub = f'<span class="mg-lead">{sm("clock")}cron <span class="code">0 3 * * *</span><span class="muted">→ flow</span><b>tidy-docs</b><span class="muted">on acme/web · row 8</span></span>'
-    return shell("Triggers", inner, "Trigger 8", sub=sub, back="Triggers")
 
 
 # ---------------------------------------------------------------- RunMergeGate
@@ -142,24 +102,6 @@ CSS = COMMON_CSS + """
 """
 
 README = {
-"TriggerMergeGrant": """A trigger's merge grant (#834): what it allows, what it never allows, what merging stands on, and the person-only preview that turns shadow off.
-
-**How a person uses it.**
-- **Merge grant**: the mode, the runs it covers, its paths, file and line limits, manifests and lockfiles, and the second agent's review. An operator turns shadow off here, or puts it back; everything else is written by hand in the reviewed triggers file.
-- **Turning shadow off**: a danger preview saying what the worker will then do, the file's diff, and that doctor on each worker says whether it has a merge identity. Audited as merge-grant-on; Back to shadow is its Undo, audited as merge-grant-shadow.
-- **Never merged, whatever the paths say**: the floor.
-- **What merging stands on**: the merge identity, and a default branch that requires an approving review, dismisses stale approvals, names its checks and requires no code owner's review.
-
-**Panels.** `p-trigger-merge`, `p-trigger-merge-on`, `p-trigger-merge-floor`, `p-trigger-merge-branch`.
-
-**The server provides.** The trigger's `run.mergeGrant`, the digest of the entry the page drew, the gate's decisions with how often a person agreed, and the preview's diff and ticket.
-
-**Who sees what.** Operators see Turn shadow off or Back to shadow. Viewers read the grant and its floor. An agent token reads the grant and can neither set it nor switch its mode.
-
-**Why it works this way.** A job's token can merge wherever the branch lets the worker merge, so merging needs something a job never holds: one approving review that only the host's merge identity gives, from deterministic worker code. No model decides that a merge happens.
-
-**Fixture note.** Trigger 8, its task, paths and limits are #834's example. The review's cap is sample data.
-""",
 "RunMergeGate": """A run's merge gate (#834) against its exact head commit: each condition, a merged run, and every outcome it can record.
 
 **How a person uses it.**
@@ -181,8 +123,6 @@ README = {
 }
 
 if __name__ == "__main__":
-    write("TriggerMergeGrant", card_marker("Triggers", 1300, 1440, "A trigger's merge grant: its paths and limits, the floor, what merging stands on, and the preview that turns shadow off"),
-          "Trigger 8, merge grant", grant_page(), CSS)
     write("RunMergeGate", card_marker("Runs", 1300, 1440, "A run's merge gate against its head commit: each condition, merged, would merge, or why not"),
           "Run gh-d0c5, merge gate", run_page(), CSS)
     for name, text in README.items():
