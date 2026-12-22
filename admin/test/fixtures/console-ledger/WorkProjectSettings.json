@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettings",
   "pr": 1309,
-  "words": "8882fbd5e77a81c1c85f3d92c292ec3b21665889e090b1bf679accf5dc4d6539",
+  "words": "a85aeea50230d2eb3de517d998681ec555545fdd6a83998beaebf248425cde44",
   "elements": [
     {"el":"p-wps-defaults","kind":"panel","status":"new","as":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#projectDefaults","golden":["project.operator","project.viewer","panels/project-opted-out.operator"],"shows":"Defaults this project opts out of","reason":"built on today's project settings, in that page's card"},
     {"el":"Defaults this project opts out of: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off","kind":"readme","status":"new","panel":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#PROJECT_DEFAULTS_WORDS","holds":"up to 3 tries","golden":["panels/project-opted-out.operator"],"shows":["Follow-ups","pi fixes its own failed checks and conflicts, up to 3 tries","aria-checked=\"false\""],"reason":"follow-ups alone: the relay (#1311), Draft a fix (#1314), the snapshot (#1329) and merging back to shadow (#1315) are no setting yet, and each adds its row when it is built"},
@@ -9,6 +9,7 @@
     {"el":"A viewer, and a read-only console, read whether each is on, with no switch","kind":"state","status":"new","panel":"p-proj-defaults","source":"admin/src/console/kit.mjs#switchHtml","golden":["panels/project-opted-out.viewer"],"shows":"aria-label=\"Follow-ups: off\""},
     {"el":"p-wps-network","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; its council and what it opts out of are built, on today's project settings"},
     {"el":"p-wps-health","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; its council and what it opts out of are built, on today's project settings"},
+    {"el":"p-wps-kinds","kind":"panel","status":"illustrative","reason":"which label or issue makes a finished task product, upkeep or the pipeline's own: #1572 builds it with the week's result"},
     {"el":"p-wps-size","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; its council and what it opts out of are built, on today's project settings"},
     {"el":"p-wps-loads","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; its council and what it opts out of are built, on today's project settings"},
     {"el":"p-wps-members","kind":"panel","status":"illustrative","reason":"a project's Settings as a whole, which #1363 redraws; its council and what it opts out of are built, on today's project settings"},

@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkQuestions", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
+    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkQuestions", "WorkDecisions", "WorkApproveChange", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
     "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkNetwork", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
@@ -64,6 +64,8 @@ STATUS = {
     "WorkTask": (BUILT, "Built by #1357 with #1239 and #1355, part of #1352: a task's page with its request in full, every way to answer and Withdraw, and the answer rule's page; and by #1240: what its project's council made of the request; and by #1470: a To do, its steps, its report and the day it waits for."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
+    "WorkDecisions": (PLANNED, "#1573. The decisions a goal waits for first on Home, and Needs you in three kinds. Its parts move into WorkHome, WorkNeedsYou and WorkRoadmap when it is built."),
+    "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
     "WorkQuestions": (PLANNED, "#1566, #1567 and #1568. A set of questions, the paused sandbox and a task's finish line, in the one layout of #1352."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),
@@ -71,7 +73,7 @@ STATUS = {
     "WorkViews": (PLANNED, "#1328. Project views, in the one layout of #1352."),
     "WorkIntegrations": (PLANNED, "#1323. An integration in one Confirm, in the one layout of #1352."),
     "WorkCredentials": (PLANNED, "#1311. What jobs hold, in the one layout of #1352."),
-    "WorkOutcomes": (PLANNED, "#1308. Run outcomes and #1327's delivered work, in the one layout of #1352."),
+    "WorkOutcomes": (PLANNED, "#1308. Run outcomes and #1327's delivered work, with the week's result first (#1572), in the one layout of #1352."),
     "WorkRoadmapItem": (BUILT, "Built by #1363, part of #1352: one roadmap item's page, its lane and why with Pin and Move, its parent and parts, what it waits on and holds up, what it may cost and cost so far, its history, and the work on no lane with Add by reference and Make a new item."),
     "WorkRoadmap": (BUILT, "Built by #1363, part of #1352: a project's Roadmap tab, its goals, lanes, a plan, what waits for you, what changed, how it is kept as controls and its timeline. The goal's slack and path wait for #1308; Last update opens WorkRoadmapRun."),
     "WorkRoadmapRun": (BUILT, "Built by #1363, part of #1352: the newest update of a project's roadmap, what it read, each change with its reason and result, the checks in the judge's order and every state the roadmap can be in. An older update's snapshot and plan are not kept."),

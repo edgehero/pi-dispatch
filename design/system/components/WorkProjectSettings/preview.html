@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=5280 width=1440 subtitle="A project&#x27;s Settings: council, health, size, loads, members, limits" -->
+<!-- @dsCard group="Projects" height=5620 width=1440 subtitle="A project&#x27;s Settings: council, health, size, loads, members, limits" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -310,6 +310,9 @@
 </section><section class="wf-card" id="p-wps-health" data-panel>
   <div class="wf-card__h"><h2>Health targets</h2></div>
   <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Target</th><th scope="col">At most</th><th scope="col">Now</th></tr></thead><tbody><tr><td>CI on main red</td><td>4h</td><td>6h: filed as api#171</td></tr><tr><td>Open security issues</td><td>0</td><td>0</td></tr><tr><td>Oldest open bug</td><td>14 days</td><td>9 days</td></tr></tbody></table></div><p class="wf-sys__l">Measured without a model every 30 minutes. A target that is off becomes one issue, closed when it is met.</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Change targets</a></div>
+</section><section class="wf-card" id="p-wps-kinds" data-panel>
+  <div class="wf-card__h"><h2>What each task was for</h2></div>
+  <div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Kind</th><th scope="col">Labels</th><th scope="col">Also</th></tr></thead><tbody><tr><td>Product</td><td>feature, bug</td><td></td></tr><tr><td>Upkeep</td><td>docs, dependencies</td><td></td></tr><tr><td>The pipeline itself</td><td>ci</td><td>issues a health target files</td></tr></tbody></table></div><p class="wf-sys__l">Where two rules fit, the lower row counts. A task that no rule covers is not sorted, and is never counted as product. No model and no title decides it (#1572).</p><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Change</a></div>
 </section><section class="wf-card" id="p-wps-size" data-panel>
   <div class="wf-card__h"><h2>Job size</h2></div>
   <dl class="wf-props"><div><dt>Given</dt><dd>8 GiB and 4 CPUs a job</dd></div><div><dt>Used</dt><dd>p95 peak 2.1 GiB over 23 runs; none reached the limit; the median run used 0.9 cores</dd></div><div><dt>Suggested</dt><dd>4 GiB and 2 CPUs</dd></div></dl><div class="tk__acts"><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-eye"/></svg>Preview this size</a></div>

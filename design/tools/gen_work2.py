@@ -82,7 +82,8 @@ def projects_page():
 def project_page():
     goal = wcard("Goal", f"""<p class="wf-q">Stable exports for the billing launch on 15 Jan.</p>
   <div class="tk__prog">{pbar(14 / 22, "ok", "14 of 22 tasks merged", h=8)}<small>14 of 22 merged</small></div>
-  <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>""",
+  <p class="wf-goal">{sm("flag")}<span><b>7 days of slack.</b> On its path: api#131 (waits for you), then api#140 and billing#270.</span></p>
+  <p class="wf-goal">{sm("flag")}<span><b>It waits for 6 decisions,</b> the price of exports first. <a class="link" href="#">Decide</a></span></p>""",
                  id_="p-wp-goal", end='<a class="link" href="#">Roadmap</a>')
     lanes = [("line", "In line", ["Retry exports on HTTP 429"]), ("work", "Working", ["Clear error for expired keys"]),
              ("you", "Needs you", ["Export limit: per API key or per account?"]), ("review", "In review", ["Rotate the staging key", "Export filters (2 parts)"]),
@@ -91,7 +92,8 @@ def project_page():
     cols = "".join(f'<div class="mini tone-{lt[k]}"><b>{n} <span>{len(ts)}</span></b>' + "".join(f"<span>{t}</span>" for t in ts) + "</div>" for k, n, ts in lanes)
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
     delivered = wcard("Delivered, last 30 days", stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
-                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]),
+                                                         ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) +
+                      '<p class="wf-sys__l"><b>Last week the billing launch moved 1 task.</b> 3 product tasks finished, and 3 of the pipeline&#39;s own. <a class="link" href="#">The week</a></p>',
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="hl">
   <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, waiting for a person to start a repair</small></span></li>
@@ -503,6 +505,9 @@ ISSUES = [
     (1566, "A run asks everything it needs in one set of questions", "WorkQuestions (the set, Submit)"),
     (1567, "A question pauses the sandbox for up to 24 hours, never long with a lock", "WorkQuestions (The line under a question)"),
     (1568, "A task gets a finish line, settled answers and three rounds", "WorkQuestions (How should this task end, Done means)"),
+    (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
+    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
+    (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkDecisions, WorkProject (Goal)"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -633,10 +638,10 @@ README2 = {
 
 **How a person uses it.**
 - **Tabs**: Overview, Board, Roadmap, Timeline, a view the project made (Exports migration), Skills (WorkSkills), Settings.
-- **Goal**: how much of it is done and how much slack is left, and what is on its path.
+- **Goal**: how much of it is done and how much slack is left, what is on its path, and how many decisions it waits for (#1573).
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles.
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none.
-- **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted.
+- **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted. Under it last week's sentence, with the way to the week on Outcomes (#1572).
 - **Views** (#1328, #1329): the board, a table the project shaped, and a view pi drew in a sealed frame. New view, or ask pi to propose one.
 - **Health** (#1316): each target, its last value, since when it is off, and the issue filed for it; the repair in shadow, which starts nothing.
 - **What api knows** (#1317): standing answers, the ones to re-confirm, and a note pi proposes with its source: Adopt, Edit then adopt, or Dismiss.
