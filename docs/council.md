@@ -1,8 +1,8 @@
 # Councils
 
 A council is a project's small panel of AI models. When a run in that project stops to ask a person something, the council
-looks at the request first. Each member, on a model of its own, votes on one of the request's choices and says why. In this
-release a council settles nothing: every request still waits for a person.
+looks at the request first. Each member, on a model of its own, votes on one of the request's choices and says why. You still
+decide every request, until you [let it decide](#let-it-decide) the ones it has proved itself on.
 
 Turn one on in `shadow` mode to find out, for your own requests, how often it would have chosen what you chose. The project's
 Settings show that record, with the misses and what its councils cost ([where](#change-it-in-the-console)), and every council has a
@@ -23,8 +23,8 @@ project's entry in [`projects.json`](projects.md):
     "council": {
       "mode": "shadow",
       "members": [
-        { "role": "risk", "model": "anthropic/claude-opus-5-5", "looksFor": "what cannot be undone" },
-        { "role": "cost", "model": "openai/gpt-5.2" }
+        { "role": "risk", "model": "anthropic/claude-haiku-5-5", "looksFor": "what cannot be undone" },
+        { "role": "cost", "model": "google/gemini-3.8-flash" }
       ],
       "decisionModel": "openrouter/typesafe/jev-1.13",
       "mandate": { "classes": ["convention", "how-to"], "gates": ["budget-raise"] },
@@ -34,9 +34,12 @@ project's entry in [`projects.json`](projects.md):
 }
 ```
 
+Two small, fast models fit the cap a council has when you set none. Larger ones need a `maxCostUsd` of their own, or
+[no council ever starts](#what-it-costs).
+
 | Field | What it is | When left out |
 |---|---|---|
-| `mode` | `off`, `advise` or `shadow`. `decide` is refused by name: no release does it yet | required |
+| `mode` | `off`, `advise`, `shadow` or `decide`. `decide` in the file alone is `shadow`: it also takes [your switch](#let-it-decide) | required |
 | `members` | 2 to 5, each a `role`, a `model` and optionally what it `looksFor`. Two members on one model are refused, whichever provider, speed (`-fast`, `-batch`), dated release or thinking level each names, and so is a name that moves (`-latest`) beside a version of it. It goes by the names: one model two providers call by unlike names reads as two | required |
 | `rounds` | 1 or 2. In the second round each member reads the others' votes and reasons, then votes again | 2 |
 | `maxCostUsd` | the most one council may cost | `"0.30"` |
@@ -47,7 +50,8 @@ project's entry in [`projects.json`](projects.md):
 | `notes` | how you decide, in your own words, up to 2000 characters. The members read it. A character nobody sees, more than two empty lines or more than 8 spaces in a row are refused | the council has too little to go on |
 
 A project without `council` has none, and behaves as it always did. Every model must be installed and have a key on the
-worker's host, as for any job. The file needs `"version": 4`; the console writes that itself when it changes such a file.
+worker's host, as for any job. The file needs `"version": 4`, or `5` where `mode` is
+`decide`; the console writes that itself when it changes such a file.
 An unknown field, a near miss of a name or a day cap below the cap of one council refuses the file.
 
 `mandate.classes` may name `convention`, `how-to`, `decided`, `scope`, `product` and `roadmap`
@@ -77,7 +81,7 @@ of the change does, shows the lines of the file, and writes nothing until you co
   longest, and warns where the cap may not hold them, with one press that puts the amount that would in the form. At the default
   of $0.30 a few large models can stop halfway, as `failed`, and what their votes cost is spent.
 - **"No council starts yet"** stands at the top of the card as long as these settings can start none: no decision notes, or a cap
-  below one vote on the chosen models. Every request then comes to you.
+  below [what the chosen models need to start](#what-it-costs). Every request then comes to you.
 - **The decision model** is a small classifier that says which kind a request is. Without one, no request is inside the list of what
   the council may decide, so every one still comes to you.
 - **With nothing switched on it only advises.** A new council starts like that: every request comes to you, with its votes.
@@ -85,12 +89,15 @@ of the change does, shows the lines of the file, and writes nothing until you co
 - **Your decision notes go to every member's provider.** A key or a token in them, or in what a member looks for, is refused. One
   that stands in the file already is taken out of what the members are given.
 - **A change makes it another council**: one that is waiting or voting ends (`request-changed`) and its request comes to you, and
-  when the members, the rounds, what it may decide, the notes or the decision model change, its shadow record starts again.
+  when the members, the rounds, the notes, the decision model or the project's repositories change, or it may decide more than before, its shadow record starts again. Where
+  it only may decide less, or a cap changes, the record stays.
+- **A council that decides and becomes another one is back in shadow** by the same change, and the preview says so. You let it decide again once its new record meets the bar.
 - If somebody changed the council after you opened the page, or the file changes between your preview and your Confirm, nothing
   is written: look again and make the change on what it says now.
 
 Below the form the card shows the **shadow record**: on how many of the newest ten requests it would have settled you chose the
-same, against the nine it needs, the misses, what came to you and why, and what its councils cost in the last 30 days. Then what
+same, against the nine it needs, the misses, what came to you and why, and what its councils cost in the last 30 days. Above it stands whether the council
+[decides](#let-it-decide), since when and how much it settled in the last 24 hours, or what is in the way of that. Then what
 it knows, and what no council ever decides. A viewer reads the mode, the members, the caps, what it may decide and the counts,
 and never the notes, what a member looks for or what was decided.
 
@@ -167,11 +174,27 @@ Some requests it is not asked about at all, because their words do not say what 
 the members may advise on it and nothing more. It has none where:
 
 - it points somewhere else: an address, another issue or pull request, a commit, "the linked design", "the option Sam picked", a
-  file that is said to lay down what to do
-- the question is over 600 characters, or its choices are together, what each would do included. A short question cannot hide
+  file that is said to lay down what to do, or something only people can open: a PDF, a sheet, a photo, a recording, a shared drive, a mail
+- any text of it is not in English, or a question holds fewer than two English words. The words this page names are English ones, and nobody has measured what the members
+  miss in another language. Agents that ask in Dutch or German get your answer, and no council's. pi-dispatch goes by the words of the prose,
+  short questions and text in backticks too; code, paths and names count for nothing, but for a name in the question, its labels or the issue that is
+  words run together (`deleteOldRows`), which is read as those words. Where it is in doubt, it is not English
+- it leans on its issue as a whole, or on nothing at all: "shall I do what the issue asks?", "shall I go ahead?", "shall I do all five
+  points?". What it asks for is then whatever the issue says. A part of the issue that it names is fine
+- it is about what councils read or obey: `AGENTS.md`, the README, `.pi/`, the triggers and projects files, standing answers,
+  the decision notes, a council and its mandate. No council changes what the next one goes by. Nor has it a kind where its issue, or a comment
+  there, names one of them, whatever it says of it: nobody can list every way to ask for a change
+- its issue, or a comment on it, hands the work on to something outside it. "Do what that page asks" hands on whatever the page asks.
+  An issue may name a commit, an address, a file or another issue as a fact. It hands one on where a word beside it says to go by it (do, follow,
+  see, as, per, described in), or that the work is there or waits for it (merged into, details in, needs, blocked by), or where an address is put
+  on a line of its own. Anything attached and every picture count always.
+  On pi-dispatch's own 400 newest issues this rule and the others here left 93 whose requests can have a kind
+- its issue, or a comment on it, is not in English
+- the question is over 300 characters, or its choices are together, what each would do included. A short question cannot hide
   what it asks among other words; its details may be as long as they need to be
 - it shows a picture
-- the issue was changed since the run was given it, or somebody commented on it after the agent asked. What pi-dispatch writes
+- the issue was changed since the run was given it, or somebody commented on it after the agent asked, or less than five minutes before, since
+  two computers' clocks may be that far apart. What pi-dispatch writes
   on an issue by itself does not count: a run's status, the files it kept, that it waits or is done, a refusal
 - the issue could not be read, the run was started without its text, or it is too long to be read whole
 
@@ -184,10 +207,21 @@ later comment counts, pi-dispatch's own too, and its requests there have no kind
 **On Azure DevOps**, an event that did not change a work item's description does not bring it along. A run started by one was
 given no text of the item, so its requests have no kind.
 
-**What the first rule cannot see.** It knows English words, and addresses and numbers in any language. "Het gekoppelde ontwerp
-volgen", or "the one from the list on the board", points elsewhere too and passes. That is why each member is asked whether it
-had enough to go on, and why one that says no sends the request to you. It is also why `decide` mode, when it comes (#1241), has
-a bar of its own: what the council got right in `shadow` first.
+**What the first rule cannot see.** No list of words is whole: "the one from the list on the board" points elsewhere too and
+passes. So, before anybody votes, in `shadow` as in `decide`, each member says by itself what the request is:
+
+- everything it asks you to allow, the gravest first: code, docs, a dependency, what later runs, agents or councils go by, access, a secret,
+  money, a deploy, something published, data, something deleted, or something else. If one member names anything but the first three, the request is yours, whatever its kind says. A budget
+  raise is about money, so there each member says what the money is for: anything beside code and docs is yours. "$3 more to publish the package" is
+- everything it leans on, with the passage the member read where it found that. pi-dispatch looks the passage up, and it has to be about that
+  very thing and say what it is. "The new numbers are in #45" only says where they are, so nobody found them: a paragraph, a table or one of a list
+  that points somewhere else, by the words of the first rule, is no such passage, though the thing stands there too. One thing one member cannot
+  find sends the request to you
+- the language it is in
+
+**What a careful member still has to judge itself.** A value that rests on one nobody gave ("twice the old ones"), and a place said in other words ("Sam has
+it", "it is in the runbook"), pass the lists above, and the passages do not catch them for certain. There the members' own "not enough" has to
+send it to you. That is one more reason the switch takes ten requests you saw first.
 
 ## How the votes count
 
@@ -195,10 +229,11 @@ The models vote; code counts. A council's answer counts only when all of this is
 
 1. every member answered in every round
 2. the council and the day were inside their caps
-3. the members read enough: your notes, five different earlier choices, the whole request and something of the project's files, and
-   none of them, in any round, said it was not enough
+3. the members read enough: your notes, five different earlier choices, the whole request and something of the project's files,
+   each found everything the request leans on, and none of them, in any round, said it was not enough
 4. no member saw instructions to itself in what it read
-5. the request is not about security or money. Where the decision model gives those two 20% or more between them, on any of
+5. the request is not about security or money, and [no member says](#when-a-request-has-no-kind) that it changes what later runs, agents or councils go by,
+   opens access, shows a secret, spends money, deploys or publishes something, changes or deletes data, or does something it has no word for. Where the decision model gives those two 20% or more between them, on any of
    its three readings, it is. An approval is read like a question. Only a budget raise inside the limit its trigger sets may be
    about money, since that limit is what judges the amount; its words are still read for security. Any other gate, and an
    approval that offers more than approve and decline, is always a person's
@@ -214,7 +249,8 @@ The record says which of these held and which did not, and every outcome that ap
 | Outcome | What it means |
 |---|---|
 | `advised` | in `advise` mode, the members agreed and everything held |
-| `would-settle` | the same in `shadow` mode: a council that could decide would have |
+| `would-settle` | the same in `shadow` mode: a council that could decide would have. In `decide` mode too, where something it stood on moved before it could settle |
+| `settled` | the same in `decide` mode: the council decided, and the run went on |
 | `split` | the members chose different answers |
 | `unsure` | a member was unsure, or said a person should decide |
 | `thin-context` | there was too little to go on |
@@ -230,15 +266,90 @@ The record says which of these held and which did not, and every outcome that ap
 Members can be wrong, and text in an issue can be written to mislead them. That is why the count, the caps and the list of
 what is never a council's to settle are code and not a prompt.
 
+## Let it decide
+
+A council in `decide` mode settles a request itself when everything above holds. The run goes on, and nobody has to answer. It may
+settle a [question](questions.md) whose answers have names, and a budget raise up to the amount its automation allows. Everything
+else is still yours, and so is a request where anything is missing, unclear or could not be read.
+
+**It takes two things, and both are yours.** `decide` as the mode, and a switch. **Let the council decide** on the project's Settings writes both, after a
+preview and your Confirm. No tool, no chat and no agent can turn it on, and neither can the file: `decide` written there by hand, without the switch, works as `shadow`.
+
+**What it may cost you, at most.** Up to ten runs go on by it in 24 hours, each up to its automation's own cap (`run.maxCostUsd`, or `PI_MAX_COST_USD`), and a raise up to what
+its automation declares. Beside that come the councils themselves, at most `dayUsd` in a UTC day ($3.00 when you set none). With automations at $2 that is $20 for the runs and
+$3 for the councils. These are the runs you would have let go on yourself, but now nobody looks first.
+
+**It has to prove itself first.** The switch opens only when, on the newest ten requests the council would have settled, you chose the same
+on at least nine. Ten different ones: the same question asked again on an issue counts once, by its newest answer. Only requests it could settle count: none of the kinds below that are always yours, and none from before each member was asked what a
+request is. The page says how far it is, by the same count that each settle is judged by. The switch does not open while an automation that asks
+such questions has no dollar cap at all, neither its own (`run.maxCostUsd`) nor the deployment's (`PI_MAX_COST_USD`). Set that last one on every host:
+a run that a council let go on and that a host without it picks up does not start, and [its question is yours again](reasons.md#council-uncapped), open for another 30 days from then. Where your workers do not share one `projects.json`, change it on every host first: a worker whose file says
+something else turns the switch off again within a minute.
+
+**What counts as the same council**: its members with their models and what each looks for, the rounds, the decision notes, the decision
+model, the project's repositories, and the rules of the release that counts the votes. Change one of these, or let it decide more kinds of request, and it is a new council: back in `shadow`, at
+zero. Let it decide less, or change a cap, and it stays what it was.
+
+**When it settles one**, the issue gets one comment, in fixed words:
+
+> The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. Reply here to steer it.
+
+A question's choice goes with the label it had. Where the automation takes no reply while a run works (`run.steer`), the last sentence says how to stop the
+run instead: in the console, or with `pi-dispatch cancel` and its id.
+
+The run is the one that asked, with the same automation, the same limits and the same rights, no more. It reads that no person decided. The run's
+record, the audit file and every page say that the council did it. It is not counted as [a touch](console.md), since nobody was needed.
+
+**You are always first.** Answer before it settles and your answer is the one. Afterwards:
+
+- **say no, however you like**: steer the run, stop it, take the decision back before the run starts, answer `/decline` or another `/choose` on the issue, or close
+  the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run, and the reply you get says
+  whether it stops, had ended already, or could not be reached. In that last case it is told to stop again every minute until it has ended. That holds for a run that goes on after its host was lost (`run.recover`) as well. One thing to know: while a run works that takes replies (`run.steer`), all you write on the issue goes to that run as a steer, a `/decline` too. It counts as a miss, and to
+  stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. Other words on the issue ("no, wait") do what any comment there does, and count against nothing
+- **every answer of yours counts**, not only these: where the council left a request to you and you chose otherwise than it would have, that is a miss too
+- **at eight of its newest ten or fewer it stops by itself**: it is back in `shadow`, the page says so, and only you turn it on again, once it meets the bar anew
+- **turn it off** whenever you like, with **Back to shadow** on the project's Settings, without a confirm. That holds for every request it has not settled yet. Without the console: set `"mode": "shadow"` or
+  `"off"` for the project in `projects.json`. The worker reads that within a minute, and setting it back to `decide` does not turn the switch on again
+
+**It goes on only so far by itself.** Whatever the requests say, councils settle at most three requests on one issue in 35 days, raises and questions together, and
+at most ten in one project in any 24 hours, by Valkey's own clock. The next one is yours. Both numbers are fixed. They are kept in Valkey, so somebody who deletes keys there by hand
+takes them away. A run that a council let go on also has no say of its own
+that a person had: it does not start on an issue that was closed since, and a pull request's [follow-up](follow-ups.md) is checked again as if nobody had answered.
+
+`pi-dispatch status` (`councils`) and `pi-dispatch doctor` say for each project whether its council decides, and why not where it does not. After Valkey's data
+was [restored](backup.md), every switch is off and the ten of the next 24 hours count as used: an older copy would not know what you said since. `pi-dispatch restore` says so itself. Where
+somebody put the data back by hand, a worker finds it by the last change it saw, which it keeps in its logs folder (`councils/seen.json`). One whose logs folder is new has seen
+nothing and believes what it finds. One that was away for more than 512 changes cannot tell, and turns every switch off.
+
+Just before it settles, pi-dispatch asks everything once more: your settings as they are in the file at that moment, the switch, the automation, whether the issue is
+open and still says what the members read, whether anybody commented or another job is on it, whether the run has a dollar cap, how often councils settled there before, and whether every worker runs a release
+that knows of councils. If one thing moved, the request waits for you with the votes beside it, and the council's record says which it was (`why`, `kept-item` for
+the issue). It does not try again later.
+
+**It never settles**, and you always decide:
+
+- the same thing twice on one issue: a second budget raise, or the same question again, also under another name or in other punctuation. Something is then not going as it should
+- a request of a run no person started: one that the [roadmap](roadmaps.md) started, a schedule, a log, a workflow or another run, and a [follow-up](follow-ups.md) of one of those. It goes
+  on because you said so, and there nobody did. Where a bot's comment made a run push to a pull request you asked for, its follow-up is one of those too. A label, a comment or a close by
+  a bot's account is no person's either. GitHub says which accounts are bots. GitLab does not, so pi-dispatch goes by the names GitLab gives them (`project_12_bot…`, `group_12_bot…`,
+  `service_account_…`): one that somebody renamed counts as a person. Forgejo says nothing of it at all, so a bot there that may start your automations counts as a person
+- a request on a pull request or merge request. A review can say no there, and a council does not read reviews
+- a question of an automation that keeps its conversation (`resume`), where a reply goes straight to the run
+- a roadmap's request
+- a change to a protected file, a decision a goal waits for, and how a task ends: these are yours by what they are, whatever the members, the mandate or the kind say
+- a request [without a kind](#when-a-request-has-no-kind), so one that is not in English
+- on Azure DevOps, one on a work item, since pi-dispatch cannot tell there whether it is still open
+
 ## What it costs
 
-A council is one job on the project: one container, up to 10 votes and the decision model's three readings. Before the first of
+A council is one job on the project: one container, up to 10 votes, the decision model's three readings, and one short question to each member before the first
+vote about what the request is (not in `advise`). Before the first of
 them its whole `maxCostUsd` is set aside on the project's day, and what it did not use is given back after. It also counts
 against the project's own [limits](scoped-limits.md) and your deployment's, like any other job.
 
 - A cap with no room for it means it does not start: `cap-reached`, and nothing is spent.
-- A cap too small for the three readings and a single vote on your models says `cap-reached` too. Dear models need a larger
-  `maxCostUsd`: the check counts the longest vote each could give, and the job's log says what it would need
+- A cap too small for the three readings, what every member is asked first and a single vote says `cap-reached` too. Dear models need a larger
+  `maxCostUsd`: the check counts the longest answer each could give, and the job's log says what it would need
   (`council_over_cap`, `needsMicros`, in millionths of a dollar).
 - Members do not think before they vote where their model allows that. Many larger models do not: those think as little as
   they can, inside a limit. At Anthropic's, Google's and OpenAI's own APIs that thinking is billed inside the limit, so the check
@@ -247,6 +358,20 @@ against the project's own [limits](scoped-limits.md) and your deployment's, like
 - A council that runs out of money halfway ends `failed`, and what its votes cost is spent.
 - A worker that dies while a council votes leaves the whole cap spent: nobody can say what the votes cost.
 - It is tried once. A council that failed is not bought again.
+
+**In numbers** (a request that fills the members' room, two rounds, prices of December 2026):
+
+| Members | Usually | At its longest | What it needs to start |
+|---|---|---|---|
+| Claude Haiku 5.5 and Gemini 3.8 Flash, the example above | $0.01 to $0.03 | $0.14 | $0.09 |
+| Claude Haiku 5.5, Gemini 3.8 Flash and GPT-5 mini | $0.02 to $0.04 | $0.24 | $0.13 |
+| Claude Opus 5.5 and GPT-5.2: set `"maxCostUsd": "1.25"` | $0.09 to $0.20 | $1.21 | $0.66 |
+
+So the default of $0.30 holds two or three small, fast models (Haiku, Flash, mini, nano, luna), and no large one: Claude Sonnet 5.5 alone needs $0.38 at its longest, GPT-5.2
+$0.46 and Claude Opus 5.5 $0.75. A cap between the last two columns starts, and can end halfway as `failed`. One below what it needs to start never starts: the **Council**
+card says "No council starts yet" with the amount, and each request comes to you with `cap-reached`. **Preview changes** works this out for your models.
+`pi-dispatch doctor` warns about such a council in any mode, and `pi-dispatch status` names it (`councilsThatNeverStart`), each with the amount: one that never
+starts in `shadow` proves nothing, however long you leave it.
 
 ## When a person is faster
 
@@ -269,7 +394,8 @@ not where its worker is gone: then the whole cap stays spent, and the preview sa
   its roadmap on Needs you, without the flow's reason: its council's own page has it.
 - **In shadow mode** nothing is marked: *Why you* says what it would have chosen, and the choice is yours.
 - **On [Needs you](console.md#needs-you)**: what a council has now, with **Decide now**, and what it settled, or would have, in the last
-  7 days, with how often a person chose the same, whoever that was.
+  7 days, with how often a person chose the same, whoever that was. For 7 days it also names each council that went back to shadow by itself.
+- **On the task** of what it settled by itself: that pi went on without asking you, with the way to the votes, and later in its story. The run that went on says it too.
 - **On its own page**, `/projects/<id>/council`: the project's latest councils, and one of them whole
   ([A project's council](console.md#a-projects-council)).
 
@@ -290,8 +416,9 @@ however it ends, and after 7 hours at the latest.
 
 The project's Settings count them ([the shadow record](#change-it-in-the-console)). The records themselves are Valkey's:
 `council:p:<project>` lists a project's councils, newest last, and `council:r:<id>` is one of them, as JSON. `outcomes` is what it
-came to, `would` what it would have settled, and `person.agreed` says whether the person chose the same. `setup` names the council it
-was: after you change its members, mandate or notes, the count starts again. The run itself is in the run history with the purpose
+came to, `would` what it would have settled, and `person.agreed` says whether the person chose the same. `looks` is what each member said the
+request is. `settled` names the run that went on where the council decided, and `setup` with `mandate` the council it was. `council:decide:<project>` is
+the switch, with the ten requests it stands on, `council:numbers` the number of its last change, and `council:writes` the ids of the newest changes. What councils settled is in the audit file too, `councils/` in the worker's logs. The run itself is in the run history with the purpose
 `council`, and its cost. See [backup](backup.md).
 
 The job needs an image that can hold one (`job-image-council-unsupported` otherwise): use the

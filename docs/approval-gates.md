@@ -2,7 +2,8 @@
 
 A gate lets a resumable forge flow ask a person to approve a named action. The container ends while the person decides;
 the saved conversation continues in a fresh container. There is no model spend while it is parked, unless the project has a
-[council](council.md), which votes on the request while the person decides.
+[council](council.md), which votes on the request while the person decides, or settles a budget raise itself where you
+[let it](council.md#let-it-decide).
 
 Configure the initiating trigger and its comment trigger with matching gate declarations, for example:
 

@@ -210,6 +210,11 @@ was read but whose record could not be read carries `unavailable: true`. `discov
 discovery itself was incomplete. An empty partial sample does not mean that no job is held. These details do not
 replace or reduce the queue counts.
 
+`councils` is there where a project's [council](council.md#let-it-decide) may decide: for each, `now` (`decide` or `shadow`), `why` it is in
+shadow all the same (`off`, `bar`, `changed`, `older`, `newer` or `unread`), and `lately`, how many requests it settled in the last 24 hours of the `of` it may. It is
+`"unread"` where this folder's projects file or Valkey did not answer. `councilsThatNeverStart` names each council, in any mode, whose own cap
+(`capUsd`) is below what its models need before the first vote (`needsUsd`): it asks nobody anything, and every request comes to you.
+
 `consumers` reports each worker's queue consumers ([queue consumer health](multi-host.md#queue-consumer-health)), and
 `pollers` the GitHub poller, from the heartbeat a running poller publishes in Valkey: `expected` (whether this
 deployment runs a poller: `GITHUB_INGEST=poll` or `both`, or with it unset a `POLL_REPOS` that names repositories), `hosts` (each poller's heartbeat: `triggers` is `kept` when it runs on the

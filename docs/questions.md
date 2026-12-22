@@ -516,7 +516,8 @@ In resume mode the same question resumes the saved conversation: a console butto
 pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule
 ([answer-rules](answer-rules.md)) starts no draft for a choice question in either mode: the pick is a person's, and
 its park passes as `choice-question` before anything is spent. A project's [council](council.md) does look at one, as it
-does at an approve or decline question, and a person still answers it.
+does at an approve or decline question. A person answers it, unless you [let the council decide](council.md#let-it-decide): then it may
+settle a fresh-mode question by one of its choices, and the run goes on as it would after your answer, told that no person gave it.
 
 ## Reasons
 

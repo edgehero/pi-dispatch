@@ -218,6 +218,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
+| An older worker, console, receiver or poller, a council that decides | `"mode": "decide"` needs projects file version 5, so an older worker or console refuses the file. A run a council let go on is queued at job data version 28, which an older worker holds. An older receiver or poller does not say that a bot sent an event | Upgrade every host before anyone presses **Let the council decide**. While an older worker is live nothing is settled, and every request is yours ([unreleased](#a-council-that-decides-1241)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
@@ -1398,6 +1399,30 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### Unreleased
+
+#### A council that decides (#1241)
+
+A person may let a project's [council](council.md) [decide](council.md#let-it-decide): a request it agrees on whole then goes on with no
+person. Nothing does so after the upgrade by itself: the council has to agree with you on 9 of 10 requests first, and then you press it on.
+Upgrade every worker, console, receiver and the job image before you press it.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Projects file | A council's `mode` may be `decide`, which makes the file version 5 (the console writes both; by hand, write `"version": 5` too). A worker or console of 5.8.1 refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Any other file keeps its version. |
+| Job data | NEW `byCouncil` on the run that goes on by what a council settled, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
+| Valkey keys | NEW under `council:*` ([backup.md](backup.md)), only where a council decides: its switch, kept 365 days, what was settled on an item, 35 days, and what a project's councils settled in the last 24 hours. |
+| Shadow records | They start again. How often a council agreed with you counts for one set of rules, and this release has others: each member first says what a request is, the words of a question count up to 300 characters where it was 600, and a request that is not in English, or that leans on its issue as a whole, has no kind. |
+| Cap of a council | Asking each member what a request is costs a little more, and the check before the start counts it. With two or three large models the default of $0.30 is then too little and no council starts, in shadow and in advise mode as well: the Council card, `pi-dispatch status` and doctor name the amount ([what it costs](council.md#what-it-costs)). |
+| Questions and approvals | One may now say that a `council` decided it, and the run that went on says `startedBy: "council"`. A worker or console of 5.7.0 to 5.8.1 reads both, and does not say that no person was asked. A question whose run did not start is a person's again, and its record says that the council's answer was put back. |
+| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
+| Events from a bot | A job keeps `trigger.sender.bot: true` where GitHub says that the sender's account is a bot's, or GitLab gave it the name of one, and a follow-up's `followUp` says whether a person started the run it goes back to. A council settles nothing a person did not start. A receiver or poller of 5.8.1 sends no such mark, and says nothing of its version: upgrade both before a council decides. |
+| Lifecycle feed | NEW events `settled` and `switched` ([lifecycle-feed.md](lifecycle-feed.md)). A console of 5.8.1 leaves them out. |
+| Zero touch | NEW reason `council-settled` for the end of an approval's wait. It is no touch. A console of 5.8.1 reads that event as missing and says its numbers are partial. |
+| Files in the logs | NEW `councils/YYYY-MM.jsonl`, the audit of what councils did, and `councils/seen.json`, only where a council decides. |
+| Job image | NEW capability `councilLooks`: the image first asks each member what a request is. A council on an older image is refused before it spends (`job-image-council-unsupported`), in every mode, and the request is yours. Rebuild derived images on the new base. |
+| Rolling back | Press **Back to shadow** on every council that decides, wait until the queue holds no run a council let go on, and let the ones it started end. Then set each `mode` back to `shadow` and the file to `"version": 4`. 5.8.1 never reads the new keys, and they go by themselves. |
 
 ### 5.8.1
 

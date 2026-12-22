@@ -1793,7 +1793,13 @@ only a person can move and say the others beside it: "5, and 3 with a council".
 **Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
 way to the votes, and what a person then chose. "A person agreed: web 6 of 10" counts the same council's requests: after a change of its members,
 mandate or notes it starts again. Past ten rows a line leads to each project's own. While the projects file does not load, what was
-settled is not known. A council that settles a request by itself waits for #1241.
+settled is not known.
+
+A council you [let decide](council.md#let-it-decide) settles some requests by itself, and they never reach you. Their rows say *nobody was asked*, with a link to
+the run that went on, or how a person said no: *said no: stopped its run*. Where no machine has said that such a run stopped, the row says that too. Under the rows
+stands what the worker wrote on the issue of the newest one. Above them, for 7 days, stands each council that **went back to shadow by itself**, with why
+and the way to its settings. What a council settled is on no line of the Audit log page, which holds what people did in the console: each worker keeps it
+in `councils/YYYY-MM.jsonl` in its logs folder ([what is kept](council.md#what-is-kept)).
 
 Where a council's records could not be read, every request is in the first list and a line says so.
 
@@ -1850,12 +1856,12 @@ through the [fleet chat](fleet-chat.md#answering-for-you) says who confirmed it,
 forge says which run takes it.
 
 **The rest of the page.** Its other states are lines at the top, each only while it holds: its issue closed while pi
-works (with Cancel the attempt) or before it started, where its follow-ups stand
+works (with Cancel the attempt) or before it started, that a council settled what pi asked without asking you (while the run that goes on by it works), where its follow-ups stand
 ([below](#a-task-whose-follow-ups-stopped)), checks that failed or a pull request that no longer merges while it waits, and what
 could not be read, which is never drawn as nothing. While pi works it shows the
 step it is on ("Step 3 of 5: Change
 the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
-what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
+what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it, and what a council settled by itself and a person's no to that. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
 waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
 goes, and the six steps an answer travels, as they are for this request.
 
@@ -3286,6 +3292,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A starter's page | Upgrade, Roll back | Moves an applied starter to this release's copy, or to a commit you type for an outside one, with the answers you gave it ([starters](starters.md#upgrading-one)): what is as it was written is replaced, what you changed is kept and named, each thing it may do more of is a line. Its Undo is Roll back, one step from `starters/<name>/.previous`, whose own Undo is the upgrade again. The fleet chat may propose upgrading a built-in starter; a roll back is a person's alone. |
 | Setup | Switch on the fleet chat | Adds the fleet chat's entry (`fleet-chat-declare`) with the model you chose and a $2 day hold; a person's alone. Its Undo deletes the entry. |
 | A project's Settings | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
+| A project's Settings | Let the council decide, Back to shadow | Whether its [council](council.md#let-it-decide) settles requests by itself. **Let the council decide** (`council-decide-on`) is greyed until its record meets the bar, every worker runs this release and each run it could let go on has a dollar cap; its preview says what it means, and everything is judged again at your Confirm. **Back to shadow** (`council-decide-off`) applies at once. A person's action, which no tool, no chat and no kept page reaches. |
 | The fleet chat | Review and confirm, Undo, on a council's card | What a project's council may decide, or your decision notes as the chat drafted them (`council-mandate`, `council-notes`), confirmed in your session; and the Undo (`council-undo`) of a narrowing the chat made at once (`council-narrow`) ([fleet chat](fleet-chat.md#what-it-changes)). |
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
 | A trigger's page | Switch off, Switch on | One automation off or on ([triggers](triggers.md#a-name-and-switching-one-off); `trigger-off`, `trigger-on`). Off applies at once with an Undo, since it only stops new starts: what it began goes on. On shows a preview, with what each run may hold, and waits for your Confirm. An agent may switch one off alone and never on. Refused, and the machine named, where one of your machines runs a release that would hold every job for it, or a receiver or poller that takes its events in does not read the switch and would go on starting it. |
@@ -5357,11 +5364,13 @@ council came to, what a person then chose and what it cost. Choose one to read i
 (`/projects/<id>/council?run=<the council's id>`) stays the same for as long as its record is kept, 35 days.
 
 - **What it does now**, or what stopped it, with the one thing to do about it: it waits or votes, a member flagged the request,
-  there was too little to go on, a cap had no room, it failed, its worker never ended it, or a person was first.
+  there was too little to go on, a cap had no room, it failed, its worker never ended it, or a person was first. Of a council that decides:
+  it settled the request, with the run that went on; how a person said no to it, and whether that run is known to have stopped; or it would have settled it and something moved first.
 - **The request it judged**: what pi asked, quoted as it was judged, its choices with their keys and what each does, its
   priority, how much it holds, and what the decision model took it for, or why it has no class.
 - **Votes**: each member's choice in each round, how sure it was and whether it had enough to go on, and what its votes cost. Why
-  it chose that is folded under the table.
+  it chose that is folded under the table, and so is what each member said the request is before anybody voted: what it asks to allow, the language,
+  and how many things it leans on were found.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
   before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
@@ -5377,6 +5386,8 @@ while a council votes wins the same way, so while it has the request **Answer** 
 One of the [roadmap's requests](council.md#the-roadmaps-requests) is named by its issue, or as the roadmap's goals, and its button leads
 to the project's Roadmap tab, where a person decides it. There each request a council looked at says what it came to, with the
 way to its votes.
+
+A run that a council let go on says so on its own page, **Let go on by**: whose council, the vote, and that no person answered.
 
 The council's own run, on Runs, leads to its votes. It changed no file, so there is nothing to open, to try, to run again or to fork.
 

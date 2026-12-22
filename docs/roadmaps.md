@@ -232,8 +232,8 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   operator's), who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
   it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it, when it starts, and a
   request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
-  the project's council has roadmap in its mandate, a tile says that the requests it settles itself come with #1241: until
-  then it advises, or records what it would choose, and a person settles each. **Pin here** (or **Unpin**) and **Move** (to the top,
+  the project's council has roadmap in its mandate, a tile says that it advises, or records what it would choose, and that a
+  person settles each request here, also where the [council decides](council.md#let-it-decide) others. **Pin here** (or **Unpin**) and **Move** (to the top,
   to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
