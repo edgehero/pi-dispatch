@@ -399,14 +399,15 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Unreleased: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
+## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
-Pull request #1563. Jobs, the worker and the console move from pi 1.10.0 to 1.11.0. No file, job or record version moves.
-Upgrade the job image, every worker and every console together, as [the order](#the-order) describes.
+5.8.1 ships everything since 5.8.0: pull request #1563. Jobs, the worker and the console move from pi 1.10.0 to 1.11.0.
+pi 1.11.0's catalog drops 63 models, the overlay `models.json` may declare decision and image models, the Google AI Ultra
+plan offers a fifth model, and file tools take a path as written. No file, job or record version moves.
 
-- **Run `pi-dispatch triggers check` and `pi-dispatch doctor` before you resume.** pi 1.11.0's catalog drops 63 models,
-  among them `openai/gpt-5`, `openai/gpt-5-mini`, `openai/gpt-5-nano`, `openai/gpt-5-pro`, `openai/o3` and
-  `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), OpenRouter's decision models
+- **Before you upgrade: run `pi-dispatch triggers check` and `pi-dispatch doctor` before you resume.** pi 1.11.0's catalog
+  drops 63 models, among them `openai/gpt-5`, `openai/gpt-5-mini`, `openai/gpt-5-nano`, `openai/gpt-5-pro`, `openai/o3`
+  and `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), OpenRouter's decision models
   `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and `nace-ai/drex-v2.0`, and Vercel AI Gateway's
   decision models `nace-ai/drex-max-v1.2` and `subquadratic/subq-snap-1.2`. What a reference to one does after the
   upgrade:
@@ -427,13 +428,6 @@ Upgrade the job image, every worker and every console together, as [the order](#
   tokens, and `vercel-ai-gateway/subquadratic/subq-snap-1.3` takes `subq-snap-1.2`'s at $0.02 (it was $0.04). Or
   declare the old model, with its price, in the overlay `models.json`. Move a `model:` row in `scoped-limits.json` to
   the id you choose. No trigger, list, role or limit is changed for you.
-- **The overlay `models.json` may declare decision and image models** (pi 1.11.0): an entry with `"type": "classifier"` or
-  `"type": "image"`, its own `api` and a `baseUrl` (its own or the provider's; a decision entry needs a `contextWindow`),
-  and `classifierModelOverrides` and `imageModelOverrides` beside `modelOverrides`.
-  The worker reads them as pi does. Such an entry is never a job's main model (refused `model-unknown`, as a catalog
-  decision model is) and may be on a job's list. A resident and the question grouping, answer draft and council previews
-  take one as a decision model, held to the input-only rule a catalog one meets; a watch rule's `decide` and a dispatcher
-  still take catalog decision models only.
 - **Check an overlay entry with no `type` on a decision or image api** (`typesafe-system-one`, `openai-decisions`,
   `pi-decision`, `openrouter-images` and the like). pi 1.10.0 read it as a chat model; pi 1.11.0 refuses it (`is a
   classifier API`) and drops that provider's whole entry, its `baseUrl` and headers with it. The worker then refuses every
@@ -442,25 +436,43 @@ Upgrade the job image, every worker and every console together, as [the order](#
 - **A decision model's override goes in `classifierModelOverrides`.** pi applies `modelOverrides` to chat models alone,
   as it did before; the worker read a `modelOverrides` entry over a catalog decision model, which pi never did, and no
   longer does.
-- **The Google AI Ultra plan offers a fifth model**, `gemini-helium`, pi's default for the plan since 1.11.0. A
-  connection offers it once the worker and the job image run this release; setup's suggestions stay
-  `gemini-4-hydrogen` and `gemini-3.5-flash-lite`.
-- **File tools take a path as written.** pi 1.11.0 no longer drops a leading `@` or turns Unicode spaces into plain
-  ones, and its `read` and `edit` try other spellings of a path that names nothing. The operator session's write guard
-  judges every place pi may write and still the rule before 1.11.0, so a console on an older host pi stays guarded, and
-  the skills a job used are read from the file pi opened.
-- **Mixed versions.** A worker of an earlier release with this job image: a job on a removed model passes the earlier
+- **The order:** the job image, then every worker and every console together, as [the order](#the-order) describes, then
+  every receiver and the poller (their dependency range moves to `^5.8.1`), and the sandbox gateway if you run one, which
+  changes in its version alone. The job image changes beyond its version: it runs pi 1.11.0, and the runner reads the
+  skills a job used from the file pi opened. Rebuild the images you derived from 5.8.0's. The receiver's range is needed
+  this time: the triggers loader that a receiver and the poller run judges a watch rule's `decide` and a dispatcher's
+  model against the catalog of the pi the worker package pins, so a decision model new in pi 1.11.0
+  (`openrouter/nace-ai/drex-max-v2`, `vercel-ai-gateway/nace-ai/drex-max-v2`, `vercel-ai-gateway/subquadratic/subq-snap-1.3`)
+  loads only beside the worker package of 5.8.1. A receiver or poller beside 5.8.0's refuses such a file and does not
+  start on it.
+- **What changes besides the catalog:**
+  - **The overlay `models.json` may declare decision and image models** (pi 1.11.0): an entry with
+    `"type": "classifier"` or `"type": "image"`, its own `api` and a `baseUrl` (its own or the provider's; a decision
+    entry needs a `contextWindow`), and `classifierModelOverrides` and `imageModelOverrides` beside `modelOverrides`.
+    The worker reads them as pi does. Such an entry is never a job's main model (refused `model-unknown`, as a catalog
+    decision model is) and may be on a job's list. A resident and the question grouping, answer draft and council
+    previews take one as a decision model, held to the input-only rule a catalog one meets; a watch rule's `decide` and a
+    dispatcher still take catalog decision models only. Add one only once every worker and console runs 5.8.1
+    ([the row](#pi-1110-1563)).
+  - **The Google AI Ultra plan offers a fifth model**, `gemini-helium`, pi's default for the plan since 1.11.0. A
+    connection offers it once the worker and the job image run this release; setup's suggestions stay
+    `gemini-4-hydrogen` and `gemini-3.5-flash-lite`.
+  - **File tools take a path as written.** pi 1.11.0 no longer drops a leading `@` or turns Unicode spaces into plain
+    ones, and its `read` and `edit` try other spellings of a path that names nothing. The operator session's write guard
+    judges every place pi may write and still the rule before 1.11.0, so a console on an older host pi stays guarded,
+    and the skills a job used are read from the file pi opened.
+- **In a mixed fleet**, a worker of an earlier release with this job image: a job on a removed model passes the earlier
   worker's catalog, its container starts, and the runner exits 2 before any model call (`unknown model`). An untyped
   overlay entry on a decision or image api passes the earlier worker too, which reads it as a chat model, and pi in the
   job then drops that provider's whole entry, so its catalog models run at their catalog address, without the entry's
   `baseUrl` or headers, and the entry's own models are not there. Upgrade the workers with the image.
-
-| Stored state | What changes and how to move it |
-|---|---|
-| Triggers, job data, run records, settings and scoped limits | UNCHANGED, checked. A removed model is an operator's choice to replace, not a stored format to rewrite, so no migration or older-state detector is needed. |
-| Overlay `models.json` | Same file. pi 1.11.0 reads `type`, `output`, `imageModelOverrides`, `classifierModelOverrides` and Google's `compat.thinkingConfig` and `compat.requiresToolCallId`, and refuses an untyped entry on a decision or image api (above). An earlier worker reads a typed entry as a chat model, so add one only once every worker and console runs this release. |
-| Sign-in stores and connections | UNCHANGED, checked. pi's sign-in files were read again and their pins moved; no stored credential changes. |
-| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
+- **To go back to 5.8.0**, first take the typed entries out of the overlay `models.json`, or put back the file from before:
+  a worker of 5.8.0 reads a typed entry as a chat model and passes over `classifierModelOverrides` and
+  `imageModelOverrides`, as pi 1.10.0 does. A model that only pi 1.11.0's catalog has, such as
+  `openrouter/nace-ai/drex-max-v2`, `vercel-ai-gateway/subquadratic/subq-snap-1.3` or the plan's `gemini-helium`, is
+  unknown to 5.8.0: put back a model it knows wherever you named one. A watch rule's `decide` or a dispatcher that names
+  such a decision model makes a worker, receiver or poller of 5.8.0 refuse the whole triggers file. Then [the usual
+  steps](#rolling-back). Nothing stored needs undoing.
 
 ## 5.8.0: the Automations section and the roadmap pages in the one layout, a goal as several tasks, a review after the checks, and starters that upgrade
 
@@ -1362,6 +1374,21 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### 5.8.1
+
+#### pi 1.11.0 (#1563)
+
+Jobs, the worker and the console move from pi 1.10.0 to 1.11.0. Upgrade the job image, every worker and every console
+together, as [the order](#the-order) describes; what a reference to a removed model does, and what to do before you resume,
+are in [the 5.8.1 notes](#581-pi-1110-the-models-its-catalog-drops-and-decision-and-image-models-in-the-overlay).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers, job data, run records, settings and scoped limits | UNCHANGED, checked. A removed model is an operator's choice to replace, not a stored format to rewrite, so no migration or older-state detector is needed. |
+| Overlay `models.json` | Same file. pi 1.11.0 reads `type`, `output`, `imageModelOverrides`, `classifierModelOverrides` and Google's `compat.thinkingConfig` and `compat.requiresToolCallId`, and refuses an untyped entry on a decision or image api. An earlier worker reads a typed entry as a chat model, so add one only once every worker and console runs this release. A worker of 5.8.0 reads the file as pi 1.10.0 does: it passes over `type`, so a decision or image entry is a chat model there, and over `classifierModelOverrides` and `imageModelOverrides`, which pi 1.10.0 does not read, and it still reads a `modelOverrides` entry over a catalog decision model. |
+| Sign-in stores and connections | UNCHANGED, checked. pi's sign-in files were read again and their pins moved; no stored credential changes. |
+| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
 
 ### 5.8.0
 
