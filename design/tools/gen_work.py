@@ -1205,6 +1205,7 @@ def home_page():
         state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstRun), its panels under it."),
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
         state_tile(None, "Today", "Last 7 days&#39; Today: what was paid by UTC hour, $15.04 of $25.00 on OpenRouter, 60% of the cap. Plan use is not dollars and is not in it.", today_svg()),
+        state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
         state_tile(None, "pi suggests", "Waits for #1314, #1268 and #1313, as drawn beside."),
@@ -1571,7 +1572,7 @@ def task_states(id_="p-wt-states"):
         state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
         state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
         state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
-        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 and you were not asked. A reply on its issue still steers it.", ""),
+        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 without asking you. Steer or stop its run, answer otherwise on the issue or close it, and it counts against the council.", ""),
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
         state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
@@ -2254,7 +2255,7 @@ README = {
 """,
 "WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Not yet in the console: a request a council settles by itself (#1241). Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. What a council settles by itself came with #1241. Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 

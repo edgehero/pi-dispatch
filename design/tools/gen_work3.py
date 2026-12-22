@@ -407,7 +407,7 @@ def security_page():
         ["pi-test-runner extension", "0.9.0", "0.10.0", btn("Run a canary", "", "play")],
         ["pi on mini2, the host&#39;s own", "1.7.2", "1.8.0", btn("Update pi on mini2", "", "rerun")]]) +
         '<p class="wf-sys__l">Adopt shows each host&#39;s change, with Undo; an offline host adopts when it returns. pi on each host: mini2 has 1.7.2; Update pi on mini2 runs the update there, after a preview. Jobs never update anything.</p>', id_="p-wse-updates")
-    audit = wcard("Audit log", say("The chain holds: 4,812 rows, each holding the hash of the one before. An edit shows; it is not prevented.", "ok") +
+    audit = wcard("Audit log", say("The chain holds: 4,812 rows, each holding the hash of the one before. An edit shows; it is not prevented.", "ok") + note("Not in it: what a project&#39;s council settles by itself. Each worker keeps that in councils/ in its logs, and Needs you shows it for 7 days.") +
                   wt([("When", False), ("Who", False), ("What", False)], [
                       ["14:20", "ops", "saved the automation Fix billing issues"], ["14:05", "ops", "paused pi-jobs@mini2"],
                       ["13:58", "sam", "signed in from Chrome on Windows"], ["13:40", "ops", "adopted pi 1.8.0 on build3"]]), id_="p-wse-audit",

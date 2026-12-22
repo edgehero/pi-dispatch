@@ -233,7 +233,7 @@ def needsyou_page():
         state_tile("fix", "Flagged by the council", "The words stand beside its kind on every size. No choice is marked, since pi&#39;s own suggestion is of the words that were flagged. A roadmap with a flagged change says the same, and nothing of the flow&#39;s reason.", ""),
         state_tile("ready", "Answered", "It leaves Needs you. A banner names the answer and its audit row. Withdraw, until its run starts again, takes the answer back, and the request waits for you again.", btn("Withdraw", "ghost")),
         state_tile("fix", "Answered by someone else", "sam answered it 1m ago. Your choice was not sent.", btn("Open the task", "ghost", "chev-r")),
-        state_tile("ready", "Settled by the council", "Waits for #1241: it never reaches you. Tasks &gt; Needs you shows it under Settled, with the vote. In shadow it reaches you, and Settled counts whether you agreed.", ""),
+        state_tile("ready", "Settled by the council", "It never reaches you. Tasks &gt; Needs you shows it under Settled for 7 days, with the vote and the run that went on. In shadow it reaches you, and Settled counts whether you agreed.", ""),
         state_tile(None, "As a viewer", "Its kind, project, reference, priority, how long it has waited and how the council decided, as drawn beside. No title, words, images or choices.", ""),
         state_tile(None, "On a read-only console", "The ask, Why you, Blocks and Spent, as drawn beside; no choices, their labels or effects.", ""),
         state_tile("fix", "Parts held back", "A link that is not https and 2 secrets the redactor replaced show as held back, never as text.", ""),
