@@ -399,6 +399,21 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Next release: a run asks all its questions in one set
+
+An agent can ask up to five questions in one call, each with its own choices, and a person answers them together before one
+next run starts ([a set of questions](questions.md#a-set-of-questions), #1566). Every trigger that lets its agent ask gets it
+with the upgrade: there is no setting. A run that asks one question asks it as it did.
+
+- **Order: the job image, then every worker, then every console**, as [the order](#the-order) has it. An agent is offered a set
+  only once both its image and its worker run this release.
+- **Finish the consoles in the same window.** A console of an earlier release shows a set as one question in words, with every
+  question and choice in its text and one answer box. An answer typed there is sent, and the agent reads it.
+- **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
+  call. The tool's own words say so too.
+
+What it stores is [below](#next-release).
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0
@@ -1398,6 +1413,20 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### Next release
+
+#### A set of questions (#1566)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:question:q:*` | No version moves. A set is a `free-text` question whose private request gains `questions`, and whose own text is written from them, so an earlier worker, receiver or console reads the record, shows that text and takes an answer in words. |
+| Job data | UNCHANGED, checked. A set's answer is the text a `free-text` answer has always been, in the same field, so a worker of an earlier release takes it. |
+| Job environment | New `PI_REQUEST_QUESTIONS`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release writes none, and a new image then offers no set. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
+| Run records | A request's counts gain `questions`, how many a set held, on a run that asked one. An earlier release reads the record without it. |
+| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. |
+| Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
+| Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
 
 ### 5.8.1
 

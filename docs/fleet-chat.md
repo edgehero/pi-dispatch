@@ -165,6 +165,9 @@ Saturday"): done, with the reference, the date and the note you gave, that you c
 ask again. The card shows each of them, and it is kept as your word once you confirm. It cannot tick a step, and while a
 report of the To do is in line it drafts no other.
 
+It drafts no answer to [a set of questions](questions.md#a-set-of-questions): each has its own choices and what they do, which
+a card does not show. It names the task whose page takes them.
+
 Nothing is sent until you press **Review and confirm** on the card and confirm the console's own preview, in your own
 session: the same preview the question's task shows (what is sent, where, and what it reserves, since an answer starts a
 paid run). The preview takes only the answer the card holds: a changed answer, another question or a card already sent
