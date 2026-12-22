@@ -25533,7 +25533,7 @@ read the row as invalid).
   its `models`. A resident takes no envelope share: an envelope's split is between projects' jobs, and its deployment
   windows still count every segment.
 - **Decision models.** A model-side resident lists one to six models (four before #1163), chat or classifier, for example
-  `["openrouter/nace-ai/drex-max", "openai/gpt-5.5"]`. Keys resolve per provider through the path a watch
+  `["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"]`. Keys resolve per provider through the path a watch
   rule's `decide` model and an answer rule's `decisionModel` use (`declaredKeyFields` in
   `worker/src/answerer-runtime.mjs`, and the secondary-provider rule of `buildContainerEnv` in
   `worker/src/env-allowlist.mjs`). Inside, the extension calls them through pi's `ModelRuntime`: `complete` and

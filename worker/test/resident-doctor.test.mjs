@@ -203,7 +203,7 @@ test("doctor's residents' share: every assigned resident not stored as paused, e
 });
 
 test("a model-side resident gets one more line: today's hold, what its segments settled and what the running one holds; a ledger that could not be read is said (#1136)", () => {
-	const model = validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4" }, labeler: { purpose: "p", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini2", venue: "local", heartbeat: false } }, "t.json");
+	const model = validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4" }, labeler: { purpose: "p", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini2", venue: "local", heartbeat: false } }, "t.json");
 	const read = (spend) => ({ residents: [{ name: "triage", paused: null, status: status({ state: "running" }) }, { name: "labeler", paused: null, status: status({ state: "running" }) }], unreadable: null, spend });
 	const lines = residentDoctorChecks({ entries: model, workerName: "mini2", read: read({ triage: { day: "2026-11-30", settledMicros: 1_250_000, heldMicros: 500_000 } }), egress: null });
 	assert.deepEqual(lines.map((l) => l.label), ["Resident triage: running, 0 restarts in the window", "Resident triage: today (UTC 2026-11-30) hold $4.00, settled $1.25, held $0.50", "Resident labeler: running, no heartbeat, 0 restarts in the window"], "one spend line, for the model side only");

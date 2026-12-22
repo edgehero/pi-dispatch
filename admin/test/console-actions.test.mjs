@@ -4625,7 +4625,7 @@ function residentWorld({ side = "model" } = {}) {
   residentNames.push(name);
   const { paths } = deployment();
   const image = `ghcr.io/acme/r@sha256:${"d".repeat(64)}`;
-  const entry = side === "model" ? { purpose: "Triage", image, command: "/triage", folder: `/srv/${name}`, worker: "build3", venue: "local", models: ["openrouter/nace-ai/drex-max"], secrets: { OPENROUTER_API_KEY: "op://vault/k" }, dayHoldUsd: "4.00" } : { purpose: "Label", image, command: "/labeler", folder: `/srv/${name}`, worker: "build3", venue: "local", forge: { profile: "acme-labeler-app", host: "github.com" } };
+  const entry = side === "model" ? { purpose: "Triage", image, command: "/triage", folder: `/srv/${name}`, worker: "build3", venue: "local", models: ["openrouter/nace-ai/drex-max-v2"], secrets: { OPENROUTER_API_KEY: "op://vault/k" }, dayHoldUsd: "4.00" } : { purpose: "Label", image, command: "/labeler", folder: `/srv/${name}`, worker: "build3", venue: "local", forge: { profile: "acme-labeler-app", host: "github.com" } };
   writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 14, triggers: [], residents: { [name]: entry } }, null, 2)}\n`);
   return { name, paths, redis: residentRedis };
 }

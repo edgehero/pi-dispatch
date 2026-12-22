@@ -171,7 +171,7 @@ export function writeDeployment(dir, { git = false } = {}) {
 
 /** The fixture's residents (issue #1136): what the console's Residents tab and a resident's page draw. */
 export const RESIDENTS = Object.freeze({
-	triage: { purpose: "Reads new issues and decides which job to queue next", image: `ghcr.io/acme/residents@sha256:${"c".repeat(64)}`, command: "/triage", folder: "/srv/residents/triage", worker: "mini1", venue: "local", memory: "1g", cpus: 0.5, models: ["openrouter/nace-ai/drex-max", "openai/gpt-5"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, dayHoldUsd: "4.00", project: "web", reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web"] }, exchange: { with: "labeler", out: "/srv/exchange/triage", in: "/srv/exchange/labeler" } },
+	triage: { purpose: "Reads new issues and decides which job to queue next", image: `ghcr.io/acme/residents@sha256:${"c".repeat(64)}`, command: "/triage", folder: "/srv/residents/triage", worker: "mini1", venue: "local", memory: "1g", cpus: 0.5, models: ["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, dayHoldUsd: "4.00", project: "web", reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web"] }, exchange: { with: "labeler", out: "/srv/exchange/triage", in: "/srv/exchange/labeler" } },
 	labeler: { purpose: "Labels the issues triage picked", image: `ghcr.io/acme/residents@sha256:${"c".repeat(64)}`, command: "/labeler", folder: "/srv/residents/labeler", worker: "mini1", venue: "local", memory: "512m", cpus: 0.25, forge: { profile: "acme-labeler-app", host: "github.com" }, egress: ["api.github.com"], project: "web", exchange: { with: "triage", out: "/srv/exchange/labeler", in: "/srv/exchange/triage" } },
 });
 

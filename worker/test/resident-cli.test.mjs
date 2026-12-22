@@ -388,7 +388,7 @@ test("live Valkey: list shows a model-side resident's spend today from its day l
 	const d = `d${randomBytes(6).toString("hex")}`;
 	names.push(c, d);
 	const triggersPath = join(dir, "triggers.json");
-	fs.writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [], residents: { [c]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/c", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://v/k" } }, [d]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/d", worker: "mini2", venue: "local" } } }));
+	fs.writeFileSync(triggersPath, JSON.stringify({ version: 14, triggers: [], residents: { [c]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/c", worker: "mini2", venue: "local", models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://v/k" } }, [d]: { purpose: "x", image: IMAGE, command: "/run", folder: "/srv/d", worker: "mini2", venue: "local" } } }));
 	// The day of T0: one segment settled at $0.70 of its $1.50, one still holding $2.50.
 	const ledger = makeRunBudgetLedger({ redis, keyPrefix: RESIDENT_BUDGET_PREFIX, now: () => T0 });
 	const day = `${c}:2026-11-29`;

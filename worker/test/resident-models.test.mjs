@@ -12,7 +12,7 @@ import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
 // pi-decision refused as unknown, drex max admitted priced on input only), the provider keys resolved again at every
 // start through the decision models' key path, and the per-resident models.json copy without apiKey.
 
-const DREX = "openrouter/nace-ai/drex-max";
+const DREX = "openrouter/nace-ai/drex-max-v2";
 const SONNET = "anthropic/claude-sonnet-5-5";
 const entry = (models, over = {}) => ({ name: "triage", models, secrets: null, secretsProfile: null, ...over });
 const admit = (models, readOverlay = () => null) => residentModelAdmission(entry(models), { readOverlay });
@@ -42,7 +42,7 @@ test("admission: the overlay's own models and overrides are judged as the job pa
 	const unbounded = { ...overlay.providers.lab };
 	delete unbounded.compat;
 	assert.deepEqual(admit(["lab/small"], () => ({ providers: { lab: unbounded } })), { refused: "model-unpriced" }, "a priced model on its own server whose output the bound cannot hold, as for a job");
-	const freeOutput = { providers: { openrouter: { modelOverrides: { "nace-ai/drex-max": { cost: { output: 1 } } } } } };
+	const freeOutput = { providers: { openrouter: { modelOverrides: { "nace-ai/drex-max-v2": { cost: { output: 1 } } } } } };
 	assert.deepEqual(admit([DREX], () => freeOutput), { refused: "model-unpriced" }, "a classifier whose output is priced is outside the input-only rule");
 	assert.deepEqual(admit([DREX], () => { throw configError("overlay models.json is not JSON: x"); }), { refused: "model-unknown" });
 	assert.deepEqual(admit([DREX], () => { throw Object.assign(new Error("busy"), { code: "EAGAIN" }); }), { refused: "model-overlay-unreadable" });
@@ -50,7 +50,7 @@ test("admission: the overlay's own models and overrides are judged as the job pa
 });
 
 /** Six OpenRouter decision models of the pinned pi 1.7.0 catalog, each a classifier priced on input only (issue #1163). */
-const POOL = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/baseten/bison-1"];
+const POOL = ["openrouter/nace-ai/drex-max-v2", "openrouter/typesafe/jev-1.14", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/baseten/bison-1"];
 const OR_SONNET = "openrouter/anthropic/claude-sonnet-5.5";
 
 test("a decision pool: six OpenRouter decision models are admitted, each held to the classifier rule, with no session model; five and one chat model make the chat model the session model (#1163)", () => {

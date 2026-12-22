@@ -253,7 +253,7 @@ test("the exit writer shapes every line before it reads the code, and exits with
 test("a resident with no PI_ALLOWED_MODELS is held to no model at all; with one, to it; a job with none stays unrestricted", () => {
 	const base = { PI_MAX_TURNS: "3", PI_COMMAND: "serve", PI_MAX_COST_MICROS: "0" };
 	assert.equal(parseRunnerEnv(base, { resident: true }).allowedModels, NO_MODELS);
-	assert.deepEqual(parseRunnerEnv({ ...base, PI_ALLOWED_MODELS: "openrouter/nace-ai/drex-max" }, { resident: true }).allowedModels, [{ provider: "openrouter", model: "nace-ai/drex-max" }]);
+	assert.deepEqual(parseRunnerEnv({ ...base, PI_ALLOWED_MODELS: "openrouter/nace-ai/drex-max-v2" }, { resident: true }).allowedModels, [{ provider: "openrouter", model: "nace-ai/drex-max-v2" }]);
 	assert.equal(parseRunnerEnv({ ...base, PI_PROVIDER: "local", PI_MODEL: "flat" }).allowedModels, null);
 	assert.throws(() => parseRunnerEnv({ ...base, PI_ALLOWED_MODELS: "" }, { resident: true }), /invalid PI_ALLOWED_MODELS/, "the worker never writes an empty list");
 	assert.throws(() => createModelGuard({ allowedModels: [] }), /invalid PI_ALLOWED_MODELS/, "only the one empty list is taken");
@@ -346,8 +346,8 @@ test("a resident's drop whose forge is null at a higher seq takes GH_TOKEN and G
 
 // ── A classifier's bound, and where a resident's models come from ───────────────────────────────────────────
 
-test("drex max as pinned in pi 1.7.0's catalog (a classifier on typesafe-system-one, output rate 0) is bounded on its input alone", () => {
-	assert.deepEqual([DREX_MAX.api, DREX_MAX.provider, DREX_MAX.id, DREX_MAX.cost.output], ["typesafe-system-one", "openrouter", "nace-ai/drex-max", 0], "the pinned entry (generated from the catalog, held to it by the worker's pi-derived test)");
+test("drex max as pinned in pi's catalog (drex-max-v2 since pi 1.11.0: a classifier on typesafe-system-one, output rate 0) is bounded on its input alone", () => {
+	assert.deepEqual([DREX_MAX.api, DREX_MAX.provider, DREX_MAX.id, DREX_MAX.cost.output], ["typesafe-system-one", "openrouter", "nace-ai/drex-max-v2", 0], "the pinned entry (generated from the catalog, held to it by the worker's pi-derived test)");
 	const context = { state: { text: "x".repeat(1000) }, questions: { ok: { type: "bool", instructions: "Is it positive?", criteria: { true: "yes", false: "no" } } } };
 	const bytes = Buffer.byteLength(JSON.stringify(context));
 	// The dearest input-side rate (input and cacheRead are both $0.06 per million, 0.06 micro-dollars a token) on the

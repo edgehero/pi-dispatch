@@ -161,17 +161,17 @@ takes four at most:
   "venue": "local",
   "egress": ["openrouter.ai"],
   "reads": { "repos": ["github:acme/app"] },
-  "models": ["openrouter/nace-ai/drex-max", "openrouter/anthropic/claude-sonnet-5.5"],
+  "models": ["openrouter/nace-ai/drex-max-v2", "openrouter/anthropic/claude-sonnet-5.5"],
   "secrets": { "OPENROUTER_API_KEY": "op://ci/openrouter/key" },
   "dayHoldUsd": "4.00"
 }
 ```
 
-Both models are served by OpenRouter, so one key and one egress host cover them: `nace-ai/drex-max` is a decision
+Both models are served by OpenRouter, so one key and one egress host cover them: `nace-ai/drex-max-v2` is a decision
 model and `anthropic/claude-sonnet-5.5` (a chat model in pi's catalog under the `openrouter` provider) is the session
 model for agent turns.
 
-**Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max` is
+**Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max-v2` is
 a classifier priced on its input only, so its cost bound is known before a call is sent. Before every start each model
 is checked against pi's catalog and your overlay's `models.json`: a model neither knows is refused (`model-unknown`), and
 so is one the runner's cost bound cannot price (`model-unpriced`, which covers Radius's decision models, whose cost
@@ -186,8 +186,8 @@ one key and one egress host:
 
 ```json
 "models": [
-  "openrouter/nace-ai/drex-max",
-  "openrouter/nace-ai/drex-v2.0",
+  "openrouter/nace-ai/drex-max-v2",
+  "openrouter/typesafe/jev-1.14",
   "openrouter/perplexity/pplx-decider-v1.2",
   "openrouter/upstage/solar-decide",
   "openrouter/google/gemini-decision-1",

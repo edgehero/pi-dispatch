@@ -23,7 +23,7 @@ const T0 = Date.parse("2026-11-29T12:00:00.000Z");
 const IMAGE = `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`;
 const block = (over = {}, extra = {}) => validateResidents({ triage: { purpose: "triage the inbox", image: IMAGE, command: "/triage --watch", folder: "/srv/triage", worker: "mini2", venue: "local", ...over }, ...extra }, "triggers.json");
 /** A model-side entry (issue #1136): a decision model and a chat model under a $4 day hold. */
-const modelBlock = (over = {}) => block({ models: ["openrouter/nace-ai/drex-max", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" }, ...over });
+const modelBlock = (over = {}) => block({ models: ["openrouter/nace-ai/drex-max-v2", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" }, ...over });
 
 /** A container handle the test ends by hand: `finish(code, line)`. */
 function fakeHandle() {
@@ -574,7 +574,7 @@ test("questions: the inbox is made at the start; the answers are delivered befor
 
 test("messages: delivered right before each start, after the answers, and every running tick, then the outbox read; the outbox read once more at the segment end, after the halt and before the egress close, with the secret values its container held; the status says messages while the entry declares them (#1266)", async () => {
 	const pair = { people: true, to: ["labeler"], from: ["labeler"] };
-	const entries = () => block({ heartbeat: false, pages: { questions: true }, messages: pair, models: ["openrouter/nace-ai/drex-max", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } }, { labeler: { purpose: "label", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini3", venue: "local", pages: {}, messages: { to: ["triage"], from: ["triage"] } } });
+	const entries = () => block({ heartbeat: false, pages: { questions: true }, messages: pair, models: ["openrouter/nace-ai/drex-max-v2", "anthropic/claude-sonnet-5-5"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } }, { labeler: { purpose: "label", image: IMAGE, command: "/label", folder: "/srv/labeler", worker: "mini3", venue: "local", pages: {}, messages: { to: ["triage"], from: ["triage"] } } });
 	const h = harness({ entries: entries(), pages: true, questions: true, messages: true, money: true });
 	const of = (kind, from = 0) => h.calls.slice(from).filter((c) => c[0] === kind);
 	await h.sup.boot();
@@ -1529,7 +1529,7 @@ function guardRig({ settle = null, writeStatus = null } = {}) {
 		})());
 	const entries = validateResidents(
 		{
-			triage: { purpose: "triage the inbox", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } },
+			triage: { purpose: "triage the inbox", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false, models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } },
 			sorter: { purpose: "sort the queue", image: IMAGE, command: "/sorter", folder: "/srv/sorter", worker: "mini2", venue: "local", heartbeat: false },
 		},
 		"triggers.json",
@@ -1585,7 +1585,7 @@ function guardRig({ settle = null, writeStatus = null } = {}) {
 			release: async () => {},
 			walk: async () => ({ settled: [] }),
 		},
-		models: { prepare: async () => ({ keys: { OPENROUTER_API_KEY: "sk-test-rig" }, names: ["OPENROUTER_API_KEY"], sessionModel: { provider: "openrouter", model: "nace-ai/drex-max" }, modelsFile: null }) },
+		models: { prepare: async () => ({ keys: { OPENROUTER_API_KEY: "sk-test-rig" }, names: ["OPENROUTER_API_KEY"], sessionModel: { provider: "openrouter", model: "nace-ai/drex-max-v2" }, modelsFile: null }) },
 		residentsDir: tempDir("resident-guard-"),
 		maxTurns: 30,
 		now: () => r.t,

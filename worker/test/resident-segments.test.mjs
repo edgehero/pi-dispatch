@@ -85,9 +85,9 @@ test("a rule for every FLOOR_COUNTERS member, each on both sides, and an absent 
 
 test("a model window on the per-call branch: its own rows plus U, I and the part of C the rows do not carry, never above the segment's settlement (#1136)", () => {
 	const tokens = line({ costChargedMicros: 1_000, cost: 0.0008, unansweredBoundMicros: 30, inflightBoundMicros: 20 });
-	const usage = { truncated: 0, models: [{ provider: "openrouter", model: "nace-ai/drex-max", cost: 0.0005 }, { provider: "anthropic", model: "claude-sonnet-5-5", cost: 0.0003 }] };
+	const usage = { truncated: 0, models: [{ provider: "openrouter", model: "nace-ai/drex-max-v2", cost: 0.0005 }, { provider: "anthropic", model: "claude-sonnet-5-5", cost: 0.0003 }] };
 	// drex: 500 own + 30 + 20 + (1000 - 800).
-	assert.equal(residentModelSettlement({ ref: "openrouter/nace-ai/drex-max", settledMicros: 1_050, basis: "per-call", tokens, usage }), 750);
+	assert.equal(residentModelSettlement({ ref: "openrouter/nace-ai/drex-max-v2", settledMicros: 1_050, basis: "per-call", tokens, usage }), 750);
 	assert.equal(residentModelSettlement({ ref: "anthropic/claude-sonnet-5-5", settledMicros: 1_050, basis: "per-call", tokens, usage }), 550);
 	assert.equal(residentModelSettlement({ ref: "anthropic/claude-sonnet-5-5", settledMicros: 400, basis: "per-call", tokens, usage }), 400, "never above the segment's settlement");
 	assert.equal(residentModelSettlement({ ref: "x/y", settledMicros: R, basis: "reservation", tokens, usage }), R, "the reservation branch keeps the segment's settlement");
@@ -136,8 +136,8 @@ function resident({ holdMicros = 4_000_000, dayCap = 10_000_000, modelCap = 10_0
 	const tag = randomBytes(8).toString("hex");
 	const name = `r${tag}`;
 	const scope = { scope: `/srv/${name}`, keyPrefix: `budget:usd:s:${tag}`, caps: { day: dayCap, week: null, month: null } };
-	const model = { ref: "openrouter/nace-ai/drex-max", keyPrefix: `budget:usd:mdl:${tag}`, caps: { day: modelCap, week: null, month: null } };
-	const entry = { name, dayHoldMicros: holdMicros, models: ["openrouter/nace-ai/drex-max"] };
+	const model = { ref: "openrouter/nace-ai/drex-max-v2", keyPrefix: `budget:usd:mdl:${tag}`, caps: { day: modelCap, week: null, month: null } };
+	const entry = { name, dayHoldMicros: holdMicros, models: ["openrouter/nace-ai/drex-max-v2"] };
 	const days = ["2026-11-29", "2026-11-30"];
 	for (const d of days) {
 		touched.add(residentBudgetKey(name, d));
@@ -147,10 +147,10 @@ function resident({ holdMicros = 4_000_000, dayCap = 10_000_000, modelCap = 10_0
 	touched.add(residentBudgetDaysKey(name));
 	return { name, entry, scope, model, dollarInputs: () => ({ caps: null, scope, project: null, other: null, models: [model] }) };
 }
-const verifiedLine = (over = {}) => ({ line: { event: "exit", code: 143, tokens: { total: 10, ...line({ costCapMicros: over.costCapMicros ?? 4_000_000, ...over }) }, usage: { v: 1, truncated: 0, models: [{ provider: "openrouter", model: "nace-ai/drex-max", calls: 1, input: 1, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 1, cost: 0.0003 }] } }, verified: true });
+const verifiedLine = (over = {}) => ({ line: { event: "exit", code: 143, tokens: { total: 10, ...line({ costCapMicros: over.costCapMicros ?? 4_000_000, ...over }) }, usage: { v: 1, truncated: 0, models: [{ provider: "openrouter", model: "nace-ai/drex-max-v2", calls: 1, input: 1, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 1, cost: 0.0003 }] } }, verified: true });
 const num = async (key) => Number((await redis.get(key)) ?? 0);
 /** A model-side entry of `name`, as the loader gives it, for a supervisor over the live segments. */
-const validEntry = (name) => validateResidents({ [name]: { purpose: "triage the inbox", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: `/srv/${name}`, worker: "mini2", venue: "local", heartbeat: false, models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } } }, "triggers.json")[name];
+const validEntry = (name) => validateResidents({ [name]: { purpose: "triage the inbox", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage", folder: `/srv/${name}`, worker: "mini2", venue: "local", heartbeat: false, models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://vault/openrouter" } } }, "triggers.json")[name];
 /** A container handle the test ends by hand (`finish(code, line)`), its line verified. */
 function handleOf() {
 	let resolve;
@@ -413,7 +413,7 @@ test("live Valkey: a segment's model window settles to that model's own share of
 	const opened = await segs.open(r.entry, T);
 	// C 1000 and a metered cost of 1000: the segment settles at 1000, of which the line's rows give drex-max 400.
 	const row = (provider, model, cost) => ({ provider, model, calls: 1, input: 1, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 1, cost });
-	const out = await segs.settle(r.name, opened.hold, { line: { event: "exit", code: 143, tokens: { total: 10, ...line({ costCapMicros: 4_000_000, costChargedMicros: 1_000, cost: 0.001 }) }, usage: { v: 1, truncated: 0, models: [row("openrouter", "nace-ai/drex-max", 0.0004), row("anthropic", "claude-sonnet-5-5", 0.0006)] } }, verified: true });
+	const out = await segs.settle(r.name, opened.hold, { line: { event: "exit", code: 143, tokens: { total: 10, ...line({ costCapMicros: 4_000_000, costChargedMicros: 1_000, cost: 0.001 }) }, usage: { v: 1, truncated: 0, models: [row("openrouter", "nace-ai/drex-max-v2", 0.0004), row("anthropic", "claude-sonnet-5-5", 0.0006)] } }, verified: true });
 	assert.deepEqual([out.settledMicros, out.basis, out.state], [1_000, "per-call", "settled"]);
 	assert.equal(await num(`${r.scope.keyPrefix}:2026-11-29`), 1_000, "the folder's window: the segment's settlement");
 	assert.equal(await num(`${r.model.keyPrefix}:2026-11-29`), 400, "the model's window: its own row, never the segment's whole settlement");

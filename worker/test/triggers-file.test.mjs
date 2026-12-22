@@ -943,7 +943,7 @@ test("disarmTrigger keeps every other top-level key, byte-identical in content (
 // ── issue #1136: the residents block, carried by value through both writers, the stamp kept at 14 ──────────
 
 const RESIDENTS = {
-	triage: { purpose: "Decides what to queue next", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage --since 1h", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com"], heartbeat: { missedAfterSeconds: 60 }, models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4.00", secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } },
+	triage: { purpose: "Decides what to queue next", image: `ghcr.io/acme/triage@sha256:${"a".repeat(64)}`, command: "/triage --since 1h", folder: "/srv/triage", worker: "mini2", venue: "local", egress: ["api.github.com"], heartbeat: { missedAfterSeconds: 60 }, models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4.00", secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } },
 	labeler: { purpose: "Labels what triage decides", image: `ghcr.io/acme/labeler@sha256:${"b".repeat(64)}`, command: "/label", folder: "/srv/labeler", worker: "mini2", venue: "podman", memory: "512m", forge: { profile: "acme-labeler-app", host: "github.com" } },
 };
 const residentsDoc = (triggers) => ({ version: 14, triggers, residents: RESIDENTS });

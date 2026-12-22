@@ -9129,7 +9129,7 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(names.slice(names.indexOf("lifecycle_feed") + 1, names.indexOf("lifecycle_feed") + 4), ["resident_records", "resident_audit", "resident_feed"]);
 	// Both sides are built: an entry with models passes the first refusal and is held to the catalog (a Radius decision
 	// model is unknown to it), and a writer's forge field passes it too, its token resolved at its start.
-	const withModels = { ...args.entries().triage, models: ["openrouter/nace-ai/drex-max"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00", side: "model" };
+	const withModels = { ...args.entries().triage, models: ["openrouter/nace-ai/drex-max-v2"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00", side: "model" };
 	assert.deepEqual(await args.preStart(withModels), null);
 	assert.deepEqual(await args.preStart({ ...withModels, models: ["radius/pi-decision"] }), { reason: "model-unknown", field: "models" });
 	assert.deepEqual(await args.preStart({ ...args.entries().triage, forge: { profile: "app", host: "github.com" }, side: "writer" }), null, "credentials-not-built is lifted for the writer side");

@@ -14002,7 +14002,8 @@ says so in its own words.
   `pi-resident-`. It is the job runner, in a pi-job-derived image that declares the image capability `resident`,
   hosting one pi extension command baked into that image (`INT-RESIDENT-RUNTIME-CONTRACT`). Model calls go through the
   runner's `ModelRuntime` meter and cost guard, chat and decision models alike, so a decision model such as
-  `openrouter/nace-ai/drex-max` (pinned pi 1.7.0: a classifier on `typesafe-system-one`, input priced, output 0) runs
+  `openrouter/nace-ai/drex-max-v2` (at the pin: a classifier on `typesafe-system-one`, input priced, output 0; pi 1.11.0
+  removed `nace-ai/drex-max`, which this example named until then) runs
   metered under the segment's cap. It runs on the `local` and `podman` venues only. Only a person creates or widens an
   entry; the console shows it and never writes it, and the one unattended act is pause.
 - **How `OQ-056`'s closing list is answered, for residents only** (`OQ-056` keeps asking it for dispatchers):
@@ -14073,7 +14074,7 @@ says so in its own words.
     stall writes no `ended`.)
   - Given a resident name that contains `pi-`, the loader refuses it; given a resident on an OpenShell venue, the
     loader refuses it by name.
-  - Given a decision model such as `openrouter/nace-ai/drex-max`, its `classify` calls are bounded on input only and
+  - Given a decision model such as `openrouter/nace-ai/drex-max-v2`, its `classify` calls are bounded on input only and
     metered under the segment's cap; given a Radius `pi-decision` model, the entry is refused before a start, as a
     watch rule's `decide` naming one is refused at load.
   - The design cards build and pass `check.py` and `check_fixture.py`.
