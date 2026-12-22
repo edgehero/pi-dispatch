@@ -1,0 +1,197 @@
+"""Work first (#1352): a set of questions, the paused sandbox, and how a task ends, 22 Dec.
+
+Cards:
+- WorkQuestions (#1566, #1567, #1568): on a task's page. Everything a run needs to know in one set: the questions across the
+  top with Submit last, the question with its text and image, the choices on the left and the picked one explained on the
+  right, as the owner drew it. Under it the line that says what the sandbox does while it waits, and how a task that keeps
+  coming back is ended once."""
+from gen_work10 import *
+
+PQST = ("**Planned (#1566, #1567, #1568).** Not built. Today a run asks one question and ends, and the answer starts the next run. "
+        "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
+        "and no long pause with a lock.")
+
+
+def steps(cur, rows):
+    """The questions across the top, Submit last. rows: (name, what was answered or suggested, answered?)."""
+    out = []
+    for i, (name, said, done) in enumerate(rows):
+        last = i == len(rows) - 1
+        key = ic("done", "ic ic--sm") if done else ic("chev-r", "ic ic--sm") if last else str(i + 1)
+        out.append(f'<a class="wq-step{" wq-step--done" if done else ""}" href="#"{" aria-current=" + chr(34) + "step" + chr(34) if i == cur else ""}>'
+                   f'<span class="wq-key">{key}</span><span><b>{name}</b><small>{said}</small></span></a>')
+    return f'<nav class="wq-steps" aria-label="Questions">{"".join(out)}</nav>'
+
+
+def choices(name, rows, pick):
+    """The choices, numbered. rows: (label, one line under it, suggested?)."""
+    return f'<div class="wq-opts" role="radiogroup" aria-label="Your answer">' + "".join(
+        f'<label class="wq-opt"><input class="sr" type="radio" name="{name}" value="{i}"{" checked" if i == pick else ""}><span class="wq-key">{i + 1}</span>'
+        f'<span><b>{label}</b>{"<em>pi suggests</em>" if sug else ""}<small>{line}</small></span></label>' for i, (label, line, sug) in enumerate(rows)) + "</div>"
+
+
+def why(title, text, rows=(), extra=""):
+    dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rows)
+    return f'<div class="wq-why" aria-live="polite"><h3>{title}</h3><p>{text}</p>{f"<dl>{dl}</dl>" if dl else ""}{extra}</div>'
+
+
+def ask(title, text, pic, opts, right, acts):
+    return f"""<div class="wq-ask"><div><h3 class="wq-q">{title}</h3><p>{text}</p>{fold("What pi checked", '<p class="wf-say">It read the issue, the limiter and the billing meter. The limiter counts requests per key today.</p>', sub="the agent")}</div>{pic}</div>
+<div class="wq-pair">{opts}{right}</div>
+<div class="ny__acts">{acts}</div>"""
+
+
+def top(m, p, ref, kind, tag, when_):
+    return f'<div class="ny__top">{mark(m)}{ptag(p)}<span class="ny__ref">{ref}</span><span class="ny__kind">{kind}</span>{tag}<span class="ny__when">{when_}</span></div>'
+
+
+HOLD = f'<p class="wq-hold">{sm("pause")}<span><b>pi keeps its place for 23h 34m.</b> Its sandbox is paused: no CPU, no job slot, no model cost.</span></p>'
+
+PIC = """<figure class="wq-pic"><figcaption>One team with 3 keys, at 60 exports a minute</figcaption>
+<svg viewBox="0 0 320 92" role="img" aria-label="Per key, three keys may each make 60 exports a minute. Per account, the three share 60.">
+<text x="0" y="14">Per API key</text><rect class="wq-b" x="0" y="22" width="90" height="16" rx="8"/><rect class="wq-b" x="96" y="22" width="90" height="16" rx="8"/><rect class="wq-b" x="192" y="22" width="90" height="16" rx="8"/><text x="320" y="35" text-anchor="end">180</text>
+<text x="0" y="62">Per account</text><rect class="wq-b" x="0" y="70" width="90" height="16" rx="8"/><text x="320" y="83" text-anchor="end">60</text>
+</svg></figure>"""
+
+SET1 = [("Limit", "Suggested: Per API key", False), ("At the limit", "Suggested: Refuse and say when", False), ("Start", "Yours to decide", False), ("Submit", "0 of 3 answered", False)]
+SET3 = [("Limit", "Per API key", True), ("At the limit", "Refuse and say when", True), ("Start", "Yours to decide", False), ("Submit", "2 of 3 answered", False)]
+SET4 = [("Limit", "Per API key", True), ("At the limit", "Refuse and say when", True), ("Start", "On 1 Feb, with a mail to customers first", True), ("Submit", "All 3 answered", False)]
+
+
+def questions_page():
+    head131 = top("ask", "api", "api#131", "3 questions", prio_tag("blocking"), "26m ago")
+    one = wcard("Everything pi needs, in one set", head131 + '<b class="ny__t">Export limit: per API key or per account?</b>' + steps(0, SET1) + ask(
+        "What does the export limit count?", "The issue asks for 60 exports a minute, once per key and once per account. pi can build either.", PIC,
+        choices("wq-1", [("Per API key", "Each key has its own limit", True), ("Per account", "All keys of a team share one", False), ("Both", "Whichever comes first", False), ("Type your own", "Or ask pi something back", False)], 0),
+        why("Per API key", "The issue&#39;s example counts per key, and billing meters per key. A team can split its work over keys.",
+            [("pi does next", "Adds the limit to the key check, with a test for two keys of one account"), ("If it&#39;s wrong", "One setting changes it to per account. Nothing is stored per key")]),
+        btn("Use this answer", "primary", "") + btn("Take pi&#39;s suggestions", "")) + HOLD, id_="p-wq-set", sub="a task&#39;s page, the first question open")
+    three = wcard("A question where pi suggests nothing", head131 + steps(2, SET3) + f"""<div class="wq-pair">{choices("wq-3", [("With the billing launch", "15 Jan, for everyone at once", False), ("At once", "As soon as it merges", False), ("Type your own", "Or ask pi something back", False)], 2)}
+<div class="wq-why"><h3><label for="wq-own">Your own answer</label></h3><textarea id="wq-own" class="input" rows="5">On 1 Feb, with a mail to customers first</textarea><p class="wf-hint">Ask something back and pi answers here. The set stays open.</p></div></div>
+<div class="ny__acts">{btn("Check and submit", "primary", "")}</div>""", id_="p-wq-own", sub="When does the limit start?")
+    rows = "".join(f'<li><span>{q}</span><b>{a}</b>{btn("Change", "ghost")}</li>' for q, a in [
+        ("What does the export limit count?", "Per API key"), ("What happens at the limit?", "Refuse and say when"), ("When does the limit start?", "On 1 Feb, with a mail to customers first")])
+    submit = wcard("Check your answers", head131 + steps(3, SET4) + f"""<ul class="wq-check">{rows}</ul>
+<div class="wq-why wq-why--wide"><h3>What stays settled</h3><p>Later runs and reviews of this task get these answers and can&#39;t ask them again. pi comes back only if a fact behind one of them changes, and then says which.</p>
+<label class="wq-keep"><input type="checkbox"> Use them for other api tasks too</label></div>
+<div class="ny__acts">{btn("Send 3 answers", "answer", "comment")}<span class="ny__after">Opens a preview first. pi goes on in gh-2f6a where it stopped.</span></div>""", id_="p-wq-submit", sub="Submit is the last step")
+    end = wcard("How should this task end?", top("fix", "web", "web#521", "Decision", '<span class="wf-tag wq-tag">Nothing new in round 2 of 3</span>', "3m ago") +
+        '<b class="ny__t">Empty state when an export is empty</b>' +
+        """<ol class="wq-rounds"><li><time>Round 1</time><span><b>3 findings.</b> No test, a wrong text with a filter, and a button that stays on.</span></li>
+<li class="wq-rounds__now"><time>Round 2</time><span><b>The same 3 findings.</b> pi stopped by itself.</span></li></ol>""" +
+        f"""<div class="wq-pair">{choices("wq-end", [("One last round", "These 3 findings only", True), ("Make it smaller", "Merge the part that is ready", False), ("Merge it now", "The findings become issues", False), ("Type your own", "Set the finish line yourself", False)], 0)}{why(
+            "One last round", "The three findings are small and clear. After this round nothing else can hold the change back.",
+            [("pi does next", "Fixes the three, with a test for each. One review checks only those"), ("If more turns up", "It becomes an issue of its own. This change still merges, by you")])}</div>
+<div class="ny__acts">{btn("Send answer", "answer", "comment")}{btn("Close this task", "")}<span class="ny__after">Whatever you pick, this task does not ask again.</span></div>""", id_="p-wq-end", sub="after three rounds, or a round with nothing new")
+    line = lambda tag, tone, title, text, act="": f'<li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span>{act}</li>'
+    keep = btn("Keep a day longer", "")
+    pause = wcard("The line under a question", '<ul class="wq-lines">' + "".join([
+        line("Paused", "parked", "pi keeps its place for 23h 34m", "Its sandbox is paused: no CPU, no job slot, no model cost. It wakes when you send.", keep),
+        line("Gave its turn", "parked", "pi keeps its place for 23h 34m", "web runs one task at a time, so the next one goes first. pi wakes when it is its turn again.", keep),
+        line("Holds a lock", "refused", "pi keeps its place for 12 minutes", "It holds staging-stack, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. Your answer then starts a new run.", btn("Free it now", "")),
+        line("Asleep", "idle", "pi keeps its place for 19h", "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.", keep),
+        line("Time is over", "attention", "Your questions stay open", "The sandbox is closed. Your answer starts a new run on the same branch, with every earlier answer."),
+        line("Working", "running", "pi goes on with your answers", "main got 4 commits while it waited. pi reads those first.")]) + "</ul>" +
+        note("A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits. A lock on something shared, such as a test stack or a device, is never held longer than 15 minutes."),
+        id_="p-wq-pause", sub="from asked to answered (#1567)")
+    done = wcard("Done means", '<ul class="wq-done">' + "".join(f"<li>{sm(g)}<span>{t}</span></li>" for g, t in [
+        ("done", "A key gets 60 exports a minute"), ("done", "At the limit it says when to try again"), ("running", "It starts on 1 Feb, after the mail to customers")]) + "</ul>" +
+        '<div class="wq-why wq-why--wide"><h3>Found later, now an issue of its own</h3><p>Exports of an expired key count too: api#179. It cannot hold this task back.</p></div>' +
+        note("Set with the first answers. Only a person changes it. A finding outside the list blocks only when it breaks something that works, or affects security or safety; the review says which."),
+        id_="p-wq-done", sub="api#131&#39;s finish line (#1568)")
+    states = wcard("In every state", tile_row(
+        state_tile("ask", "One question", "No steps across the top: the question, its choices and Send answer.", ""),
+        state_tile("ask", "Part answered", "The answers stay on this page until you send them all. Nothing goes to pi before that.", ""),
+        state_tile("run", "A question back", "pi answers under your question. The set stays open and its time starts again.", ""),
+        state_tile("run", "pi asks a settled thing", "Refused before it reaches you, with the answer it already has. It may ask again when it names the fact that changed.", ""),
+        state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
+        state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
+        state_tile("ask", "From an older image", "One question at a time, as today.", ""),
+        state_tile(None, "As a viewer", "3 questions wait, for 26m. No words, no choices.", "")), id_="p-wq-states")
+    inner = head("Questions", "pi asks everything at once, keeps its place while you think, and a task ends after three rounds.") + one + three + submit + end + pause + done + states
+    return wshell("Tasks", ["Tasks", "api#131", "Questions"], inner)
+
+
+CSS14 = """
+.wq-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 12px 0 16px; padding: 6px; border-radius: 20px; background: var(--surface-2); }
+.wq-step { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
+.wq-step[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--parked); }
+.wq-step > span:last-child { display: grid; min-width: 0; font-size: 14px; line-height: 20px; }
+.wq-step small { overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.wq-key { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); font-size: 13px; font-weight: 700; }
+.wq-step .wq-key { border-radius: 50%; }
+.wq-step--done .wq-key { background: var(--parked-tint); color: var(--parked-ink); }
+.wq-ask { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 0 0 16px; }
+.wq-ask > div { display: grid; flex: 1 1 340px; gap: 8px; min-width: 0; font-size: 16px; line-height: 24px; }
+.wq-q { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.wq-pic { flex: 1 1 300px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-pic figcaption { margin: 0 0 8px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
+.wq-pic svg { display: block; width: 100%; height: auto; }
+.wq-pic text { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.wq-b { fill: var(--parked); }
+.wq-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.wq-opts { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
+.wq-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 60px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
+.wq-opt > span:last-child { min-width: 0; font-size: 14px; line-height: 20px; }
+.wq-opt em { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 18px; font-style: normal; font-weight: 700; }
+.wq-opt small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-opt:has(:checked) { background: var(--parked-tint); box-shadow: inset 0 0 0 2px var(--parked); }
+.wq-opt:has(:checked) .wq-key { background: var(--parked); color: var(--on-parked); }
+.wq-opt:has(:checked) em { background: var(--surface); }
+.wq-opt:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wq-why { display: grid; flex: 1.35 1 320px; gap: 12px; align-content: start; min-width: 0; padding: 18px 20px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; line-height: 22px; }
+.wq-why--wide { margin: 0 0 4px; gap: 8px; }
+.wq-why h3 { font-size: 17px; line-height: 24px; font-weight: 650; }
+.wq-why dl { display: grid; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; }
+.wq-why dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
+.wq-why dt { color: var(--ink-muted); font-weight: 600; }
+.wq-why dd { margin: 0; }
+.wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
+.wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
+.wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
+.wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-hold b { color: var(--ink); }
+.wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
+.wq-check { margin: 0 0 14px; }
+.wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-check li > span { flex: 1 1 220px; color: var(--ink-muted); }
+.wq-check li > b { flex: 1 1 220px; }
+.wq-tag { background: var(--attention-tint); color: var(--attention-ink); }
+.wq-rounds { margin: 10px 0 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-rounds li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 20px; }
+.wq-rounds time { color: var(--ink-muted); font-weight: 600; }
+.wq-rounds__now { border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--attention-tint); }
+.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 320px; gap: 2px; min-width: 0; }
+.wq-lines b { font-size: 15px; line-height: 22px; }
+.wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
+.wq-done { margin: 0 0 14px; }
+.wq-done li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-done .ic { margin-top: 3px; color: var(--ink-muted); }
+"""
+
+README14 = {
+    "WorkQuestions": rd("A set of questions on a task's page, the sandbox that waits paused under it, and how a task that keeps coming back is ended once.",
+                        "- **The set** (#1566): 1 to 5 questions across the top, Submit last. Each step says what was answered, what pi suggests, or that it is yours to decide. A question has its text, an image and What pi checked, folded.\n"
+                        "- **The choices** stand on the left, numbered: up to 4 of pi's, then Type your own, always. The picked one is explained on the right: why, what pi does next, and what to do if it is wrong.\n"
+                        "- **A suggestion is not an answer.** pi's is picked first, and counts once a person presses Use this answer. Take pi's suggestions takes them all and stops at the first question that has none.\n"
+                        "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks. One Send, one preview, one audit row.\n"
+                        "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"
+                        "- **How should this task end?** (#1568): asked once, after three rounds or a round that found nothing new. One last round, make it smaller, merge it now, or a finish line in the person's words. Close this task stands beside Send.\n"
+                        "- **Done means** (#1568): the finish line, set with the first answers. A finding outside it becomes an issue of its own.\n"
+                        "- **Every state**: one question, part answered, a question back, a settled thing asked again, answered on the forge, a restart while paused, an older image, as a viewer.",
+                        ["p-wq-set", "p-wq-own", "p-wq-submit", "p-wq-end", "p-wq-pause", "p-wq-done", "p-wq-states"],
+                        "The set with each question's fields and each choice's note, why, effect and undo (#1566). The sandbox's step, its time left and the lock it holds (#1567). The task's finish line, its settled answers and its rounds: checks, conflicts and review findings counted together (#1568).",
+                        "A run that asked one question at a time came back for each answer, and each answer started a run that had read nothing. One set, one paused sandbox and one finish line take out all three reasons. The pause is short with a lock on something shared, since a job that waits for a person must not keep the next one waiting; a lock that only takes turns is given back at once.", PQST),
+}
+
+CARDS14 = [
+    ("WorkQuestions", 3400, 1440, "Questions: everything pi needs in one set, the paused sandbox, and how a task ends", "Questions", questions_page),
+]
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS14:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14)
+        readme(name, README14[name])
+    print("work first, questions, written")

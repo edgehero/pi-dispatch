@@ -500,12 +500,16 @@ ISSUES = [
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
     (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHome, WorkBoard, WorkRequests, WorkTask (its states), WorkResident"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHome (What ran, and what is next), WorkRunTimeline"),
+    (1566, "A run asks everything it needs in one set of questions", "WorkQuestions (the set, Submit)"),
+    (1567, "A question pauses the sandbox for up to 24 hours, never long with a lock", "WorkQuestions (The line under a question)"),
+    (1568, "A task gets a finish line, settled answers and three rounds", "WorkQuestions (How should this task end, Done means)"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
     (1253, "Merge grants on Azure DevOps: a live lab", "the same"),
     (1350, "CI: run the long checks on a release", "CI only"),
     (1354, "By hand install on Debian 13", "the installer"),
+    (1569, "Follow-ups for an automation that holds a secret", "how a follow-up starts; the task and the run page say it as they do today"),
 ]
 
 
