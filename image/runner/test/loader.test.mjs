@@ -215,7 +215,9 @@ test("the job prompt and extension context name the current model after a switch
 	const f = await load();
 	const agentDir = tempDir("pi-agent-");
 	const modelRuntime = await createJobModelRuntime({ ModelRuntime: pi.ModelRuntime, agentDir, modelsPath: join(agentDir, "models.json") });
-	modelRuntime.setRuntimeApiKey("openai", "sk-test");
+	// Awaited: the key is set by a queued credential operation (a promise in both releases). Unawaited, pi 1.10.0's auth
+	// check in setModel still saw it; pi 1.11.0's, which resolves with the credential it reads, does not (measured).
+	await modelRuntime.setRuntimeApiKey("openai", "sk-test");
 	const first = modelRuntime.getModel("openai", "gpt-5.4");
 	const second = modelRuntime.getModel("openai", "gpt-6.3-astra");
 	assert.ok(first && second);
