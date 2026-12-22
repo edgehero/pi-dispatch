@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as runner from "../../image/runner/src/request-contract.mjs";
 import * as worker from "../src/request-contract.mjs";
-import { forgeRefKind, pickRequestFields, requestCounts, requestFieldProblems, requestForge, requestWireProblems } from "../src/request-contract.mjs";
-import { normalizeAsk, parseQuestionFile, questionFileText } from "../src/question-contract.mjs";
+import { forgeRefKind, pickRequestFields, questionSetText, requestCounts, requestDetailsOf, requestFieldProblems, requestForge, requestWireProblems } from "../src/request-contract.mjs";
+import { normalizeAsk, parseQuestionFile, QUESTION_TEXT_MAX, questionFileText } from "../src/question-contract.mjs";
 
 /**
  * Issue #1238: the request contract. Its two copies are one file, every bound an agent can break has the one sentence
@@ -238,7 +238,7 @@ test("a wire form read back is judged again, and a question's effects must name 
 	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
 	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
-	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, todo, priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, todo, questions, priority, blocks, effects, recommendation, details, links }."]);
 	// Issue #1356: a question's summary rides its wire form, judged as the tool judged it; an approval's is its tool's own
 	// argument, so its wire form refuses one. A worker of an earlier release refused this key, which is why only a worker
 	// that writes PI_REQUEST_SUMMARY is ever sent it (the runner's request-fields test holds that gate).
@@ -297,4 +297,75 @@ test("issue #1470: a To do's object: every broken bound at once, and only beside
 	assert.deepEqual(requestWireProblems({ todo: { report: { date: false } } }, ctx), ["todo.report.date is true, or what it is called."]);
 	assert.deepEqual(requestWireProblems({ todo: {} }, ctx), ["request.todo is empty."]);
 	assert.deepEqual(requestWireProblems({ todo }, { kind: "approval", forge: GITHUB }), ["request is { priority, blocks, choices, recommendation, details, links }."]);
+});
+
+// Issue #1566: a set, several questions asked in one call and answered together.
+const SET = [
+	{ key: "limit", name: "Limit", question: "Who does the limit count for?", text: "The issue asks for a limit and does not say for whom.", details: [{ title: "What the logs say", body: "Two keys make most of the calls." }], choices: [{ key: "per-key", label: " Per API key ", note: "Each key its own", why: "One busy key cannot stop the others.", effect: "I count by key.", undo: "Change one setting." }, { key: "per-account", label: "Per account" }], suggested: "per-key" },
+	{ key: "old-keys", name: "Old keys", question: "What happens to keys nobody used this year?", choices: [{ key: "keep", label: "Keep them" }, { key: "end", label: "End them" }] },
+	{ key: "start", name: "Start", question: "When may the limit start?" },
+];
+const SET_CTX = { kind: "question", options: "free-text", forge: GITHUB };
+
+test("issue #1566: a set of questions: each bound at once, and only on a free-text question", () => {
+	assert.deepEqual(requestFieldProblems({ questions: SET }, SET_CTX), []);
+	assert.deepEqual(requestFieldProblems({ questions: [] }, SET_CTX), ["questions holds 1 to 5."]);
+	assert.deepEqual(requestFieldProblems({ questions: "Which?" }, SET_CTX), ["questions is a list."]);
+	assert.deepEqual(requestFieldProblems({ questions: Array.from({ length: 6 }, (_, i) => ({ key: `q${i}`, name: `Q${i}`, question: "x" })) }, SET_CTX), ["questions holds 1 to 5."]);
+	assert.deepEqual(requestFieldProblems({ questions: SET }, { ...SET_CTX, options: "approve-decline" }), ["questions comes with options free-text, and only with it."]);
+	assert.deepEqual(requestFieldProblems({ questions: SET }, { ...SET_CTX, kind: "approval" }), ["questions comes with options free-text, and only with it."]);
+	assert.deepEqual(requestFieldProblems({ questions: SET, details: [{ title: "t", body: "b" }] }, SET_CTX), ["details go in each question of a set, not beside it."]);
+	const broken = [
+		{ key: "A", name: "n".repeat(21), question: "a\nb", text: "t".repeat(601), details: [{ title: "t", body: "b".repeat(1501) }, { title: "t", body: "b" }, { title: "t", body: "b" }], choices: [{ key: "x", label: "l".repeat(41), note: "n".repeat(61), why: "w".repeat(281), effect: "e".repeat(141), undo: "u".repeat(141) }, { key: "x", label: "Again" }], suggested: "y" },
+		{ key: "b", question: "Which?", choices: Array.from({ length: 5 }, (_, i) => ({ key: `c${i}`, label: "One" })) },
+		{ key: "b", name: "B", question: "Which?", choices: [{ key: "a", label: "A", sure: "yes" }], more: true },
+		{ key: "b", name: "B", question: "Which?", choices: [{ key: "a", label: "A", sure: "yes" }] },
+	];
+	assert.deepEqual(requestFieldProblems({ questions: broken }, SET_CTX), [
+		"questions[0].key is lower case letters, digits and dashes, starting with a letter, 24 at most.",
+		"questions[0].name is longer than 20 characters.",
+		"questions[0].question is one line, with no control characters.",
+		"questions[0].text is longer than 600 characters.",
+		"questions[0].details holds at most 2.",
+		"questions[0].details[0].body is longer than 1,500 characters.",
+		"questions[0].choices[0].label is longer than 40 characters.",
+		"questions[0].choices[0].note is longer than 60 characters.",
+		"questions[0].choices[0].why is longer than 280 characters.",
+		"questions[0].choices[0].effect is longer than 140 characters.",
+		"questions[0].choices[0].undo is longer than 140 characters.",
+		"questions[0].choices[1].key repeats an earlier key.",
+		"questions[0].suggested names no choice of this question.",
+		"questions[1].name is missing.",
+		"questions[1].choices holds at most 4.",
+		"questions[2] is { key, name, question, text, details, choices, suggested }.",
+		"questions[3].key repeats an earlier key.",
+		"questions[3].choices[0] is { key, label, note, why, effect, undo }.",
+	]);
+	const image = (n) => ({ file: `${n}.png`, caption: "x" });
+	const pictured = (counts) => ({ questions: counts.map((n, i) => ({ key: `q${i}`, name: `Q${i}`, question: "x", details: [{ title: "t", body: "b", images: Array.from({ length: n }, (_, k) => image(k)) }] })) });
+	assert.deepEqual(requestFieldProblems(pictured([2, 2]), SET_CTX), []);
+	assert.deepEqual(requestFieldProblems(pictured([2, 2, 1]), SET_CTX), ["questions show at most 4 images in all."]);
+	assert.deepEqual(requestFieldProblems(pictured([1]), { ...SET_CTX, images: false }), ["questions[0].details[0] is { title, body }."], "a worker that reads no images is sent none in a set either");
+});
+
+test("issue #1566: a set's wire form: what was sent alone, judged again, its counts, and its one text", () => {
+	const wire = pickRequestFields({ questions: [SET[0], { ...SET[1], details: [] }, { ...SET[2], choices: [] }], priority: "high" }, { kind: "question" });
+	assert.deepEqual(wire, { questions: [{ ...SET[0], choices: [{ ...SET[0].choices[0], label: "Per API key" }, SET[0].choices[1]] }, SET[1], SET[2]], priority: "high" }, "an empty list is one not sent");
+	assert.deepEqual(requestWireProblems(wire, SET_CTX), []);
+	assert.deepEqual(requestWireProblems({ questions: [{ ...SET[1], details: [] }, { ...SET[2], choices: [] }] }, SET_CTX), ["request.questions[0].details is empty.", "request.questions[1].choices is empty."]);
+	assert.equal(pickRequestFields({ questions: SET }, { kind: "approval" }), null, "an approval holds no set");
+	assert.deepEqual(requestCounts(wire), { priority: "high", blocks: 0, choices: 0, details: 0, links: 0, questions: 3 }, "counts a reader of an earlier release still takes");
+	assert.deepEqual(requestDetailsOf(wire).map((d) => d.title), ["What the logs say"]);
+	assert.equal(questionSetText(wire.questions), [
+		"3 questions, answered together. Each takes a choice or your own words.",
+		"1. Limit: Who does the limit count for?\n   per-key: Per API key (suggested)\n   per-account: Per account",
+		"2. Old keys: What happens to keys nobody used this year?\n   keep: Keep them\n   end: End them",
+		"3. Start: When may the limit start?",
+	].join("\n\n"));
+	assert.match(questionSetText([SET[2]]), /^One question, with its choices or in your own words\.\n\n1\. Start: /);
+	// The longest set the bounds let through still is a question's text.
+	const longest = Array.from({ length: 5 }, () => ({ key: "k".repeat(24), name: "n".repeat(20), question: "q".repeat(200), choices: Array.from({ length: 4 }, (_, i) => ({ key: `${"c".repeat(23)}${i}`, label: "l".repeat(40) })), suggested: `${"c".repeat(23)}0` }));
+	assert.ok(questionSetText(longest).length < 3000 && questionSetText(longest).length < QUESTION_TEXT_MAX, String(questionSetText(longest).length));
+	const ask = { key: "limit", cue: "decision", options: "free-text", question: questionSetText(wire.questions), request: wire };
+	assert.deepEqual(parseQuestionFile(questionFileText({ ask }), { forge: GITHUB }).ask, ask);
 });

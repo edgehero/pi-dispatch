@@ -115,8 +115,15 @@ export const TERMINAL_COMMENTS = {
 // since its session key needs a head branch that costs a token to read (parked.mjs).
 export const PARKED_COMMENT = "This run stopped to wait for an answer to the question above. Reply here, and the next run continues from here.";
 export const PARKED_COMMENT_PR = "This run stopped to wait for an answer to the question above. Reply in a comment that starts with this repository's pi-dispatch comment phrase, and the next run continues from here.";
-export function parkedComment(target) {
-	return target?.type === "pull_request" ? PARKED_COMMENT_PR : PARKED_COMMENT;
+/**
+ * Issue #1566: what stands behind the comment of a run that asked several questions at once, in either mode: how one reply
+ * answers them all, and where a person can take them one by one. Fixed and model-free as the comment before it.
+ */
+export const QUESTION_SET_COMMENT = "It asked more than one question: answer them all in one comment, each by its number with one of its choices or in your own words, or take them one by one in the operator console, which sends them together.";
+/** The park comment of a run that keeps its conversation; `set` for one that asked several questions at once (issue #1566). */
+export function parkedComment(target, { set = false } = {}) {
+	const text = target?.type === "pull_request" ? PARKED_COMMENT_PR : PARKED_COMMENT;
+	return set ? `${text} ${QUESTION_SET_COMMENT}` : text;
 }
 
 // Issue #917: the one comment a FRESH-mode question posts when its record opens (never on a re-ask of an open one, so a
@@ -150,9 +157,10 @@ export const TODO_GIVEN_BACK_COMMENT = "The run that was to go on with this repo
  * question's, it names no key and no label (model text): the request's own summary on the forge says them.
  */
 export const APPROVAL_CHOICE_COMMENT = "Approval requested. Reply /approve, /decline followed by an optional reason, /choose and one of the keys the request names, or ask a question. A named choice continues the run with that choice and approves nothing. Only an authorized reply can continue the saved run.";
-/** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept. */
-export function questionOpenComment(options, { unsaved = false } = {}) {
-	const text = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
+/** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept, `set` for one that asked several questions at once (issue #1566). */
+export function questionOpenComment(options, { unsaved = false, set = false } = {}) {
+	const opening = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
+	const text = set && options === "free-text" ? `${opening} ${QUESTION_SET_COMMENT}` : opening;
 	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : text;
 }
 

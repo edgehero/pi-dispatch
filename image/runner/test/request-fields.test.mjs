@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
@@ -427,6 +427,93 @@ test("a To do: one refusal names every broken bound and both missing halves, and
 	tool.factories[0].factory(api);
 	assert.equal((await api.tools[0].execute("q1", { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" })).terminate, true);
 	assert.deepEqual(tool.state.ask, { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" });
+});
+
+// Issue #1566: a set of questions, offered only where the worker reads one.
+test("PI_REQUEST_QUESTIONS: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestQuestions, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_QUESTIONS: "" }).requestQuestions, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_QUESTIONS: "1" }).requestQuestions, true);
+	assert.equal(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_QUESTIONS: "1" }).requestQuestions, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_QUESTIONS));
+	for (const bad of ["0", "5", "true", " 1"]) refused({ ...armed, PI_REQUEST_QUESTIONS: bad }, /invalid PI_REQUEST_QUESTIONS/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_QUESTIONS: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_QUESTIONS"), "an always-on automation asks on its page, which takes no set yet");
+});
+
+const SET_CALL = {
+	key: "rate-limit",
+	cue: "decision",
+	summary: "The limit needs three decisions before I can build it.",
+	questions: [
+		{ key: "limit", name: "Limit", question: "Who does the limit count for?", choices: [{ key: "per-key", label: "Per API key", note: "Each key its own", why: "One busy key cannot stop the others.", effect: "I count by key.", undo: "Change one setting." }, { key: "per-account", label: "Per account" }], suggested: "per-key" },
+		{ key: "old-keys", name: "Old keys", question: "What happens to keys nobody used this year?", details: [{ title: "How many", body: "There are 41." }], choices: [{ key: "keep", label: "Keep them" }, { key: "end", label: "End them" }] },
+		{ key: "start", name: "Start", question: "When may the limit start?" },
+	],
+};
+
+test("without PI_REQUEST_QUESTIONS the tool is what it was, byte for byte, and refuses a set; with it the tool says to ask everything at once", async () => {
+	const SET_WORDS = "Before you ask, find everything in this task that needs a person, and ask it all in this one call: give questions, each with its own choices where you know them, and a person answers them together before one next run starts. Never keep a question for later, and never ask what the issue, the repository or an earlier answer already says. Leave question out: it is written from the set. Say in suggested which choice you would take, and leave it out where the choice is the person's alone. A person can answer any of them in their own words, or ask you something first: then ask what is still open again under the same key, with what they asked answered in that question's text. In the comment you post, number the questions as you list them here and name each choice's key, so one reply can answer them all.";
+	assert.equal(REQUEST_QUESTIONS_WORDS, SET_WORDS);
+	for (const mode of ["resume", "fresh"]) {
+		const registered = (over) => {
+			const tool = createAwaitInput({ mode, choice: true, request: FORGE, summary: true, ...over });
+			const api = fakeApi();
+			tool.factories[0].factory(api);
+			return { tool, ask: api.tools[0] };
+		};
+		const off = registered({});
+		assert.equal(off.ask.description, AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode]);
+		assert.doesNotMatch(JSON.stringify(off.ask.parameters), /"questions"|suggested/);
+		const refused = await off.ask.execute("q1", SET_CALL);
+		assert.equal(refused.content[0].text, requestRefusalText(["a set of questions is not offered here: ask one question."]), "a worker of an earlier release would drop the whole ask");
+		assert.equal(off.tool.state.called, false);
+		const on = registered({ questions: true, todo: true });
+		assert.equal(on.ask.description, `${AWAIT_INPUT_SUMMARY_DESCRIPTIONS[mode]} ${SET_WORDS} ${REQUEST_TODO_WORDS}`);
+		const lone = registered({ questions: true });
+		const { questions, ...rest } = lone.ask.parameters.properties;
+		assert.deepEqual(rest, off.ask.parameters.properties, "every other field is what it was");
+		assert.deepEqual(Object.keys(questions.items.properties), ["key", "name", "question", "text", "details", "choices", "suggested"]);
+		assert.doesNotMatch(JSON.stringify(questions), /"(?:maxItems|maxLength|pattern|enum|required|images)":/, "types only, and no pictures where the worker reads none");
+		assert.ok(registered({ questions: true, images: true }).ask.parameters.properties.questions.items.properties.details.items.properties.images);
+		// The set's text is the runner's to write, so the schema no longer asks for one; a single question without its words is refused as before.
+		assert.equal(lone.ask.parameters.required, undefined);
+		if (mode === "fresh") assert.match((await lone.ask.execute("q1", { key: "k" })).content[0].text, /pass the question in question/);
+		const bare = createAwaitInput({ mode, choice: true, questions: true });
+		const api = fakeApi();
+		bare.factories[0].factory(api);
+		assert.deepEqual([api.tools[0].description, api.tools[0].parameters], [AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], parametersFor(mode, { choice: true })], "no set without the request fields");
+	}
+});
+
+test("a set: one refusal names every broken bound, and a good one rides question.json with its text written from it", async () => {
+	for (const mode of ["resume", "fresh"]) {
+		const dir = tempDir("request-fields-set-");
+		const sessionFile = join(dir, "current.jsonl");
+		const tool = createAwaitInput({ sessionFile, mode, choice: true, request: FORGE, summary: true, questions: true });
+		const api = fakeApi();
+		tool.factories[0].factory(api);
+		const ask = api.tools[0];
+		const refusedWith = async (call, sentences) => {
+			const got = await ask.execute("q1", call);
+			assert.equal(got.content[0].text, requestRefusalText(sentences));
+			assert.equal(tool.state.called, false, "nothing waits");
+		};
+		await refusedWith({ ...SET_CALL, question: "Three things?", questions: [{ ...SET_CALL.questions[0], suggested: "both" }, { key: "limit", name: "Again", question: "x" }] }, ["question is written from questions: leave it out.", "questions[0].suggested names no choice of this question.", "questions[1].key repeats an earlier key."]);
+		await refusedWith({ ...SET_CALL, options: "choice", choices: SET_CALL.questions[1].choices }, ["questions comes with options free-text, and only with it."]);
+		const ok = await ask.execute("q2", SET_CALL);
+		assert.equal(ok.terminate, true, ok.content[0].text);
+		assert.deepEqual(tool.state.ask, {
+			key: "rate-limit", cue: "decision", options: "free-text",
+			question: "3 questions, answered together. Each takes a choice or your own words.\n\n1. Limit: Who does the limit count for?\n   per-key: Per API key (suggested)\n   per-account: Per account\n\n2. Old keys: What happens to keys nobody used this year?\n   keep: Keep them\n   end: End them\n\n3. Start: When may the limit start?",
+			request: { summary: SET_CALL.summary, questions: SET_CALL.questions },
+		});
+		const digest = writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+		const text = readFileSync(join(dir, "question.json"), "utf8");
+		assert.equal(digest, askDigestOf(text));
+		assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, tool.state.ask, `${mode}: the worker's copy of the contract reads it back`);
+	}
 });
 
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {

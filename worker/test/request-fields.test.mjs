@@ -242,6 +242,21 @@ test("the longest question request the contract lets through fits the question f
 	assert.ok(Buffer.byteLength(todoFile) <= QUESTION_FILE_MAX_BYTES, `a To do's question file: ${Buffer.byteLength(todoFile)} bytes`);
 	const todoKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(todoWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
 	assert.ok(todoKept <= QUESTION_REQUEST_MAX_BYTES, `a To do's private request: ${todoKept} bytes`);
+	// Issue #1566: and a set's, five questions with every choice, detail and picture the bounds let through.
+	const c = await import("../src/request-contract.mjs");
+	const { details: _details, ...beside } = shared;
+	const questions = Array.from({ length: c.REQUEST_QUESTIONS_MAX }, (_, i) => ({
+		key: `${"k".repeat(23)}${i}`, name: wide(c.REQUEST_QUESTION_NAME_MAX), question: wide(c.REQUEST_QUESTION_LINE_MAX), text: wide(c.REQUEST_QUESTION_TEXT_MAX),
+		details: Array.from({ length: c.REQUEST_SET_DETAILS_MAX }, (_, d) => ({ title: wide(REQUEST_DETAIL_TITLE_MAX), body: wide(c.REQUEST_SET_DETAIL_BODY_MAX), ...(i < 1 ? { images: [0, 1].map((n) => ({ file: `${d}${n}${"a".repeat(62)}`, caption: wide(140) })) } : {}) })),
+		choices: Array.from({ length: c.REQUEST_SET_CHOICES_MAX }, (_, k) => ({ key: `${"c".repeat(23)}${k}`, label: wide(40), note: wide(c.REQUEST_NOTE_MAX), why: wide(c.REQUEST_CHOICE_WHY_MAX), effect: wide(REQUEST_EFFECT_MAX), undo: wide(c.REQUEST_UNDO_MAX) })), suggested: `${"c".repeat(23)}0`,
+	}));
+	const set = { ...beside, questions };
+	assert.deepEqual(requestFieldProblems(set, { kind: "question", options: "free-text", forge: GITHUB }), []);
+	const setWire = pickRequestFields(set, { kind: "question" });
+	const setFile = questionFileText({ ask: { key: "limit", cue: "decision", options: "free-text", question: c.questionSetText(setWire.questions), request: setWire } });
+	assert.ok(Buffer.byteLength(setFile) <= QUESTION_FILE_MAX_BYTES, `a set's question file: ${Buffer.byteLength(setFile)} bytes`);
+	const setKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(setWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
+	assert.ok(setKept <= QUESTION_REQUEST_MAX_BYTES, `a set's private request: ${setKept} bytes`);
 });
 
 test("/choose names one of an approval's own choices and resumes it as a question, with the choice's words and no authority", () => {
