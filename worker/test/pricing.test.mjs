@@ -277,7 +277,10 @@ test("piAiVersion default path resolves the real pin, and the pricing surface is
 	// the usage carries no `imageOutput` split. reprice hands it no split, so a target with an image rate would be priced
 	// as all image tokens; no model this façade lists or prices carries one (pinned in the test above), so every price it
 	// gives is the one 1.6.1 gave.
+	// Re-verified at 1.11.0: models.js changed only in mergeHeaders (now exported), the auth check (it resolves with the
+	// credential it read instead of reading it again), login (binds catchRedirect) and createProvider (it lists the apis a
+	// provider implements and passes getDefaultModelId on); calculateCost is byte-identical to 1.10.0's.
 	const models = readFileSync(join(dirname(entry), "models.js"));
-	assert.equal(createHash("sha256").update(models).digest("hex"), "9ae4c0e59640369a510d9c88875808db3bf0502719c490848a5f5f0dd5197ee5", `pi-ai ${realPackage.version}'s dist/models.js changed: re-verify calculateCost and the pricing surface, then update this hash`);
+	assert.equal(createHash("sha256").update(models).digest("hex"), "62809e06b4c74bac0906e24320a9947d46effa44dc5ec0708b720c7634afc39e", `pi-ai ${realPackage.version}'s dist/models.js changed: re-verify calculateCost and the pricing surface, then update this hash`);
 	assert.equal(piAiVersion(), piAiVersion(), "cached: repeated calls agree");
 });

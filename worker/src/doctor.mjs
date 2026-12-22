@@ -4083,7 +4083,7 @@ export async function collectChecks(shellVars, seams) {
 					checks.push({
 						ok: false,
 						label: `Overlay models.json entry ${JSON.stringify(name)} is one pi will not compose (${problem}), so pi drops all of it, its baseUrl and headers included`,
-						fix: `every job that runs or lists a model of ${JSON.stringify(name)} is refused as model-unknown (overlay-provider-invalid): give each model an api and a baseUrl (its own or the provider's), a contextWindow and maxTokens above zero, and set a baseUrl beside oauth`,
+						fix: `every job that runs or lists a model of ${JSON.stringify(name)} is refused as model-unknown (overlay-provider-invalid): give each model an api and a baseUrl (its own or the provider's), a contextWindow and maxTokens above zero, and set a baseUrl beside oauth; since pi 1.11.0 an entry on a decision or image api says so with "type": "classifier" or "image" (api-type), and such an entry names its own api`,
 					});
 				}
 			}

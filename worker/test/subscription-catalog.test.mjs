@@ -20,7 +20,7 @@ test("the judge: a ChatGPT connection offers its Codex catalog's chat models, a 
 });
 
 test("a Google AI Ultra connection offers the plan's own models, the ones pi lists under google-ai-ultra (#1397)", () => {
-	assert.deepEqual(offeredModels("google-ai-ultra"), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"]);
+	assert.deepEqual(offeredModels("google-ai-ultra"), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"]);
 	for (const id of offeredModels("google-ai-ultra")) assert.equal(subscriptionModelOffered("google-ai-ultra", id), true, id);
 	// The plan's models, not the Gemini API's: a model pi prices under `google` alone is not offered.
 	assert.equal(subscriptionModelOffered("google-ai-ultra", "gemini-2.5-pro"), false);

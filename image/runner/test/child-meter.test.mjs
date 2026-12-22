@@ -424,7 +424,7 @@ test("startChildMeter (issue #1136): a resident that lists no models hands its c
 	const fake = fakeInstall();
 	const { read } = await startIn({ install: fake.install, env: { PI_ALLOWED_MODELS: NO_MODELS_VALUE, PI_MAX_COST_MICROS: "0" } });
 	const { guard } = fake.calls[0];
-	for (const model of [{ provider: "fake", id: "m1" }, { provider: "openrouter", id: "nace-ai/drex-max" }, { provider: "none", id: "none" }]) {
+	for (const model of [{ provider: "fake", id: "m1" }, { provider: "openrouter", id: "nace-ai/drex-max-v2" }, { provider: "none", id: "none" }]) {
 		assert.equal(guard.admit({ method: "streamSimple", model, args: [] }), MODEL_NOT_ALLOWED, `${model.provider}/${model.id}`);
 	}
 	assert.equal(read().metered, true, "a list the child parses: metered, and held to no model, never unrestricted");

@@ -5478,7 +5478,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   goes through `.env` and a session that could point `.env` elsewhere could otherwise unguard the real file, write
   it, and point `.env` back (found in review). The tool set is pinned against pi 0.99.1's
   `allToolNames`. The target is resolved by pi's own rules, copied because pi exports none of them and pinned by a
-  test against pi's `resolveToCwd` (Unicode spaces, one leading `@`, `~`, `file://`, against `ctx.cwd`), then compared
+  test against pi's `resolveToCwd` and `readCandidates` (since pi 1.11.0: `~` and `file://` against `ctx.cwd` for a
+  `write`, and for an `edit` every place pi's edit may open, the path as written, the macOS spellings and the path with
+  its Unicode spaces as plain ones; beside them the rule before 1.11.0, Unicode spaces and one leading `@`, for a host
+  pi older than the pin, which the extension loads on with an advisory only), then compared
   by identity: an existing target by `(dev, ino)`, so a symlink, a hard link and a case variant on a case-insensitive
   volume are the guarded file; a new one by its nearest existing ancestor's `(dev, ino)` plus the rest of the path,
   fully case-folded on every volume (NFKC, then lower, upper and lower case, so APFS's foldings of U+017F LONG S to s,
@@ -7920,7 +7923,7 @@ decision model is still refused under a cap as `unboundable`.
   the allowance had room for over list price nobody pays; and a deployment-wide allowance, which the owner's decision
   leaves out (absent means no limit, the ChatGPT case).
 - **The notional twin** (AMENDED 2026-12-10, #1397: the plan's calls at the Gemini API list price). pi prices the Google
-  AI Ultra plan's four models at $0, so a plan call priced by its own table adds 0 to `costNotional`: the allowance above
+  AI Ultra plan's models at $0, so a plan call priced by its own table adds 0 to `costNotional`: the allowance above
   could never trip on the plan, a resident's day hold (its allowance, `DES-RESIDENT-SUPERVISOR`) would bound none of its
   calls, and the insights would show the plan's work as free. The owner's decision 4 counts a plan call at the Gemini API
   list price of the same model id. The route table says so in one field, `notionalTwin` (`"google"` for
@@ -24052,7 +24055,7 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   image/runner/test/provider-failure.test.mjs.
 - **The Google AI Ultra plan's quota (2026-12-10, #1397)**: pi 1.9.0's `google-interactions` api tells three 429s
   apart from Google's answer (`classifyGoogleInteractionsError`): a per-minute limit, which pi retries; the plan's
-  monthly allowance, one pool its four models share; and a model the plan does not include. pi keeps only Google's
+  monthly allowance, one pool its models share; and a model the plan does not include. pi keeps only Google's
   message and a hint, which the bare `429` text rule read as a used-up quota with no reset, all three alike, the
   residual the pi 1.9.0 bump named (#1390). The api is now in `FETCH_APIS` (pi calls `options.fetch ??
   globalThis.fetch`), and a plan 429, in each of pi's three body shapes, and the error event pi fails a 200 stream on,
@@ -24345,7 +24348,7 @@ read the row as invalid).
   image/runner/test/pinned-api.test.mjs (child-route.mjs, which every Node child of a job loads, imports built-ins and
   the table alone, and the table imports nothing).
 - **The Google AI Ultra connection (2026-12-10, #1397)**: pi 1.9.0 signs in to the Google AI Ultra plan (provider
-  `google-ai-ultra`, api `google-interactions`, four Gemini models on one monthly allowance). It is a third route
+  `google-ai-ultra`, api `google-interactions`, four Gemini models on one monthly allowance, five since pi 1.11.0's `gemini-helium`). It is a third route
   (`google-ai-ultra`: its token in `PI_DISPATCH_GOOGLE_AI_ULTRA_TOKEN`, a variable of pi-dispatch's own and reserved,
   since pi reads no key variable for the plan; store `oauth`, sent as a plain `authorization` bearer; pi's own provider;
   no decisions; the plan's catalog; no usage read) and a fourth adapter, `google-ai-ultra`. The sign-in on the owner
@@ -24461,7 +24464,7 @@ read the row as invalid).
       is the guard's counted `subscription` refusal before it is sent. The child meter installs the credential wrapper
       for the routes it admits only, so a ChatGPT admission beside the plan in one child keeps working. Never a call
       without the bearer, never one on a job-written entry.
-    - **The worker.** The check admits the route; the connection's catalog offers the plan's four models and refuses any
+    - **The worker.** The check admits the route; the connection's catalog offers the plan's models and refuses any
       other as `auth-model-not-offered` (`SUBSCRIPTION_CATALOG_WORDS` names the sign-in and its catalog in doctor's and
       the console's lines). The image needs `googleAiUltraAuth` with `subscriptionLease` and `credentialRefresh`, asked
       by the `subscriptionAuth` row of a job whose routes this host binds to the plan (`subscriptionHeaderTokens`, from
@@ -24473,7 +24476,7 @@ read the row as invalid).
       stopped at that allowance; a job without one runs bounded by the plan's quota and its turn and time limits, as any
       notional job. A resident's day hold, its allowance, bounds the plan's calls by the same figure. Setup suggests
       Gemini 4 Hydrogen for `strong` and Gemini 3.5 Flash-Lite for `cheap` to a person who holds the plan.
-    - **Its quota (AMENDED 2026-12-10, #1397, the quota evidence).** The plan's four models share one monthly allowance
+    - **Its quota (AMENDED 2026-12-10, #1397, the quota evidence).** The plan's models share one monthly allowance
       and this adapter has no usage reader. The connection's only quota row is the one a refusal writes.
       `plan_allowance_exhausted` (`DES-MODEL-FAILOVER`, "The Google AI Ultra plan's quota") records an exhausted
       `monthly` window under the `provider-error` id, so the six-hour retest and a trial's clear apply as to any
@@ -25533,7 +25536,7 @@ read the row as invalid).
   its `models`. A resident takes no envelope share: an envelope's split is between projects' jobs, and its deployment
   windows still count every segment.
 - **Decision models.** A model-side resident lists one to six models (four before #1163), chat or classifier, for example
-  `["openrouter/nace-ai/drex-max", "openai/gpt-5.5"]`. Keys resolve per provider through the path a watch
+  `["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"]`. Keys resolve per provider through the path a watch
   rule's `decide` model and an answer rule's `decisionModel` use (`declaredKeyFields` in
   `worker/src/answerer-runtime.mjs`, and the secondary-provider rule of `buildContainerEnv` in
   `worker/src/env-allowlist.mjs`). Inside, the extension calls them through pi's `ModelRuntime`: `complete` and
@@ -27141,6 +27144,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-22 (#1563, pi 1.11.0) | **`DES-ADMIN-VIA-PI-EXTENSION` AMENDED**, the write guard's resolution: since pi 1.11.0 a `write` opens its path as written and an `edit` the first of `readCandidates` that names an entry, so the guard judges every place an edit may open and, beside it, the rule before 1.11.0 for a host pi older than the pin (the extension loads there with an advisory, #96). **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED** in three sentences: the plan's models, five since `gemini-helium`; its sign-in files re-read and their pins moved. `DES-DOLLAR-RESERVE-AND-SETTLE` (the notional twin, every plan model with a priced twin under `google`), `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` (the composer's image and classifier registry fallbacks are the composed provider's own methods, which the runtime half counts once), `DES-RECOVERY-REPLAY-CLASSES` (replay runs only a tool the turn has, so `missingToolError` never applies) and `DES-RESIDENT-SUPERVISOR` (its example names `nace-ai/drex-max-v2`) UNCHANGED, checked. |
 | 2026-12-17 (#1450) | **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` AMENDED**: the child ledger cache checks a non-repeating write revision in a fixed-size prefix as well as metadata, so inode reuse in one filesystem clock tick cannot hide spend. Legacy ledgers are read whole. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `INT-RUN-HISTORY-FILE-CONTRACT`: no cap, settlement or kept record changes. |
 | 2026-12-16 (#1422, first part) | `DES-DOCTOR-RESULTS-PUBLISHED` AMENDED: read-only per-store host filesystem capacity observations, below-15% advisory warnings, explicit ancestor and unreadable cases. UNCHANGED, checked: `DES-RETENTION-SWEEPS-ON-A-TIMER` (no sweep changes), `DES-HOST-BUDGET` (no admission or reservation changes), `INT-DOCTOR-RESULTS-KEY` (existing derived dirs checks and publication policy), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` (no paid path or retry changes). Docker/VM usage, cleanup, automatic pause and host recovery remain open. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `DES-TRIGGER-THINKING-CLAMPS-PER-MODEL` reverified against the published 1.10.0 artifact, including Astra API and ChatGPT minimum levels, every requested level and the upward search to `max`. Its clamping rule and fork distinction are UNCHANGED, checked. |

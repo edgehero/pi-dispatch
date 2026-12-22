@@ -144,7 +144,37 @@ test("a model-issued write to the envelope is blocked by pi's own pipeline; a wr
     assert.match(blocked.text, /pi-dispatch blocked this write: it writes the allocation envelope \(PI_ENVELOPE_FILE\)/);
     assert.equal(readFileSync(files.envelope, "utf8"), before, "the envelope is untouched");
     assert.equal(passed.isError, false, "an unrelated file in the same folder is written");
-    assert.equal(readFileSync(notes, "utf8"), "hello");
+    // pi 1.11.0 writes the path as written: the leading @ is part of the name (before 1.11.0 it was dropped).
+    assert.equal(readFileSync(join(dir, "@notes.md"), "utf8"), "hello");
+    assert.equal(existsSync(notes), false, "and nothing is written at the name without it");
+  });
+});
+
+test("pi 1.11.0's edit opens a guarded file by another spelling of its name, and the guard blocks it; the same spelling of an unguarded file is edited", async () => {
+  await withDeployment(async ({ dir }) => {
+    // edit's readCandidates tries a narrow no-break space before AM/PM where the model typed a plain one (macOS names a
+    // screenshot so); the guarded file here is named that way, and the model types the plain spelling.
+    const guarded = join(dir, "envelope 10.03\u202FAM.json");
+    writeFileSync(guarded, JSON.stringify(ENVELOPE, null, 2));
+    process.env.PI_ENVELOPE_FILE = guarded;
+    const loose = join(dir, "notes 10.03\u202FAM.md");
+    writeFileSync(loose, "draft");
+    const before = readFileSync(guarded, "utf8");
+    const { messages } = await runSession({
+      dir,
+      tools: ["edit"],
+      responses: [
+        call("edit", { path: "envelope 10.03 AM.json", edits: [{ oldText: '"week"', newText: '"day"' }] }),
+        call("edit", { path: "notes 10.03 AM.md", edits: [{ oldText: "draft", newText: "final" }] }),
+        ai.fauxAssistantMessage("done"),
+      ],
+    });
+    const [blocked, passed] = results(messages);
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.text, /pi-dispatch blocked this edit: it writes the allocation envelope \(PI_ENVELOPE_FILE\)/);
+    assert.equal(readFileSync(guarded, "utf8"), before, "the envelope is untouched");
+    assert.equal(passed.isError, false, passed.text);
+    assert.equal(readFileSync(loose, "utf8"), "final", "pi's own edit opened the file by its other spelling, as it would have opened the envelope");
   });
 });
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { DEVICE_STORE_GUARD, JUDGED_COMMAND_TOOLS, LOGIN_CODES_GUARD, PATH_WRITE_TOOLS, PI_UNICODE_SPACES, UNJUDGED_TOOLS, envNamedFiles, insideDirectory, makeWriteGuard, piResolveToCwd, readSmallRegularFile, targetIdentity } from "../src/write-guard.mjs";
+import { DEVICE_STORE_GUARD, JUDGED_COMMAND_TOOLS, LOGIN_CODES_GUARD, PATH_WRITE_TOOLS, PI_UNICODE_SPACES, UNJUDGED_TOOLS, envNamedFiles, guardedTargets, insideDirectory, legacyResolveToCwd, makeWriteGuard, piReadCandidates, piResolveToCwd, readSmallRegularFile, targetIdentity } from "../src/write-guard.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 
 // The operator session's write guard (issue #504 part C, admin/src/write-guard.mjs). The guarded files are real files
@@ -41,21 +41,47 @@ const edit = (path) => ({ type: "tool_call", toolName: "edit", toolCallId: "c2",
 test("the judged tool set is exactly pi's built-in tool set, each classified (dist/core/tools allToolNames)", async () => {
   const { allToolNames } = await import(pathToFileURL(piDist("dist/core/tools/index.js")).href);
   assert.deepEqual([...allToolNames].sort(), [...PATH_WRITE_TOOLS, ...JUDGED_COMMAND_TOOLS, ...UNJUDGED_TOOLS].sort(), "a pi bump that adds or renames a built-in tool must be classified here before it ships");
-  // write and edit name their target in `input.path`, resolved by resolveToCwd against ctx.cwd: the mirror's premise.
-  for (const tool of PATH_WRITE_TOOLS) assert.match(piSource(`dist/core/tools/${tool}.js`), /const absolutePath = resolveToCwd\(path, ctx\?\.cwd \|\| cwd\);/, `${tool} resolves input.path through resolveToCwd`);
+  // write and edit name their target in `input.path`, against ctx.cwd: the mirror's premise. Since pi 1.11.0 write opens
+  // resolveToCwd's path, and edit the first of readCandidates' that names an entry.
+  assert.deepEqual(PATH_WRITE_TOOLS, ["write", "edit"]);
+  assert.match(piSource("dist/core/tools/write.js"), /const absolutePath = resolveToCwd\(path, ctx\?\.cwd \|\| cwd\);/, "write resolves input.path through resolveToCwd");
+  assert.match(piSource("dist/core/tools/edit.js"), /const candidates = readCandidates\(path, ctx\?\.cwd \|\| cwd\);[\s\S]*?const lookup = await findFile\(candidates, /, "edit opens one of readCandidates' places");
 });
 
-test("pi's path rules are mirrored: the needles in the pinned source, and the same answer as pi's own resolveToCwd", async () => {
+test("pi's path rules are mirrored: the needles in the pinned source, and the same answers as pi's own resolveToCwd and readCandidates", async () => {
   const utils = piSource("dist/utils/paths.js");
-  assert.ok(utils.includes(`const UNICODE_SPACES = ${PI_UNICODE_SPACES.toString()};`), "the Unicode space class is pi's, character for character");
-  assert.match(utils, /if \(options\.stripAtPrefix && normalized\.startsWith\("@"\)\) \{\n\s+normalized = normalized\.slice\(1\);/, "one leading @ is dropped");
+  const tools = piSource("dist/core/tools/path-utils.js");
+  assert.ok(tools.includes(`const UNICODE_SPACES = ${PI_UNICODE_SPACES.toString()};`), "the Unicode space class is pi's, character for character");
+  // pi 1.11.0: resolveToCwd takes the path as written (no leading @ dropped, no Unicode space folded), and edit's
+  // readCandidates tries the path's spellings in pi's order.
+  assert.match(tools, /export function resolveToCwd\(filePath, cwd\) \{\n\s+return resolvePath\(filePath, cwd\);\n\}/, "resolveToCwd takes the path as written");
+  assert.doesNotMatch(utils, /stripAtPrefix|normalizeUnicodeSpaces/, "pi's own path normalization changes a name again: re-read it, and the guard's legacy rule beside it");
+  assert.match(tools, /return \[\.\.\.variants\(path\), \.\.\.variants\(path\.replace\(UNICODE_SPACES, " "\)\)\];/, "edit tries the path, then the path with its Unicode spaces as plain ones");
+  assert.match(tools, /return filePath\.startsWith\("file:\/\/"\) \? \[filePath, \.\.\.urlForms\(filePath\)\] : forms\(filePath\);/, "a file URL's decoded names are varied");
   assert.match(utils, /if \(normalized === "~"\)\n\s+return home;\n\s+if \(normalized\.startsWith\("~\/"\)/, "~ and ~/ expand to the home directory");
   assert.match(utils, /if \(\/\^file:\\\/\\\/\/\.test\(normalized\)\) \{\n\s+return fileURLToPath\(normalized\);/, "a file:// URL becomes its path");
-  assert.match(piSource("dist/core/tools/path-utils.js"), /return resolvePath\(filePath, cwd, \{ normalizeUnicodeSpaces: true, stripAtPrefix: true \}\);/, "resolveToCwd turns both on");
-  const { resolveToCwd } = await import(pathToFileURL(piDist("dist/core/tools/path-utils.js")).href);
+  const { resolveToCwd, readCandidates } = await import(pathToFileURL(piDist("dist/core/tools/path-utils.js")).href);
   const cwd = join(homedir(), "work", "deploy");
-  const inputs = ["envelope.json", "./sub/../envelope.json", "@envelope.json", "@@envelope.json", "~", "~/envelope.json", "@~/envelope.json", "/abs/../etc/x.json", "a\u00A0b.json", "a\u2003b\u202Fc.json", "a\u3000.json", "file:///tmp/e%20x.json", " envelope.json", "~user/x.json", "dir\\\\x.json"];
-  for (const input of inputs) assert.equal(piResolveToCwd(input, cwd), resolveToCwd(input, cwd), `same target as pi for ${JSON.stringify(input)}`);
+  const inputs = ["envelope.json", "./sub/../envelope.json", "@envelope.json", "@@envelope.json", "~", "~/envelope.json", "@~/envelope.json", "/abs/../etc/x.json", "a\u00A0b.json", "a\u2003b\u202Fc.json", "a\u3000.json", "file:///tmp/e%20x.json", " envelope.json", "~user/x.json", "dir\\\\x.json",
+    "Screenshot 2026-12-22 at 10.03.04 AM.png", "Capture d'\u00e9cran.png", "cafe\u0301 d'or 9.00 pm.txt", "file:///tmp/a%E3%80%80b.json", "file:///tmp/it's%20here/10.03%20AM.png", "file:///tmp/%2Fslash%3Fq", "file:///tmp/bad%E0.json", "\u3000~/x.json"];
+  const answer = (fn) => { try { return fn(); } catch (error) { return error.code ?? "error"; } };
+  for (const input of inputs) {
+    assert.equal(answer(() => piResolveToCwd(input, cwd)), answer(() => resolveToCwd(input, cwd)), `write: same target as pi for ${JSON.stringify(input)}`);
+    let pis;
+    try { pis = readCandidates(input, cwd).map((candidate) => candidate.absolutePath); } catch (error) { pis = error.code ?? "error"; }
+    let ours;
+    try { ours = piReadCandidates(input, cwd); } catch (error) { ours = error.code ?? "error"; }
+    assert.deepEqual(ours, pis, `edit: the same places as pi, in pi's order, for ${JSON.stringify(input)}`);
+  }
+  // The rule before pi 1.11.0, judged beside pi's own for a host pi older than the pin (issue #96 loads the extension on
+  // any pi that passes the capability probe). No pinned source holds it any more, so its answers are written out.
+  assert.equal(legacyResolveToCwd("@envelope.json", cwd), join(cwd, "envelope.json"), "one leading @ dropped");
+  assert.equal(legacyResolveToCwd("@@envelope.json", cwd), join(cwd, "@envelope.json"), "one, not two");
+  assert.equal(legacyResolveToCwd("my\u3000envelope.json", cwd), join(cwd, "my envelope.json"), "Unicode spaces as plain ones");
+  assert.equal(legacyResolveToCwd("\u00A0@~/envelope.json", cwd), join(cwd, " @~", "envelope.json"), "spaces first, then the @ only when it leads");
+  assert.equal(legacyResolveToCwd("@~/envelope.json", cwd), join(homedir(), "envelope.json"), "then ~ as pi expands it");
+  assert.deepEqual(guardedTargets("write", "@x.json", cwd), [join(cwd, "@x.json"), join(cwd, "x.json")], "a write is judged where pi 1.11.0 writes it and where an older pi would");
+  assert.deepEqual(guardedTargets("edit", "a\u3000b.json", cwd), [join(cwd, "a\u3000b.json"), join(cwd, "a b.json")], "an edit at every place pi may open, the older rule's among them");
 });
 
 // ── what is blocked ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -73,6 +99,8 @@ test("write and edit are blocked on each guarded file, and the reason names the 
 });
 
 test("every spelling pi itself resolves to a guarded file is blocked: relative to ctx.cwd, @, ~, Unicode spaces, file://", () => {
+  // `@` and the Unicode spaces are pi's rule before 1.11.0, for a host pi older than the pin; pi 1.11.0 writes such a path
+  // as written, and its edit finds a Unicode-spaced name by its plain spelling (the next test).
   const d = deployment();
   const spaced = join(d.dir, "my envelope.json");
   writeFileSync(spaced, "{}");
@@ -81,6 +109,23 @@ test("every spelling pi itself resolves to a guarded file is blocked: relative t
   for (const p of ["envelope.json", "./envelope.json", "sub/../envelope.json", "@envelope.json", "~/envelope.json", "@~/envelope.json", pathToFileURL(d.path.envelope).href, "my\u00A0envelope.json", "my\u2009envelope.json"]) {
     assert.equal(guard(write(p), ctx)?.block, true, `blocked: ${JSON.stringify(p)}`);
   }
+});
+
+test("pi 1.11.0's edit opens another spelling of the path it is given, so every place it may open is judged; a write opens the path as written", () => {
+  // edit's readCandidates (path-utils.js): a narrow no-break space before AM/PM, NFD, a curly apostrophe and the path
+  // with its Unicode spaces as plain ones. Each guarded name below is reached by an edit naming another spelling.
+  const d = deployment({ create: [] });
+  const names = ["shot 10.03\u202FAM.json", "cafe\u0301.json", "l\u2019envelope.json", "my envelope.json"];
+  for (const n of names) writeFileSync(join(d.dir, n), "{}");
+  const guard = makeWriteGuard({ guardedFiles: () => names.map((n) => ({ path: join(d.dir, n), label: "the allocation envelope (PI_ENVELOPE_FILE)" })), home: d.dir });
+  const ctx = { cwd: d.dir };
+  for (const typed of ["shot 10.03 AM.json", "caf\u00e9.json", "l'envelope.json", "my\u3000envelope.json", pathToFileURL(join(d.dir, "shot 10.03 AM.json")).href]) {
+    assert.equal(guard(edit(typed), ctx)?.block, true, `edit blocked: ${JSON.stringify(typed)}`);
+  }
+  // A write creates the path as written, a file of its own: the spellings that only edit varies pass. Not the NFC name where
+  // the volume does not tell NFC from NFD (APFS): there it IS the guarded file, and the identity check blocks it.
+  for (const typed of ["shot 10.03 AM.json", "l'envelope.json", ...(existsSync(join(d.dir, "caf\u00e9.json")) ? [] : ["caf\u00e9.json"])]) assert.equal(guard(write(typed), ctx), undefined, `write passes: ${JSON.stringify(typed)}`);
+  assert.equal(guard(edit("notes.md"), ctx), undefined, "an unrelated edit passes");
 });
 
 test("a symlink, a hard link, a directory link and a case variant of a guarded file are the guarded file", () => {

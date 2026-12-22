@@ -76,5 +76,8 @@ export async function loadRenderer() {
  * standalone-unit segmenter with the cutters, extended to Greek and Cyrillic except their combining marks, and
  * measures ASCII, box drawing and block elements directly. The exhaustive code-point, variation-selector and
  * contextual cluster sweeps still hold the panel's table and cutters to this renderer.
+ * Re-verified at 1.11.0: the one change is `WIDTH_CACHE_SIZE`, the size of `visibleWidth`'s memo of non-ASCII strings
+ * (512 to 4096), which changes how many answers are kept, never an answer; every width and cut function is
+ * byte-identical to 1.10.0's.
  */
-export const PI_TUI_UTILS_SHA256 = "d4424b6a2c954d744e6934a9092a1537d9c5e027812f4c06dabc046049525ae8";
+export const PI_TUI_UTILS_SHA256 = "42ab0f2ed0025cab32fc43d40521f548708768705147a3968147913c533795fd";

@@ -24,6 +24,7 @@
 
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
+import { overlayModelType } from "./models-json.mjs";
 
 let builtinIndex = null;
 
@@ -127,29 +128,58 @@ export function isBuiltinProviderHost(host) {
 	return providerHostRules.exact.has(name) || providerHostRules.templated.some((rule) => rule.test(name));
 }
 
-/** Does the overlay `models.json` (already parsed, or null) declare `provider`/`id`? Own keys only. */
-export function isOverlayModel(overlay, provider, id) {
-	return overlayDeclares(overlay, provider, id) && overlayProviderProblem(overlay.providers[provider], provider) === null;
+/**
+ * Does the overlay `models.json` (already parsed, or null) declare `provider`/`id`, and would pi compose it? Own keys only.
+ * `type` ("chat", "image" or "classifier") asks for a model of that type: since pi 1.11.0 a models entry is one of the
+ * three (`type`, absent for chat), and a chat model's lookup (`getModel`) never answers an image or decision model of the
+ * same id. Without `type`, an entry of any type answers.
+ */
+export function isOverlayModel(overlay, provider, id, { type } = {}) {
+	return overlayDeclares(overlay, provider, id, type) && overlayProviderProblem(overlay.providers[provider], provider) === null;
 }
 
-/** Does the overlay's entry for `provider` list `id`, whether or not pi would compose it? */
-function overlayDeclares(overlay, provider, id) {
+/** Does the overlay's entry for `provider` list `id` (of `type`, when given), whether or not pi would compose it? */
+function overlayDeclares(overlay, provider, id, type) {
 	const providers = overlay?.providers;
 	if (providers === null || typeof providers !== "object" || Array.isArray(providers)) return false;
 	if (!Object.hasOwn(providers, provider)) return false;
 	const models = providers[provider]?.models;
-	return Array.isArray(models) && models.some((m) => m !== null && typeof m === "object" && m.id === id);
+	return Array.isArray(models) && models.some((m) => m !== null && typeof m === "object" && m.id === id && (type === undefined || overlayModelType(m) === type));
+}
+
+/**
+ * pi-ai's built-in api implementations by model type at the pin: the chat apis compat.js registers (`BUILTIN_APIS`), and
+ * the image and decision apis its `providers/images` and `providers/classifiers` register-builtins.js register. pi 1.11.0's
+ * composer refuses a models entry whose api is a built-in api of ANOTHER type and not of its own (`checkApiType`: a chat
+ * entry on `typesafe-system-one` "is a classifier API"), and pi then drops the whole provider entry. Copied, because a
+ * lookup must not import compat (it registers providers); worker/test/models-json.test.mjs holds it to pi-ai's registries.
+ * An api no registry knows is no one's, and is not refused here, as pi does not refuse it either.
+ */
+export const PI_BUILTIN_APIS = Object.freeze({
+	chat: Object.freeze(["anthropic-messages", "openai-completions", "openai-responses", "openai-codex-responses", "azure-openai-responses", "google-generative-ai", "google-vertex", "google-interactions", "mistral-conversations", "bedrock-converse-stream", "pi-messages"]),
+	image: Object.freeze(["openrouter-chat-images", "openrouter-images", "pi-image"]),
+	classifier: Object.freeze(["typesafe-system-one", "cloudflare-workers-ai-system-one", "llama-cpp-classify", "openai-decisions", "pi-decision"]),
+});
+
+/** pi's `checkApiType` for an overlay entry (no extension implements anything there): is `api` another type's alone? */
+function apiOfAnotherType(api, type) {
+	if (PI_BUILTIN_APIS[type]?.includes(api)) return false;
+	return Object.entries(PI_BUILTIN_APIS).some(([other, apis]) => other !== type && apis.includes(api));
 }
 
 /**
  * Would pi COMPOSE this overlay provider (PR #536's review)? A file that passes pi's schema can still lose a provider
  * at the next step: the pinned pi's `applyModelsJson` and `modelFromJson` (`pi-coding-agent/dist/core/provider-composer.js`)
- * throw for `oauth` with no `baseUrl`, and per model no resolvable `api` or
- * `baseUrl`, or a `contextWindow` or `maxTokens` at or below zero. pi then keeps the provider's BUILTIN models
- * (`ModelRuntime.composeProvider` falls back to the base) and drops every model the overlay added, so such a model
- * does not exist in the job. Mirrored here, the defaults search included: a model's missing `api` or `baseUrl` comes
- * from a chat model already in the provider's list (the same id, else the same api, else an `openai-completions`
- * one, else the first), which starts as the builtin chat models and grows with each overlay model in order. A null
+ * throw for `oauth` with no `baseUrl`, and per model no resolvable `api` or `baseUrl`, an api that is a built-in api of
+ * another model type (pi 1.11.0's `checkApiType`, `PI_BUILTIN_APIS`), or a `contextWindow` or `maxTokens` at or below
+ * zero. pi then keeps the provider's BUILTIN models (`ModelRuntime.composeProvider` falls back to the base) and drops every
+ * model the overlay added, so such a model does not exist in the job. Mirrored here, the defaults search included, by the
+ * entry's type (pi 1.11.0: chat, image or classifier, `type` absent for chat). A CHAT entry's missing `api` or `baseUrl`
+ * comes from its own, else the provider's, else a chat model already in the provider's list (the same id, else the same
+ * api, else an `openai-completions` one, else the first). An IMAGE or DECISION entry takes neither the provider's `api`
+ * (which describes its chat models) nor another model's: its `api` is its own, else that of the model of its type and id
+ * it replaces, and its `baseUrl` its own, else the provider's, else that model's. The list starts as the provider's builtin
+ * models of every type and grows with each overlay entry in order, an entry replacing the model of its type and id. A null
  * return is "composes"; a string names the first rule broken. Held to pi by the differential test in
  * `models-json.test.mjs`, which asks pi's own `ModelRuntime` for every model in its corpus.
  */
@@ -163,26 +193,40 @@ export function overlayProviderProblem(config, providerId) {
 	// With `oauth` set, pi's defaults search sees no base models at the pin (measured: a `radius` entry with `oauth` and
 	// no `api` loses its custom models to "no api specified" though radius has builtin chat models). Mirrored. Radius
 	// itself, pi's OAuth gateway, is otherwise not modelled: its models need an OAuth login, which a job never has.
-	const builtinChat = !config.oauth && getBuiltinProviders().includes(providerId) ? getBuiltinModels(providerId) : [];
+	const builtin = !config.oauth && getBuiltinProviders().includes(providerId) ? getAllBuiltinModels(providerId) : [];
 	// pi keeps a builtin model's own baseUrl under `oauth: "radius"`; that branch is not mirrored, because with `oauth`
 	// set the list above is empty (mutant H5 found it dead).
-	const models = builtinChat.map((m) => ({ id: m.id, api: m.api, baseUrl: config.baseUrl ?? m.baseUrl }));
+	const models = builtin.map((m) => ({ type: m.type ?? "chat", id: m.id, api: m.api, baseUrl: config.baseUrl ?? m.baseUrl }));
 	for (const def of config.models ?? []) {
-		// Kept for fidelity to pi's defaults search, though at the pin it cannot change a verdict (mutant H8): every
-		// builtin chat model has an api and a baseUrl, so whichever default is found supplies both, and only WHICH
-		// default is found depends on `wantApi`. It decides once pi gains a builtin model lacking one of them.
-		const wantApi = def.api ?? config.api;
-		const defaults = models.find((m) => m.id === def.id) ?? (wantApi ? models.find((m) => m.api === wantApi) : undefined) ?? models.find((m) => m.api === "openai-completions") ?? models[0];
-		const api = def.api ?? config.api ?? defaults?.api;
-		if (!api) return "no-api";
-		const baseUrl = def.baseUrl ?? config.baseUrl ?? defaults?.baseUrl;
-		if (!baseUrl) return "no-baseUrl";
-		// pi 1.2.0's schema refuses both first (a token count must be above zero), so a file reaching here holds none; kept
-		// because provider-composer.js still checks them, and the mirror follows that file, not the schema in front of it.
-		if (def.contextWindow !== undefined && def.contextWindow <= 0) return "contextWindow";
-		if (def.maxTokens !== undefined && def.maxTokens <= 0) return "maxTokens";
-		const composed = { id: def.id, api, baseUrl };
-		const at = models.findIndex((m) => m.id === def.id);
+		const type = overlayModelType(def);
+		let api;
+		let baseUrl;
+		if (type === "chat") {
+			// Kept for fidelity to pi's defaults search, though at the pin it cannot change a verdict (mutant H8): every
+			// builtin chat model has an api and a baseUrl, so whichever default is found supplies both, and only WHICH
+			// default is found depends on `wantApi`. It decides once pi gains a builtin model lacking one of them.
+			const chat = models.filter((m) => m.type === "chat");
+			const wantApi = def.api ?? config.api;
+			const defaults = chat.find((m) => m.id === def.id) ?? (wantApi ? chat.find((m) => m.api === wantApi) : undefined) ?? chat.find((m) => m.api === "openai-completions") ?? chat[0];
+			api = def.api ?? config.api ?? defaults?.api;
+			if (!api) return "no-api";
+			if (apiOfAnotherType(api, type)) return "api-type";
+			baseUrl = def.baseUrl ?? config.baseUrl ?? defaults?.baseUrl;
+			if (!baseUrl) return "no-baseUrl";
+			// pi 1.2.0's schema refuses both first (a token count must be above zero), so a file reaching here holds none; kept
+			// because provider-composer.js still checks them, and the mirror follows that file, not the schema in front of it.
+			if (def.contextWindow !== undefined && def.contextWindow <= 0) return "contextWindow";
+			if (def.maxTokens !== undefined && def.maxTokens <= 0) return "maxTokens";
+		} else {
+			const replaced = models.find((m) => m.type === type && m.id === def.id);
+			api = def.api ?? replaced?.api;
+			if (!api) return "no-api";
+			if (apiOfAnotherType(api, type)) return "api-type";
+			baseUrl = def.baseUrl ?? config.baseUrl ?? replaced?.baseUrl;
+			if (!baseUrl) return "no-baseUrl";
+		}
+		const composed = { type, id: def.id, api, baseUrl };
+		const at = models.findIndex((m) => m.type === type && m.id === def.id);
 		if (at >= 0) models[at] = composed;
 		else models.push(composed);
 	}
@@ -194,7 +238,7 @@ export function overlayProviderProblem(config, providerId) {
  * `checkModelsKnown`, also refuses a builtin model whose provider entry pi would not compose.)
  */
 export function knownModel({ provider, id, overlay = null, chatOnly = false }) {
-	return isBuiltinModel(provider, id, { chatOnly }) || isOverlayModel(overlay, provider, id);
+	return isBuiltinModel(provider, id, { chatOnly }) || isOverlayModel(overlay, provider, id, chatOnly ? { type: "chat" } : {});
 }
 
 /**
@@ -297,10 +341,12 @@ export function checkModelsKnown(refs, { readOverlay = () => null } = {}) {
 		const providers = overlay?.providers;
 		const entry = providers !== null && typeof providers === "object" && Object.hasOwn(providers, ref.provider) ? providers[ref.provider] : undefined;
 		if (entry !== undefined && overlayProviderProblem(entry, ref.provider) !== null) return { unknown: { provider: ref.provider, id: ref.id }, why: "overlay-provider-invalid" };
-		// `main: true` marks the job's main model, which must be a CHAT model (see `isBuiltinModel`). The overlay's
-		// models are chat models: pi registers every models.json entry as one.
+		// `main: true` marks the job's main model, which must be a CHAT model (see `isBuiltinModel`), whether the catalog or
+		// the overlay defines it: since pi 1.11.0 a models.json entry may be an image or decision model (`type`), which the
+		// runner's `getModel` never answers, so as a main model it is refused here as a catalog one is. A LIST entry may
+		// be of any type, as a catalog one may: a flow calls a decision or image model through the registry.
 		if (isBuiltinModel(ref.provider, ref.id, { chatOnly: ref.main === true })) continue;
-		if (!isOverlayModel(overlay, ref.provider, ref.id)) return { unknown: { provider: ref.provider, id: ref.id }, why: "not-in-catalog" };
+		if (!isOverlayModel(overlay, ref.provider, ref.id, ref.main === true ? { type: "chat" } : {})) return { unknown: { provider: ref.provider, id: ref.id }, why: "not-in-catalog" };
 	}
 	// A job WITH a list (any ref beyond the main one): every listed model's server-side fallbacks must be listed too.
 	const listed = refs.filter((ref) => ref.main !== true);
@@ -373,7 +419,9 @@ export function declaredFallbacks(provider, id, overlay = null) {
 	const entry = providers !== null && typeof providers === "object" && !Array.isArray(providers) && Object.hasOwn(providers, provider) ? providers[provider] : null;
 	if (entry !== null && typeof entry === "object") {
 		if (has(entry.compat)) found = fallbackIds(entry.compat);
-		const definition = Array.isArray(entry.models) ? entry.models.find((m) => m !== null && typeof m === "object" && m.id === id) : undefined;
+		// A chat definition alone (pi 1.11.0: an image or decision entry of the same id is another model, and sends none), the
+		// last of its id, which replaces the ones before it.
+		const definition = Array.isArray(entry.models) ? entry.models.findLast((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
 		if (definition !== undefined) found = has(definition.compat) ? fallbackIds(definition.compat) : has(entry.compat) ? fallbackIds(entry.compat) : undefined;
 		const override = entry.modelOverrides !== null && typeof entry.modelOverrides === "object" && Object.hasOwn(entry.modelOverrides, id) ? entry.modelOverrides[id] : null;
 		if (has(override?.compat)) found = fallbackIds(override.compat);
@@ -516,7 +564,9 @@ export function boundModelOf({ provider, id }, { builtinModel, overlay = null })
 	if (entry !== null && typeof entry === "object") {
 		const overrides = entry.modelOverrides;
 		if (overrides !== null && typeof overrides === "object" && Object.hasOwn(overrides, id)) return null;
-		const definition = Array.isArray(entry.models) ? entry.models.find((m) => m !== null && typeof m === "object" && m.id === id) : undefined;
+		// The chat definition (pi 1.11.0: an image or decision entry of the same id is another model, not this one), the last of
+		// its id, which replaces the ones before it.
+		const definition = Array.isArray(entry.models) ? entry.models.findLast((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
 		if (definition !== undefined) return builtin ? null : definition;
 	}
 	return builtin;

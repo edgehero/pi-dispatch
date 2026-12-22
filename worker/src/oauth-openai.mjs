@@ -12,7 +12,8 @@ export const OPENAI_REDIRECT_URI = "http://127.0.0.1:1455/auth/callback";
 export const OPENAI_LOGIN_INSTRUCTIONS = `For sign-in from another machine, forward port 1455 to 127.0.0.1:1455 on this host, or paste the final ${OPENAI_REDIRECT_URI} URL into this terminal.`;
 const SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 const TERMINAL = new Set(["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
-export const PINNED_OPENAI_OAUTH_SHA256 = "1bb796447dfeef131a9efc3abf328c5adda5c2b03f730b29ab9214691e67eb45";
+// pi-ai's auth/oauth/openai-chatgpt.js. Re-verified at 1.11.0: only its loopback success page's words changed.
+export const PINNED_OPENAI_OAUTH_SHA256 = "413690df464d82ca77983a71d531e17bc4c481c185adb9df8121dfb75ff6aefc";
 export function verifyPinnedOpenAIOAuth({ resolve = import.meta.resolve, readFile = readFileSync } = {}) {
 	const path = fileURLToPath(new URL("../auth/oauth/openai-chatgpt.js", resolve("@earendil-works/pi-ai/providers/openai")));
 	if (createHash("sha256").update(readFile(path)).digest("hex") !== PINNED_OPENAI_OAUTH_SHA256) throw authError("auth-adapter-source-mismatch");

@@ -395,8 +395,9 @@ merely because the worker now supports another profile.
 
 ## Google AI Ultra plan
 
-pi 1.9.0 signs in to a Google AI Ultra plan: provider `google-ai-ultra`, four Gemini models (`gemini-4-hydrogen`,
-`gemini-4-neon`, `gemini-4-carbon` and `gemini-3.5-flash-lite`) on one monthly allowance. A connection signs the plan in
+pi signs in to a Google AI Ultra plan (since 1.9.0): provider `google-ai-ultra`, five Gemini models at pi 1.11.0
+(`gemini-helium`, the plan's default in pi since 1.11.0, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon` and
+`gemini-3.5-flash-lite`) on one monthly allowance. A connection signs the plan in
 on its owner host, and the host renews its access token there when a job needs it. Upgrade every host and the
 console before you add the row, and the job image with them before a job uses it
 ([upgrading](upgrading.md#the-google-ai-ultra-plan-as-a-subscription-connection-1397)).
@@ -440,8 +441,8 @@ through pi's model calls, under the job's model list and its lease. A trigger na
   takes off any Google API key or billing project header (`x-goog-api-key`, `x-goog-user-project`, from `models.json`
   too), refuses a caller's own, and stops before the token or the job's lease runs out. An older image is refused before
   anything is spent (`job-image-subscription-auth-unsupported` for a job, `image-capability` for a resident).
-- **Only the plan's four models.** Any other model on the connection is refused before it starts,
-  `auth-model-not-offered`; `pi-dispatch doctor` names each such model where the triggers file names it, with the four
+- **Only the plan's models.** Any other model on the connection is refused before it starts,
+  `auth-model-not-offered`; `pi-dispatch doctor` names each such model where the triggers file names it, with the ones
   the connection offers. Setup suggests
   `gemini-4-hydrogen` for the strong role and `gemini-3.5-flash-lite` for the cheap one.
 - **The subscription allowance counts the plan at the Gemini API list price** (#1397). pi prices the plan's models at

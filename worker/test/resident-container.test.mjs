@@ -81,9 +81,9 @@ test("the env is the contract's: resident mode, its name, beat file, segment end
 });
 
 test("spend: the entry's model list goes on every container as PI_ALLOWED_MODELS, and the session model only with a key held, and only a listed one (#1136)", () => {
-	const models = Object.freeze(["openrouter/nace-ai/drex-max", "openai/gpt-5.5"]);
+	const models = Object.freeze(["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"]);
 	const keyless = env({ models });
-	assert.equal(keyless.PI_ALLOWED_MODELS, "openrouter/nace-ai/drex-max,openai/gpt-5.5", "the model guard's own variable, comma-joined");
+	assert.equal(keyless.PI_ALLOWED_MODELS, "openrouter/nace-ai/drex-max-v2,openai/gpt-5.5", "the model guard's own variable, comma-joined");
 	assert.deepEqual([keyless.PI_PROVIDER, keyless.PI_MODEL, keyless.PI_MAX_COST_MICROS], [undefined, undefined, "0"], "after a spent hold: the list, no session model, a cap of 0");
 	const keyed = env({ models, sessionModel: { provider: "openai", model: "gpt-5.5" }, maxCostMicros: 4_000_000 });
 	assert.deepEqual([keyed.PI_PROVIDER, keyed.PI_MODEL, keyed.PI_MAX_COST_MICROS, keyed.PI_ALLOWED_MODELS], ["openai", "gpt-5.5", "4000000", keyless.PI_ALLOWED_MODELS]);
@@ -98,29 +98,29 @@ test("spend: the entry's model list goes on every container as PI_ALLOWED_MODELS
 });
 
 test("spend: the keyless rest of a spent day is told PI_RESIDENT_KEYLESS=1, only with the list, no key, no session model and a cap of 0 (#1136)", () => {
-	const models = Object.freeze(["openrouter/nace-ai/drex-max"]);
+	const models = Object.freeze(["openrouter/nace-ai/drex-max-v2"]);
 	const keyless = env({ models, keyless: true });
-	assert.deepEqual([keyless.PI_RESIDENT_KEYLESS, keyless.PI_MAX_COST_MICROS, keyless.PI_ALLOWED_MODELS, keyless.PI_PROVIDER], ["1", "0", "openrouter/nace-ai/drex-max", undefined]);
+	assert.deepEqual([keyless.PI_RESIDENT_KEYLESS, keyless.PI_MAX_COST_MICROS, keyless.PI_ALLOWED_MODELS, keyless.PI_PROVIDER], ["1", "0", "openrouter/nace-ai/drex-max-v2", undefined]);
 	assert.equal(env({ models }).PI_RESIDENT_KEYLESS, undefined, "absent on every other container");
 	assert.throws(() => env({ keyless: true }), /keyless/, "a model-side container only");
 	assert.throws(() => env({ models, keyless: true, maxCostMicros: 5 }), /keyless/, "nothing to spend");
 	assert.throws(() => env({ models, keyless: true, keys: { OPENROUTER_API_KEY: "sk-test-x" } }), /keyless/, "nothing to spend it with");
-	assert.throws(() => env({ models, keyless: true, sessionModel: { provider: "openrouter", model: "nace-ai/drex-max" } }), /keyless/);
+	assert.throws(() => env({ models, keyless: true, sessionModel: { provider: "openrouter", model: "nace-ai/drex-max-v2" } }), /keyless/);
 	assert.throws(() => env({ models, keyless: "yes" }), /keyless/);
 });
 
 test("spend: the venue runner passes the entry's models on every container it builds, and the caller's session model and cap (#1136)", () => {
 	const dir = tempDir("resident-runner-models-");
-	const entry = { ...validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false } }, "t.json").triage, models: Object.freeze(["openrouter/nace-ai/drex-max"]) };
+	const entry = { ...validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false } }, "t.json").triage, models: Object.freeze(["openrouter/nace-ai/drex-max-v2"]) };
 	const seen = [];
 	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args) => (seen.push(args), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: {} });
 	const options = { user: null, relabel: false, cgroupParent: RESIDENT_CGROUP_PARENT };
 	runner.run({ entry, segment: 1, segmentEndMs: SEGMENT_END, maxTurns: 30, options }).kill();
-	runner.run({ entry, segment: 2, segmentEndMs: SEGMENT_END, maxTurns: 30, options, sessionModel: { provider: "openrouter", model: "nace-ai/drex-max" }, maxCostMicros: 500_000 }).kill();
+	runner.run({ entry, segment: 2, segmentEndMs: SEGMENT_END, maxTurns: 30, options, sessionModel: { provider: "openrouter", model: "nace-ai/drex-max-v2" }, maxCostMicros: 500_000 }).kill();
 	const envOf = (args) => args.flatMap((a, i) => (args[i - 1] === "-e" ? [a] : []));
-	assert.ok(envOf(seen[0]).includes("PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max"), "keyless: the list still");
+	assert.ok(envOf(seen[0]).includes("PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max-v2"), "keyless: the list still");
 	assert.ok(envOf(seen[0]).includes("PI_MAX_COST_MICROS=0") && !envOf(seen[0]).some((e) => e.startsWith("PI_PROVIDER")));
-	assert.ok(["PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max", "PI_PROVIDER=openrouter", "PI_MODEL=nace-ai/drex-max", "PI_MAX_COST_MICROS=500000"].every((e) => envOf(seen[1]).includes(e)), envOf(seen[1]).join(" "));
+	assert.ok(["PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max-v2", "PI_PROVIDER=openrouter", "PI_MODEL=nace-ai/drex-max-v2", "PI_MAX_COST_MICROS=500000"].every((e) => envOf(seen[1]).includes(e)), envOf(seen[1]).join(" "));
 	assert.throws(() => runner.check({ entry, segmentEndMs: SEGMENT_END, maxTurns: 30, options, sessionModel: { provider: "openai", model: "gpt-5.5" } }), /one of the listed models/, "the check refuses what the run would");
 });
 
@@ -234,7 +234,7 @@ test("the venue runner builds the container from the entry: its folder at /state
 
 test("spend: the provider keys go bare on the argv, each value only in the runtime client's environment, never on the argv; a key off the rule is refused (#1136)", () => {
 	const dir = tempDir("resident-runner-keys-");
-	const entry = { ...validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false } }, "t.json").triage, models: Object.freeze(["openrouter/nace-ai/drex-max"]) };
+	const entry = { ...validateResidents({ triage: { purpose: "p", image: IMAGE, command: "/triage", folder: "/srv/triage", worker: "mini2", venue: "local", heartbeat: false } }, "t.json").triage, models: Object.freeze(["openrouter/nace-ai/drex-max-v2"]) };
 	const seen = [];
 	const runner = makeResidentRunner({ venue: "local", bin: "docker", spawnFn: (bin, args, opts) => (seen.push({ args, env: opts.env }), fakeChild()), logsDir: join(dir, "logs"), residentsDir: join(dir, "residents"), options: async () => ({}), hostEnv: { PATH: "/usr/bin", OPENROUTER_API_KEY: "sk-test-host-value" } });
 	const options = { user: null, relabel: false, cgroupParent: RESIDENT_CGROUP_PARENT };
@@ -383,8 +383,8 @@ test("the writer side: its token bare as GH_TOKEN and GITHUB_TOKEN with PI_CREDE
 test("the either/or rule in the env map: a forge token or file secrets never beside a provider key or a model list (#1136)", () => {
 	assert.equal(env({ forgeToken: "ghs_renewable_token_012345" }).GH_TOKEN, "ghs_renewable_token_012345");
 	assert.throws(() => env({ forgeToken: "ghs_renewable_token_012345", keys: { OPENROUTER_API_KEY: "sk-test-x" } }), /never both/);
-	assert.throws(() => env({ forgeToken: "ghs_renewable_token_012345", models: ["openrouter/nace-ai/drex-max"] }), /never both/);
-	assert.throws(() => env({ secretFileNames: ["DEPLOY_KEY"], models: ["openrouter/nace-ai/drex-max"] }), /never both/);
+	assert.throws(() => env({ forgeToken: "ghs_renewable_token_012345", models: ["openrouter/nace-ai/drex-max-v2"] }), /never both/);
+	assert.throws(() => env({ secretFileNames: ["DEPLOY_KEY"], models: ["openrouter/nace-ai/drex-max-v2"] }), /never both/);
 	for (const forgeToken of ["", "short", "ghs_with space", 7]) assert.throws(() => env({ forgeToken }), /forgeToken/, String(forgeToken));
 	for (const secretFileNames of [["GH_TOKEN"], ["PI_X"], ["HOME"], ["HTTPS_PROXY"], ["a", "A"], ["bad name"]]) assert.throws(() => env({ secretFileNames }), /secretFileNames/, JSON.stringify(secretFileNames));
 });

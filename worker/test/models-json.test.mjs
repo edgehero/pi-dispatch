@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { checkModelsKnown } from "../src/model-catalog.mjs";
-import { readOverlayModels } from "../src/model-endpoints.mjs";
+import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
+import { boundModelOf, builtinModel, checkModelsKnown, declaredFallbacks, PI_BUILTIN_APIS } from "../src/model-catalog.mjs";
+import { composedCost, modelEntryOf, readOverlayModels } from "../src/model-endpoints.mjs";
 import { parseModelsJson, stripJsonComments } from "../src/models-json.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -69,6 +69,9 @@ const MAXIMAL = {
 				requiresNonNullAssistantContent: false,
 				requiresToolsWithToolHistory: true,
 				promptCacheKeyMode: "enabled",
+				// pi 1.11.0's Google keys: how thinking is set, and whether calls carry their tool call id.
+				thinkingConfig: "level",
+				requiresToolCallId: true,
 			},
 			models: [
 				{
@@ -90,8 +93,14 @@ const MAXIMAL = {
 					headers: { "x-m": "n" },
 					compat: { supportsEagerToolInputStreaming: true, supportsMidConvoToolChanges: false, supportsMessageThreads: false, supportsReasoningReplay: false, allowedFallbackModels: [{ provider: "anthropic", model: "claude-x", cost: { ...COST, imageOutput: 3 } }] },
 				},
+				// pi 1.11.0: an image and a decision entry, each picked by its `type`, each on an api of its own type.
+				{ type: "image", id: "img-1", name: "Img", api: "openrouter-images", baseUrl: "http://gpu.lan:11434/v1", input: ["text", "image"], inputLimits: { maxRequestBytes: 10 }, cost: { ...COST, imageOutput: 4 }, headers: { "x-i": "j" }, output: ["image", "text"] },
+				{ type: "classifier", id: "cls-1", name: "Cls", api: "typesafe-system-one", input: ["text"], cost: { ...COST, output: 0 }, contextWindow: 4096, compat: { imageInput: "images", sendImageOptInHeader: false } },
 			],
 			modelOverrides: { "qwen2.5:0.5b": { name: "Q", cost: { input: 1, imageOutput: 2 }, contextWindow: 1, samplingParamsByThinkingLevel: { low: { top_p: 0.5 } }, compat: { supportsMaxOutputTokens: true, supportsAdditionalTools: false, supportsToolSearch: false, supportsExplicitPromptCacheMode: false } } },
+			// pi 1.11.0: the overrides of image and decision models, each in its own map.
+			imageModelOverrides: { "img-1": { name: "I", input: ["text"], cost: { output: 1 }, headers: { "x-o": "p" }, output: ["image"] } },
+			classifierModelOverrides: { "cls-1": { name: "C", inputLimits: { maxRequestBytes: 5 }, cost: { input: 2 }, contextWindow: 2048, compat: { imageInput: "assets", sendImageOptInHeader: true } } },
 		},
 		radius: { oauth: "radius" },
 	},
@@ -123,6 +132,34 @@ const COMPOSITION = {
 	// is now a custom provider of its own, with no models, and the builtin azure models keep an empty baseUrl.
 	"old azure id, baseUrl only": { providers: { "azure-openai-responses": { baseUrl: "https://example.openai.azure.com/openai/v1" } } },
 	"new azure id, baseUrl only": { providers: { azure: { baseUrl: "https://example.openai.azure.com/openai/v1" } } },
+	// pi 1.11.0 (#1563): a models entry is a chat, an image or a decision model (`type`), and the composer refuses an api
+	// that is a built-in api of another type (checkApiType), takes no provider api for an image or decision entry, and
+	// lets one replace only the model of its own type and id.
+	"chat entry on a classifier api": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ id: "c", api: "typesafe-system-one" }] } } },
+	"chat entry on an image api": { providers: { lab: { baseUrl: "http://gpu:11434/v1", api: "openrouter-images", models: [{ id: "c" }] } } },
+	"classifier entry on a chat api": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", api: "openai-completions", contextWindow: 10 }] } } },
+	"image entry on a classifier api": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "image", id: "i", api: "typesafe-system-one" }] } } },
+	"classifier entry on an api no one has": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", api: "lab-decide", contextWindow: 10 }] } } },
+	"classifier entry, the provider's api only": { providers: { lab: { baseUrl: "http://gpu:11434/v1", api: "typesafe-system-one", models: [{ type: "classifier", id: "c", contextWindow: 10 }] } } },
+	"image entry, no baseUrl anywhere": { providers: { lab: { models: [{ type: "image", id: "i", api: "pi-image" }] } } },
+	"classifier entry, the provider's baseUrl": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", api: "typesafe-system-one", contextWindow: 10 }] } } },
+	"classifier entry replacing a builtin one, its api and baseUrl from it": { providers: { openrouter: { models: [{ type: "classifier", id: "nace-ai/drex-max-v2", contextWindow: 10 }] } } },
+	"classifier entry, a new id on a builtin provider, no api": { providers: { openrouter: { models: [{ type: "classifier", id: "acme/decider-2", contextWindow: 10 }] } } },
+	// With a baseUrl of its own: an entry pi cannot compose drops the provider's whole entry, which the worker refuses for the
+	// provider's builtin models too (PR #536's review, round 3), a disagreement on the safe side that this corpus leaves out.
+	"classifier entry with a chat model's id": { providers: { openai: { models: [{ type: "classifier", id: "gpt-5.5", api: "openai-decisions", baseUrl: "https://api.openai.com/v1", contextWindow: 10 }] } } },
+	// openai/gpt-6-luna is a chat and a decision model of the catalog: the decision entry takes the decision model's api.
+	"classifier entry replacing one of two catalog models of its id": { providers: { openai: { models: [{ type: "classifier", id: "gpt-6-luna", contextWindow: 10 }] } } },
+	"chat entry with a classifier's id": { providers: { openrouter: { models: [{ id: "nace-ai/drex-max-v2", api: "openai-completions" }] } } },
+	"image entry replacing a builtin one": { providers: { openrouter: { models: [{ type: "image", id: "black-forest-labs/flux.2-pro", output: ["image", "text"] }] } } },
+	"classifier entry under oauth": { providers: { radius: { oauth: "radius", baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", contextWindow: 10 }] } } },
+	"image and classifier overrides only": { providers: { openrouter: { imageModelOverrides: { "black-forest-labs/flux.2-pro": { name: "F" } }, classifierModelOverrides: { "nace-ai/drex-max-v2": { contextWindow: 10 } } } } },
+	"a type no one has": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "embedding", id: "e", api: "openai-completions" }] } } },
+	"a classifier with no context window": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", api: "typesafe-system-one" }] } } },
+	"an image whose output holds no image": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "image", id: "i", api: "pi-image", output: ["text"] }] } } },
+	"an image entry's unchecked compat": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "image", id: "i", api: "pi-image", compat: { supportsStore: "x" } }] } } },
+	"a classifier entry's chat compat key": { providers: { lab: { baseUrl: "http://gpu:11434/v1", models: [{ type: "classifier", id: "c", api: "typesafe-system-one", contextWindow: 10, compat: { supportsStore: "x" } }] } } },
+	"a classifier override with a chat field": { providers: { openrouter: { classifierModelOverrides: { "nace-ai/drex-max-v2": { maxTokens: "x" } } } } },
 };
 
 // Every path to a value in a document, objects and arrays included.
@@ -181,15 +218,24 @@ function corpus() {
 // Re-verified at 1.4.0: model-config/model-schema add descriptions and defaults without
 // changing acceptance; compat adds System One image fields. provider-composer now merges
 // classifier compat, which changes no chat-model existence verdict in overlayProviderProblem.
+// Re-transcribed at 1.11.0 (#1563): a models entry is one of three schemas picked by `type` (chat, absent or "chat"; image,
+// whose `output` must hold "image"; classifier, whose `contextWindow` is required and whose compat is System One's alone);
+// a provider gains `imageModelOverrides` and `classifierModelOverrides`; pi-ai-schemas.js exports SystemOneCompatSchema;
+// compat-schema.js's Google schema gains `thinkingConfig` ("level" or "budget") and `requiresToolCallId`, which join the
+// merged ProviderCompat; model-schema.js is byte-identical. provider-composer.js composes an image or decision entry on its
+// own api (else the one of the model of its type and id it replaces, never the provider's), refuses an api that is a
+// built-in api of another type (checkApiType, the worker's PI_BUILTIN_APIS), replaces only the model of an entry's own
+// type and id, and applies each type's override map; for a chat model api, baseUrl and maxTokensField compose as before,
+// so outputCapView is unchanged but for leaving the other types' entries out.
 const MIRRORED_PI_FILES = Object.freeze({
-	"dist/core/model-config.js": "f03200776dbefa9171da850724e2e2eb20d865768feb0cb3f5b9e5f3260d13fe",
+	"dist/core/model-config.js": "6f69fff20e1e26c2c3286b4920da0be034ef072d1f8bef45c14608d7fe246e5e",
 	// Since 1.5.0 model-config.js reads its schemas through this file, so it is part of what the mirror transcribes.
-	"dist/core/pi-ai-schemas.js": "1bb7c31c57b5af6282b406679c5bc2b10f1d5009b62491fb72f3c069cec98874",
+	"dist/core/pi-ai-schemas.js": "3365b5e6ba3f654bbc0194bcf570af51bde380719ed8b9fa1ab33c850cdb3aa5",
 	// 1.5.2: the composer passes the call's signal on and sets refreshModelsAuth; neither composes api, baseUrl or
 	// maxTokensField, so overlayProviderProblem and outputCapView are unchanged. 1.7.0 (issue #1119): applyModelOverride
 	// merges the override's imageOutput over the model's like the four rates, which composes no api, baseUrl or
 	// maxTokensField either; the worker's other copy of that merge, model-endpoints.mjs composedCost, takes it too.
-	"dist/core/provider-composer.js": "b12d8250a2cc2b7da2690ba5de590eaed130b260e14875280143f1a60f81aee2",
+	"dist/core/provider-composer.js": "00604134f3e009d4f73bf034b57627303ac55e42d791010c527c062ea5a9b581",
 	// Since 1.2.0 model-config.js imports its compat, cost, prompt-cache, input-limit and thinking-map schemas from
 	// pi-ai, so the two files they live in are part of what the mirror transcribes. Relative to PI: the hoisted pi-ai.
 	// Re-transcribed at 1.5.2: requiresNonNullAssistantContent, requiresToolsWithToolHistory, promptCacheKeyMode and
@@ -203,8 +249,49 @@ const MIRRORED_PI_FILES = Object.freeze({
 	// has, so the merge takes it as it is; thinkingFormat keeps the same eleven values ("ant-ling" now a deprecated alias
 	// of "deepseek", moved in the list); ModelCostSchema gains an optional number, imageOutput, on the table only (not on
 	// a tier), which the model, the fallback and, through PartialModelCostSchema, the override cost all take.
-	"../pi-ai/dist/providers/compat-schema.js": "0d2552e22645dc970ce723f00c4e970f5ee3aff77122cbbbb0451680dbb45f6b",
+	"../pi-ai/dist/providers/compat-schema.js": "8ac498681518f8cdfb98203a7e3387f2064ad0a62c44a31d742ac6ead0031d6f",
 	"../pi-ai/dist/providers/model-schema.js": "cb185ea62592e67a5bd0f3439e2c4c512786697351901d42c988310ac863f870",
+});
+
+test("the worker's table of pi-ai's built-in apis by model type is pi-ai's own registries at the pin (#1563)", { skip }, async () => {
+	// pi 1.11.0's composer asks these three registries (checkApiType) whether an entry's api is another type's. Read from
+	// pi-ai's compat, which registers them as it loads (a test may; the worker's lookup never does).
+	const compat = await import("@earendil-works/pi-ai/compat");
+	const dist = new URL("../../node_modules/@earendil-works/pi-ai/dist/", import.meta.url);
+	assert.deepEqual([...PI_BUILTIN_APIS.chat].sort(), compat.getApiProviders().map((p) => p.api).sort(), "every chat api compat registers, and no other");
+	const imageSource = readFileSync(new URL("providers/images/register-builtins.js", dist), "utf8");
+	const classifierSource = readFileSync(new URL("providers/classifiers/register-builtins.js", dist), "utf8");
+	const imageApis = [...imageSource.matchAll(/registerImagesApiProvider\(\{\s*api: "([^"]+)"/g)].map((m) => m[1]);
+	const classifierApis = [...(/const BUILTIN_CLASSIFIER_APIS = \{([^}]*)\};/.exec(classifierSource)?.[1] ?? "").matchAll(/"([^"]+)":/g)].map((m) => m[1]);
+	assert.deepEqual([...PI_BUILTIN_APIS.image].sort(), [...imageApis].sort(), "every image api register-builtins registers");
+	assert.deepEqual([...PI_BUILTIN_APIS.classifier].sort(), [...classifierApis].sort(), "every decision api register-builtins registers");
+	for (const api of PI_BUILTIN_APIS.image) assert.ok(compat.getImagesApiProvider(api), api);
+	for (const api of PI_BUILTIN_APIS.classifier) assert.ok(compat.getClassifierApiProvider(api), api);
+	// Each registry answers for its own apis alone, so an api is one type's: the rule `checkApiType` reads.
+	const all = Object.values(PI_BUILTIN_APIS).flat();
+	assert.equal(new Set(all).size, all.length, "no api is two types'");
+	for (const api of all) {
+		const types = ["chat", "image", "classifier"].filter((t) => (t === "chat" ? compat.getApiProvider(api) : t === "image" ? compat.getImagesApiProvider(api) : compat.getClassifierApiProvider(api)) !== undefined);
+		assert.deepEqual(types, Object.keys(PI_BUILTIN_APIS).filter((t) => PI_BUILTIN_APIS[t].includes(api)), api);
+	}
+	// And every catalog model's api is in its own type's list.
+	for (const provider of getBuiltinProviders()) for (const m of getAllBuiltinModels(provider)) assert.ok(PI_BUILTIN_APIS[m.type ?? "chat"].includes(m.api), `${provider}/${m.id} (${m.type}) on ${m.api}`);
+});
+
+test("of two chat entries of one id the last is the model, in pi's runtime and in the worker's cost, bound and fallbacks (#1563)", { skip }, async () => {
+	const dir = tempDir("pi-models-twice-");
+	const file = join(dir, "models.json");
+	const price = (input) => ({ input, output: input * 2, cacheRead: 0, cacheWrite: 0 });
+	const fallback = (model) => ({ allowedFallbackModels: [{ provider: "anthropic", model, cost: price(1) }] });
+	const doc = { providers: { lab: { baseUrl: "http://gpu.lan:11434/v1", api: "anthropic-messages", models: [{ id: "m", cost: price(1), contextWindow: 1000, maxTokens: 100, compat: fallback("first") }, { id: "m", cost: price(7), contextWindow: 2000, maxTokens: 200, compat: fallback("second") }] } } };
+	writeFileSync(file, JSON.stringify(doc));
+	const runtime = await ModelRuntime.create({ modelsPath: file, authPath: join(dir, "auth.json"), refreshOnCreate: false });
+	const pi = runtime.getModel("lab", "m");
+	assert.deepEqual([pi.cost.input, pi.contextWindow, pi.maxTokens, pi.compat.allowedFallbackModels[0].model], [7, 2000, 200, "second"], "pi: the second entry replaced the first");
+	assert.equal(composedCost({ models: doc, provider: "lab", modelId: "m", builtinModel }).input, 7);
+	assert.equal(modelEntryOf(doc, "lab", "m").defined.contextWindow, 2000);
+	assert.equal(boundModelOf({ provider: "lab", id: "m" }, { builtinModel, overlay: doc }).cost.input, 7);
+	assert.deepEqual(declaredFallbacks("lab", "m", doc), ["second"]);
 });
 
 test("System One image compat accepts every transport and rejects malformed values before spend", () => {
@@ -271,6 +358,13 @@ test("the worker reads every corpus file exactly as pi's ModelConfig.load does a
 			const workerHas = checkModelsKnown([{ provider, id, main: true }], { readOverlay }).ok === true;
 			composed += 1;
 			if (piHas !== workerHas) mismatches.push(`${label}: ${provider}/${id}: pi ${piHas ? "has" : "lacks"} it, the worker calls it ${workerHas ? "known" : "unknown"}`);
+			// And as a LIST entry (pi 1.11.0, #1563), which may be a model of any type: does pi's runtime hold a model of that
+			// id of any type, exactly when the worker's gate knows it? (A list may still be refused for its fallbacks, a
+			// question this does not ask.)
+			const piHasAny = piOk && runtime.getAllModels(provider).some((m) => m.id === id);
+			const listed = checkModelsKnown([{ provider, id }], { readOverlay });
+			const workerHasAny = listed.unknown === undefined && listed.unavailable === undefined;
+			if (piHasAny !== workerHasAny) mismatches.push(`${label}: ${provider}/${id} listed: pi ${piHasAny ? "has" : "lacks"} a model of that id, the worker calls it ${workerHasAny ? "known" : "unknown"}`);
 		}
 	}
 	assert.ok(composed > 1000, `the runtime half asked about ${composed} models`);

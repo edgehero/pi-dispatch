@@ -35,7 +35,7 @@ export const RESIDENTS_FILE = Object.freeze({
   version: 14,
   triggers: [],
   residents: {
-    triage: { purpose: "Reads new issues and decides which job to queue next", image: IMAGE, command: "/triage", folder: "/srv/residents/triage", worker: "build3", venue: "local", memory: "1g", cpus: 0.5, models: ["openrouter/nace-ai/drex-max", "openai/gpt-5"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key", OPENAI_API_KEY: "op://vault/openai/key" }, dayHoldUsd: "4.00", project: "web", reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web"] }, exchange: { with: "labeler", out: "/srv/exchange/triage", in: "/srv/exchange/labeler" } },
+    triage: { purpose: "Reads new issues and decides which job to queue next", image: IMAGE, command: "/triage", folder: "/srv/residents/triage", worker: "build3", venue: "local", memory: "1g", cpus: 0.5, models: ["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key", OPENAI_API_KEY: "op://vault/openai/key" }, dayHoldUsd: "4.00", project: "web", reads: { triggers: ["nightly-tidy"], repos: ["github:acme/web"] }, exchange: { with: "labeler", out: "/srv/exchange/triage", in: "/srv/exchange/labeler" } },
     labeler: { purpose: "Labels the issues triage picked", image: IMAGE, command: "/labeler", folder: "/srv/residents/labeler", worker: "build3", venue: "local", memory: "512m", cpus: 0.25, forge: { profile: "acme-labeler-app", host: "github.com" }, egress: ["api.github.com"], project: "web", exchange: { with: "triage", out: "/srv/exchange/labeler", in: "/srv/exchange/triage" } },
   },
 });
@@ -232,7 +232,7 @@ export const PAGES_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, reside
 const FORGE_READ_FILE = Object.freeze({ ...PAGES_FILE, version: 18, residents: { ...PAGES_FILE.residents, triage: { ...PAGES_FILE.residents.triage, forgeRead: true } } });
 
 /** Triage as a decision pool (issue #1163): five decision models and one chat model, all on OpenRouter. */
-const POOL_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, models: ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } } });
+const POOL_FILE = Object.freeze({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, models: ["openrouter/nace-ai/drex-max-v2", "openrouter/typesafe/jev-1.14", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"], secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } } });
 
 /** The design's example page (`design/examples/resident-page.triage.json`), judged by the worker's own reader. */
 const EXAMPLE = judgeResidentPage(readFileSync(new URL("../../../design/examples/resident-page.triage.json", import.meta.url)), { questions: true });

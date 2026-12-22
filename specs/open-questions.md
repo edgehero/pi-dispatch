@@ -215,6 +215,14 @@ Status values: `OPEN` (unanswered) · `WATCH` (not a question — a known-incomi
 
 ## OQ-005 — pi's `modelRuntime` migration: NOT in the pin; lands when we bump
 
+- **Re-checked at pi 1.11.0 (2026-12-22, #1563)**: reviewed 1.11.0 and its published artifacts. The SDK's options (one
+  doc comment moved), model wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog
+  host was added or removed (`pi-derived.mjs`), and no provider key candidate changed. The catalog drops 63 models and
+  adds others; a removed one is refused before spend wherever it is named (`docs/upgrading.md`). The renderer changes
+  only a memo's size. The overlay `models.json` gains typed image and decision entries and their override maps, which
+  the worker's mirror reads as pi does (`REQ-MODEL-POLICY`); pi's file tools take a path as written, which the write
+  guard and the skills note follow.
+
 - **Re-checked at pi 1.10.0 (2026-12-12, #1403)**: reviewed both 1.9.1 and 1.10.0 and their published artifacts.
   The SDK's model/runtime wiring, eight built-in tool names and exclusion grammar are UNCHANGED, checked. No catalog
   host or provider key candidate changed. Astra uses the existing OpenAI Responses and ChatGPT paths, whose output
@@ -3342,6 +3350,7 @@ adversarial passes did.
 
 | Date | Change |
 |---|---|
+| 2026-12-22 (#1563, pi 1.11.0) | `OQ-005` gains its pi 1.11.0 re-check bullet. No status changes. |
 | 2026-12-12 (#1403, pi 1.10.0) | `OQ-005` records review of 1.9.1 and 1.10.0 against their published artifacts. `OQ-018` UNCHANGED, checked: the package-path and enablement mirrors still match the pinned artifact. |
 | 2026-12-08 (#1254, drive in force) | **`OQ-057`**: the pointer now says the "Roadmap drive exception" is in force (accepted on PR #1280) with that day's widening (a job's and a resident's item in Now counts; the switch opens at its bar to anyone). Dispatchers still gain nothing: both questions stay open for them. |
 | 2026-12-07 (#1254, drive, PROPOSED) | **`OQ-057`**: a pointer to the proposed "Roadmap drive exception" of `CONST-TRIGGER-AUTHOR-GATE`, the roadmap's own door; the entry stays open for dispatchers. |

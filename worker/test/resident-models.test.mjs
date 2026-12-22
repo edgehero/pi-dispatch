@@ -12,7 +12,7 @@ import { RESIDENT_REFUSAL_REASONS } from "../src/residents.mjs";
 // pi-decision refused as unknown, drex max admitted priced on input only), the provider keys resolved again at every
 // start through the decision models' key path, and the per-resident models.json copy without apiKey.
 
-const DREX = "openrouter/nace-ai/drex-max";
+const DREX = "openrouter/nace-ai/drex-max-v2";
 const SONNET = "anthropic/claude-sonnet-5-5";
 const entry = (models, over = {}) => ({ name: "triage", models, secrets: null, secretsProfile: null, ...over });
 const admit = (models, readOverlay = () => null) => residentModelAdmission(entry(models), { readOverlay });
@@ -42,15 +42,19 @@ test("admission: the overlay's own models and overrides are judged as the job pa
 	const unbounded = { ...overlay.providers.lab };
 	delete unbounded.compat;
 	assert.deepEqual(admit(["lab/small"], () => ({ providers: { lab: unbounded } })), { refused: "model-unpriced" }, "a priced model on its own server whose output the bound cannot hold, as for a job");
-	const freeOutput = { providers: { openrouter: { modelOverrides: { "nace-ai/drex-max": { cost: { output: 1 } } } } } };
-	assert.deepEqual(admit([DREX], () => freeOutput), { refused: "model-unpriced" }, "a classifier whose output is priced is outside the input-only rule");
+	// A decision model's override is its own map since pi 1.11.0 (classifierModelOverrides); pi applies modelOverrides to
+	// chat models alone (as it did before), so an output price set there changes nothing pi runs.
+	const pricedOutput = { providers: { openrouter: { classifierModelOverrides: { "nace-ai/drex-max-v2": { cost: { output: 1 } } } } } };
+	assert.deepEqual(admit([DREX], () => pricedOutput), { refused: "model-unpriced" }, "a classifier whose output is priced is outside the input-only rule");
+	const chatMap = { providers: { openrouter: { modelOverrides: { "nace-ai/drex-max-v2": { cost: { output: 1 } } } } } };
+	assert.deepEqual(admit([DREX], () => chatMap), { ok: true, sessionModel: null }, "modelOverrides is not a decision model's");
 	assert.deepEqual(admit([DREX], () => { throw configError("overlay models.json is not JSON: x"); }), { refused: "model-unknown" });
 	assert.deepEqual(admit([DREX], () => { throw Object.assign(new Error("busy"), { code: "EAGAIN" }); }), { refused: "model-overlay-unreadable" });
 	for (const reason of ["model-unknown", "model-unpriced", "model-fallback-unlisted", "model-overlay-unreadable"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });
 
 /** Six OpenRouter decision models of the pinned pi 1.7.0 catalog, each a classifier priced on input only (issue #1163). */
-const POOL = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/baseten/bison-1"];
+const POOL = ["openrouter/nace-ai/drex-max-v2", "openrouter/typesafe/jev-1.14", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/baseten/bison-1"];
 const OR_SONNET = "openrouter/anthropic/claude-sonnet-5.5";
 
 test("a decision pool: six OpenRouter decision models are admitted, each held to the classifier rule, with no session model; five and one chat model make the chat model the session model (#1163)", () => {
@@ -58,7 +62,7 @@ test("a decision pool: six OpenRouter decision models are admitted, each held to
 	assert.deepEqual(admit([...POOL.slice(0, 5), OR_SONNET]), { ok: true, sessionModel: { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" } });
 	assert.deepEqual(admit([OR_SONNET, ...POOL.slice(0, 5)]).sessionModel, { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" }, "wherever it is listed");
 	// Every member is judged: one whose output an override prices leaves the input-only rule, and refuses the pool.
-	const priced = { providers: { openrouter: { modelOverrides: { "baseten/bison-1": { cost: { output: 1 } } } } } };
+	const priced = { providers: { openrouter: { classifierModelOverrides: { "baseten/bison-1": { cost: { output: 1 } } } } } };
 	assert.deepEqual(admit(POOL, () => priced), { refused: "model-unpriced" });
 	// A free model and a moving alias are classifiers of the catalog too, admitted like any other.
 	assert.deepEqual(admit(["openrouter/perplexity/pplx-decider-v1.3:free", "openrouter/~perplexity/pplx-decider-latest"]), { ok: true, sessionModel: null });
@@ -66,16 +70,35 @@ test("a decision pool: six OpenRouter decision models are admitted, each held to
 	assert.deepEqual(admit([...POOL.slice(0, 5), "radius/pi-decision"]), { refused: "model-unknown" });
 });
 
-test("a decision model the pinned catalog does not list is refused; one defined in the overlay is read as a chat model, never a classifier, and refused only where the bound cannot price its api (#1163)", () => {
+test("a decision model the pinned catalog does not list is refused; since pi 1.11.0 one the overlay declares as a decision model is one, held to the classifier rule, and an untyped entry on a decision api loses its provider (#1163, #1563)", () => {
 	const later = "openrouter/acme/decider-2";
-	assert.deepEqual(admit([later]), { refused: "model-unknown" }, "added after pi 1.7.0: waits for a pi bump");
-	// The overlay copy of a decision listing: pi reads every overlay model as a chat model, so the entry takes it as one,
-	// and it becomes the session model ahead of nothing else; a classify call never reaches it. The docs say to leave it out.
-	const copied = { providers: { openrouter: { models: [{ id: "acme/decider-2", api: "typesafe-system-one", cost: { input: 0.05, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536 }] } } };
-	assert.deepEqual(admit([...POOL.slice(0, 5), later], () => copied), { ok: true, sessionModel: { provider: "openrouter", model: "acme/decider-2" } });
-	// On an api the runner's bound does not price (Radius's), it is refused as unpriced, as any chat model would be.
-	const radius = { providers: { openrouter: { models: [{ id: "acme/decider-2", api: "pi-decision", cost: { input: 0.05, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536 }] } } };
-	assert.deepEqual(admit([...POOL.slice(0, 5), later], () => radius), { refused: "model-unpriced" });
+	assert.deepEqual(admit([later]), { refused: "model-unknown" }, "not in the pinned catalog: waits for a pi bump or an overlay entry");
+	const cost = { input: 0.05, output: 0, cacheRead: 0, cacheWrite: 0 };
+	// pi 1.11.0 reads `"type": "classifier"`: the entry is a decision model, classified through pi-ai's typesafe-system-one,
+	// and the resident holds it to the rule a catalog one meets, so it is no session model.
+	// A decision entry takes no other model's address: a new id names its own baseUrl (or the provider's).
+	const declared = { providers: { openrouter: { models: [{ type: "classifier", id: "acme/decider-2", api: "typesafe-system-one", baseUrl: "https://openrouter.ai/api/v1", cost, contextWindow: 65536 }] } } };
+	const { baseUrl: _baseUrl, ...noAddress } = declared.providers.openrouter.models[0];
+	assert.deepEqual(admit([later], () => ({ providers: { openrouter: { models: [noAddress] } } })), { refused: "model-unknown" }, "with no baseUrl pi refuses the entry, and drops the provider's");
+	assert.deepEqual(admit([...POOL.slice(0, 5), later], () => declared), { ok: true, sessionModel: null });
+	assert.deepEqual(admit([...POOL.slice(0, 5), later, OR_SONNET], () => declared).sessionModel, { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" });
+	// Held to that rule like any other: its output priced (by its own cost or its classifierModelOverrides entry), or an api
+	// the runner's bound does not price (Radius's pi-decision), refuses it as unpriced.
+	const outputPriced = { providers: { openrouter: { models: [{ ...declared.providers.openrouter.models[0], cost: { ...cost, output: 1 } }] } } };
+	assert.deepEqual(admit([later], () => outputPriced), { refused: "model-unpriced" });
+	const overridden = { providers: { openrouter: { ...declared.providers.openrouter, classifierModelOverrides: { "acme/decider-2": { cost: { output: 1 } } } } } };
+	assert.deepEqual(admit([later], () => overridden), { refused: "model-unpriced" });
+	const radius = { providers: { openrouter: { models: [{ ...declared.providers.openrouter.models[0], api: "pi-decision" }] } } };
+	assert.deepEqual(admit([later], () => radius), { refused: "model-unpriced" });
+	// The entry before 1.11.0, no `type`: a chat model on a decision api, which pi 1.11.0 refuses ("is a classifier API"),
+	// dropping the provider's whole entry, so every model of it is refused, the catalog's included.
+	const untyped = { providers: { openrouter: { models: [{ id: "acme/decider-2", api: "typesafe-system-one", baseUrl: "https://openrouter.ai/api/v1", cost, contextWindow: 65536 }] } } };
+	assert.deepEqual(admit([later], () => untyped), { refused: "model-unknown" });
+	assert.deepEqual(admit([DREX], () => untyped), { refused: "model-unknown" }, "its provider's catalog models with it");
+	// A decision entry with a chat model's id is a second model: the chat one stays the session model, the decision one is
+	// held to the classifier rule beside it.
+	const twin = { providers: { openrouter: { models: [{ type: "classifier", id: "anthropic/claude-sonnet-5.5", api: "typesafe-system-one", baseUrl: "https://openrouter.ai/api/v1", cost, contextWindow: 65536 }] } } };
+	assert.deepEqual(admit([OR_SONNET], () => twin), { ok: true, sessionModel: { provider: "openrouter", model: "anthropic/claude-sonnet-5.5" } });
 });
 
 /** A resolver that answers the declared names with values that change at every call: the rotation. */
@@ -191,4 +214,10 @@ test("resolveResidentModelKeys: a provider bound to a subscription resolves no k
 	assert.deepEqual(got, { ok: true, keys: { OPENROUTER_API_KEY: "sk-or-host" }, names: ["OPENROUTER_API_KEY"] });
 	assert.ok(logged.some(([event, f]) => event === "declared_key_withheld" && f.why === "subscription-bound" && f.names.includes("ANTHROPIC_API_KEY")));
 	assert.deepEqual(await resolveResidentModelKeys({ entry: { name: "chat", models: ["anthropic/claude-sonnet-5-5"] }, resolveSecrets, hostEnv: {}, bound: ["anthropic"] }), { ok: true, keys: {}, names: [] }, "a subscription-only session needs no key at all");
+});
+
+test("the per-resident copy narrows all three of pi 1.11.0's override maps to the listed models (#1563)", () => {
+	const overlay = { providers: { openrouter: { baseUrl: "http://or.lab/v1", apiKey: "$OPENROUTER_API_KEY", modelOverrides: { a: { name: "A" }, b: { name: "B" } }, imageModelOverrides: { a: { name: "A" }, c: { name: "C" } }, classifierModelOverrides: { "nace-ai/drex-max-v2": { contextWindow: 10 }, other: { contextWindow: 5 } } } } };
+	const copy = residentModelsJson(entry([DREX, "openrouter/a"]), overlay);
+	assert.deepEqual(copy, { providers: { openrouter: { baseUrl: "http://or.lab/v1", modelOverrides: { a: { name: "A" } }, imageModelOverrides: { a: { name: "A" } }, classifierModelOverrides: { "nace-ai/drex-max-v2": { contextWindow: 10 } } } } });
 });

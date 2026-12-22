@@ -22,10 +22,17 @@
  * and blocking every mention of `projects.json` in it would block the operator's own `cat`. `read`, `grep`, `find` and
  * `ls` do not write.
  *
- * HOW A TARGET IS RESOLVED mirrors pi's own (`dist/core/tools/path-utils.js` `resolveToCwd`, over
- * `dist/utils/paths.js`): Unicode spaces become a plain space, one leading `@` is dropped, `~` and `~/` expand to the
- * home directory, a `file://` URL becomes its path, then the path is resolved against the call's `ctx.cwd`. pi exports
- * none of it, so the rules are copied, and a test pins them against the pinned source and against pi's function.
+ * HOW A TARGET IS RESOLVED mirrors pi's own (`dist/core/tools/path-utils.js`, over `dist/utils/paths.js`). Since pi 1.11.0
+ * `write` opens `resolveToCwd(path)`, the path as written: `~` and `~/` expand to the home directory, a `file://` URL
+ * becomes its path, then it is resolved against the call's `ctx.cwd`. `edit` opens the first of `readCandidates(path)`
+ * that names an entry: the path as written, then the spellings macOS gives a name (a narrow no-break space before AM/PM,
+ * NFD, a curly apostrophe), then the path with its Unicode spaces as plain ones and that path's spellings, a `file://`
+ * URL's decoded names varied alike. The guard judges every candidate, not only the one pi would find first: which one
+ * exists can change between the check and the edit, and blocking a candidate pi would not reach costs an edit of a
+ * guarded file's near-namesake only. And because the extension loads on a host pi that differs from its pin (issue #96,
+ * an advisory, never a refusal), it also judges the rule before 1.11.0 (`legacyResolveToCwd`: Unicode spaces as plain,
+ * one leading `@` dropped), so a host pi older than 1.11.0 writing `@envelope.json` to the envelope is still blocked.
+ * pi exports none of it, so the rules are copied, and a test pins them against the pinned source and pi's functions.
  *
  * WHICH FILE IT IS is decided by identity, never by the path string: an existing target is its `(dev, ino)` (stat
  * follows links), so a symlink to a guarded file, a hard link to it and, on a case-insensitive volume, a case variant
@@ -70,25 +77,87 @@ function normalizeWindowsShellPath(filePath) {
   return `${match[1].toUpperCase()}:\\${suffix ?? ""}`;
 }
 
+/** pi's `normalizePath` (`dist/utils/paths.js`) as `resolvePath` calls it: win32 shell paths, `~`, `file://`. */
+function piNormalizePath(raw, { home, platform }) {
+  let s = raw;
+  if (platform === "win32") s = normalizeWindowsShellPath(s);
+  if (s === "~") return home;
+  if (s.startsWith("~/") || (platform === "win32" && s.startsWith("~\\"))) return join(home, s.slice(2));
+  if (/^file:\/\//.test(s)) return fileURLToPath(s);
+  return s;
+}
+
 /**
- * pi's `resolveToCwd(path, cwd)`, the path the built-in `write` and `edit` actually open: `normalizePath` with
- * `normalizeUnicodeSpaces` and `stripAtPrefix`, then `resolvePath` against `cwd` (itself normalized without those two).
- * `home` and `platform` are seams for the test that compares this with pi's own function.
+ * pi's `resolveToCwd(path, cwd)` since 1.11.0, the path the built-in `write` opens: `resolvePath` against `cwd`, both
+ * normalized by `normalizePath` alone, the path as written. `home` and `platform` are seams for the test that compares
+ * this with pi's own function.
  */
 export function piResolveToCwd(input, cwd, { home = homedir(), platform = process.platform } = {}) {
-  const normalize = (raw, { spaces, at }) => {
-    let s = raw;
-    if (spaces) s = s.replace(PI_UNICODE_SPACES, " ");
-    if (at && s.startsWith("@")) s = s.slice(1);
-    if (platform === "win32") s = normalizeWindowsShellPath(s);
-    if (s === "~") return home;
-    if (s.startsWith("~/") || (platform === "win32" && s.startsWith("~\\"))) return join(home, s.slice(2));
-    if (/^file:\/\//.test(s)) return fileURLToPath(s);
-    return s;
-  };
-  const target = normalize(String(input), { spaces: true, at: true });
-  const base = normalize(String(cwd), { spaces: false, at: false });
+  const target = piNormalizePath(String(input), { home, platform });
+  const base = piNormalizePath(String(cwd), { home, platform });
   return isAbsolute(target) ? nodeResolve(target) : nodeResolve(base, target);
+}
+
+/**
+ * pi's `resolveToCwd` before 1.11.0: Unicode spaces as plain ones and one leading `@` dropped from the path (never from
+ * `cwd`), then as above. Judged beside pi's own rule for a host pi older than the pin (see HOW A TARGET IS RESOLVED).
+ */
+export function legacyResolveToCwd(input, cwd, { home = homedir(), platform = process.platform } = {}) {
+  let s = String(input).replace(PI_UNICODE_SPACES, " ");
+  if (s.startsWith("@")) s = s.slice(1);
+  return piResolveToCwd(s, cwd, { home, platform });
+}
+
+const NARROW_NO_BREAK_SPACE = "\u202F";
+
+/** pi's `variants` (`path-utils.js`): the path, then the spellings macOS gives a name a model types otherwise. */
+function piVariants(filePath) {
+  const decomposed = filePath.normalize("NFD");
+  return [filePath, filePath.replace(/ (AM|PM)\./gi, `${NARROW_NO_BREAK_SPACE}$1.`), decomposed, filePath.replace(/'/g, "\u2019"), decomposed.replace(/'/g, "\u2019")];
+}
+
+/** pi's `forms`: the variants of the path, then those of the path with its Unicode spaces as plain ones. */
+function piForms(path) {
+  return [...piVariants(path), ...piVariants(path.replace(PI_UNICODE_SPACES, " "))];
+}
+
+/** pi's `urlForms`: a file URL's other spellings, its decoded names varied form by form, each written back encoded. */
+function piUrlForms(href) {
+  let url;
+  let names;
+  try {
+    url = new URL(href);
+    names = url.pathname.split("/").map((name) => piForms(decodeURIComponent(name)));
+  } catch {
+    return [];
+  }
+  const changed = new Set();
+  for (let form = 1; form < names[0].length; form++) {
+    if (names.every((name) => name[form] === name[0])) continue;
+    const varied = new URL(url);
+    varied.pathname = names.map((name) => encodeURIComponent(name[form]).replace(/%3A/gi, ":")).join("/");
+    changed.add(varied.href);
+  }
+  return [...changed];
+}
+
+/**
+ * pi's `readCandidates(path, cwd)` since 1.11.0 (`path-utils.js`), as absolute paths: every place the built-in `edit`
+ * may open, the path as written first, deduplicated by place. Throws where pi's own would (a malformed `file://` URL).
+ */
+export function piReadCandidates(input, cwd, { home = homedir(), platform = process.platform } = {}) {
+  const filePath = String(input);
+  const spellings = filePath.startsWith("file://") ? [filePath, ...piUrlForms(filePath)] : piForms(filePath);
+  return [...new Set(spellings.map((spelling) => piResolveToCwd(spelling, cwd, { home, platform })))];
+}
+
+/**
+ * Every place a call of `tool` on `path` may write, as the guard judges it: pi's own rule for the tool, and the rule
+ * before 1.11.0 beside it.
+ */
+export function guardedTargets(tool, path, cwd, { home = homedir(), platform = process.platform } = {}) {
+  const own = tool === "edit" ? piReadCandidates(path, cwd, { home, platform }) : [piResolveToCwd(path, cwd, { home, platform })];
+  return [...new Set([...own, legacyResolveToCwd(path, cwd, { home, platform })])];
 }
 
 /** `(dev, ino)` of a bigint stat, the one identity a name, a link and a case variant of one file share. */
@@ -382,14 +451,24 @@ export function makeWriteGuard({ guardedFiles, fs = nodeFs, home = homedir(), pl
       return { block: true, reason: `pi-dispatch blocked this ${tool}: its path is not a string, so it cannot tell which file it writes` };
     }
     try {
-      const abs = piResolveToCwd(raw, typeof ctx?.cwd === "string" && ctx.cwd !== "" ? ctx.cwd : processCwd(), { home, platform });
+      for (const abs of guardedTargets(tool, raw, typeof ctx?.cwd === "string" && ctx.cwd !== "" ? ctx.cwd : processCwd(), { home, platform })) {
+        const hit = guardedAt(abs);
+        if (hit) return blocked(tool, hit);
+      }
+      return undefined;
+    } catch (err) {
+      return { block: true, reason: `pi-dispatch blocked this ${tool}: it could not resolve the target path (${codeOf(err)}), and a write it cannot place could be one of the deployment's guarded files` };
+    }
+
+    /** The guarded entry `abs` writes, or null. Throws where the target cannot be resolved (the caller blocks). */
+    function guardedAt(abs) {
       const target = targetIdentity(abs, { fs });
       for (const g of guarded) {
         if (g.dir === true) {
           // macOS's own root entries: `/.vol/<dev>/<ino>` names any file by number, and `/.resolve/`, `/.nofollow/` and `/.file/` re-resolve what follows them,
           // in combination too. `lstat` answers ENOENT or EINVAL on the way through them, or stops short without an error, so the identity walk below
           // never reaches the folder. These four are every such entry a macOS root holds, and nothing legitimate writes a guarded folder through one.
-          if (platform === "darwin" && /^\/\.(?:vol|resolve|nofollow|file)\//.test(fold(abs))) return blocked(tool, g);
+          if (platform === "darwin" && /^\/\.(?:vol|resolve|nofollow|file)\//.test(fold(abs))) return g;
           const dirAbs = nodeResolve(processCwd(), g.path);
           let inside;
           try {
@@ -403,7 +482,7 @@ export function makeWriteGuard({ guardedFiles, fs = nodeFs, home = homedir(), pl
             try { realLocation(abs, { fs }); } catch { walkable = false; }
             inside = !walkable || f === d || f.startsWith(`${d}${sep}`);
           }
-          if (inside) return blocked(tool, g);
+          if (inside) return g;
           continue;
         }
         let id;
@@ -412,14 +491,12 @@ export function makeWriteGuard({ guardedFiles, fs = nodeFs, home = homedir(), pl
         } catch {
           // A guarded file this process cannot resolve: judged by its name instead, folded, which still catches the
           // spelling the operator configured.
-          if (fold(abs) === fold(nodeResolve(processCwd(), g.path))) return blocked(tool, g);
+          if (fold(abs) === fold(nodeResolve(processCwd(), g.path))) return g;
           continue;
         }
-        if (sameFile(target, id)) return blocked(tool, g);
+        if (sameFile(target, id)) return g;
       }
-      return undefined;
-    } catch (err) {
-      return { block: true, reason: `pi-dispatch blocked this ${tool}: it could not resolve the target path (${codeOf(err)}), and a write it cannot place could be one of the deployment's guarded files` };
+      return null;
     }
   };
 }

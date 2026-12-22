@@ -2,6 +2,7 @@
 import { builtinChatModels, builtinClassifier, builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { modelEntryOf } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { overlayModelType } from "./models-json.mjs";
 import { outputCapView, outputUnboundable } from "./output-cap.mjs";
 
 // This copy is pinned to the runner's PRICED_APIS by model-failover.test.mjs. The published worker cannot import
@@ -25,17 +26,39 @@ export const runnerPricesApi = (api) => typeof api === "string" && FAILOVER_PRIC
 export const inputOnlyClassifier = (model) => model !== null && typeof model === "object" && model.type === "classifier" && runnerPricesApi(model.api) && Number.isFinite(model.cost?.input) && model.cost.input >= 0 && model.cost.output === 0;
 
 /**
- * The decision model as a job resolves it, or null: an entry of the overlay's own first (`models`, `readOverlayModels`' answer), else the
- * catalog's classifier of that id, not whichever model the catalog lists first under it (`builtinClassifier`), with the overlay's
- * override over it. Shared by the pickups that ask one (issue #1097) and the console's preview of a council's settings (issue #1242).
+ * The decision model as a job resolves it (`getModelOfType("classifier", ...)`), or null, composed as pi 1.11.0 composes it
+ * (provider-composer.js `nonChatModelFromJson`, `applyClassifierModelOverride`): the overlay's own DECISION entry of that id
+ * (`"type": "classifier"`; the last, which replaces the others), its api its own else the catalog classifier's it replaces,
+ * its cost its own else all zeros; else the catalog's classifier of that id, not whichever model the catalog lists first
+ * under it (`builtinClassifier`). The overlay's `classifierModelOverrides` entry goes over either, its cost field by field.
+ * A chat entry of the same id is another model, and so is `modelOverrides`, which pi applies to chat models alone (it did
+ * before 1.11.0 too). Shared by the pickups that ask one (issue #1097) and the console's preview of a council's settings
+ * (issue #1242).
  */
-export function decisionModelIn(models, { provider, id }) {
+export function decisionModelIn(models, { provider, id }, { classifierOf = builtinClassifier } = {}) {
 	const entry = models?.providers?.[provider];
-	const custom = entry?.models?.find((model) => model.id === id);
-	if (custom) return custom;
-	const base = builtinClassifier(provider, id);
-	const override = entry?.modelOverrides?.[id];
-	return base ? { ...base, ...override, cost: { ...base.cost, ...override?.cost } } : null;
+	const builtin = classifierOf(provider, id);
+	// Each decision entry of that id replaces the one before it, and takes its api where it names none (`nonChatModelFromJson`).
+	let base = builtin;
+	for (const model of Array.isArray(entry?.models) ? entry.models : []) {
+		if (model === null || typeof model !== "object" || model.id !== id || overlayModelType(model) !== "classifier") continue;
+		base = { ...model, api: model.api ?? base?.api, cost: model.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+	}
+	if (!base) return null;
+	const overrides = entry?.classifierModelOverrides;
+	const override = overrides !== null && typeof overrides === "object" && Object.hasOwn(overrides, id) ? overrides[id] : undefined;
+	return composeClassifierOverride(base, override);
+}
+
+/**
+ * pi 1.11.0's `applyClassifierModelOverride` over a decision model, in the fields a cost bound reads: the cost field by
+ * field (`sharedOverride`, a `null` rate kept as the model's) and the context window. No other key of the override is read,
+ * as pi copies none, so an override cannot change a model's type or api.
+ */
+export function composeClassifierOverride(base, override) {
+	if (override === null || typeof override !== "object") return base;
+	const cost = override.cost !== null && typeof override.cost === "object" ? Object.fromEntries(["input", "output", "cacheRead", "cacheWrite", "imageOutput", "tiers"].map((k) => [k, override.cost[k] ?? base.cost?.[k]]).filter(([, v]) => v !== undefined)) : base.cost;
+	return { ...base, cost, contextWindow: override.contextWindow ?? base.contextWindow };
 }
 
 /** Catalog/overlay composition is shared with the existing output-cap gate, rather than guessed from a URL or id. */

@@ -30,7 +30,7 @@ if (!pi && process.env.PI_DISPATCH_REQUIRE_LOADER_TESTS === "1") throw new Error
 const skip = pi ? false : `pi not installed (node ${process.version}); CI runs these`;
 
 const KEY = "0123456789abcdef".repeat(4);
-const DREX = "openrouter/nace-ai/drex-max";
+const DREX = "openrouter/nace-ai/drex-max-v2";
 const FAKE_KEY = "sk-or-test-not-a-real-key";
 /** The classify the resident makes: one yes-or-no question on a little state. */
 const ASK = { state: { text: "ship it" }, questions: { ok: { type: "bool", instructions: "Is it positive?", criteria: { true: "positive", false: "negative" } } } };
@@ -120,7 +120,7 @@ function spendTree({ overlay = null, baked = null } = {}) {
 			`const forever = () => new Promise(() => {});`,
 			`setInterval(() => {}, 1000);`,
 			`export default function (pi) {`,
-			`	const drex = (ctx, id = "nace-ai/drex-max") => ctx.modelRegistry.getModelOfType("classifier", "openrouter", id);`,
+			`	const drex = (ctx, id = "nace-ai/drex-max-v2") => ctx.modelRegistry.getModelOfType("classifier", "openrouter", id);`,
 			`	pi.registerCommand("classify", { description: "one classify", handler: async (args, ctx) => {`,
 			`		const result = await ctx.modelRegistry.classify(drex(ctx, args), ASK);`,
 			`		mark("classify", { stopReason: result.stopReason, model: ctx.model?.provider ?? null });`,
@@ -242,7 +242,7 @@ test("a fake key the provider refuses with 401: metered 0, the line verifies and
 test("a decision pool of six (issue #1163): with a fake key the provider refuses, each member's classify reaches the loopback stub, is charged its bound on its input alone, and the line verifies at a metered 0; a seventh classifier the entry does not list is refused before it is sent", { skip, timeout: 60_000 }, async () => {
 	const stub = await systemOneStub({ mode: "401" });
 	try {
-		const pool = ["nace-ai/drex-max", "nace-ai/drex-v2.0", "perplexity/pplx-decider-v1.2", "upstage/solar-decide", "google/gemini-decision-1", "baseten/bison-1"];
+		const pool = ["nace-ai/drex-max-v2", "typesafe/jev-1.14", "perplexity/pplx-decider-v1.2", "upstage/solar-decide", "google/gemini-decision-1", "baseten/bison-1"];
 		const { getAllBuiltinModels } = await import("@earendil-works/pi-ai/providers/all");
 		const rows = pool.map((id) => getAllBuiltinModels("openrouter").find((m) => m.type === "classifier" && m.id === id));
 		assert.ok(rows.every((row) => row?.api === "typesafe-system-one" && row.cost.output === 0), "the premise: six classifiers of the pinned catalog, priced on input only");
@@ -270,7 +270,7 @@ test("a priced answer, then no room under a small cap: the next call is refused 
 		const root = spendTree({ overlay: { providers: { openrouter: { baseUrl: stub.base } } } });
 		// The cap has room for one call's bound (about 500 micro-dollars), not for that bound again after the first call
 		// settled at its price, 5000 tokens at $0.06 per million, 300 micro-dollars.
-		const probe = boundOf({ model: "nace-ai/drex-max", ...ASK });
+		const probe = boundOf({ model: "nace-ai/drex-max-v2", ...ASK });
 		const cap = probe + 100;
 		const { code, exit, stdout, stderr } = await runRealJob(root, residentEnv({ PI_COMMAND: "classify-loop", PI_MAX_COST_MICROS: String(cap) }), { key: KEY });
 		assert.equal(code, 2, `${JSON.stringify(exit)}\n${stderr}`);
@@ -336,7 +336,7 @@ test("the keyless rest of a spent day (PI_RESIDENT_KEYLESS): no provider and a c
 		const sink = await read(stdout);
 		assert.deepEqual([sink.exitAuth, sink.tokens.keylessRefused, sink.tokens.costCapMicros, sink.tokens.cost], ["verified", many + 1, 0, 0], "the line the worker verifies keeps the count");
 		// A keyless container handed a cap above 0 is a worker defect, refused before anything loads.
-		const capped = await runRealJob(root, { ...keyless, PI_MAX_COST_MICROS: "5", PI_COMMAND: "classify nace-ai/drex-max" }, { key: KEY });
+		const capped = await runRealJob(root, { ...keyless, PI_MAX_COST_MICROS: "5", PI_COMMAND: "classify nace-ai/drex-max-v2" }, { key: KEY });
 		assert.deepEqual([capped.code, capped.exit.reason], [2, "config"], capped.stderr);
 		assert.equal(stub.bodies().length, 0);
 	} finally {
@@ -354,7 +354,7 @@ test("a classifier-only entry has no session model: a turn is refused before any
 		assert.equal(existsSync(join(root, "marks", "asked")), true);
 		assert.equal(stub.chats(), 0, "neither the turn nor the unlisted call reached a chat endpoint");
 		assert.deepEqual([code, exit.reason, exit.turns], [2, "resident-model-unlisted", 0], `${JSON.stringify(exit)}\n${stderr}`);
-		const answered = await runRealJob(root, residentEnv({ PI_COMMAND: "classify nace-ai/drex-max" }), { key: KEY });
+		const answered = await runRealJob(root, residentEnv({ PI_COMMAND: "classify nace-ai/drex-max-v2" }), { key: KEY });
 		assert.deepEqual([answered.code, answered.exit.reason, JSON.parse(readFileSync(join(root, "marks", "classify"), "utf8"))], [0, "command-completed", { stopReason: "stop", model: "unknown" }], answered.stderr);
 	} finally {
 		await stub.close();

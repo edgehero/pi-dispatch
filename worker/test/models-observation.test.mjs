@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failoverModelStatus, failoverPriceEligible } from "../src/model-status.mjs";
+import { decisionModelIn, failoverModelStatus, failoverPriceEligible, inputOnlyClassifier } from "../src/model-status.mjs";
 import { failoverModelView as sharedView } from "../src/model-status.mjs";
 import { failoverModelView as workerView, readModelCooldowns as workerCooldowns } from "../src/model-failover.mjs";
 import { readModelCooldowns } from "../src/model-cooldowns.mjs";
@@ -58,4 +58,25 @@ test("proposal metadata is rebuilt rather than spread and provider declared sibl
 	assert.equal(modelProposalOf({ kind: "newer-sibling", scope: "default", role: "inherit", model: "p/m", candidate: "p/n" }), null);
 	const checks = roleProposalChecks({ roles: { default: { editor: "anthropic/old" } }, now: NOW, catalogs: { anthropic: [{ id: "old", line: "declared", createdAt: "2026-01-01", deprecated: false, retiresAt: null }, { id: "new", line: "declared", createdAt: "2026-02-01", deprecated: false, retiresAt: null }] } });
 	assert.deepEqual(checks[0].proposal, { kind: "newer-sibling", scope: "default", role: "editor", model: "anthropic/old", candidate: "anthropic/new" });
+});
+
+test("a decision model as a job resolves it (pi 1.11.0, #1563): the overlay's decision entry, else the catalog's, under classifierModelOverrides alone", () => {
+	const drex = { provider: "openrouter", id: "nace-ai/drex-max-v2" };
+	const catalog = decisionModelIn(null, drex);
+	assert.deepEqual([catalog.type, catalog.api, catalog.cost.input, catalog.cost.output], ["classifier", "typesafe-system-one", 0.06, 0]);
+	assert.equal(inputOnlyClassifier(catalog), true);
+	// A chat entry of the same id is another model, and modelOverrides is a chat model's: neither touches the classifier.
+	const chatSide = { providers: { openrouter: { models: [{ id: drex.id, api: "openai-completions", cost: { input: 5, output: 5, cacheRead: 0, cacheWrite: 0 } }], modelOverrides: { [drex.id]: { cost: { output: 1 } } } } } };
+	assert.deepEqual(decisionModelIn(chatSide, drex), catalog);
+	// classifierModelOverrides is: field by field, and its context window; no other key, so never its type or api.
+	const over = { providers: { openrouter: { classifierModelOverrides: { [drex.id]: { cost: { output: 1 }, contextWindow: 100, type: "chat", api: "pi-decision" } } } } };
+	const overridden = decisionModelIn(over, drex);
+	assert.deepEqual([overridden.type, overridden.api, overridden.cost.input, overridden.cost.output, overridden.contextWindow], ["classifier", "typesafe-system-one", 0.06, 1, 100]);
+	assert.equal(inputOnlyClassifier(overridden), false);
+	// The overlay's own decision entry replaces the catalog's (the last one of that id), its api from the one it replaces.
+	const own = { providers: { openrouter: { models: [{ type: "classifier", id: drex.id, contextWindow: 10, cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }, { type: "classifier", id: drex.id, contextWindow: 20 }] } } };
+	const replaced = decisionModelIn(own, drex);
+	assert.deepEqual([replaced.api, replaced.contextWindow, replaced.cost], ["typesafe-system-one", 20, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }], "an entry with no cost is priced at 0, as pi prices it");
+	assert.equal(decisionModelIn({ providers: { lab: { models: [{ type: "classifier", id: "d", api: "typesafe-system-one", contextWindow: 10 }] } } }, { provider: "lab", id: "d" }).type, "classifier");
+	assert.equal(decisionModelIn({ providers: { lab: { models: [{ id: "d", api: "typesafe-system-one" }] } } }, { provider: "lab", id: "d" }), null, "an untyped entry is no decision model");
 });

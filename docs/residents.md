@@ -161,17 +161,17 @@ takes four at most:
   "venue": "local",
   "egress": ["openrouter.ai"],
   "reads": { "repos": ["github:acme/app"] },
-  "models": ["openrouter/nace-ai/drex-max", "openrouter/anthropic/claude-sonnet-5.5"],
+  "models": ["openrouter/nace-ai/drex-max-v2", "openrouter/anthropic/claude-sonnet-5.5"],
   "secrets": { "OPENROUTER_API_KEY": "op://ci/openrouter/key" },
   "dayHoldUsd": "4.00"
 }
 ```
 
-Both models are served by OpenRouter, so one key and one egress host cover them: `nace-ai/drex-max` is a decision
+Both models are served by OpenRouter, so one key and one egress host cover them: `nace-ai/drex-max-v2` is a decision
 model and `anthropic/claude-sonnet-5.5` (a chat model in pi's catalog under the `openrouter` provider) is the session
 model for agent turns.
 
-**Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max` is
+**Models.** Each listed model is a chat model or a decision model (a pi `classifier`). `openrouter/nace-ai/drex-max-v2` is
 a classifier priced on its input only, so its cost bound is known before a call is sent. Before every start each model
 is checked against pi's catalog and your overlay's `models.json`: a model neither knows is refused (`model-unknown`), and
 so is one the runner's cost bound cannot price (`model-unpriced`, which covers Radius's decision models, whose cost
@@ -186,8 +186,8 @@ one key and one egress host:
 
 ```json
 "models": [
-  "openrouter/nace-ai/drex-max",
-  "openrouter/nace-ai/drex-v2.0",
+  "openrouter/nace-ai/drex-max-v2",
+  "openrouter/typesafe/jev-1.14",
   "openrouter/perplexity/pplx-decider-v1.2",
   "openrouter/upstage/solar-decide",
   "openrouter/google/gemini-decision-1",
@@ -195,16 +195,19 @@ one key and one egress host:
 ]
 ```
 
-- Every decision model is checked as above, one by one: it must be a classifier in pi's catalog, priced on its input
-  only (its output rate 0), with a known context window, so each call's bound is known from its input alone. Six
-  decision models and no chat model is a valid pool too; it has no session model.
+- Every decision model is checked as above, one by one: it must be a classifier in pi's catalog or one your overlay
+  declares as one, priced on its input only (its output rate 0), with a known context window, so each call's bound is
+  known from its input alone. Six decision models and no chat model is a valid pool too; it has no session model.
 - List pinned ids. An alias such as `~perplexity/pplx-decider-latest` is admitted, but the model behind it moves when
   OpenRouter moves it, so a pool you compare in shadow mode stops comparing what you think it does.
-- A decision model OpenRouter added after the pinned pi 1.9.0 is not in pi's catalog, so it is refused
-  (`model-unknown`) until a pi-dispatch release moves pi past it. Defining it in your overlay's `models.json` does not
-  make it a decision model: pi reads every overlay model as a chat model, so a decision call cannot reach it, and the
-  entry takes it as a chat model (the first listed chat model is the session model). Leave it out of the pool until
-  then.
+- A decision model OpenRouter added after the pinned pi is not in pi's catalog, so it is refused (`model-unknown`) until
+  a pi-dispatch release moves pi past it, or until your overlay's `models.json` declares it as a decision model (pi
+  1.11.0 and later): an entry with `"type": "classifier"`, its `api` (`typesafe-system-one` on OpenRouter), its `baseUrl`
+  (`https://openrouter.ai/api/v1`; a decision entry of a new id takes no other model's), its `contextWindow` and its
+  `cost`. Such an entry is held to the rule above like a catalog one, and a decision model's
+  override goes in `classifierModelOverrides` (`modelOverrides` is a chat model's). An entry with no `type` on a decision
+  api is a chat model on the wrong api: pi 1.11.0 refuses it and drops the provider's whole entry, so every model of
+  that provider is refused until the entry says `"type": "classifier"`.
 - Shadow mode multiplies the calls: every member answers every question. Each call stays bounded under the segment's
   cap, so the day hold is what bounds the pool's spend, whatever the count.
 - Each listed model with a dollar row in `scoped-limits.json` reserves the segment in that row too, so a pool of six
@@ -251,8 +254,8 @@ between tries rather than spin, or it starves its own heartbeat. At 00:00:00 UTC
 reserves the new day's hold with its keys.
 
 **Custom models.** A model your overlay's `models.json` defines reaches the resident as it reaches a job: the worker
-writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers only, their definitions and no
-`apiKey`, at each start, and mounts that one file read-only where a job reads it.
+writes `<PI_RESIDENTS_DIR>/<name>/models.json` with the listed models' providers only, their definitions and overrides
+(of all three kinds) and no `apiKey`, at each start, and mounts that one file read-only where a job reads it.
 
 ## On a subscription
 

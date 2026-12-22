@@ -1501,8 +1501,9 @@ Stated openly rather than discovered later:
   pointer, the `.env` of the folder pi started in may only add to the set (every guarded file it names, and itself),
   and an `init` folder's own `triggers.json`, `scoped-limits.json` and `projects.json` are guarded. A deployment the
   panel cannot see at all (no pointer, no key set, not the folder pi started in) is not guarded. The target
-  is resolved as pi resolves it (`~`, an `@` prefix, Unicode spaces, `file://`, against the session's working
-  directory) and compared by file identity, so a symlink, a hard link or a case variant is the file it names (a
+  is resolved as pi resolves it (`~` and `file://`, against the session's working directory; for `edit`, every other
+  spelling pi 1.11.0's edit may open: Unicode spaces as plain ones, the macOS AM/PM space, NFD and a curly apostrophe;
+  and, for a host pi older than 1.11.0, an `@` prefix dropped and Unicode spaces as plain ones) and compared by file identity, so a symlink, a hard link or a case variant is the file it names (a
   name not yet created is compared fully case-folded); a target it cannot resolve is blocked. A `powershell`
   command (a built-in tool since pi 0.99.1, registered but not active by default) that names one of those files is
   blocked by its text, which is a best effort: a glob, a backtick escape, an environment variable

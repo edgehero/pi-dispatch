@@ -67,7 +67,7 @@ test("the block is stamped 14: a file holding it, even empty, needs version 14, 
 });
 
 test("an entry listing more than four models stamps the file 15, which an earlier loader waits on rather than refusing as broken; four or fewer keep 14 (#1163)", () => {
-	const pool = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1"];
+	const pool = ["openrouter/nace-ai/drex-max-v2", "openrouter/typesafe/jev-1.14", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1"];
 	const entry = (models) => base({ models, dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://ci/openrouter" } });
 	const four = { triage: entry(pool.slice(0, 4)) };
 	const five = { triage: entry(pool) };
@@ -259,7 +259,7 @@ test("exchange: symmetric between two residents of one worker, out and in swappe
 
 test("models: 1 to 6 provider/id references on at most 2 providers, with a day hold (#1136, #1163)", () => {
 	const model = (models) => ({ models, dayHoldUsd: "4" });
-	assert.equal(one(model(["openrouter/nace-ai/drex-max", "openai/gpt-5.5"])).side, "model");
+	assert.equal(one(model(["openrouter/nace-ai/drex-max-v2", "openai/gpt-5.5"])).side, "model");
 	assert.equal(RESIDENT_MODELS_MAX, 6);
 	assert.deepEqual(one(model(["a/1", "a/2", "a/3", "a/4", "a/5", "b/6"])).models, ["a/1", "a/2", "a/3", "a/4", "a/5", "b/6"], "six, on two providers");
 	refusesOne(model([]), /models must not be empty/);
@@ -353,9 +353,9 @@ test("residentStartRefusal: each pre-start refusal, in order, with its closed re
 
 test("residentStartRefusal with the model side built: a model-side entry passes the first refusal, while a writer's forge and file secrets are still credentials-not-built (#1136)", () => {
 	const facts = { allowlist: [".github.com"], providerHosts: [], privateEndpoints: [], dayCapMicros: 10_000_000, maxMemMiB: 4096, maxCpuCenti: 200, projects: [], modelSideBuilt: true };
-	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://x" }, secretsProfile: "vault" }), facts), null);
+	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4", secrets: { OPENROUTER_API_KEY: "op://x" }, secretsProfile: "vault" }), facts), null);
 	assert.deepEqual(residentStartRefusal(one({ forge: { profile: "app", host: "github.com" } }), facts), { reason: "credentials-not-built", field: "forge" });
-	assert.deepEqual(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "11" }), facts), { reason: "day-hold-above-cap", field: "dayHoldUsd" }, "and is then held to the deployment's day cap");
+	assert.deepEqual(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "11" }), facts), { reason: "day-hold-above-cap", field: "dayHoldUsd" }, "and is then held to the deployment's day cap");
 	for (const reason of ["model-unknown", "model-unpriced", "model-fallback-unlisted", "model-overlay-unreadable", "secret-profile-unknown", "secret-profile-ambiguous", "secret-name-reserved", "secret-unresolved", "secret-resolver-unreachable", "provider-unconfigured", "dollar-cap", "budget-unreadable"]) assert.ok(RESIDENT_REFUSAL_REASONS.includes(reason), reason);
 });
 
@@ -364,7 +364,7 @@ test("both sides built (#1136): a writer's forge and file secrets pass the first
 	const forge = { profile: "acme-labeler-app", host: "github.com" };
 	assert.equal(residentStartRefusal(one({ forge }), facts), null);
 	assert.equal(residentStartRefusal(one({ forge, secretFiles: { DEPLOY_KEY: "op://ci/deploy" } }), facts), null);
-	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max"], dayHoldUsd: "4" }), facts), null);
+	assert.equal(residentStartRefusal(one({ models: ["openrouter/nace-ai/drex-max-v2"], dayHoldUsd: "4" }), facts), null);
 	// Lifting the build refusal lifts nothing of the either/or rule: it is the loader's, on the declarations.
 	refusesOne({ models: ["openai/x"], dayHoldUsd: "4", forge }, /models and forge cannot be combined/);
 	refusesOne({ models: ["openai/x"], dayHoldUsd: "4", secretFiles: { DEPLOY_KEY: "op://k" } }, /models and secretFiles cannot be combined/);

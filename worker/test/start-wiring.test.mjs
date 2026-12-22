@@ -1855,7 +1855,8 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 		env: { PI_AUTH_FROM_PI: "0", PI_EGRESS: "0", PI_WORKER_NAME: "declared-worker", PI_AUTH_CONNECTIONS_FILE: policyFile, PI_AUTH_STORE_DIR: storeDir, PI_SETTINGS_FILE: join(deployment, "settings.json"), PI_JOBS_DIR: join(deployment, "jobs"), PI_SWEEP_INTERVAL_HOURS: "0" },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 5, source: "gh" }), makeHost: () => fakeHost(),
 	});
-	const job = { kind: "local", provider: "openai", model: "gpt-5", secrets: { OPENAI_API_KEY: "op://ci/openai/key" } };
+	// gpt-5.5: pi 1.11.0's catalog no longer has openai/gpt-5, and the candidate gate asks the catalog first.
+	const job = { kind: "local", provider: "openai", model: "gpt-5.5", secrets: { OPENAI_API_KEY: "op://ci/openai/key" } };
 	for (const options of [undefined, { secrets: { OPENAI_API_KEY: "sk-declared" } }]) {
 		const verdict = await deps.checkProviderCredential(job, options);
 		assert.equal(verdict.managed, true, "the managed branch runs first");
@@ -1863,7 +1864,7 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 	}
 	// The candidate gate asks the subscription first too: this connection has no login yet, so its verdict refuses the
 	// candidate, and the run secret beside it does not make it eligible.
-	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
+	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5.5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
 });
 
 test("the declared steps reader is wired into the processor with the boot's overlay and log (#1355)", { skip }, async () => {
@@ -9129,7 +9130,7 @@ test("issue #1136: the resident supervisor is built from the worker's own trigge
 	assert.deepEqual(names.slice(names.indexOf("lifecycle_feed") + 1, names.indexOf("lifecycle_feed") + 4), ["resident_records", "resident_audit", "resident_feed"]);
 	// Both sides are built: an entry with models passes the first refusal and is held to the catalog (a Radius decision
 	// model is unknown to it), and a writer's forge field passes it too, its token resolved at its start.
-	const withModels = { ...args.entries().triage, models: ["openrouter/nace-ai/drex-max"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00", side: "model" };
+	const withModels = { ...args.entries().triage, models: ["openrouter/nace-ai/drex-max-v2"], dayHoldMicros: 1_000_000, dayHoldUsd: "1.00", side: "model" };
 	assert.deepEqual(await args.preStart(withModels), null);
 	assert.deepEqual(await args.preStart({ ...withModels, models: ["radius/pi-decision"] }), { reason: "model-unknown", field: "models" });
 	assert.deepEqual(await args.preStart({ ...args.entries().triage, forge: { profile: "app", host: "github.com" }, side: "writer" }), null, "credentials-not-built is lifted for the writer side");

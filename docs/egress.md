@@ -190,8 +190,9 @@ pi needs some key for a provider, even when the server ignores it. So the worker
 - every one of its models is served by a declared endpoint marked `"keyless": true`. One model elsewhere, or on an
   endpoint without the flag, and the provider needs a key like any other;
 - its `apiKey` is exactly `"$PI_DISPATCH_KEYLESS"`. A literal key, another variable or a `!command` is refused;
-- it carries no other credential of any kind: no `headers` (on the provider, on a model, or in `modelOverrides`), no
-  `oauth`, and no `user:password@` in a `baseUrl`. Keyless means no credentials at all;
+- it carries no other credential of any kind: no `headers` (on the provider, on a model, or in `modelOverrides`,
+  `imageModelOverrides` or `classifierModelOverrides`), no `oauth`, and no `user:password@` in a `baseUrl`. Keyless
+  means no credentials at all;
 - every model entry has a non-empty string `id`. pi refuses the whole file over one bad entry.
 
 The worker reads `models.json` the way pi does: comments, a byte order mark and trailing commas are fine. A file pi

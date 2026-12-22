@@ -73,10 +73,14 @@ const SITES_FILE = new URL("./fixtures/provider-steering-sites.json", import.met
 // 1.8.0 adds `schema`: mcp-config-schema.js and pi-mcp's config-schema.js build the JSON schema of `mcp.json`, where a
 // stdio server's `env` is a field of that schema (`env: opt(...)`), so `env.schema` reads no environment. The same
 // release passes a Windows Git Bash command in PI_BASH_COMMAND, which is pi's own namespace and set, never read.
+// 1.11.0 adds POWERSHELL_TELEMETRY_OPTOUT: the powershell tool reads it only to keep a value the user set, and otherwise
+// sets it to 1 in the shell's own environment so pwsh skips its startup telemetry. It steers no provider and nothing a
+// job's spend depends on. The same release's package-manager.js sites move because a captured spawn now always takes
+// the non-interactive git environment (GIT_TERMINAL_PROMPT and GIT_SSH_COMMAND, both already here); no new name is read.
 const OUTSIDE_PI_NAMESPACE = [
 	"ALACRITTY_WINDOW_ID", "CI", "COLORFGBG", "COLORTERM", "COLUMNS", "DISPLAY", "EDITOR", "GHOSTTY_RESOURCES_DIR", "GIT_SSH_COMMAND", "HF_HOME",
 	"HF_TOKEN", "HF_TOKEN_PATH", "HTTPS_PROXY", "HTTP_PROXY", "ITERM_SESSION_ID", "KITTY_WINDOW_ID", "LINES",
-	"LLAMA_API_KEY", "LLAMA_BASE_URL", "MOSH_CONNECTION", "ORCA_IMAGE_PROTOCOL", "OSC7577_TOKEN", "PNPM_HOME", "ProgramFiles", "SHELL", "SSH_CLIENT",
+	"LLAMA_API_KEY", "LLAMA_BASE_URL", "MOSH_CONNECTION", "ORCA_IMAGE_PROTOCOL", "OSC7577_TOKEN", "PNPM_HOME", "POWERSHELL_TELEMETRY_OPTOUT", "ProgramFiles", "SHELL", "SSH_CLIENT",
 	"SSH_CONNECTION", "SSH_TTY", "STY", "SystemRoot", "TERM", "TERMINAL_EMULATOR", "TERMUX_VERSION",
 	"TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TMUX", "VISUAL", "WARP_SESSION_ID", "WARP_TERMINAL_SESSION_UUID",
 	"WAYLAND_DISPLAY", "WEZTERM_PANE", "WSLENV", "WSL_DISTRO_NAME", "WSL_INTEROP", "WT_SESSION",

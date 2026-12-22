@@ -47,7 +47,7 @@ test("the state's residents: no block reads nothing from Valkey; a block is join
   assert.equal(read.state, "read");
   assert.equal(read.unreadable, null);
   assert.deepEqual(read.rows.map((r) => [r.name, r.entry.side, r.status.state, r.entry.worker]), [["triage", "model", "running", "build3"], ["labeler", "writer", "running", "build3"]]);
-  assert.deepEqual(read.rows[0].entry.models, [{ ref: "openrouter/nace-ai/drex-max", decision: true }, { ref: "openai/gpt-5", decision: false }], "a classifier is marked a decision model");
+  assert.deepEqual(read.rows[0].entry.models, [{ ref: "openrouter/nace-ai/drex-max-v2", decision: true }, { ref: "openai/gpt-5.5", decision: false }], "a classifier is marked a decision model");
   const unreadable = await readResidentsView({ triggersPath: deployment({ version: 99, triggers: [] }).triggersPath, redis: {}, read: async () => RESIDENTS_READ });
   assert.equal(unreadable.state, "file-invalid", "a file the loader refuses is not a deployment without residents");
 });
@@ -94,7 +94,7 @@ test("an agent's residents: ids, times, counts and closed words only; purpose, e
     assert.equal(got.rows[0].state, "refused");
     assert.equal(got.rows[0].reason, "image-capability", "a closed reason is an agent's to read");
     assert.deepEqual(got.rows[0].paused, { kind: "person", at: "2026-10-08T15:00:00.000Z" });
-    assert.deepEqual(got.rows[0].models, [{ ref: "openrouter/nace-ai/drex-max", decision: true }, { ref: "openai/gpt-5", decision: false }]);
+    assert.deepEqual(got.rows[0].models, [{ ref: "openrouter/nace-ai/drex-max-v2", decision: true }, { ref: "openai/gpt-5.5", decision: false }]);
     assert.deepEqual(got.rows[1].exchange, { with: "triage" });
   }
   // A reason that is no closed word of the residents' never passes.
@@ -1068,9 +1068,9 @@ test("issue #1359: After an answer says what was answered today, by whom and wit
 });
 
 test("issue #1167: What it gets: a model's input rate from the pinned catalog, more than two models folded under one line by provider and kind, keys by name for an operator, and its lease and restarts where it runs", async () => {
-  const pool = ["openrouter/nace-ai/drex-max", "openrouter/nace-ai/drex-v2.0", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"].map((ref, i) => ({ ref, decision: i < 5 }));
+  const pool = ["openrouter/nace-ai/drex-max-v2", "openrouter/typesafe/jev-1.14", "openrouter/perplexity/pplx-decider-v1.2", "openrouter/upstage/solar-decide", "openrouter/google/gemini-decision-1", "openrouter/openai/gpt-5-mini"].map((ref, i) => ({ ref, decision: i < 5 }));
   assert.equal(modelsLine(pool), "5 decision models and 1 chat model on openrouter");
-  assert.equal(modelsLine([{ ref: "openrouter/nace-ai/drex-max", decision: true }, { ref: "openai/gpt-5", decision: false }]), "1 decision model on openrouter; 1 chat model on openai");
+  assert.equal(modelsLine([{ ref: "openrouter/nace-ai/drex-max-v2", decision: true }, { ref: "openai/gpt-5.5", decision: false }]), "1 decision model on openrouter; 1 chat model on openai");
   const residentsOf_ = async (models) => {
     const w = deployment({ ...RESIDENTS_FILE, version: 15, residents: { ...RESIDENTS_FILE.residents, triage: { ...RESIDENTS_FILE.residents.triage, ...(models ? { models: models.map((m) => m.ref), secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, egress: ["openrouter.ai"] } : {}) } } });
     return readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });

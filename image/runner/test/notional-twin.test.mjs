@@ -57,7 +57,7 @@ test("each of the plan's models has a priced twin at the pin, and pi still price
 	assert.equal(subscriptionRoute(PLAN).notionalTwin, "google");
 	for (const provider of routes) {
 		const models = runtime.getModels(provider);
-		assert.deepEqual(models.map((model) => model.id).sort(), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"], "the plan's four models at the pin");
+		assert.deepEqual(models.map((model) => model.id).sort(), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"], "the plan's five models at the pin");
 		for (const model of models) {
 			assert.ok(["input", "output", "cacheRead", "cacheWrite"].every((field) => model.cost[field] === 0), `${model.id}: pi prices the plan at $0; once it does not, re-read whether the twin still decides`);
 			const twin = notionalTwinEntry(prices, provider, model.id);

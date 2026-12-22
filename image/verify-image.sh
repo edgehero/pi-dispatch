@@ -1448,7 +1448,7 @@ export default function (pi) {
 	} });
 	pi.registerCommand("spend-priced", { description: "classifies until the hold is spent", handler: async (args, ctx) => {
 		mode = "priced";
-		const model = ctx.modelRegistry.getModelOfType("classifier", "openrouter", "nace-ai/drex-max");
+		const model = ctx.modelRegistry.getModelOfType("classifier", "openrouter", "nace-ai/drex-max-v2");
 		for (;;) await ctx.modelRegistry.classify(model, ASK);
 	} });
 }
@@ -1464,7 +1464,7 @@ SPMODELS
 						-v "$sp_dir/extensions:/home/pi/.pi/agent/extensions:ro" -v "$sp_dir/models.json:/opt/pi-global/models.json:ro" \
 						-e PI_RESIDENT=1 -e PI_RESIDENT_NAME=check -e PI_RESIDENT_SEGMENT_END_MS="$(($(date +%s) * 1000 + 3600000))" \
 						-e PI_COMMAND="$1" -e PI_MAX_TURNS=1 -e PI_MAX_COST_MICROS="$2" \
-						-e PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max,stub/m1 -e OPENROUTER_API_KEY=sk-or-test-not-a-real-key \
+						-e PI_ALLOWED_MODELS=openrouter/nace-ai/drex-max-v2,stub/m1 -e OPENROUTER_API_KEY=sk-or-test-not-a-real-key \
 						-e PI_EXIT_AUTH=stdin -e PI_JOB_ID=pi-resident-check "$IMAGE_REF" 2>&1
 				}
 				sr_out=$(sp_run spend-refused 1000000) && sr_code=0 || sr_code=$?
