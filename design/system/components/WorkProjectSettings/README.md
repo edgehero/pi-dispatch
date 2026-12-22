@@ -12,7 +12,7 @@ A project's Settings tab: its council, health targets, job size, what its runs l
 - **What its runs load**, per machine, where machines differ.
 - **Members**, **Share of the budget**, **Limits**, **Secrets**, and **Delete** with what refuses it.
 
-**Panels.** `p-wps-council`, `p-wps-defaults`, `p-wps-network`, `p-wps-health`, `p-wps-size`, `p-wps-loads`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`, `p-wps-council-states`.
+**Panels.** `p-wps-council`, `p-wps-defaults`, `p-wps-network`, `p-wps-health`, `p-wps-kinds`, `p-wps-size`, `p-wps-loads`, `p-wps-members`, `p-wps-alloc`, `p-wps-limits`, `p-wps-bundle`, `p-wps-delete`, `p-wps-council-states`.
 
 **The server provides.** projects.json, the scoped limits, the allocation plan, the secret bundle, council settings, health targets, each host's loads.
 
