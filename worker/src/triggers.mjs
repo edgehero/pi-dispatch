@@ -961,7 +961,7 @@ function normalizeWatch(entry, index, path, state) {
 	if (Object.values(queryLogs ?? {}).some(query => query.credentialEnv && Object.hasOwn(raw.secretFiles ?? {}, query.credentialEnv))) {
 		throw configError("watch: queryLogs credentialEnv requires an environment secret, not a file secret");
 	}
-	return { on, run: { ...local.run, mode, excludeTools, ...(issue ? { issue } : {}), ...(queryLogs !== undefined ? { queryLogs } : {}) }, ...(entry.decide !== undefined ? { decide: normalizeWatchDecisionConfig(entry.decide, issue) } : {}) };
+	return { on, run: { ...local.run, mode, excludeTools, ...(issue ? { issue } : {}), ...(queryLogs !== undefined ? { queryLogs } : {}) }, ...(entry.decide !== undefined ? { decide: normalizeWatchDecisionConfig(entry.decide, issue, `${triggerAt(index)}, watch rule ${JSON.stringify(on.id)}`, path) } : {}) };
 }
 
 function normalizeWatchQueries(value) {
@@ -987,7 +987,7 @@ function admittedDecisionModel(ref) {
 	return model && runnerPricesApi(model.api) ? model : null;
 }
 
-function normalizeWatchDecisionConfig(value, issue) {
+function normalizeWatchDecisionConfig(value, issue, at, path) {
 	if (!issue) throw configError("watch: decide requires a reviewed run.issue fallback");
 	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(k => !["model", "maxCostUsd", "questions", "act", "fields", "shadow"].includes(k))) throw configError("watch: invalid decide block");
 	if (typeof value.model !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./:@~-]+$/.test(value.model) || value.maxCostUsd === undefined) throw configError("watch: decide requires a model and cost cap");
@@ -997,7 +997,13 @@ function normalizeWatchDecisionConfig(value, issue) {
 	// A classifier on an api the runner's bound does not price would be refused inside its container under the decision's
 	// cap, after a container started: refused here instead (runnerPricesApi).
 	const checked = validateWatchDecision({ ...policy, maxCostUsd: String(policy.maxCostUsd) }, { resolveModel: admittedDecisionModel });
-	if (!checked.ok) throw configError("watch: decide-refused; require a known input-only classifier whose api the cost bound prices, and bounded questions");
+	// The refusal names the rule and its model, as a dispatcher's names the dispatcher, so `triggers check` says which rule to
+	// fix (#1563: a pi bump that drops a decision model refuses the whole file here). The model passed the reference shape
+	// above, so it holds nothing a line could not show.
+	if (!checked.ok) {
+		const why = admittedDecisionModel(value.model) === null ? `its model ${JSON.stringify(value.model)} is not a catalog classifier priced on its input alone whose api the cost bound prices` : `its model ${JSON.stringify(value.model)} is admitted, so its questions or act are what is refused`;
+		throw configError(`${at}: watch: decide-refused; ${why}; require a known input-only classifier whose api the cost bound prices, and bounded questions: ${path}`);
+	}
 	return { ...checked.config, shadow };
 }
 

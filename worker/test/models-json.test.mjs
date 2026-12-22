@@ -4,8 +4,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, wr
 import { join } from "node:path";
 import { test } from "node:test";
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { checkModelsKnown, PI_BUILTIN_APIS } from "../src/model-catalog.mjs";
-import { readOverlayModels } from "../src/model-endpoints.mjs";
+import { boundModelOf, builtinModel, checkModelsKnown, declaredFallbacks, PI_BUILTIN_APIS } from "../src/model-catalog.mjs";
+import { composedCost, modelEntryOf, readOverlayModels } from "../src/model-endpoints.mjs";
 import { parseModelsJson, stripJsonComments } from "../src/models-json.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -276,6 +276,22 @@ test("the worker's table of pi-ai's built-in apis by model type is pi-ai's own r
 	}
 	// And every catalog model's api is in its own type's list.
 	for (const provider of getBuiltinProviders()) for (const m of getAllBuiltinModels(provider)) assert.ok(PI_BUILTIN_APIS[m.type ?? "chat"].includes(m.api), `${provider}/${m.id} (${m.type}) on ${m.api}`);
+});
+
+test("of two chat entries of one id the last is the model, in pi's runtime and in the worker's cost, bound and fallbacks (#1563)", { skip }, async () => {
+	const dir = tempDir("pi-models-twice-");
+	const file = join(dir, "models.json");
+	const price = (input) => ({ input, output: input * 2, cacheRead: 0, cacheWrite: 0 });
+	const fallback = (model) => ({ allowedFallbackModels: [{ provider: "anthropic", model, cost: price(1) }] });
+	const doc = { providers: { lab: { baseUrl: "http://gpu.lan:11434/v1", api: "anthropic-messages", models: [{ id: "m", cost: price(1), contextWindow: 1000, maxTokens: 100, compat: fallback("first") }, { id: "m", cost: price(7), contextWindow: 2000, maxTokens: 200, compat: fallback("second") }] } } };
+	writeFileSync(file, JSON.stringify(doc));
+	const runtime = await ModelRuntime.create({ modelsPath: file, authPath: join(dir, "auth.json"), refreshOnCreate: false });
+	const pi = runtime.getModel("lab", "m");
+	assert.deepEqual([pi.cost.input, pi.contextWindow, pi.maxTokens, pi.compat.allowedFallbackModels[0].model], [7, 2000, 200, "second"], "pi: the second entry replaced the first");
+	assert.equal(composedCost({ models: doc, provider: "lab", modelId: "m", builtinModel }).input, 7);
+	assert.equal(modelEntryOf(doc, "lab", "m").defined.contextWindow, 2000);
+	assert.equal(boundModelOf({ provider: "lab", id: "m" }, { builtinModel, overlay: doc }).cost.input, 7);
+	assert.deepEqual(declaredFallbacks("lab", "m", doc), ["second"]);
 });
 
 test("System One image compat accepts every transport and rejects malformed values before spend", () => {

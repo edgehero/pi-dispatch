@@ -419,8 +419,9 @@ export function declaredFallbacks(provider, id, overlay = null) {
 	const entry = providers !== null && typeof providers === "object" && !Array.isArray(providers) && Object.hasOwn(providers, provider) ? providers[provider] : null;
 	if (entry !== null && typeof entry === "object") {
 		if (has(entry.compat)) found = fallbackIds(entry.compat);
-		// A chat definition alone (pi 1.11.0: an image or decision entry of the same id is another model, and sends none).
-		const definition = Array.isArray(entry.models) ? entry.models.find((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
+		// A chat definition alone (pi 1.11.0: an image or decision entry of the same id is another model, and sends none), the
+		// last of its id, which replaces the ones before it.
+		const definition = Array.isArray(entry.models) ? entry.models.findLast((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
 		if (definition !== undefined) found = has(definition.compat) ? fallbackIds(definition.compat) : has(entry.compat) ? fallbackIds(entry.compat) : undefined;
 		const override = entry.modelOverrides !== null && typeof entry.modelOverrides === "object" && Object.hasOwn(entry.modelOverrides, id) ? entry.modelOverrides[id] : null;
 		if (has(override?.compat)) found = fallbackIds(override.compat);
@@ -563,8 +564,9 @@ export function boundModelOf({ provider, id }, { builtinModel, overlay = null })
 	if (entry !== null && typeof entry === "object") {
 		const overrides = entry.modelOverrides;
 		if (overrides !== null && typeof overrides === "object" && Object.hasOwn(overrides, id)) return null;
-		// The chat definition (pi 1.11.0: an image or decision entry of the same id is another model, not this one).
-		const definition = Array.isArray(entry.models) ? entry.models.find((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
+		// The chat definition (pi 1.11.0: an image or decision entry of the same id is another model, not this one), the last of
+		// its id, which replaces the ones before it.
+		const definition = Array.isArray(entry.models) ? entry.models.findLast((m) => m !== null && typeof m === "object" && m.id === id && overlayModelType(m) === "chat") : undefined;
 		if (definition !== undefined) return builtin ? null : definition;
 	}
 	return builtin;

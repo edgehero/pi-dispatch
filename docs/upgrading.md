@@ -406,9 +406,10 @@ Upgrade the job image, every worker and every console together, as [the order](#
 
 - **Run `pi-dispatch triggers check` and `pi-dispatch doctor` before you resume.** pi 1.11.0's catalog drops 63 models,
   among them `openai/gpt-5`, `openai/gpt-5-mini`, `openai/gpt-5-nano`, `openai/gpt-5-pro`, `openai/o3` and
-  `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), and OpenRouter's decision models
-  `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and `nace-ai/drex-v2.0`. What a reference to one
-  does after the upgrade:
+  `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), OpenRouter's decision models
+  `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and `nace-ai/drex-v2.0`, and Vercel AI Gateway's
+  decision models `nace-ai/drex-max-v1.2` and `subquadratic/subq-snap-1.2`. What a reference to one does after the
+  upgrade:
   - a trigger, `PI_MODEL` or a model role that names one still loads, and each of its jobs is refused at pickup as
     `model-unknown`, with a comment, before anything is reserved or a container starts, and is not tried again. doctor
     names each one;
@@ -416,13 +417,16 @@ Upgrade the job image, every worker and every console together, as [the order](#
   - a model role takes its next candidate (`model-role-unheld` when none is left), and a random pool leaves it out;
   - a resident that lists one is refused at every start (`model-unknown`);
   - a watch rule's `decide` or a dispatcher that names a removed decision model makes the whole triggers file refuse to
-    load, so a worker, receiver or poller does not start on it; `triggers check` names it;
+    load, so a worker, receiver or poller does not start on it; `triggers check` names the watch rule's row, its id and
+    its model, or the dispatcher;
   - a `model:` row in `scoped-limits.json` stays valid, and nothing counts against it any more.
 - **Choose each replacement yourself.** `openrouter/openai/gpt-5`, `openrouter/openai/gpt-5-mini` and
   `openrouter/openai/gpt-5-nano` are still in the catalog, and `openai/gpt-5.4-mini` and `openai/gpt-5.4-nano` are on
-  OpenAI's own API. `openrouter/nace-ai/drex-max-v2` is drex max under a new id, at the same price. Or declare the old
-  model, with its price, in the overlay `models.json`. Move a `model:` row in `scoped-limits.json` to the id you choose.
-  No trigger, list, role or limit is changed for you.
+  OpenAI's own API. `openrouter/nace-ai/drex-max-v2` is drex max under a new id, at the same price. On Vercel AI Gateway,
+  `vercel-ai-gateway/nace-ai/drex-max-v2` takes `nace-ai/drex-max-v1.2`'s place at the same $0.04 a million input
+  tokens, and `vercel-ai-gateway/subquadratic/subq-snap-1.3` takes `subq-snap-1.2`'s at $0.02 (it was $0.04). Or
+  declare the old model, with its price, in the overlay `models.json`. Move a `model:` row in `scoped-limits.json` to
+  the id you choose. No trigger, list, role or limit is changed for you.
 - **The overlay `models.json` may declare decision and image models** (pi 1.11.0): an entry with `"type": "classifier"` or
   `"type": "image"`, its own `api` and a `baseUrl` (its own or the provider's; a decision entry needs a `contextWindow`),
   and `classifierModelOverrides` and `imageModelOverrides` beside `modelOverrides`.
@@ -446,13 +450,15 @@ Upgrade the job image, every worker and every console together, as [the order](#
   judges every place pi may write and still the rule before 1.11.0, so a console on an older host pi stays guarded, and
   the skills a job used are read from the file pi opened.
 - **Mixed versions.** A worker of an earlier release with this job image: a job on a removed model passes the earlier
-  worker's catalog, its container starts, and the runner exits 2 before any model call (`unknown model`). Upgrade the
-  workers with the image.
+  worker's catalog, its container starts, and the runner exits 2 before any model call (`unknown model`). An untyped
+  overlay entry on a decision or image api passes the earlier worker too, which reads it as a chat model, and pi in the
+  job then drops that provider's whole entry, so its catalog models run at their catalog address, without the entry's
+  `baseUrl` or headers, and the entry's own models are not there. Upgrade the workers with the image.
 
 | Stored state | What changes and how to move it |
 |---|---|
 | Triggers, job data, run records, settings and scoped limits | UNCHANGED, checked. A removed model is an operator's choice to replace, not a stored format to rewrite, so no migration or older-state detector is needed. |
-| Overlay `models.json` | Same file. pi 1.11.0 reads `type`, `output`, `imageModelOverrides`, `classifierModelOverrides` and Google's `compat.thinkingConfig` and `compat.requiresToolCallId`, and refuses an untyped entry on a decision or image api (above). An earlier worker reads a typed entry as a chat model, so add one only once every worker runs this release. |
+| Overlay `models.json` | Same file. pi 1.11.0 reads `type`, `output`, `imageModelOverrides`, `classifierModelOverrides` and Google's `compat.thinkingConfig` and `compat.requiresToolCallId`, and refuses an untyped entry on a decision or image api (above). An earlier worker reads a typed entry as a chat model, so add one only once every worker and console runs this release. |
 | Sign-in stores and connections | UNCHANGED, checked. pi's sign-in files were read again and their pins moved; no stored credential changes. |
 | Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
 

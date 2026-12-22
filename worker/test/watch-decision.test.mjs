@@ -72,6 +72,21 @@ test("a decide block loads Copilot's gpt-6-luna-decisions, and every builtin cla
 	assert.equal(runnerPricesApi("openai-decisions"), true);
 });
 
+test("a refused decide block names its row, its watch rule and its model, so triggers check says which to fix (#1563)", () => {
+	const folder = tempDir("pi-watch-decide-named-");
+	const file = join(folder, "triggers.json");
+	const rule = (id, decide) => ({ on: { type: "watch", id, source: "prod", fingerprint: ["service"], minCount: 5, window: "10m", cooldown: "6h", maxPerDay: 4 }, run: { kind: "local", mode: "investigate", folder, flow: "triage", task: "Investigate", maxCostUsd: "0.40", issue: { kind: "github", repo: "acme/shop" } }, decide: { ...config(), ...decide } });
+	const load = (...rules) => parseTriggersDocument(JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } }, triggers: rules }), file);
+	// pi 1.11.0 removed openrouter/nace-ai/drex-max: the rule that still names it is the one the message points at.
+	assert.throws(() => load(rule("shop", {}), rule("billing", { model: "openrouter/nace-ai/drex-max" })), (error) => {
+		assert.match(error.message, /^trigger row 2 \(index 1\), watch rule "billing": watch: decide-refused; its model "openrouter\/nace-ai\/drex-max" is not a catalog classifier priced on its input alone/);
+		assert.ok(error.message.endsWith(`: ${file}`), "and the file");
+		return true;
+	});
+	// An admitted model with an act it cannot take: the message says the model is not what is refused.
+	assert.throws(() => load(rule("shop", { act: { investigate: 0.7, otherwise: "deploy" } })), (error) => /^trigger row 1 \(index 0\), watch rule "shop": watch: decide-refused; its model "openrouter\/typesafe\/jev-1\.13" is admitted, so its questions or act are what is refused/.test(error.message));
+});
+
 test("issue #1097: a watch rule's act options stay its three actions, while the shared policy check admits a dispatcher's own names", async () => {
 	const { validateDecisionPolicy } = await import("../src/watch-decision.mjs");
 	const resolveModel = () => ({ type: "classifier", cost: { input: 1, output: 0 } });

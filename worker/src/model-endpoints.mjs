@@ -367,11 +367,12 @@ function chatModelsOf(entry) {
 /**
  * A CHAT model's overlay pieces (issue #507, output-cap.mjs): its provider entry, its own chat definition and its
  * `modelOverrides` entry, each null when absent. Own keys only. An image or decision entry of the same id is not this
- * model's definition (pi 1.11.0).
+ * model's definition (pi 1.11.0). Of two chat entries of one id the LAST is the model, as in pi's `applyModelsJson`, where
+ * each entry replaces the model of its type and id.
  */
 export function modelEntryOf(models, provider, modelId) {
 	const entry = providerOf(models, provider);
-	const defined = entry === null ? null : (chatModelsOf(entry).find((m) => m.id === modelId) ?? null);
+	const defined = entry === null ? null : (chatModelsOf(entry).findLast((m) => m.id === modelId) ?? null);
 	const overrides = entry?.modelOverrides;
 	const override = overrides !== null && typeof overrides === "object" && !Array.isArray(overrides) && Object.hasOwn(overrides, modelId) ? overrides[modelId] : null;
 	return { entry, defined, override: override !== null && typeof override === "object" ? override : null };
@@ -458,7 +459,9 @@ export function composedCost({ models, provider, modelId, builtinModel, chatOnly
 	let base;
 	let type = "chat";
 	if (defined.length > 0) {
-		base = defined[0].cost === undefined ? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } : defined[0].cost;
+		// The last chat entry of the id is the model (each replaces the one before it, `applyModelsJson`).
+		const last = defined.at(-1);
+		base = last.cost === undefined ? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } : last.cost;
 	} else {
 		const builtin = typeof builtinModel === "function" ? builtinModel(provider, modelId) : null;
 		if (builtin === null || builtin === undefined || typeof builtin !== "object") return null;
