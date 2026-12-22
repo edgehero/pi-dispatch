@@ -338,8 +338,9 @@ names those files) or the deployment pointer. Which files those are:
 A deployment the panel cannot see at all (no pointer, no key set, and not the folder pi started in) is not guarded.
 The set only grows within a session: pointing `.env` at another file does not unguard the one guarded before.
 
-The path is resolved the way pi resolves it (`~`, an `@` prefix, Unicode spaces, `file://`, relative to the session's
-folder) and compared by file identity, so a symlink, a hard link or a case variant counts (a not yet existing name is
+The path is resolved the way pi resolves it (`~` and `file://`, relative to the session's folder; an `edit` at every
+other spelling pi's edit may open, Unicode spaces as plain ones among them; and, for a pi older than 1.11.0, with an `@`
+prefix dropped) and compared by file identity, so a symlink, a hard link or a case variant counts (a not yet existing name is
 compared fully case-folded, so a long s or a Kelvin sign does not slip past). A call made from inside another tool (a
 codemode script) is blocked too. A `powershell` command that names one of the files is blocked.
 

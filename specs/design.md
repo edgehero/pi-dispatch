@@ -5478,7 +5478,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   goes through `.env` and a session that could point `.env` elsewhere could otherwise unguard the real file, write
   it, and point `.env` back (found in review). The tool set is pinned against pi 0.99.1's
   `allToolNames`. The target is resolved by pi's own rules, copied because pi exports none of them and pinned by a
-  test against pi's `resolveToCwd` (Unicode spaces, one leading `@`, `~`, `file://`, against `ctx.cwd`), then compared
+  test against pi's `resolveToCwd` and `readCandidates` (since pi 1.11.0: `~` and `file://` against `ctx.cwd` for a
+  `write`, and for an `edit` every place pi's edit may open, the path as written, the macOS spellings and the path with
+  its Unicode spaces as plain ones; beside them the rule before 1.11.0, Unicode spaces and one leading `@`, for a host
+  pi older than the pin, which the extension loads on with an advisory only), then compared
   by identity: an existing target by `(dev, ino)`, so a symlink, a hard link and a case variant on a case-insensitive
   volume are the guarded file; a new one by its nearest existing ancestor's `(dev, ino)` plus the rest of the path,
   fully case-folded on every volume (NFKC, then lower, upper and lower case, so APFS's foldings of U+017F LONG S to s,
