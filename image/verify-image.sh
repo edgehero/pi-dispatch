@@ -643,6 +643,12 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				[ "$co_code" = 0 ] && echo "$co_out" | grep -q '^council capability holds$' \
 					|| fail "the image declares 'council' but a job of its baked runner does not hold the council it was given (exit $co_code): $co_out"
 				;;
+			councilLooks)
+				# Issue #1241. The `council` proof above runs a whole job whose members are first asked what the request is, so this only
+				# checks that the label stands beside it, on a runner that reads `look`.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "council_look" /app/image/runner/src/council.mjs 2>/dev/null \
+					|| fail "the image declares 'councilLooks' but its baked runner never asks a council's members what a request is"
+				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_STEER" /app/image/runner/src/config.mjs 2>/dev/null \

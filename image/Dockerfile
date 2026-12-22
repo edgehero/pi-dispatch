@@ -522,7 +522,11 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # `reviewFindings` (issue #1310) tells the worker this runner's merge_verdict takes `findings` when /job/merge-review.json is
 # version 2: at most 10, a key and one line each, written beside the verdict. NOT a gate: an older image is handed version 1
 # and records the word alone, which the worker keeps as a verdict with no findings. verify-image.sh records one offline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings"
+# `councilLooks` (issue #1241) tells the worker this runner first asks each member of a council what a request is, where
+# /job/council.json says so with `look`, and hands those answers back beside the votes. A runner from before it refuses
+# the file as a whole, so the worker refuses a council on an image without it before spend
+# (job-image-council-unsupported). verify-image.sh's `council` proof runs one such council offline.
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it
