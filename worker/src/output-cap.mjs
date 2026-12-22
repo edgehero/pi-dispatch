@@ -12,6 +12,7 @@
  */
 
 import { composedCost, endpointsForModel, isZeroCost, modelEntryOf } from "./model-endpoints.mjs";
+import { overlayModelType } from "./models-json.mjs";
 
 /** The hosts pi's catalog serves openai-completions on: the runner's `COMPLETIONS_CATALOG_HOSTS`, generated the same way. */
 export const COMPLETIONS_CATALOG_HOSTS = Object.freeze([
@@ -71,7 +72,8 @@ export function outputCapView({ models, provider, modelId, builtinModel = () => 
 	const { entry, defined, override } = modelEntryOf(models, provider, modelId);
 	const builtin = typeof builtinModel === "function" ? builtinModel(provider, modelId) : null;
 	const field = (compat) => (compat !== null && typeof compat === "object" ? compat.maxTokensField : undefined);
-	const cost = composedCost({ models, provider, modelId, builtinModel });
+	// The chat model's cost: this view is a chat model's (modelEntryOf), whatever other entry shares its id.
+	const cost = composedCost({ models, provider, modelId, builtinModel, chatOnly: true });
 	if (defined) {
 		const composed = definedDefaults(entry, modelId, typeof builtinChatModels === "function" ? builtinChatModels(provider) : []);
 		return {
@@ -108,7 +110,8 @@ function definedDefaults(entry, modelId, catalogChat) {
 		.map((m) => ({ id: m.id, api: str(m.api), baseUrl: str(entry?.baseUrl) ?? str(m.baseUrl) }));
 	let found = null;
 	for (const d of Array.isArray(entry?.models) ? entry.models : []) {
-		if (d === null || typeof d !== "object" || typeof d.id !== "string") continue;
+		// A chat definition alone joins the chat list (pi 1.11.0: an image or decision entry is another model).
+		if (d === null || typeof d !== "object" || typeof d.id !== "string" || overlayModelType(d) !== "chat") continue;
 		const wanted = str(d.api) ?? str(entry.api);
 		const defaults = list.find((m) => m.id === d.id) ?? (wanted ? list.find((m) => m.api === wanted) : undefined) ?? list.find((m) => m.api === "openai-completions") ?? list[0];
 		const composed = { id: d.id, api: wanted ?? defaults?.api, baseUrl: str(d.baseUrl) ?? str(entry.baseUrl) ?? defaults?.baseUrl };
@@ -144,7 +147,7 @@ export function ignoredOutputCapModels({ models, endpoints, builtinModel = () =>
 	for (const provider of Object.keys(providers)) {
 		const { entry } = modelEntryOf(models, provider, "");
 		if (entry === null) continue;
-		const defined = (Array.isArray(entry.models) ? entry.models : []).filter((m) => m !== null && typeof m === "object" && typeof m.id === "string");
+		const defined = (Array.isArray(entry.models) ? entry.models : []).filter((m) => m !== null && typeof m === "object" && typeof m.id === "string" && overlayModelType(m) === "chat");
 		const listed = typeof builtinChatModels === "function" ? builtinChatModels(provider) : [];
 		const builtins = (Array.isArray(listed) ? listed : []).filter((b) => b !== null && typeof b === "object" && typeof b.id === "string" && !defined.some((m) => m.id === b.id));
 		for (const modelId of [...defined.map((m) => m.id), ...builtins.map((b) => b.id)]) {

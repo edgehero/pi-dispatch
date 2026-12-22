@@ -13,6 +13,7 @@ import {
 	composedCost,
 	endpointsForModel,
 	endpointsForProvider,
+	keylessVerdict,
 	zeroRatedVerdict,
 	loadModelEndpoints,
 	modelEndpointsPath,
@@ -539,4 +540,38 @@ test("builtinModel: the catalog object for any kind, null for an unknown provide
 	assert.equal(builtinModel("openai", "no-such-model"), null);
 	assert.equal(builtinModel("no-such-provider", "x"), null);
 	assert.equal(builtinModel(null, "x"), null);
+});
+
+test("pi 1.11.0's image and decision entries (#1563): a chat model's cost and endpoint are its own, an id shared with another type is never zero-rated, and each type takes its own override map", () => {
+	const lab = { baseUrl: "http://gpu.lan:11434/v1", api: "openai-completions", apiKey: "$PI_DISPATCH_KEYLESS" };
+	const endpoints = [{ id: "gpu", host: "gpu.lan", port: 11434, slots: 1, keyless: true }, { id: "dec", host: "dec.lan", port: 8000, slots: 1, keyless: true }];
+	const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+	// A free chat model and a decision entry of the same id on another server: the reference does not say which a call
+	// takes, so the cost is unknown (never zero-rated), and the job holds both servers' slots.
+	const shared = { providers: { lab: { ...lab, models: [{ id: "m", cost: zero }, { type: "classifier", id: "m", api: "typesafe-system-one", baseUrl: "http://dec.lan:8000/v1", contextWindow: 10, cost: zero }] } } };
+	assert.equal(composedCost({ models: shared, provider: "lab", modelId: "m" }), null);
+	assert.deepEqual(composedCost({ models: shared, provider: "lab", modelId: "m", chatOnly: true }), zero, "the chat model's own, where the caller asks for it");
+	assert.equal(zeroRatedVerdict({ models: shared, endpoints, refs: [{ provider: "lab", id: "m" }] }).zeroRated, false);
+	assert.deepEqual(endpointsForModel({ models: shared, provider: "lab", modelId: "m", endpoints }).map((e) => e.id), ["gpu", "dec"]);
+	// The chat entry alone is still free and on its server, as before.
+	const chat = { providers: { lab: { ...lab, models: [{ id: "m", cost: zero }] } } };
+	assert.equal(zeroRatedVerdict({ models: chat, endpoints, refs: [{ provider: "lab", id: "m" }] }).zeroRated, true);
+	// A catalog decision model takes classifierModelOverrides (pi 1.11.0), never modelOverrides; a chat model the reverse.
+	const drex = builtinModel("openrouter", "nace-ai/drex-max-v2");
+	assert.equal(drex.type, "classifier");
+	const lookup = () => drex;
+	const over = (map) => ({ providers: { openrouter: { [map]: { "nace-ai/drex-max-v2": { cost: { input: 9 } } } } } });
+	assert.equal(composedCost({ models: over("classifierModelOverrides"), provider: "openrouter", modelId: "nace-ai/drex-max-v2", builtinModel: lookup }).input, 9);
+	assert.equal(composedCost({ models: over("modelOverrides"), provider: "openrouter", modelId: "nace-ai/drex-max-v2", builtinModel: lookup }).input, drex.cost.input);
+	assert.equal(composedCost({ models: over("imageModelOverrides"), provider: "openrouter", modelId: "nace-ai/drex-max-v2", builtinModel: lookup }).input, drex.cost.input);
+});
+
+test("a keyless provider carries no headers in any of pi 1.11.0's three override maps (#1563)", () => {
+	const endpoints = [{ id: "gpu", host: "gpu.lan", port: 11434, slots: 1, keyless: true }];
+	const base = { baseUrl: "http://gpu.lan:11434/v1", api: "openai-completions", apiKey: "$PI_DISPATCH_KEYLESS", models: [{ id: "m" }] };
+	assert.equal(keylessVerdict({ models: { providers: { lab: base } }, provider: "lab", endpoints }).keyless, true);
+	for (const map of ["modelOverrides", "imageModelOverrides", "classifierModelOverrides"]) {
+		const verdict = keylessVerdict({ models: { providers: { lab: { ...base, [map]: { m: { headers: { authorization: "!cat /k" } } } } } }, provider: "lab", endpoints });
+		assert.deepEqual([verdict.keyless, verdict.why], [false, `it sets headers in ${map} "m", and keyless means no credentials of any kind`], map);
+	}
 });

@@ -31,7 +31,7 @@ import { PROXY_LOCAL_ADDRESSES, isProxyLocalHost } from "./backends.mjs";
 import { configError } from "./config.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
-import { parseModelsJson } from "./models-json.mjs";
+import { overlayModelType, overrideMapOf, parseModelsJson } from "./models-json.mjs";
 
 /** The schema version this build reads. A file declaring a higher one is refused loudly. */
 export const MODEL_ENDPOINTS_VERSION = 1;
@@ -357,12 +357,21 @@ function modelsOf(entry) {
 }
 
 /**
- * A model's overlay pieces (issue #507, output-cap.mjs): its provider entry, its own definition and its `modelOverrides`
- * entry, each null when absent. Own keys only.
+ * The provider's CHAT definitions (pi 1.11.0: a models entry with no `type`, or `"chat"`). An image or decision entry is
+ * another model, even of the same id: it neither replaces a chat model nor takes `modelOverrides`.
+ */
+function chatModelsOf(entry) {
+	return modelsOf(entry).filter((m) => overlayModelType(m) === "chat");
+}
+
+/**
+ * A CHAT model's overlay pieces (issue #507, output-cap.mjs): its provider entry, its own chat definition and its
+ * `modelOverrides` entry, each null when absent. Own keys only. An image or decision entry of the same id is not this
+ * model's definition (pi 1.11.0).
  */
 export function modelEntryOf(models, provider, modelId) {
 	const entry = providerOf(models, provider);
-	const defined = entry === null ? null : (modelsOf(entry).find((m) => m.id === modelId) ?? null);
+	const defined = entry === null ? null : (chatModelsOf(entry).find((m) => m.id === modelId) ?? null);
 	const overrides = entry?.modelOverrides;
 	const override = overrides !== null && typeof overrides === "object" && !Array.isArray(overrides) && Object.hasOwn(overrides, modelId) ? overrides[modelId] : null;
 	return { entry, defined, override: override !== null && typeof override === "object" ? override : null };
@@ -382,15 +391,18 @@ export function endpointsAt(baseUrl, endpoints) {
 /**
  * The declared endpoints a model uses: those whose host AND port its effective baseUrl dials. The effective baseUrl
  * is the model's own `baseUrl`, else its provider's. A model the overlay does not list takes the provider's. `[]`
- * when nothing matches, including when there is no overlay or no such provider. One endpoint at most, since a host
- * and port pair is declared once.
+ * when nothing matches, including when there is no overlay or no such provider. Since pi 1.11.0 an id may name a chat,
+ * an image and a decision entry at once, and a reference does not say which a call takes, so each entry of that id
+ * counts, and their endpoints are deduplicated: a job holds the slot of every server its model's id may dial.
  */
 export function endpointsForModel({ models, provider, modelId, endpoints }) {
 	const entry = providerOf(models, provider);
 	if (entry === null) return [];
-	const model = modelsOf(entry).find((m) => m.id === modelId);
-	const baseUrl = typeof model?.baseUrl === "string" ? model.baseUrl : entry.baseUrl;
-	return endpointsAt(baseUrl, endpoints);
+	const defined = modelsOf(entry).filter((m) => m.id === modelId);
+	const urls = defined.length === 0 ? [entry.baseUrl] : defined.map((m) => (typeof m.baseUrl === "string" ? m.baseUrl : entry.baseUrl));
+	const found = new Map();
+	for (const url of urls) for (const e of endpointsAt(url, endpoints)) if (!found.has(e.id)) found.set(e.id, e);
+	return [...found.values()];
 }
 
 /**
@@ -430,26 +442,35 @@ export function mainModelEndpoints({ models, job, endpoints }) {
  *      `cost` gets all zeros (`modelFromJson`: "an absent cost table counts as zero"), whatever the builtin catalog
  *      says, because the overlay entry REPLACES the builtin model. Any other model takes the builtin catalog's cost
  *      (`builtinModel(provider, id)`, injected so this module never imports pi). Neither: `null`;
- *   2. the OVERRIDE: `modelOverrides.<id>.cost`, field by field over the base (`applyModelOverride`), and only on a
- *      chat model (pi skips the override on an image or classifier model). The overlay's own models are chat models.
- *      Since pi 1.7.0 the fields are the four rates, `imageOutput` and `tiers` (issue #1119).
+ *   2. the OVERRIDE: the override map of the model's type (`applyModelOverrides`): `modelOverrides.<id>.cost` for a chat
+ *      model, `imageModelOverrides` or `classifierModelOverrides` for an image or decision model (pi 1.11.0), field by
+ *      field over the base. Since pi 1.7.0 the fields are the four rates, `imageOutput` and `tiers` (issue #1119).
+ * An id the overlay also defines as an image or decision model (pi 1.11.0's `type`) is `null`: see below.
  */
-export function composedCost({ models, provider, modelId, builtinModel }) {
+export function composedCost({ models, provider, modelId, builtinModel, chatOnly = false }) {
 	const entry = providerOf(models, provider);
-	const defined = modelsOf(entry).find((m) => m.id === modelId);
+	const all = modelsOf(entry).filter((m) => m.id === modelId);
+	// pi 1.11.0: an image or decision entry of this id is another model than the chat one, and which of them a call takes
+	// is not in the reference. Its cost cannot be told, so it is null: never zero-rated, the side that reserves. A caller
+	// that asks about the chat model alone (`chatOnly`, the output cap's view) reads the chat entries.
+	if (!chatOnly && all.some((m) => overlayModelType(m) !== "chat")) return null;
+	const defined = all.filter((m) => overlayModelType(m) === "chat");
 	let base;
-	let chat = true;
-	if (defined !== undefined) {
-		base = defined.cost === undefined ? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } : defined.cost;
+	let type = "chat";
+	if (defined.length > 0) {
+		base = defined[0].cost === undefined ? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } : defined[0].cost;
 	} else {
 		const builtin = typeof builtinModel === "function" ? builtinModel(provider, modelId) : null;
 		if (builtin === null || builtin === undefined || typeof builtin !== "object") return null;
 		base = builtin.cost;
-		chat = (builtin.type ?? "chat") === "chat";
+		type = builtin.type ?? "chat";
 	}
 	if (base === null || typeof base !== "object" || Array.isArray(base)) return null;
-	const overrides = entry?.modelOverrides;
-	const override = chat && overrides !== null && typeof overrides === "object" && !Array.isArray(overrides) && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined;
+	// The override map of the model's type: `modelOverrides` for a chat model, and since pi 1.11.0 `imageModelOverrides`
+	// and `classifierModelOverrides` for the others (before 1.11.0 pi applied none to them).
+	const map = overrideMapOf(type);
+	const overrides = map === null ? undefined : entry?.[map];
+	const override = overrides !== null && typeof overrides === "object" && !Array.isArray(overrides) && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined;
 	const cost = override !== null && typeof override === "object" ? override.cost : undefined;
 	if (cost === undefined || cost === null) return base;
 	if (typeof cost !== "object" || Array.isArray(cost)) return null;
@@ -526,7 +547,9 @@ export function unreportedUsageModels(models, { builtinModel = () => null, built
 		if (entry === null) continue;
 		const overrides = entry.modelOverrides !== null && typeof entry.modelOverrides === "object" && !Array.isArray(entry.modelOverrides) ? entry.modelOverrides : {};
 		const overrideOf = (id) => (Object.hasOwn(overrides, id) ? overrides[id] : undefined);
-		const defined = modelsOf(entry);
+		// Chat definitions alone: `supportsUsageInStreaming` is the openai-completions chat api's, and an image or decision
+		// entry neither takes the provider's api nor replaces a chat model (pi 1.11.0).
+		const defined = chatModelsOf(entry);
 		for (const model of defined) {
 			const api = model.api ?? entry.api;
 			if (typeof api === "string" && api !== "openai-completions") continue;
@@ -592,7 +615,7 @@ export const KEYLESS_HOW = `for a custom provider served by a local model server
  *     secret in a mounted file, which `import-pi` already refuses), another `$VAR` (unset in the closed container env,
  *     so the runner exits 2 after the container started), or `!cmd` (a shell in the job). Refused rather than guessed;
  *   - it carries NO other credential of any kind: no `headers` on the provider, on any model or in any
- *     `modelOverrides` entry, no `oauth`, and no userinfo (`user:pass@`) in the provider's or any model's baseUrl.
+ *     `modelOverrides`, `imageModelOverrides` or `classifierModelOverrides` entry (the latter two pi 1.11.0's), no `oauth`, and no userinfo (`user:pass@`) in the provider's or any model's baseUrl.
  *     Keyless means no credentials, and this is the simple rule rather than a judgement of which header looks like a
  *     secret. Nothing of it would reach a hosted service (every model must be on a declared endpoint), but a header
  *     value is a pi config value too (`!cmd` runs a shell, `$VAR` is unset in the closed env), and a secret in the
@@ -639,9 +662,11 @@ function otherCredential(entry) {
 		if (m.headers !== undefined) return `headers on its model ${JSON.stringify(m.id)}`;
 		if (hasUserinfo(m.baseUrl)) return `a user or password in the baseUrl of its model ${JSON.stringify(m.id)}`;
 	}
-	const overrides = entry.modelOverrides;
-	if (overrides !== null && typeof overrides === "object") {
-		for (const [id, o] of Object.entries(overrides)) if (o !== null && typeof o === "object" && o.headers !== undefined) return `headers in modelOverrides ${JSON.stringify(id)}`;
+	// pi 1.11.0 applies the headers of all three override maps, each to the models of its type.
+	for (const map of ["modelOverrides", "imageModelOverrides", "classifierModelOverrides"]) {
+		const overrides = entry[map];
+		if (overrides === null || typeof overrides !== "object") continue;
+		for (const [id, o] of Object.entries(overrides)) if (o !== null && typeof o === "object" && o.headers !== undefined) return `headers in ${map} ${JSON.stringify(id)}`;
 	}
 	return null;
 }

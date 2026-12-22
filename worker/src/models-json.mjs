@@ -111,6 +111,9 @@ const T = {
 	unknown: () => () => true,
 	union: (...xs) => (v) => xs.some((x) => x(v)),
 	arr: (x, { maxItems } = {}) => (v) => Array.isArray(v) && (maxItems === undefined || v.length <= maxItems) && v.every((e) => x(e)),
+	// JSON Schema's `contains` (pi 1.11.0's image `output`): at least one item matches.
+	contains: (x) => (v) => Array.isArray(v) && v.some((e) => x(e)),
+	all: (...xs) => (v) => xs.every((x) => x(v)),
 	// TypeBox compiles `Record(String, X)` to `patternProperties: { "^.*$": X }`, and `.` matches no line terminator, so a
 	// key holding `\n`, `\r`, U+2028 or U+2029 matches no pattern and its value is never checked (PR #536's review,
 	// measured against pi at the pin). Mirrored: such a key's value passes, as it does for pi.
@@ -121,7 +124,7 @@ const T = {
 const opt = (check) => [check, true];
 const req = (check) => [check, false];
 
-// The schema, transcribed at the pin (1.2.0; worker/test/models-json.test.mjs holds each file's content hash). Since
+// The schema, transcribed at the pin (1.11.0; worker/test/models-json.test.mjs holds each file's content hash). Since
 // 1.2.0 model-config.js builds it from two pi-ai modules, `providers/model-schema.js` (cost, prompt cache, input
 // limits, thinking map, modalities) and `providers/compat-schema.js` (compat), so all three are pinned.
 //
@@ -166,7 +169,8 @@ const posInt = T.int({ minimum: 1 });
 const ImageResize = T.obj({ maxWidth: opt(posInt), maxHeight: opt(posInt), maxBytes: opt(posInt), jpegQuality: opt(T.int({ minimum: 1, maximum: 100 })) });
 const ModelInputLimits = T.obj({ maxRequestBytes: opt(posInt), images: opt(T.obj({ resize: opt(ImageResize), maxPerMessage: opt(posInt), maxPerRequest: opt(posInt) })) });
 // compat-schema.js's ProviderCompatSchema: the merged properties of the OpenAI completions, OpenAI responses, Anthropic
-// messages, Bedrock (supportsReasoningReplay since 1.7.0), Mistral, Google (1.6.1) and System One schemas. A key two
+// messages, Bedrock (supportsReasoningReplay since 1.7.0), Mistral, Google (1.6.1; thinkingConfig and requiresToolCallId
+// since 1.11.0) and System One schemas. A key two
 // of them share takes pi's generic override, which for every shared key here is the same type as each api's own (a
 // boolean, the three-way affinity format, or 1.5.2's three-way promptCacheKeyMode), so the superset is exact.
 const bool = opt(T.bool());
@@ -219,6 +223,9 @@ const ProviderCompat = T.obj({
 	supportsMessageThreads: bool,
 	// Bedrock (pi 1.7.0): whether earlier reasoning is sent back.
 	supportsReasoningReplay: bool,
+	// Google (pi 1.11.0): how the model takes its thinking setting, and whether calls carry their tool call id.
+	thinkingConfig: opt(T.union(T.lit("level"), T.lit("budget"))),
+	requiresToolCallId: bool,
 	// System One classifier image transport, checked before pi reads the overlay.
 	imageInput: opt(T.union(T.lit("assets"), T.lit("images"), T.lit("state-image-urls"))),
 	sendImageOptInHeader: bool,
@@ -229,39 +236,56 @@ const inputKinds = T.arr(T.union(T.lit("text"), T.lit("image")));
 const headers = T.rec(T.str());
 // 1.2.0: a token count must be above zero, where any number passed before.
 const tokenCount = T.num({ exclusiveMinimum: 0 });
-const ModelDefinition = T.obj({
+// pi 1.11.0: a classifier's compat is compat-schema.js's SystemOneCompatSchema, its two image keys alone.
+const SystemOneCompat = T.obj({ imageInput: opt(T.union(T.lit("assets"), T.lit("images"), T.lit("state-image-urls"))), sendImageOptInHeader: bool });
+// pi 1.11.0: an image model's output modalities, "text" or "image", with "image" among them.
+const ImageOutput = T.all(T.arr(T.union(T.lit("text"), T.lit("image"))), T.contains(T.lit("image")));
+// The fields every models entry has, whatever its type (model-config.js ModelIdentityFields and ModelDefinitionFields).
+const definitionFields = {
 	id: req(nonEmpty),
 	name: opt(nonEmpty),
 	api: opt(nonEmpty),
 	baseUrl: opt(nonEmpty),
-	reasoning: opt(T.bool()),
-	thinkingLevelMap: opt(ThinkingLevelMap),
 	input: opt(inputKinds),
 	inputLimits: opt(ModelInputLimits),
 	cost: opt(ModelCost),
-	promptCache: opt(ModelPromptCache),
-	contextWindow: opt(tokenCount),
-	maxTokens: opt(tokenCount),
-	samplingParams: opt(SamplingParams),
-	samplingParamsByThinkingLevel: opt(SamplingParamsByThinkingLevel),
 	headers: opt(headers),
-	compat: opt(ProviderCompat),
-});
-const ModelOverride = T.obj({
-	name: opt(nonEmpty),
+};
+// pi 1.11.0: a models entry is one of three schemas, picked by `type` (absent: chat). Each admits extra keys, so a key of
+// another type's schema is not checked on an entry of this one (an image entry's `compat` is never read).
+const ChatModelDefinition = T.obj({
+	type: opt(T.lit("chat")),
+	...definitionFields,
 	reasoning: opt(T.bool()),
 	thinkingLevelMap: opt(ThinkingLevelMap),
-	input: opt(inputKinds),
-	inputLimits: opt(ModelInputLimits),
-	cost: opt(T.obj({ input: opt(T.num()), output: opt(T.num()), cacheRead: opt(T.num()), cacheWrite: opt(T.num()), imageOutput: opt(T.num()), tiers: opt(T.arr(ModelCostTier)) })),
 	promptCache: opt(ModelPromptCache),
 	contextWindow: opt(tokenCount),
 	maxTokens: opt(tokenCount),
 	samplingParams: opt(SamplingParams),
 	samplingParamsByThinkingLevel: opt(SamplingParamsByThinkingLevel),
-	headers: opt(headers),
 	compat: opt(ProviderCompat),
 });
+const ImageModelDefinition = T.obj({ type: req(T.lit("image")), ...definitionFields, output: opt(ImageOutput) });
+// A decision model's context window is required: it is what its input is bounded by.
+const ClassifierModelDefinition = T.obj({ type: req(T.lit("classifier")), ...definitionFields, contextWindow: req(tokenCount), compat: opt(SystemOneCompat) });
+const ModelDefinition = T.union(ChatModelDefinition, ImageModelDefinition, ClassifierModelDefinition);
+const PartialModelCost = T.obj({ input: opt(T.num()), output: opt(T.num()), cacheRead: opt(T.num()), cacheWrite: opt(T.num()), imageOutput: opt(T.num()), tiers: opt(T.arr(ModelCostTier)) });
+// The override fields every model type has (model-config.js ModelOverrideFields).
+const overrideFields = { name: opt(nonEmpty), input: opt(inputKinds), inputLimits: opt(ModelInputLimits), cost: opt(PartialModelCost), headers: opt(headers) };
+const ModelOverride = T.obj({
+	...overrideFields,
+	reasoning: opt(T.bool()),
+	thinkingLevelMap: opt(ThinkingLevelMap),
+	promptCache: opt(ModelPromptCache),
+	contextWindow: opt(tokenCount),
+	maxTokens: opt(tokenCount),
+	samplingParams: opt(SamplingParams),
+	samplingParamsByThinkingLevel: opt(SamplingParamsByThinkingLevel),
+	compat: opt(ProviderCompat),
+});
+// pi 1.11.0: the overrides of image and decision models, each in its own map (`modelOverrides` is chat models' alone).
+const ImageModelOverride = T.obj({ ...overrideFields, output: opt(ImageOutput) });
+const ClassifierModelOverride = T.obj({ ...overrideFields, contextWindow: opt(tokenCount), compat: opt(SystemOneCompat) });
 const ProviderConfig = T.obj({
 	name: opt(nonEmpty),
 	baseUrl: opt(nonEmpty),
@@ -273,9 +297,24 @@ const ProviderConfig = T.obj({
 	authHeader: opt(T.bool()),
 	models: opt(T.arr(ModelDefinition)),
 	modelOverrides: opt(T.rec(ModelOverride)),
+	imageModelOverrides: opt(T.rec(ImageModelOverride)),
+	classifierModelOverrides: opt(T.rec(ClassifierModelOverride)),
 });
 // 1.2.0: a `$schema` key (the published https://pi.dev/schemas/models.schema.json) is declared, as a string.
 const ModelsConfig = T.obj({ $schema: opt(T.str()), providers: req(T.rec(ProviderConfig)) });
+
+/**
+ * A models entry's type as pi 1.11.0 reads it (model-config.js): `type` absent is a chat model. A file pi loads holds only
+ * "chat", "image" or "classifier"; any other value is returned as it is, and matches none of them.
+ */
+export function overlayModelType(definition) {
+	return (definition !== null && typeof definition === "object" ? definition.type : undefined) ?? "chat";
+}
+
+/** The override map pi 1.11.0 applies to a model of `type` (provider-composer.js applyModelOverrides), or null. */
+export function overrideMapOf(type) {
+	return type === "chat" ? "modelOverrides" : type === "image" ? "imageModelOverrides" : type === "classifier" ? "classifierModelOverrides" : null;
+}
 
 /**
  * Parse overlay `models.json` TEXT as pi does. `{ value }` when pi would load it, else `{ error }` with a fixed

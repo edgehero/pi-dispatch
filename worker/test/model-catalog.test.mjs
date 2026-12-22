@@ -263,3 +263,29 @@ test("an overlay pi drops, for any reason, refuses every job until it is fixed (
 	assert.deepEqual(checkModelsKnown([{ ...gpt, main: true }], { readOverlay: eio }), { unavailable: "EIO" });
 	assert.deepEqual(checkModelsKnown([{ ...gpt, main: true }, qwen], { readOverlay: eio }), { unavailable: "EIO" });
 });
+
+test("an overlay image or decision entry (pi 1.11.0, #1563) is never a job's main model, may be on its list, and refuses its provider on another type's api", () => {
+	const lab = { baseUrl: "http://gpu.lan:11434/v1", api: "openai-completions", models: [{ id: "chat-1" }, { type: "classifier", id: "dec-1", api: "typesafe-system-one", contextWindow: 4096 }, { type: "image", id: "img-1", api: "pi-image" }] };
+	const readOverlay = () => ({ providers: { lab } });
+	assert.deepEqual(checkModelsKnown([{ provider: "lab", id: "chat-1", main: true }], { readOverlay }), { ok: true });
+	for (const id of ["dec-1", "img-1"]) {
+		assert.deepEqual(checkModelsKnown([{ provider: "lab", id, main: true }], { readOverlay }), { unknown: { provider: "lab", id }, why: "not-in-catalog" }, `${id} as the main model: the runner's getModel answers chat models alone`);
+		assert.deepEqual(checkModelsKnown([{ provider: "lab", id: "chat-1", main: true }, { provider: "lab", id }], { readOverlay }), { ok: true }, `${id} on the list`);
+		assert.equal(knownModel({ provider: "lab", id, overlay: readOverlay(), chatOnly: true }), false);
+		assert.equal(knownModel({ provider: "lab", id, overlay: readOverlay() }), true);
+	}
+	// An untyped entry on a decision api is a chat model on another type's api: pi refuses it, and drops the whole entry.
+	const untyped = () => ({ providers: { lab: { ...lab, models: [...lab.models, { id: "dec-2", api: "typesafe-system-one" }] } } });
+	assert.deepEqual(checkModelsKnown([{ provider: "lab", id: "chat-1", main: true }], { readOverlay: untyped }), { unknown: { provider: "lab", id: "chat-1" }, why: "overlay-provider-invalid" });
+	// A decision entry takes no provider api: with none of its own and nothing of its type to replace, pi refuses it.
+	const noApi = () => ({ providers: { lab: { ...lab, models: [{ id: "chat-1" }, { type: "classifier", id: "dec-3", contextWindow: 10 }] } } });
+	assert.equal(checkModelsKnown([{ provider: "lab", id: "chat-1", main: true }], { readOverlay: noApi }).why, "overlay-provider-invalid");
+});
+
+test("a chat model's declared fallbacks are read off its chat entry, never off a decision entry of the same id (pi 1.11.0, #1563)", () => {
+	const fallback = { provider: "anthropic", model: "claude-x", cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } };
+	const overlay = { providers: { lab: { baseUrl: "http://gpu.lan/v1", api: "anthropic-messages", models: [{ id: "m", compat: { allowedFallbackModels: [fallback] } }, { type: "classifier", id: "m", api: "typesafe-system-one", contextWindow: 10 }] } } };
+	assert.deepEqual(declaredFallbacks("lab", "m", overlay), ["claude-x"]);
+	const reversed = { providers: { lab: { ...overlay.providers.lab, models: [...overlay.providers.lab.models].reverse() } } };
+	assert.deepEqual(declaredFallbacks("lab", "m", reversed), ["claude-x"], "whichever entry the file lists first");
+});

@@ -29,7 +29,7 @@ import { declaredProviderKey, providerKeyCandidates, resolveProviderCredential }
 import { builtinClassifier, builtinModel, checkModelsKnown, isBuiltinModel, isOverlayModel } from "./model-catalog.mjs";
 import { baseUrlTarget, endpointsAt } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
-import { failoverModelStatus, runnerPricesApi } from "./model-status.mjs";
+import { decisionModelIn, failoverModelStatus, runnerPricesApi } from "./model-status.mjs";
 import { isOAuthTokenValue, nonApiKeyKind } from "./provider-key.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -40,6 +40,8 @@ export const RESIDENT_MODELS_CONTAINER_PATH = "/opt/pi-global/models.json";
 const KEYLESS_API_KEY = "$PI_DISPATCH_KEYLESS";
 
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+/** The override maps a models.json provider entry carries since pi 1.11.0 (chat, image and decision models'). */
+const OVERRIDE_MAPS = Object.freeze(["modelOverrides", "imageModelOverrides", "classifierModelOverrides"]);
 const refused = (reason) => ({ refused: reason });
 
 /** `<residentsDir>/<name>/models.json`. */
@@ -64,19 +66,16 @@ function overlayOnce(readOverlay) {
 }
 
 /**
- * Whether the classifier `ref` names passes the question-grouping model's rule (`worker/src/question-group-runtime.mjs`):
- * the catalog files it as a classifier (a custom overlay model of that id replaces it and is a chat model), its api is
- * one the runner's bound prices, its input rate is finite, its output rate 0 and its context window known, which makes
- * the input-only ceiling. The overlay's `modelOverrides` compose over it, as the grouping model's lookup composes them.
+ * Whether the decision model `ref` names passes the question-grouping model's rule (`worker/src/question-group-runtime.mjs`),
+ * composed as the grouping model's lookup composes it (`decisionModelIn`): the catalog's classifier or, since pi 1.11.0,
+ * the overlay's own decision entry (`"type": "classifier"`), with the overlay's `classifierModelOverrides` over it; its api
+ * one the runner's bound prices, its input rate finite, its output rate 0 and its context window known, which makes the
+ * input-only ceiling. A chat entry of the same id is another model, and so is `modelOverrides`, which pi applies to chat
+ * models alone.
  */
 function classifierAdmitted({ provider, model }, overlay, classifierOf) {
-	const entry = overlay?.providers?.[provider];
-	if (isOverlayModel(overlay, provider, model)) return false;
-	const base = classifierOf(provider, model);
-	if (!base) return false;
-	const override = isPlainObject(entry?.modelOverrides) && Object.hasOwn(entry.modelOverrides, model) ? entry.modelOverrides[model] : null;
-	const selected = { ...base, ...override, cost: { ...base.cost, ...override?.cost } };
-	return selected.type === "classifier" && runnerPricesApi(selected.api) && Number.isFinite(selected.cost?.input) && selected.cost.input >= 0 && selected.cost.output === 0 && Number.isSafeInteger(selected.contextWindow) && selected.contextWindow > 0;
+	const selected = decisionModelIn(overlay, { provider, id: model }, { classifierOf });
+	return selected !== null && selected.type === "classifier" && runnerPricesApi(selected.api) && Number.isFinite(selected.cost?.input) && selected.cost.input >= 0 && selected.cost.output === 0 && Number.isSafeInteger(selected.contextWindow) && selected.contextWindow > 0;
 }
 
 /**
@@ -102,8 +101,10 @@ export function residentModelAdmission(entry, { readOverlay = () => null, lookup
 	const overlay = read();
 	let sessionModel = null;
 	for (const r of refs) {
-		const classifier = classifierOf(r.provider, r.model) !== null && !isOverlayModel(overlay, r.provider, r.model);
-		const chat = isBuiltinModel(r.provider, r.model, { chatOnly: true }) || isOverlayModel(overlay, r.provider, r.model);
+		// pi 1.11.0: an overlay entry is the model of its type (`type`, absent for chat), and replaces only the model of its
+		// type and id, so a decision model and a chat model of one id are two models, held each to its own rule.
+		const classifier = classifierOf(r.provider, r.model) !== null || isOverlayModel(overlay, r.provider, r.model, { type: "classifier" });
+		const chat = isBuiltinModel(r.provider, r.model, { chatOnly: true }) || isOverlayModel(overlay, r.provider, r.model, { type: "chat" });
 		if (!classifier && !chat) return refused("model-unpriced");
 		if (classifier && !classifierAdmitted(r, overlay, classifierOf)) return refused("model-unpriced");
 		if (chat) {
@@ -228,7 +229,7 @@ export async function resolveResidentModelKeys({ entry, resolveSecrets, overlayP
 /**
  * The per-resident `models.json`, from the overlay's (`readOverlayModels`' value), PURE: an object of the listed models'
  * providers only, each provider entry with every field but `apiKey`, its `models` narrowed to the listed ids and its
- * `modelOverrides` to the listed ids, or null when the overlay has no entry for any listed model's provider. The one
+ * `modelOverrides`, `imageModelOverrides` and `classifierModelOverrides` to the listed ids, or null when the overlay has no entry for any listed model's provider. The one
  * `apiKey` kept is a keyless endpoint's fixed reference (`$PI_DISPATCH_KEYLESS`), which names no secret; every other
  * is left out, since the keys reach the container by env.
  */
@@ -253,7 +254,8 @@ export function residentModelsJson(entry, overlay) {
 				continue;
 			}
 			if (field === "models" && Array.isArray(value)) copy.models = value.filter((m) => isPlainObject(m) && ids.has(m.id));
-			else if (field === "modelOverrides" && isPlainObject(value)) copy.modelOverrides = Object.fromEntries(Object.entries(value).filter(([id]) => ids.has(id)));
+			// The three override maps (the image and decision ones pi 1.11.0's), each narrowed to the listed ids.
+			else if (OVERRIDE_MAPS.includes(field) && isPlainObject(value)) copy[field] = Object.fromEntries(Object.entries(value).filter(([id]) => ids.has(id)));
 			else copy[field] = value;
 		}
 		Object.defineProperty(out, provider, { value: copy, enumerable: true });
