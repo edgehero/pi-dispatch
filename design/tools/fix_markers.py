@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
+    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkQuestions", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
     "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkNetwork", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
@@ -64,6 +64,7 @@ STATUS = {
     "WorkTask": (BUILT, "Built by #1357 with #1239 and #1355, part of #1352: a task's page with its request in full, every way to answer and Withdraw, and the answer rule's page; and by #1240: what its project's council made of the request; and by #1470: a To do, its steps, its report and the day it waits for."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
+    "WorkQuestions": (PLANNED, "#1566, #1567 and #1568. A set of questions, the paused sandbox and a task's finish line, in the one layout of #1352."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),
     "WorkKnowledge": (PLANNED, "#1317. Project knowledge, in the one layout of #1352."),
