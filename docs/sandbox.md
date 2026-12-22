@@ -235,6 +235,13 @@ local-77  local    pinned, 6d left
 There is no wall-clock kill. A hard timeout would end a session you were still working in, which is
 worse than a container you can see and stop.
 
+## Finding an earlier attempt
+
+If a job fails and can retry, `pi-dispatch sandbox --list` shows the earlier workspace as
+`<jobId>.attempt-1` for its first attempt. Open it using the full id shown. A later attempt
+normally keeps the job id. When a name is taken, the new entry has a `.kept-` suffix.
+Each entry expires separately. Pin the exact entry you want to keep. This does not resume a job.
+
 ## Keeping one longer
 
 ```bash

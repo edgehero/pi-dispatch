@@ -1152,6 +1152,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	const wantsForgeToken = isForgeBacked || job.github === true;
 	let token = null;
 	let prepared = null;
+	let retrySandboxAttempt = null;
 	// Issue #1358: a draft of a task has no item to say anything on; its record and the page of New task say how it ended.
 	const comment = job.answerDraft || job.taskDraft ? async () => {} : rawComment;
 	let watchCompleted = false;
@@ -4167,7 +4168,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		}
 		// After the refund, so it says what the ledger holds: false when never-started gave the global slot back, true
 		// for a real container that ran and spent (exit-1 infra / unknown exit) or a refund that did not land.
-		if (e instanceof InfraRetry) e.budgetReserved = globalHeld();
+		if (e instanceof InfraRetry) {
+			e.budgetReserved = globalHeld();
+			retrySandboxAttempt = deps.retrySandboxAttempt ?? null;
+		}
 		throw e;
 	} finally {
 		if (prepared && job.watch) await collectWatch({ job, prepared, completed: watchCompleted, policyRefused: watchPolicyRefused, usage: watchUsage }).catch(() => {});
@@ -4186,7 +4190,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.
 		if (prepared && job.purpose === "merge-review" && prepared.outboxDir) await deps.mergeReview?.collect({ job, prepared, completed: watchCompleted }).catch(() => {});
 		// The job goes with it (issue #1023): the cleanup asks whether this job's own trigger keeps a sandbox for its runs.
-		if (prepared) await cleanup(prepared, { job }).catch(() => {});
+		if (prepared) await cleanup(prepared, { job, ...(retrySandboxAttempt !== null ? { retrySandboxAttempt } : {}) }).catch(() => {});
 	}
 }
 

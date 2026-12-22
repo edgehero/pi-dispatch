@@ -405,6 +405,12 @@ nothing.
 pi 1.11.0's catalog drops 63 models, the overlay `models.json` may declare decision and image models, the Google AI Ultra
 plan offers a fifth model, and file tools take a path as written. No file, job or record version moves.
 
+| Area | Upgrade effect |
+| --- | --- |
+| [Job image](reasons.md#provider-stop-refusal) | The direct OpenAI policy denial now uses the existing terminal refusal. Older images still retry it. |
+| [Lifecycle feed](lifecycle-feed.md) | Workers publish confirmed retries as `deferred` using the existing `retry` reason. |
+| [Sandboxes](sandbox.md#finding-an-earlier-attempt) | Retained attempts use ordinary manifests with separate ids. No migration. Existing sandboxes remain readable. Allow disk space for each retained attempt. |
+
 - **Before you upgrade: run `pi-dispatch triggers check` and `pi-dispatch doctor` before you resume.** pi 1.11.0's catalog
   drops 63 models, among them `openai/gpt-5`, `openai/gpt-5-mini`, `openai/gpt-5-nano`, `openai/gpt-5-pro`, `openai/o3`
   and `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), OpenRouter's decision models

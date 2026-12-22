@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
@@ -221,7 +222,7 @@ export function sandboxTombstoneAge(name, at) {
  *
  * THE RULE IS PINNED, and it is wider than the tombstone prefix on purpose. `sanitizeJobId` keeps `.`, so an id whose
  * sanitized form is `.reap-...` would name (or be read as) a tombstone, and `.` or `..` would name the retention root
- * itself or its parent, which `retainJobDir` then `rm -rf`s as "the previous attempt" and `pi-dispatch sandbox ..`
+ * itself or its parent, which `pi-dispatch sandbox ..`
  * would read a manifest from. No mapped name starts with `.`, so the whole dot namespace of the root is this module's.
  *
  * AN ESCAPE, NOT A SUBSTITUTION (gate round 1): the first version mapped a leading `.` to `_`, and `sanitizeJobId`
@@ -243,6 +244,14 @@ export function sandboxEntryName(jobId) {
 
 const defaultFs = { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync };
 
+// Stay within the sandbox CLI id limit. The earlier attempt must remain independently openable
+// and pinnable, even while the next container is running or after its cleanup fails.
+function attemptId(id, suffix) {
+	const text = String(id);
+	return text.length + suffix.length <= 200 ? text + suffix
+		: createHash("sha256").update(text).digest("hex") + suffix;
+}
+
 /**
  * Retain one finished job's directory, or delete it.
  *
@@ -255,7 +264,7 @@ const defaultFs = { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, re
  * means no retention, which keeps such a caller on exactly
  * the pre-feature path.
  */
-export function retainJobDir(prepared, { sandboxDir, retentionHours = null, fs = defaultFs, log = () => {}, now = () => Date.now(), euid = process.geteuid?.() } = {}) {
+export function retainJobDir(prepared, { sandboxDir, retentionHours = null, retrySandboxAttempt = null, fs = defaultFs, log = () => {}, now = () => Date.now(), euid = process.geteuid?.() } = {}) {
 	const jobDir = prepared?.jobDir;
 	const meta = prepared?.sandbox;
 	if (!jobDir) return null;
@@ -264,7 +273,10 @@ export function retainJobDir(prepared, { sandboxDir, retentionHours = null, fs =
 		return null;
 	}
 
-	const dest = join(sandboxDir, sandboxEntryName(meta.jobId));
+	let id = Number.isSafeInteger(retrySandboxAttempt) && retrySandboxAttempt > 0
+		? attemptId(meta.jobId, `.attempt-${retrySandboxAttempt}`) : meta.jobId;
+	let dest = join(sandboxDir, sandboxEntryName(id));
+	let moved = false;
 	const created = now();
 	try {
 		// FIRST, and load-bearing rather than hygiene. The per-job transcript copy is the most PII-bearing
@@ -289,14 +301,22 @@ export function retainJobDir(prepared, { sandboxDir, retentionHours = null, fs =
 			const owner = fs.statSync(sandboxDir).uid;
 			if (owner !== euid) throw new Error(`${sandboxDir} is owned by uid ${owner}, not by this account (uid ${euid})`);
 		}
-		// A BullMQ retry reuses the job id, so the previous attempt may already be sitting at `dest`. Last
-		// attempt wins: it is the one whose workspace matches the run the operator just watched.
-		fs.rmSync(dest, { recursive: true, force: true });
+		// A prior worker, manual retry or colliding sanitized id can already own this name.
+		// Never move an open workspace or delete its pin. A rename over a nonempty directory
+		// also fails safely if a competing writer won after the check.
+		try {
+			fs.lstatSync(dest);
+			id = attemptId(id, `.kept-${randomBytes(8).toString("hex")}`);
+			dest = join(sandboxDir, sandboxEntryName(id));
+		} catch (error) {
+			if (error?.code !== "ENOENT") throw error;
+		}
 		fs.renameSync(jobDir, dest);
+		moved = true;
 
 		// Issue #761: `withManifestVersion` stamps a version only when a field needs one, so today's manifest is unchanged.
 		const manifest = withManifestVersion({
-			jobId: meta.jobId,
+			jobId: id,
 			...(typeof prepared.sha === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(prepared.sha) ? { baseSha: prepared.sha } : {}),
 			kind: meta.kind ?? null,
 			image: meta.image ?? null,
@@ -327,14 +347,13 @@ export function retainJobDir(prepared, { sandboxDir, retentionHours = null, fs =
 			keepUntil: null,
 		});
 		fs.writeFileSync(join(dest, SANDBOX_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
-		log("sandbox_retained", { jobId: meta.jobId, kind: manifest.kind });
+		log("sandbox_retained", { jobId: meta.jobId, kind: manifest.kind, ...(id !== meta.jobId ? { sandboxId: id } : {}) });
 		return manifest;
 	} catch (err) {
-		// Fall back to the behaviour retention replaced. Both paths are attempted because the rename may
-		// have already moved the tree, in which case `jobDir` no longer exists and `dest` is the debris.
+		// Until our rename succeeded the destination can belong to a different attempt.
 		log("sandbox_retain_failed", { jobId: meta.jobId, reason: err?.message });
 		discard(jobDir, fs);
-		discard(dest, fs);
+		if (moved) discard(dest, fs);
 		return null;
 	}
 }
