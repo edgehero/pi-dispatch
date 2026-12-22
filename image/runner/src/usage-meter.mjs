@@ -1108,7 +1108,7 @@ function priceEntry(prices, model) {
 }
 
 /**
- * NOTIONAL TWINS (issue #1397; DES-DOLLAR-RESERVE-AND-SETTLE). pi prices the Google AI Ultra plan's four models at $0, so
+ * NOTIONAL TWINS (issue #1397; DES-DOLLAR-RESERVE-AND-SETTLE). pi prices the Google AI Ultra plan's models at $0, so
  * a plan call's own table would count it as nothing against the job's list-price allowance (`run.maxSubscriptionUsd`), a
  * resident's day hold and the record's `costNotional`. Its route names a twin (subscription-routes.mjs `notionalTwin`,
  * `google`), and a NOTIONAL call on it is counted at the twin's list price for the same model id, `google/<id>`, from the

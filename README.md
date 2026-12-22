@@ -673,7 +673,7 @@ A subscription you already pay for works through an explicit connection in `PI_A
   checked against its published source. These are community extensions with tested compatibility, not vendor endorsed. Anthropic's
   [terms](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) separate native applications from third party
   integrations, so read them first. Whether they permit your deployment is not something this project can tell you.
-- **Google AI Ultra** through pi's own plan sign in (`google-ai-ultra`), on the plan's four Gemini models. The connection names its Google
+- **Google AI Ultra** through pi's own plan sign in (`google-ai-ultra`), on the plan's Gemini models. The connection names its Google
   client and accepts Google's Unpaid Services terms, under which Google may log and review prompts and responses, and someone signs in again
   every week. **Settings > Connections** shows which client you chose, the terms and when to sign in again. Its jobs need a job
   image that declares `googleAiUltraAuth`. pi prices the plan at $0, so a trigger's

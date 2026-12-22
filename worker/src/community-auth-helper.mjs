@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { authError, validateAuthCredential } from "./auth-store.mjs";
 
 const TOKEN_URL = "https://platform.claude.com/v1/oauth/token";
-export const NATIVE_ANTHROPIC_AUTH_SHA256 = "835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5";
+// pi-ai's auth/oauth/anthropic.js. Re-verified at 1.11.0: its method question names its default (`default: "browser"`),
+// which both of this host's question handlers ignore (the person chooses); every line rewritten below is unchanged.
+export const NATIVE_ANTHROPIC_AUTH_SHA256 = "3a6b16206d4f10ad9b6e62eade23efd7b5c36fe021fafea8fa67766fde406b07";
 const TERMINAL = new Set(["invalid_grant", "invalid_refresh_token", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
 export async function readAuthJson(response, { maxBytes = 128 * 1024 } = {}) {
 	const reader = response.body?.getReader?.();

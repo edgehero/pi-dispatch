@@ -70,7 +70,7 @@ test("pi 1.9.0, measured: the plan has an OAuth handler and no API key handler, 
 		const keyed = await piRuntime({ [PROVIDER]: { type: "api_key", key: SUBSCRIPTION_STORE_KEY } });
 		const model = keyed.getModels(PROVIDER).find((row) => row.id === MODEL);
 		assert.ok(model);
-		assert.deepEqual(keyed.getModels(PROVIDER).map((row) => row.id).sort(), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"], "the plan's four models");
+		assert.deepEqual(keyed.getModels(PROVIDER).map((row) => row.id).sort(), ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"], "the plan's five models (pi 1.11.0 adds Gemini Helium)");
 		assert.equal([model.api, model.baseUrl].join(" "), `${subscriptionRoute(PROVIDER).api} ${subscriptionRoute(PROVIDER).baseUrl}`);
 		assert.equal(keyed.hasConfiguredAuth(PROVIDER), false, "an api_key entry: pi counts the provider unconfigured");
 		assert.equal(await keyed.checkAuth(PROVIDER), undefined);

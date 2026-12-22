@@ -55,7 +55,7 @@ test("a Google AI Ultra sign-in is named as itself, with the plan's models, neve
 	assert.equal(checks.length, 1, JSON.stringify(checks));
 	assert.equal(checks[0].ok, false);
 	assert.match(checks[0].label, /^google-ai-ultra\/gemini-2\.5-pro is not offered by Google AI Ultra connection ultra-main, which this host binds google-ai-ultra to \(the plan's models\): every job/);
-	assert.match(checks[0].fix, /^name a model the sign-in offers \(google-ai-ultra\/gemini-3\.5-flash-lite, google-ai-ultra\/gemini-4-carbon, google-ai-ultra\/gemini-4-hydrogen and google-ai-ultra\/gemini-4-neon\)/);
+	assert.match(checks[0].fix, /^name a model the sign-in offers \(google-ai-ultra\/gemini-3\.5-flash-lite, google-ai-ultra\/gemini-4-carbon, google-ai-ultra\/gemini-4-hydrogen, google-ai-ultra\/gemini-4-neon and google-ai-ultra\/gemini-helium\)/);
 	assert.doesNotMatch(JSON.stringify(checks), /ChatGPT|Codex/);
 	const offered = subscriptionCatalogChecks({ connections: [ultra], runs: [{ label: "t", provider: "google-ai-ultra", model: "gemini-4-hydrogen" }] });
 	assert.deepEqual(offered, [{ ok: true, label: "every model named for google-ai-ultra is one Google AI Ultra connection ultra-main offers (the plan's models)" }]);

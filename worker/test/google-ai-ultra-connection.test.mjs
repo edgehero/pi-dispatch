@@ -75,10 +75,10 @@ test("a sign-in on the owner host keeps the grant in its private store alone; a 
 	const [status] = await w.service.status();
 	assert.deepEqual([status.provider, status.adapter, status.state, status.active, status.compatibility, status.expiresAt, status.quotaWindows], ["google-ai-ultra", "google-ai-ultra", "connected", true, "verified", instant + 3_599_000, []]);
 	assertNoSecret(JSON.stringify(status), { ...secrets, access: saved.credential.access }, "the safe status");
-	// Since the plan's job path (issue #1397) a job on each of the plan's four models is admitted, and any other model is
+	// Since the plan's job path (issue #1397) a job on each of the plan's five models is admitted, and any other model is
 	// not offered by the connection, refused before the sign-in, the quota or a renewal is asked.
 	const api = { api: "google-interactions", baseUrl: "https://generativelanguage.googleapis.com/v1beta" };
-	for (const model of ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"]) {
+	for (const model of ["gemini-helium", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"]) {
 		const checked = await w.service.check("google-ai-ultra", { model, ...api });
 		assert.deepEqual([checked.ok, checked.managed, checked.connectionId], [true, true, "ultra"], model);
 	}

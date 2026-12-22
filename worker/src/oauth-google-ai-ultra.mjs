@@ -38,17 +38,27 @@ const PROVIDER = "google-ai-ultra";
 /**
  * Every file of pi 1.9.0 this sign-in runs, by its path under pi-ai's `dist/` and its content: a pi bump that changes
  * any of them stops here until reviewed. `node:` built-ins are the only other imports they may have.
+ *
+ * Re-verified at 1.11.0: google-ai-ultra.js and pkce.js are byte-identical. callback-server.js passes the redirect
+ * address to `complete` as a second argument (computed as before; the protocol's `finish` takes the code alone) and
+ * gains `catchOAuthRedirectInApp` and `authorizationCodeFromRedirect` for an app that catches the redirect itself
+ * (`AuthInteraction.catchRedirect`), which the protocol file does not call and `piInteraction` does not offer;
+ * `waitForCallbackOrManualInput` is byte-identical and the file still imports oauth-page.js alone. oauth-page.js follows
+ * the system's light or dark appearance and exports its stylesheet; its words are the same.
  */
 export const PINNED_GOOGLE_AI_ULTRA_OAUTH_SHA256 = Object.freeze({
 	"auth/oauth/google-ai-ultra.js": "f12d0ec1d4bb21fc5713f0489206d69bbba5bb3b6b440cb4f15998c2d9e0a974",
-	"auth/oauth/callback-server.js": "751bc256b9ec676fbc3f22b84f686013da5429e23dc343af213eaa429111e473",
+	"auth/oauth/callback-server.js": "18ec5666d9897fb68b7dcdffe74a8e99c3efad5ff8754fb76c1ce7b168dd6e9d",
 	"auth/oauth/pkce.js": "d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
-	"utils/oauth-page.js": "82ff736f89ccd7a5a780e97eba656aa73ee2a435eb231938b340ffd9167086c1",
+	"utils/oauth-page.js": "5fea72c5416866225a5a0dd0bd0567e5fb59ae353064dd36a212f18d4dfa7d3c",
 });
 const PROTOCOL_FILE = "auth/oauth/google-ai-ultra.js";
 
-/** sha256 of pi-coding-agent's `dist/core/client-identity.js` at the pin, where pi keeps its own Google client. */
-export const PINNED_PI_CLIENT_IDENTITY_SHA256 = "2efcfc2583f3554c80ea031a8801749b304daf1afcae10947e8411998c34c027";
+/**
+ * sha256 of pi-coding-agent's `dist/core/client-identity.js` at the pin, where pi keeps its own Google client. Re-verified
+ * at 1.11.0: `PI_GOOGLE_AI_ULTRA_CLIENT` is unchanged; `getClientIdentity` names pi's client (`client: "pi-coding-agent"`).
+ */
+export const PINNED_PI_CLIENT_IDENTITY_SHA256 = "c79595759a6fcaa552f180bee628abfd5feff70f2f1a31e5b9ea974b64868f7c";
 
 /**
  * pi's own Google client for the plan, `PI_GOOGLE_AI_ULTRA_CLIENT` in pi-coding-agent's `dist/core/client-identity.js` (a
