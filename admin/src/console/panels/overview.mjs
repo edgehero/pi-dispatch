@@ -1086,6 +1086,16 @@ export function needsItemsOf(need, view, projects) {
  * and names each question being answered itself, and leaves the day to Home: what is left is what the list cannot show.
  */
 export const COUNCILS_UNREAD_TEXT = "Whether a council looked at these could not be read. The next refresh tries again.";
+function homeSettledNote(view) {
+  const rows = view.data?.homeSettled;
+  if (rows === undefined) return null;
+  const href = `${hrefTo(view, "parked") ?? "/parked"}#p-wrq-settled`;
+  if (rows === null) return html`<p class="wf-sys__l">Whether a council settled a request by itself in the last 24 hours could not be read. The next refresh tries again.</p>`;
+  if (rows.length === 0) return null;
+  const refs = rows.slice(0, 3).map((r, i) => html`${i === 0 ? null : ", "}<b>${r.item === null ? "a run's request" : shortRef(r.item)}</b>`);
+  return html`<p class="wf-sys__l"><a class="link" href="${href}">${rows.length === 1 ? "A council settled 1 request" : `Councils settled ${count(rows.length)} requests`}</a> in the last 24 hours, with nobody asked: ${refs}${rows.length > 3 ? ` and ${count(rows.length - 3)} more` : ""}.</p>`;
+}
+
 export function needsNotes(s, view, need, items, shownCount, { whole = false } = {}) {
   const shown = items.slice(0, shownCount);
   const fixHidden = (!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length;
@@ -1103,6 +1113,8 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false } =
     // Issue #1240: what a council has is said and not counted, and what was not read of one is never taken for none.
     ...(need.withCouncil.length > 0 && !whole ? [note(html`<a class="link" href="${`${hrefTo(view, "parked")}#p-wrq-council`}">${plural(need.withCouncil.length, "more request is", "more requests are")} with a council</a>, and not a person's yet.`)] : []),
     ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
+    // Issue #1241: what councils settled by themselves in the last day never came to this list, so it says that, with the way to it.
+    ...(whole ? [] : [homeSettledNote(view)]),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${hrefTo(view, "fleet")}">${supersededText(need.superseded)}</a>`)] : []),
     ...[...(need.retriesAside ?? [])].map(([why, n]) => note(html`<a class="link" href="${failedJobsHref(view)}">${plural(n, "failed job")} on Fleet</a>. ${why}`)),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
@@ -1565,7 +1577,7 @@ const heldSlot = (row, orphans) => row.bucket === "slot" && (row.why === "host-s
  * Whether `cancel-queued` would plan this row: it never started, never stalled, recovers no run, is no scheduler's next.
  * A count Valkey holds malformed reads null, and is not 0.
  */
-const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";
+export const cancellable = (row) => row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && RUN_ID_RE.test(String(row.jobId)) && typeof row.queue === "string";
 
 /** A trigger's Edit link: its Edit tab (issue #1359) by its name once that page exists, Configuration until then. */
 const editTrigger = (view, index) => ui.btn({ kind: ["sm", "ghost"], label: "Edit", href: hrefTo(view, "trigger-edit", { index }, "config") });

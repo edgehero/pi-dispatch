@@ -162,10 +162,12 @@ export function todoViewerText(question, now) {
 /**
  * What came of the last answer or report of a question that asks again because the run it was to start did not (issue #1470,
  * `returned`): a fixed sentence and the reason's own, for every role; null where there is none. The reason's sentence says what
- * to do about it, and the answer is given again once that is done.
+ * to do about it, and the answer is given again once that is done. Where the project's council had answered (issue #1241,
+ * `returned.council`), nobody gave one yet and nobody is asked to give it again: the question is a person's now.
  */
 export function returnedHtml(question, now) {
   if (!question?.returned) return null;
+  if (question.returned.council === true) return html`The project's council had answered it, and that was put back ${timeHtml(question.returned.at, now)}, since its run did not start. ${whyText(question.returned.reason)} It is a person's to answer now.`;
   return html`The last ${isTodo(question) ? "report" : "answer"} was put back ${timeHtml(question.returned.at, now)}, since its run did not start. ${whyText(question.returned.reason)} Give it again once that is settled.`;
 }
 /**

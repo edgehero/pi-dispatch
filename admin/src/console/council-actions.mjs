@@ -114,7 +114,9 @@ export function councilActions({ fileAction, write, text, BadRequest }) {
       },
       target: (ctx) => ctx.a.paths.projectsFile,
       write,
-      keep: (p) => ({ project: p.project, verdict: p.verdict, quiet: p.quiet }),
+      keep: (p) => ({ project: p.project, verdict: p.verdict, quiet: p.quiet, undecides: p.before?.mode === "decide" && p.after.mode !== "decide" }),
+      // Issue #1241: out of decide is a person's word, so their name is on the switch too. Where Valkey does not answer, the file is enough: nothing settles by it, and a worker ends the switch.
+      after: async (entry, ctx) => { const { project, undecides } = entry.payload?.kept ?? {}; if (undecides === true) await ctx.a.fleet?.councilSwitch?.close({ project, by: ctx.session?.name ?? "agent" }); },
     });
     return {
       ...base,
@@ -155,7 +157,8 @@ const ruleOf = (fields) => Object.freeze({
   undo: (out) => {
     const { project, before } = out.plan;
     if (before === null) return `Turn ${project}'s council off again`;
-    return councilBack(out.plan) === null ? "Set it back by hand: what it held looks like a key, which no page writes back" : undoWords;
+    if (councilBack(out.plan) !== null) return undoWords;
+    return before.mode === "decide" && out.plan.after.mode !== "decide" && out.plan.changes.length === 1 ? "Let it decide again on the project's page, once it meets the bar" : "Set it back by hand: what it held looks like a key, which no page writes back";
   },
   inverse: (out) => { const back = councilBack(out.plan); return back === null ? null : { action: "council-settings", body: back }; },
   confirmLabel: (out) => (out.plan.before !== null ? "Change the council" : out.plan.noStart === null ? "Start the council" : "Save the council"),

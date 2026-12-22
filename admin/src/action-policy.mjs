@@ -152,6 +152,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "council-mandate": rule("confirm", "A council that may decide more lets models settle more, so a person confirms it.", "dispatch_council_mandate"),
   "council-notes": rule("confirm", "A council reads the decision notes as the person's own will, so a person confirms every word of them.", "dispatch_council_notes"),
   "council-narrow": rule("unattended", "Narrowing a council only sends a person more; its act refuses anything wider.", "dispatch_council_narrow"),
+  // Issue #1241: whether a council settles by itself is a person's confirm alone. A file edited to say so is shadow without it.
+  "council-decide-on": rule("person", "Only a person lets a council decide, on its project's page, once its shadow record meets the bar; no tool, chat or file can."),
+  "council-decide-off": rule("person", "Putting a council back in shadow is a press of the person's; an agent narrows its mode with the act for that."),
   // Putting that back widens it again, so it is a person's, pressed on the line where the chat said what it did.
   "council-undo": rule("chat-card", "Putting back what the fleet chat narrowed lets a council do more again, so only a person does it, on the chat's own line."),
   // Central lists: which projects a list spans, its goals and its Now limit are a person's, at the console. Its items'

@@ -82,7 +82,9 @@ import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
 import { PREVIEW_AGAIN } from "./confirm.mjs";
+import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { councilStands } from "../council-view.mjs";
+import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
@@ -124,6 +126,8 @@ import { NEW_TASK_ACTIONS, newTaskWriteRules } from "./new-task-actions.mjs";
 import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "./goal-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
+// Issue #1241: a person lets a project's council decide, and takes that back.
+import { COUNCIL_DECIDE_ACTION_NAMES, COUNCIL_DECIDE_WRITE_RULES, councilDecideActions } from "./council-decide-actions.mjs";
 import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
@@ -1488,6 +1492,7 @@ const configActions = [
     },
   })),
   ...councilActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
+  ...councilDecideActions({ fileAction, write: writeProjectsOf, text: str }),
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
@@ -2023,6 +2028,24 @@ function cancelEndsLines(plan, ctx) {
   const question = plan?.question === "endsOpen" && agentActs(ctx) ? "waits" : plan?.question;
   return [...(Object.hasOwn(CANCEL_APPROVAL_LINES, plan?.approval ?? "") ? [CANCEL_APPROVAL_LINES[plan.approval]] : []), ...(Object.hasOwn(CANCEL_QUESTION_LINES, question ?? "") ? [CANCEL_QUESTION_LINES[question](questionNamed(plan.questionAsked))] : [])];
 }
+/**
+ * Issue #1241: whether cancelling `jobId` is a person's no to the council that let it go on: `{ project, falls }`, `falls` where that puts it back in shadow, or null for every other
+ * run, for one a person said no to already, and for an agent's cancel, which says nothing of what a person thinks.
+ */
+async function councilNoOf(ctx, jobId) {
+  const fleet = ctx.a.fleet;
+  if (agentActs(ctx) || typeof fleet?.councils?.ofRun !== "function") return null;
+  try {
+    const council = await fleet.councils.ofRun(jobId);
+    if (council === null || council.person !== null) return null;
+    const at = projectAt(ctx.a.paths, council.project, ctx.fs);
+    const stands = at.refusal || typeof fleet.councilSwitch?.standing !== "function" ? null : await fleet.councilSwitch.standing(at.cur);
+    return { project: council.project, falls: stands?.afterNo?.falls === true, next: stands?.afterNo ?? null };
+  } catch { return null; }
+}
+const councilNoLines = (no) => (no === null ? [] : [`${no.project}'s council let this run go on, so this is a person's no to it.${no.falls ? ` With it ${no.next.agreed} of its newest ${no.next.requests} agreed, and ${COUNCIL_BAR.agreed} have to, so it goes back to shadow.` : ""}`]);
+/** The same in the banner, after what was cancelled. `done` is the act's own tense for one that stops a moment later. */
+const councilNoDone = (no, when = "is back in shadow") => (no === null || no === undefined ? "" : `, a no to ${no.project}'s council${no.falls ? `, which ${when}` : ""}`);
 /** Those lines for a held job, whose own row says nothing of what it answers: the same planner's, and none where it has none. */
 async function heldEndsLines(ctx, jobId) {
   if (typeof ctx.a.rm.planCancelQueued !== "function") return [];
@@ -2123,9 +2146,10 @@ const jobActions = [
     bulk: false,
     movesTask: true,
     needs: FLEET_NEEDS,
-    async preview(body) {
+    async preview(body, ctx) {
       const jobId = jobIdOf(body);
-      return { target: jobId, payload: { jobId }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so."] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel running job ${jobId}`, "The worker that owns it is asked to stop its container; it answers within 10 seconds or the cancel says so.", ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.fleet.cancelActive({ jobId: entry.payload.jobId });
@@ -2149,7 +2173,8 @@ const jobActions = [
       if (!s.snapshot) return s;
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
-      return { target: jobId, payload: { jobId }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId))] };
+      const no = await councilNoOf(ctx, jobId);
+      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${row.label ?? "its wait"}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
@@ -2213,10 +2238,11 @@ const jobActions = [
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
       const why = waitingLine(p.waiting);
-      const ends = cancelEndsLines(p, ctx);
+      const no = await councilNoOf(ctx, jobId);
+      const ends = [...cancelEndsLines(p, ctx), ...councilNoLines(no)];
       return {
         target: jobId,
-        payload: { jobId, queue: p.queue },
+        payload: { jobId, queue: p.queue, no },
         // What the confirm holds the job to: where it was found, and that it has still made no attempt and never stalled.
         expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter },
         summary: [`Cancel queued job ${jobId}${p.target ? ` (${p.target})` : ""}`, ...(why ? [why.text] : []), CANCEL_QUEUED_LINE, ...ends],
@@ -3649,6 +3675,7 @@ const WRITE_RULES = {
   ...GOAL_WRITE_RULES,
   ...taskDraftWriteRules(paidLabel),
   ...folderTaskWriteRules(paidLabel),
+  ...COUNCIL_DECIDE_WRITE_RULES,
   "roadmap-settings": {
     fields: ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later"],
     danger: false,
@@ -3800,10 +3827,10 @@ const WRITE_RULES = {
   "zero-touch-settle": { fields: [], danger: false, undo: () => "Settled accounting stays recorded until its retention ends; no action ran again.", inverse: none, confirmLabel: () => "Settle pending accounting", done: () => "Settled the pending Zero touch accounting" },
   // Issue #1359: each board change's Undo, Confirm and banner are its preview's (`boardActions`).
   ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: (out) => out.plan.undo, inverse: (out) => out.plan.inverse, confirmLabel: (out) => out.plan.confirm, done: (out) => out.plan.done }])),
-  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}` },
-  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}` },
+  "cancel-active": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.cancelled), inverse: none, confirmLabel: () => "Cancel the run", done: (out) => `Cancelled running job ${out.payload.jobId}${councilNoDone(out.payload.no, "goes back to shadow")}` },
+  "cancel-held": { fields: ["jobId"], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: () => "Cancel the held job", done: (out) => `Cancelled held job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   "cancel-all-held": { fields: [], danger: true, undo: say(UNDO_SENTENCES.held), inverse: none, confirmLabel: (out) => `Cancel ${plural(out.targets?.length ?? 0, "held job")}`, done: bulkDone("Cancelled", "held job") },
-  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}` },
+  "cancel-queued": { fields: ["jobId", "queue"], danger: true, undo: say(UNDO_SENTENCES.cancelledQueued), inverse: none, confirmLabel: () => "Cancel the queued job", done: (out) => `Cancelled queued job ${out.payload.jobId}${councilNoDone(out.payload.no)}` },
   // Issues #1336 and #1337: a person's lever on a wait. Neither has an inverse: a start that ran cannot be unrun, and a
   // cooldown the worker set comes back only from the model's next failure.
   "start-now": { fields: ["jobId", "queue"], danger: false, undo: say(UNDO_SENTENCES.startedNow), inverse: none, confirmLabel: (out) => paidLabel("Start now", out.reserve), done: (out) => `Asked held job ${out.payload.jobId} to start now` },
@@ -4496,14 +4523,14 @@ function adoptable(facts, { name, version }) {
 
 /**
  * The configuration actions whose change is a write to VALKEY and to no file a fix could be proven by (issue #987): the
- * applied split's plan and its revert, and the envelope, whose confirm records its digest in Valkey first. A fix's
+ * applied split's plan and its revert, the envelope, whose confirm records its digest in Valkey first, and the switch that lets a council decide (#1241). A fix's
  * accounting is about a file: its row is proven applied, repaired and undone by the changed file's own digest
  * (`trackConfiguration`'s `privateUndo`, the fix store's `repair`), which these do not have (their target is the split,
  * or their digest is the envelope's and not the file's), so a row staged for one could never be settled. And their own
  * answer can be "may or may not", which the tracking around it once replaced with "nothing was changed". They take no
  * `becauseRun`: it is refused by name with every other field they do not take. No page sends it for them.
  */
-const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert"]);
+const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", ...COUNCIL_DECIDE_ACTION_NAMES]);
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
@@ -4545,7 +4572,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...fleetActions, ...RESIDEN
 // Issue #1358: nor a new task: what starts a paid run is a person's own words and choice, never a page's. Nor one of a folder's, or
 // the Apply that writes in a person's own folder.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

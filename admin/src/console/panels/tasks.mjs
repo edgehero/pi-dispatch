@@ -42,7 +42,7 @@ import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
 import { requestFacts, requestWays } from "./parked.mjs";
 import { sectionTabs } from "./section-tabs.mjs";
-import { councilCameText, councilHref, councilViewerText, standsText } from "../council-part.mjs";
+import { councilCameText, councilHref, councilViewerText, saidNoText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkBoard card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
@@ -77,6 +77,7 @@ export const TASK_WORDS = Object.freeze({
   asksUnread: "What it asks could not be read. The next refresh tries again.",
   answering: "Its answer is being worked on. The task moves in a moment.",
   withCouncil: "With the council",
+  settled: "Settled by the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
@@ -150,7 +151,7 @@ export function ptagOf(project, s) {
 
 /** The blank mark of a card nothing is asked of, the check of one that is ready, the triangle of one that needs a fix. */
 export const NO_MARK = ui.mark();
-const READY_MARK = ui.mark("ready");
+export const READY_MARK = ui.mark("ready");
 export const FIX_MARK = ui.mark("fix");
 
 // ---- a task's pull request and checks ------------------------------------------------------------------------------------
@@ -826,10 +827,13 @@ function laneHint(lane, { own = 0, total }) {
 }
 
 /** Each cause as the subject of a sentence. */
-const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started" });
+const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started", council: "The run the project's council let go on" });
 
 /** The requests on `item` that wait and that a council was asked about. */
 const councilRequests = (view, item) => (typeof item === "string" ? requestsOf(view.data.snapshot, item) : []).filter((p) => p.council);
+
+/** What councils settled by themselves on the task open here (issue #1241), newest first; none where that was not read, or for an agent. */
+export const settledHere = (view) => (Array.isArray(view.data?.taskCouncils) ? view.data.taskCouncils : []);
 
 /**
  * A task's story, oldest first, the newest `TASK_STORY_MAX` lines: each run on it, what its pull request and its merge gate
@@ -881,6 +885,11 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   for (const p of councilRequests(view, card?.item ?? record?.item)) {
     add(p.council.startedAt, "The council began to vote", "fleet");
     add(p.council.endedAt, operatorOf(view) ? councilCameText(p.council, view.now) : (councilViewerText(p.council, view.now) ?? "The council ended").replace(/\.$/, ""), "fleet");
+  }
+  // Issue #1241: what a council settled here by itself, which waits for nobody, and a person's no to it.
+  for (const c of settledHere(view)) {
+    add(c.settled.at, `${c.project}'s council settled what pi asked, ${count(c.members.length)} of ${count(c.members.length)}, and its run went on`, "fleet");
+    if (c.person !== null) add(c.person.at, `A person said no to ${c.project}'s council: they ${saidNoText(c)}`, "cancel");
   }
   const inLine = new Set(card?.waits ?? []);
   // Issue #1470: a report in line in the words its card and its panel say it in, wherever the story is drawn.
@@ -1106,6 +1115,8 @@ export function hoodOf(view, item, { card, record, run, runId }) {
   if (model !== "") hood.push(["Model", html`<span class="code">${model}</span>`]);
   // Issue #1240: the council of what it asks, whose own page has its votes and its job; an agent's copy names no project of one.
   const council = councilRequests(view, item).map((p) => p.council).find((c) => typeof c.project === "string" && typeof c.jobId === "string");
+  const settled = settledHere(view)[0] ?? null;
+  if (council === undefined && settled !== null) hood.push(["Council run", html`<a class="link" href="${councilHref(settled.project, settled.id)}"><span class="code">${settled.jobId ?? "its votes"}</span></a>`]);
   if (council) hood.push(["Council run", html`<a class="link" href="${councilHref(council.project, council.id)}"><span class="code">${council.jobId}</span></a>`]);
   if (parts !== null && (card?.type ?? record?.type) === "issue") hood.push(["Session", html`<span class="code">pi/issue-${parts.number}</span>`]);
   return hood.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${TASK_WORDS.hood}</b><span>${TASK_WORDS.hoodSub}</span></summary><div class="wf-fold__b"><dl class="wf-props">${hood.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div></details>`;

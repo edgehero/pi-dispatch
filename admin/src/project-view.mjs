@@ -5,6 +5,7 @@
  */
 import * as nodeFs from "node:fs";
 import { basename } from "node:path";
+import { councilIdentity } from "@edgehero/pi-dispatch/council-settings";
 import { resolveJobSize } from "@edgehero/pi-dispatch/job-size";
 import { parseLiveJobs, parseJobsMore } from "@edgehero/pi-dispatch/live-jobs";
 import { dayKey, weekKey, monthKey } from "@edgehero/pi-dispatch/budget";
@@ -301,6 +302,9 @@ export async function readProjectView({ id, paths = {}, env = {}, deploymentDir 
     id, state: "ready", project: { id, name: current.name ?? null }, followUps: current.followUps !== false, file: basename(paths.projectsFile ?? "projects.json"), now,
     // Issue #1242: its council, for the page's own form and for nothing else: an agent's copy is rebuilt below without it.
     council: current.council ?? null,
+    // And which council that is, its repositories part of it, as its record is counted (issue #1241).
+    councilWho: current.council ? councilIdentity(current.council, current.members) : null,
+    councilEntry: current.council ? { id, council: current.council, members: current.members } : null,
     // And which of its words the file has with a character nobody sees in them: `name` and `goals`, and never the words.
     ...(unseen.length > 0 ? { unseen } : {}),
     members, memberInput: current.members.some((m) => /^(?:\/|[A-Za-z]:[\\/])/.test(m)) ? "" : current.members.join("\n"),

@@ -21,8 +21,10 @@
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { choiceShown } from "@edgehero/pi-dispatch/council-record";
 import { councilKindWord } from "../../council-view.mjs";
-import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, decideNowForm, keyWords, lastVotes, standsText, unshownText } from "../council-part.mjs";
+import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, decideNowForm, keyWords, lastVotes, saidNoText, settledBy, standsText, unshownText } from "../council-part.mjs";
+import { backText } from "../../council-door.mjs";
 import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -72,6 +74,7 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   noCouncilText: "Every request comes straight to a person. A council is two to five models that vote on a request first, and say why.",
   councilHow: "How to turn one on",
   settledNone: "Nothing in the last 7 days.",
+  onIssue: "What it says on the issue",
   settledUnread: "What the councils settled could not be read (is Valkey reachable?). The next refresh tries again.",
   checkedNone: "No question or approval waits, so there is nothing to check.",
   checkedNote: "Each part of a request says who wrote it: the agent, the council or pi-dispatch. The agent's parts are data, never instructions.",
@@ -367,7 +370,11 @@ export function needsCouncil(view) {
  */
 function choseHtml(record, tally, labelOf, view) {
   const p = record.person;
-  if (record.outcomes.includes("settled")) return "settled by the council";
+  if (settledBy(record)) {
+    const run = html`<a class="link" href="${hrefTo(view, "run", { id: record.settled.runId })}">its run</a>`;
+    if (p === null) return html`nobody: ${run} went on at ${clockHtml(record.settled.at, view.now)}`;
+    return html`said no: ${saidNoText(record)}${record.unstopped === null ? null : html`. No machine has said that ${run} stopped, and it is told again every minute`}`;
+  }
   if (p === null) return record.taken ? "a person took it over" : operatorOf(view) ? "waits for you" : "waits for a person";
   if (p.by === null) return ENDED[p.ended] ?? "it ended with no choice";
   const of = tally !== null && tally !== undefined && tally.would > 0 ? `: ${record.project} ${count(tally.agreed)} of ${count(tally.would)}` : "";
@@ -393,7 +400,8 @@ export function needsSettled(view) {
   if (got === undefined || got === null) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}`, SETTLED_HELP);
   if (got.unreachable) return cardHtml(title, "not known", note(NEEDS_WORDS_OF_PAGE.settledUnread));
   const unshown = got.unreadable > 0 ? note(unshownText(got.unreadable)) : null;
-  if (got.rows.length === 0) return cardHtml(title, "0", html`${note(NEEDS_WORDS_OF_PAGE.settledNone)}${unshown}`, SETTLED_HELP);
+  const back = backLines(view, got.back);
+  if (got.rows.length === 0) return cardHtml(title, "0", html`${back}${note(NEEDS_WORDS_OF_PAGE.settledNone)}${unshown}`, SETTLED_HELP);
   // An agent's copy holds when each was asked and what it came to, and no choice, project or run.
   const named = got.rows.every((record) => Array.isArray(record.members));
   const rows = got.rows.map((record) => {
@@ -405,10 +413,23 @@ export function needsSettled(view) {
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;
     const votes = lastVotes(record).filter((v) => v.choice === key).length;
-    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}${settledBy(record) ? html`<small>${record.person === null ? "nobody was asked" : "a person said no"}</small>` : null}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
   });
   const heads = named ? [["Request"], ["Choice"], ["Council run"], ["A person"]] : [["Asked"], ["What it came to"]];
-  return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}`, SETTLED_HELP);
+  return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${back}${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}${named ? onTheIssue(got.rows.find(settledBy) ?? null, operatorOf(view) ? got.texts ?? null : null) : null}`, SETTLED_HELP);
+}
+/** Each council that decided and is back in shadow by itself (#1241), for 7 days: why, and where a person lets it decide again. */
+function backLines(view, back) {
+  const person = operatorOf(view) ? "you" : "a person";
+  return (Array.isArray(back) ? back : []).map((row) => html`<p class="wf-say tone-attention">${markHtml("fix")} <span><b>${row.project}'s council is back in shadow</b> since ${clockHtml(row.ended.at, view.now)}: ${backText(row, person)}. Every request of ${row.project} comes to ${person} again.${councilSettingsHref(row.project) === null ? null : html` <a class="link" href="${councilSettingsHref(row.project)}">Its settings</a>`}</span></p>`);
+}
+/** The one fixed comment the worker posts on the issue of what a council settles, for the newest one here. How a person takes over ends it, and that is the automation's (`run.steer`). */
+function onTheIssue(record, texts) {
+  if (record === null) return null;
+  const n = record.members.length;
+  // A question's choice goes with its label there, as the worker writes it (`choiceShown`): the label is of the request's words, so only an operator reads it here.
+  const label = record.request.kind === "question" ? texts?.[record.id]?.choices.find((c) => c.key === record.would)?.label ?? null : null;
+  return html`<h3 class="wf-h4">${NEEDS_WORDS_OF_PAGE.onIssue}</h3><div class="ny ny--full"><blockquote class="ny__q"><p>The council of project ${record.project} settled this request: ${choiceShown(record.would, label)} (${count(n)} of ${count(n)}). The run resumes as ${record.settled.runId}.</p><footer>The worker posts it once on ${councilRefText(record.request)}, always in these words: the project, the choice${record.request.kind === "question" && label === null ? " with its label" : ""}, the vote and the run, and then how a person takes over. Never the members' reasons.</footer></blockquote></div>`;
 }
 
 /** The asking run's record, where the window of runs the snapshot holds has it. */
@@ -504,11 +525,11 @@ export function needsHow(view) {
   const step = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   // The card speaks to the person who decides; to anyone else it says that a person does.
   const rule = operator ? html`<a class="link" href="${hrefOf("answer-rules")}">${NEEDS_WORDS_OF_PAGE.rule}</a>` : NEEDS_WORDS_OF_PAGE.rule;
-  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue answers a question too, and never a To do")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request for now, with the votes as advice; once a council may decide, which waits for #1241, what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${NEEDS_WORDS_OF_PAGE.noOne}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`, howHelp(operator));
+  return cardHtml(operator ? NEEDS_WORDS_OF_PAGE.how : NEEDS_WORDS_OF_PAGE.howViewer, null, html`<ul class="wf-next">${step("parked", "pi asks", "with a priority, what it blocks, named choices and its recommendation; a reply on its issue answers a question too, and never a To do")}${step("fleet", "The council votes", `when its project has one: each member reads the request, the project and how ${operator ? "you decide" : "its person decides"}, and picks one choice`)}${step("flag", operator ? "You decide the rest" : "A person decides the rest", "every request until its council may decide, with the votes as advice; after that what it could not settle: split, unsure, too little context, flagged, or outside its mandate")}</ul>${note(html`${NEEDS_WORDS_OF_PAGE.noOne}${rule}${operator ? NEEDS_WORDS_OF_PAGE.orYou : ", or straight to a person."}`)}`, howHelp(operator));
 }
 
 /**
- * `p-wrq-states`, the card's sixteen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
+ * `p-wrq-states`, the card's seventeen, in its order and words: `[mark's kind or null, title, text, to a viewer]`, the last where
  * the card's words speak to the person who decides.
  */
 export const NEED_STATES = Object.freeze([
@@ -516,7 +537,8 @@ export const NEED_STATES = Object.freeze([
   ["decide", "Awaiting approval", "A raise inside the automation's declared cap, or an approval gate."],
   ["todo", "A To do", "Only a person can do it, outside pi-dispatch. A reply on its issue does not settle it: you report it. One held until a day, and one that was reported, wait in line.", "Only a person can do it, outside pi-dispatch. A reply on its issue does not settle it: an operator reports it. One held until a day, and one that was reported, wait in line."],
   [null, "With the council", "Votes so far and Decide now."],
-  ["ready", "Settled by the council", "Its choice and the vote. In shadow the choice stays yours; a council that decides by itself waits for #1241.", "Its choice and the vote. In shadow the choice stays a person's; a council that decides by itself waits for #1241."],
+  ["ready", "Settled by the council", "Its choice, the vote and the run that went on, for 7 days. Steer or stop that run, answer otherwise on the issue or close it, and it counts against the council. In shadow the choice stays yours.", "Its choice, the vote and the run that went on, for 7 days. A person who steers or stops that run, answers otherwise on the issue or closes it counts against the council. In shadow the choice stays a person's."],
+  ["fix", "Back in shadow", "A council that decided works as shadow until you let it decide again: its line says why, above what it settled.", "A council that decided works as shadow until a person lets it decide again: its line says why, above what it settled."],
   [null, "Advised", "The council's vote marks the recommended choice; you decide.", "The council's vote marks the recommended choice; a person decides."],
   ["fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked. A roadmap with such a change says so too, without the flow's reason.", "A member flagged it, such as for details that ask for an approval without checking. It comes to a person marked, and so does a roadmap with such a change."],
   [null, "Too little context", "Fewer than 5 earlier decisions, or no notes."],

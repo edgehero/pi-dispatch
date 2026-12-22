@@ -51,9 +51,9 @@ import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, W
 import { beatAgeOf, doctorHostsOf, doctorProblems, doctorCountsText } from "../../doctor-view.mjs";
 import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
-import { hrefTo } from "./overview.mjs";
+import { cancellable, hrefTo } from "./overview.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
-import { councilHref } from "../council-part.mjs";
+import { councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -298,7 +298,8 @@ export function runOutcome(view) {
   if (!r) {
     const { text } = absentOutcome(view);
     const wait = queuedWaitHtml(view);
-    return ui.banner({ status: "idle", title: text, ...(wait === null ? {} : { body: wait, block: true }) });
+    const council = letGoOnHtml(view);
+    return ui.banner({ status: "idle", title: text, ...(wait === null && council === null ? {} : { body: html`${wait}${council}`, block: true }) });
   }
   if (fromNewerRelease(r)) return newerOutcome(r);
   const token = recordReason(r);
@@ -1181,6 +1182,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
 
     ["Project", cell(r.project)],
     ["Council", councilLink(r)],
+    ["Let go on by", letGoOnBy(view)],
 
     ["Provider and model", [r.provider, r.model].filter(Boolean).join(" / ") || "-"],
     ["Model role", typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null],
@@ -1428,6 +1430,12 @@ export function timecode(ms) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+/** The Waitlists' Cancel for a run in line, on its own page too: the same act, and the same rule for which jobs take it. */
+function waitingCancel(view) {
+  const row = recordOf(view) || !canAct(view) ? null : (Array.isArray(view.data?.waiting?.rows) ? view.data.waiting.rows : []).find((x) => x?.jobId === view.query?.id) ?? null;
+  return row === null || !cancellable(row) ? null : ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" });
+}
+
 /** The title's changing line also carries its status and the active run's destructive preview. */
 export function runHeadline(view) {
   const r = recordOf(view), a = view.data?.activeRun;
@@ -1436,7 +1444,7 @@ export function runHeadline(view) {
   const active = chat?.jobState === "active" || runningWithoutRecord(view);
   const badge = recovering ? ui.badge("running", "Recovering") : r ? outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r)) : ui.badge(active ? "running" : "idle", active ? "Running" : QUEUED_STATES.includes(chat?.jobState) ? "Queued" : "Unknown");
   const facts = r ?? a ?? {};
-  const cancel = canAct(view) && chat?.jobState === "active" && RUN_ID_RE.test(view.query?.id ?? "") ? ui.actForm({ action: "cancel-active", hidden: [["jobId", view.query.id]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" }) : null;
+  const cancel = canAct(view) && chat?.jobState === "active" && RUN_ID_RE.test(view.query?.id ?? "") ? ui.actForm({ action: "cancel-active", hidden: [["jobId", view.query.id]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" }) : waitingCancel(view);
   return html`${badge} ${facts.project ? ui.ptag(facts.project) : null} ${facts.target ? targetLink(facts, view.env) : null} ${facts.flow ?? ""} ${facts.host ? `on ${facts.host}` : ""} ${facts.endedAt ? timeHtml(msOf(facts.endedAt)) : facts.startedAt ? timeHtml(msOf(facts.startedAt)) : null}${cancel}`;
 }
 
@@ -1444,6 +1452,24 @@ export function runHeadline(view) {
 const COUNCIL_VOTES = "Its votes and the count";
 const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") && typeof r.project === "string" && r.project !== "" ? councilHref(r.project, r.council.id) : null);
 const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
+
+/** Issue #1241: the council whose settle let this run go on with nobody asked, and a person's no to it; null for every other run. */
+function letGoOnBy(view) {
+  const r = recordOf(view);
+  if (r && r.startedBy !== "council") return null;
+  const c = view.data?.runCouncil ?? null;
+  if (c === null) return r ? "its project's council: no person answered" : null;
+  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose <span class="code">${c.would ?? "-"}</span>, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
+}
+
+/** The same at the top of the page of a run that waits or works, which is while a no still stops something, with how a person says it. */
+function letGoOnHtml(view) {
+  const c = view.data?.runCouncil ?? null;
+  if (recordOf(view) || c === null) return null;
+  if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
+  const n = c.members.length;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose <span class="code">${c.would ?? "-"}</span>. ${sayNoText("it", { waits: view.data?.chat?.jobState !== "active" && !view.data?.activeRun })}</p>`;
+}
 
 export function runSummary(view) {
   if (recordOf(view)) {
@@ -1453,7 +1479,7 @@ export function runSummary(view) {
   }
   const a = view.data?.activeRun;
   if (!a) return html``;
-  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
+  return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Let go on by", letGoOnBy(view)], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
 }
 
 /** Where a used skill came from, as the Used line says it. */

@@ -16,7 +16,7 @@ const PLANS = Object.freeze({ "council-mandate": planCouncilMandate, "council-na
 export const COUNCIL_CHAT_ACTIONS = Object.freeze(Object.keys(PLANS));
 const FLOOR = "security, and money over a cap: no tool adds those";
 
-const when = (c) => `the next request. ${c.mode === "off" ? "It is off, so nothing changes until a person turns it on" : `It is in ${COUNCIL_MODE_WORDS[c.mode]?.[0].toLowerCase() ?? c.mode}, so you still decide each one`}`;
+const when = (c) => `the next request. ${c.mode === "off" ? "It is off, so nothing changes until a person turns it on" : c.mode === "decide" ? "It is set to decide: while its switch on the project's page is on, it settles by itself what it may" : `It is in ${COUNCIL_MODE_WORDS[c.mode]?.[0].toLowerCase() ?? c.mode}, so you still decide each one`}`;
 const kinds = (words) => words.map((word) => COUNCIL_KINDS.find((kind) => kind.word === word)).filter(Boolean).map((kind) => `${kind.label}: ${kind.what}`).join("; ");
 const wordsOf = (changes, how) => changes.filter((c) => c.field.startsWith("mandate") && c.how === how).flatMap((c) => c.words ?? []);
 
@@ -47,5 +47,7 @@ export function councilProposal(action, body, { paths, env, fs = nodeFs, live = 
  */
 export function councilNarrowed(plan) {
   const said = councilChangeLines(plan).map((line) => `${line.charAt(0).toLowerCase()}${line.slice(1)}`).join("; ");
-  return { said: [`${plan.project}'s council: ${said}`], undo: { action: "council-undo", body: councilBack(plan), note: "Undo widens it again, so it opens a preview." } };
+  const back = councilBack(plan);
+  if (back === null) return { said: [`${plan.project}'s council: ${said}`], undo: null };
+  return { said: [`${plan.project}'s council: ${said}`], undo: { action: "council-undo", body: back, note: "Undo widens it again, so it opens a preview." } };
 }

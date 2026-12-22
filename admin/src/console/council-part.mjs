@@ -7,7 +7,8 @@
  * page alone holds; without it a key stands as it is. A viewer, and an agent's page, get `councilViewerText`, which names no
  * choice, no member and no reason.
  */
-import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, councilClass } from "@edgehero/pi-dispatch/council-count";
+import { COUNCIL_QUESTION_MAX } from "@edgehero/pi-dispatch/council-bounds";
+import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, COUNCIL_SETTLES, councilClass } from "@edgehero/pi-dispatch/council-count";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
 import { listed, shortRef } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
@@ -32,7 +33,12 @@ export const classWord = (name) => CLASS_WORDS[name] ?? name;
 /** Why a request has no class, by the record's own word (`read.classed`), after "no class: ". */
 export const NO_CLASS_WORDS = Object.freeze({
   elsewhere: "it points at something that is not in it: an address, another issue, a commit or a file that says what to do",
-  long: "its question, or its choices together, are over 600 characters",
+  leans: "it asks for whatever its issue asks, or names nothing it would do",
+  rules: "it is about what this project's runs and councils go by: their files, notes or settings",
+  "item-elsewhere": "its issue points at something that is not in it",
+  "item-language": "its issue is not all in English",
+  language: "it is not all in English, the one language its members are known to read well",
+  long: `its question, or its choices together, are over ${COUNCIL_QUESTION_MAX} characters`,
   images: "it shows a picture, which the members are not given",
   unread: "its issue did not open",
   "as-of-now": "its issue was read as it stood then, since its run was given no text of it",
@@ -110,6 +116,8 @@ export const SHORT = Object.freeze({
   request: () => "the request is too long to be read whole",
   files: (record) => `nothing of ${record.project}'s AGENTS.md or README.md could be read`,
   member: (record) => `${listed(record.members.map((m, i) => (record.votes.some((v) => v.member === i && !v.enough) ? m.role : null)).filter(Boolean))} said it was not enough`,
+  reference: () => "a member did not find all that the request leans on",
+  language: () => "a member read it in another language than English",
 });
 export const conditionOf = (record, name) => record.conditions.find((c) => c.name === name) ?? null;
 export const shortText = (record) => { const c = conditionOf(record, "context"); return listed((c?.short ?? []).map((word) => SHORT[word](record, c.decisions))); };
@@ -117,14 +125,51 @@ export const shortText = (record) => { const c = conditionOf(record, "context");
 /** Why a request ended with no person's choice (`person.ended`). */
 export const ENDED = Object.freeze({ expired: "it expired", withdrawn: "it was withdrawn", closed: "its issue or pull request closed", "asked-again": "pi asked it again", answered: "a reply answered it", gone: "its record is gone", council: "a later release's council settled it" });
 
+/** Why a council that decides left one it would have settled to its person (`kept-<word>`, `COUNCIL_KEPT`, issue #1241), one clause each. */
+export const KEPT = Object.freeze({
+  fleet: () => "not every worker runs a release that takes a council's decision, or which do is not known",
+  item: () => "its issue changed, closed, was commented on or did not open",
+  request: () => "the request, or the automation it was asked under, changed",
+  waits: () => "another job waits or works on its issue",
+  before: () => "a council settled the same there once already",
+  "item-full": () => `councils settled ${COUNCIL_SETTLES.item} requests on this issue in 35 days, which is all they may`,
+  "day-full": (record) => `${record.project}'s councils settled ${COUNCIL_SETTLES.project} requests in 24 hours, which is all they may`,
+  uncapped: () => "the run it would let go on has no dollar cap",
+  restored: () => "Valkey's data was put back, or whether it was could not be told",
+  settings: () => "the council's settings in projects.json changed",
+  switch: () => "the council no longer decided",
+  count: () => "its votes no longer held by the settings as they were then",
+  unrecorded: () => "the audit file could not be written",
+  moved: () => "something changed in the moment it was written",
+  unread: () => "Valkey did not answer",
+});
+/** That clause for `record`, or null where no council that decides kept it. */
+export const keptText = (record) => { const word = /^kept-([a-z-]+)$/.exec(record?.why ?? "")?.[1]; return word === undefined ? null : KEPT[word]?.(record) ?? "a later release kept it, for a reason this one has no words for"; };
+/** How a person said no to what a council settled (`person.ended`), after "they". */
+export const SAID_NO = Object.freeze({ steered: "steered its run", cancelled: "stopped its run", withdrawn: "took the decision back before its run started", declined: "answered otherwise on the issue", closed: "closed the issue" });
+export const saidNoText = (record) => SAID_NO[record.person?.ended] ?? "said no to it";
+/**
+ * A council's mode in the words every page has for it: the file's, but for one that says `decide`, which decides only while its switch stands (`stands`, council-view.mjs `standingOf`),
+ * and where that was not read nobody says which of the two it is.
+ */
+export const councilModeText = (council, stands) => (council.mode !== "decide" ? `${council.mode} mode` : stands === null || stands === undefined ? "set to decide" : `${stands.mode} mode`);
+/** How a person says no to what a council settled while its run waits (`waits`) or works, after the sentence that says it settled it; `it` is how that page names the run. */
+export const sayNoText = (it, { waits = false } = {}) => `${waits ? "Cancel" : "Steer or stop"} ${it}, answer otherwise on the issue or close it, and it counts against the council.`;
+/** Whether a council settled it by itself, whatever a person did after. */
+export const settledBy = (record) => record?.settled !== null && record?.settled !== undefined;
+
 /** Why a request is on the floor (the count's `why`). */
 export const FLOOR = Object.freeze({
   security: "it is about security, which is always a person's",
   money: "it is about money, which is always a person's",
   gate: "its gate is one only a person decides",
+  "protected-change": "it is a change to a protected file, which is always a person's",
+  "goal-decision": "a goal waits for it, and what a goal waits for is always a person's",
+  "task-end": "it is how a task ends, which is always a person's",
   "named-choice": "it offers a choice of its own beside approve and decline",
   "over-cap": "it asks for more than its automation may raise",
   "no-choices": "it has no named choices",
+  act: "a member reads it as a thing no council may allow, such as access, a secret, a release or a deletion",
 });
 
 /** What the project's council may decide, against what this request is. */
@@ -210,7 +255,8 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
     case "failed": return `${whose} failed${record.votes.length > 0 ? `, with ${count(record.votes.length)} of ${count(record.members.length * record.rounds)} votes in` : ""}`;
     case "request-changed": return `it changed while ${whose} looked at it`;
     case "taken-over": return `a person took it over from ${whose}`;
-    case "would-settle": return choices ? html`${whose} is in shadow: it would choose ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and leaves the choice to you` : `${whose} is in shadow, and leaves the choice to you`;
+    case "would-settle": if (record.mode === "decide") return choices ? html`${whose} would have settled it as ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and did not: ${keptText(record) ?? "why is not known"}` : `${whose} would have settled it, and did not: ${keptText(record) ?? "why is not known"}`;
+      return choices ? html`${whose} is in shadow: it would choose ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and leaves the choice to you` : `${whose} is in shadow, and leaves the choice to you`;
     case "advised": return choices ? html`${whose} advises ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and you decide` : `${whose} advises, and you decide`;
     case "split": return choices ? html`${whose} split: ${chosenHtml(record, labelOf)}` : `${whose} split`;
     case "unsure": return choices ? html`${whose} was not sure: ${chosenHtml(record, labelOf)}` : `${whose} was not sure`;
@@ -225,7 +271,7 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
 /** The same to anyone else, and for an agent's copy, off the outcome's words alone: no choice, no member, no reason. */
 const VIEWER_SAYS = Object.freeze({
   flagged: "A member of the council flagged it, so a person decides this.", "cap-reached": "The council did not run, so a person decides this.", failed: "The council failed, so a person decides this.",
-  "request-changed": "It changed while the council looked at it, so a person decides this.", "taken-over": "A person took this over from the council.", "would-settle": "The council is in shadow, so a person decides this.", advised: "The council advises, and a person decides this.",
+  settled: "The council settled this, and its run went on.", "request-changed": "It changed while the council looked at it, so a person decides this.", "taken-over": "A person took this over from the council.", "would-settle": "The council is in shadow, so a person decides this.", advised: "The council advises, and a person decides this.",
   split: "The council split, so a person decides this.", unsure: "The council was not sure, so a person decides this.", "thin-context": "The council had too little to go on, so a person decides this.", "no-class": "The council could not say what kind of request it is, so a person decides this.", floor: "The council may not decide this, so a person does.", "outside-mandate": "The council may not decide this, so a person does.",
 });
 /** What anyone but an operator reads of a flagged request, where no record is at hand: a roadmap's row, which counts them. */
@@ -235,6 +281,7 @@ export function councilViewerText(record, now) {
   // One a later release wrote, or no record at all: it says nothing this build can read.
   if (state === null) return null;
   if (state !== "finished") return councilStandsWords(record, now).viewer;
+  if (record.mode === "decide" && councilLead(record) === "would-settle") return "The council would have settled it and something moved first, so a person decides this.";
   return VIEWER_SAYS[councilLead(record)] ?? "The council looked at it, and a person decides this.";
 }
 
@@ -250,7 +297,7 @@ export function councilFactHtml(record, now) {
 }
 
 /** Its outcomes in a few words, for a viewer's facts: "split, a member was unsure, so it went to a person". */
-export const councilOutcomeText = (record, now) => (record.state !== "finished" ? councilStandsWords(record, now)?.fact ?? "not known" : `${record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") || "not known"}, so it went to a person`);
+export const councilOutcomeText = (record, now) => (record.outcomes?.includes("settled") ? (record.person ? "settled, and a person said no" : "settled, and its run went on") : record.state !== "finished" ? councilStandsWords(record, now)?.fact ?? "not known" : `${record.outcomes.map((word) => councilOutcomeWords(word).short).join(", ") || "not known"}, so it went to a person`);
 
 /** "2 per API key, 1 per account", "flagged": what stands beside the fold's title. */
 function tallyHtml(record, labelOf, now) {

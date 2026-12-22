@@ -25,13 +25,13 @@ import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
-import { DECIDE_NOW_TEXT, decideNowForm, standsText } from "../council-part.mjs";
+import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
+import { DECIDE_NOW_TEXT, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
 import { workBody } from "./run.mjs";
-import { FIX_MARK, NO_MARK, RAISED_WORDS, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
+import { FIX_MARK, NO_MARK, RAISED_WORDS, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
 
 /** The page's own words, the WorkTask card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
@@ -138,6 +138,15 @@ export function taskStates(view) {
     if (councilHas(p.council, view.now)) said.push(tile({ title: TASK_WORDS.withCouncil, text: `${standsText(p.council, view.now)}. ${canAct(view) ? DECIDE_NOW_TEXT : "A person may decide it at any time."}`, acts: canAct(view) && typeof p.council.id === "string" ? decideNowForm(p.council) : null }));
     const d = draftStateOf(p, view);
     if (d !== null) said.push(tile({ mark: d.mark === "ask" ? ASK_MARK(view) : NO_MARK, title: d.title, text: d.text, acts: d.href ? html`<a class="link" href="${d.href}">${d.label}</a>` : null }));
+  }
+  // Issue #1241: what a council settled by itself, while the run that goes on by it works or waits: a person reads here that they were not asked, and how to say no.
+  const settled = asking.length > 0 ? null : settledHere(view)[0] ?? null;
+  if (settled !== null && ["work", "line"].includes(card?.lane) && [...(card.jobs ?? []), ...(card.waits ?? [])].includes(settled.settled.runId)) {
+    const n = count(settled.members.length);
+    const votes = html`<a class="link" href="${councilHref(settled.project, settled.id)}">Its votes</a>`;
+    said.push(settled.person === null
+      ? tile({ mark: READY_MARK, title: TASK_WORDS.settled, text: html`${n} of ${n} chose <span class="code">${settled.would}</span>, so pi went on at ${clockHtml(settled.settled.at, view.now)} without asking ${operator ? "you" : "a person"}. ${sayNoText("its run", { waits: card.lane === "line" })}`, acts: votes })
+      : tile({ mark: settled.unstopped === null ? NO_MARK : FIX_MARK, title: settled.unstopped === null ? "A person said no to the council" : "Its stop was not confirmed", text: settled.unstopped === null ? `They ${saidNoText(settled)}.` : "A person said no, and no machine has said that the run stopped. It is told again every minute until it has ended.", acts: votes }));
   }
   const pr = card?.pr ?? record?.pr ?? null;
   // Issue #1309: what went wrong on its pull request while a person is asked. The request holds any follow-up, so the answer is first.

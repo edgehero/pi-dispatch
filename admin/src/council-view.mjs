@@ -9,8 +9,10 @@
  * decisions are read only where `texts` says the load is an operator's. An agent gets the request's priority and counts and the
  * outcome's words (`agentCouncil`): a choice's key is a word the asking agent made up, so no agent is handed one.
  */
-import { COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
+import { COUNCIL_BAR, COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, COUNCIL_SETTLES, councilBar, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { COUNCIL_DAY_KEPT_MS, COUNCIL_LISTED, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
+import { councilModeNow, councilOf, makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
+import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { countCouncilRecord } from "./council-settings-view.mjs";
 
@@ -31,8 +33,8 @@ export const COUNCIL_ID_RE = /^[a-f0-9]{64}$/;
  * page says an outcome with these; the word itself stands beside them on a council's own page alone.
  */
 const OUTCOMES = Object.freeze({
-  settled: ["settled", "Decide mode, which waits for #1241: all chose the same, inside the mandate, with enough context, and the run goes on with it."],
-  "would-settle": ["it would have settled it", "Shadow mode: the same, but you decide, and the project counts whether you agreed.", "Shadow mode: the same, but a person decides, and the project counts whether they agreed."],
+  settled: ["its run went on", "Decide mode: all chose the same, inside the mandate, with enough context. The run goes on with it, audited as the council."],
+  "would-settle": ["it would have settled it", "Shadow mode: the same, but you decide, and the project counts whether you agreed. In decide mode: something moved before it could settle it.", "Shadow mode: the same, but a person decides, and the project counts whether they agreed. In decide mode: something moved before it could settle it."],
   advised: ["advised", "Advise mode: the votes become the recommendation; you decide.", "Advise mode: the votes become the recommendation; a person decides."],
   split: ["split", "Members chose different choices."],
   unsure: ["a member was unsure", "A member answered unsure, or left it to a person."],
@@ -135,28 +137,55 @@ function alikeOf(decisions, record) {
 }
 
 /**
- * The reader. `ofProject(project)` answers `{ rows, more, unreadable, day, tallies }`, `tallies` how often each council the project
- * had, by its setup's digest, would have settled a request and the person chose the same; `one(project, id, { texts })` `{ council, day, text, alike }`, or
+ * How a project's council stands (#1241): `{ mode, why, live, since, ended, proof, bar, lately, of, week }`. `mode` and `why` are the worker's own judgement (`councilModeNow`), `live` whether the switch is on
+ * whatever the file says, `since` `{ at, by }` while it is, `ended` `{ at, why }` since it is not, `proof` how the ten it stands on are, `bar` the one a press is judged by, `lately` its settles of
+ * 24 hours against `of`, and `week` what it settled and sent on in 7 days. `n` is the switch's number, so that a preview older than its last change is known, and `afterNo` how its ten
+ * stand once a person says no to a settle, `falls` where that puts it back in shadow. `entry` is the projects file's, `records` the project's newest and `held` its switch as it was read.
+ */
+export function councilStanding({ entry, records, held, lately, now }) {
+  const switched = held !== null && held.newer !== true;
+  const { mode, why } = councilModeNow(entry, held, records);
+  const recent = records.filter((r) => r.state === "finished" && r.endedAt >= now - COUNCIL_SETTLED_MS);
+  const settled = recent.filter((r) => r.settled).length;
+  const live = switched && held.on && held.older !== true;
+  const next = live ? [{ agreed: false }, ...held.proof].slice(0, COUNCIL_BAR.requests) : null;
+  const agreedNext = next?.filter((row) => row.agreed).length ?? 0;
+  return {
+    mode, why, live, n: switched ? held.n : 0, afterNo: next === null ? null : { requests: next.length, agreed: agreedNext, falls: agreedNext < COUNCIL_BAR.agreed }, since: switched && held.on ? { at: held.at, by: held.by } : null,
+    ended: switched && !held.on ? { at: held.ended.at, why: held.ended.why } : null,
+    proof: switched ? { requests: held.proof.length, agreed: held.proof.filter((row) => row.agreed).length } : null,
+    bar: councilBar(records, councilOf(entry), switched ? held : null), lately, of: COUNCIL_SETTLES.project,
+    week: { settled, sent: recent.length - settled },
+  };
+}
+
+/**
+ * The reader. `ofProject(project)` answers `{ rows, more, unreadable, day }`; `tallyOf(entry)` how often the council that the
+ * project `entry` of the projects file has now would have settled a request and the person chose the same, or null where it is off; `one(project, id, { texts })` `{ council, day, text, alike }`, or
  * `{ none: true }` for one that is not there or not this project's and `{ newer: true }` for one a later release wrote;
- * `settledOf(projects)` what their councils settled or would have settled in the last 7 days, newest first, each with that council's tally;
+ * `settledOf(entries)` what the councils of those projects, entries of the projects file or their ids alone, settled or would have settled in the last 7 days, newest first, each with that council's tally,
+ * and `back`, the ones that went back to shadow by themselves since;
  * `ofRows(rows)` the records of the parked rows' requests by council id, `ofRoadmap(ids)` the same for a roadmap's requests by their own ids,
  * the last one's where a request had two, and `{ damaged, id }` for one nobody can read, and `textsOf(ids)` the private halves of councils by id, an
- * operator's read alone. `settingsOf(project, council, { texts, fresh })` is what the project's Settings count of them (#1242, `countCouncilRecord`),
- * off the same kept read, or past it (`fresh`) for an act that says what its councils do now. Each throws on a client fault, which its callers say.
+ * operator's read alone. `settingsOf(project, council, { texts, fresh })` is what the project's Settings count of them (#1242, `countCouncilRecord`), `council`
+ * by its judges, its repositories and its mandate (`councilIdentity`), off the same kept read, or past it (`fresh`) for an act that says what its
+ * councils do now. Every count goes over the one list a settle is judged by (#1241, `councilRows`), the ten the project's switch keeps among it. Each throws on a client fault, which its callers say.
  */
 export function makeCouncilReads({ redis, now = Date.now }) {
   const store = makeCouncilStore({ redis, now });
+  const switches = makeCouncilSwitches({ redis, now });
   const lists = new Map();
   /** A day's money, or null once its key may be gone, three days after its last change: an empty day and a forgotten one read alike. */
   const dayOf = async (project, at) => (now() - Date.parse(`${utcDay(at)}T00:00:00Z`) < COUNCIL_DAY_KEPT_MS ? { at: utcDay(at), ...(await store.day(project, utcDay(at))) } : null);
-  /** A project's newest records, its day and its tallies, as read at most `COUNCILS_KEPT_MS` ago. */
+  /** How often `council` (`councilIdentity`, or a record of one) would have settled a request, and the person chose the same. */
+  const countOf = ({ records, held }, council) => { const { would, agreed } = councilShadowTally(records, council, held); return { would, agreed }; };
+  /** A project's newest records, its day and its switch, as read at most `COUNCILS_KEPT_MS` ago. */
   const listOf = async (project) => {
     const t = now();
     const kept = lists.get(project);
     if (kept && t - kept.at >= 0 && t - kept.at < COUNCILS_KEPT_MS) return kept.got;
-    const [{ records, unreadable }, day] = await Promise.all([store.list(project, { limit: COUNCIL_LISTED }), store.day(project)]);
-    const tallies = Object.fromEntries([...new Set(records.map((r) => r.setup).filter((setup) => setup !== null))].map((setup) => [setup, councilShadowTally(records, setup)]).map(([setup, { would, agreed }]) => [setup, { would, agreed }]));
-    const got = { records, unreadable, day, tallies };
+    const [{ records, unreadable }, day, { held }] = await Promise.all([store.list(project, { limit: COUNCIL_LISTED }), store.day(project), switches.read(project)]);
+    const got = { records, unreadable, day, held };
     lists.delete(project);
     lists.set(project, { at: t, got });
     if (lists.size > 50) lists.delete(lists.keys().next().value);
@@ -173,23 +202,53 @@ export function makeCouncilReads({ redis, now = Date.now }) {
   return {
     async settingsOf(project, council, { texts = false, fresh = false } = {}) {
       if (fresh) lists.delete(project);
-      const [{ records, unreadable }, decisions] = await Promise.all([listOf(project), store.decisions(project)]);
-      return countCouncilRecord({ records, unreadable, decisions, council, now: now(), readText: texts ? (id) => store.readText(id) : null });
+      const [{ records, unreadable, held }, decisions] = await Promise.all([listOf(project), store.decisions(project)]);
+      return countCouncilRecord({ records, unreadable, decisions, held, council, now: now(), readText: texts ? (id) => store.readText(id) : null });
     },
-    async settledOf(projects) {
+    async settledOf(entries) {
       const since = now() - COUNCIL_SETTLED_MS;
+      const projects = entries.map((entry) => (typeof entry === "string" ? entry : entry.id));
       const read = await Promise.all([...new Set(projects)].map(listOf));
-      const rows = read.flatMap(({ records, tallies }) => records.filter((r) => Number.isSafeInteger(r.endedAt) && r.endedAt >= since && ["settled", "would-settle"].some((word) => r.outcomes.includes(word))).map((record) => ({ record, tally: tallies[record.setup] ?? null }))).sort((a, b) => b.record.endedAt - a.record.endedAt);
+      // A council whose file still says decide, and whose switch went off by itself lately (#1241): told of where its project's requests come to a person again.
+      const back = entries.filter((entry) => entry?.council?.mode === "decide").map((entry) => ({ project: entry.id, held: read[[...new Set(projects)].indexOf(entry.id)]?.held ?? null }))
+        .filter(({ held }) => held !== null && held.newer !== true && !held.on && held.ended.why !== "person" && held.ended.at >= since)
+        .map(({ project, held }) => ({ project, ended: { at: held.ended.at, why: held.ended.why }, proof: { requests: held.proof.length, agreed: held.proof.filter((row) => row.agreed).length } }));
+      const rows = read.flatMap(({ records, held }) => records.filter((r) => Number.isSafeInteger(r.endedAt) && r.endedAt >= since && ["settled", "would-settle"].some((word) => r.outcomes.includes(word))).map((record) => ({ record, tally: record.setup === null ? null : countOf({ records, held }, record) }))).sort((a, b) => b.record.endedAt - a.record.endedAt);
       const shown = rows.slice(0, COUNCILS_SETTLED_SHOWN);
       // Whose the rest are, so that a reader finds them where they are listed: each project's own page.
       const rest = new Map();
       for (const { record } of rows.slice(shown.length)) rest.set(record.project, (rest.get(record.project) ?? 0) + 1);
-      return { rows: shown.map(({ record }) => record), more: rows.length - shown.length, rest: [...rest].sort(([, a], [, b]) => b - a), unreadable: read.reduce((n, r) => n + r.unreadable, 0), tallies: Object.fromEntries(shown.map(({ record, tally }) => [record.id, tally])) };
+      return { rows: shown.map(({ record }) => record), more: rows.length - shown.length, rest: [...rest].sort(([, a], [, b]) => b - a), unreadable: read.reduce((n, r) => n + r.unreadable, 0), back, tallies: Object.fromEntries(shown.map(({ record, tally }) => [record.id, tally])) };
+    },
+    /** Whether the council of `entry`, a project of the projects file, decides now and how its switch stands (#1241, `councilStanding`). */
+    async standingOf(entry, { fresh = false } = {}) {
+      if (fresh) lists.delete(entry.id);
+      const { records, held } = await listOf(entry.id);
+      return councilStanding({ entry, records, held, lately: await store.settledLately(entry.id), now: now() });
+    },
+    /** The council whose settle started the run `runId` (#1241), from before it is in line, or null for every other run. A job that goes on after a host was lost (`.r1`) is the same run. */
+    async ofRun(runId) {
+      const id = await store.ofRun(String(runId ?? "").replace(/\.r[1-9]$/, ""));
+      const record = id === null ? null : await store.read(id);
+      return record === null || record.newer ? null : record;
+    },
+    /** What the councils of `entries` settled by themselves since `since`, newest first (#1241): `[{ project, id, item, at, no }]`, `no` whether a person said no to it. Throws what its reads throw. */
+    async settledSince(entries, since) {
+      const read = await Promise.all(entries.map((entry) => listOf(entry.id)));
+      return read.flatMap(({ records }) => records.filter((r) => r.settled && r.settled.at >= since)).sort((a, b) => b.settled.at - a.settled.at).map((r) => ({ project: r.project, id: r.id, item: r.request.item, at: r.settled.at, no: r.person !== null }));
+    },
+    /** The councils that settled a request on `item`, `kind:owner/name#number`, in the last 35 days, newest first (#1241). */
+    async settledOn(item) {
+      const ids = await store.settledOn(item);
+      return ids.length === 0 ? [] : [...(await store.readMany(ids)).values()].filter((r) => r.settled);
+    },
+    async tallyOf(entry) {
+      return councilOn(entry?.council) ? countOf(await listOf(entry.id), councilOf(entry)) : null;
     },
     async ofProject(project) {
       const t = now();
-      const { records, unreadable, day, tallies } = await listOf(project);
-      return { rows: await clocked(records.slice(0, COUNCILS_SHOWN)), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day }, tallies };
+      const { records, unreadable, day } = await listOf(project);
+      return { rows: await clocked(records.slice(0, COUNCILS_SHOWN)), more: Math.max(0, records.length - COUNCILS_SHOWN), unreadable, day: { at: utcDay(t), ...day } };
     },
     async one(project, id, { texts = false } = {}) {
       const record = await store.read(id);

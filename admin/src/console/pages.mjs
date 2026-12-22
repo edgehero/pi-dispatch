@@ -79,7 +79,8 @@ import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
-import { gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
+import { councilDoor, uncappedHere } from "../council-door.mjs";
+import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
@@ -2163,6 +2164,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1242: what a project's council did and what it knows, for its Settings. The settings themselves are the projects file's
   // (`projectRead`), so the page has them, and its form, while Valkey does not answer. None of it for an agent, whose page has no card.
   const projectCouncilRead = async () => {
+    // A project's Overview says the mode in one word, and the file holds only half of it (#1241).
+    if (name === "project-home" && who?.role !== "agent") {
+      const entry = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).find((p) => p?.id === q.id) ?? null;
+      if (entry?.council?.mode === "decide") data.councilStands = typeof deps.fleet?.councils?.standingOf !== "function" ? null : await askedOr(() => deps.fleet.councils.standingOf(entry).catch(() => null), null);
+    }
     if (name !== "project" || data.projectView?.state !== "ready" || who?.role === "agent" || !deps.paths) return;
     const council = data.projectView.council ?? null;
     const operator = who?.role === "operator";
@@ -2176,7 +2182,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const priced = (() => { try { return deps.pricedModels?.() ?? []; } catch { return []; } })();
       data.councilChoices = { models: councilModelChoices({ council, triggers, priced }), deciders: builtinClassifierRefs() };
     }
-    if (council !== null) data.councilRecord = typeof deps.fleet?.councilRecord === "function" ? await askedOr(() => deps.fleet.councilRecord(q.id, council, { texts: operator }), { unread: true }) : { unread: true };
+    if (council !== null) data.councilRecord = typeof deps.fleet?.councilRecord === "function" ? await askedOr(() => deps.fleet.councilRecord(q.id, data.projectView.councilWho, { texts: operator }), { unread: true }) : { unread: true };
+    // Issue #1241: whether it decides now, and what is in the way of letting it: judged by what the press itself is (council-door.mjs).
+    if (!councilOn(council)) return;
+    const entry = data.projectView.councilEntry;
+    const sw = deps.fleet?.councilSwitch;
+    const [stands, hosts] = await Promise.all([typeof sw?.standing === "function" ? askedOr(() => sw.standing(entry, {}), null) : null, typeof sw?.hosts === "function" ? askedOr(() => sw.hosts(), null) : null]);
+    data.councilStands = stands;
+    data.councilDoor = councilDoor({ project: entry, stands, hosts, uncapped: uncappedHere({ triggersPath: deps.paths.triggersPath, capMicros: () => envelopeJobCap({ settingsFile: deps.paths.settingsFile, env: deps.env ?? {}, fs: files.fs }), fs: files.fs }) });
   };
   // Issue #1254: a project's Roadmap tab reads its store. A read that does not answer is said, never drawn as an empty roadmap.
   const roadmapRead = async () => {
@@ -2944,12 +2957,31 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const shown = who?.readOnly === true && got.text ? { ...got, text: { ...got.text, choices: [] } } : got;
     data.councils = ran === null ? shown : { ...shown, run: { host: ran.host, backend: ran.backend } };
   };
+  // Issue #1241: how often the council the project has now agreed with a person, beside its latest: which council that is, its judges
+  // and its mandate, is the snapshot's to say, and the list itself waits for nothing. No agent is told it, as before.
+  const councilTallyRead = async () => {
+    const project = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).find((p) => p?.id === q.id) ?? null;
+    if (!reads.includes("councils") || q.run || who?.role === "agent" || !project?.council || typeof deps.fleet?.councils?.tallyOf !== "function") return;
+    data.councilTally = await askedOr(() => deps.fleet.councils.tallyOf(project).catch(() => null), null);
+    if (project.council.mode === "decide" && typeof deps.fleet.councils.standingOf === "function") data.councilStands = await askedOr(() => deps.fleet.councils.standingOf(project).catch(() => null), null);
+  };
+  // Issue #1241: what councils settled by themselves on the task open here, for its story, and the council whose settle let this run go on. No agent is told a choice.
+  const taskCouncilsRead = async () => {
+    if (who?.role === "agent" || !reads.includes("taskRequests") || typeof boardQuery?.open !== "string" || typeof deps.fleet?.councils?.settledOn !== "function") return;
+    data.taskCouncils = await askedOr(() => deps.fleet.councils.settledOn(boardQuery.open).catch(() => ({ unread: true })), { unread: true });
+  };
+  const runCouncilRead = async () => {
+    // A job with no record yet waits or works, which is when a person's no still stops something, so it is asked about each of those.
+    const record = data.run?.record ?? null;
+    if (name !== "run" || who?.role === "agent" || (record !== null && record.startedBy !== "council") || typeof deps.fleet?.councils?.ofRun !== "function") return;
+    data.runCouncil = await askedOr(() => deps.fleet.councils.ofRun(record?.recoveryOf ?? q.id).catch(() => null), null);
+  };
   // Issue #1240: what the councils of the projects that have one settled lately, or would have, on Needs you. What each was asked and
   // its choices in words are an operator's, and a read-only console's hold no choice: its votes stand as keys there.
   const councilsSettledRead = async () => {
     if (!reads.includes("councilsSettled") || !data.snapshot) return;
     const councils = deps.fleet?.councils;
-    const projects = (Array.isArray(data.snapshot.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p?.council).map((p) => p.id);
+    const projects = (Array.isArray(data.snapshot.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p?.council);
     if (projects.length === 0) return;
     const gone = { unreachable: true };
     const got = typeof councils?.settledOf !== "function" ? gone : await askedOr(() => councils.settledOf(projects).catch(() => gone), gone);
@@ -2957,6 +2989,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const texts = got.unreachable || got.rows.length === 0 || !operatorRead || who?.chat === true ? null : await askedOr(() => councils.textsOf(got.rows.map((r) => r.id)).catch(() => null), null);
     const said = (text) => ({ words: typeof text?.ask === "string" ? text.ask : null, choices: who?.readOnly === true || !Array.isArray(text?.choices) ? [] : text.choices });
     data.councilsSettled = texts === null ? got : { ...got, texts: Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, said(text)])) };
+  };
+  // Issue #1241: Home's one line for what councils settled in the last day with nobody asked, read only where a project's council is set to decide.
+  const homeSettledRead = async () => {
+    if (name !== "overview" || who?.role === "agent" || !data.snapshot || typeof deps.fleet?.councils?.settledSince !== "function") return;
+    const deciding = (Array.isArray(data.snapshot.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p?.council?.mode === "decide");
+    if (deciding.length > 0) data.homeSettled = await askedOr(() => deps.fleet.councils.settledSince(deciding, now - 86_400_000).catch(() => null), null);
   };
   const projectSkillsRead = async () => {
     if (!reads.includes("projectSkills")) return;
@@ -3072,7 +3110,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead, taskCouncilsRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -3133,7 +3171,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const recordReads = async () => {
     await runRead();
     await together([
-      childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
+      childrenRead, runCouncilRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
         await possibleCallsRead();

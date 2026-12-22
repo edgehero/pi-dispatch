@@ -112,6 +112,8 @@ import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SC
 import { parseSubscriptions, SUBSCRIPTIONS_VERSION } from "@edgehero/pi-dispatch/subscriptions";
 import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, passwordDeclinedOf, refusedDatabaseOf, replyErrorCode, urlShown, useValkeyContext, valkeyContextFromKeys, VALKEY_COMMAND_TIMEOUT_MS, VALKEY_CONTEXT_KEYS, replyErrorClass, REPLY_CODES_BY_CLASS, REPLY_CODES_OF_CREDENTIALS } from "@edgehero/pi-dispatch/connection";
 import { pointerState } from "./deployment-pointer.mjs";
+import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
+import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
@@ -6753,6 +6755,25 @@ export function createFleetReader(
     taskDrafts: makeTaskDraftService({ redis }),
     // And the tasks of a project with no forge, which stand in a store of their own (folder-task-view.mjs).
     folderTasks: folderTaskService,
+    /**
+     * Issue #1241: the switch that lets a project's council decide, for the two presses and the page that draws them. `standing(entry)` is how it stands now (`standingOf`), null where Valkey
+     * did not answer; `hosts()` every live worker's row, or null where they are not all known; `open` and `close` the worker's own two writes, `{ unread: true }` where one may or may not have landed.
+     */
+    councilSwitch: {
+      standing: (entry, options = { fresh: true }) => withTimeout(councilReads.standingOf(entry, options), FLEET_READ_TIMEOUT_MS, null).catch(() => null),
+      hosts: async () => { const live = await readLiveHosts(redis, { now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null); return Array.isArray(live?.hosts) && live.incomplete === undefined && live.unreachable === undefined ? live.hosts : null; },
+      open: async ({ project, by, uncapped }) => {
+        const at = async () => makeCouncilSwitches({ redis, now: nowFn }).open({ project, by, uncapped, records: (await makeCouncilStore({ redis, now: nowFn }).list(project.id, { limit: COUNCIL_LISTED })).records });
+        const got = await withTimeout(at(), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true }));
+        councilReads.forget();
+        return got;
+      },
+      close: async ({ project, by }) => {
+        const got = await withTimeout(makeCouncilSwitches({ redis, now: nowFn }).close({ project, why: "person", by }), FLEET_READ_TIMEOUT_MS, { unread: true }).catch(() => ({ unread: true }));
+        councilReads.forget();
+        return got;
+      },
+    },
     // Issue #1175: an answer or a withdrawal this console wrote. Drops the question store's read and the parked
     // rows' pending-answer scan, each otherwise kept for DOLLAR_RECORDS_TTL_MS, so the next snapshot's counts (Overview,
     // Needs you, Needs a look, Parked, the lanes) read the record as it now stands; and for DOLLAR_RECORDS_TTL_MS after it keeps
