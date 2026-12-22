@@ -426,7 +426,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // A To do (issue #1470): reported, ticked, held until a day, and released.
     "todo-report": "todo-report", "todo-tick": "todo-tick", "todo-hold": "todo-hold", "todo-release": "todo-release",
     "approval-end": "approval-end",
-    "council-take-over": "council-take-over",
+    "council-take-over": "council-take-over", "council-decide-on": "council-decide-on", "council-decide-off": "council-decide-off",
     "answer-withdraw": "answer-withdraw",
     steer: "steer",
     "steer-withdraw": "steer-withdraw",
@@ -510,7 +510,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
-    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "answer-withdraw": ["jobId", "queue"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -551,7 +551,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
   // Issue #1359 (row 5): New automation's own add, a person's.
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
-  assert.equal(ACTIONS.length, 190 + SETUP_ACTION_NAMES.length);
+  // Issue #1241: a council let decide, and put back in shadow.
+  assert.equal(ACTIONS.length, 192 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -563,7 +564,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -843,6 +844,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Withdraw the question", "Withdrew the question on web#1360 (gh-ask)"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/ops#16", askedRunId: "gh-ups", cue: "action" } } }, twice(U.todoWithdrawn), null, "Withdraw the To do", "Withdrew the To do on ops#16 (gh-ups)"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
+    ["council-decide-on", { payload: { kept: { project: "api", writes: true } } }, ["Back to shadow, at once and without a Confirm", "Put it back in shadow"], { action: "council-decide-off", body: { project: "api" } }, "Let the council decide", "api's council decides"],
+    ["council-decide-off", { payload: { kept: { project: "api", writes: true } } }, twice("Let it decide again on the project's page, once it meets the bar"), null, "Back to shadow", "api's council is back in shadow: every request comes to you"],
     ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
@@ -4186,7 +4189,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete", "council-decide-on", "council-decide-off"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -11776,10 +11779,10 @@ test("a sign-in end to end through a real Valkey and a real host worker: its fra
 /** The deployment with a council on web, and what the file says of it now. */
 function councilDeployment(over = {}) {
   const { dir, paths } = deployment();
-  const council = storedCouncil(parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The notes-canary stays with the person.", decisionModel: "openrouter/typesafe/jev-1.13", ...over }, "council", "x"));
-  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects: [{ id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }, null, 2)}\n`);
+  const council = storedCouncil(parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], maxCostUsd: "0.80", mandate: { classes: ["convention", "scope"], gates: ["budget-raise"] }, notes: "The notes-canary stays with the person.", decisionModel: "openrouter/typesafe/jev-1.13", ...over }, "council", "x"));
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], council }, { id: "docs", members: ["github:acme/docs"] }] }, null, 2)}\n`);
   const now = () => parseProjects(read(paths.projectsFile), paths.projectsFile)[0].council;
-  const form = (c, change = {}) => ({ project: "web", whole: "1", drawn: councilDrawn(now()), mode: c.mode, rounds: "2", maxCostUsd: "0.30", dayUsd: "3.00", maxMinutes: "5", notes: c.notes, decisionModel: c.decisionModel, "role-1": "risk", "model-1": "anthropic/claude-opus-5-5", "looks-1": "what cannot be undone", "role-2": "cost", "model-2": "openai/gpt-5.2", "may-convention": true, "may-scope": true, "may-budget-raise": true, ...change });
+  const form = (c, change = {}) => ({ project: "web", whole: "1", drawn: councilDrawn(now()), mode: c.mode, rounds: "2", maxCostUsd: "0.80", dayUsd: "3.00", maxMinutes: "5", notes: c.notes, decisionModel: c.decisionModel, "role-1": "risk", "model-1": "anthropic/claude-opus-5-5", "looks-1": "what cannot be undone", "role-2": "cost", "model-2": "openai/gpt-5.2", "may-convention": true, "may-scope": true, "may-budget-raise": true, ...change });
   /** What the fleet reader says the council did and does now; a test moves it. */
   const live = { running: 0, tally: { would: 0, agreed: 0 } };
   const fleet = { snapshot: async () => ({}), councilRecord: async () => structuredClone(live) };
@@ -11828,6 +11831,220 @@ test("issue #1242: the page's form through the real pipeline: a preview in words
   assert.equal(lastWrite(c).outcome, "failed");
 });
 
+/** The deployment above with a council that met its bar, the switch the worker's own over a Valkey in this process, and live workers of this release. */
+async function decideDeployment({ missed = 0, hosts = [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }], cap = "2.00" } = {}) {
+  const { fakeCouncilRedis } = await import("../../worker/test/helpers/council-redis.mjs");
+  const { councilOf, makeCouncilSwitches } = await import("../../worker/src/council-decide.mjs");
+  const { makeCouncilStore } = await import("../../worker/src/council-record.mjs");
+  const { councilStanding } = await import("../src/council-view.mjs");
+  const d = councilDeployment();
+  const entry = () => parseProjects(read(d.paths.projectsFile), d.paths.projectsFile)[0];
+  const id = (n) => n.toString(16).padStart(64, "0");
+  const records = Array.from({ length: 10 }, (_, i) => ({ id: id(i + 1), at: T0 - (i + 1) * 60_000, endedAt: T0 - i * 60_000, state: "finished", ...councilOf(entry()), settles: true, look: true, ask: id(100 + i), outcomes: ["would-settle"], settled: null, person: { agreed: i >= missed, at: T0 - i * 60_000 } }));
+  const redis = Object.assign(fakeCouncilRedis(), { clock: () => T0 });
+  const world = { d, entry, records, hosts, redis, switches: makeCouncilSwitches({ redis, now: () => T0 }), down: false, calls: [] };
+  const answer = (name, fn) => async (...args) => { world.calls.push(name); return world.down === true || world.down === name ? (name === "standing" || name === "hosts" ? null : { unread: true }) : fn(...args); };
+  d.a.env = { PI_MAX_COST_USD: cap };
+  // One automation that asks questions a council could answer, at the deployment's own cap.
+  writeFileSync(d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }] }));
+  d.a.fleet.councilSwitch = {
+    standing: answer("standing", async (one) => councilStanding({ entry: one, records: world.records, held: (await world.switches.read(one.id)).held, lately: await makeCouncilStore({ redis, now: () => T0 }).settledLately(one.id), now: T0 })),
+    hosts: answer("hosts", async () => world.hosts),
+    open: answer("open", (args) => world.switches.open({ ...args, records: world.records })),
+    close: answer("close", ({ project, by }) => world.switches.close({ project, why: "person", by })),
+  };
+  world.mode = () => entry().council.mode;
+  world.held = async () => (await world.switches.read("web")).held;
+  return world;
+}
+
+test("issue #1241: a person lets a council decide: a danger preview that says what it means, judged again at the Confirm, the file and then the switch; and back to shadow at once", async () => {
+  const w = await decideDeployment();
+  const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+  const p = await c.act("council-decide-on", { project: "web" });
+  assert.equal(p.status, 200, p.text);
+  const got = p.json();
+  assert.notEqual(got.atOnce, true, "never without a Confirm");
+  assert.deepEqual(got.summary.slice(0, 9), [
+    "Let web's council decide",
+    "When all 2 members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked",
+    "At most 3 requests on one issue in 35 days, and 10 of web in 24 hours. The rest come to you",
+    "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
+    "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
+    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or answer otherwise on the issue, up to 35 days after",
+    "At 8 of its newest 10 or fewer it is back in shadow by itself",
+    "Settled requests stay on Needs you for 7 days, each with its council run",
+    "For requests asked from now on. Kept in projects.json, with a switch in Valkey",
+  ]);
+  assert.match(got.html, /class="confirm confirm--danger"/);
+  assert.match(got.html, /Person only/);
+  assert.match(got.html, /Audited as council-decide-on/);
+  assert.deepEqual([w.mode(), await w.held()], ["shadow", null], "a preview writes nothing");
+  const done = await c.confirm("council-decide-on", got.ticket);
+  assert.equal(done.status, 200, done.text);
+  const held = await w.held();
+  assert.deepEqual([w.mode(), held.on, held.by, held.proof.length], ["decide", true, "alice", 10]);
+  assert.equal(JSON.parse(read(w.d.paths.projectsFile)).version, 5, "so that a worker of 5.8.1 refuses the file and settles nothing by halves");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome, lastWrite(c).actor.name], ["council-decide-on", "ok", "alice"]);
+  assert.equal(lastWrite(c).target, "web's council", "whose council, and not only the file that holds every project's");
+  assert.equal((await c.act("council-decide-on", { project: "web" })).json().unchanged, true);
+  // Back: the page's form confirms it by itself, and both halves are written.
+  const back = await c.act("council-decide-off", { project: "web" });
+  assert.equal(back.json().atOnce, true, back.text);
+  w.calls.length = 0;
+  assert.equal((await c.confirm("council-decide-off", back.json().ticket)).status, 200);
+  assert.deepEqual([w.mode(), (await w.held()).on, (await w.held()).ended], ["shadow", false, { at: T0, why: "person", by: "alice" }]);
+  assert.equal(w.calls[0], "close", "the switch first: it holds for every settle that is not written yet");
+  assert.equal((await c.act("council-decide-off", { project: "web" })).json().unchanged, true);
+  // A file that somebody wrote decide into by hand: the press writes the switch alone, and only a person makes it.
+  assert.equal(JSON.parse(read(w.d.paths.projectsFile)).version, 4, "and an older release reads the file again");
+  writeFileSync(w.d.paths.projectsFile, read(w.d.paths.projectsFile).replace('"mode": "shadow"', '"mode": "decide"').replace('"version": 4', '"version": 5'));
+  const byHand = await c.both("council-decide-on", { project: "web" });
+  assert.equal(byHand.confirm.status, 200, byHand.confirm.text);
+  assert.equal((await w.held()).on, true);
+});
+
+test("issue #1241: nothing opens a council's switch but a person at their page with the bar met, every worker of this release and a cap on every run; each is asked again at the Confirm", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const [what, over, words] of [
+    ["the bar", { missed: 2 }, /8 of its newest 10 agreed, and 9 have to/],
+    ["an older worker", { hosts: [{ name: "mini1", jobDataVersion: "99" }, { name: "mini2", jobDataVersion: "21", version: "5.6.2" }] }, /mini2 runs 5\.6\.2, which would take the run that goes on for one a person answered/],
+    ["a worker that says nothing", { hosts: [{ name: "old" }] }, /old runs an older release/],
+    ["workers nobody could read", { hosts: null }, /Which workers run, and on which release, could not be read/],
+    ["no worker at all", { hosts: [] }, /could not be read/],
+    ["no dollar cap", { cap: "" }, /asks questions a council could answer, and its runs have no dollar cap at all/],
+  ]) {
+    const w = await decideDeployment(over);
+    if (what === "no dollar cap") writeFileSync(w.d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }] }));
+    if (what === "no dollar cap") writeFileSync(w.d.paths.settingsFile, "{}");
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const before = read(w.d.paths.projectsFile);
+    const no = await c.act("council-decide-on", { project: "web" });
+    assert.equal(no.status, 409, `${what}: ${no.text}`);
+    assert.match(no.json().error, words, what);
+    assert.deepEqual([read(w.d.paths.projectsFile), await w.held()], [before, null], what);
+  }
+  // Between the preview and its Confirm: a miss that comes in, a worker that comes back on an older release, Valkey gone.
+  for (const [what, move, words] of [
+    ["a miss", (w) => { w.records[0].person = { agreed: false, at: T0 }; w.records[1].person = { agreed: false, at: T0 }; }, /8 of its newest 10 agreed/],
+    ["an older worker", (w) => { w.hosts = [{ name: "mini2", jobDataVersion: "21" }]; }, /mini2 runs an older release/],
+    ["Valkey", (w) => { w.down = true; }, /could not be read/],
+  ]) {
+    const w = await decideDeployment();
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const p = await c.act("council-decide-on", { project: "web" });
+    move(w);
+    const late = await c.confirm("council-decide-on", p.json().ticket);
+    assert.notEqual(late.status, 200, what);
+    assert.match(late.text, words, what);
+    assert.deepEqual([w.mode(), await w.held()], ["shadow", null], `${what}: nothing of it was written`);
+  }
+  // A preview from before somebody put it back: their word is newer than that Confirm, also where the file and the bar say again what they said then.
+  const stale = await decideDeployment();
+  const s = await start({ paths: stale.d.paths, a: stale.d.a, env: stale.d.a.env });
+  const old = await s.act("council-decide-on", { project: "web" });
+  assert.equal((await s.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  assert.equal((await s.both("council-decide-off", { project: "web" })).confirm.status, 200);
+  const again = await s.confirm("council-decide-on", old.json().ticket);
+  assert.notEqual(again.status, 200);
+  assert.match(again.text, /since this preview/);
+  assert.deepEqual([stale.mode(), (await stale.held()).on], ["shadow", false]);
+  assert.equal((await s.both("council-decide-on", { project: "web" })).confirm.status, 200, "and a new preview opens it");
+  // The file landed and the switch did not: it says which half there is, and that alone lets nothing be settled.
+  const half = await decideDeployment();
+  const c = await start({ paths: half.d.paths, a: half.d.a, env: half.d.a.env });
+  const p = await c.act("council-decide-on", { project: "web" });
+  half.down = "open";
+  const torn = await c.confirm("council-decide-on", p.json().ticket);
+  assert.notEqual(torn.status, 200);
+  assert.match(torn.text, /projects\.json says decide, which alone works as shadow/);
+  assert.doesNotMatch(torn.json().html, /[Nn]othing was changed/, "half of it was");
+  assert.deepEqual([half.mode(), await half.held()], ["decide", null]);
+  // Nobody but a person: an agent's token, a viewer, the fleet chat, a kept page, a console that takes no changes.
+  for (const name of ["council-decide-on", "council-decide-off"]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(name, { project: "web" }, await c.cookieFor(token))).status, 403, name);
+    assert.deepEqual([PAGE_ASKABLE_ACTIONS.includes(name), actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], [false, "person", []], name);
+  }
+  // Back to shadow while Valkey does not answer: the file says it, which is enough, and so does the press.
+  const off = await decideDeployment();
+  const o = await start({ paths: off.d.paths, a: off.d.a, env: off.d.a.env });
+  assert.equal((await o.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const back = await o.act("council-decide-off", { project: "web" });
+  off.down = "close";
+  const said = await o.confirm("council-decide-off", back.json().ticket);
+  assert.equal(said.status, 200, said.text);
+  assert.match(said.text, /its switch may still be on\. projects\.json says shadow, and by that alone nothing is settled/);
+  assert.equal(off.mode(), "shadow");
+  // And where the file moved meanwhile and is not written: the switch went off first, so nothing is settled, and it says so.
+  const moved = await decideDeployment();
+  const m = await start({ paths: moved.d.paths, a: moved.d.a, env: moved.d.a.env });
+  assert.equal((await m.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const late = await m.act("council-decide-off", { project: "web" });
+  writeFileSync(moved.d.paths.projectsFile, `${read(moved.d.paths.projectsFile)}\n`);
+  const kept = await m.confirm("council-decide-off", late.json().ticket);
+  assert.notEqual(kept.status, 200);
+  assert.match(kept.text, /Its switch is off, so every request comes to a person all the same/);
+  assert.deepEqual([moved.mode(), (await moved.held()).on], ["decide", false]);
+});
+
+test("issue #1241: a cancel of a run a council let go on says that it is a person's no and what that does, before it and after it; an agent's says nothing of it", async () => {
+  const w = await decideDeployment();
+  const runId = "gh-council-118";
+  let asked = [];
+  const councils = { ofRun: async (id) => { asked.push(id); return id === runId ? { id: "c", project: "web", person: null } : null; } };
+  Object.assign(w.d.a.fleet, { councils, cancelActive: async () => ({ ack: "w1" }) });
+  const rm = { ...RM, planCancelQueued: async ({ jobId }) => ({ plan: { jobId, queue: "pi-jobs", attemptsMade: 0, stalledCounter: 0, waiting: null } }), cancelQueuedJob: async ({ jobId }) => ({ ok: true, jobId, queue: "pi-jobs" }) };
+  const c = await start({ paths: w.d.paths, a: { ...w.d.a, rm }, env: w.d.a.env });
+  assert.equal((await c.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  // Ten of ten agreed: one no leaves nine, which is the bar.
+  const first = await c.both("cancel-queued", { jobId: runId, queue: "pi-jobs" });
+  assert.match(first.preview.summary.join("\n"), /web's council let this run go on, so this is a person's no to it\.$/m);
+  assert.equal(first.confirm.json().change.summary, `Cancelled queued job ${runId}, a no to web's council`);
+  await w.switches.count({ project: "web", id: "f".repeat(64), at: T0, agreed: false, ask: "f".repeat(64), ...(({ setup, mandate }) => ({ setup, mandate }))(await w.held()) });
+  for (const [name, body, after] of [["cancel-queued", { jobId: runId, queue: "pi-jobs" }, "is back in shadow"], ["cancel-active", { jobId: runId }, "goes back to shadow"]]) {
+    const got = await c.both(name, body);
+    assert.match(got.preview.summary.join("\n"), /With it 8 of its newest 10 agreed, and 9 have to, so it goes back to shadow\./, name);
+    assert.equal(got.confirm.json().change.summary, `Cancelled ${name === "cancel-active" ? "running" : "queued"} job ${runId}, a no to web's council, which ${after}`);
+  }
+  // Any other run, and one a person said no to already.
+  assert.doesNotMatch((await c.act("cancel-queued", { jobId: "gh-other", queue: "pi-jobs" })).text, /council/);
+  const quiet = (got) => got.text.replaceAll(runId, "the-run");
+  councils.ofRun = async () => ({ id: "c", project: "web", person: { ended: "steered" } });
+  assert.doesNotMatch(quiet(await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" })), /council/);
+  // Valkey that does not answer keeps nobody from cancelling, and an agent's cancel says nothing of what a person thinks.
+  councils.ofRun = async () => { throw new Error("ECONNREFUSED"); };
+  assert.equal((await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" })).status, 200);
+  asked = [];
+  councils.ofRun = async (id) => { asked.push(id); return { id: "c", project: "web", person: null }; };
+  const agent = await c.act("cancel-queued", { jobId: runId, queue: "pi-jobs" }, await c.cookieFor(AGENT_TOKEN));
+  assert.ok(!quiet(agent).includes("council") || agent.status !== 200, agent.text);
+  assert.deepEqual(asked, []);
+});
+
+test("issue #1241: a change that makes another council of one that decides puts it in shadow in the same write, and no Undo lets it decide again", async () => {
+  const w = await decideDeployment();
+  const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+  assert.equal((await c.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  // A cap says nothing of who judges: it goes on deciding.
+  assert.equal((await c.both("council-settings", { project: "web", dayUsd: "2.00" })).confirm.status, 200);
+  assert.deepEqual([w.mode(), (await w.held()).on], ["decide", true]);
+  const p = await c.act("council-settings", { project: "web", add: ["product"] });
+  assert.ok(p.json().summary.includes("It stops deciding: it is another council then, in shadow until you let it decide again"), p.text);
+  const done = await c.confirm("council-settings", p.json().ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual([w.mode(), (await w.held()).on, (await w.held()).ended.why, w.entry().council.mandate.classes.includes("product")], ["shadow", false, "person", true]);
+  const undo = c.sessions.flashes.at(-1)?.inverse ?? done.json().change?.inverse;
+  assert.deepEqual(undo, { action: "council-settings", body: { project: "web", remove: ["product"] } }, "what it puts back is the mandate alone");
+  // Out of decide by the mode alone has no Undo: the press that goes there is another one.
+  const again = await decideDeployment();
+  const k = await start({ paths: again.d.paths, a: again.d.a, env: again.d.a.env });
+  assert.equal((await k.both("council-decide-on", { project: "web" })).confirm.status, 200);
+  const off = await k.both("council-settings", { project: "web", mode: "advise" });
+  assert.equal(off.confirm.status, 200);
+  assert.equal(off.confirm.json().change?.inverse ?? k.sessions.flashes.at(-1)?.inverse ?? null, null);
+  assert.match(off.preview.undo?.bar ?? off.preview.undo ?? off.preview.html, /Let it decide again on the project's page|Let it decide again on the project&#39;s page/);
+});
+
 test("issue #1242: an agent token narrows a council and does nothing else with one, and is told no word of a person's; no kept page asks for any of it", async () => {
   const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
@@ -11845,7 +12062,7 @@ test("issue #1242: an agent token narrows a council and does nothing else with o
     const got = await c.act("council-narrow", body, agent);
     assert.ok(got.status !== 200 || got.json().unchanged === true, `${JSON.stringify(body)}: ${got.text}`);
   }
-  for (const now of [{ running: 1 }, { tally: { would: 2, agreed: 2 } }, { unread: true }]) {
+  for (const now of [{ running: 1 }, { unread: true }]) {
     Object.assign(d.live, now);
     const more = await c.act("council-narrow", { project: "web", remove: ["scope"] }, agent);
     assert.equal(more.status, 403, more.text);
@@ -11878,7 +12095,7 @@ test("issue #1242: a narrowing that also stops the council, begins its record ag
     return [got.atOnce, got.summary.filter((line) => /record|council that/.test(line))];
   };
   assert.deepEqual(await ask(fewer), [true, []]);
-  assert.deepEqual(await ask(fewer, { tally: { would: 9, agreed: 8 } }), [false, ["Its shadow record starts again: 9 requests counted so far, 8 agreed, and those were another council's"]]);
+  assert.deepEqual(await ask(fewer, { tally: { would: 9, agreed: 8 } }), [true, []], "fewer kinds are the same council, whose record stands (issue #1241)");
   assert.deepEqual(await ask(fewer, { running: 1 }), [false, ["The council that waits or votes now ends, and its request comes to you"]]);
   assert.deepEqual(await ask(d.form(d.council, { dayUsd: "2.00" }), { tally: { would: 9, agreed: 8 } }), [true, []], "a day's cap keeps the record");
   // Off, and nothing else in the press, is at once even while one votes, and its banner says that one ended. An agent's token still asks.
@@ -11890,7 +12107,7 @@ test("issue #1242: a narrowing that also stops the council, begins its record ag
   assert.equal(off.confirm.status, 200, off.confirm.text);
   assert.match(String(doneBannerHtml(off.confirm.json().change)), /web&#39;s council is off[^]*The council that waited or voted then has ended, and its request comes to you\. Changed by alice/);
   assert.equal((await c.both("council-settings", off.confirm.json().change.inverse.body)).confirm.status, 200, "and its Undo starts it again");
-  assert.deepEqual(await ask(fewer, { unread: true }), [false, ["Its shadow record, where it has one, starts again", "A council that waits or votes now ends, and its request comes to you"]]);
+  assert.deepEqual(await ask(fewer, { unread: true }), [false, ["A council that waits or votes now ends, and its request comes to you"]]);
   const blind = await start({ paths: d.paths });
   assert.equal((await blind.act("council-settings", fewer)).json().atOnce, false, "a console that reads no councils never applies one unasked");
 });
@@ -11908,7 +12125,7 @@ test("issue #1242: a first council says first, and alone, why none starts yet; i
   assert.match(bar, /<details class="wf-fold"><summary>[^]*?<\/svg><b>The lines of the file<\/b>/);
   assert.match(bar, />Save the council<\/button>/);
   const [, value] = /<button class="btn btn--sm" type="button" data-put="maxCostUsd" data-put-value="([\d.]+)">/.exec(bar) ?? [];
-  assert.ok(Number(value) > 0.3, bar);
+  assert.ok(Number(value) > 0.8, bar);
   assert.match(bar, /what its votes cost is spent<\/li><li>\$[\d.]+ holds every vote/, "right under the cap it is about");
   // The press puts that amount in the form, and the form asks again: now it holds every vote, and no press is offered.
   const again = (await c.act("council-settings", { ...first, maxCostUsd: value })).json();
@@ -11942,7 +12159,7 @@ test("issue #1242: the whole form is the whole form: what it leaves out is gone,
     ["one drawn by nothing", { ...d.form(d.council), drawn: undefined, mode: "advise" }, 200, /From shadow to advise/],
     ["the floor", { project: "web", classes: ["security"] }, 400, /names security, which no council decides/],
     ["the floor, put back by an Undo", { project: "web", add: ["money"] }, 400, /names money, which no council decides/],
-    ["decide", { project: "web", mode: "decide" }, 400, /is not in this release/],
+    ["decide", { project: "web", mode: "decide" }, 400, /no change of the settings lets a council decide/],
     ["a member put back on a model another has", { project: "web", put: [{ role: "third", model: "anthropic/claude-opus-5-5" }] }, 400, /on an earlier member's model/],
     ["members that are none", { project: "web", put: ["risk"] }, 400, /put must be a list of members/],
     ["an order that is none", { project: "web", order: "risk" }, 400, /order must be a list of members/],

@@ -294,6 +294,86 @@ test("accepted human text is staged in the event input without changing the reta
 	assert.ok(f.calls.some(([name, text]) => name === "comment" && text.includes("/approve")), "the existing console trail still says what was decided");
 });
 
+test("issue #1241: a run that goes on by a council's decision is known for one before anything is spent, meets every gate with a reserve of its own, and its record names the council", async () => {
+	const council = "e".repeat(64);
+	const told = [];
+	const f = setup({ councilRuntime: { decided: async () => false, started: async (args) => { told.push([...f.calls.map(([name]) => name)]); told.push(args); } } });
+	const text = "The council of project api settled this request, and no person did: approve.";
+	const actor = { kind: "council", id: council };
+	f.runtime.before = async (input) => { f.calls.push(["approval-before", input]); return { ok: true, request: { ...request, decision: { ...request.decision, actor, text } }, decision: { ...decision, text }, audit: { ...audit, actorKind: "council", actorId: council } }; };
+	const out = await runJob(jobOf({ maxCostMicros: 3_000_000 }), f.deps);
+	assert.equal(out.outcome, "completed");
+	assert.deepEqual(told, [["approval-before"], { council, runId: "gh-reply-649" }]);
+	const order = f.calls.map(([name]) => name);
+	assert.ok(order.includes("count") && order.indexOf("count") < order.indexOf("container"), "its own reserve, before its container");
+	assert.equal(f.captured().approvalDecision.text, text, "and the agent reads whose word it is not");
+	assert.deepEqual([out.approval.actorKind, out.approval.actorId], ["council", council]);
+	// One that reads its decision as a person's tells no council anything.
+	told.length = 0;
+	const person = setup({ councilRuntime: { decided: async () => false, started: async (args) => told.push(args) } });
+	await runJob(jobOf(), person.deps);
+	assert.deepEqual(told, []);
+});
+
+test("issue #1241: no run goes on by a council's word without a dollar cap: refused by the worker that takes it, before the mint and every reserve, and the question is a person's again", async () => {
+	const council = "e".repeat(64);
+	const question = (uncapped) => {
+		const f = setup({ councilRuntime: { decided: async () => false, started: async () => {}, uncapped: async (args) => { f.calls.push(["uncapped", args]); return uncapped(); } } });
+		f.deps.approvalRuntime = null;
+		const answer = { actor: { kind: "council", id: council }, text: "x", continuation: "gh-reply-649" };
+		f.deps.questionRuntime = { started: async () => ({ ok: true, at: 1 }), notStarted: async () => {}, afterRun: async () => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: null }), before: async () => ({ continuation: { record: { id: "f".repeat(64), generation: 1, mode: "fresh", cue: "decision", answer }, question: {}, commentBody: "x", jobId: "gh-reply-649" } }) };
+		return f;
+	};
+	const job = (over = {}) => { const { approvalRequestId: _a, gates: _g, ...rest } = jobOf(over); return { ...rest, resume: undefined, questionContinuation: { id: "f".repeat(64), generation: 1 } }; };
+	for (const [maxCostMicros, open, words] of [[null, true, /so the question is open again and waits for a person/], [undefined, true, /open again/], [null, false, /ask for it on the item/]]) {
+		const f = question(async () => open);
+		const out = await runJob(job({ maxCostMicros }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, out.budgetReserved, out.question.id], ["policy", "council-uncapped", false, "f".repeat(64)]);
+		assert.deepEqual(f.calls.map(([name]) => name), ["uncapped", "comment"], "nothing else was asked: no mint, no reserve, no container");
+		assert.deepEqual(f.calls[0][1], { council, runId: "gh-reply-649" });
+		assert.match(f.calls[1][1], words);
+	}
+	// A store that did not answer starts nothing and is tried again.
+	const down = question(async () => { throw new Error("down"); });
+	await assert.rejects(runJob(job({ maxCostMicros: null }), down.deps), (e) => e.reason === "container-never-started" && e.budgetReserved === false);
+	assert.deepEqual(down.calls.map(([name]) => name), ["uncapped"]);
+	// The store gave it back and its answer was lost: the retry finds its question open, and says so too.
+	const back = question(async () => assert.fail("given back already"));
+	back.deps.questionRuntime.before = async () => ({ refused: "council-uncapped", record: { id: "f".repeat(64), generation: 1, mode: "fresh", cue: "decision", state: "open" } });
+	const retried = await runJob(job({ maxCostMicros: null }), back.deps);
+	assert.deepEqual([retried.outcome, retried.reason, back.calls.map(([name]) => name)], ["policy", "council-uncapped", ["comment"]]);
+	assert.match(back.calls[0][1], /so the question is open again and waits for a person/);
+	// With a cap it goes on, a cap of nothing included; and a person's own answer needs none.
+	for (const maxCostMicros of [2_000_000, 0]) { const f = question(async () => assert.fail("a run with a cap")); assert.equal((await runJob(job({ maxCostMicros }), f.deps)).outcome, "completed", String(maxCostMicros)); }
+	const person = question(async () => assert.fail("a person's own"));
+	const before = person.deps.questionRuntime.before;
+	person.deps.questionRuntime.before = async () => { const got = await before(); got.continuation.record.answer.actor = { kind: "operator", id: council }; return got; };
+	assert.equal((await runJob(job({ maxCostMicros: null }), person.deps)).outcome, "completed");
+	// A run that is recovered keeps what it was started by, and there is no question left to give back.
+	const again = question(async () => assert.fail("nothing to give back"));
+	again.deps.questionRuntime = null;
+	const { questionContinuation: _q, ...recovery } = job({ maxCostMicros: null });
+	const out = await runJob({ ...recovery, byCouncil: true, recoveryOf: "gh-reply-649" }, again.deps);
+	assert.deepEqual([out.outcome, out.reason, again.calls.map(([name]) => name)], ["policy", "council-uncapped", ["comment"]]);
+});
+
+test("issue #1241: a bare answer on an item whose request a council settled ends there: said on the issue, recorded, no run, and nothing spent", async () => {
+	for (const [word, reason] of [["overruled", "council-overruled"], ["same", "council-decided"]]) {
+		const asked = [];
+		const f = setup({ councilRuntime: { personSays: async ({ job }) => (asked.push(job.kind), { word, text: `Said: ${word}.` }), decided: async () => false } });
+		const out = await runJob(jobOf({ approvalRequestId: undefined }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, out.budgetReserved, asked], ["policy", reason, false, ["github"]]);
+		assert.deepEqual(f.calls, [["comment", `Said: ${word}.`]], "the comment alone: no approval read, no mint, no reserve, no container");
+	}
+	// Where a council settled and something did not answer: tried again, with nothing said and nothing started.
+	const down = setup({ councilRuntime: { personSays: async () => ({ error: true }), decided: async () => false } });
+	await assert.rejects(runJob(jobOf({ approvalRequestId: undefined }), down.deps), (e) => e.reason === "container-never-started" && e.budgetReserved === false);
+	assert.deepEqual(down.calls, []);
+	// Any other comment is the ordinary way's.
+	const f = setup({ councilRuntime: { personSays: async () => null, decided: async () => false } });
+	assert.equal((await runJob(jobOf(), f.deps)).outcome, "completed");
+});
+
 test("issue #1240: an approval a run parks on goes to the project's council after the park, and its decision is told before anything is spent", async () => {
 	const seen = [];
 	const councilRuntime = { afterPark: async (args) => (seen.push(["park", args]), { council: "d".repeat(64) }), decided: async (args) => (seen.push(["decided", args]), true) };

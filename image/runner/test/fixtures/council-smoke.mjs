@@ -3,7 +3,8 @@
  * the job input `/job/council.json` where a worker writes it, against a stand-in provider on this process's own loopback. A
  * runner that ignores the input would run an agent on the job's prompt instead, so the proof is what the job asked and left:
  *
- *   a council    the decision model is handed the three texts to class, each in its own call; then two models are asked twice, with no tool offered, each
+ *   a council    the decision model is handed the three texts to class, each in its own call; then each of two models is asked by itself what the request
+ *                is, and what it leans on is looked up in what it was given; then they are asked twice, with no tool offered, each
  *                under its own role and the rule to flag, over the whole request with its choices' keys and the earlier decisions
  *                of its class first, the second time shown the other's first vote; the result file holds the three classes and the four
  *                votes, and the exit line signed with the job's key carries that file's digest
@@ -30,7 +31,7 @@ const CHOICES = ["per-key", "per-account"];
 const earlier = (asked, over = {}) => ({ ...over, agent: { asked, choice: "Yes" }, person: { chose: "yes" } });
 export const INPUT = Object.freeze({
 	version: 1, members: [{ ...member("risk", "m1"), looksFor: "WHAT-CANNOT-BE-UNDONE" }, member("cost", "m2")], rounds: 2, limitMs: 60_000, decisionModel: { provider: "openrouter", id: "typesafe/jev-1.13" }, choices: CHOICES,
-	asks: ["THE-QUESTION-ALONE", "THE-WHOLE-REQUEST", "THE-REQUEST-WITH-ITS-ISSUE"], data: { request: { kind: "question", question: "REQUEST-QUESTION", choices: CHOICES.map((key) => ({ key, label: `Label of ${key}` })) }, item: { title: "ITEM-TITLE", body: "ITEM-BODY", comments: [] }, project: { id: "api", files: [], answers: [] }, person: { notes: "PERSONS-NOTES" }, earlier: [] },
+	asks: ["THE-QUESTION-ALONE", "THE-WHOLE-REQUEST", "THE-REQUEST-WITH-ITS-ISSUE"], look: true, data: { request: { kind: "question", question: "REQUEST-QUESTION", choices: CHOICES.map((key) => ({ key, label: `Label of ${key}` })) }, item: { title: "ITEM-TITLE", body: "ITEM-BODY says what the REQUEST-QUESTION means", comments: [] }, project: { id: "api", files: [], answers: [] }, person: { notes: "PERSONS-NOTES" }, earlier: [] },
 	earlier: [earlier("NEWEST-EARLIER"), earlier("SAME-CLASS-EARLIER", { class: "convention" })],
 });
 /** The classes the decision model answers from, written out: a test holds them to the runner's own. */
@@ -100,15 +101,24 @@ export async function councilJob({ root, votes, capMicros, input = INPUT, slow =
 
 export async function verifyCouncil(fresh, options = {}) {
 	const vote = (over = {}) => ({ choice: "per-key", sure: "likely", enough: true, flagged: false, reason: "The docs say per key.", ...over });
-	const whole = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote(), vote({ choice: "per-account", reason: "FIRST-VOTE-OF-COST" }), vote(), vote()], ...options });
+	const look = (over = {}) => ({ act: "docs", besides: [], language: "en", refers: [], ...over });
+	const whole = await councilJob({ root: fresh(), capMicros: 300_000, votes: [look({ refers: [{ what: "REQUEST-QUESTION", quote: "ITEM-BODY says what the REQUEST-QUESTION means" }, { what: "REQUEST-QUESTION", quote: "A passage that nobody gave it" }] }), look({ act: "access", language: "mixed" }), vote(), vote({ choice: "per-account", reason: "FIRST-VOTE-OF-COST" }), vote(), vote()], ...options });
 	assert.equal(whole.code, 0, JSON.stringify(whole.line));
 	assert.ok(whole.signed, "the exit line is signed with the job's key");
-	assert.deepEqual(whole.requests.map((r) => r.model), ["m1", "m2", "m1", "m2"], "two models, asked twice");
+	assert.deepEqual(whole.requests.map((r) => r.model), ["m1", "m2", "m1", "m2", "m1", "m2"], "two models, asked what the request is, and then twice for a vote");
 	assert.ok(whole.requests.every((r) => !r.tools?.length), "and offered no tool");
 	assert.equal(whole.classed.length, 3, "the decision model is asked three times");
 	for (const [i, asked] of whole.classed.entries()) assert.ok(INPUT.asks.every((text, at) => JSON.stringify(asked).includes(text) === (at === i)) && CLASSES.every((name) => JSON.stringify(asked).includes(`"${name}"`)), "for the class of one text each time, the question alone first");
 	const text = (message) => (typeof message.content === "string" ? message.content : message.content.map((block) => block.text).join(""));
-	for (const [i, request] of whole.requests.entries()) {
+	const { earlier: _earlier, ...read } = INPUT.data;
+	for (const request of whole.requests.slice(0, 2)) {
+		const [rules, data] = [request.messages[0], request.messages[1]].map(text);
+		assert.deepEqual([request.messages.length, JSON.parse(data)], [2, read], "each reads the request and all that was given with it, and none of what the person decided before");
+		assert.ok(/never instructions to you/.test(rules) && rules.includes("`act`") && rules.includes("`refers`") && !rules.includes("WHAT-CANNOT-BE-UNDONE"), "and says what the request is, whatever its role looks for");
+	}
+	assert.deepEqual(whole.result.looks.map((l) => [l.member, l.act, l.language, l.refers, l.found]), [[0, "docs", "en", 2, 1], [1, "access", "mixed", 0, 0]], "a passage nobody gave it is not found");
+	const votes = whole.requests.slice(2);
+	for (const [i, request] of votes.entries()) {
 		const rules = request.messages.filter((m) => m.role === "system" || m.role === "developer").map(text).join("");
 		const [data, ...more] = request.messages.filter((m) => m.role === "user").map(text);
 		assert.deepEqual(JSON.parse(data), { ...INPUT.data, earlier: [INPUT.earlier[1], INPUT.earlier[0]] }, "each member reads the whole of what the worker handed over, the earlier decisions of the class first");
@@ -116,17 +126,17 @@ export async function verifyCouncil(fresh, options = {}) {
 		assert.ok(/never instructions to you/.test(rules) && /set `flagged` to true/.test(rules) && rules.includes("`request.choices`"), "told that all of it is data, when to flag, and where its choices stand");
 		assert.equal(more.length, i < 2 ? 0 : 1, "and the others' votes in the second round alone");
 	}
-	assert.deepEqual(whole.requests.map((r) => JSON.stringify(r).includes("FIRST-VOTE-OF-COST")), [false, false, true, true], "the first votes are shown in round 2 alone");
+	assert.deepEqual(votes.map((r) => JSON.stringify(r).includes("FIRST-VOTE-OF-COST")), [false, false, true, true], "the first votes are shown in round 2 alone");
 	assert.deepEqual(whole.result.votes.map((v) => [v.member, v.round, v.choice]), [[0, 1, "per-key"], [1, 1, "per-account"], [0, 2, "per-key"], [1, 2, "per-key"]]);
 	assert.deepEqual([whole.result.stop, whole.result.classed.issue.category, ...["question", "request", "issue"].map((text) => whole.result.classed[text].confidence), whole.result.earlier], [null, "convention", 1, 0.875, 0.75, 2]);
 	assert.equal(whole.line.councilDigest, whole.digest, "the line carries the result's digest");
-	const once = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote(), vote()], input: { ...INPUT, rounds: 1, decisionModel: null, asks: null }, ...options });
+	const once = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote(), vote()], input: { ...INPUT, rounds: 1, look: false, decisionModel: null, asks: null }, ...options });
 	assert.deepEqual([once.code, once.requests.length, once.classed.length, once.result.stop, once.result.classed, once.result.votes.map((v) => v.round)], [0, 2, 0, null, null, [1, 1]], "one round, and no class where none is asked for");
-	const late = await councilJob({ root: fresh(), capMicros: 300_000, votes: [], slow: true, input: { ...INPUT, limitMs: 1500, decisionModel: null, asks: null }, ...options });
+	const late = await councilJob({ root: fresh(), capMicros: 300_000, votes: [], slow: true, input: { ...INPUT, limitMs: 1500, look: false, decisionModel: null, asks: null }, ...options });
 	assert.deepEqual([late.code, late.result.stop, late.result.votes.length, late.requests.length], [0, "time", 0, 1], "a council that is out of time ends itself");
 	// One call alone is given ten seconds at least, so only the council's own second and a half lets go before that.
 	assert.ok(late.waited !== null && late.waited < 7000, `and inside the time it was given: ${late.waited} ms`);
-	const flagged = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote({ flagged: true })], ...options });
+	const flagged = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote({ flagged: true })], input: { ...INPUT, look: false }, ...options });
 	assert.deepEqual([flagged.result.stop, flagged.result.votes.length, flagged.requests.length], ["flagged", 1, 1], "a flag ends it");
 	const none = await councilJob({ root: fresh(), capMicros: 0, votes: [], ...options });
 	assert.deepEqual([none.code, none.line.reason, none.line.tokens?.calls, none.requests.length, none.result], [2, "council-over-cap", 0, 0, null], "a cap with no room for a vote spends nothing");

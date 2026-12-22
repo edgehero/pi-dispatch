@@ -483,6 +483,48 @@ test("issue #1240: a question goes to the council once its park is done, in the 
 	}
 });
 
+// Issue #1241: the run a council's answer starts. Who answered is read off the question's own store at its pickup, and everything after says so.
+test("issue #1241: a run that goes on by a council says so in its question, its prompt and its record, touches nobody, and no field of its job can say it", { skip }, async () => {
+	const d = await deployment();
+	const council = "c".repeat(64);
+	const told = [];
+	const councilRuntime = { afterPark: async () => ({ council }), decided: async (args) => (told.push(["decided", args]), false), started: async (args) => (told.push(["started", args]), undefined) };
+	d.setExit({ reason: "awaiting-input", file: { ask: { key: "limits", cue: "decision", options: "choice", choices: [{ key: "fix", label: "Fix it now" }, { key: "skip", label: "Leave it" }], question: "Fix it or leave it?" }, withdraw: [] } });
+	const asked = await runJob(review(d.repo), d.deps({ councilRuntime }));
+	const { record } = await d.store.read(asked.question.id);
+	const continuation = questionContinuationJobId(record, "council");
+	const settled = await d.store.settle({ id: record.id, generation: 1, council, decisionId: "council-x", judge: () => ({ choice: "fix", text: "The council of project api settled this request, and no person did: fix.", continuation, beside: [] }) });
+	assert.equal(settled.ok, true, JSON.stringify(settled));
+	d.calls.length = 0;
+	d.setExit({ reason: null, file: null });
+	const fields = continuationFields(settled.record);
+	// Whatever somebody writes into the job, it is a person's or a council's answer by the store alone.
+	const cont = await runJob({ ...fields, startedBy: undefined, maxCostMicros: 2_000_000, questionInput: { by: "person" } }, d.deps({ councilRuntime, queueJobId: continuation }));
+	assert.deepEqual([cont.outcome, cont.question], ["completed", { id: record.id, generation: 1, role: "continue", mode: "fresh", cue: "decision", by: "council" }]);
+	assert.deepEqual(d.seen().questionInput, { key: "limits", cue: "decision", options: "choice", text: "Fix it or leave it?", choice: { key: "fix", label: "Fix it now" }, by: "council", askedRunId: record.askedRunId });
+	assert.equal(d.calls.some(([name]) => name === "touch"), false, "nobody touched it");
+	assert.deepEqual(told, [["started", { council, runId: continuation }]]);
+	const { buildRecord } = await import("../src/run-history.mjs");
+	const recordOf = (result, data = fields) => buildRecord({ job: { id: continuation, data, attemptsMade: 0 }, result, startedAt: "a", endedAt: "b" });
+	assert.deepEqual([recordOf(cont).startedBy, recordOf(cont).question.by], ["council", "council"]);
+	// Drive's run first, and by the council's word now: both are in it.
+	const drive = { startedBy: "roadmap-drive", roadmapDrive: { project: "api", roadmap: "a".repeat(16) } };
+	assert.deepEqual([recordOf(cont, { ...fields, ...drive }).startedBy, recordOf(cont, { ...fields, ...drive }).roadmapDrive.project], ["council", "api"]);
+	for (const result of [{ ...cont, question: { ...cont.question, by: "person" } }, { ...cont, question: { ...cont.question, by: undefined } }]) assert.deepEqual([recordOf(result).startedBy, Object.hasOwn(recordOf(result).question, "by")], [undefined, false]);
+	assert.equal(recordOf(cont, { ...fields, startedBy: "council" }).startedBy, "council");
+	assert.equal(recordOf({ ...cont, question: undefined }, { ...fields, startedBy: "council" }).startedBy, undefined, "a job's own word for it is none");
+	// An approval the same, by its decision's actor.
+	const approval = { requestId: "d".repeat(64), action: "budget-raise", decision: "approved", actorKind: "council", actorId: council, decidedAt: 5 };
+	assert.equal(recordOf({ outcome: "completed", approval }).startedBy, "council");
+	assert.equal(recordOf({ outcome: "completed", approval: { ...approval, actorKind: "operator" } }).startedBy, undefined);
+	// And the prompt: the same question, and whose word the answer is.
+	const { withQuestion } = await import("../src/prompt-fence.mjs");
+	const by = withQuestion("X", d.seen().questionInput);
+	assert.match(by, /answered: by the project's council, which is other models voting\. No person answered/);
+	assert.ok(!by.includes("how they answered"));
+	assert.match(withQuestion("X", { ...d.seen().questionInput, by: undefined }), /how they answered \(their answer is the comment quoted above\)/);
+});
+
 test("issue #1240: a reply that answers nothing, and a run that asks nothing, tell no council anything", { skip }, async () => {
 	const d = await deployment();
 	const seen = [];

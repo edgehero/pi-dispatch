@@ -504,6 +504,29 @@ test("a restore keeps a run record newer than the backup, and --check lists it, 
 	assert.match(run.printed.out, /kept 1 run record\(s\) newer than the backup/);
 });
 
+test("a restore that puts Valkey back marks it for the councils before a worker starts, whatever comes of the rest, and --files-only and --check mark nothing (issue #1241)", async () => {
+	const d = deployment();
+	seed(d);
+	const seen = join(d.state, "logs", "councils", "seen.json");
+	put(seen, '{"n":40}\n');
+	const { folder, manifest } = await backedUp(d);
+	assert.ok(!manifest.entries.some((e) => e.name.includes("councils/seen.json")), "what this host saw of Valkey is no part of a backup: it says which of the two is the older");
+	for (const argv of [["--check"], ["--yes", "--files-only"]]) {
+		assert.equal(await runRestore([folder, ...argv], deps(d, []).deps), 0);
+		assert.equal(readFileSync(seen, "utf8"), '{"n":40}\n', argv.join(" "));
+	}
+	const log = [];
+	let atStart = null;
+	const writers = fakeWriters(log).map((w) => ({ ...w, start: async () => { atStart ??= readFileSync(seen, "utf8"); return w.start(); } }));
+	assert.equal(await runRestore([folder, "--yes"], deps(d, log, { writers }).deps), 0);
+	assert.deepEqual([JSON.parse(atStart), JSON.parse(readFileSync(seen, "utf8"))], [{ restored: true }, { restored: true }], "there before the first writer started");
+	// Half a volume is an older one as well, and nothing after it went back.
+	put(seen, '{"n":41}\n');
+	const broken = { ...fakeValkey([]), restore: async () => ({ ok: false, why: "tar" }) };
+	assert.notEqual(await runRestore([folder, "--yes"], deps(d, [], { valkeyHost: async () => broken }).deps), 0);
+	assert.deepEqual(JSON.parse(readFileSync(seen, "utf8")), { restored: true });
+});
+
 test("a restore without a terminal or --yes is refused, and one whose volume has no Valkey here asks for --files-only", async () => {
 	const d = deployment();
 	seed(d);

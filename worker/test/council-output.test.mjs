@@ -6,10 +6,10 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { COUNCIL_OUTPUT_MAX_BYTES, readCouncilOutput } from "../src/council-output.mjs";
-import { agreed, convention, hex, outputOf, oneClass } from "./helpers/council-fixtures.mjs";
+import { agreed, convention, hex, lookedAt, outputOf, oneClass } from "./helpers/council-fixtures.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-const record = { asked: true, members: [{ role: "risk" }, { role: "cost" }], rounds: 2, request: { choices: ["per-key", "per-account"] } };
+const record = { asked: true, look: true, members: [{ role: "risk" }, { role: "cost" }], rounds: 2, request: { choices: ["per-key", "per-account"] } };
 /** The file as a runner leaves it, with the digest its signed line carried. */
 function left(value, { digest, link = false } = {}) {
 	const dir = tempDir("pd-council-output-");
@@ -29,6 +29,23 @@ test("a whole vote is read: the stop, the class, each vote without its reason, a
 	for (const stop of ["unanswered", "time", "cost", "lost"]) assert.equal(read({ ...outputOf([["per-key"]]), stop })?.stop, stop, "what came in before it stopped is kept");
 	assert.equal(read({ ...outputOf([]), stop: "lost", classed: null }).votes.length, 0);
 	assert.equal(read(outputOf(agreed(), { earlier: 7 })).earlier, 7, "how many earlier decisions the members read");
+});
+
+test("what each member said the request is comes before every vote, whole and in order, or the file is nobody's (issue #1241)", () => {
+	const two = () => lookedAt(2, { refers: 2, found: 1 });
+	assert.deepEqual(read(outputOf(agreed(), { looks: two() })).looks, two());
+	const at = (i, over) => { const looks = lookedAt(2); Object.assign(looks[i], over); return looks; };
+	for (const [what, looks] of Object.entries({
+		"one member's missing": lookedAt(1), "none at all": [], "one too many": lookedAt(3), "another order": lookedAt(2).reverse(), "the same member twice": at(1, { member: 0 }), "no list": {}, "nothing": null, "a word no contract knows": at(0, { act: "merge" }), "no act": at(0, { act: undefined }),
+		"a language in words": at(0, { language: "English" }), "more found than named": at(0, { found: 1 }), "fewer than none": at(0, { refers: -1, found: -1 }), "a count in words": at(0, { refers: "1" }), "more than the runner allows": at(0, { refers: 21, found: 21 }), "a word of the request": at(0, { what: "the runbook" }), "a cost below nothing": at(0, { costMicros: -1 }),
+	})) assert.equal(read(outputOf(agreed(), { looks })), null, what);
+	// Ended before the votes, it keeps what it has, and a vote is never read behind half of them.
+	assert.equal(read({ ...outputOf([], { looks: lookedAt(1) }), stop: "unanswered" }).looks.length, 1);
+	assert.equal(read({ ...outputOf([["per-key"]], { looks: lookedAt(1) }), stop: "time" }), null);
+	// A council that was not asked has none, and a file that says otherwise is not its own.
+	const unasked = (value) => { const { dir, digest } = left(value); return readCouncilOutput({ dir, digest, record: { ...record, look: undefined } }); };
+	assert.deepEqual(unasked(outputOf(agreed(), { looks: [] })).looks, []);
+	assert.equal(unasked(outputOf(agreed())), null);
 });
 
 test("only the bytes the signed line named: no digest, another file's, a link, too large a file, no file", () => {

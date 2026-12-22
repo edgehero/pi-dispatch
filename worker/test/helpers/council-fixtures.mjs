@@ -12,8 +12,10 @@ export const approval = (over = {}) => ({ version: 1, requestId: hex("a"), state
 /** One answer of the decision model, and the three texts of a request answered alike, as the runner writes them. */
 export const oneClass = (category = "convention", confidence = 0.92) => ({ category, confidence, probabilities: { ...Object.fromEntries(ANSWER_CLASSIFICATIONS.map((name) => [name, (1 - confidence) / (ANSWER_CLASSIFICATIONS.length - 1)])), [category]: confidence } });
 export const convention = (...as) => ({ question: oneClass(...as), request: oneClass(...as), issue: oneClass(...as) });
+/** What each member said the request is before it voted (issue #1241): a change of code, in English, that leans on nothing. */
+export const lookedAt = (members = 2, over = {}) => Array.from({ length: members }, (_, member) => ({ member, act: "code", besides: [], language: "en", refers: 0, found: 0, costMicros: 4000, ms: 900, ...over }));
 /** The runner's result for `votes`, each `[choice, over]`, in the order it asks. */
-export function outputOf(votes, { members = 2, stop = null, classed = convention(), earlier = 5 } = {}) {
-	return { version: 1, stop, classed, earlier, votes: votes.map(([choice, over = {}], i) => ({ member: i % members, round: Math.floor(i / members) + 1, choice, sure: "likely", enough: true, flagged: false, reason: `Why ${i}.`, costMicros: 9000, ms: 1200, ...over })) };
+export function outputOf(votes, { members = 2, stop = null, classed = convention(), looks = votes.length > 0 ? lookedAt(members) : [], earlier = 5 } = {}) {
+	return { version: 1, stop, classed, looks, earlier, votes: votes.map(([choice, over = {}], i) => ({ member: i % members, round: Math.floor(i / members) + 1, choice, sure: "likely", enough: true, flagged: false, reason: `Why ${i}.`, costMicros: 9000, ms: 1200, ...over })) };
 }
 export const agreed = (choice = "per-key") => [[choice], [choice], [choice], [choice]];

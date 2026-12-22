@@ -630,11 +630,11 @@ test("a read of what waits begun before a person's change is never kept after it
   assert.deepEqual(await service.waitingNow(["web"]), { rows: [] }, "asked again");
 });
 
-test("the sixteen states a request can be in, in the card's order; what a council alone may settle says what it waits for", () => {
-  assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "A To do", "With the council", "Settled by the council", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
-  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title, said]) => [title, /#\d+/.exec(said)[0]]), [["Settled by the council", "#1241"]]);
+test("the seventeen states a request can be in, in the card's order, and none of them waits for a later release", () => {
+  assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "A To do", "With the council", "Settled by the council", "Back in shadow", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
+  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title]) => title), []);
   const drawn = String(needsStates(viewOf(null)));
-  assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 16);
+  assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 17);
   assert.ok(!drawn.includes("<button") && !drawn.includes("<a "), "nothing to press on a state that is not there");
   // To a viewer they speak of the person who decides, never of the reader.
   for (const role of ["viewer", "agent"]) for (const panel of [needsStates, needsHow]) assert.doesNotMatch(text(panel(viewOf(null, { role }))).replace("Nothing needs you", ""), /\byour?\b/i, `${role} ${panel.name}`);

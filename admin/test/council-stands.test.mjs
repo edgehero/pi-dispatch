@@ -324,7 +324,7 @@ test("Decide now's plan says whose worker is gone, and one in a mode this build 
   // The same record, read by a console an hour ahead of its worker: Valkey says it was written a minute ago.
   const hour = votes({ at: NOW - 60 * MIN, startedAt: NOW - 60 * MIN, deadlineAt: NOW - 55 * MIN });
   assert.deepEqual([(await (await at(hour)).plan()).plan.overdue, (await (await at(hour, MIN)).plan()).plan.overdue], [true, false]);
-  const later = votes({ mode: "decide" });
+  const later = votes({ mode: "a-later-mode" });
   const world = await at(later);
   assert.match((await world.plan()).refusal, /^a newer release runs this council in a mode this console does not know, .*answer the request itself\. Nothing was changed$/);
   const plan = { ...(await (await at(votes())).plan()).plan, council: later.id };

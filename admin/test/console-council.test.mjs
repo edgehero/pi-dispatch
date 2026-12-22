@@ -13,7 +13,7 @@ import { dataUnread } from "../src/console/panels/common.mjs";
 import { councilHref, councilLead, councilViewerText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
 // behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
@@ -35,7 +35,7 @@ test("the card's council, whole: what it judged, each vote and why, the seven co
   for (const words of [`“${ASK.ask}”`, "pi asked in gh-2f6a , on api#131", "Per API key per-key each key gets its own limit; matches how keys are billed", "Priority blocking", "The request 2 blocks, 2 choices, 3 details, 2 images, 3 links", "Classed as a product decision, 0.81; a convention 0.12, a how-to 0.04. The least sure of three readings: the question"]) assert.ok(request.includes(words), `${words} in ${request}`);
   const votes = said(html, "p-wco-votes");
   for (const words of ["risk claude-opus-5-5 Per API key Per API key likely enough context $0.031", "maintainer gpt-5.2 Per account Per account unsure enough context $0.018", "cost claude-haiku-5-5 Per account Per API key likely enough context $0.004", "cost: Per API key the council · likely Per key is 40 lines in this run. Per account is a second pull request. In round 1, Per account: One counter per account is the smaller change.", "In round 2 each member saw the others' first votes and reasons"]) assert.ok(votes.includes(words), `${words} in ${votes}`);
-  assert.equal([...panel(html, "p-wco-votes").matchAll(/<details class="wf-fold"( open)?>/g)].map(([, open]) => Boolean(open)).join(), "true,false,false", "the first reason open");
+  assert.equal([...panel(html, "p-wco-votes").matchAll(/<details class="wf-fold"( open)?>/g)].map(([, open]) => Boolean(open)).join(), "true,false,false,false", "the first reason open, and what each said the request is after them");
   const count = said(html, "p-wco-count");
   for (const words of ["Every member answered 3 of 3, in 2 rounds and 2m 40s", "Inside its caps $0.05 of $0.30 ; api today $0.41 of $3.00", "Enough context all 3 said yes; api has notes and they read 23 earlier decisions, of the 5 it needs", "Not flagged no member found instructions in the request", "Not on the floor not security, no money, and it has named choices", "Not all agree 2 of 3 chose Per API key; the maintainer chose Per account, unsure", "Outside the mandate a product decision; api's council may not decide those", "So it goes to you , with the council's lean: Per API key.", "Worker code counts, never a model. api's council is in shadow, so a settled vote would have come to you too."]) assert.ok(count.includes(words), `${words} in ${count}`);
   assert.deepEqual([...panel(html, "p-wco-count").matchAll(/<li><svg class="ic ic--sm" aria-hidden="true"><use href="#i-([a-z]+)">/g)].map((m) => m[1]), ["done", "done", "done", "done", "done", "refused", "refused"]);
@@ -240,6 +240,8 @@ test("the project's latest: newest first and bounded, each with what it came to 
   assert.ok(text(await drawCouncil({ run: null, councils: [], council: null })).includes("api has no council Every request comes straight to you."));
   const off = await drawCouncil({ run: null, councils: [CARD()], council: { ...API_COUNCIL, mode: "off" }, role: "viewer" });
   assert.ok(text(off).includes("api has no council Every request comes straight to a person.") && text(off).includes("api#131"), "what it judged before is still there");
+  // Its file says decide, and the switch says whether it does; where that was not read, nobody says which (#1241).
+  for (const [stands, words] of [[{ mode: "decide" }, "decides · 3 members"], [{ mode: "shadow", why: "switch-off" }, "in shadow · 3 members"], [null, "set to decide · 3 members"]]) assert.ok(text(await drawCouncil({ run: null, councils: [CARD()], council: DECIDING, stands })).includes(words), words);
   // Where a person changes what the page says, they go to the project's own council settings (#1242); a viewer changes nothing.
   const SET = 'href="/projects/api/settings#p-proj-council"';
   assert.ok(!off.includes("#p-proj-council"), "a viewer turns nothing on");

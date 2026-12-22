@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ANSWER_CLASSIFICATIONS } from "../src/answerer.mjs";
-import { COUNCIL_BAR, COUNCIL_CONDITIONS, COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, countCouncil, councilBar, councilClass, councilFloor, councilFloorClasses, councilShadowTally } from "../src/council-count.mjs";
+import { COUNCIL_ACTS, COUNCIL_BAR, COUNCIL_CONDITIONS, COUNCIL_DECISIONS_MIN, COUNCIL_NEVER, COUNCIL_OUTCOMES, COUNCIL_SETTLES, councilBar, councilClass, councilFloor, councilFloorClasses, councilRows, councilShadowTally, countCouncil } from "../src/council-count.mjs";
 import { COUNCIL_FLOOR_CLASSES, COUNCIL_MANDATE_CLASSES } from "../src/council-settings.mjs";
 
 const one = (category, confidence = 0.9, over = {}) => ({ category, confidence, probabilities: { ...Object.fromEntries(ANSWER_CLASSIFICATIONS.map((name) => [name, 0])), [category]: confidence, ...over } });
@@ -31,10 +31,57 @@ test("every member choosing the same, sure enough, in the mandate and with enoug
 });
 
 test("no mode this build does not run is counted, and no count ever says settled", () => {
-	for (const mode of ["decide", "off", undefined, "toString"]) assert.throws(() => count({ mode }), /mode is not one this build counts/);
+	for (const mode of ["settle", "off", undefined, "toString"]) assert.throws(() => count({ mode }), /mode is not one this build counts/);
 	assert.throws(() => count({ race: "late" }), /race is unknown/);
 	assert.throws(() => count({ stop: "bored" }), /stop is unknown/);
-	for (const mode of ["advise", "shadow"]) assert.ok(!count({ mode }).outcomes.includes("settled"));
+	for (const mode of ["advise", "shadow", "decide"]) assert.ok(!count({ mode }).outcomes.includes("settled"));
+	const asked = { looks: looksOf() };
+	assert.deepEqual(count({ mode: "decide", ...asked }), count({ mode: "shadow", ...asked }), "what it would settle is the same question in both");
+	assert.deepEqual([count({ mode: "decide" }).outcomes, count({ mode: "decide" }).would], [["failed"], null], "and one that decides was asked first what the request is, or it is not whole");
+});
+
+// ---- what each member says the request is, before any vote (issue #1241) ------------------------------------------------------
+
+/** What the three members of these tests said: a change of code, in English, leaning on nothing. `at` is one member's own answer. */
+function looksOf(at = {}) { return [0, 1, 2].map((member) => ({ member, act: "code", besides: [], language: "en", refers: 0, found: 0, ...(at[member] ?? {}) })); }
+
+/** A raise of a run's own cap, inside what its trigger declares, as every member would approve it. */
+const RAISE = { choices: ["approve", "decline"], votes: all("approve"), classed: classed("money"), request: { kind: "approval", gate: "budget-raise", raiseMicros: 5_000_000, declaredMicros: 5_000_000 }, mandate: { classes: [], gates: ["budget-raise"] } };
+
+test("one member that names an act no council allows sends the request to a person, whatever its class says and however every member votes", () => {
+	const open = ["code", "docs", "dependency"];
+	for (const act of COUNCIL_ACTS) for (const member of [0, 1, 2]) {
+		const got = count({ looks: looksOf({ [member]: { act } }) });
+		assert.deepEqual([got.outcomes, got.would], open.includes(act) ? [["would-settle"], "per-key"] : [["floor"], null], `${act} by member ${member}`);
+		if (!open.includes(act)) assert.deepEqual(got.conditions.find((c) => c.name === "floor"), { name: "floor", ok: false, why: "act" });
+	}
+	// A raise of the run's own cap is money by what it is; what it is for still has to be open.
+	const raise = (act) => count({ ...RAISE, looks: looksOf({ 1: { act } }) }).would;
+	for (const act of COUNCIL_ACTS) assert.equal(raise(act), ["code", "docs", "money"].includes(act) ? "approve" : null, act);
+	// A raise is money whatever else it is, so what it allows BESIDES says what the money is for: anything but code or words is a person's.
+	const beside = (besides, over = {}) => count({ ...RAISE, looks: looksOf({ 1: { act: "money", besides } }), ...over }).would;
+	for (const act of COUNCIL_ACTS) assert.equal(beside([act]), ["code", "docs", "money"].includes(act) ? "approve" : null, `money, and besides it ${act}`);
+	assert.deepEqual([beside(["code", "docs"]), beside(["docs", "publish"]), beside(undefined), beside("deploy"), beside(["merge"])], ["approve", null, null, null, null]);
+	// And so for a question: what its first word leaves out.
+	for (const act of COUNCIL_ACTS) assert.equal(count({ looks: looksOf({ 2: { besides: [act] } }) }).would, open.includes(act) ? "per-key" : null, `code, and besides it ${act}`);
+	assert.deepEqual(count({ looks: looksOf({ 2: { act: "merge" } }) }).outcomes, ["floor", "failed"], "a word this does not know is no answer");
+});
+
+test("what one member could not find in what it read, or another language than the one it was told to expect, is too little context", () => {
+	const short = (at) => { const got = count({ looks: looksOf(at) }); return [got.outcomes, got.conditions.find((c) => c.name === "context").short]; };
+	assert.deepEqual(short({ 1: { refers: 3, found: 3 } }), [["would-settle"], []], "everything it leans on was found");
+	assert.deepEqual(short({ 1: { refers: 3, found: 2 } }), [["thin-context"], ["reference"]]);
+	for (const language of ["nl", "de", "fr", "mixed"]) assert.deepEqual(short({ 0: { language } }), [["thin-context"], ["language"]]);
+	assert.deepEqual(short({ 0: { language: "de" }, 2: { refers: 1 } }), [["thin-context"], ["reference", "language"]]);
+});
+
+test("a look that is missing, out of order or no look at all is not whole, however the votes came in", () => {
+	for (const looks of [[], looksOf().slice(0, 2), [...looksOf(), looksOf()[0]], looksOf().reverse(), looksOf({ 0: { found: 2, refers: 1 } }), looksOf({ 0: { refers: "0" } }), [null, ...looksOf().slice(1)]]) {
+		const got = count({ looks });
+		assert.equal(got.would, null, JSON.stringify(looks));
+		assert.ok(got.outcomes.includes("failed"), JSON.stringify(got.outcomes));
+	}
+	assert.equal(count({ looks: looksOf(), classed: null }).would, null, "and no class is none still");
 });
 
 test("each failed condition alone stops the success word, says its own, and settles on nothing", () => {
@@ -87,6 +134,21 @@ test("THE FLOOR: security and money are never decided, however sure the members 
 		assert.deepEqual(count({ classed: classed("convention", 0.9, { [name]: Number.NaN }) }).outcomes, ["floor"]);
 		assert.equal(councilFloor({ request: { kind: "question" }, choices: ["a", "b"], classed: but("issue", { category: "convention", confidence: 1, probabilities: {} }, one("convention", 1)) }), "security", "a probability that is not there is not a low one");
 	}
+});
+
+test("THE FLOOR: a change to a protected file, a decision a goal waits for and how a task ends are a person's by what they are (issue #1241)", () => {
+	// The closed words the later parts attach to: #1571, #1573 and #1568. One more is a line here and a sentence on the page.
+	assert.deepEqual(COUNCIL_NEVER, ["protected-change", "goal-decision", "task-end"]);
+	const wide = { classes: [...COUNCIL_MANDATE_CLASSES, ...COUNCIL_NEVER], gates: ["budget-raise", ...COUNCIL_NEVER] };
+	const why = (got) => got.conditions.find((c) => c.name === "floor");
+	for (const never of COUNCIL_NEVER) for (const request of [{ kind: "question", never }, { kind: "approval", gate: never, never }, { kind: "approval", gate: "budget-raise", raiseMicros: 1, declaredMicros: 1, never }]) {
+		const got = count({ request, mandate: wide, ...(request.kind === "approval" ? { choices: ["approve", "decline"], votes: all("approve") } : {}) });
+		assert.deepEqual([got.outcomes.includes("floor"), got.would, why(got)], [true, null, { name: "floor", ok: false, why: never }], JSON.stringify(request));
+	}
+	// Known before anything is classed or voted, and a word of a later release is a person's too.
+	assert.equal(councilFloor({ request: { kind: "question", never: "task-end" }, choices: ["a", "b"], classed: null }), "task-end");
+	assert.equal(councilFloor({ request: { kind: "question", never: "of-a-later-release" }, choices: ["a", "b"], classed: classed("convention") }), "gate");
+	assert.deepEqual([count({ request: { kind: "question", never: undefined } }).outcomes], [["would-settle"]]);
 });
 
 test("THE FLOOR: the worst of the three texts counts, the question alone, the whole request or the request with its issue", () => {
@@ -297,19 +359,25 @@ test("a roadmap's request is of its own kind: the mandate names it or it does no
 	assert.ok(roadmap({ knows: { ...GOOD.knows, notes: false } }).outcomes.includes("thin-context"));
 });
 
+// ---- the record and its bar -------------------------------------------------------------------------------------------------
+
+const MANDATE = { classes: ["scope", "convention"], gates: ["budget-raise"] };
+const NOW_COUNCIL = { setup: "now", mandate: MANDATE };
+
 test("the shadow tally counts only what a council would have settled and a person then decided", () => {
-	const row = (id, agreed, outcomes = ["would-settle"], setup = "now") => ({ id, outcomes, setup, person: agreed === undefined ? null : { agreed } });
+	const row = (id, agreed, outcomes = ["would-settle"], setup = "now") => ({ id, at: 1, outcomes, setup, mandate: MANDATE, settles: true, look: true, person: agreed === undefined ? null : { agreed } });
 	const rows = [row("a", true), row("b", false), row("c", undefined), row("d", true, ["split"]), row("e", null), row("f", true)];
-	assert.deepEqual(councilShadowTally(rows, "now"), { would: 3, agreed: 2, misses: ["b"] });
-	// Ten right answers by other members, or under another mandate, are another council's.
+	assert.deepEqual(councilShadowTally(rows, NOW_COUNCIL), { would: 3, agreed: 2, misses: ["b"] });
+	// Ten right answers by other members are another council's.
 	const before = Array.from({ length: 10 }, (_, i) => row(`old${i}`, true, undefined, "before"));
-	assert.deepEqual(councilShadowTally([...rows, ...before], "now"), { would: 3, agreed: 2, misses: ["b"] });
-	assert.deepEqual(councilShadowTally([...rows, { ...row("x", true), setup: undefined }], undefined), { would: 0, agreed: 0, misses: [] }, "a record that does not say which council it was is none's");
-	assert.deepEqual(councilShadowTally(undefined, "now"), { would: 0, agreed: 0, misses: [] });
+	assert.deepEqual(councilShadowTally([...rows, ...before], NOW_COUNCIL), { would: 3, agreed: 2, misses: ["b"] });
+	assert.deepEqual(councilShadowTally([...rows, { ...row("x", true), setup: undefined }], { mandate: MANDATE }), { would: 0, agreed: 0, misses: [] }, "a record that does not say which council it was is none's");
+	assert.deepEqual(councilShadowTally(undefined, NOW_COUNCIL), { would: 0, agreed: 0, misses: [] });
 });
 
 test("the bar is read off the newest ten requests this council would have settled, nine of them agreed, whatever came before", () => {
-	const row = (agreed, over = {}) => ({ id: `r${agreed}`, setup: "now", outcomes: ["would-settle"], person: { agreed }, ...over });
+	let at = 0;
+	const row = (agreed, over = {}) => ({ id: `r${++at}`, at: -at, setup: "now", mandate: MANDATE, settles: true, look: true, outcomes: ["would-settle"], person: { agreed }, ...over });
 	const rows = (...runs) => runs.flatMap(([agreed, n]) => Array.from({ length: n }, () => row(agreed)));
 	assert.deepEqual(COUNCIL_BAR, { requests: 10, agreed: 9 });
 	for (const [records, want, why] of [
@@ -321,9 +389,58 @@ test("the bar is read off the newest ten requests this council would have settle
 		// Newest first: a good start does not carry eleven wrong ones since, and a bad start is left behind.
 		[rows([false, 11], [true, 9]), { requests: 10, agreed: 0, met: false }, "nine of twenty, and none of the newest ten"],
 		[rows([true, 10], [false, 11]), { requests: 10, agreed: 10, met: true }, "ten right since"],
-	]) assert.deepEqual(councilBar(records, "now"), want, why);
+	]) assert.deepEqual(councilBar(records, NOW_COUNCIL), want, why);
 	// Another council's, one nobody decided and one that would not have settled count for nothing here, wherever they stand.
 	const beside = [row(false, { setup: "before" }), row(false, { person: null }), row(false, { outcomes: ["split"] })];
-	assert.deepEqual(councilBar([...beside, ...rows([true, 10])], "now"), { requests: 10, agreed: 10, met: true });
-	assert.deepEqual(councilBar([row(true, { setup: undefined })], undefined), { requests: 0, agreed: 0, met: false });
+	assert.deepEqual(councilBar([...beside, ...rows([true, 10])], NOW_COUNCIL), { requests: 10, agreed: 10, met: true });
+	assert.deepEqual(councilBar([row(true, { setup: undefined })], { mandate: MANDATE }), { requests: 0, agreed: 0, met: false });
+});
+
+test("less of a mandate keeps the record and more of one starts another; what a council settled counts only where a person overruled it", () => {
+	let at = 0;
+	const row = (mandate, agreed, outcomes = ["would-settle"], id = `r${++at}`) => ({ id, at: -at, setup: "now", mandate, settles: true, look: true, outcomes, person: agreed === undefined ? null : { agreed } });
+	const ten = (mandate) => Array.from({ length: 10 }, () => row(mandate, true));
+	const requests = (now, then) => councilBar(ten(then), { setup: "now", mandate: now }).requests;
+	const [both, one, none] = [{ classes: ["scope", "product"], gates: ["budget-raise"] }, { classes: ["scope"], gates: ["budget-raise"] }, { classes: [], gates: [] }];
+	for (const [now, then, want] of [[both, both, 10], [one, both, 10], [none, both, 10], [{ classes: ["scope", "product"], gates: [] }, both, 10], [both, one, 0], [one, none, 0], [{ classes: ["product"], gates: [] }, one, 0], [both, { classes: both.classes, gates: [] }, 0]]) assert.equal(requests(now, then), want, JSON.stringify([now, then]));
+	// A record, or a council, whose mandate nobody can read proves nothing.
+	for (const odd of [undefined, null, {}, { classes: ["scope"] }, { classes: "scope", gates: [] }]) { assert.equal(requests(one, odd), 0); assert.equal(requests(odd, both), 0); }
+	assert.equal(councilBar(ten(both), "now").requests, 0, "a digest alone is no council");
+	// Nobody chose beside a council that decided, so its own settling proves nothing, and a person's word against it counts.
+	const settled = [row(both, undefined, ["settled"]), row(both, true, ["settled"]), row(both, false, ["settled"], "x")];
+	assert.deepEqual(councilShadowTally(settled, { setup: "now", mandate: both }), { would: 1, agreed: 0, misses: ["x"] });
+	assert.deepEqual(councilBar([row(both, false, ["settled"]), ...ten(both)], { setup: "now", mandate: both }), { requests: 10, agreed: 9, met: true });
+});
+
+test("one list for the page, the switch and the settle: the records and what the switch kept of them, each request once, and a miss in either is one", () => {
+	const at = (n) => 1000 - n;
+	const record = (n, agreed) => ({ id: `r${n}`, at: at(n), setup: "now", mandate: MANDATE, settles: true, look: true, outcomes: ["would-settle"], person: { agreed } });
+	const kept = (rows, over = {}) => ({ setup: "now", mandate: MANDATE, proof: rows.map(([n, agreed]) => ({ id: `r${n}`, at: at(n), agreed })), ...over });
+	const ten = Array.from({ length: 10 }, (_, n) => [n, true]);
+	assert.deepEqual(councilRows([record(2, true), record(1, false)], NOW_COUNCIL, kept([[1, true], [3, true]])), [{ id: "r1", at: 999, agreed: false, ask: "r1" }, { id: "r2", at: 998, agreed: true, ask: "r2" }, { id: "r3", at: 997, agreed: true }], "newest first, and the miss stands");
+	assert.equal(councilRows([record(1, true)], NOW_COUNCIL, kept([[1, false]]))[0].agreed, false, "whichever has it");
+	// Every record is gone after 35 days: the switch's ten stand. Newer ones push them out, good or bad.
+	assert.deepEqual(councilBar([], NOW_COUNCIL, kept(ten)), { requests: 10, agreed: 10, met: true });
+	assert.deepEqual(councilBar([record(-1, false), record(-2, false)], NOW_COUNCIL, kept(ten)), { requests: 10, agreed: 8, met: false });
+	assert.deepEqual(councilShadowTally([record(-1, false)], NOW_COUNCIL, kept([[1, false], [2, true]])), { would: 3, agreed: 1, misses: ["r-1", "r1"] });
+	// A switch of other judges, or under less of a mandate, adds nothing.
+	for (const over of [{ setup: "before" }, { mandate: { classes: ["scope"], gates: [] } }, { mandate: null }]) assert.equal(councilBar([], NOW_COUNCIL, kept(ten, over)).requests, 0, JSON.stringify(over));
+	assert.deepEqual(COUNCIL_SETTLES, { item: 3, project: 10 });
+});
+
+test("what was asked counts once: ten rounds of one question are one row, its newest answer, and a no counts from when it was said", () => {
+	const record = (n, agreed, over = {}) => ({ id: `r${n}`, at: 1000 + n, setup: "now", mandate: MANDATE, settles: true, look: true, ask: "same", outcomes: ["would-settle"], person: { agreed, at: 1000 + n }, ...over });
+	const ten = Array.from({ length: 10 }, (_, n) => record(n, true));
+	assert.deepEqual(councilBar(ten, NOW_COUNCIL), { requests: 1, agreed: 1, met: false });
+	assert.deepEqual(councilShadowTally(ten, NOW_COUNCIL), { would: 1, agreed: 1, misses: [] });
+	assert.deepEqual(councilBar(ten.map((r, n) => ({ ...r, ask: `ask ${n}` })), NOW_COUNCIL), { requests: 10, agreed: 10, met: true }, "ten things asked");
+	// Its newest answer, either way round, and the same where the switch keeps some of them.
+	assert.deepEqual([councilBar([...ten, record(11, false)], NOW_COUNCIL).agreed, councilBar([record(-1, false), ...ten], NOW_COUNCIL).agreed], [0, 1]);
+	const held = { setup: "now", mandate: MANDATE, proof: [{ id: "r20", at: 1020, agreed: false, ask: "same" }] };
+	assert.deepEqual(councilRows(ten, NOW_COUNCIL, held), [{ id: "r20", at: 1020, agreed: false, ask: "same" }]);
+	// A council settled this long before ten newer agreements, and only now a person says no: it is the newest of them all.
+	const late = record(-500, false, { id: "late", ask: "late", outcomes: ["settled"], person: { agreed: false, at: 9000 } });
+	const others = ten.map((r, n) => ({ ...r, ask: `ask ${n}` }));
+	assert.deepEqual([councilRows([late, ...others], NOW_COUNCIL)[0].id, councilBar([late, ...others], NOW_COUNCIL)], ["late", { requests: 10, agreed: 9, met: true }]);
+	assert.equal(councilRows([record(1, true, { person: { agreed: true, at: 9000 } })], NOW_COUNCIL)[0].at, 1001, "an agreement counts from when it was asked: a person who answers late proves nothing newer");
 });

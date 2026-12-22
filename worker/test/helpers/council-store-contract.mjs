@@ -175,10 +175,10 @@ export function councilStoreContract(test, where, connect) {
 
 	on("a council in a mode this build does not count is never ended or marked here, and says which mode", async (store) => {
 		for (const state of ["queued", "voting"]) {
-			const record = recordOf({ state, mode: "decide" }, state);
+			const record = recordOf({ state, mode: "a-later-mode" }, state);
 			await store.open(record, TEXT);
 			const got = await takeCouncilOver({ store, id: record.id, now: () => AT });
-			assert.deepEqual([got.ok, got.mode, (await store.read(record.id)).state, (await store.read(record.id)).taken], [undefined, "decide", state, null]);
+			assert.deepEqual([got.ok, got.mode, (await store.read(record.id)).state, (await store.read(record.id)).taken], [undefined, "a-later-mode", state, null]);
 		}
 	});
 

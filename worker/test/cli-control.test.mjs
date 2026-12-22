@@ -404,6 +404,26 @@ async function pollerStatus(cwd, { records = {}, left = 40_000 + POLLER_GRACE_MS
 	return { code, status: JSON.parse(output) };
 }
 
+test("status says what a council that its file lets decide is doing, and nothing where none may (issue #1241)", async () => {
+	const council = { mode: "decide", members: [{ role: "risk", model: "anthropic/claude-opus-5-5" }, { role: "cost", model: "openai/gpt-5.2" }] };
+	const cwd = deployment("PI_PROJECTS_FILE=projects.json\n");
+	const projects = (...entries) => writeFileSync(join(cwd, "projects.json"), JSON.stringify({ version: 5, projects: entries }));
+	const probe = (over = {}) => ({ on() {}, disconnect() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, async sscan() { return ["0", []]; }, async mget(...keys) { return keys.map(() => null); }, async pttl() { return -2; }, async zrevrange() { return []; }, async eval() { return ["", "0"]; }, ...over });
+	projects({ id: "billing", members: ["github:acme/billing"], council }, { id: "web", members: ["github:acme/web"], council: { ...council, mode: "shadow" } });
+	const said = async (over) => { const { code, status } = await pollerStatus(cwd, { probe: probe(over) }); assert.equal(code, 0); return status.councils; };
+	assert.deepEqual(await said(), [{ project: "billing", now: "shadow", why: "off", lately: 0, of: 10 }], "nobody switched it on");
+	assert.deepEqual(await said({ async eval() { throw new Error("down"); } }), [{ project: "billing", now: "shadow", why: "unread", lately: null, of: 10 }]);
+	// Two of them, in shadow as well, whose cap starts no council: said with the amount, and not where it starts.
+	const short = async () => (await pollerStatus(cwd, { probe: probe() })).status.councilsThatNeverStart;
+	assert.deepEqual((await short()).map(({ project, mode, capUsd, needsUsd }) => [project, mode, capUsd, Number(needsUsd) > 0.3]), [["billing", "decide", "0.30", true], ["web", "shadow", "0.30", true]]);
+	projects({ id: "web", members: ["github:acme/web"], council: { ...council, mode: "shadow", maxCostUsd: "1.25" } });
+	assert.deepEqual([await short(), await said()], [undefined, undefined]);
+	projects({ id: "web", members: ["github:acme/web"] });
+	assert.deepEqual([await said(), await short()], [undefined, undefined]);
+	writeFileSync(join(cwd, "projects.json"), "{");
+	assert.equal(await said(), "unread", "a projects file that does not load is the worker's to explain, and is not said to have no council");
+});
+
 test("status says a poller runs on the previous triggers.json and why, when the file it refused is this host's (issue #970)", async () => {
 	const cwd = deployment("GITHUB_INGEST=poll\n", PROBE_FILE);
 	const kept = { triggers: "kept", refusal: "refused", rejected: triggersDigest(PROBE_FILE), rejectedAt: POLL_AT - 30_000 };

@@ -534,3 +534,10 @@ test("the worker's own pi-working label change starts no job, even under a rule 
 	assert.equal(as({ id: MEMBER, username: "dev" }).enqueue, true);
 	assert.equal(as({ id: SELF_ID, username: "pi-bot" }).reason, "self", "the self guard is what keeps the worker's write from starting a job");
 });
+
+test("an account GitLab names as a token's or a service account is a machine's on the job, and any other name is not (#1241)", () => {
+	const of = (username) => { const payload = issuePayload(); return run({ ...payload, user: { ...payload.user, username } }).job.trigger.sender; };
+	const id = issuePayload().user.id;
+	for (const name of ["project_42_bot_4f2a1c0d", "project_42_bot", "project_42_bot3", "group_7_bot_9a", "service_account_group_7_1f", "service_account_2b"]) assert.deepEqual(of(name), { id, bot: true }, name);
+	for (const name of ["sam", "project_42", "robot", "my_project_42_bot_x", "project_42_bottle", undefined]) assert.deepEqual(of(name), { id }, String(name));
+});

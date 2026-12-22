@@ -1,4 +1,4 @@
-// Issue #1240: a Valkey for the council store, in this process: the commands and the two scripts the store uses. Held to the real
+// Issue #1240: a Valkey for the council store, in this process: the commands and the scripts the store and its switches use. Held to the real
 // one by council-record.integration.test.mjs, which runs the same contract on both.
 
 /** An in-memory Valkey for the council store: strings, sorted sets, hashes and its scripts. `raced` runs once before the next script. */
@@ -11,23 +11,45 @@ export function fakeCouncilRedis() {
 	/** What is left of a key's life, where a test says: this one has no clock of its own, so a key it says nothing of has no end. */
 	const lives = new Map();
 	const z = (key) => zsets.get(key) ?? zsets.set(key, new Map()).get(key);
+	const hash = (key) => hashes.get(key) ?? hashes.set(key, new Map()).get(key);
 	const ranked = (key) => [...(zsets.get(key) ?? [])].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1));
 	const trim = (key, keep) => { for (const [member] of ranked(key).slice(0, Math.max(0, z(key).size - keep))) z(key).delete(member); };
+	const lists = new Map();
 	const redis = {
+		lrange: async (key, from, to) => (lists.get(key) ?? []).slice(from, to === -1 ? undefined : to + 1),
+		lpush: async (key, ...values) => lists.set(key, [...values.reverse(), ...(lists.get(key) ?? [])]).get(key).length,
+		ltrim: async (key, from, to) => { lists.set(key, (lists.get(key) ?? []).slice(from, to + 1)); return "OK"; },
 		strings, zsets, hashes, ttls, lives, raced: null, scripts: 0,
 		pttl: async (key) => (strings.has(key) ? lives.get(key) ?? -1 : -2),
 		get: async (key) => strings.get(key) ?? null,
 		mget: async (...keys) => keys.map((key) => strings.get(key) ?? null),
 		hgetall: async (key) => Object.fromEntries(hashes.get(key) ?? []),
+		hkeys: async (key) => [...(hashes.get(key)?.keys() ?? [])],
+		hget: async (key, field) => hashes.get(key)?.get(field) ?? null,
+		hset: async (key, field, value) => { hash(key).set(field, String(value)); return 0; },
+		hincrby: async (key, field, by) => { const n = Number(hash(key).get(field) ?? 0) + by; hash(key).set(field, String(n)); return n; },
+		pexpire: async (key, ms) => { if (!strings.has(key)) return 0; ttls.set(key, Number(ms)); return 1; },
 		zrevrange: async (key, from, to) => ranked(key).reverse().slice(from, to + 1).map(([member]) => member),
 		zrangebyscore: async (key, _min, max, _limit, offset, count) => ranked(key).filter(([, score]) => score <= Number(max)).slice(offset, offset + count).map(([member]) => member),
 		zrem: async (key, member) => Number(z(key).delete(member)),
 		zadd: async (key, _xx, score, member) => { if (z(key).has(member)) z(key).set(member, Number(score)); return 0; },
 		eval: async (script, n, ...rest) => {
 			redis.scripts++;
-			if (redis.raced) { const raced = redis.raced; redis.raced = null; await raced(); }
 			const keys = rest.slice(0, n);
 			const a = rest.slice(n).map(String);
+			// The switch of decide mode (council-decide.mjs): its bytes and its number, read together.
+			if (script.startsWith("return {redis.call('GET'")) return [strings.get(keys[0]) ?? "", hashes.get(keys[1])?.get(a[0]) ?? "0"];
+			// How many settles of the last 24 hours, by this one's own clock (`clock`, a test's, or the machine's).
+			if (script.includes("'ZCOUNT'")) return [ranked(keys[0]).filter(([, score]) => score > (redis.clock ?? Date.now)() - Number(a[0])).length, Number(strings.has(keys[1]))];
+			if (redis.raced) { const raced = redis.raced; redis.raced = null; await raced(); }
+			// And one value for another, on the bytes and the number it was read as.
+			if (script.startsWith("if (redis.call('GET'")) {
+				if ((strings.get(keys[0]) ?? "") !== a[0] || (hashes.get(keys[1])?.get(a[3]) ?? "0") !== a[4]) return "moved";
+				strings.set(keys[0], a[1]); ttls.set(keys[0], Number(a[2]));
+				hash(keys[1]).set(a[3], a[5]);
+				await redis.lpush(keys[2], a[6]); await redis.ltrim(keys[2], 0, Number(a[7]));
+				return "ok";
+			}
 			if (script.startsWith("if redis.call('EXISTS'")) {
 				if (strings.has(keys[0])) return 0;
 				strings.set(keys[0], a[0]); strings.set(keys[1], a[1]);

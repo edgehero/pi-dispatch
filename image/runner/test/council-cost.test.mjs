@@ -68,8 +68,13 @@ test("a cap against its models: it holds every vote, it can end halfway, it neve
 	const of = (models, over = {}) => councilCostOf({ members: models.map((model, i) => ({ role: `m${i}`, model })), rounds: 2, maxCostUsd: "0.30", decisionModel: null, ...over }, { modelOf: ({ provider, id }) => find(provider, id), classifierOf: () => null });
 	const dear = ["anthropic/claude-opus-5-5", "openai/gpt-5.2", "anthropic/claude-haiku-5-5"];
 	const cheap = ["anthropic/claude-haiku-5-5", "google/gemini-3.8-flash"];
-	const first = of(dear);
+	// Counted before anything is sent: every member's look at its longest and the dearest last vote (issue #1241), where advice alone asks no look.
+	const first = of(dear, { maxCostUsd: "0.80" });
 	assert.equal(first.holds, "part", JSON.stringify(first));
+	assert.deepEqual([of(dear).holds, of(dear, { mode: "advise" }).holds], ["none", "part"]);
+	const votes = dear.map((ref) => councilVoteMicros(find(...ref.split("/")), { members: 3 }));
+	assert.equal(first.startMicros, votes.reduce((sum, [look]) => sum + look, 0) + Math.max(...votes.map(([, last]) => last)));
+	assert.equal(of(dear, { maxCostUsd: ((first.startMicros - 1) / 1e6).toFixed(6) }).holds, "none");
 	assert.equal(first.calls, 6);
 	assert.equal(of(cheap).holds, "all");
 	assert.equal(of(dear, { maxCostUsd: "0.10" }).holds, "none");

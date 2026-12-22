@@ -33,9 +33,10 @@ import { watchStoreFixture } from "./watch-fixture.mjs";
 import { DISPATCHER_DRAW, drawDispatchers } from "./dispatcher-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { CARD_REASONS, COUNCIL_DRAW } from "./council-goldens.mjs";
-import { CAME, COUNCIL_REQUEST_DRAW } from "./council-requests.mjs";
+import { CAME, COUNCIL_REQUEST_DRAW, WENT_ON, settledBy } from "./council-requests.mjs";
 import { LISTS_DRAW } from "./list-goldens.mjs";
-import { COUNCIL_FIXTURE, COUNCIL_SETTINGS_DRAW, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { COUNCIL_FIXTURE, COUNCIL_HOSTS, COUNCIL_REPOSITORIES, COUNCIL_SETTINGS_DRAW, COUNCIL_TRIGGERS, MET, councilOf, councilSettingsPage } from "./council-settings-goldens.mjs";
+import { councilStanding } from "../../src/council-view.mjs";
 import { councilDrawn } from "../../src/council-words.mjs";
 import { parseCouncilSettings } from "@edgehero/pi-dispatch/council-settings";
 import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
@@ -246,8 +247,8 @@ function actionWorld({ watch = null, dispatchers = null, fleet: fleetOver = {}, 
   nodeFs.writeFileSync(paths.settingsFile, `${JSON.stringify(SETTINGS, null, 2)}\n`);
   nodeFs.writeFileSync(paths.pauseWindowsPath, `${JSON.stringify(SNAPSHOT.pauseWindows, null, 2)}\n`);
   if (projects !== null) {
-    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: null });
-    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 4, projects }, null, 2)}\n`);
+    Object.assign(paths, { projectsFile: join(dir, "projects.json"), scopedLimitsPath: join(dir, "scoped-limits.json"), triggersPath: pathsOver.triggersPath ?? null });
+    nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects }, null, 2)}\n`);
   }
   let seq = 43;
   const rm = {
@@ -360,9 +361,9 @@ const GETS_ASK_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flo
 const GETS_GATED_ENTRY = Object.freeze({ ...GETS_ENTRY, run: { kind: "github", flow: "fix", resume: true, gates: ["deploy:staging"], maxCostUsd: "1.5" } });
 
 /** The pipeline over a projects file that holds billing with the council's fixture (or with none), and a fleet whose council agreed on 8 of 9 and does nothing now. */
-const councilWorld = ({ council = COUNCIL_FIXTURE } = {}) => actionWorld({
-  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }],
-  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }) },
+const councilWorld = ({ council = COUNCIL_FIXTURE, stands = null } = {}) => actionWorld({
+  projects: [{ id: "billing", members: ["github:acme/billing"], ...(council === null ? {} : { council }) }], paths: { triggersPath: COUNCIL_TRIGGERS },
+  fleet: { councilRecord: async () => ({ running: 0, tally: { would: 9, agreed: 8 } }), councilSwitch: { standing: async () => stands, hosts: async () => COUNCIL_HOSTS } },
 });
 /** The page's form for the fixture's council as the browser sends it, with `over` changed. */
 function councilForm(over = {}) {
@@ -1515,6 +1516,9 @@ function longQueuesSnapshot(paused) {
  * closed list: a file under `panels/` that is not one of these fails `console-panel-goldens.test.mjs`.
  */
 /** The run cards' states, rendered through the production panel table without transcript text. */
+const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
+const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
+const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO });
 async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
   const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
@@ -1683,6 +1687,20 @@ const RUN_CARD_STATES = {
   "run-asks-council.operator": () => runCard({ ...RUN_ASKS, council: SPLIT, councilReasons: { [SPLIT.id]: CARD_REASONS } }),
   "run-asks-council.viewer": () => runCard({ ...RUN_ASKS, role: "viewer", council: SPLIT, requestTexts: undefined, questionChoices: undefined, waiting: undefined, chatAnswer: undefined }),
   "run-council.operator": () => runCard({ rec: record({ jobId: SPLIT.jobId, target: "acme/api#131", project: "api", flow: null, purpose: "council", council: { id: SPLIT.id }, turns: null, maxTurns: null, triggerIndex: 0, triggerType: "label" }), chat: { state: "finished", mode: "none", jobState: "completed" } }),
+  // Issue #1241: a run that went on by what its project's council settled, and one a person said no to.
+  "run-let-go-on.operator": () => runCard({ rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record }),
+  "run-let-go-on.viewer": () => runCard({ role: "viewer", rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON, no: "steered" }).record }),
+  // The same while it works and while it waits in line, which is when a person's no still stops something (#1241).
+  "run-let-go-on-working.operator": () => runCard({ ...LET_GO_WORKING, runCouncil: LET_GO }),
+  "run-let-go-on-working.viewer": () => runCard({ ...LET_GO_WORKING, role: "viewer", runCouncil: LET_GO }),
+  "run-let-go-on-queued.operator": () => letGoOnQueued(),
+  // What both cancels say of such a run: that it is a person's no, and what that does to the council.
+  "confirm-cancel-council.operator": async () => {
+    const stands = { afterNo: { requests: 10, agreed: 8, falls: true } };
+    const world = actionWorld({ projects: [{ id: "api", members: ["github:acme/api"], council: { ...COUNCIL_FIXTURE, mode: "decide" } }], rm: { planCancelQueued: async ({ jobId }) => ({ plan: { ...QUEUED_PLAN(jobId), queue: "pi-jobs", target: "acme/api#118" } }) }, fleet: { councils: { ofRun: async () => LET_GO }, councilSwitch: { standing: async () => stands } } });
+    const answer = await world.preview("cancel-queued", { jobId: WENT_ON, queue: "pi-jobs" });
+    return openSlotAfter(await letGoOnQueued(), "p-outcome", { inner: answerHtml(answer, 200, "cancel-queued") });
+  },
   "run-steer-confirm.operator": async () => {
     const planSteer = async ({ jobId, text, mode }) => ({ plan: { jobId, id: "e5f6a7b8", mode, text, bytes: Buffer.byteLength(text), digest: "c".repeat(64) } });
     const answer = await actionWorld({ rm: { planSteer } }).preview("steer", { jobId: "gh-b3d7", mode: "steer", text: STEER_TEXT });
@@ -1908,6 +1926,12 @@ const DRAW = {
   "project-council-preview.operator": async () => {
     const answer = await councilWorld().preview("council-settings", councilForm({ dayUsd: "2.00", "may-roadmap": true }));
     return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-shadow.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "a wider mandate and a lower day"), here: ["form", "Preview changes"] });
+  },
+  // Issue #1241: the press that lets it decide, its danger preview right under it.
+  "project-council-decide-preview.operator": async () => {
+    const entry = { id: "billing", council: councilOf(), members: COUNCIL_REPOSITORIES };
+    const answer = await councilWorld({ stands: councilStanding({ entry, records: MET, held: null, lately: 0, now: NOW }) }).preview("council-decide-on", { project: "billing" });
+    return openSlotAfter(await COUNCIL_SETTINGS_DRAW["project-council-open.operator"](), "p-proj-council", { inner: answerHtml(answer, 200, "let it decide"), here: ["div", 'data-action="council-decide-on"'] });
   },
   // A first council, on models the file's caps do not hold: why none starts first and alone, the file's lines folded, the cap that would do it one press.
   "project-council-first-preview.operator": async () => {

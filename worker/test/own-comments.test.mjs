@@ -9,6 +9,7 @@ import { artifactsCommentText } from "../src/artifacts-comment.mjs";
 import * as backends from "../src/backends.mjs";
 import { answerTrailComment, PANEL_ANSWER_BY } from "../src/console-answer.mjs";
 import * as tables from "../src/comment-tables.mjs";
+import { COUNCIL_AFTER, councilAfterComment, councilSettledComment } from "../src/council-settle.mjs";
 import { deferredStartJoinedComment } from "../src/deferred-gate.mjs";
 import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment } from "../src/deferred-start.mjs";
 import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
@@ -81,11 +82,13 @@ const NAMED = {
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
 	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
 	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved })": QUESTION_OPTIONS.flatMap((options) => [false, true].map((unsaved) => tables.questionOpenComment(options, { unsaved }))),
-	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
-	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT],
+	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
+	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.
 	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
 	"processor.mjs: approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target)": [tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, tables.parkedComment({ type: "issue" }), tables.parkedComment({ type: "pull_request" })],
+	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, steer: jobOf(kind, request)?.steer === true })": ["approve", "decline", "per-key"].flatMap((choice) => [true, false].map((steer) => councilSettledComment({ project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", steer }))),
+	"processor.mjs: after.text": COUNCIL_AFTER.map((how) => councilAfterComment({ project: "billing", choice: "per-key", how })),
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
 	"inbox-settle.mjs: STEER_LATE_REPLY": [STEER_LATE_REPLY],

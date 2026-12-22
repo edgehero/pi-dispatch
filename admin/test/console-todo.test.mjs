@@ -338,6 +338,10 @@ test("a report whose run did not start asks again: every role reads that and why
   // An ordinary question says the same of its answer.
   const plain = { ...record({ cue: "input", options: "free-text", todo: undefined, ticks: undefined }), returned: { at: TASKS_NOW - MIN, reason: "over-budget" } };
   assert.match(String(returnedHtml(questionViewOf(publicQuestion(plain)))), /^The last answer was put back <time /);
+  // What its project's council had chosen (issue #1241): no person gave an answer, so none is asked to give one again.
+  const council = String(returnedHtml(questionViewOf(publicQuestion({ ...plain, returned: { ...plain.returned, council: true } }))));
+  assert.match(council, /^The project's council had answered it, and that was put back <time [\s\S]*since its run did not start\. [\s\S]* It is a person's to answer now\.$/);
+  assert.doesNotMatch(council, /The last answer|Give it again/);
 });
 
 test("an agent reads what came of a To do, done or not, and nothing else of the report", async () => {

@@ -19,11 +19,11 @@ const firstColumn = (head) => page.slice(page.indexOf(head)).split("\n\n")[0].sp
 test("the page names every field of a council, every mode, every class and gate a mandate takes, and every outcome this release gives", () => {
 	assert.deepEqual(sorted(firstColumn("| Field |")), sorted(COUNCIL_FIELDS));
 	const mode = page.split("\n").find((line) => line.startsWith("| `mode` |"));
-	assert.deepEqual(sorted(words(mode).filter((w) => w !== "mode" && w !== "decide")), sorted(COUNCIL_MODES));
+	assert.deepEqual(sorted(new Set(words(mode).filter((w) => w !== "mode"))), sorted(COUNCIL_MODES));
 	const mandate = page.slice(page.indexOf("`mandate.classes` may name"), page.indexOf("It may never name"));
 	assert.deepEqual(sorted(words(mandate)), sorted(COUNCIL_MANDATE_CLASSES));
 	assert.deepEqual(words(/`mandate\.gates` may name ([^,]+),/.exec(page)[1]), [...COUNCIL_MANDATE_GATES]);
-	assert.deepEqual(sorted(firstColumn("| Outcome |")), sorted(COUNCIL_OUTCOMES.filter((word) => word !== "settled")));
+	assert.deepEqual(sorted(firstColumn("| Outcome |")), sorted(COUNCIL_OUTCOMES));
 	const count = page.slice(page.indexOf("A council's answer counts only when"), page.indexOf("The record says which of these"));
 	assert.equal(count.match(/^\d\. /gm).length, COUNCIL_CONDITIONS.length, "one numbered line a condition");
 });

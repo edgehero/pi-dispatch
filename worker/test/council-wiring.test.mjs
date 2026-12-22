@@ -23,7 +23,7 @@ try { index = await import("../src/index.mjs"); } catch (error) { importError = 
 if (!index && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error(`council wiring tests are REQUIRED here but bullmq could not import.\n${importError}`);
 const skip = index ? false : "bullmq not installed";
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-const CAPS = ["council", "costCap", "modelPolicy", "exitAuth"];
+const CAPS = ["council", "councilLooks", "costCap", "modelPolicy", "exitAuth"];
 const SETTINGS = { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null };
 
 /** The worker's own pickup and processor around a council world, with every paid or public seam recorded. */
@@ -67,7 +67,7 @@ async function worker({ settings = SETTINGS, caps = CAPS, incr = async () => 1, 
 	return { world, calls, records, id, jobId, run };
 }
 
-test("a council is a reference queued once, under its own id, with one attempt, at the queue's version 22", async () => {
+test("a council is a reference queued once, under its own id, with one attempt, at the version that first queued one", async () => {
 	const added = [];
 	const queue = { add: async (...args) => added.push(args) };
 	const id = "a".repeat(64);
@@ -166,6 +166,7 @@ test("a run record names its council by id alone, under its own purpose and its 
 test("the image must say it can hold a council, and a council is nobody's workload", () => {
 	const job = { kind: "local", purpose: "council", council: { id: "a".repeat(64) }, provider: "anthropic", model: "m", models: ["anthropic/m"], maxCostUsd: "0.30", maxCostMicros: 300_000, packages: false };
 	assert.equal(lackingCapability(job, CAPS.filter((c) => c !== "council"))?.reason, "job-image-council-unsupported");
+	assert.equal(lackingCapability(job, CAPS.filter((c) => c !== "councilLooks"))?.reason, "job-image-council-unsupported", "an image of 5.8.1 would refuse the input as a whole (issue #1241)");
 	assert.equal(lackingCapability(job, CAPS), null);
 	assert.equal(projectOf(job, [{ id: "api", members: ["github:acme/api"] }]), null, "its project is the one pickup reads off the council");
 });
