@@ -7,7 +7,8 @@ Cards:
   coming back is ended once."""
 from gen_work10 import *
 
-PQST = ("**Planned (#1566, #1567, #1568).** Not built. Today a run asks one question and ends, and the answer starts the next run. "
+PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` and `p-wq-submit` stand in its request, `p-wt-ask`. "
+        "**Planned (#1567, #1568):** the paused sandbox, the finish line, what stays settled and how a task ends. "
         "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
         "and no long pause with a lock.")
 
@@ -67,7 +68,7 @@ def questions_page():
             [("pi does next", "Adds the limit to the key check, with a test for two keys of one account"), ("If it&#39;s wrong", "One setting changes it to per account. Nothing is stored per key")]),
         btn("Use this answer", "primary", "") + btn("Take pi&#39;s suggestions", "")) + HOLD, id_="p-wq-set", sub="a task&#39;s page, the first question open")
     three = wcard("A question where pi suggests nothing", head131 + steps(2, SET3) + f"""<div class="wq-pair">{choices("wq-3", [("With the billing launch", "15 Jan, for everyone at once", False), ("At once", "As soon as it merges", False), ("Type your own", "Or ask pi something back", False)], 2)}
-<div class="wq-why"><h3><label for="wq-own">Your own answer</label></h3><textarea id="wq-own" class="input" rows="5">On 1 Feb, with a mail to customers first</textarea><p class="wf-hint">Ask something back and pi answers here. The set stays open.</p></div></div>
+<div class="wq-why"><h3><label for="wq-own">Your own answer</label></h3><textarea id="wq-own" class="input" rows="5">On 1 Feb, with a mail to customers first</textarea><label class="wq-keep"><input type="checkbox"> This is a question for pi</label><p class="wf-hint">pi answers it first and then asks again what is still open. What you answered already stands.</p></div></div>
 <div class="ny__acts">{btn("Check and submit", "primary", "")}</div>""", id_="p-wq-own", sub="When does the limit start?")
     rows = "".join(f'<li><span>{q}</span><b>{a}</b>{btn("Change", "ghost")}</li>' for q, a in [
         ("What does the export limit count?", "Per API key"), ("What happens at the limit?", "Refuse and say when"), ("When does the limit start?", "On 1 Feb, with a mail to customers first")])
@@ -102,7 +103,7 @@ def questions_page():
     states = wcard("In every state", tile_row(
         state_tile("ask", "One question", "No steps across the top: the question, its choices and Send answer.", ""),
         state_tile("ask", "Part answered", "The answers stay on this page until you send them all. Nothing goes to pi before that.", ""),
-        state_tile("run", "A question back", "pi answers under your question. The set stays open and its time starts again.", ""),
+        state_tile("run", "A question back", "Send my question goes at once, with what you answered so far. pi answers it in that question and asks again only what is still open.", ""),
         state_tile("run", "pi asks a settled thing", "Refused before it reaches you, with the answer it already has. It may ask again when it names the fact that changed.", ""),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
         state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
@@ -113,49 +114,14 @@ def questions_page():
 
 
 CSS14 = """
-.wq-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 12px 0 16px; padding: 6px; border-radius: 20px; background: var(--surface-2); }
-.wq-step { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
-.wq-step[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--parked); }
-.wq-step > span:last-child { display: grid; min-width: 0; font-size: 14px; line-height: 20px; }
-.wq-step small { overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.wq-key { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); font-size: 13px; font-weight: 700; }
-.wq-step .wq-key { border-radius: 50%; }
-.wq-step--done .wq-key { background: var(--parked-tint); color: var(--parked-ink); }
-.wq-ask { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 0 0 16px; }
-.wq-ask > div { display: grid; flex: 1 1 340px; gap: 8px; min-width: 0; font-size: 16px; line-height: 24px; }
-.wq-q { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }
 .wq-pic { flex: 1 1 300px; min-width: 0; padding: 14px 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
 .wq-pic figcaption { margin: 0 0 8px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
 .wq-pic svg { display: block; width: 100%; height: auto; }
 .wq-pic text { fill: var(--ink); font-size: 12px; font-weight: 600; }
 .wq-b { fill: var(--parked); }
-.wq-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
-.wq-opts { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
-.wq-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 60px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
-.wq-opt > span:last-child { min-width: 0; font-size: 14px; line-height: 20px; }
-.wq-opt em { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 18px; font-style: normal; font-weight: 700; }
-.wq-opt small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.wq-opt:has(:checked) { background: var(--parked-tint); box-shadow: inset 0 0 0 2px var(--parked); }
-.wq-opt:has(:checked) .wq-key { background: var(--parked); color: var(--on-parked); }
-.wq-opt:has(:checked) em { background: var(--surface); }
-.wq-opt:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.wq-why { display: grid; flex: 1.35 1 320px; gap: 12px; align-content: start; min-width: 0; padding: 18px 20px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; line-height: 22px; }
-.wq-why--wide { margin: 0 0 4px; gap: 8px; }
-.wq-why h3 { font-size: 17px; line-height: 24px; font-weight: 650; }
-.wq-why dl { display: grid; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; }
-.wq-why dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
-.wq-why dt { color: var(--ink-muted); font-weight: 600; }
-.wq-why dd { margin: 0; }
-.wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
-.wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
-.wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-hold b { color: var(--ink); }
 .wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
-.wq-check { margin: 0 0 14px; }
-.wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-check li > span { flex: 1 1 220px; color: var(--ink-muted); }
-.wq-check li > b { flex: 1 1 220px; }
 .wq-tag { background: var(--attention-tint); color: var(--attention-ink); }
 .wq-rounds { margin: 10px 0 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
 .wq-rounds li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 20px; }
@@ -174,9 +140,9 @@ CSS14 = """
 README14 = {
     "WorkQuestions": rd("A set of questions on a task's page, the sandbox that waits paused under it, and how a task that keeps coming back is ended once.",
                         "- **The set** (#1566): 1 to 5 questions across the top, Submit last. Each step says what was answered, what pi suggests, or that it is yours to decide. A question has its text, an image and What pi checked, folded.\n"
-                        "- **The choices** stand on the left, numbered: up to 4 of pi's, then Type your own, always. The picked one is explained on the right: why, what pi does next, and what to do if it is wrong.\n"
+                        "- **The choices** stand on the left, numbered: up to 4 of pi's, then Type your own, always. The picked one is explained on the right: why, what pi does next, and what to do if it is wrong. Type your own holds a box for words and This is a question for pi.\n"
                         "- **A suggestion is not an answer.** pi's is picked first, and counts once a person presses Use this answer. Take pi's suggestions takes them all and stops at the first question that has none.\n"
-                        "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks. One Send, one preview, one audit row.\n"
+                        "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks. One Send, one preview, one audit row. Beside the board and in Needs you the set is one item that leads here.\n"
                         "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"
                         "- **How should this task end?** (#1568): asked once, after three rounds or a round that found nothing new. One last round, make it smaller, merge it now, or a finish line in the person's words. Close this task stands beside Send.\n"
                         "- **Done means** (#1568): the finish line, set with the first answers. A finding outside it becomes an issue of its own.\n"

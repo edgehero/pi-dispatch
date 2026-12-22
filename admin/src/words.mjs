@@ -419,12 +419,14 @@ export const shortItem = (target) => (typeof target === "string" && target !== "
 /**
  * An answer as it was given, in the past tense (issue #1357): "Answered api#131: Per API key", "Approved web#415's raise to
  * $8.00", "Asked a question back on web#415: Which tests?". `said` is the planner's own reading of it (`{ decision, label,
- * words, action }`), `amount` a raise's, as the page writes money. Its words are a person's and its label pi's: an operator's.
+ * words, action, set }`), `amount` a raise's, as the page writes money. Its words are a person's and its label pi's: an operator's.
  */
 export function answeredWords({ item, said = null, amount = null }) {
   const name = shortItem(item);
   const decision = said?.decision ?? null;
   const tail = (text) => (typeof text === "string" && text !== "" ? `: ${text}` : "");
+  // Issue #1566: a set, by how many questions were answered, or that something was asked first.
+  if (said?.set) return said.set.asks ? `Asked pi something first on ${name}` : said.set.questions === 1 ? `Answered the question on ${name}` : `Answered all ${said.set.questions} questions on ${name}`;
   if (said?.label) return `Answered ${name}${tail(said.label)}`;
   if (decision === "question") return `Asked a question back on ${name}${tail(said.words)}`;
   if (decision === null) return `Answered ${name}${tail(said?.words)}`;

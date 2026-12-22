@@ -651,7 +651,8 @@ export async function getRun(ctx) {
   if (ctx.session?.role !== "operator" && credential?.variable !== undefined) return ctx.json(200, { ...got.doc, run: { ...got.doc.run, mainCredential: { source: credential.source } } });
   // Issue #1201: the run's last failed tool calls, an operator's alone (the model's and its tools' words).
   // Issue #1470: and the words of the To do it asked, which `pi-dispatch chat` draws and reports.
-  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, ...(await todoOf(fleet, got.doc.question)), toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null, got.record ?? null) });
+  // Issue #1566: and the questions of an open set it asked, which `pi-dispatch chat` answers one by one and sends together.
+  if (ctx.session?.role === "operator") return ctx.json(200, { ...got.doc, ...(await todoOf(fleet, got.doc.question)), ...(await setOf(fleet, got.doc.question)), toolLog: await toolLogOf(fleet, got.doc.run?.id ?? null, got.record ?? null) });
   return ctx.json(200, got.doc);
 }
 
@@ -682,6 +683,18 @@ async function todoOf(fleet, question) {
   const got = await fleet.question(question.id, { withText: true }).catch(() => null);
   const q = got?.question ?? null;
   return q?.todoWords ? { todo: { text: typeof q.text === "string" ? q.text : null, ...q.todoWords } } : {};
+}
+
+/**
+ * Issue #1566 (`INT-CONSOLE-STATE-API`, `/api/run`): an open set's questions for an operator's document, `{ set: [{ key, name,
+ * question, text?, choices?, suggested? }] }`, or `{}` for a run that asked none, one that is answered, and one that could not be
+ * read. Their details stay on the task's page, whose images a terminal does not draw.
+ */
+async function setOf(fleet, question) {
+  if (question?.options !== "free-text" || question.state !== "open" || typeof fleet?.question !== "function") return {};
+  const got = await fleet.question(question.id, { withText: true }).catch(() => null);
+  const set = Array.isArray(got?.question?.set) ? got.question.set : null;
+  return set === null ? {} : { set: set.map(({ details: _details, ...q }) => q) };
 }
 
 /** What `/api/run` says of a run only whose open To do is left: the run's id, that nothing else of it is kept, and the To do's facts. */

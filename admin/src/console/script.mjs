@@ -207,6 +207,7 @@ import { ASKED_BY_HEADER } from "./page-ask.mjs";
 import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
+import { SET_WORDS } from "./question-set-part.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, OLD_PANEL_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../graph-html.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
@@ -2376,6 +2377,7 @@ ${FIT_JS}
       if (el.id === "p-transcript") tstate = null;
       try { enableAnswererControls(el); enableConfigControls(el); } catch (e) { /* actions remain disabled if they cannot be armed */ }
       if (el.id === "p-wrt-chart" && historyUi) historyUi.init();
+      try { setInit(el); } catch (e) { /* the set's questions stand one after another */ }
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
@@ -3314,6 +3316,8 @@ ${FIT_JS}
       if (out.source !== undefined) up.source = out.source;
       return up;
     }
+    // Issue #1566: a set of questions, the answers a person counted (setAnswers, below) as the one list its action takes.
+    if (structured === "question-set") { out.answers = setAnswers(form); return out; }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
     // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
@@ -3347,6 +3351,136 @@ ${FIT_JS}
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
     preview(form, action, submitText(form, ev), submitterOf(form, ev));
   });
+  // ---- a set of questions (issue #1566, WorkQuestions) ----
+  // One question at a time, with Submit as the last step. A question counts once a person pressed Use this answer (or took what pi
+  // suggests), which ticks its box (data-set-done): what is picked before that is only shown. Another choice, or other words, on a
+  // question that counted takes the tick off, so what is sent is always what somebody pressed for. Nothing here asks the server
+  // anything: Send opens the one preview, as every answer's button does.
+  var setPlace = Object.create(null);
+  function setKey(form) {
+    var key = form.getAttribute("data-set"), fields = form.querySelectorAll("input[type=hidden]");
+    for (var i = 0; i < fields.length; i++) key += "|" + fields[i].value;
+    return key;
+  }
+  function setQuestions(form) { return Array.prototype.slice.call(form.querySelectorAll("[data-set-q]")); }
+  function setBox(q) { return q.querySelector("[data-set-done]"); }
+  // What a question is answered with as it stands, or null: a choice, the person's words, or their question for pi.
+  function setWay(q) {
+    var rows = q.querySelectorAll(".wq-opt input"), on = null;
+    for (var i = 0; i < rows.length; i++) if (rows[i].checked) on = rows[i];
+    if (!on) return null;
+    if (on.value !== "_words") return { way: "choice", value: on.value, said: on.getAttribute("data-label") };
+    var words = q.querySelector("textarea").value.trim();
+    if (words === "") return null;
+    return { way: q.querySelector("[data-set-ask]").checked ? "ask" : "words", value: words, said: words };
+  }
+  function setCounted(form) {
+    var qs = setQuestions(form);
+    return qs.map(function (q) { return qs.length === 1 || setBox(q).checked ? setWay(q) : null; });
+  }
+  function setAnswers(form) {
+    var qs = setQuestions(form), out = [];
+    setCounted(form).forEach(function (got, i) {
+      if (!got) return;
+      var one = { key: qs[i].getAttribute("data-set-q") };
+      one[got.way] = got.value;
+      out.push(one);
+    });
+    if (out.length === 0) throw new Error("Answer a question first");
+    return out;
+  }
+  // A server's words that this script says over, kept beside them so they can stand again.
+  function setSay(el, words) {
+    if (!el.hasAttribute("data-was")) el.setAttribute("data-was", el.textContent);
+    el.textContent = words === null ? el.getAttribute("data-was") : words;
+  }
+  function setDraw(form) {
+    var qs = setQuestions(form), counted = setCounted(form), one = qs.length === 1;
+    var last = form.querySelector("[data-set-last]"), steps = form.querySelectorAll("[data-set-step]"), rows = form.querySelectorAll("[data-set-answer]");
+    var at = Math.min(setPlace[setKey(form)] || 0, qs.length), n = 0, asks = false, left = false;
+    qs.forEach(function (q, i) {
+      var got = counted[i];
+      if (got) { n += 1; asks = asks || got.way === "ask"; }
+      else if (q.querySelector("[data-set-suggested]")) left = true;
+      if (one) return;
+      q.hidden = i !== at;
+      var said = got === null ? null : got.way === "ask" ? "${SET_WORDS.asks} " + got.said : got.said;
+      steps[i].classList.toggle("wq-step--done", got !== null);
+      setSay(steps[i].querySelector("[data-set-said]"), said);
+      setSay(rows[i], said);
+    });
+    if (!one) {
+      form.classList.add("wq--steps");
+      last.hidden = at !== qs.length;
+      for (var s = 0; s < steps.length; s++) { if (s === at) steps[s].setAttribute("aria-current", "step"); else steps[s].removeAttribute("aria-current"); }
+      setSay(steps[qs.length].querySelector("[data-set-said]"), asks ? "With a question for pi" : n === qs.length ? "All " + n + " answered" : n === 0 ? null : n + " of " + qs.length + " answered");
+      var takes = form.querySelectorAll("[data-set-take]");
+      for (var t = 0; t < takes.length; t++) takes[t].hidden = !left;
+    }
+    var label = form.querySelector("[data-set-send-said]");
+    setSay(label, asks ? "${SET_WORDS.sendAsk}" : null);
+    closestOf(label, "button").disabled = !asks && n !== qs.length;
+  }
+  function setGo(form, to) {
+    setPlace[setKey(form)] = to;
+    setDraw(form);
+    var qs = setQuestions(form), section = to < qs.length ? qs[to] : form.querySelector("[data-set-last]"), title = section && section.querySelector(".wq-q");
+    if (title && typeof title.focus === "function") title.focus();
+  }
+  // The first question from \`from\` on that does not count yet, round to the start; Submit where every one does.
+  function setNext(form, from) {
+    var counted = setCounted(form);
+    for (var i = 0; i < counted.length; i++) { var k = (from + i) % counted.length; if (!counted[k]) return k; }
+    return counted.length;
+  }
+  function setUse(form, q) {
+    if (!setWay(q)) {
+      var rows = q.querySelectorAll(".wq-opt input"), own = rows[rows.length - 1];
+      (own && own.checked ? q.querySelector("textarea") : rows[0]).focus();
+      return;
+    }
+    setBox(q).checked = true;
+    setGo(form, setNext(form, setQuestions(form).indexOf(q)));
+  }
+  function setInit(root) {
+    var forms = typeof root.querySelectorAll === "function" ? root.querySelectorAll("form[data-set]") : [];
+    for (var i = 0; i < forms.length; i++) setDraw(forms[i]);
+  }
+  document.addEventListener("click", function (ev) {
+    var el = ev.target, form = el && typeof el.closest === "function" ? el.closest("form[data-set]") : null;
+    if (!form) return;
+    var step = el.closest("[data-set-step]"), use = el.closest("[data-set-use]"), change = el.closest("[data-set-change]");
+    if (step) { ev.preventDefault(); setGo(form, Array.prototype.indexOf.call(form.querySelectorAll("[data-set-step]"), step)); }
+    else if (use) setUse(form, use.closest("[data-set-q]"));
+    else if (change) setGo(form, Number(change.getAttribute("data-set-change")));
+    else if (el.closest("[data-set-take]")) {
+      setQuestions(form).forEach(function (q) {
+        var row = setBox(q).checked ? null : q.querySelector("[data-set-suggested]");
+        if (row) { row.checked = true; setBox(q).checked = true; }
+      });
+      setGo(form, setNext(form, 0));
+    }
+  });
+  function setMoved(ev) {
+    var q = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-set-q]") : null;
+    if (!q) return;
+    var rows = q.querySelectorAll(".wq-opt input");
+    // Words typed are the person's own answer, so they pick it.
+    if (ev.target.tagName === "TEXTAREA" && ev.target.value !== "") rows[rows.length - 1].checked = true;
+    setBox(q).checked = false;
+    setDraw(q.closest("form[data-set]"));
+  }
+  document.addEventListener("input", setMoved);
+  document.addEventListener("change", setMoved);
+  // Enter on a choice uses it, where a form would be sent.
+  document.addEventListener("keydown", function (ev) {
+    var q = ev.key === "Enter" && ev.target && ev.target.type === "radio" && typeof ev.target.closest === "function" ? ev.target.closest("[data-set-q]") : null;
+    var form = q ? q.closest("form[data-set]") : null;
+    if (!form || setQuestions(form).length === 1) return;
+    ev.preventDefault();
+    setUse(form, q);
+  });
+  setInit(document);
   // ---- a To do's steps (issue #1470) ----
   // THE OTHER PRESS THAT NEEDS NO CONFIRM (design/system/README.md): a step ticked or taken back starts, stops and spends nothing, every
   // operator sees it, and the same box takes it back. It asks the same preview and confirms it, where the server's own answer says

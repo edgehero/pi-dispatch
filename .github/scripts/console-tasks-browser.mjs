@@ -28,6 +28,9 @@
  *   - on a task's own page the previews open right under the form that asked with their Confirm in the window; the form sends
  *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
  *     an update of the request waits while a person writes;
+ *   - a set of questions (issue #1566) stands one question at a time with the picked choice alone explained beside it; Use this
+ *     answer goes to the next with the focus on its heading in the window, nothing is asked of the server before Send, an update
+ *     waits while it is half answered, its REAL preview opens under it with every answer, and it never goes sideways;
  *   - Decide now (issue #1240), pressed on Needs you in the row it is on, rings that row clear of its words, says what it waits for
  *     in the window while the console stops the council's job, and the page that comes names who has the request and opens it;
  *   - on seven kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
@@ -75,6 +78,8 @@ const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready"
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
 const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label><input type="checkbox"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+/** A set of questions on its task's own page (issue #1566). */
+const SET_PAGE = "/tasks/github%3Aacme%2Fapi%23131?set";
 const FOLDER_TASK = "/tasks/local%3Aops%2315";
 const DRAFT_ID = "fedcba9876543210";
 const DRAFT_PAGE = `/tasks/new?draft=${DRAFT_ID}`;
@@ -137,6 +142,7 @@ async function listen() {
 		}
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
 		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
+		if (req.method === "GET" && req.url === SET_PAGE) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden("task-set"));
 		// A To do (issue #1470): its page, with the banner of what was just confirmed, and a tick as the console makes one, its steps drawn by its own module.
 		if (req.method === "GET" && req.url === TODO) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed({ page: "task-todo-reported" }) : golden("task-todo"));
 		const todo = /^\/api\/act\/(todo-tick|todo-report|todo-hold|answer-withdraw)\/(preview|confirm)$/.exec(url.pathname);
@@ -473,6 +479,46 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
 				previews.push([path, `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
 			}
+		}
+		// A set of questions: stepped through as a person does, with the mouse and with Enter, at each size.
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			server.serving.preview = PREVIEWS.set;
+			await open(SET_PAGE, "document.querySelector('form[data-set] [data-set-use]') !== null && document.querySelector('form[data-set].wq--steps') !== null");
+			const before = asked().length;
+			const set = () => evaluate(`(() => { const f = document.querySelector('form[data-set]'); const seen = (e) => e.getClientRects().length > 0; const h = document.activeElement.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar'); const foot = tabs && seen(tabs) ? tabs.getBoundingClientRect().top : innerHeight; return { open: [...f.querySelectorAll('.wq-q')].filter(seen).map((e) => e.textContent), why: [...f.querySelectorAll('.wq-why h3')].filter(seen).map((e) => e.textContent), said: [...f.querySelectorAll('[data-set-said]')].map((e) => e.textContent), focus: document.activeElement.textContent, inside: h.top >= 0 && h.bottom <= foot, sideways: document.documentElement.scrollWidth - innerWidth }; })()`);
+			const use = async () => click(await at(`form[data-set] .wq-one:not([hidden]) [data-set-use]`));
+			let now = await set();
+			assert.deepEqual([now.open, now.why, now.said.at(-1)], [["What does the export limit count?"], ["Per API key"], "0 of 3 answered"], `a set at ${width}x${height}: ${JSON.stringify(now)}`);
+			await click(await at("form[data-set] .wq-one:not([hidden]) .wq-opt:nth-child(2)"));
+			assert.deepEqual((await set()).why, ["Per account"], "the picked choice alone is explained");
+			await use();
+			now = await set();
+			assert.deepEqual([now.open, now.focus, now.inside], [["What happens at the limit?"], "What happens at the limit?", true], `the next question, its heading in the window: ${JSON.stringify(now)}`);
+			// Enter on the picked choice uses it, and an update of the panel waits for a set that is half answered.
+			await evaluate("document.querySelector('form[data-set] .wq-one:not([hidden]) input:checked').focus()");
+			await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+			await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+			server.push("p-wt-ask", "<p>The request came again</p>");
+			server.push("p-wt-story", `<p>The story came at ${width}</p>`);
+			await until(`document.getElementById('p-wt-story').textContent.includes('came at ${width}')`, "the page's update");
+			now = await set();
+			assert.deepEqual([now.open, now.why, now.said], [["When does the limit start?"], [], ["Per account", "Refuse and say when", "Yours to decide", "2 of 3 answered"]], `kept through an update: ${JSON.stringify(now)}`);
+			await click(await at("form[data-set] .wq-one:not([hidden]) .wq-opt:last-child"));
+			await evaluate("(() => { const b = document.querySelector('form[data-set] .wq-one:not([hidden]) textarea'); b.focus(); b.value = 'On 1 Feb'; b.dispatchEvent(new Event('input', { bubbles: true })); })()");
+			await use();
+			now = await set();
+			assert.deepEqual([now.open, now.said.at(-1), now.sideways <= 0], [["Check your answers"], "All 3 answered", true], JSON.stringify(now));
+			assert.equal(asked().length, before, "nothing is asked of the server before Send");
+			await click(await at("form[data-set] .wq-one:not([hidden]) [type=submit]"));
+			await previewed("the preview of a set's answers");
+			assert.deepEqual(asked().at(-1), { jobId: "gh-2f6a", answers: [{ key: "limit", choice: "per-account" }, { key: "at-limit", choice: "refuse" }, { key: "start", words: "On 1 Feb" }] });
+			const bar = await evaluate(BAR);
+			const said = `a set at ${width}x${height}: ${JSON.stringify(bar)}`;
+			assert.equal(bar.after, "act ny ny--full wq wq--steps", `right under the form: ${said}`);
+			assert.ok(bar.shows, `its Confirm is in the window, with nothing over it: ${said}`);
+			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+			previews.push(["a set", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
 		}
 		await size(1280, 800);
 		server.serving.preview = PREVIEWS.choice;

@@ -20,16 +20,18 @@
  * something can be done ("answer on the forge instead"), so the banner adds no advice of its own beside the forge's link.
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_EXPIRY_MS } from "@edgehero/pi-dispatch/question-record";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { SET_WORDS, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { FORGE_LABELS, capitalised } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { RUN_ID_RE, canAct, count } from "./common.mjs";
 import { approvalEndForm, endWords, endsOf } from "../needs-you.mjs";
-import { hrefTo } from "./overview.mjs";
+import { askHref, hrefTo } from "./overview.mjs";
 
 /** A question's fixed life in whole days (issue #917), from the record store's own constant, for every sentence that says it. */
 export const QUESTION_EXPIRY_DAYS = Math.round(QUESTION_EXPIRY_MS / 86_400_000);
@@ -200,6 +202,17 @@ function freshAnswer(q, view, id, solid) {
   return wordsForm({ action: "question-answer", hidden, id, label: "Your answer", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: answer, icon: "comment", hint: QUESTION_ANSWER_HINT });
 }
 
+/**
+ * A set of questions beside the board (issue #1566): its form needs a page's width, so this names how many wait and opens the task,
+ * whose page has it. Null for any other question, and where its words were not read: those take words here as they did.
+ */
+function setElsewhere(p, view, solid) {
+  const texts = view.data?.requestTexts?.texts;
+  const questions = questionSetOf(texts !== null && typeof texts === "object" && Object.hasOwn(texts, p.question?.id ?? "") ? texts[p.question.id]?.request : null);
+  const href = questions === null ? null : askHref(view, p);
+  return href === null ? null : html`<div class="ny__acts">${ui.btn({ href, kind: solid ? ["sm", "answer"] : ["sm"], icon: "comment", label: questions.length === 1 ? "Answer the question" : `Answer ${setWord(questions)}` })}<span class="ny__after">${SET_WORDS.elsewhere}</span></div>`;
+}
+
 /** Why a request cannot be answered here, the planner's sentence whole, and its item on its forge where that has a page. */
 function elsewhereHtml(p, refusal, view) {
   const said = refusal.trim();
@@ -230,7 +243,7 @@ export function requestWays(p, view, { id, solid = true, address = null } = {}) 
   const withdraw = canAct(view) && recordOpen(q) ? html`<div class="ny__acts" data-slot-here>${withdrawForm(q)}</div>` : null;
   // Issue #1470: a To do takes no answer: it is reported, or waits for its day, which an operator reads on a console that takes no change too.
   if (isTodo(q)) return view.role !== "operator" || address === null ? null : html`${todoWays(p, view, todoWordsOf(view, q.id), { id, address, limits: checkOfRow(p, view), solid })}${withdraw}`;
-  if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${freshAnswer(q, view, id, solid)}${withdraw}` : null;
+  if (q?.mode === "fresh") return canAct(view) && recordOpen(q) ? html`${setElsewhere(p, view, solid) ?? freshAnswer(q, view, id, solid)}${withdraw}` : null;
   const v = verdictOf(p);
   if (v.answeringJobId !== null) return html`<p class="ny__s">${PARKED_ANSWERING} <a class="link code" href="${hrefTo(view, "run", { id: v.answeringJobId })}">${v.answeringJobId}</a>.</p>`;
   if (v.mode !== "reply") return html`<p class="ny__s">${v.says}</p>${withdraw}`;
@@ -247,6 +260,8 @@ export function requestWays(p, view, { id, solid = true, address = null } = {}) 
   }
   // Issue #1165: a choice question is answered with one of its choices, the item's own buttons.
   if (q?.options === "choice" && q.state === "open") return html`${choicesOf(q, view).length === 0 ? html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>` : html`<p class="field__hint">${PARKED_CHOICE_HINT}</p>`}${withdraw}`;
+  const set = setElsewhere(p, view, solid);
+  if (set !== null) return html`${set}${withdraw}`;
   return html`${wordsForm({ action: "parked-answer", hidden: job, id, label: "Your answer, as the reply on the issue", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: solid ? "answer" : null, icon: "comment", hint: PARKED_ANSWER_HINT, guarded })}${guarded ? html`<noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript>` : null}${withdraw}`;
 }
 
