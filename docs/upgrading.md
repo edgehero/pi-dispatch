@@ -399,6 +399,63 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## Unreleased: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
+
+Pull request #1563. Jobs, the worker and the console move from pi 1.10.0 to 1.11.0. No file, job or record version moves.
+Upgrade the job image, every worker and every console together, as [the order](#the-order) describes.
+
+- **Run `pi-dispatch triggers check` and `pi-dispatch doctor` before you resume.** pi 1.11.0's catalog drops 63 models,
+  among them `openai/gpt-5`, `openai/gpt-5-mini`, `openai/gpt-5-nano`, `openai/gpt-5-pro`, `openai/o3` and
+  `openai/o3-pro` (and the same ids under `azure` and `cloudflare-ai-gateway`), and OpenRouter's decision models
+  `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and `nace-ai/drex-v2.0`. What a reference to one
+  does after the upgrade:
+  - a trigger, `PI_MODEL` or a model role that names one still loads, and each of its jobs is refused at pickup as
+    `model-unknown`, with a comment, before anything is reserved or a container starts, and is not tried again. doctor
+    names each one;
+  - on `PI_ALLOWED_MODELS`, every job whose trigger names no list of its own is refused that way, and doctor says so;
+  - a model role takes its next candidate (`model-role-unheld` when none is left), and a random pool leaves it out;
+  - a resident that lists one is refused at every start (`model-unknown`);
+  - a watch rule's `decide` or a dispatcher that names a removed decision model makes the whole triggers file refuse to
+    load, so a worker, receiver or poller does not start on it; `triggers check` names it;
+  - a `model:` row in `scoped-limits.json` stays valid, and nothing counts against it any more.
+- **Choose each replacement yourself.** `openrouter/openai/gpt-5`, `openrouter/openai/gpt-5-mini` and
+  `openrouter/openai/gpt-5-nano` are still in the catalog, and `openai/gpt-5.4-mini` and `openai/gpt-5.4-nano` are on
+  OpenAI's own API. `openrouter/nace-ai/drex-max-v2` is drex max under a new id, at the same price. Or declare the old
+  model, with its price, in the overlay `models.json`. Move a `model:` row in `scoped-limits.json` to the id you choose.
+  No trigger, list, role or limit is changed for you.
+- **The overlay `models.json` may declare decision and image models** (pi 1.11.0): an entry with `"type": "classifier"` or
+  `"type": "image"`, its own `api` and a `baseUrl` (its own or the provider's; a decision entry needs a `contextWindow`),
+  and `classifierModelOverrides` and `imageModelOverrides` beside `modelOverrides`.
+  The worker reads them as pi does. Such an entry is never a job's main model (refused `model-unknown`, as a catalog
+  decision model is) and may be on a job's list. A resident and the question grouping, answer draft and council previews
+  take one as a decision model, held to the input-only rule a catalog one meets; a watch rule's `decide` and a dispatcher
+  still take catalog decision models only.
+- **Check an overlay entry with no `type` on a decision or image api** (`typesafe-system-one`, `openai-decisions`,
+  `pi-decision`, `openrouter-images` and the like). pi 1.10.0 read it as a chat model; pi 1.11.0 refuses it (`is a
+  classifier API`) and drops that provider's whole entry, its `baseUrl` and headers with it. The worker then refuses every
+  model of that provider, its catalog ones included (`model-unknown`, why `overlay-provider-invalid`), and doctor names
+  it. Add `"type": "classifier"` (and a `contextWindow`, which a decision entry requires) or remove the entry.
+- **A decision model's override goes in `classifierModelOverrides`.** pi applies `modelOverrides` to chat models alone,
+  as it did before; the worker read a `modelOverrides` entry over a catalog decision model, which pi never did, and no
+  longer does.
+- **The Google AI Ultra plan offers a fifth model**, `gemini-helium`, pi's default for the plan since 1.11.0. A
+  connection offers it once the worker and the job image run this release; setup's suggestions stay
+  `gemini-4-hydrogen` and `gemini-3.5-flash-lite`.
+- **File tools take a path as written.** pi 1.11.0 no longer drops a leading `@` or turns Unicode spaces into plain
+  ones, and its `read` and `edit` try other spellings of a path that names nothing. The operator session's write guard
+  judges every place pi may write and still the rule before 1.11.0, so a console on an older host pi stays guarded, and
+  the skills a job used are read from the file pi opened.
+- **Mixed versions.** A worker of an earlier release with this job image: a job on a removed model passes the earlier
+  worker's catalog, its container starts, and the runner exits 2 before any model call (`unknown model`). Upgrade the
+  workers with the image.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers, job data, run records, settings and scoped limits | UNCHANGED, checked. A removed model is an operator's choice to replace, not a stored format to rewrite, so no migration or older-state detector is needed. |
+| Overlay `models.json` | Same file. pi 1.11.0 reads `type`, `output`, `imageModelOverrides`, `classifierModelOverrides` and Google's `compat.thinkingConfig` and `compat.requiresToolCallId`, and refuses an untyped entry on a decision or image api (above). An earlier worker reads a typed entry as a chat model, so add one only once every worker runs this release. |
+| Sign-in stores and connections | UNCHANGED, checked. pi's sign-in files were read again and their pins moved; no stored credential changes. |
+| Valkey keys and backup paths | UNCHANGED, checked. No new key family, file or directory. |
+
 ## 5.8.0: the Automations section and the roadmap pages in the one layout, a goal as several tasks, a review after the checks, and starters that upgrade
 
 5.8.0 ships everything since 5.7.8. Every page of [Automations](console.md#automations) is drawn from its card (issue #1359,

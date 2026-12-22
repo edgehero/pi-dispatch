@@ -20,6 +20,11 @@ Evidence convention as in `constitution.md`.
 **runner → pi SDK.** The most valuable block in this file — the only contract here that fails
 *invisibly*.
 
+- **Re-verified at pi 1.11.0 (#1563)**: `createAgentSession`'s options are unchanged (one doc comment moved), `model` is
+  still a runtime-resolved `Model<any>`, `excludeTools` is still `string[]` and `allToolNames` holds the same names. pi's
+  file tools now take a path as written and `read` and `edit` try its other spellings (the runner's skills note follows
+  that rule). No job input, environment variable, capability or stored shape changes.
+
 - **Re-verified at pi 1.10.0 (#1403)**: `model` is still a runtime-resolved `Model<any>` and `excludeTools` is still
   `string[]`, with the same eight built-in names. pi now adds a `model` section to its system prompt and updates the
   prompt and extension context when the model changes. The job loader preserves it alongside its explicitly
@@ -22246,7 +22251,7 @@ and goes nowhere else: no status, snapshot, record, Valkey key or log line carri
 secret as non-confidential, and the file's own bounds are unchanged). A row that is
 refused fails the whole file, so every binding on that host fails closed until it is fixed: hosts and the console that
 predate this amendment refuse a Google row (`docs/upgrading.md`). A bound Google row signs in on its owner host, and
-since the job path (AMENDED 2026-12-10, #1397, the job path) a job on one of the plan's four models leases its access
+since the job path (AMENDED 2026-12-10, #1397, the job path) a job on one of the plan's models leases its access
 token alone, on an image that declares `googleAiUltraAuth` (`INT-CONTAINER-RUNTIME-CONTRACT`); any other model is
 `auth-model-not-offered`, and a job whose trigger sets `run.maxSubscriptionUsd` is admitted and held to it, each plan
 call counted at the Gemini API list price of the same model id since pi prices the plan's models at $0 (AMENDED
@@ -22833,6 +22838,7 @@ is said before a run draws it.
 
 | Date | Change |
 |---|---|
+| 2026-12-22 (#1563, pi 1.11.0) | `INT-SDK-SESSION-OPTIONS` records the re-verification: options, `model`, `excludeTools` and the built-in tool names UNCHANGED, checked. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED** in one sentence: a Google AI Ultra job runs on one of the plan's models, five since `gemini-helium`. `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT` and `INT-CONTAINER-JOB-INPUTS` UNCHANGED, checked: no record field, job input or mount changes. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `INT-SDK-SESSION-OPTIONS` updates its thinking-clamp evidence to the 1.10.0 pin. Explicit trigger levels, resumed-transcript recording, exit fields and run-record shape are UNCHANGED, checked. |
 | 2026-12-12 (#1403, pi 1.10.0) | `INT-SDK-SESSION-OPTIONS` records the current-model prompt section and supported-thinking clamping. The SDK model/runtime options, eight exclusions, job inputs, capabilities and environment are UNCHANGED, checked. `INT-OVERLAY-MCP-CONFIG` and `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: the description bound stays 250, connecting namespaces retain the same readiness and outcomes, and no record field changes. |
 | 2026-12-11 (#1409, the owner's call) | **`INT-RUN-HISTORY-FILE-CONTRACT` CORRECTED**, "Thinking level" and the record shape: `thinking.skipped` is `triggers-unreadable` alone, for a triggers file that exists and was never read well; `triggers-missing` is withdrawn, since a fleet host with no triggers file is normal (its jobs carry their level from enqueue) and a field on every such job's record would break `DES-STORE-VERSION-WHEN-NEEDED`'s byte-identical record for an unused feature. **`INT-TRIGGERS-FILE-CONTRACT` CORRECTED** to match: no file or no path fills nothing and records nothing. |

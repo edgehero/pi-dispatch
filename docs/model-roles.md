@@ -77,7 +77,7 @@ A role can list the models that could fill it, in the order you prefer them, and
   "modelRoles": {
     "default": {
       "strong": { "candidates": ["anthropic/claude-sonnet-4-5", "openrouter/anthropic/claude-sonnet-4.5", "openai/gpt-5.1"] },
-      "cheap": { "candidates": ["anthropic/claude-haiku-4-5", "ollama/qwen3:8b", "openai/gpt-5-mini"] }
+      "cheap": { "candidates": ["anthropic/claude-haiku-4-5", "ollama/qwen3:8b", "openai/gpt-5.4-mini"] }
     }
   },
   "triggers": []

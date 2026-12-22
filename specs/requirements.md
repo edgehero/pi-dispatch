@@ -231,6 +231,16 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 
 ## REQ-UPSTREAM-CONTRACT-TESTS
 
+- **pi 1.11.0 review (#1563)**: every pin the release moved was read again in its tarball before its value moved: the
+  pricing surface (calculateCost byte-identical), the provider key table (regenerated, only its source hash moved), the
+  renderer's width table (only a memo's size moved), the sign-in files on the owner host, the agent loop's and the
+  session's tool hooks, the resource loader and the composer's registry fallbacks. The overlay `models.json` mirror is
+  re-transcribed for pi 1.11.0's typed entries and held to pi's loader and composer by the differential test, a typed
+  and override case each. The write guard and the skills note follow pi 1.11.0's path rules, held to pi's own
+  `resolveToCwd` and `readCandidates`. A catalog model the release removed is replaced in the tests, the image's
+  zero-spend smoke and the docs by one it keeps. Isolation, provider steering, exclusion and accounting contracts are
+  UNCHANGED, checked.
+
 - **pi 1.10.0 review (#1403)**: the suite verifies Astra's API and ChatGPT cost bounds against generated catalog
   rows, the current model in the job prompt and extension context after a switch, and pending MCP namespaces under
   the runner's existing wait-before-prompt lifecycle. The interactive artifact must keep the Radius startup intro
@@ -9530,6 +9540,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-MODEL-POLICY
 
+- **Typed overlay entries (2026-12-22, #1563, pi 1.11.0)**: an overlay `models.json` entry is a chat, an image or a
+  decision model (`type`, absent for chat). A job's main model is a chat model wherever it is defined, so an image or
+  decision entry as the main model is refused pre-spend (`model-unknown`, `not-in-catalog`), as a catalog one is; on a
+  job's list it is known, as a catalog one is. An entry on a built-in api of another type is one pi refuses, and pi then
+  drops its provider's whole entry, so every model of that provider is refused (`overlay-provider-invalid`). A decision
+  entry is a decision model where one is used (a resident, the question grouping, an answer draft), held to the
+  input-only rule a catalog one meets, with `classifierModelOverrides` over it; a watch rule's `decide` and a dispatcher
+  still take catalog decision models only.
+
 - **Interchangeable models (2026-12-05, #1193)**: a role may list candidates, and each host fills it with the first one it holds: a subscription bound there, a key, a keyless local model, in the operator's order (`DES-MODEL-ROLES` "Candidates"). A trigger names the role, so what fills it changes without editing the trigger. A job's routes stay in one paid class, beside free local models. A role never moves to a paid candidate because a subscription is exhausted or needs signing in again: such a candidate counts as held, and the job waits or is refused by the subscription's own step. Acceptance: a host with a Claude subscription runs `role:strong` on it and its other roles on subscriptions or free local models only; a host with only keys runs it on the first keyed candidate; a host with neither refuses `model-role-unheld` before spend; an exhausted subscription candidate waits; a scope with no candidates resolves as before; the file needs version 17.
 - **Billing class per draw (2026-11-21, #968)**: a random pool may hold candidates of both billing classes on a host: a model whose provider is bound to a subscription connection there (one that cannot authorize right now included, so a failing subscription never reads as an API key) and a model that spends an API key. The class is the drawn candidate's own. A job that draws a subscription candidate bills the subscription and one that draws an API-key candidate bills the key, and the stored choice keeps that class and binding, so retries, deferrals, continuations and recovery stay in it. Only the first draw may cross classes, by passing over a candidate a free gate blocks (an exhausted subscription among them); a quota reselection stays in the drawn class and waits when every candidate of it is blocked, and an API-key choice is never made reselectable. A pool whose candidates fall in both classes on the host needs a positive `run.maxCostUsd` of its trigger's own (the deployment's cap alone does not count, and a malformed value fails closed), or, since 2026-12-15 (#1456), the explicit `"none"`, by which a person says this pool may spend an API key with no cap of the trigger's: the deployment's cap, where set, still bounds every draw, and where none is, such a job has no dollar bound and passes over a candidate on a connection with paid extra usage, which needs a number (`auth-credit-cap-required`). With the field left out every job of it is refused `auth-route-unbounded` at pickup, before the draw, a lease, the selection state or any spend, a continuation and a recovery included. The loader cannot judge this, because a candidate's class depends on the host's auth connections, which the receiver and the poller do not read; doctor names such a trigger, for its own host. A pool of one class needs no cap, as before. The cap bounds the API-key draws and a draw on a connection with paid extra usage, the runner's cost guard pricing each such call from pi's model catalog and the overlay `models.json` as pinned at the job's start (a model priced at zero there is not bounded by it); since issue #1008 a draw on a subscription with no paid extra usage is notional and leaves the cap and every dollar window. Weights are not part of this. Acceptance: a mixed pool under a cap draws either class with the billing and binding of its ref; without a trigger cap it refuses before any draw, lease or candidate check; an all-API pool draws with no cap; a reselection never reads the auth of the other class and lands in its own; same-class exhaustion waits; a committed ref whose own class changed refuses `auth-binding-changed` while an undrawn candidate's change does not; a quota-blocked first-draw subscription commits the API-key candidate as `api`.
 
@@ -13579,7 +13598,7 @@ instead of drifting.
   never changes credential health or admission (`OQ-064`). The owner host renews the access token when a job needs it, so between jobs it
   reads expired an hour after its last renewal and the connection stays signed in. The refresh token, the DPoP key and
   the client secret stay on the owner host. AMENDED 2026-12-10 (#1397, the job path): a job or a resident on one of the
-  plan's four models runs on the access token alone, on a job image that declares `googleAiUltraAuth` (with
+  plan's models (four, and five since pi 1.11.0's `gemini-helium`) runs on the access token alone, on a job image that declares `googleAiUltraAuth` (with
   `subscriptionLease` and `credentialRefresh`; an older image is refused before spend). The runner sends the token as
   the one `Authorization` bearer of each request, refuses a caller's own, stops before the lease's deadline and expiry,
   and takes mid-run renewals from the credential drop. A model outside the plan is `auth-model-not-offered`. AMENDED
@@ -13594,7 +13613,7 @@ instead of drifting.
   Acceptance (stubbed Google, `OQ-064` for the rest): `worker/test/oauth-google-ai-ultra.test.mjs` (the pins, a sign-in
   through the loopback and a pasted address, the scope and ID token checks, a renewal with a nonce, its retries and its
   closed codes, a changed client with nothing sent), `worker/test/google-ai-ultra-connection.test.mjs` (the store, the
-  four models admitted and any other not offered, and no secret in a snapshot, the drop, the status, Valkey, a log line
+  plan's models admitted and any other not offered, and no secret in a snapshot, the drop, the status, Valkey, a log line
   or the console), `worker/test/auth-policy.test.mjs` (the row, each refusal by name, the other rows' binding
   signatures unchanged), `image/runner/test/google-ai-ultra-auth.test.mjs` (on the pinned pi: the stand-in, the one
   bearer, a caller's own refused, a real session and the real runner over a stub, the drop's renewal, nothing at the
@@ -14936,6 +14955,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-22 (#1563, pi 1.11.0) | `REQ-UPSTREAM-CONTRACT-TESTS` records the review. **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Typed overlay entries": an image or decision entry is never a job's main model and may be on its list; an entry on another type's api refuses its provider. `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED in two sentences: the Google AI Ultra plan's models, five since `gemini-helium`. `REQ-RESIDENT-SERVICES` names `nace-ai/drex-max-v2` in its example, pi 1.11.0 having removed `nace-ai/drex-max`. UNCHANGED, checked: `REQ-TRIGGER-SECRETS` (`POWERSHELL_TELEMETRY_OPTOUT` steers nothing, pinned with its reason) and every refusal class. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `REQ-OPERATOR-CONSOLE-SCREENS` (g6) and `REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED: Connections shows the configured client kind, terms, notice and estimated weekly end, never a secret or a new gate. `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-TOKEN-ACCOUNTING-AND-CAPS` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked. |
 | 2026-12-16 (#1422, first part) | `REQ-DEPLOYMENT-BOOTSTRAP` AMENDED: doctor observes four host store filesystems, reports available and total capacity, warns below 15% and on unreadable capacity, and names ancestor readings. `REQ-OPERATOR-CONSOLE-SCREENS` UNCHANGED, checked: no disk split or screen is added. Remaining automation in #1422 is not implemented by this part. |
 | 2026-12-12 (#1409, pi 1.10.0 review) | `REQ-TRIGGER-THINKING-LEVEL` UNCHANGED, checked against pi 1.10.0 with real offline sessions over both published Astra thinking maps, including requests below their minimum levels. `REQ-MANAGED-RUN-FORK` UNCHANGED, checked. |
