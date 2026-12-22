@@ -3935,3 +3935,15 @@ test("steps decide nothing: a refusal before the container asks for none, a read
 	const plain = await runJob(ghJob, none.deps);
 	assert.deepEqual([Object.hasOwn(ctx, "skillSteps"), Object.hasOwn(plain, "skillSteps")], [false, false]);
 });
+
+test("cleanup only gets a numbered sandbox for an infrastructure throw with retry capacity", async () => {
+	for (const [code, available, expected] of [[1, 1, 1], [1, undefined, undefined], [0, 1, undefined], [2, 1, undefined]]) {
+		const seen = [];
+		const { deps: d } = deps({ runContainer: async () => ({ code, aborted: false }),
+			cleanup: async (_prepared, options) => { seen.push(options.retrySandboxAttempt); } });
+		d.retrySandboxAttempt = available;
+		if (code === 1) await assert.rejects(() => runJob(ghJob, d), InfraRetry);
+		else await runJob(ghJob, d);
+		assert.deepEqual(seen, [expected]);
+	}
+});

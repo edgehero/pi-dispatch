@@ -424,7 +424,7 @@ export function providerAuthRefused(terminal, isRetryable, measured = null) {
 }
 
 /**
- * The one provider and api whose refusal shapes are proved against the pinned artifacts: Anthropic's own, through pi-ai
+ * The raw refusal stop is proved only for Anthropic through pi-ai
  * or the Claude subscription adapter, which registers as provider `anthropic` on this api and nothing else
  * (community-auth-adapter.mjs). The provider is gated as well as the api because pi-ai 1.6.0 also speaks
  * anthropic-messages to gateways and other vendors (vercel-ai-gateway, openrouter and fireworks among them), whose
@@ -446,11 +446,31 @@ const REFUSAL_API = "anthropic-messages";
  */
 const ADAPTER_REFUSAL = /^Provider stop reason: refusal(?: \u2014 |$)/;
 
+// The direct Responses route can return the provider's fixed policy sentence alone, or pi-ai's
+// formatted HTTP 400 error. Read only the leading sentence in the error field. A quoted refusal,
+// model output, a gateway, an authentication error and a quota response must not trigger this rule.
+function openAIRequestRefused(terminal) {
+	if (terminal.api !== "openai-responses" || terminal.rawStopReason !== undefined) return false;
+	let text = terminal.errorMessage;
+	const prefix = "OpenAI API error (400): ";
+	if (typeof text !== "string") return false;
+	if (text.startsWith(prefix)) {
+		try {
+			const error = JSON.parse(text.slice(prefix.length));
+			if (error?.type !== "invalid_request_error") return false;
+			text = error.message;
+		} catch {
+			return false;
+		}
+	}
+	return typeof text === "string" && /^This content was flagged for possible cybersecurity risk\.(?:\s|$)/.test(text);
+}
+
 /**
  * True when a terminal assistant message is a provider's explicit refusal of the request (issue #950). Never throws.
  *
- * Two shapes, both only on Anthropic's provider and api, and both read from what the adapter itself sets, never from
- * prose:
+ * The direct OpenAI route has its own fixed error above. Anthropic has two shapes. Read the adapter's
+ * markers, never the explanation:
  * - pi-ai's anthropic-messages adapter keeps the raw stop reason in `rawStopReason` (anthropic-messages.js, set on
  *   `message_delta` before mapStopReason) and maps a refusal to `stopReason: "error"` with Anthropic's explanation, or a
  *   fixed fallback sentence, as `errorMessage`. The explanation is the model's own text, so it is never read here:
@@ -470,7 +490,9 @@ const ADAPTER_REFUSAL = /^Provider stop reason: refusal(?: \u2014 |$)/;
  */
 export function providerStopRefused(terminal) {
 	if (terminal === null || typeof terminal !== "object") return false;
-	if (terminal.stopReason !== "error" || terminal.provider !== REFUSAL_PROVIDER || terminal.api !== REFUSAL_API) return false;
+	if (terminal.stopReason !== "error") return false;
+	if (terminal.provider === "openai") return openAIRequestRefused(terminal);
+	if (terminal.provider !== REFUSAL_PROVIDER || terminal.api !== REFUSAL_API) return false;
 	if (terminal.rawStopReason !== undefined) return terminal.rawStopReason === "refusal";
 	return typeof terminal.errorMessage === "string" && ADAPTER_REFUSAL.test(terminal.errorMessage);
 }

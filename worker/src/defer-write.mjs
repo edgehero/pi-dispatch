@@ -37,7 +37,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { DEFER_ID_RE, DEFER_N_RE, DEFER_TIME_MAX_MS, DEFER_WHY_RE, deferHsetArgs, deferKey, deferTtlMs } from "./defer-reasons.mjs";
-import { lifecycleJobFields } from "./lifecycle-feed.mjs";
+import { lifecycleFollows, lifecycleJobFields } from "./lifecycle-feed.mjs";
 
 /** How long a gate waits for its reason's write, and a failed move for its compare-and-delete, before going on. */
 export const DEFER_WRITE_TIMEOUT_MS = 2_000;
@@ -71,6 +71,17 @@ export function retryDelayOf(job) {
 	if (backoff.type === "fixed") return delay;
 	if (backoff.type === "exponential") return Math.round(2 ** made * delay);
 	return null;
+}
+
+/**
+ * BullMQ emits failed AFTER moving the job and incrementing attemptsMade. Only then is a retry
+ * confirmed. noteRetry runs before the throw, so publishing from there could hide a terminal failure.
+ * Keep the target and original id, even when the queue has no predictable backoff deadline.
+ */
+export function recordQueueRetry(feed, job, now = Date.now) {
+	if (!job?.id || job.finishedOn != null || !Number.isSafeInteger(job.attemptsMade) || job.attemptsMade < 1 || !lifecycleFollows(job.data)) return;
+	const delay = retryDelayOf({ opts: job.opts, attemptsMade: job.attemptsMade - 1 });
+	feed?.write("deferred", { jobId: job.id, why: "retry", until: delay === null ? null : now() + delay, ...lifecycleJobFields(job.data) });
 }
 
 /** Settle `promise` or give up after `ms`, never rejecting: `{ value }`, `{ error }` or `{ timedOut: true }`. */

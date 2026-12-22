@@ -2986,3 +2986,27 @@ test("an extension's appendEntry persists a custom entry, and tool_result carrie
 	assert.match(agentDistFile("core", "extensions", "types.d.ts"), /appendEntry<T = unknown>\(customType: string, data\?: T\): void;/);
 	assert.match(agentDistFile("core", "extensions", "types.d.ts"), /\/\*\* Append a custom entry to the session for state persistence \(not sent to LLM\)\. \*\//, "a custom entry may now reach the model: re-read src/skills-used.mjs");
 });
+
+test("the pinned OpenAI Responses adapter carries a policy denial to the terminal classifier", { skip }, async () => {
+	const { streamSimple } = await import(new URL("./api/openai-responses.js", import.meta.resolve("@earendil-works/pi-ai")));
+	const message = "This content was flagged for possible cybersecurity risk. Fixture only.";
+	let calls = 0;
+	const server = createServer((req, res) => {
+		calls++;
+		res.writeHead(400, { "content-type": "application/json" });
+		res.end(JSON.stringify({ error: { message, type: "invalid_request_error" } }));
+	});
+	await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+	try {
+		const model = {
+			provider: "openai", api: "openai-responses", id: "fixture", baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+			input: ["text"], reasoning: false, maxTokens: 1024, contextWindow: 4096, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		};
+		const terminal = await streamSimple(model, { messages: [{ role: "user", content: "fixture", timestamp: 0 }] }, { apiKey: "fixture", maxRetries: 0 }).result();
+		assert.equal(calls, 1);
+		assert.deepEqual(classifyStopReason(terminal), { code: 2, reason: "provider-stop-refusal" });
+	} finally {
+		server.closeAllConnections();
+		server.close();
+	}
+});

@@ -12756,6 +12756,11 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 
 ## DES-SANDBOX-IS-A-FRESH-CONTAINER
 
+- **Separate attempts (2026-12-22).** Cleanup precedes the queue decision. On an infrastructure throw with retry
+  capacity, keep the workspace under a numbered sandbox id. A retry can then use the ordinary id without moving an
+  operator's open directory, extending its lifetime or replacing its pin. A pre-existing name gets a distinct
+  incoming id, including after an upgrade. Only remove a failed save's destination after a successful rename.
+
 - **Decision**: To let an operator inspect what a run built, **retain the run's inputs and start a new
   container**, rather than preserving the original one in any form. The job container stays single-use,
   `--rm`, TTY-less and port-less; `pi-dispatch sandbox <jobId>` launches a second, differently-named
@@ -14760,6 +14765,10 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   no longer the only door to a held job.
 
 ## DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK
+
+- **Refusal and retry (2026-12-22).** An explicit OpenAI request denial uses the existing policy stop.
+  Only the queue's failed callback confirms an infrastructure retry. Report a deferral there while the job remains
+  outstanding. The earlier reason write precedes the throw and cannot prove that the queue accepted it.
 
 - **The refusal net (2026-11-24, #969)**: a GitHub label job refused at pickup for `auth-mixed-billing`, or queued
   before a trigger's pool edit and refused `model-selection-policy-changed`, posted nothing and kept its label; the
@@ -28030,3 +28039,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-21 (#1359, its last part) | **`DES-OPERATOR-CONSOLE` AMENDED**, the dated "The visual system" bullet of what a trigger's jobs get: its page CSS and the generator it was pasted from went with the TriggerEnvironment card, as the residents' pasted stylesheet went with theirs, since no page drew their rules; a week lane's label is HTML in a foreignObject (`.aw-lab`), cut by the browser where the panel ends, and the character budget it replaced is REJECTED. Every other entry UNCHANGED, checked. |
 | 2026-12-21 (#1363 row F, every project on one timeline) | **`DES-ROADMAPS` AMENDED**, NEW dated bullet "Every roadmap's timeline is the server's": a project's own timeline and every project's drawn by `roadmap-gantt.mjs` from the same rows in bundle.css's marks, the run timeline the library's alone; every project's bands, a central list's band, arrows across projects from `dependsOn` and from a forge link to another project's open item; its bounds; rejected: the library kept for every project's timeline, estimates scheduled across projects, and a separate read of what an item holds up. The bullet above it ("The timeline is the console's own timeline library") stands as the record of 7 Dec. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash; no inline style), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`DES-ROADMAPS` AMENDED**, the bullet "Every roadmap's timeline is the server's": the library's bundle holds the run timeline alone; the roadmap chart's mount, the timeline-arrows add-on and the chart's stylesheet (`roadmap-css.mjs`) are gone, and timeline-arrows stays a pinned devDependency that nothing imports until it is uninstalled. The bullet of 2026-12-08 that names timeline-arrows stands as its record. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (no rule of bundle.css moves; the contrast check reads the bundle's roadmap rules where it read the old sheet's), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
+| 2026-12-22 | **`DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED** for independent retention, terminal refusals and confirmed retries. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |

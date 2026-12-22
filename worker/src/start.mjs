@@ -20,6 +20,7 @@ import { makeAnswerDraftStore } from "./answerer.mjs";
 import { makeAnswerDraftRuntime, readAnswerPending } from "./answerer-runtime.mjs";
 import { forgeApiRoot, isForgeKind } from "./forges.mjs";
 import { dollarWindowCaps, meteredMicros } from "./dollar-budget.mjs";
+import { recordQueueRetry } from "./defer-write.mjs";
 import { lifecycleFollows, lifecycleJobFields, lifecycleRemovalLines, makeLifecycleFeed, makeLifecycleFeedReaper } from "./lifecycle-feed.mjs";
 import { enqueueAnswerDraftJob, enqueueTriggerRunReporting } from "./queue.mjs";
 import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
@@ -5582,6 +5583,7 @@ export async function startWorker(
 				// such as an unreadable local event authority or sandbox boundary, or the wait gate's rethrow) ends here, a
 				// failure with no reason; one whose record ended it already has its line.
 				if (job?.finishedOn) endUnrecorded(job, { outcome: "failed", reason: null });
+				else recordQueueRetry(lifecycleFeed, job);
 				return onFailed(job, err);
 			}
 			void (async () => {

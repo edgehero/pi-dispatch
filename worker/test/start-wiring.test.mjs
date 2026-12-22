@@ -9019,7 +9019,7 @@ test("issue #1136: a terminal stall failure whose attempt has its own failed rec
 	assert.deepEqual(feed.lines, []);
 });
 
-test("issue #1136: a job the queue failed for good with no record writes ended from the failed listener, once; a recorded one, a retried attempt and a wake notice write none there", { skip }, async () => {
+test("issue #1136: a job the queue failed for good with no record writes ended from the failed listener, once; a retry writes deferred, a recorded end and a wake write nothing there", { skip }, async () => {
 	const feed = feedRecorder();
 	const out = await runStartWithRecords({ makeLifecycleFeed: feed.makeLifecycleFeed });
 	const data = { kind: "local", folder: "/srv/app", trigger: { id: "nightly" } };
@@ -9036,6 +9036,7 @@ test("issue #1136: a job the queue failed for good with no record writes ended f
 	await settleListeners();
 	assert.deepEqual(feed.lines.map(([event, f]) => [event, f.jobId, f.outcome, f.reason]), [
 		["ended", "local-a", "failed", null],
+		["deferred", "local-b", undefined, undefined],
 		["ended", "local-c", "failed", "worker-error"],
 	]);
 	assert.deepEqual(feed.lines[0][1], { jobId: "local-a", outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, trigger: "nightly", target: { folder: "/srv/app" }, recoveryOf: null });
