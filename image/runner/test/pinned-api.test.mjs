@@ -416,9 +416,16 @@ test("every model call a session or an extension makes reaches a ModelRuntime me
 	assert.match(agentDistFile("core", "virtual-models.js"), new RegExp(`export const VIRTUAL_MODEL_API = "${VIRTUAL_MODEL_API}";`), "the virtual api id moved -- usage-meter.mjs's VIRTUAL_MODEL_API must follow it");
 	// Trap #5: a composed provider with no builtin base resolves the api in the COMPAT registry, which is
 	// where the two halves meet. If this line goes, so does the reason for the AsyncLocalStorage.
+	// Since 1.11.0 the composer also reads pi-ai's image and classifier registries: a provider with no implementation of
+	// its own for an overlay image or decision model (`type: "image"` or `"classifier"` in models.json) generates or
+	// classifies through pi-ai's built-in one. That call is still the composed provider's `classify` or
+	// `generateImages`, which ModelRuntime's own methods call, so the runtime half counts and bounds it once; no compat
+	// wrapper sits in those two registries, so nothing counts it twice.
 	const composer = agentDistFile("core", "provider-composer.js");
-	assert.match(composer, /import \{ getApiProvider \} from "@earendil-works\/pi-ai\/compat";/, "the composer no longer reads the compat registry");
+	assert.match(composer, /import \{ getApiProvider, getClassifierApiProvider, getImagesApiProvider \} from "@earendil-works\/pi-ai\/compat";/, "the composer no longer reads the compat registry");
 	assert.match(composer, /const api = getApiProvider\(model\.api\);/, "the composed provider's registry fallback moved");
+	assert.match(composer, /\(classify && baseImplements\(model\) \? \{ classify \} : getClassifierApiProvider\(model\.api\)\);/, "a composed provider's classify no longer falls back to pi-ai's classifier registry: re-read how an overlay decision model is dispatched");
+	assert.match(composer, /\(generateImages && baseImplements\(model\) \? \{ generateImages \} : getImagesApiProvider\(model\.api\)\);/, "a composed provider's generateImages no longer falls back to pi-ai's image registry");
 
 	// The extension-provider contract the integration fixture registers through (pi.registerProvider lands
 	// on ModelRuntime.registerProvider at 0.99.1): a bare { api, streamSimple } pair is still accepted.
@@ -840,7 +847,9 @@ test("the files of a working folder pi reads by itself are the ones a draft's ho
 	assert.match(piFunction(pm, "collectAncestorAgentsSkillDirs"), /join\(dir, "\.agents", "skills"\)/);
 	const files = Object.keys(PI_TREE_FILES).map((path) => path.toLowerCase());
 	for (const name of [...named, ...contexts, ".agents/skills", ".pi/settings.json"]) assert.ok(files.some((path) => path === name.toLowerCase() || path.startsWith(`${name.toLowerCase()}/`)), name);
-	assert.equal(sha256(loader), "f4d6f61e01e55c0878e5d0a0700c529ba59ad5c55b238efd08af13f118b38af7", "pi's resource loader changed: read it again before this hash is moved");
+	// Re-read at 1.11.0: the one change is resolveResourcePath, which no longer turns Unicode spaces in a resource's path
+	// into plain ones (an extension at `my\u3000extension.ts` loads); no name under the working folder is new.
+	assert.equal(sha256(loader), "4c18e9dbf909c8b8cfeea4b4c9f7f8da2e9e985c9a1d7e3c2bbca37d48f291c3", "pi's resource loader changed: read it again before this hash is moved");
 });
 
 test("pi's extension discovery rule is the one discoverExtensionEntries restates (issue #544)", { skip }, () => {
@@ -2762,7 +2771,9 @@ test("pi's agent loop: the parallel executor persists after the whole batch, the
 			executeToolCalls: "c74a7a024a3dd029c49239d8082845557291d5baa0f5e2f212cc2fca01ad2f0a",
 			executeToolCallsSequential: "d4759b369ba1c1e8758d079b99d237536ad1c0ba819f19700f38b3a6634734be",
 			executeToolCallsParallel: "b3b4b4f0faa2024f7f9f6fd6fe83460c295de5ecc7977a5bedaeb37820d0ca2a",
-			createLoopConfig: "6d601c0f9a1d4870e46da7f85029f6bae7a951aa4ea31e64d375ab0be3eb5aa7",
+			// 1.11.0: createLoopConfig also hands on missingToolError (the text of a call naming a tool the turn does not
+			// have); toolExecution and the two hooks are read as before, and both executors are byte-identical.
+			createLoopConfig: "09dd563136ffe6f862a8377c51e69e0d4366b0a5f9a896106704cd8914f5c7af",
 		},
 		"a function run.recover's sequential execution rests on changed at this pin: re-read it and src/recover.mjs",
 	);
@@ -2788,7 +2799,10 @@ test("runToolCall runs a call through prepare, beforeToolCall, execute and after
 		{
 			runToolCall: "aae379b928b24a234bc2164f6181277ba06b2dfc0fedc395dab11eab4f7d9c10",
 			createToolResultMessage: "81eca3f2efbf301fd9acf758c91a34cb5a7b69cbe95090bb20b64114e500ce64",
-			_installAgentToolHooks: "21abd6c39b5ff4224de554261ff4113893169bf0addf3bea187134097feb05af",
+			// 1.11.0: the session also installs missingToolError, its tools' directCallError text for a call naming a tool
+			// the turn does not have. Recovery replays only a tool the turn has (replayClass holds any other), so the "not
+			// found" branch that reads it never runs there; runToolCall and createToolResultMessage are byte-identical.
+			_installAgentToolHooks: "996f281097881fb193c051dd21e774da16178fffffba8481c5e3ab7157b8f4d6",
 		},
 		"a function recovery's replay rests on changed at this pin: re-read it and src/recover.mjs (createToolResultMessage is the shape recoverSession copies)",
 	);
