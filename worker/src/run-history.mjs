@@ -354,7 +354,7 @@ export function parseExitApproval(text) {
  */
 export function questionRecordOf(value) {
 	if (!value || typeof value !== "object" || !/^[0-9a-f]{64}$/.test(value.id ?? "") || !Number.isSafeInteger(value.generation) || value.generation < 1 || !["ask", "answer", "continue"].includes(value.role) || !QUESTION_MODES.includes(value.mode) || !QUESTION_CUES.includes(value.cue)) return null;
-	return { id: value.id, generation: value.generation, role: value.role, mode: value.mode, cue: value.cue };
+	return { id: value.id, generation: value.generation, role: value.role, mode: value.mode, cue: value.cue, ...(value.by === "council" ? { by: "council" } : {}) };
 }
 
 /** Issue #917: the ids of the questions a completed run withdrew, distinct 64-hex digests, at most eight; null for none. */
@@ -1543,6 +1543,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words. Absent
 		// on every other run.
 		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob(data.newTask) }),
+		// Issue #1241: a run that goes on by what its project's council settled, and no person: off the decision in the request's own store,
+		// which the processor read at the pickup. It may have been drive's run first, which its `roadmapDrive` then still says.
+		...(source.approval?.actorKind === "council" || source.question?.by === "council" ? { startedBy: "council" } : {}),
 		// Issue #1309 part 3: a run the worker sent back to its own pull request: which try of how many, and for what. Two
 		// integers and a closed word; no check, no commit, no branch. Absent on every other run.
 		...(recordedFollowUp(data.followUp) ? { followUp: recordedFollowUp(data.followUp) } : {}),

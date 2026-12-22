@@ -11,6 +11,7 @@
  */
 import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES } from "./council-bounds.mjs";
+import { councilLooks } from "./council-count.mjs";
 import { FIRST_CALL_OVERHEAD_TOKENS, MAX_TOKENS_UNSENT_APIS, builtinModel, isBuiltinProviderHost, serviceTierMultiplier } from "./model-catalog.mjs";
 import { modelEntryOf } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -108,11 +109,11 @@ export function councilClassMicros(model) {
 /**
  * A council's settings against its own cap. `modelOf({ provider, id })` and `classifierOf` find a model as a job would (the
  * catalog's, or the overlay's own), or null. Answers `{ capMicros, calls, startMicros, allMicros, unknown, holds }`: `startMicros`
- * what has to fit before the first vote, `allMicros` every call of it at its longest, `unknown` the models whose price is not
+ * what has to fit before anything is sent, `calls` its votes, `allMicros` every call of it at its longest, the questions before the votes among them, `unknown` the models whose price is not
  * known here, and `holds` one of
  *   `all`      the cap holds every vote: no council of these ends for money
  *   `part`     it can end halfway, and what its votes cost is spent
- *   `none`     it never starts: the cap does not hold the first
+ *   `none`     it never starts: the cap does not hold what comes before the votes and one of them
  *   `unknown`  a price is missing, so nobody can say
  */
 export function councilCostOf(c, { modelOf, classifierOf }) {
@@ -127,10 +128,13 @@ export function councilCostOf(c, { modelOf, classifierOf }) {
 	};
 	const classes = c.decisionModel === null || c.decisionModel === undefined ? 0 : found(c.decisionModel, classifierOf, councilClassMicros);
 	const votes = c.members.map((m) => found(m.model, modelOf, (model) => councilVoteMicros(model, { members: c.members.length }))?.slice(0, c.rounds) ?? null);
+	// What each member is asked of the request before it votes (issue #1241) holds less than its first vote, and is counted as one.
+	const looks = councilLooks(c.mode) ? 1 : 0;
 	const calls = c.members.length * c.rounds;
 	if (unknown.length > 0) return { capMicros, calls, startMicros: null, allMicros: null, unknown, holds: "unknown" };
-	// The runner asks before anything is sent that the readings and the dearest last vote fit together (`council-over-cap`).
-	const startMicros = classes + Math.max(0, ...votes.map((v) => v.at(-1)));
-	const allMicros = classes + votes.flat().reduce((sum, v) => sum + v, 0);
+	// The runner asks before anything is sent that the readings, every member's look and the dearest last vote fit together (`council-over-cap`).
+	const first = classes + votes.reduce((sum, v) => sum + looks * v[0], 0);
+	const startMicros = first + Math.max(0, ...votes.map((v) => v.at(-1)));
+	const allMicros = first + votes.reduce((sum, v) => sum + v.reduce((all, one) => all + one, 0), 0);
 	return { capMicros, calls, startMicros, allMicros, unknown, holds: capMicros >= allMicros ? "all" : capMicros >= startMicros ? "part" : "none" };
 }

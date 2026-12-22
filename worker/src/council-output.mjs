@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { ANSWER_CLASSIFICATIONS } from "./answerer.mjs";
-import { COUNCIL_CLASSED, COUNCIL_PERSON, COUNCIL_SURE } from "./council-count.mjs";
+import { COUNCIL_ACTS, COUNCIL_CLASSED, COUNCIL_PERSON, COUNCIL_REFERS_MAX, COUNCIL_SURE } from "./council-count.mjs";
 
 export const COUNCIL_OUTPUT_MAX_BYTES = 64 * 1024;
 /** Why the runner says the votes ended early (image/runner/src/council.mjs); null is every vote in. */
@@ -63,7 +63,18 @@ export function votesSoFar({ dir, fs = nodeFs }) {
 	}
 }
 
-/** `{ stop, classed, earlier, votes, reasons }` for `record`'s council, or null where nothing can be trusted. */
+/**
+ * What each member said the request is (`look`, issue #1241), in the one order it is asked, or undefined for anything that is not that. Only a
+ * council that was asked may have any, and a vote stands only behind all of them: the runner asks every member before the first one votes.
+ */
+function looksOf(looks, { asked, members, votes }) {
+	if (!Array.isArray(looks) || looks.length > members || (asked ? votes > 0 && looks.length !== members : looks.length > 0)) return undefined;
+	const good = looks.every((l, i) => only(l, ["member", "act", "besides", "language", "refers", "found", "costMicros", "ms"]) && l.member === i && COUNCIL_ACTS.includes(l.act) && Array.isArray(l.besides) && l.besides.length < COUNCIL_ACTS.length && l.besides.every((act) => COUNCIL_ACTS.includes(act)) && typeof l.language === "string" && /^(?:[a-z]{2,3}|mixed)$/.test(l.language)
+		&& Number.isSafeInteger(l.refers) && l.refers >= 0 && l.refers <= COUNCIL_REFERS_MAX && Number.isSafeInteger(l.found) && l.found >= 0 && l.found <= l.refers && whole(l.costMicros) && whole(l.ms));
+	return good ? looks.map((l) => ({ ...l })) : undefined;
+}
+
+/** `{ stop, classed, looks, earlier, votes, reasons }` for `record`'s council, or null where nothing can be trusted. */
 export function readCouncilOutput({ dir, digest, record, fs = nodeFs }) {
 	if (typeof dir !== "string" || !/^[a-f0-9]{64}$/.test(digest ?? "")) return null;
 	const bytes = bytesOf(join(dir, "council.json"), fs);
@@ -73,7 +84,7 @@ export function readCouncilOutput({ dir, digest, record, fs = nodeFs }) {
 	try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); out = JSON.parse(text); } catch { return null; }
 	// As the runner writes it, to the byte: a repeated key, or a number written another way, is not its hand.
 	if (JSON.stringify(out) !== text) return null;
-	if (!only(out, ["version", "stop", "classed", "earlier", "votes"]) || out.version !== 1 || !Number.isSafeInteger(out.earlier) || out.earlier < 0 || (out.stop !== null && !COUNCIL_OUTPUT_STOPS.includes(out.stop)) || !Array.isArray(out.votes)) return null;
+	if (!only(out, ["version", "stop", "classed", "looks", "earlier", "votes"]) || out.version !== 1 || !Number.isSafeInteger(out.earlier) || out.earlier < 0 || (out.stop !== null && !COUNCIL_OUTPUT_STOPS.includes(out.stop)) || !Array.isArray(out.votes)) return null;
 	const { members, rounds, request } = record;
 	const all = members.length * rounds;
 	if (out.votes.length > all || (out.stop === null && out.votes.length !== all)) return null;
@@ -86,8 +97,10 @@ export function readCouncilOutput({ dir, digest, record, fs = nodeFs }) {
 	const classed = classesOf(out.classed);
 	// A class nobody asked for is not this job's: its input named no decision model and no text.
 	if (classed === undefined || (classed !== null && record.asked !== true)) return null;
+	const looks = looksOf(out.looks, { asked: record.look === true, members: members.length, votes: out.votes.length });
+	if (looks === undefined) return null;
 	return {
-		stop: out.stop, classed, earlier: out.earlier,
+		stop: out.stop, classed, looks, earlier: out.earlier,
 		votes: out.votes.map(({ reason: _reason, ...vote }) => vote),
 		reasons: out.votes.map((v) => ({ member: v.member, round: v.round, text: v.reason })),
 	};

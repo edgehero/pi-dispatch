@@ -43,7 +43,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -170,12 +170,15 @@ export function workItemOf(kind, repo, target) {
 /**
  * Why the run started, from the job's own closed fields. An answer's run is checked first: a question's continuation
  * keeps the `matched.type` of the run that asked, and an answer arrives as a comment, so either would otherwise read as
- * the run that started the work or as a comment.
+ * the run that started the work or as a comment. `council` (issue #1241) is asked before that: the run goes on by what a project's
+ * council settled, so nobody asked for it, and no rule that lets an answer through because a person gave it holds for it.
+ * The mark only ever takes something away; who decided is read off the request's own store (processor.mjs).
  *
  * An approval that its deadline declined is a run of its own cause: it goes on as an answered one does, and nobody answered.
  */
 export function causeOf(data) {
 	if (data === null || typeof data !== "object") return "start";
+	if (data.byCouncil === true) return "council";
 	if (data.approvalRequestId !== undefined && data.questionContinuation === undefined && data.questionAnswer === undefined && data.trigger?.deliveryId === `expiry-${data.approvalRequestId}`) return "expiry";
 	if (data.questionContinuation !== undefined || data.questionAnswer !== undefined || data.approvalRequestId !== undefined || data.parkedReply !== undefined) return "answer";
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
@@ -188,6 +191,11 @@ export function causeOf(data) {
 
 /** Whether `data` is a follow-up about to start (issue #1309 part 3), and not what continues one: an answer, an approval's decision, a recovery. */
 export const isFollowUpStart = (data) => data?.followUp !== undefined && causeOf(data) === "follow-up" && data.recoveryOf === undefined;
+/**
+ * Whether `data` goes on with a follow-up by a council's word (issue #1241). Nobody asked for the follow-up and nobody for this, so what it stands on
+ * is asked again as at its start: an answer by a person is what stands in for that everywhere else.
+ */
+export const isFollowUpByCouncil = (data) => data?.followUp !== undefined && causeOf(data) === "council" && data.recoveryOf === undefined;
 
 /**
  * The pull request a run of a review trigger was on, or null: such a run counts as one of its three tries (issue #1309
@@ -255,7 +263,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
 			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
 			ran: Number.isSafeInteger(record.exitCode),
-			cause: causeOf(data),
+			cause: record.startedBy === "council" ? "council" : causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
 				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }

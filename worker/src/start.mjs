@@ -36,12 +36,12 @@ import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
-import { APPROVAL_FINISHED_TTL_MS, makeApprovalStore } from "./approval-state.mjs";
-import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf } from "./approval-runtime.mjs";
+import { APPROVAL_FINISHED_TTL_MS, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
+import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, councilApprovalFields } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
 import { makeQuestionStore } from "./question-record.mjs";
 import { makeEnqueueContinuation } from "./question-enqueue.mjs";
-import { makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
+import { continuationFields, makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
 import { makeWorkingLabel } from "./working-label.mjs";
 import { createForkStore } from "./fork-store.mjs";
@@ -193,7 +193,7 @@ import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFin
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAuditReaper } from "./console-audit.mjs";
-import { optionalUsdMicros } from "./money.mjs";
+import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
@@ -226,8 +226,13 @@ import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs"
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
+import { makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
+import { makeCouncilSeen } from "./council-restored.mjs";
+import { makeCouncilStop } from "./council-overrule.mjs";
+import { makeCouncilAudit } from "./council-settle.mjs";
+import { removeQueuedJob, requestCancel } from "./cancel-state.mjs";
 import { makeRoadmapRequests } from "./council-roadmap.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { makeTaskDrafts } from "./task-draft.mjs";
@@ -2432,11 +2437,15 @@ export async function startWorker(
 	// Issue #646 (DES-STEER-VIA-READONLY-INBOX-MOUNT): the inbox relay's opener, handed to every venue's runContainer, which
 	// opens one per steer-ARMED attempt (on openshell, issue #686, one writing frames on the exec's stdin). Bound here to the worker's client and to the host name the run checkpointer
 	// writes (`durableHost`), the one this host is known by in the fleet: the open key names it.
+	let councilOverruled = null;
+	let councilRunEnded = null;
 	const openInboxRelay = steerWired ? (args) => makeInboxRelayFn({ redis, host: durableHost, now, log, ...args,
 		onDelivered: async ({ runId, id, at }) => {
 			const intent = await touchOutbox.begin({ runId, cause: "steer", at, nonce: id });
 			const result = await touchOutbox.applied(intent);
 			if (!result.ok) log("touch_record_pending", { reason: result.error });
+			// Issue #1241: a person who steers a run its project's council settled overrules that council.
+			await councilOverruled?.({ runId, ended: "steered" });
 		},
 	}) : null;
 	// Issue #644: the final edit for an attempt that registered no commenter, so nothing else would edit the comment again.
@@ -2490,6 +2499,11 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1241: and so does a person who cancels one while it runs.
+		if (record.startedBy === "council" && record.reason === "operator-cancel") void councilOverruled?.({ runId: runIdOf(job), ended: "cancelled" });
+		// One that closed the issue while the run waited, or while it worked, was done with it.
+		else if (record.startedBy === "council" && record.reason === "item-closed") void councilOverruled?.({ runId: runIdOf(job), ended: "closed" });
+		else if (record.startedBy === "council" && Number.isFinite(Date.parse(record.startedAt ?? ""))) void councilRunEnded?.({ runId: runIdOf(job), startedAt: Date.parse(record.startedAt) });
 		// Issue #644: the status comment's last edit, from the record's classification. An infrastructure failure the queue
 		// will retry says the attempt ended and is being retried, not "finished": BullMQ retries an error that is not
 		// unrecoverable while attempts are left, and this record is written while the attempt still counts as running
@@ -2877,16 +2891,18 @@ export async function startWorker(
 	const resolveClassifier = (ref) => decisionModelIn(readOverlayModels(config.globalPiDir), ref);
 	const questionGroupRuntime = makeQuestionGroupRuntimeFn({ store: questionGroupStore, triggersPath: onceTriggersFile, getSettings, providerKeyNames: providerKeyCandidates, log, resolveClassifier });
 	const answerDraftStore = makeAnswerDraftStore({ redis, now, retentionDays: config.logRetentionDays });
+	// Any other job on an item, waiting or running, in every queue there is: what an answer draft and a council's settle (issue #1241) both ask first.
+	const readPendingAnswer = async (source) => {
+		const found = await discoverHostQueuesReporting(redis);
+		if (found.incomplete || found.names.length > 64) return { unknown: true };
+		const queues = [runtimeQueue, ...found.names.map((name) => recoveryQueues.host(name))];
+		return readAnswerPending({ queues, source, runId: source.runId });
+	};
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
 		readParkedInfo: sessionStore.readParkedInfo,
 		readApproval: source => approvalStore.find(source),
-		readPendingAnswer: async source => {
-			const found = await discoverHostQueuesReporting(redis);
-			if (found.incomplete || found.names.length > 64) return { unknown: true };
-			const queues = [runtimeQueue, ...found.names.map(name => recoveryQueues.host(name))];
-			return readAnswerPending({ queues, source, runId: source.runId });
-		},
+		readPendingAnswer,
 		// The API root is the forge table's (`forgeApiRoot`), the one the console binds a completed draft to. Raw, as
 		// configured: the runner fetches under it and checks Forgejo's issue_url against it.
 		identity: async job => {
@@ -3995,6 +4011,16 @@ export async function startWorker(
 	const approvalStore = makeApprovalStore({ redis, now });
 	// One check of a trigger's gate declaration, for the approvals and for a council asked about one (issue #1240).
 	const checkApprovalPolicy = makeCheckApprovalPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	// Issue #1241: the run that goes on by a council's decision, on the queue of the host that holds its conversation, under the one id the queue keeps once.
+	// One that failed for good is kept under that id, so a second add would be nothing: it is tried again instead, which the host's sweep asks only once
+	// the trigger can be judged.
+	const enqueueCouncilApproval = async (request) => {
+		const queue = queueNamed(request.hostQueue);
+		const jobId = approvalCouncilJobId(request);
+		const kept = typeof queue.getJob === "function" ? await queue.getJob(jobId) : undefined;
+		if (kept && (await kept.getState()) === "failed") return void (await kept.retry("failed"));
+		await queue.add(request.kind, councilApprovalFields(request), approvalExpiryJobOpts(jobId));
+	};
 	const approvalRuntime = makeApprovalRuntime({
 		store: approvalStore,
 		touchStore,
@@ -4014,6 +4040,7 @@ export async function startWorker(
 			}, approvalExpiryJobOpts(jobId));
 			return { ok: true };
 		},
+		enqueueCouncil: enqueueCouncilApproval,
 		comment: async (request, text) => {
 			// One expiry comment per request: the mark lives as long as the request's finished state (MILLISECONDS, PX).
 			if (await redis.set(`run:approval:expiry-comment:${request.requestId}`, "1", "PX", APPROVAL_FINISHED_TTL_MS, "NX") === "OK") await comment(request.resumeJob, text);
@@ -4051,13 +4078,23 @@ export async function startWorker(
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
 	const checkQuestionPolicy = makeCheckQuestionPolicy({ triggersPath: onceTriggersFile, parseTriggers });
+	const enqueueContinuation = makeEnqueueContinuation({ queueNamed, now });
+	// Issue #1241: what the run that goes on by a council's answer is made of, under its trigger as the file has it at this moment, as a person's
+	// answer is. A file that cannot be read now throws, so the council's next look asks again; a trigger that changed is its own pickup's to say.
+	const councilContinuation = (record) => {
+		const policy = checkQuestionPolicy(record);
+		if (policy.ok !== true && policy.refused !== "question-policy-changed") throw new Error("the triggers file could not be read");
+		return continuationFields(record, policy.ok ? { entry: policy.entry, index: policy.index } : null);
+	};
+	let councilBack = null;
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
 		checkPolicy: checkQuestionPolicy,
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
-		enqueueContinuation: makeEnqueueContinuation({ queueNamed, now }),
+		enqueueContinuation,
+		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
 			if (!ready || typeof ready.forge.host.readItem !== "function") throw new Error("no item reader for this forge");
@@ -4464,8 +4501,28 @@ export async function startWorker(
 	// live settings and the item with this worker's own credentials, and queues on the shared queue: no folder of any one
 	// host is in it. Every minute a council whose job was lost is settled, and a decision nobody told it of is found: two small
 	// reads where there is none, whatever the projects say, since a council turned off may still hold its project's money.
+	// Issue #1241: a council that decides settles in the request's own store, on the projects file as it is on disk at that moment, never the last good
+	// copy this worker holds, and only while every live host's row says that it reads such a decision.
 	const councilRuntime = makeCouncilRuntimeFn({
 		store: makeCouncilStore({ redis, now }),
+		switches: makeCouncilSwitches({ redis, now }),
+		settling: {
+			projectsNow: () => loadProjects(config),
+			hosts: async () => { const live = await readLiveHosts(redis, { now, prune: false }); return Array.isArray(live.hosts) && live.incomplete === undefined ? live.hosts : null; },
+			answerWaits: async (source) => (await readPendingAnswer(source)).jobId !== null,
+			capped: (request) => effectiveCostCapMicros(councilContinuation(request).maxCostUsd, deploymentMaxCostUsd() ?? null) !== null,
+			seen: makeCouncilSeen({ logsDir: config.logsDir }),
+			stop: makeCouncilStop({
+				approvals: approvalStore, questions: questionStore,
+				queues: async () => [runtimeQueue, ...(await discoverHostQueuesReporting(redis)).names.map((name) => recoveryQueues.host(name))],
+				remove: (found) => removeQueuedJob({ redis, ...found, touchStore, touchOutbox, now }),
+				cancel: ({ jobId }) => requestCancel({ redis, jobId, ackTimeoutMs: 5_000 }), now,
+			}),
+			audit: makeCouncilAudit({ logsDir: config.logsDir }),
+			feed: (event, fields) => lifecycleFeed.write(event, fields),
+			enqueue: (kind, request) => (kind === "approval" ? enqueueCouncilApproval(request) : enqueueContinuation(request, councilContinuation(request))),
+			comment: (kind, request, text) => comment(kind === "approval" ? request.resumeJob : continuationFields(request), text),
+		},
 		projects: () => projects.current,
 		approvals: approvalStore,
 		questions: questionStore,
@@ -4483,6 +4540,9 @@ export async function startWorker(
 		jobState: async (jobId) => { const job = await runtimeQueue.getJob(jobId); return job ? job.getState() : "missing"; },
 		env, now, log,
 	});
+	councilOverruled = councilRuntime.overruled;
+	councilRunEnded = councilRuntime.runEnded;
+	councilBack = councilRuntime.giveBack;
 	const councilTicker = setInterval(() => { void councilRuntime.tick(); }, 60_000);
 	councilTicker.unref?.();
 	const residentCredentials = makeResidentCredentials({

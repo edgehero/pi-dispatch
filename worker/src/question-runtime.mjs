@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -185,14 +185,17 @@ export function makeCheckResidentQuestionPolicy({ entries, workerName }) {
 /**
  * The continuation's delivery id: the record and its generation, so BullMQ makes the job once whoever enqueues it. `sends`
  * (issue #1470) counts the answers whose run did not start: the queue keeps a refused run's job, so the next answer's is another.
+ * A council's answer (`by`, issue #1241) has ids of its own, so that a run's id already says that no person's answer started it.
  */
-export function questionContinuationDeliveryId(id, generation, sends = undefined) {
-	return `question-${String(id).slice(0, 12)}-${generation}${sends === undefined ? "" : `-${sends}`}`;
+export function questionContinuationDeliveryId(id, generation, sends = undefined, by = "person") {
+	return `${by === "council" ? "council" : "question"}-${String(id).slice(0, 12)}-${generation}${sends === undefined ? "" : `-${sends}`}`;
 }
+/** Whose answer a record holds: a project's council's (issue #1241), else a person's. */
+const answeredBy = (record) => (record.answer?.actor?.kind === "council" ? "council" : "person");
 
 /** The continuation's queue id, which the record keeps beside the answer and the continuation claims with. */
-export function questionContinuationJobId(record) {
-	return forgeDeliveryJobId(record.kind, questionContinuationDeliveryId(record.id, record.generation, record.sends));
+export function questionContinuationJobId(record, by = answeredBy(record)) {
+	return forgeDeliveryJobId(record.kind, questionContinuationDeliveryId(record.id, record.generation, record.sends, by));
 }
 
 /** What a person chose for this one task (`NEW_TASK_OPTIONS`), and the fields of a job each choice is. */
@@ -206,8 +209,10 @@ const OWN_OPTION_FIELDS = Object.freeze({ flow: ["flow"], model: ["provider", "m
  * and has the cap of follow-ups.
  *
  * A LIMIT THE TRIGGER LIFTED ("none", issue #1456) HOLDS for the run that goes on, as it does for any run a person starts: somebody
- * answered or reported. `turnLimitOf` then keeps the word, since a continuation is on none of its lists but one: a follow-up's,
- * which keeps a number in both limits as `followUpJobFields` gave it, its own cap where the trigger names none for one now.
+ * answered or reported. `turnLimitOf` then keeps the word, since a continuation is on none of its lists but two: a follow-up's,
+ * which keeps a number in both limits as `followUpJobFields` gave it, its own cap where the trigger names none for one now; and one a
+ * project's council answered (`byCouncil`, issue #1241), which keeps a number of turns and has no cap where the trigger lifted it, so
+ * that its pickup gives the question back to its person.
  */
 export function withTriggerNow(job, entry) {
 	const { mayMerge, mayMergePolicy, ...run } = driveRunFields(entry.run, entry.on, job.repo);
@@ -229,16 +234,18 @@ export function withTriggerNow(job, entry) {
  * The continuation's job data, from the asking job's (`continueJob`) under its trigger as it is now (`found`, `askerEntryOf`'s
  * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap the pickup derives, any earlier answer or
  * decision, a date it was held to, that an agent started the one that asked), the earlier comment too, since the answer takes its place at pickup, and the record and
- * generation it continues are named.
+ * generation it continues are named. `byCouncil` where a project's council answered (issue #1241): what keeps the run from being
+ * taken for a person's, here and by an earlier release.
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
 	if (found !== null && trigger.matched) trigger.matched = { ...trigger.matched, index: found.index };
-	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation, record.sends) }, questionContinuation: { id: record.id, generation: record.generation } };
+	const by = answeredBy(record);
+	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation, record.sends, by) }, questionContinuation: { id: record.id, generation: record.generation }, ...(by === "council" ? { byCouncil: true } : {}) };
 }
 
 /** The choice a record's answer names, `{ key, label }`, or null (issue #1165): a key its choices list, never another. */
@@ -255,11 +262,11 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
  * The `question` block of a continuation's event.json: the closed words, the private question, the decision, and on a
  * choice question the choice taken with its label (issue #1165). Issue #1470: on a To do what was asked, each step with
  * whether a person ticked it, the day an ordered thing was due, and the report. Never who ticked or reported: the comment on
- * the item says who reported, and a name is of no use to pi.
+ * the item says who reported, and a name is of no use to pi. `by: "council"` where no person answered (issue #1241).
  */
 export function questionEventBlock(record) {
 	const chosen = chosenOf(record);
-	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(isTodo(record) ? todoEventFields(record) : {}), askedRunId: record.askedRunId };
+	return { key: record.key, cue: record.cue, options: record.options, text: record.text ?? "", ...(record.answer?.decision ? { decision: record.answer.decision } : {}), ...(chosen ? { choice: chosen } : {}), ...(answeredBy(record) === "council" ? { by: "council" } : {}), ...(isTodo(record) ? todoEventFields(record) : {}), askedRunId: record.askedRunId };
 }
 
 /** What a To do's continuation reads of it (issue #1470): `{ todo, report? }`. */
@@ -410,6 +417,9 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const record = got.record;
 		// The run the answer started, under its own id or, for one a crash cut short, under its recovery's, which names it.
 		const runId = typeof job.recoveryOf === "string" && job.recoveryOf !== "" ? job.recoveryOf : job.id;
+		// Issue #1241: a council's run that met a worker with no dollar cap for it and gave the question back, and is here again since the word of
+		// that was lost: a person is asked, and nothing was replaced.
+		if (record.state === "open" && typeof runId === "string" && record.returned?.continuation === runId && record.returned.reason === "council-uncapped") return { refused: "council-uncapped", record };
 		const mine = typeof runId === "string" && record.answer?.continuation === runId;
 		if (record.generation !== generation || !mine) return { refused: "question-superseded", record };
 		if (record.state === "withdrawn" && record.closed?.cause === "policy") return { refused: "question-policy-changed", record };
@@ -493,9 +503,10 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * `fields` (`continuationFields`) on the record's queue (or throws: infrastructure), and answers `{ busy: true }`, with nothing
  * queued, where a To do's run has to wait for another job that holds its item's window; `readItem(record)`
  * answers the item as the forge has it now (`{ state }`) or throws with the forge's `status`; `comment(job, text)` posts a
- * fixed sentence on the record's item and never throws.
+ * fixed sentence on the record's item and never throws; `councilBack({ council, id, runId, reason, settled })` gives back what a project's
+ * council answered (issue #1241, council-settle.mjs `giveBack`), answering as `store.giveBack` does.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, readItem = null, comment = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
 	/**
 	 * The digest of the run `record` is being asked under (`askerRunDigest`), or undefined where the live file does not hold it: the
@@ -510,7 +521,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 
 	/** Bind an answer to one open fresh record. `{ answered }`, `{ refused }`, `{ newer }` or `{ error }`. */
 	const bind = async (record, { jobId, text, decision, choice = null, report = null, by = null, actor }, found) => {
-		const continuation = questionContinuationJobId(record);
+		const continuation = questionContinuationJobId(record, "person");
 		const answered = await store.answer({ id: record.id, generation: record.generation, decisionId: jobId, actor, continuation, ...(report !== null ? { report, by } : { decision, choice, text }) });
 		if (answered.error) return { error: answered.error };
 		if (!answered.ok) {
@@ -542,13 +553,18 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 
 	/** The give-back's one step, for the pickup, the final failure and the sweep (`settled`): `giveBack` says what it answers, with `why` where it kept the answer. */
 	const putBack = async (args) => {
-		const given = await store.giveBack(args);
+		let given = await store.giveBack(args);
+		// Issue #1241: what a council answered goes back together with the council's own record, which only the council's runtime can judge.
+		if (given.refused === "question-council") {
+			const got = councilBack === null ? { ok: false } : await store.read(args.id);
+			given = got.ok && got.record?.answer?.actor?.kind === "council" ? await Promise.resolve(councilBack({ council: got.record.answer.actor.id, id: args.id, runId: args.jobId, reason: args.reason, settled: args.settled === true })).catch(() => ({ error: "council-unavailable" })) : { error: got.error ?? "council-unavailable" };
+		}
 		if (given.error) return { error: given.error };
 		if (!given.ok) return { kept: true, why: given.refused };
 		const reason = given.record.returned.reason;
 		if (given.already !== true) log("question_given_back", { reason });
 		const closed = reason === ITEM_CLOSED_REASON ? await store.close({ id: args.id, cause: "closed" }) : null;
-		return { ok: true, record: closed?.record ?? given.record, say: closed?.ok === true || given.already === true ? null : isTodo(given.record) ? TODO_GIVEN_BACK_COMMENT : QUESTION_GIVEN_BACK_COMMENT };
+		return { ok: true, record: closed?.record ?? given.record, say: closed?.ok === true || given.already === true ? null : isTodo(given.record) ? TODO_GIVEN_BACK_COMMENT : given.record.returned.council === true ? COUNCIL_GIVEN_BACK_COMMENT : QUESTION_GIVEN_BACK_COMMENT };
 	};
 
 	return {

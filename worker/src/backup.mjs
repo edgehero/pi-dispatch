@@ -64,6 +64,7 @@ import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, se
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
 import { PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
+import { markCouncilsRestored } from "./council-restored.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
@@ -148,7 +149,7 @@ const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
  */
 export const BACKUP_STORES = Object.freeze([
 	{ id: "env", kind: "file", secret: true, at: ({ cwd }) => join(cwd, ".env") },
-	{ id: "run-history", kind: "dir", records: true, at: ({ env, home, cwd }) => resolve(cwd, logsDirPath(env, home)), skip: (rel) => rel === "sandbox-gateway-active" || rel.startsWith("sandbox-gateway-active/") || RECORD_TMP_RE.test(rel) },
+	{ id: "run-history", kind: "dir", records: true, at: ({ env, home, cwd }) => resolve(cwd, logsDirPath(env, home)), skip: (rel) => rel === "councils/seen.json" || rel === "sandbox-gateway-active" || rel.startsWith("sandbox-gateway-active/") || RECORD_TMP_RE.test(rel) },
 	{ id: "artifacts", kind: "dir", at: ({ env, home, cwd }) => resolve(cwd, artifactsDirPath(env, home)) },
 	{ id: "resident-counters", kind: "dir", at: ({ env, cwd }) => resolve(cwd, residentsDirPath(env)), only: (rel, isDir) => (isDir ? /^[^/]+(\/inbox(\/.*)?)?$/.test(rel) : /^[^/]+\/(inbox\.seq|messages\.seq|inbox\/.+)$/.test(rel)) },
 	{ id: "settings", kind: "file", at: ({ env, home, cwd }) => resolve(cwd, settingsFilePath(env, home)) },
@@ -2114,6 +2115,13 @@ async function triggersTransform(target, ctx) {
 	return (backupText) => keepSwitchedOff(backupText, currentText);
 }
 
+/** The councils' mark in every logs folder this host may read it from: the one it had, and the one the `.env` that went back names. The error's code where one could not be written, else null. */
+function markRestored(ctx, env, fs) {
+	const envs = [env, deploymentOf(ctx).env ?? env];
+	const folders = new Set(envs.map((each) => resolveStores({ env: each, cwd: ctx.cwd, home: ctx.home, fs }).find((store) => store.id === "run-history").path));
+	try { for (const logsDir of folders) markCouncilsRestored({ logsDir, fs }); return null; } catch (error) { return error?.code ?? "error"; }
+}
+
 /** `pi-dispatch restore <folder> [--check]`. */
 export async function runRestore(argv = [], deps = {}) {
 	const ctx = contextOf(deps);
@@ -2194,6 +2202,7 @@ async function restoreCommand(argv, ctx, deps) {
 		const writers = writersOf();
 		const stopped = [];
 		let valkeyStopped = false;
+		let volumeBack = false;
 		let failed = null;
 		let why = null;
 		let wrote = false;
@@ -2227,6 +2236,7 @@ async function restoreCommand(argv, ctx, deps) {
 						let done;
 						try {
 							wrote = true;
+							volumeBack = true;
 							done = await valkey.restore(join(folder, VALKEY_ARCHIVE), { fd: opened.fd });
 						} finally {
 							try {
@@ -2302,6 +2312,16 @@ async function restoreCommand(argv, ctx, deps) {
 			failed = error?.reason === "tokens-unreadable" ? `${error.message}, so the tokens file and what follows it were not put back (${restored} file(s) were)` : `the restore failed partway (${error?.code ?? error?.message ?? error}); run it again before starting anything by hand`;
 			why = error?.reason ?? "restore-failed";
 		} finally {
+			// Issue #1241: what councils settled since the backup is gone from Valkey, and so is a switch a person turned off since. Said before a worker
+			// starts on it, whether or not the rest went back: the next one that looks closes every switch.
+			if (volumeBack) {
+				const unmarked = markRestored(ctx, dep.env, fs);
+				if (unmarked !== null) {
+					ctx.err(`the councils could not be told that Valkey went back (${unmarked}): set every project's council to shadow in projects.json, or write {"restored":true} to councils/seen.json in the logs folder\n`);
+					failed ??= "Valkey went back, and the councils that decide could not be told (above)";
+					why ??= "restore-failed";
+				}
+			}
 			const back = await startAgain(ctx, { valkey: valkeyStopped ? valkey : null, stopped, live, drained });
 			if (!back && !failed) {
 				failed = "the restore is complete, but not everything started again (above)";

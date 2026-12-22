@@ -81,6 +81,15 @@ export const OWN_SHAPES = Object.freeze([
 	"Waiting on `{}` is not something this deployment can answer: no such wait profile is declared here. Not run.", "Waiting on `{}` is not something this deployment can answer. Not run.",
 	"The check `{}` reports this will never clear. Not run.", "The check `{}` could not answer {} times in a row. Not run.", "The check `{}` gave an answer this worker cannot read {} times in a row. Not run.",
 	"Gave up waiting on `{}` after {} checks. Not run.", "Gave up waiting on `{}`. Not run.", "Gave up waiting for the lock `{}`, {}, after {} (PI_LOCK_WAIT_MAX_MS). Not run.",
+	// What a project's council settled (council-settle.mjs, issue #1241): a later request on that item is not judged by it as by somebody's word.
+	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. Reply here to steer it.",
+	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} had settled this request: {}. Nothing starts again.",
+	"The council of project {} had settled this request: {}. A person had overruled it before, so nothing more stops.",
+	"The council of project {} had settled this request: {}. Your no counts against it, and its run stops.",
+	"The council of project {} had settled this request: {}. Your no counts against it, and its run has ended or is stopping.",
+	"The council of project {} had settled this request: {}. Your no counts against it. Its run was told to stop, and its stop was not confirmed, so it may still be working. It is told again every minute until it has ended: look at it in the console.",
+	"The council of project {} had settled this request: {}. Your no counts against it. Its run had ended already, so what it did stands until you change it.",
 	// A fork, roadmap drive's note, and a request another job carries or one for a date it cannot hold.
 	"Fork of run `{}`, {} entry `{}`, using `{}` on `{}`. The original attempt is preserved.",
 	"pi-dispatch's roadmap drive started a run on this issue: it is in Now of project {}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.",

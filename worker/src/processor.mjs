@@ -51,13 +51,13 @@ import { answerTrailComment, consoleAnswerBy, consoleDraftOf } from "./console-a
 import { FOLLOW_UP_STALE_REASON } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { NEW_TASK_STARTED_BY, OWN_LABEL_REASON, TASK_NOT_STARTED_REASON } from "./new-task-job.mjs";
-import { isFollowUpStart } from "./work-record.mjs";
+import { isFollowUpByCouncil, isFollowUpStart } from "./work-record.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
-import { AUTOMATION_OFF_TODO_COMMENT, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
@@ -501,14 +501,28 @@ async function runJobInner(job, deps) {
 	// Issue #917: the question an earlier run asked carries into a continuation only from the record, at pickup, never from
 	// the queue: a queued `questionInput` is dropped like a queued decision.
 	delete job.questionInput;
+	// Issue #1241: `byCouncil` is a mark and no authority. What this run goes on by is read off the request's store below, and sets it or takes it off;
+	// a recovery goes on with a run that was judged so, and keeps it.
+	if (job.recoveryOf === undefined) delete job.byCouncil;
 	// Issue #917 (REQ-QUESTION-LIFECYCLE): a reply that answers a fresh-mode question, a console answer, or the continuation
 	// an answer started. Before the approval read, the mint and every reserve (CONST-BUDGET-BEFORE-TOKENS): an answer ends
 	// here with no container and no spend, a refusal is RETURNED (CONST-RETRY-INFRA-ONLY), and only a store that did not
 	// answer throws, so the queue retries it. A forge comment that answers nothing runs exactly as it would have.
+	// Issue #1241: `/approve`, `/decline` or `/choose` on an item whose request a council settled already, with nothing open there that it would answer. A
+	// person has the last word, and these are no request for a run: another choice than the council's stops its run, and neither starts one.
+	const after = await deps.councilRuntime?.personSays?.({ job });
+	if (after?.error) throw new InfraRetry("council state could not be read", { reason: "container-never-started", budgetReserved: false });
+	if (after) {
+		await deps.comment?.(job, after.text);
+		if (after.word === "same") return { outcome: "policy", reason: "council-decided", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+		return { outcome: "policy", reason: "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+	}
 	const questionJob = job.questionAnswer !== undefined || job.questionContinuation !== undefined;
 	if (questionJob || (deps.questionRuntime && isAnswerCandidate(job))) {
 		const id = deps.queueJobId ?? forgeDeliveryJobId(job.kind, job.trigger?.deliveryId, job.replica);
-		const fact = (record, role) => (record?.id ? { question: { id: record.id, generation: record.generation, role, mode: record.mode, cue: record.cue } } : {});
+		// Who answered, where that was no person (issue #1241): off the question's own store, never off the job.
+		const settledBy = (record) => (record?.answer?.actor?.kind === "council" ? record.answer.actor.id : null);
+		const fact = (record, role) => (record?.id ? { question: { id: record.id, generation: record.generation, role, mode: record.mode, cue: record.cue, ...(role === "continue" && settledBy(record) !== null ? { by: "council" } : {}) } } : {});
 		if (!deps.questionRuntime) {
 			await deps.comment?.(job, QUESTION_COMMENTS["question-state-unavailable"]);
 			return { outcome: "policy", reason: "question-state-unavailable", budgetReserved: false, exitCode: null, turns: null, tokens: null };
@@ -530,7 +544,7 @@ async function runJobInner(job, deps) {
 		if (asked.refused) {
 			// Nobody replied on the item where a person reported a To do on the console, so a report that came second, or to one that
 			// was asked again or ended, says nothing there: its run's own record says it. What ended the To do itself is said.
-			if (job.todoReport === undefined || (asked.refused === "question-policy-changed" && asked.kept !== true)) await deps.comment?.(job, QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
+			if (job.todoReport === undefined || (asked.refused === "question-policy-changed" && asked.kept !== true)) await deps.comment?.(job, asked.refused === "council-uncapped" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS["question-state-unavailable"]);
 			return { outcome: "policy", reason: asked.refused, ...fact(asked.record, job.questionContinuation !== undefined ? "continue" : "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (asked.answered) {
@@ -555,6 +569,12 @@ async function runJobInner(job, deps) {
 			// (each fenced as data by the four prompt builders, CONST-ISSUE-TEXT-IS-DATA). Then every normal gate.
 			job = { ...job, trigger: { ...job.trigger, comment: { body: asked.continuation.commentBody } }, questionInput: asked.continuation.question };
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId } };
+			const council = settledBy(asked.continuation.record);
+			if (council !== null) {
+				job.byCouncil = true;
+				deps.settledBy = council;
+				await deps.councilRuntime?.started?.({ council, runId: id });
+			}
 		}
 		if (asked.todo === true) deps = { ...deps, todoOpen: true };
 	}
@@ -584,6 +604,10 @@ async function runJobInner(job, deps) {
 			job.approvalDecision = approval.decision;
 			// Issue #1240: the project's council, if the approval was put to one, learns what the person chose. Never throws.
 			await deps.councilRuntime?.decided({ kind: "approval", id: approval.decision.requestId, at: deps.replyReceivedAt ?? null });
+			if (approval.request?.decision?.actor?.kind === "council") {
+				job.byCouncil = true;
+				await deps.councilRuntime?.started?.({ council: approval.request.decision.actor.id, runId: id });
+			}
 			// A phrase-prefixed /approve is a decision, not a new flow override. Continue the requesting flow.
 			if (typeof approval.request?.resumeJob?.flow === "string") job.flow = approval.request.resumeJob.flow;
 			if (deps.approvalSessionCheck) {
@@ -612,7 +636,7 @@ async function runJobInner(job, deps) {
 	const stepFacts = { value: null };
 	let result;
 	try {
-		result = await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts);
+		result = (await uncappedByCouncil(job, deps)) ?? await runAttempt(job, deps, durable, bundleFacts, archiveFacts, privateFacts, notionalFacts, credentialFacts, stepFacts);
 		if (approval?.audit && !result?.approval) result = { ...result, approval: approval.audit };
 		// Issue #917: a continuation names the question it continued, unless it asked one of its own, which is the newer fact.
 		if (deps.questionFact && result && typeof result === "object" && !result.question) result = { ...result, question: deps.questionFact };
@@ -652,6 +676,23 @@ async function runJobInner(job, deps) {
 	// never be the reason another run's store is deleted; the run that settled cleaned up after itself.
 	if (durable.armed && result?.reason !== RECOVERY_ENQUEUED && result?.reason !== RECOVERY_SUPERSEDED) await endDurableRun(durable, deps);
 	return withSkillSteps(withMainCredential(withNotional(withPrivateEndpoints(withBundle(withDurable(archiveFacts.value ? { ...result, forkSource: archiveFacts.value } : result, durable), bundleFacts), privateFacts), notionalFacts), credentialFacts), stepFacts);
+}
+
+/**
+ * Issue #1241 (CONST-TRIGGER-AUTHOR-GATE's council clause): no run goes on by a council's word without a dollar cap, its own or this worker's. The worker that settled
+ * asked the same, and `PI_MAX_COST_USD` is each host's own, so the one that takes the run asks again: once, for every way such a run arrives, before the mint and
+ * any reserve. The question goes back to its person; a run whose container started once has none left to give back. A store that did not answer is retried. Null for every run that may go on.
+ */
+async function uncappedByCouncil(job, deps) {
+	if (job.byCouncil !== true || Number.isSafeInteger(job.maxCostMicros)) return null;
+	let open = false;
+	try {
+		if (deps.settledBy) open = (await deps.councilRuntime?.uncapped?.({ council: deps.settledBy, runId: deps.questionTaken.jobId })) === true;
+	} catch {
+		throw new InfraRetry("council state could not be written", { reason: "container-never-started", budgetReserved: false });
+	}
+	await deps.comment?.(job, COUNCIL_UNCAPPED_COMMENTS[open ? "open" : "over"]);
+	return { outcome: "policy", reason: "council-uncapped", budgetReserved: false, exitCode: null, turns: null, tokens: null };
 }
 
 /**
@@ -1712,8 +1753,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (CONST-BUDGET-BEFORE-TOKENS), and it RETURNS (CONST-RETRY-INFRA-ONLY). The check itself leaves every job alone that
 		// was asked for after the close, or that is not a request (item-closed.mjs `itemClosedExempt`). Two facts only this
 		// file holds are asked here: a decision on an approval request, and a comment that answers the question an issue's
-		// run parked on, which carries its trigger's phrase and no mark of its own. A check that throws starts the job.
-		const answersRun = Boolean(deps.approvalRequest) || (job.resume === true && job.trigger?.comment !== undefined && isParked(job));
+		// run parked on, which carries its trigger's phrase and no mark of its own. Neither is one where a project's council decided (issue
+		// #1241): nobody asked for that run after the close, so it is dropped like any other that waited. A check that throws starts the job.
+		const answersRun = job.byCouncil !== true && (Boolean(deps.approvalRequest) || (job.resume === true && job.trigger?.comment !== undefined && isParked(job)));
 		const item = await Promise.resolve().then(() => checkItemClosed(job, { answers: answersRun })).catch(() => null);
 		if (item?.closed !== undefined) {
 			// No comment (`SILENT_REFUSALS`): the item is closed, and its close is what says why. The state is a fixed word.
@@ -1757,11 +1799,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// still the job's own, open and red the same way at the same head, nobody else pushed, the issue's author may still
 		// write, and the tries and the item's limit still leave room. FREE (reads with the worker's own credential) and before
 		// every reserve. A no RETURNS; a read that did not answer is infrastructure and THROWS, never a guess that starts a
-		// paid run. Not for what continues one (an answer, an approval's decision, a recovery): that run was let in already.
-		if (isFollowUpStart(job)) {
+		// paid run. Not for what continues one (an answer, an approval's decision, a recovery): that run was let in already, and a person
+		// stands behind it. A council that let one go on is no person (issue #1241), so there it is asked too, with the cap this run has.
+		if (isFollowUpStart(job) || isFollowUpByCouncil(job)) {
 			let follow;
 			try {
-				follow = await checkFollowUp(job);
+				follow = await checkFollowUp(job, isFollowUpByCouncil(job) ? { byCouncil: true, capMicros: job.maxCostMicros ?? null } : {});
 			} catch {
 				throw new InfraRetry("whether this follow-up may still start could not be read", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
 			}
@@ -3467,7 +3510,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const answeredPark = prepared.session?.parkedSource?.todo === true ? undefined : prepared.session?.parkedSource;
 		// A phrase-prefixed comment uses ordinary routing, but resuming this exact parked transcript still
 		// answers its question. A held receipt also identifies an answer whose legacy source cannot be proved.
-		if (!deps.approvalRequest && session?.resumed === true && (job.parkedReply === true || typeof job.trigger?.comment?.body === "string" && (answeredPark || Number.isSafeInteger(job.replyReceivedAt)))) {
+		if (!deps.approvalRequest && job.byCouncil !== true && session?.resumed === true && (job.parkedReply === true || typeof job.trigger?.comment?.body === "string" && (answeredPark || Number.isSafeInteger(job.replyReceivedAt)))) {
 			if (answeredPark) {
 				const receivedAt = Number.isSafeInteger(deps.replyReceivedAt) ? deps.replyReceivedAt : now.getTime();
 				await deps.recordTouch({ runId: answeredPark.runId, cause: "question-answer", at: Math.max(answeredPark.at, receivedAt), receivedAt: Math.max(answeredPark.at, receivedAt), answerSource: job.console?.draftRunId ? "draft" : job.console?.by === "panel" ? "panel" : job.console ? "console" : "forge", ...(job.console?.draftRunId ? { draftRunId: job.console.draftRunId } : {}), parkedAt: answeredPark.at, scopeId: touchScopeOf(job, hostName), project: pickupProject ?? undefined, nonce: sourceRunId });

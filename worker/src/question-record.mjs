@@ -23,7 +23,8 @@
  *      which leave it open;
  *   9. the run an answer started, where it ended before its container did anything (`giveBack`, issue #1470): the question is
  *      open again, as it was, and says why. A claim is made at the pickup and the container's start is written on it, so a
- *      spend limit or a pending approval takes no answer away.
+ *      spend limit or a pending approval takes no answer away. What a project's council answered (issue #1241) goes back in one
+ *      step with the council's own record.
  * Asking again (`publish`) updates the same record: a new generation, one more ask, the newest run and text. Nothing
  * piles up, and the fixed "how to answer" comment is the caller's to post only when a record OPENS.
  *
@@ -219,6 +220,8 @@ const word = (v, max = 256) => typeof v === "string" && v.length > 0 && v.length
 const instant = (v) => Number.isSafeInteger(v) && v >= 0;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
+/** Valkey's own digest (`redis.sha1hex`), by which a council's settle compares what it read with what is there. */
+const sha1 = (text) => createHash("sha1").update(String(text)).digest("hex");
 const ITEM_TYPES = ["issue", "pull_request"];
 
 /** The item a job or record is about, normalized, or null. The repository is compared without case, as forges do. */
@@ -538,6 +541,17 @@ local function todoRefused(rec)
  if not stands(rec, p.generation) then return 'question-stale' end
  return nil
 end
+-- Issue #1241: what a council's own step compares beside this record, byte for byte, and what it writes there with it.
+local function besideStands()
+ for _, b in ipairs(p.beside) do
+  local now = redis.call('GET', b.key)
+  if not now or redis.sha1hex(now) ~= b.was then return false end
+ end
+ return true
+end
+local function writeBeside()
+ for _, b in ipairs(p.beside) do if type(b.next) == 'string' then redis.call('SET', b.key, b.next, 'KEEPTTL') end end
+end
 local r, bad = decode(redis.call('GET', KEYS[1]))
 if bad then return {'refused', bad} end
 -- Issue #1166: a write a resident's lease holder makes runs behind that lease (KEYS[6], its value in p.lease), as the
@@ -679,6 +693,15 @@ if op == 'answer' then
   for _, c in ipairs(type(r.choices) == 'table' and r.choices or {}) do if c.key == chosen then listed = true end end
   if not listed then return {'refused', 'question-choice-invalid'} end
  elseif chosen then return {'refused', 'question-choice-invalid'} end
+ if type(p.actor) == 'table' and p.actor.kind == 'council' then
+  -- Issue #1241: a project's council answers with no person. Everything it was judged on is compared here, byte for byte, in the step that
+  -- writes: this record as it was read, and beside it the council's own record and the switch that lets it decide. An open question past
+  -- its time is the sweep's to end. What goes with the answer is written with it, so neither says what the other does not.
+  if r.mode ~= 'fresh' then return {'refused', 'question-mode'} end
+  if tonumber(r.expiresAt) and at >= tonumber(r.expiresAt) then return {'refused', 'question-closed'} end
+  if redis.sha1hex(redis.call('GET', KEYS[1])) ~= p.seen or not besideStands() then return {'refused', 'question-moved'} end
+  writeBeside()
+ end
  r.state = 'answered'; r.answer = {decisionId = p.decisionId, actor = p.actor, text = p.text, at = at, continuation = p.continuation, claimBy = at + expiry}
  if p.decision and p.decision ~= '' then r.answer.decision = p.decision end
  if chosen then r.answer.choice = chosen end
@@ -727,6 +750,10 @@ elseif op == 'return' then
  local a = type(r.answer) == 'table' and r.answer or {}
  if r.mode == 'page' or (r.state ~= 'claimed' and r.state ~= 'answered') or a.continuation ~= p.jobId then return {'refused', 'question-closed'} end
  if a.startedAt then return {'refused', 'question-started'} end
+ -- Issue #1241: what a project's council answered goes back with the council's own record beside it (p.beside), so that neither says it
+ -- settled what a person is asked again. Without that nothing moves, and whoever asked is told whose answer it is.
+ local council = type(a.actor) == 'table' and a.actor.kind == 'council'
+ if council and type(p.beside) ~= 'table' then return {'refused', 'question-council'} end
  local reason = p.reason
  -- Asked by the sweep (p.settled), which saw no run end: judged here, beside the write, by the job itself (KEYS[6] on). One that
  -- waits, runs or is tried again has no finish time and keeps its answer; one that completed as anything but a refusal ran, in a
@@ -748,7 +775,12 @@ elseif op == 'return' then
   end end
   if not found and r.state == 'answered' then return {'refused', 'question-run-missing'} end
  end
+ if council then
+  if not besideStands() then return {'refused', 'question-moved'} end
+  writeBeside()
+ end
  r.returned = {at = at, reason = reason, continuation = p.jobId}
+ if council then r.returned.council = true end
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
  r.state = 'open'; r.answer = nil; r.sends = (tonumber(r.sends) or 0) + 1
  if r.version < returnedVersion then r.version = returnedVersion end
@@ -920,7 +952,7 @@ function returnedOk(record) {
 	const r = record.returned;
 	if (r === undefined) return true;
 	if (!isObject(r) || !instant(r.at) || typeof r.reason !== "string" || !RECORD_REASON_RE.test(r.reason) || record.sends === undefined) return false;
-	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined;
+	if (record.options !== QUESTION_TODO_OPTIONS) return r.report === undefined && (r.council === undefined || r.council === true);
 	return isObject(r.report) && TODO_OUTCOMES.includes(r.report.outcome) && typeof r.by === "string" && BY.test(r.by);
 }
 
@@ -1010,7 +1042,7 @@ export function publicQuestion(record) {
 		...(isObject(record.same) ? { same: { from: record.same.from, to: record.same.to } } : {}),
 		// Issue #1470: that the run its last answer started was refused before it began, when, and the reason's token; and that the
 		// run an answer starts begins without the conversation, which could not be saved.
-		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason } } : {}),
+		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason, ...(record.returned.council === true ? { council: true } : {}) } } : {}),
 		...(questionAskerOf(record)?.unsaved === true ? { unsaved: true } : {}),
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
@@ -1154,6 +1186,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (record?.newer === true) return { ok: true, newer: true, record: null };
 		return record ? { ok: true, record } : { refused: "state-invalid" };
 	});
+	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
 	const move = (op, id, payload, fence = null, { job = false } = {}) => safe(async () => {
@@ -1239,6 +1272,30 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/** Issue #1470: take a hold off ("it came early"), so the To do asks again now; none on it is `ok` unchanged. */
 		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
+		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, or one to approve or decline. `judge(record)` is
+		 * handed the record as it is stored now and answers at once, with no wait between its answer and the write: null for "a person's",
+		 * or `{ choice, text, continuation, beside }`: the key it chose, the fixed words the run is given, the id of the run that goes on, and what must not
+		 * have moved either, `[{ key, was, next? }]` with `was` the bytes it was read as. Refused `not-settled`, `question-moved` and every refusal of
+		 * `answer` leave the question exactly as it was.
+		 */
+		settle: ({ id, generation, council, decisionId, judge } = {}) => safe(async () => {
+			if (!ID.test(id ?? "") || !Number.isSafeInteger(generation) || !ID.test(council ?? "") || !RUN_ID.test(decisionId ?? "") || typeof judge !== "function") return { refused: "answer-invalid" };
+			const raw = await redis.get(recordKey(id));
+			const record = raw === null ? null : exposedQuestion(raw);
+			if (record === null) return { refused: raw === null ? "question-missing" : "state-invalid" };
+			if (record.newer === true) return { refused: "question-newer" };
+			if (clock() === null) return { refused: "clock-invalid" };
+			const ruling = judge(structuredClone(record));
+			if (ruling === null || typeof ruling !== "object" || !RUN_ID.test(ruling.continuation ?? "") || typeof ruling.text !== "string" || !Array.isArray(ruling.beside)) return { refused: "not-settled" };
+			const decides = record.options === "approve-decline";
+			const decision = decides ? { approve: "approved", decline: "declined" }[ruling.choice] : "";
+			if (decision === undefined || (!decides && record.options !== "choice")) return { refused: "not-settled" };
+			return decode(await run("answer", id, record, {
+				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
+				seen: sha1(raw), beside: besideOf(ruling.beside),
+			}));
+		}),
+		/**
 		 * Issue #1166: a resident's answer reached its /inbox as the file of sequence `seq`: answered to claimed, behind the
 		 * holder's lease (`fence`). `{ ok, record }`; `{ refused: "question-fenced" }` for a lease no longer held, and a
 		 * record that moved since it was read (asked again, closed) is refused as the store's other moves are.
@@ -1275,8 +1332,10 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * (`returned`). `question-started` once the run began, `question-closed` where another move came first. `settled` is the
 		 * sweep's, which was told of no end: the job itself is asked in the same step, `question-run-waits` while it waits, runs or
 		 * is tried again, and `question-run-missing` for an answer nobody claimed whose job is not there.
+		 * `question-council` for what a project's council answered (issue #1241), which goes back only with `beside`, what of the council's
+		 * own changes with it as `settle`'s is, and stays where one of those moved meanwhile (`question-moved`).
 		 */
-		giveBack: ({ id, jobId, reason, settled = false } = {}) => RUN_ID.test(jobId ?? "") && typeof reason === "string" && RECORD_REASON_RE.test(reason) ? move("return", id, { jobId, reason, ...(settled === true ? { settled: true } : {}) }, null, { job: settled === true }) : Promise.resolve({ refused: "job-invalid" }),
+		giveBack: ({ id, jobId, reason, settled = false, beside = null } = {}) => RUN_ID.test(jobId ?? "") && typeof reason === "string" && RECORD_REASON_RE.test(reason) ? move("return", id, { jobId, reason, ...(settled === true ? { settled: true } : {}), ...(beside !== null ? { beside: besideOf(beside) } : {}) }, null, { job: settled === true }) : Promise.resolve({ refused: "job-invalid" }),
 		/**
 		 * Issue #1470: an id whose record is gone (its time ran out, or somebody deleted it) leaves the indexes the sweep reads, where
 		 * it would be due for good. In one step with the look, so one that is asked again in between stays.

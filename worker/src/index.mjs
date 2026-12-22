@@ -2604,7 +2604,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
-				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				...(deps?.checkFollowUp ? { checkFollowUp: (j, facts = {}) => deps.checkFollowUp(j, { ...facts, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
 				// Issue #502: the skew check must see `models` as the job ARRIVED, not as `effectiveJobOf` filled it from
 				// PI_ALLOWED_MODELS, or a trigger list a stale receiver dropped would read as present and the job would run on

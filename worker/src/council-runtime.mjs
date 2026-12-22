@@ -1,7 +1,7 @@
 /**
  * A project's council (issue #1240, `REQ-PROJECT-COUNCIL`, `DES-COUNCIL-IS-A-STAGE-OF-THE-ASKING-RUN`): members on different
- * models vote on a request before it reaches a person. In this release a person still decides every request: a council
- * advises, or records what it would have settled.
+ * models vote on a request before it reaches a person. A council advises, or records what it would have settled, and a person decides. One
+ * a person let decide (issue #1241) settles what meets every condition itself (council-settle.mjs).
  *
  * ONE JOB, A STAGE OF THE RUN THAT ASKED. When a run parks on an approval, or asks a question with named choices, in a project
  * whose council is on, `afterPark` writes the council's record and queues `{ kind: "council", council: { id } }`, a reference
@@ -26,13 +26,18 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { COUNCIL_DECISIONS_MIN, councilClass } from "./council-count.mjs";
+import { COUNCIL_DECISIONS_MIN, councilClass, councilLooks, proofAt } from "./council-count.mjs";
 import { councilCounted, councilEnded } from "./council-end.mjs";
-import { councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
-import { COUNCIL_ASK_MAX, councilId, councilJobId, utcDay } from "./council-record.mjs";
-import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
+import { commentsDigest, councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
+import { approvalActor } from "./approval-policy.mjs";
+import { councilModeNow } from "./council-decide.mjs";
+import { makeCouncilOverrule } from "./council-overrule.mjs";
+import { COUNCIL_ASK_MAX, COUNCIL_LISTED, councilId, councilJobId, utcDay } from "./council-record.mjs";
+import { councilItemOf, councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { COUNCIL_ROADMAP_MAX } from "./council-roadmap.mjs";
 import { councilOn, councilSettingsDigest, councilSetupDigest } from "./council-settings.mjs";
+import { askDigest, councilAfterComment, makeCouncilSettle } from "./council-settle.mjs";
+import { closeIfRestored } from "./council-restored.mjs";
 import { readCouncilOutput, votesSoFar } from "./council-output.mjs";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { inputOnlyClassifier } from "./model-status.mjs";
@@ -51,6 +56,8 @@ export const COUNCIL_START_MS = 6 * 60 * 60_000;
 /** How long past its own minutes a vote may still settle before the sweep ends it, and how often the sweep looks. */
 export const COUNCIL_SETTLE_GRACE_MS = 15 * 60_000;
 export const COUNCIL_LOOK_MS = 10 * 60_000;
+/** How often a run that a person said no to is told to stop again, while nobody confirmed that it did. */
+const STOP_AGAIN_MS = 60_000;
 /** How often the votes that are in are counted while a council votes, for whoever is looking. */
 export const COUNCIL_FOLLOW_MS = 2000;
 /** How long a resume-mode reply is given to say what it chose (`decided`) before the sweep records that nobody knows. */
@@ -82,11 +89,14 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * file, throwing an error marked `newer` for a file a later release wrote; `mint(source)` and `remoteUrlFor(source)` a token that
  * reads the item's repository and its address; `readItem({ repo, type, number, signal })` the item with the worker's own
  * credential (`makeResidentForgeReader`) and `selfId(kind)` the account it has there; `resolveClassifier` the decision model as a job resolves it; `enqueue(reference,
- * jobId)` and `jobState(jobId)` the shared queue.
+ * jobId)` and `jobState(jobId)` the shared queue. `switches` are the projects' switches of decide mode (`makeCouncilSwitches`) and `settling` what a settle
+ * asks beside them (`makeCouncilSettle`: `projectsNow`, `hosts`, `answerWaits`, `capped`, `seen`, `audit`, `enqueue`, `comment`, and `stop({ runId, request, by })`, which ends
+ * the run a settle started and says whether there was one to end): without both, `decide` is shadow.
  */
-export function makeCouncilRuntime({ store, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
+export function makeCouncilRuntime({ store, switches = null, settling = null, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
 	const redact = makeRedactor();
-	const settingsOf = (project) => (projects() ?? []).find((p) => p?.id === project)?.council ?? null;
+	const projectNow = (project) => (projects() ?? []).find((p) => p?.id === project) ?? null;
+	const settingsOf = (project) => projectNow(project)?.council ?? null;
 	const readRequest = async (kind, id, record = null) => {
 		if (kind === "roadmap") {
 			if (roadmapRequests === null) throw new Error("council request could not be read");
@@ -126,7 +136,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			if (checked?.refused === `${kind}-policy-changed`) [race, why] = ["request-changed", "council-trigger-changed"];
 			else if (checked?.ok !== true) throw new Error("council request policy could not be read");
 			// Its trigger may have been told since to leave the council out (issue #1242).
-			else if (councilOff(kind === "approval" ? { job: raw.resumeJob } : kind === "roadmap" ? { roadmap: record.project } : { triggerIndex: raw.triggerIndex }) === true) [race, why] = ["request-changed", "council-trigger-changed"];
+			else if (councilOff(kind === "approval" ? { job: raw.resumeJob } : kind === "roadmap" ? { roadmap: record.project } : { triggerIndex: checked.index ?? raw.triggerIndex }) === true) [race, why] = ["request-changed", "council-trigger-changed"];
 		}
 		return { view, settings: settingsOf(record.project), race, why };
 	}
@@ -169,7 +179,16 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			return { record: waits ? ended(next, { stop: "unasked" }, { why: "council-taken-over" }) : next, waiting: null, ...(waits ? { open: null } : {}), ...(decides ? { decision } : {}) };
 		});
 		if (got.ok) log("council_request_decided", { council: id, ended: got.record.person.ended, agreed: got.record.person.agreed });
+		// What a person chose beside what this council would have settled counts at once for the switch it may stand on (issue #1241): a council that
+		// decides goes on only while the newest ten say so, and those go on coming in wherever it left a request to its person.
+		if (got.ok && switches !== null) await countBeside(got.record);
 		return got.ok === true;
+	}
+
+	/** One request this council would have settled and a person decided, into the list its switch stands on. Best effort: every settle reads the records as well. */
+	async function countBeside(record) {
+		if (!record.settles || !record.look || !record.outcomes.includes("would-settle") || typeof record.person?.agreed !== "boolean") return;
+		await switches.count({ project: record.project, id: record.id, at: proofAt(record), agreed: record.person.agreed, ask: record.ask, setup: record.setup, mandate: record.mandate }).catch(() => log("council_unavailable", { code: "counted" }));
 	}
 
 	/**
@@ -192,6 +211,19 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		return (notes === true || settings.notes !== null) && (decisions >= COUNCIL_DECISIONS_MIN || (await known(project)).length >= COUNCIL_DECISIONS_MIN)
 			&& (whole === true || requestReadable(view)) && (files !== 0 || (head !== null && head !== first.baseSha)) ? again : null;
 	}
+	/**
+	 * The mode a request is asked under (issue #1241): the file's, and `decide` only while a person's switch is on for this very council, for a
+	 * request a council may ever settle (`settles`, council-request.mjs). Anything else, and a switch nobody could read, is shadow: the
+	 * council votes as it would and a person decides.
+	 */
+	async function modeFor(view, project, settings) {
+		if (settings.mode !== "decide") return settings.mode;
+		if (switches === null || settling === null || view.settles !== true) return "shadow";
+		try {
+			const [{ held }, { records }] = await Promise.all([switches.read(project), store.list(project, { limit: COUNCIL_LISTED })]);
+			return councilModeNow(projectNow(project), held, records).mode;
+		} catch { log("council_switch_unread", { project }); return "shadow"; }
+	}
 	/** A person's own earlier decisions, each with a choice and each question once: what a council settled says nothing of what the person would have. */
 	const known = async (project) => distinctDecisions(await store.decisions(project)).filter((d) => d.choice !== null);
 
@@ -206,13 +238,17 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		// The project's files are read at the run's commit, so with none there are none to read.
 		const decisions = await known(project);
 		const knows = { notes: settings.notes !== null, decisions: decisions.length, whole: requestReadable(view), files: base === null ? 0 : null };
+		const mode = await modeFor(view, project, settings);
 		const at = now();
 		const record = {
-			v: 1, id, project, mode: settings.mode, state: "pending",
-			request: { kind: view.kind, id: view.id, generation: view.generation, runId: view.runId, item: view.item, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: view.raiseMicros, choices: view.choices.map((c) => c.key), counts: requestCounts(view.fields, { choices: view.choices.length }), ...(change === null ? {} : { change, at: view.at }) },
-			source: { kind: view.source.kind, repo: view.source.repo }, requestDigest: councilRequestDigest(view), settingsDigest: councilSettingsDigest(settings), setup: councilSetupDigest(settings), knows,
+			v: 1, id, project, mode, state: "pending",
+			request: { kind: view.kind, id: view.id, generation: view.generation, runId: view.runId, item: view.item, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: view.raiseMicros, ...(view.never === undefined ? {} : { never: view.never }), choices: view.choices.map((c) => c.key), counts: requestCounts(view.fields, { choices: view.choices.length }), ...(change === null ? {} : { change, at: view.at }) },
+			source: { kind: view.source.kind, repo: view.source.repo }, requestDigest: councilRequestDigest(view), settingsDigest: councilSettingsDigest(settings), setup: councilSetupDigest(settings, projectNow(project).members), settles: view.settles === true, ask: view.settles === true ? askDigest(view) : null, knows,
 			members: settings.members.map((m) => ({ role: m.role, model: m.model })), rounds: settings.rounds, capMicros: usd(settings.maxCostUsd), dayMicros: usd(settings.dayUsd), minutes: settings.maxMinutes,
-			mandate: settings.mandate, at, jobId: councilJobId(id), baseSha: base, itemDigest: given?.digest ?? null, votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null,
+			mandate: settings.mandate, at, jobId: councilJobId(id), baseSha: base, itemDigest: given?.digest ?? null,
+			// Each member is asked what the request is before it votes, in shadow as well as where the council decides: what shadow proves is what
+			// would settle. A roadmap's request is a move on a board, whose act is known, and no council settles one.
+			look: councilLooks(mode) && view.kind !== "roadmap", looks: [], votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null,
 		};
 		const text = { ask: view.ask, summary: view.fields.summary ?? null, choices: view.choices, reasons: [] };
 		// The issue as the run had it, for the members to read: it may be edited before they do.
@@ -227,6 +263,22 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		if (first.state === "pending") await publish(first).catch(() => log("council_enqueue_unavailable", { council: id }));
 		return { council: id };
 	}
+
+	/**
+	 * Whether the request's item is open and still says what the members read of it, asked once more before a settle: its words as the run had
+	 * them, every comment they were given and none since. An item whose forge does not say it is open is a person's.
+	 */
+	async function itemStands(record) {
+		const raw = await readRequest(record.request.kind, record.request.id, record);
+		const view = councilRequestOf(record.request.kind, raw);
+		if (view === null || !record.itemDigest || !record.commentsDigest || record.read?.classed !== "whole") return false;
+		const live = await itemNow(view.source);
+		if (live?.state !== "open") return false;
+		const item = councilItem({ live, given: { digest: record.itemDigest }, askedAt: view.at, selfId: selfId(view.source.kind), on: forgeOf(view.source), redact });
+		return !item.unread && !item.changed && !item.cut && item.since === 0 && item.commentsLeftOut === 0 && commentsDigest(item) === record.commentsDigest;
+	}
+	const overruled = switches === null ? async () => false : makeCouncilOverrule({ store, switches, now, log });
+	const settler = switches === null || settling === null ? null : makeCouncilSettle({ ...settling, store, switches, approvals, questions, standing, counted: councilCounted, itemStands, overruled, now, log });
 
 	const api = {
 		/**
@@ -322,7 +374,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			Object.defineProperties(council, {
 				item: { value: view.item === null ? null : view.item.slice(view.item.indexOf(":") + 1) },
 				project: { value: record.project }, itemDigest: { value: record.itemDigest ?? null },
-				input: { value: { view, settings, baseSha: record.baseSha, decisionModel, standing: answers.filter((a) => a.projects.includes(record.project) && a.repo.toLowerCase() === repo).map((a) => ({ title: a.title, text: a.text })) } },
+				input: { value: { view, settings, baseSha: record.baseSha, look: record.look === true, decisionModel, standing: answers.filter((a) => a.projects.includes(record.project) && a.repo.toLowerCase() === repo).map((a) => ({ title: a.title, text: a.text })) } },
 			});
 			const models = [...new Set([...settings.members.map((m) => m.model), ...(decisionModel ? [settings.decisionModel] : [])])];
 			const [main, ...others] = models;
@@ -360,10 +412,11 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			fs.mkdirSync(outboxDir, { recursive: true });
 			fs.writeFileSync(join(jobDir, "prompt.md"), "", { mode: 0o444 });
 			fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: COUNCIL_KIND }), { mode: 0o444 });
-			const input = councilInputOf({ settings: { ...settings, members: settings.members.map((m) => ({ ...m, looksFor: said(m.looksFor) })) }, decisionModel: given.decisionModel, view, data, earlier, asks });
+			const input = councilInputOf({ settings: { ...settings, members: settings.members.map((m) => ({ ...m, looksFor: said(m.looksFor) })) }, decisionModel: given.decisionModel, view, data, earlier, asks, look: given.look });
 			fs.writeFileSync(join(jobDir, "council.json"), JSON.stringify(input), { mode: 0o444 });
 			Object.defineProperty(job.council, "outbox", { value: outboxDir, configurable: true });
 			Object.defineProperty(job.council, "read", { value: read, configurable: true });
+			Object.defineProperty(job.council, "comments", { value: commentsDigest(item), configurable: true });
 			// Whether a class was asked for at all, which is when one may come back (council-output.mjs).
 			Object.defineProperty(job.council, "asked", { value: input.asks !== null, configurable: true });
 			Object.defineProperty(job.council, "files", { value: filesShown(data), configurable: true });
@@ -390,7 +443,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				if (live.race !== null || projectMoved(record)) return null;
 				const startedAt = now();
 				return {
-					record: { ...record, state: "voting", startedAt, deadlineAt: startedAt + record.minutes * 60_000, day, heldMicros: record.capMicros, read: job.council.read ?? null, asked: job.council.asked === true, knows: { ...record.knows, files: job.council.files ?? 0 } },
+					record: { ...record, state: "voting", startedAt, deadlineAt: startedAt + record.minutes * 60_000, day, heldMicros: record.capMicros, read: job.council.read ?? null, commentsDigest: job.council.comments ?? null, asked: job.council.asked === true, knows: { ...record.knows, files: job.council.files ?? 0 } },
 					open: startedAt + record.minutes * 60_000 + COUNCIL_SETTLE_GRACE_MS, hold: record.capMicros, count: 1, day, dayLimit: usd(settingsOf(record.project).dayUsd),
 				};
 			});
@@ -414,7 +467,7 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			if (id === null) return null;
 			job.council.unfollow?.();
 			if (!containerRan) {
-				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, voted: null, read: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
+				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, voted: null, read: null, commentsDigest: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
 				return null;
 			}
 			const stored = await store.stored(id);
@@ -439,13 +492,15 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				// A trigger that changed is its own reason beside the votes; any other race is said by its outcome.
 				const why = moved === "council-trigger-changed" && !record.person ? moved : unread && stop === "lost" ? "council-unavailable" : reason ?? null;
 				return {
-					record: ended(record, { stop, race: late }, { ...knew, votes: output?.votes ?? [], classed: output?.classed ?? null, costMicros, heldMicros: 0, why }),
+					record: ended(record, { stop, race: late }, { ...knew, votes: output?.votes ?? [], looks: output?.looks ?? [], classed: output?.classed ?? null, costMicros, heldMicros: 0, why }),
 					open: null, hold: -(record.heldMicros ?? 0), spend, day: record.day,
 					...(text && output ? { text: { ...text, reasons: output.reasons.map((r) => ({ ...r, text: clean(redact(r.text), 600) ?? "" })) } } : {}),
 				};
 			});
 			if (got.ok) log("council_ended", { council: id, outcomes: got.record.outcomes, votes: got.record.votes.length, costMicros });
-			return got.ok ? got.record : null;
+			if (!got.ok) return null;
+			// What it would settle is written before it is settled: a worker that dies in between leaves the request to its person.
+			return (settler === null ? null : await settler.settle(id)) ?? got.record;
 		},
 
 		/** The job ended with no container and its council still waiting: a cap had no room for it, or something refused it. Free either way. */
@@ -469,6 +524,8 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				const council = councilId({ kind, id, generation });
 				if (council === null || (await store.read(council)) === null) return false;
 				let outcome = councilRequestOutcome(kind, raw, { generation });
+				// A council's own decision is no person's, and no earlier decision of one.
+				if (outcome?.ended === "council") return false;
 				if (outcome?.replied) {
 					if (typeof reply !== "string") return false;
 					const said = readReply(reply, { phrase });
@@ -479,6 +536,84 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 				if (outcome?.person && Number.isSafeInteger(at) && at < outcome.person.at) outcome = { person: { ...outcome.person, at } };
 				return outcome === null ? false : await notePerson(council, outcome);
 			} catch { log("council_unavailable", { code: "decided" }); return false; }
+		},
+
+		/**
+		 * A run starts by what a council settled (`council`, as the request's own store names it): kept by the run's id, so that a person
+		 * who steers or ends it is known to overrule that council. Never throws.
+		 */
+		async started({ council, runId }) {
+			try { await store.noteRun(runId, council); } catch { log("council_unavailable", { code: "started" }); }
+		},
+		/** The run `runId` that was to go on by `council` has no dollar cap on this worker, so its request is a person's again. Answers whether it is. Throws where a store did not answer. */
+		uncapped: async ({ council, runId }) => {
+			const got = settler === null ? { ok: false } : await settler.giveBack({ council, runId });
+			if (got.error) throw new Error("question could not be given back");
+			return got.ok === true;
+		},
+		/** The question runtime's `councilBack`: what `council` answered, given back since its run ended before it started. */
+		giveBack: (asked) => (settler === null ? { error: "council-unavailable" } : settler.giveBack(asked)),
+		/** A person steered or ended the run `runId`: `ended` is `steered`, `cancelled` or `closed`. Nothing for a run no council settled. Never throws. */
+		overruled: ({ runId, ended }) => overruled({ runId, ended }),
+		/**
+		 * The run `runId` that went on by a council has ended. Where its issue closed while it worked, and by anybody but this worker's own account, a person was
+		 * done with it: they overruled the council. A forge that does not say who closed it counts as one. Never throws.
+		 */
+		async runEnded({ runId, startedAt }) {
+			try {
+				const id = await store.ofRun(runId);
+				const record = id === null ? null : await store.stored(id);
+				if (!record?.settled || record.person || typeof readItem !== "function") return false;
+				const raw = await readRequest(record.request.kind, record.request.id, record);
+				const view = raw === null ? null : councilRequestOf(record.request.kind, raw);
+				const item = view === null ? null : await itemNow(view.source);
+				if (item === null || item.state === "open" || !Number.isFinite(item.closedAt) || item.closedAt < startedAt) return false;
+				const self = selfId(view.source.kind);
+				if (item.closedBy !== null && item.closedBy !== undefined && self !== null && String(item.closedBy).toLowerCase() === String(self).toLowerCase()) return false;
+				return await overruled({ council: id, ended: "closed" });
+			} catch { log("council_unavailable", { code: "closed" }); return false; }
+		},
+		/**
+		 * A person's bare answer on an item whose request a council settled already (`/approve`, `/decline`, `/choose <key>`), where nothing on it waits for one: what it
+		 * means for that council, and never a paid run of its own. Null for every other comment. `{ word: "overruled" | "same", text }`: another choice than the council's
+		 * counts as missed and stops its run where that can be, the same one starts nothing again. `{ error: true }` where a council did settle there and the rest did not
+		 * answer: tried again, since the ordinary way is a paid run. Never throws.
+		 */
+		async personSays({ job }) {
+			let settledThere = false;
+			try {
+				if (settler === null || job?.trigger?.matched?.type !== "comment" || typeof job.trigger.comment?.body !== "string") return null;
+				// A run that goes on by an answer carries the comment its first run was started by: that one is no answer of now.
+				if (["approvalRequestId", "questionContinuation", "questionAnswer", "recoveryOf", "fork"].some((field) => job[field] !== undefined)) return null;
+				const reply = readReply(job.trigger.comment.body, { phrase: job.trigger.matched.phrase });
+				const said = reply.decision === "approved" ? "approve" : reply.decision === "declined" ? "decline" : reply.choice ?? null;
+				const item = said === null ? null : councilItemOf(job);
+				if (item === null) return null;
+				const ids = await store.settledOn(item);
+				if (ids.length === 0) return null;
+				settledThere = true;
+				const open = await questions.openOnItem(job);
+				const asked = await approvals.find(job);
+				if (open.error || asked.error) return { error: true };
+				if (!open.ok || open.records.length > 0 || !asked.ok || asked.request?.state === "pending") return null;
+				for (const id of ids) {
+					const record = await store.stored(id);
+					if (!record?.settled || !record.request.choices.includes(said)) continue;
+					const answer = (word, how) => ({ word, text: councilAfterComment({ project: record.project, choice: record.would, how }) });
+					if (said === record.would) return answer("same", "same");
+					// This very comment's no, whose reply never got out: it is told what came of its own, and not that somebody was before it.
+					const delivery = typeof job.trigger.deliveryId === "string" ? job.trigger.deliveryId : null;
+					if (record.person && !record.unstopped) return answer("overruled", delivery !== null && record.saidBy === delivery ? "noted" : "before");
+					// Noted before anything is told to stop: a worker that dies on the way leaves the rest to the next look, and to this job's own retry.
+					if (!(await store.update(id, (stored) => ({ record: { ...stored, saidBy: stored.saidBy ?? delivery, unstopped: stored.unstopped ?? { at: now(), by: approvalActor(job)?.id ?? null } }, waiting: now() + STOP_AGAIN_MS }))).ok) return { error: true };
+					return answer("overruled", await stopOverruled(id));
+				}
+				return null;
+			} catch {
+				log("council_unavailable", { code: "says" });
+				// An item no council settled on is the ordinary way's, whatever did not answer. On one that a council did, the answer is tried again: the ordinary way starts a run.
+				return settledThere ? { error: true } : null;
+			}
 		},
 
 		/**
@@ -498,6 +633,9 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 			};
 			await each("open", lookAtJob);
 			await each("waiting", lookAtPerson);
+			// A switch that another council stands beside by now goes off, and one that went off by itself is said once (issue #1241). By the file on
+			// disk: the copy this worker holds may be a moment older than the press that wrote the file and put the switch on.
+			if (settler !== null) try { await closeIfRestored({ switches, store, seen: settling.seen, log }); for (const { project, held } of await switches.look(settling.projectsNow())) await settler.tellBack(project, held); } catch { log("council_sweep_unavailable", { index: "switch" }); }
 			return { looked };
 		},
 	};
@@ -544,11 +682,37 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 		return store.lookAgain("open", id, now() + COUNCIL_LOOK_MS);
 	}
 
+	/**
+	 * The run of an overruled council told to stop, now and at every look until it has ended: a no that nobody confirmed is a run that may still be working and spending. Answers
+	 * `makeCouncilStop`'s word. The no itself counts whatever the word is.
+	 */
+	async function stopOverruled(id) {
+		const { settled, request, unstopped, person } = await store.stored(id);
+		const found = await settling.stop({ runId: settled.runId, request, by: unstopped?.by ?? null }).catch(() => "unconfirmed");
+		// Its job failed, and what may go on from it is not queued: it has ended where a look before this one, `STOP_AGAIN_MS` apart, found the same. By this worker's clock alone or
+		// another's of the fleet, never by the host's that failed.
+		const how = found !== "follows" ? found : Number.isSafeInteger(unstopped?.failed) && now() - unstopped.failed >= STOP_AGAIN_MS / 2 ? "ended" : "unconfirmed";
+		if (found === "follows" && how === "unconfirmed" && unstopped && unstopped.failed === undefined) await store.update(id, (stored) => (stored.unstopped ? { record: { ...stored, unstopped: { ...stored.unstopped, failed: now() } } } : null));
+		// What ends a run by its own door tells the council of it too, and the first word is the one that stands.
+		if (!person) await overruled({ council: id, ended: "declined" });
+		if (!(await store.stored(id))?.person) throw new Error("a person's no could not be noted");
+		if (how !== "unconfirmed") await store.update(id, (stored) => ({ record: { ...stored, unstopped: null }, waiting: null }));
+		return how;
+	}
+
 	async function lookAtPerson(id) {
 		const record = await store.stored(id);
+		if (record?.unstopped && settler !== null) {
+			// The next look first: several workers look, and one of them is enough.
+			await store.lookAgain("waiting", id, now() + STOP_AGAIN_MS);
+			const how = await stopOverruled(id).catch(() => "unconfirmed");
+			return log("council_stop_again", { council: id, state: how });
+		}
 		if (record === null || record.newer || record.person) return store.lookAgain("waiting", id, null);
+		if (record.settled) return settler === null ? store.lookAgain("waiting", id, now() + COUNCIL_LOOK_MS) : settler.carryOut(record);
 		const outcome = councilRequestOutcome(record.request.kind, await readRequest(record.request.kind, record.request.id, record), { generation: record.request.generation });
 		if (outcome === null || (outcome.replied && now() - (outcome.at ?? 0) < REPLY_GRACE_MS)) return store.lookAgain("waiting", id, now() + COUNCIL_LOOK_MS);
+		if (outcome.ended === "council") return store.lookAgain("waiting", id, null);
 		return notePerson(id, outcome.replied ? { ended: "answered", at: outcome.at } : outcome);
 	}
 
@@ -618,12 +782,12 @@ export function makeCouncilRuntime({ store, projects, approvals, questions, appr
 }
 
 /** `/job/council.json` as the runner reads it (`validateCouncilInput`, image/runner/src/council.mjs), for one council. */
-export function councilInputOf({ settings, decisionModel = null, view, data, earlier = [], asks = null }) {
+export function councilInputOf({ settings, decisionModel = null, view, data, earlier = [], asks = null, look = false }) {
 	return {
 		version: 1,
 		members: settings.members.map((m) => { const { provider, model } = splitModelEntry(m.model); return { role: m.role, looksFor: m.looksFor, model: { provider, id: model } }; }),
 		rounds: settings.rounds, limitMs: settings.maxMinutes * 60_000,
 		// No text whole enough to class is no class asked: the decision model is named only beside the text it reads.
-		decisionModel: asks === null ? null : decisionModel, choices: view.choices.map((c) => c.key), asks: decisionModel === null ? null : asks, data, earlier,
+		decisionModel: asks === null ? null : decisionModel, choices: view.choices.map((c) => c.key), asks: decisionModel === null ? null : asks, look, data, earlier,
 	};
 }

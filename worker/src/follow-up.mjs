@@ -537,8 +537,9 @@ export const conclusionWord = (value) => (typeof value === "string" && /^[a-z][a
 
 const SHA = /^[0-9a-f]{40,64}$/;
 /**
- * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks }`, or null when
- * it is not one: what the queue builder refuses on and what the job's event.json and prompt are written from.
+ * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks, byPerson? }`, or null when
+ * it is not one: what the queue builder refuses on and what the job's event.json and prompt are written from. `byPerson` is true
+ * where a person started the run whose change this goes back to (issue #1241); it is the worker's own and no part of either file.
  */
 export function followUpOfJob(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -549,11 +550,11 @@ export function followUpOfJob(value) {
 	if (cause === "review") {
 		const kept = followUpFindingsOf(findings);
 		if (kept === null || kept.length === 0 || checks.length > 0 || base !== undefined) return null;
-		return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, checks: [], findings: kept };
+		return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, checks: [], findings: kept, ...(value.byPerson === true && { byPerson: true }) };
 	}
 	if (findings !== undefined) return null;
 	if (cause === "conflict" ? typeof base !== "string" || !SHA.test(base) || checks.length > 0 : base !== undefined || checks.length === 0) return null;
-	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks) };
+	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks), ...(value.byPerson === true && { byPerson: true }) };
 }
 
 /**

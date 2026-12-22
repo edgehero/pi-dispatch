@@ -18,7 +18,7 @@
  * members are told so and the request has no class, which no mandate holds: a council then advises and settles nothing.
  */
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_QUESTION_MAX, COUNCIL_REQUEST_MAX_BYTES, COUNCIL_SHARE, distinctDecisions } from "./council-bounds.mjs";
-import { pointsElsewhere } from "./council-request.mjs";
+import { changesRules, inAnotherLanguage, itemInAnotherLanguage, itemPointsElsewhere, leansOnItem, pointsElsewhere } from "./council-request.mjs";
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { isOwnComment } from "./own-comments.mjs";
 import { residentItemFields } from "./resident-forge-read.mjs";
@@ -27,6 +27,8 @@ export { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_EARLIER_BYT
 
 /** Room the issue leaves the project's files, so that a long one does not push them out: with none of them a council is not held. */
 const FILES_KEPT = 1024;
+/** How far two hosts' clocks may be apart: a comment written less than this before the request counts as written after it. */
+export const COUNCIL_CLOCKS_MS = 5 * 60_000;
 /** Room no text may take, so that what was cut or left out is always said, however long the request and the notes are. */
 const MARKS = 256;
 
@@ -116,6 +118,11 @@ function comparable(text, { kind = null, type = null, base = null } = {}) {
 /** An item's title and body as one digest: the words, whatever the spaces between them. */
 const itemDigest = (fields, on) => fingerprintWhole([fields.title, comparable(fields.body, on)].map((text) => text.replace(/\s+/g, " ").trim()));
 /**
+ * The comments of `councilItem`'s the members were handed, as one digest (issue #1241): a settle holds it beside what the forge shows then, so
+ * one that went, or that reads otherwise on a forge that does not say when it was edited, is another item. `null` for no item.
+ */
+export const commentsDigest = (item) => (item === null ? null : fingerprintWhole(item.comments.map((c) => [c.author, c.body])));
+/**
  * The issue as the asking run was given it, kept when it asks: `{ title, body, cut, digest }`, cleaned as every text from a forge
  * is, or null where the run's job holds no copy. `target` is the job's and `on` its forge (`comparable`). Azure DevOps leaves a
  * description out of an event that did not change it, so there none is no copy, where the other forges say that there is none.
@@ -141,15 +148,19 @@ export function councilGiven(target, { redact = (text) => text, on = {} } = {}) 
  */
 export function councilItem({ live = null, given = null, askedAt, selfId = null, on = {}, redact = (text) => text }) {
 	const readable = live !== null && typeof live === "object" && typeof live.title === "string" && typeof live.body === "string" && Array.isArray(live.comments);
-	if (!readable) return given === null ? null : { title: given.title, body: given.body, comments: [], commentsLeftOut: null, cut: true, since: 0, changed: false, asOfNow: false, unread: true };
+	if (!readable) return given === null ? null : { title: given.title, body: given.body, comments: [], theirs: [], commentsLeftOut: null, cut: true, since: 0, changed: false, asOfNow: false, unread: true };
 	const all = live.comments.filter((c) => c !== null && typeof c === "object");
 	const timed = all.filter((c) => Number.isFinite(Date.parse(c.at ?? "")));
-	const later = (c) => Date.parse(c.at) > askedAt || Date.parse(c.editedAt ?? "") > askedAt;
+	// The comment's time is its forge's and the request's is a worker's: within a few minutes nobody knows which came first, so it counts as after.
+	const later = (c) => Date.parse(c.at) > askedAt - COUNCIL_CLOCKS_MS || Date.parse(c.editedAt ?? "") > askedAt - COUNCIL_CLOCKS_MS;
 	const ours = (c) => selfId !== null && String(c.by ?? "").toLowerCase() === String(selfId).toLowerCase() && isOwnComment(c.body);
-	const fields = residentItemFields({ ...live, comments: timed.filter((c) => !later(c)) }, { redact });
+	const before = timed.filter((c) => !later(c));
+	const fields = residentItemFields({ ...live, comments: before }, { redact });
 	const untimed = all.length - timed.length;
 	return {
 		title: given?.title ?? fields.title, body: given?.body ?? fields.body, comments: fields.comments,
+		// What somebody wrote there, for the rules that read the item (council-request.mjs): not what pi-dispatch says of its own runs.
+		theirs: residentItemFields({ ...live, comments: before.filter((c) => !ours(c)) }, { redact }).comments.map((c) => c.body),
 		commentsLeftOut: fields.commentsLeftOut === null ? null : fields.commentsLeftOut + untimed, cut: fields.cut || untimed > 0 || given?.cut === true,
 		since: timed.filter((c) => later(c) && !ours(c)).length, changed: given !== null && itemDigest(fields, on) !== given.digest, asOfNow: given === null, unread: false,
 	};
@@ -208,8 +219,9 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 	if (read.standing < standing.length) data.project.answersLeftOut = standing.length - read.standing;
 	file("README.md");
 	const asks = [JSON.stringify({ request: { question: request.question, choices: request.choices } }), JSON.stringify({ request }), JSON.stringify({ request, item: data.item })];
+	// The rules on an issue's own words come last, for one that is here whole: their time grows faster than their text, and anybody may write 64 KB of it.
 	const long = [request.question, request.choices.map((c) => c.label + (c.effect ?? "")).join("")].some((text) => Array.from(text).length > COUNCIL_QUESTION_MAX);
-	read.classed = pointsElsewhere(view) ? "elsewhere" : long ? "long" : view.images > 0 ? "images" : alone ? (asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut") : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : whole && asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut";
+	read.classed = pointsElsewhere(view) ? "elsewhere" : inAnotherLanguage(view) ? "language" : view.kind !== "roadmap" && leansOnItem(view) ? "leans" : changesRules(view, item) ? "rules" : long ? "long" : view.images > 0 ? "images" : alone ? (asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut") : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : !whole || asks.some((ask) => Buffer.byteLength(ask) > COUNCIL_CLASS_MAX_BYTES) ? "cut" : itemPointsElsewhere(item, view.source) ? "item-elsewhere" : itemInAnotherLanguage(item) ? "item-language" : "whole";
 	return { data, earlier, asks: read.classed === "whole" ? asks : null, read };
 }
 /** How many of the project's files the members were handed any text of: with none, they know nothing of the project but its name. */

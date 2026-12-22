@@ -15,6 +15,9 @@
  * its sweep removes, and its `admitted` line first when it never reached a worker that would have written one. So every job that is admitted ends, and every job that ends was
  * admitted. The console queues jobs and writes no `admitted` line: the worker that picks them up does.
  *
+ * A COUNCIL THAT DECIDES (issue #1241) says two things of its own: `settled`, a request it settled with nobody asked and the job that goes on by it, and
+ * `switched`, which way a project's switch went and why. They are about no job's course, so neither admits nor ends one.
+ *
  * ONE APPEND PER LINE. Each line is one `appendFileSync(path, line, { flag: "a", mode: 0o600 })`, as the allocation
  * audit file is written: the `a` flag is O_APPEND, so one line is one write at the file's end, and lines of at most
  * `LIFECYCLE_LINE_MAX` bytes from two processes on one host never interleave inside a line (measured, and held by a
@@ -30,6 +33,7 @@ import { join } from "node:path";
 import { SCHEDULER_ID_RE } from "./bullmq-internals.mjs";
 import { DEFER_ID_RE, DEFER_LOCK_RE, DEFER_TIME_MAX_MS, DEFER_WHYS } from "./defer-reasons.mjs";
 import { FORGE_KINDS, RUN_KINDS, isForgeKind } from "./forges.mjs";
+import { isProjectId } from "./project-id.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -37,7 +41,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 export const LIFECYCLE_DIR = "lifecycle";
 
 /** What a line can say happened. */
-export const LIFECYCLE_EVENTS = Object.freeze(["admitted", "deduplicated", "dropped", "deferred", "started", "parked", "receipt", "ended"]);
+export const LIFECYCLE_EVENTS = Object.freeze(["admitted", "deduplicated", "dropped", "deferred", "started", "parked", "receipt", "ended", "settled", "switched"]);
 
 /**
  * Who wrote a line: the worker, the receiver serving webhooks, the receiver's poller, and, for a job they remove before
@@ -181,6 +185,11 @@ const FIELD_RULES = Object.freeze({
 	budgetReservedMicros: (v) => count(v),
 	costMicros: (v) => count(v),
 	settledMicros: (v) => count(v),
+	// Issue #1241: a project's council that decides: its project, the settled request's kind, the council, and which way its switch went.
+	project: (v) => (typeof v === "string" && isProjectId(v) ? v : null),
+	request: (v) => (own(["approval", "question"], v) ? v : null),
+	council: (v) => (typeof v === "string" && /^[a-f0-9]{64}$/.test(v) ? v : null),
+	switch: (v) => (own(["on", "off"], v) ? v : null),
 });
 
 /** The fields each event carries, in the order a line writes them. */
@@ -193,6 +202,8 @@ export const LIFECYCLE_FIELDS = Object.freeze({
 	parked: Object.freeze(["jobId", "recoveryOf", "trigger", "target"]),
 	receipt: Object.freeze(["jobId", "finishedAt", "end", "reason", "target"]),
 	ended: Object.freeze(["jobId", "recoveryOf", "outcome", "reason", "budgetReservedMicros", "costMicros", "settledMicros", "trigger", "target"]),
+	settled: Object.freeze(["jobId", "project", "council", "request", "trigger", "target"]),
+	switched: Object.freeze(["project", "switch", "reason"]),
 });
 
 /** One field of `event` through its rule. `reason` is the one field whose rule depends on the event. */

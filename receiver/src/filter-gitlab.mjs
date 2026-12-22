@@ -229,7 +229,7 @@ export function filterGitLab(subset, triggers, knownFlows, selfId, authorized, d
 				event: kind,
 				action: subset.action,
 				deliveryId,
-				sender: { id: subset.user.id },
+				sender: { id: subset.user.id, ...(subset.user.bot === true && { bot: true }) },
 				matched: resolved.matched,
 				...(resolved.comment ? { comment: resolved.comment } : {}),
 			},

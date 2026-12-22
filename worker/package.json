@@ -118,6 +118,7 @@
     "./council-bounds": "./src/council-bounds.mjs",
     "./council-change": "./src/council-change.mjs",
     "./council-count": "./src/council-count.mjs",
+    "./council-decide": "./src/council-decide.mjs",
     "./council-record": "./src/council-record.mjs",
     "./council-end": "./src/council-end.mjs",
     "./council-cost": "./src/council-cost.mjs",

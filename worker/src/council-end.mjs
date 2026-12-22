@@ -11,8 +11,8 @@ import { councilCounts, countCouncil } from "./council-count.mjs";
 /** The count of a record as it stands: its conditions, outcomes, lean and what it would have settled. */
 export function councilCounted(record, { stop = null, race = null, votes = record.votes ?? [], classed = record.classed ?? null } = {}) {
 	return countCouncil({
-		mode: record.mode, members: record.members.length, rounds: record.rounds, choices: record.request.choices, votes, classed, mandate: record.mandate, stop, race,
-		request: { kind: record.request.kind, gate: record.request.gate, raiseMicros: record.request.raiseMicros, declaredMicros: record.request.declaredMicros },
+		mode: record.mode, members: record.members.length, rounds: record.rounds, choices: record.request.choices, votes, looks: record.look === true ? record.looks ?? [] : null, classed, mandate: record.mandate, stop, race,
+		request: { kind: record.request.kind, gate: record.request.gate, raiseMicros: record.request.raiseMicros, declaredMicros: record.request.declaredMicros, never: record.request.never },
 		knows: record.knows,
 	});
 }

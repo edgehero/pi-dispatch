@@ -49,7 +49,7 @@ export const TERMINAL_COMMENTS = {
 	"model-pool-check-refused": "Stopped: the model pool check's model or input could not be used in the job image, before any call. Not retried.",
 	// Issue #1240. Two refusals before any call, so each says that nothing was spent.
 	"council-refused": "Stopped: the council's input or one of its members' models could not be used in the job image, before any call. The request waits for a person. Not retried.",
-	"council-over-cap": "Stopped: one member's vote, beside reading what the request is about, could cost more than this council may, so no member was asked and nothing was spent. The request waits for a person. Not retried.",
+	"council-over-cap": "Stopped: what each member is asked first, beside one vote and reading what the request is about, could cost more than this council may, so no member was asked and nothing was spent. The request waits for a person. Not retried.",
 	"question-group-refused": "Stopped: the reviewed grouping model or private input could not be used. Check Zero touch status. Not retried.",
 	"question-group-unanswered": "Stopped: the classifier returned no confident grouping. Check Zero touch status. Not retried.",
 	"model-roles-invalid": "Stopped: the job image could not read its reviewed model roles and agent definitions. Rebuild the image and check its job inputs. Not retried.",
@@ -167,6 +167,13 @@ export const QUESTION_COMMENTS = Object.freeze({
 	"question-policy-changed": "Refused: the trigger that asked this question changed or is gone, so the question was withdrawn and nothing was started. Nothing was spent. Not run.",
 	"question-state-unavailable": "The question could not be saved or read on this worker, so it is not shown and no answer can start a run. Ask the operator to check Valkey and the worker log.",
 });
+/** Issue #1241: what a run says that was to go on by a council's word where its worker knows no dollar cap for it: `open` the question is a person's again, `over` there is none to give back. */
+export const COUNCIL_UNCAPPED_COMMENTS = Object.freeze({
+	open: "Not run: the project's council settled this question, and the worker that took the run has no dollar cap for it. A run goes on by a council under a dollar cap alone, so the question is open again and waits for a person: answer it here or in the console. Nothing was spent.",
+	over: "Not run: the project's council let this run go on, and the worker that took it has no dollar cap for it. A run goes on by a council under a dollar cap alone. Nothing more was spent. If the work is still wanted, ask for it on the item.",
+});
+/** The same where the run ended before its container started for any other reason, and nothing it did can be lost: the question is its person's. */
+export const COUNCIL_GIVEN_BACK_COMMENT = "The project's council had settled this question, and the run that was to go on with it did not start. So the question is open again and waits for a person: answer it here or in the console.";
 // Issue #638: the park's comment when a reply that arrived while the run was parking was taken as its answer (the
 // held reply, held-settle.mjs), so the resumed run is already queued and "Reply here" would invite a second answer to
 // a question that has one. One sentence for an issue and a pull request alike: it says how the run continues, never

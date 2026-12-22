@@ -10,6 +10,13 @@
  *   council:d:<project>            the project's earlier decisions, for operators: what was asked, what was chosen, by whom
  *   council:open                   ids whose job is not done, by when to look at them again
  *   council:waiting                ids whose person has not decided, by when to look again
+ *   council:run:<digest>           the council whose settle started this run, by the run's id (issue #1241)
+ *   council:once:<word>            something said once about a council: its comment, or that its project is back in shadow
+ *   council:settled:i:<item>       the councils that settled on one item, by when: at most three in 35 days
+ *   council:settled:p:<project>    the councils of one project that settled, by when, on Valkey's clock: at most ten in 24 hours; `council:settled:full` is 24 hours with no room
+ *   council:settled:ask:<digest>   one ask that was settled once on its item
+ *   council:numbers                each project's last switch number (council-decide.mjs)
+ *   council:writes                 the random ids of the newest 512 writes of a switch or a settle, which say whether the data went back (council-restored.mjs)
  *
  * A record's id is its request's: the store it is in, its id and its generation, so a request asked again is another council
  * and a park seen twice is the same one.
@@ -23,7 +30,7 @@
  * written. A request's own text lives in its own store and this only holds the copy that was judged.
  */
 import { createHash } from "node:crypto";
-import { COUNCIL_CLASSED, COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_PERSON, COUNCIL_STOPS, COUNCIL_SURE } from "./council-count.mjs";
+import { COUNCIL_ACTS, COUNCIL_CLASSED, COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_PERSON, COUNCIL_SETTLES, COUNCIL_STOPS, COUNCIL_SURE } from "./council-count.mjs";
 import { COUNCIL_ROLE_RE } from "./council-settings.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { isProjectId } from "./project-id.mjs";
@@ -35,10 +42,11 @@ export const COUNCIL_PREFIX = "council:";
 export const COUNCIL_RECORD_VERSION = 1;
 export const COUNCIL_KEPT_MS = WORK_KEPT_MS;
 /**
- * Whether a request could be classed, and where not, why: it points elsewhere, its question is too long, it shows a picture, its issue could not be read, was
- * never given to the run, was changed or commented on since, or anything of either was cut. `whole` is the one with a class.
+ * Whether a request could be classed, and where not, why: it points elsewhere, its question is too long, it does not read as the language these rules
+ * know (issue #1241), it shows a picture, its issue could not be read, was never given to the run, was changed or commented on since, or
+ * anything of either was cut. `whole` is the one with a class.
  */
-export const COUNCIL_CLASSABLE = Object.freeze(["whole", "elsewhere", "long", "images", "unread", "as-of-now", "changed", "commented", "cut"]);
+export const COUNCIL_CLASSABLE = Object.freeze(["whole", "elsewhere", "language", "leans", "rules", "long", "images", "unread", "as-of-now", "changed", "commented", "cut", "item-elsewhere", "item-language"]);
 /** Why a file the members should see is not there for them. One the repository does not have is no such file. */
 export const COUNCIL_FILE_MISSING = Object.freeze(["link", "large", "unreadable"]);
 /** `pending`: written, its job not queued yet. `queued`, `voting` (its day's hold taken), `finished`. */
@@ -80,6 +88,8 @@ export function councilId({ kind, id, generation = 0 }) {
 	if (!COUNCIL_REQUEST_KINDS.includes(kind) || !ID_RE.test(id ?? "") || !whole(generation)) return null;
 	return createHash("sha256").update(JSON.stringify([kind, id, generation])).digest("hex");
 }
+/** A choice as an issue shows it: its key, and the label a person read beside it, which is an agent's text: cut, on one line, and inside a code span, where no forge reads a name, a link or a tag. */
+export const choiceShown = (choice, label) => { const words = typeof label === "string" ? Array.from(label.replace(/[\p{C}`\s]+/gu, " ").trim()).slice(0, 40).join("") : ""; return words === "" ? choice : `${choice}, \`${words}\``; };
 /** Its one job's queue id. */
 export const councilJobId = (id) => `council-${String(id).slice(0, 40)}`;
 export const utcDay = (at) => new Date(at).toISOString().slice(0, 10);
@@ -97,7 +107,7 @@ export function councilRecordOf(value) {
 	if (value.v !== COUNCIL_RECORD_VERSION || !ID_RE.test(value.id ?? "") || !isProjectId(value.project) || !COUNCIL_STATES.includes(value.state) || !WORD_RE.test(value.mode ?? "") || !whole(value.at) || !plain(r) || councilId(r) !== value.id) return null;
 	if (!Array.isArray(r.choices) || r.choices.length > 8 || !r.choices.every(key) || !Array.isArray(value.members) || value.members.length > 5 || value.members.length === 0 || !value.members.every((m) => COUNCIL_ROLE_RE.test(m?.role ?? "") && splitModelEntry(m?.model) !== null)) return null;
 	if (!instant(value.at) || ![value.startedAt, value.endedAt, value.deadlineAt, value.person?.at, value.taken?.at].every((at) => none(at) || instant(at)) || ![1, 2].includes(value.rounds)) return null;
-	if (![value.votes, value.conditions, value.outcomes, value.mandate?.classes, value.mandate?.gates].every(listed)) return null;
+	if (![value.votes, value.looks, value.conditions, value.outcomes, value.mandate?.classes, value.mandate?.gates].every(listed)) return null;
 	const classed = value.classed;
 	if (!none(classed) && !(plain(classed) && COUNCIL_CLASSED.every((text) => plain(classed[text]) && WORD_RE.test(classed[text].category ?? "") && share(classed[text].confidence) && plain(classed[text].probabilities)))) return null;
 	const votes = (Array.isArray(value.votes) ? value.votes : []).filter((v) => plain(v) && whole(v.member) && v.member < value.members.length && [1, 2].includes(v.round) && key(v.choice) && COUNCIL_SURE.includes(v.sure));
@@ -111,8 +121,11 @@ export function councilRecordOf(value) {
 		members: value.members.map((m) => ({ role: m.role, model: m.model })),
 		rounds: value.rounds, capMicros: number(value.capMicros), dayMicros: number(value.dayMicros), minutes: number(value.minutes),
 		mandate: { classes: (value.mandate?.classes ?? []).filter(word), gates: (value.mandate?.gates ?? []).filter(word) },
-		// Which council this was (`councilSetupDigest`): how often one agreed is never counted across two.
-		setup: ID_RE.test(value.setup ?? "") ? value.setup : null,
+		// Which council this was (`councilSetupDigest`): how often one agreed is never counted across two. And whether it was a request a council may
+		// settle at all, looked at as such a one is, which is what its bar counts.
+		setup: ID_RE.test(value.setup ?? "") ? value.setup : null, settles: value.settles === true, look: value.look === true,
+		// What was asked, as a digest (council-settle.mjs `askDigest`): the same question asked again counts once.
+		ask: ID_RE.test(value.ask ?? "") ? value.ask : null,
 		at: value.at, startedAt: number(value.startedAt), endedAt: number(value.endedAt), deadlineAt: number(value.deadlineAt),
 		jobId: typeof value.jobId === "string" ? value.jobId : null,
 		read: plain(value.read) ? readOf(value.read) : null,
@@ -122,12 +135,18 @@ export function councilRecordOf(value) {
 		voted: whole(value.voted) && value.voted <= value.members.length * 2 ? value.voted : null,
 		// When a person took the request over while this council waited or voted (council-end.mjs). Who did is the audit log's.
 		taken: plain(value.taken) && whole(value.taken.at) ? { at: value.taken.at } : null,
+		// What each member said the request is before it voted (issue #1241): a closed word, a language and two counts. Empty where none was asked.
+		looks: (Array.isArray(value.looks) ? value.looks : []).filter((l) => plain(l) && whole(l.member) && l.member < value.members.length && COUNCIL_ACTS.includes(l.act)).map((l) => ({ member: l.member, act: l.act, besides: COUNCIL_ACTS.filter((act) => Array.isArray(l.besides) && l.besides.includes(act)), language: word(l.language), refers: whole(l.refers) ? l.refers : 0, found: whole(l.found) ? l.found : 0, costMicros: number(l.costMicros), ms: number(l.ms) })),
 		votes: votes.map((v) => ({ member: v.member, round: v.round, choice: v.choice, sure: v.sure, enough: v.enough === true, flagged: v.flagged !== false, costMicros: number(v.costMicros), ms: number(v.ms) })),
 		costMicros: number(value.costMicros),
 		conditions: (Array.isArray(value.conditions) ? value.conditions : []).filter((c) => COUNCIL_CONDITIONS.includes(c?.name)).map(conditionOf),
 		// In the count's own order, then any a later release counts: a closed word too, shown as itself by a reader with none for it.
 		outcomes: outcomesOf(value.outcomes),
 		stop: COUNCIL_STOPS.includes(value.stop) ? value.stop : null, lean: key(value.lean) ? value.lean : null, would: key(value.would) ? value.would : null, why: word(value.why),
+		// The run that goes on by a council's own word, and since when (issue #1241). Null for every request a person decided, or still may.
+		settled: plain(value.settled) && whole(value.settled.at) && typeof value.settled.runId === "string" ? { at: value.settled.at, runId: value.settled.runId } : null,
+		// Since when a person's no waits for word that the run has ended: it is told to stop again every minute until then (council-runtime.mjs).
+		unstopped: plain(value.unstopped) && whole(value.unstopped.at) ? { at: value.unstopped.at } : null,
 		person: plain(value.person) ? { choice: key(value.person.choice) ? value.person.choice : null, by: word(value.person.by), at: number(value.person.at), ended: word(value.person.ended), agreed: typeof value.person.agreed === "boolean" ? value.person.agreed : null } : null,
 	};
 }
@@ -149,7 +168,7 @@ const readOf = (r) => ({
 function conditionOf(c) {
 	const ok = typeof c.ok === "boolean" ? c.ok : null;
 	if (c.name === "answered") return { name: c.name, ok, answered: whole(c.answered) ? c.answered : 0, of: whole(c.of) ? c.of : 0 };
-	if (c.name === "context") return { name: c.name, ok, short: (Array.isArray(c.short) ? c.short : []).filter((w) => ["notes", "decisions", "request", "files", "member"].includes(w)), decisions: whole(c.decisions) ? c.decisions : 0 };
+	if (c.name === "context") return { name: c.name, ok, short: (Array.isArray(c.short) ? c.short : []).filter((w) => ["notes", "decisions", "request", "files", "member", "reference", "language"].includes(w)), decisions: whole(c.decisions) ? c.decisions : 0 };
 	if (c.name === "unflagged") return { name: c.name, ok, by: (Array.isArray(c.by) ? c.by : []).filter(whole) };
 	if (c.name === "floor") return { name: c.name, ok, why: typeof c.why === "string" && WORD_RE.test(c.why) ? c.why : null };
 	if (c.name === "agree") return { name: c.name, ok, choices: (Array.isArray(c.choices) ? c.choices : []).filter((row) => Array.isArray(row) && key(row[0]) && whole(row[1])).map(([choice, n]) => [choice, n]) };
@@ -188,6 +207,18 @@ if ARGV[16] ~= '' then redis.call('SET', KEYS[6], ARGV[16], 'XX', 'KEEPTTL') end
 if ARGV[17] == '1' then redis.call('DEL', KEYS[7]) end
 return 'ok'`;
 
+/** What bounds the settles is told by Valkey's own clock: a host's may be a day ahead, and a day that ends at midnight gives two days' worth in a minute. */
+const CLOCK = `local t = redis.call('TIME'); local at = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)\n`;
+const DAY_MS = 86_400_000;
+const TAKE = `${CLOCK}redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', at - tonumber(ARGV[2])); redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', at - tonumber(ARGV[5]))
+if redis.call('EXISTS', KEYS[3]) == 1 then return 'before' end
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then return 'item-full' end
+if redis.call('EXISTS', KEYS[4]) == 1 or redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[4]) then return 'day-full' end
+redis.call('SET', KEYS[3], ARGV[1], 'PX', ARGV[2]); redis.call('ZADD', KEYS[1], at, ARGV[1]); redis.call('PEXPIRE', KEYS[1], ARGV[2])
+redis.call('ZADD', KEYS[2], at, ARGV[1]); redis.call('PEXPIRE', KEYS[2], ARGV[5])
+return 'ok'`;
+const LATELY = `${CLOCK}return {redis.call('ZCOUNT', KEYS[1], '(' .. string.format('%.0f', at - tonumber(ARGV[1])), '+inf'), redis.call('EXISTS', KEYS[2])}`;
+
 /** How often `update` reads again after another writer moved the record: each loss means someone else's write landed. */
 const TRIES = 8;
 
@@ -207,6 +238,14 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 	const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 	const at = (score) => (score === undefined ? "" : score === null ? "-" : String(score));
 
+	const digest = (text) => createHash("sha256").update(String(text)).digest("hex");
+	const runKey = (runId) => `${prefix}run:${digest(runId)}`;
+	async function bytes(id) {
+		const raw = ID_RE.test(id ?? "") ? await redis.get(recordKey(id)) : null;
+		const value = raw === null ? null : parse(raw);
+		const exposed = councilRecordOf(value);
+		return { raw, key: recordKey(id), record: exposed === null ? null : exposed.newer ? exposed : value };
+	}
 	async function read(id) {
 		return ID_RE.test(id ?? "") ? councilRecordOf(parse(await redis.get(recordKey(id)))) : null;
 	}
@@ -232,11 +271,34 @@ export function makeCouncilStore({ redis, now = Date.now, prefix = COUNCIL_PREFI
 			return new Map(wanted.map((id, i) => [id, councilRecordOf(parse(raws[i])) ?? (damaged && typeof raws[i] === "string" ? { damaged: true, id } : null)]).filter(([, record]) => record !== null));
 		},
 		/** The record as it is stored, with the fields the runtime alone reads (digests, the hold, what the project knew), or null. */
-		async stored(id) {
-			const value = ID_RE.test(id ?? "") ? parse(await redis.get(recordKey(id))) : null;
-			const exposed = councilRecordOf(value);
-			return exposed === null ? null : exposed.newer ? exposed : value;
+		stored: async (id) => (await bytes(id)).record,
+		/** The same with the bytes it was read as and its key, for the one step that settles on it: `{ raw, key, record }`. */
+		bytes,
+		/** The run that goes on by this council's settle. Written before it is queued, and at its pickup again, before it does anything. */
+		noteRun: (runId, id) => redis.set(runKey(runId), id, "PX", COUNCIL_KEPT_MS),
+		/** The council whose settle started a run, or null for every other run. */
+		async ofRun(runId) {
+			const id = typeof runId === "string" && runId !== "" ? await redis.get(runKey(runId)) : null;
+			return ID_RE.test(id ?? "") ? id : null;
 		},
+		/**
+		 * Room for one settle, taken in one step (`COUNCIL_SETTLES`): `ok`, or why there is none: `before` this very ask was settled on the item already, `item-full`
+		 * or `day-full`. `item` is the item's own name, `ask` what the request asks (council-settle.mjs `askOf`). Taken before the write and never given
+		 * back: where the settle then loses, the next one is closer to a person.
+		 */
+		takeSettle: ({ id, project, item, ask }) => redis.eval(TAKE, 4, `${prefix}settled:i:${digest(item.toLowerCase())}`, `${prefix}settled:p:${project}`, `${prefix}settled:ask:${digest(ask)}`, `${prefix}settled:full`,
+			id, COUNCIL_KEPT_MS, COUNCIL_SETTLES.item, COUNCIL_SETTLES.project, DAY_MS),
+		/** The councils that settled on `item`, newest first. */
+		settledOn: async (item) => (await redis.zrevrange(`${prefix}settled:i:${digest(item.toLowerCase())}`, 0, COUNCIL_SETTLES.item - 1)).filter((id) => ID_RE.test(id)),
+		/** How many settles `project` made in the last 24 hours, every one it may make where there is no room left. */
+		async settledLately(project) {
+			const [made, full] = await redis.eval(LATELY, 2, `${prefix}settled:p:${project}`, `${prefix}settled:full`, DAY_MS);
+			return Number(full) === 1 ? COUNCIL_SETTLES.project : Math.min(COUNCIL_SETTLES.project, Number(made));
+		},
+		/** No project has room for a settle in the next 24 hours: Valkey's data was put back, and nobody knows what was settled since (council-restored.mjs). */
+		spendDay: () => redis.set(`${prefix}settled:full`, "1", "PX", DAY_MS),
+		/** `once` is true for the first caller of `word` alone, across the fleet: taken before the act, so a thing said once is never said twice. */
+		once: async (word) => (await redis.set(`${prefix}once:${word}`, "1", "PX", COUNCIL_KEPT_MS, "NX")) === "OK",
 		/**
 		 * Write a new council once. `open` and `waiting` are when the sweep looks at it. The issue in `text.item` goes to a key of its
 		 * own with a short life, and nowhere for a council that has ended already. False where this request has one already.

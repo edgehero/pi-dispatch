@@ -2,6 +2,8 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 /** Host orchestration of durable approvals. No queue field can manufacture a system expiry decision: it must match
  * the private store and the one deterministic expiry job. All refusals happen before the caller's spend gates. */
 import { approvalActor, approvalAudit, approvalReply, approvalRequestId, validateApprovalConfig } from "./approval-policy.mjs";
+import { approvalCouncilDeliveryId, approvalCouncilJobId } from "./approval-state.mjs";
+import { withJobDataVersion } from "./job-data-version.mjs";
 
 export const APPROVAL_EXPIRED_COMMENT = "The approval request expired and was declined. The run will continue with that decision.";
 export const APPROVAL_REVOKED_COMMENT = "The approval request was withdrawn because its trigger policy changed. No continuation was started.";
@@ -38,6 +40,7 @@ export function approvalPolicyOf(checkPolicy) {
  *   - `{ cancel: request, refused: "approval-policy-changed" }`: a parked request whose policy the live file changed,
  *     which is cancelled and refused;
  *   - `{ expiry: request }`: the request's own expiry job, which claims the system's decline;
+ *   - `{ council: request }`: the job of a decision the project's council made (issue #1241), which claims it and goes on;
  *   - `{ expired: request }`: a reply to a request the deadline already declined, refused `approval-expired`;
  *   - `{ decide: request, reply, actor }`: a reply that decides the request by compare-and-set, then claims it;
  *   - `{ refused }`, `{ newer: true }` or `{ error }`, as `before` answers them.
@@ -64,12 +67,21 @@ export async function decideApprovalPickup(job, { store, policy, host = null, re
 	// not preserve an approval whose original label/PR rule was revoked, including requests without a deadline.
 	const initiating = await policy(request.resumeJob, request);
 	const checked = initiating.ok ? await policy(job, request) : initiating;
+	// Issue #1241: the run a council let go on has nobody who would ask again, so a file that cannot be read now is the queue's to retry.
+	if (checked.refused === "approval-policy-unavailable" && request.decision?.actor?.kind === "council" && request.decision.decisionId === job.id) return { error: "approval-policy-unavailable" };
 	if (!checked.ok) return checked.refused === "approval-policy-changed" ? { cancel: request, refused: "approval-policy-changed" } : checked;
 	if (configInvalid) return { refused: "approval-config-invalid" };
 	const expiryJob = job.id === approvalExpiryJobId(request.requestId) && job.approvalRequestId === request.requestId && job.trigger?.deliveryId === `expiry-${request.requestId}`;
 	if (expiryJob) {
 		if (request.decision?.actor?.kind !== "system" || request.decision?.actor?.id !== "expiry" || request.decision?.decision !== "declined") return { refused: "approval-expiry-invalid" };
 		return { expiry: request };
+	}
+	// Issue #1241: the job that carries out a council's decision. Its name is no authority: the decision in the private store is, with that
+	// very job's id as its own, and only the store's one step writes one by a council.
+	const councilJob = job.id === approvalCouncilJobId(request) && job.trigger?.deliveryId === approvalCouncilDeliveryId(request.requestId);
+	if (councilJob) {
+		if (request.decision?.actor?.kind !== "council" || request.decision.decisionId !== job.id || !["approved", "declined"].includes(request.decision.decision)) return { refused: "approval-state-conflict" };
+		return { council: request };
 	}
 	if (request.decision?.actor?.kind === "system") return { expired: request };
 	if (!job.trigger?.comment || typeof job.trigger.comment.body !== "string") return { refused: "approval-pending" };
@@ -99,6 +111,9 @@ export const APPROVAL_END_PREFIX = "console-end-";
 export async function judgeApprovalEnd(request, { policy, taken = null, runGone = false }) {
 	if (!request) return { refused: "approval-request-missing" };
 	if (request.state === "finished") return { refused: "approval-already-ended" };
+	// What a project's council decided and no run took is a person's to end at any time (issue #1241): they overrule it, whatever its trigger says
+	// and whether its job waits, which then finds the request ended and starts nothing.
+	if (request.state === "decided" && request.decision?.actor?.kind === "council") return { ok: true };
 	const held = taken === null ? null : await taken(request);
 	if (held !== null && !held.ok) return failed(held);
 	if (held?.gone === true) return { ok: true, lost: held.taker };
@@ -143,9 +158,25 @@ export async function endChangedApproval({ requestId, person, runGone = false } 
 	return { ok: true, request: ended.request, ...(sent.ok ? {} : { touchWarning: "touch-tracking-incomplete" }) };
 }
 
-/** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId).
+/**
+ * The job data that carries out a council's decision on `request` (issue #1241): the parked run's own job and nothing of the council's, so it
+ * is that trigger's run on that item with its gates, limits and secrets, and what approving grants is the gate's at its pickup. The
+ * comment is the command the gate reads, as a deadline's decline is; who decided is in the private store alone, and `byCouncil` says only
+ * that no person did, which takes the job every exemption an answer has and keeps an earlier release from running it. What a person
+ * did to start the run that asked stays with that run: their reply, its receipt, their console's name and the date they gave it.
+ */
+export const councilApprovalFields = (request) => {
+	const job = { ...request.resumeJob };
+	for (const field of ["replyReceivedAt", "parkedReply", "console", "deferredStart", "deferredStartWake"]) delete job[field];
+	return withJobDataVersion({
+		...job, approvalRequestId: request.requestId, byCouncil: true,
+		trigger: { ...job.trigger, deliveryId: approvalCouncilDeliveryId(request.requestId), comment: { body: request.decision.decision === "approved" ? "/approve" : "/decline" } },
+	});
+};
+
+/** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId), enqueueCouncil(request) approvalCouncilJobId(request).
  * The comment hook receives (request, fixedText); it owns forge delivery/idempotence, never a model summary. */
-export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
+export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, enqueueCouncil = async () => { throw new Error("no queue for a council's decision"); }, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof host !== "string" || !host) throw new TypeError("approval runtime needs store, checkPolicy and host");
 	const policy = approvalPolicyOf(checkPolicy);
 	const waitWriter = touchOutbox ?? (touchStore ? { begin: typeof touchStore.begin === "function" ? (event) => touchStore.begin(event) : async (event) => ({ event }), applied: (intent) => touchStore.write(intent.event), abort: (intent) => touchStore.abort?.(intent.event) } : null);
@@ -203,6 +234,10 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			if (decided.expiry) {
 				request = decided.expiry;
 				await publishWait(request, "approval-expired");
+			} else if (decided.council) {
+				// No person did anything, so no touch is written: the wait ends when the council decided.
+				request = decided.council;
+				await publishWait(request, "council-settled");
 			} else if (decided.decide) {
 				request = decided.decide;
 				const touch = { runId: request.runId, cause: "approval-decision", at: now(), parkedAt: request.createdAt, scopeId: touchScopeOf(request.resumeJob, host), nonce: job.id };
@@ -245,7 +280,7 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			}
 			const createdAt = now();
 			const resumeJob = { ...rawJob };
-			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId"]) delete resumeJob[field];
+			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil"]) delete resumeJob[field];
 			const out = await store.publish({
 				requestId, runId: job.id, kind: job.kind, repo: job.repo,
 				target: job.target, action: metadata.action, toolCallId: metadata.toolCallId,
@@ -282,6 +317,12 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 							try { await comment(cancelled.request, APPROVAL_REVOKED_COMMENT); } catch { failures.push({ requestId: id, error: "approval-expiry-comment-failed" }); }
 						}
 					} else failures.push({ requestId: id, ...checked });
+					continue;
+				}
+				// Issue #1241: a council's decision whose job never came in, or was lost before it claimed it: queued again under its own id, which
+				// the queue keeps once. Nothing is judged again and nobody is told again.
+				if (read.request.state === "decided" && read.request.decision?.actor?.kind === "council") {
+					try { await enqueueCouncil(read.request); enqueued++; } catch { failures.push({ requestId: id, error: "approval-council-enqueue-failed" }); }
 					continue;
 				}
 				const expired = await terminalMove(read.request, "approval-expired", () => store.expire(id));
