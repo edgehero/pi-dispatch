@@ -357,14 +357,9 @@
 		"ch { return process.env; } } import { basen": 1,
 		"onInteractiveGitEnv(env) { return {": 1,
 		"return { ...env, GIT_TERMINAL_P": 1,
-		"OUT_MS, env: { GIT_": 1,
 		"ns) { const env = getEnv(); ret": 1,
 		"herit\", env, }); }": 1,
-		"nv(); const env = options?.env ? { ...b": 1,
-		"const env = options?.env ? { ...baseEnv, ...opti": 1,
-		"env ? { ...baseEnv, ...options.env } : baseEnv; re": 1,
-		"pipe\"], env, }); }": 1,
-		"pipe\"], env: getNonInteractiveGitEn": 1,
+		"pipe\"], env: getNonInteractiveGitEn": 2,
 		"gs) { const env = getEnv(); con": 1,
 		"utf-8\", env, }); if": 1
 	},
@@ -435,6 +430,12 @@
 		"env: spawnContext.env,": 1,
 		"env: spawnContext.env, })": 1,
 		"V_VAR]: command } : shellEnv, stdio:": 1
+	},
+	"@earendil-works/pi-coding-agent/dist/core/tools/powershell.js": {
+		"const env = options.env ?? getShe": 1,
+		"const env = options.env ?? getShellEnv();": 1,
+		"cwd, { ...options, env: { ...env, POWERSHELL_T": 1,
+		".options, env: { ...env, POWERSHELL_TELEMETRY_O": 1
 	},
 	"@earendil-works/pi-coding-agent/dist/extensions/llama/huggingface.js": {
 		"indHuggingFaceToken(env = process.env) { co": 1,
