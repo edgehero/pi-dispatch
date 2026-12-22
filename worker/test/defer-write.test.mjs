@@ -382,3 +382,25 @@ test("the release this host runs is written on a newer-release record alone, bes
 	const sized = deferFieldsOf(redis, "gh-big");
 	assert.deepEqual([sized.memMiB, sized.cpuCenti, sized.fit, sized.fitBy, sized.fitLimit], ["8192", "200", "memory", "share", "2048"]);
 });
+
+test("only the confirmed retry, after BullMQ advanced attemptsMade, enters the lifecycle feed", { skip }, () => {
+	const lines = [];
+	const feed = { write: (event, fields) => lines.push([event, fields]) };
+	const job = { id: "gh-a", opts: { attempts: 3, backoff: { type: "exponential", delay: 500 } }, attemptsMade: 2,
+		data: { kind: "github", repo: "o/r", target: { type: "pull_request", number: 7 } } };
+	const failed = (delta) => mod.recordQueueRetry(feed, { ...job, ...delta }, () => 10_000);
+	failed({ finishedOn: 10_000 });
+	failed({ attemptsMade: 0 });
+	failed({ data: { deferredStartWake: {} } });
+	assert.equal(lines.length, 0);
+	failed({});
+	assert.equal(lines.length, 1);
+	const [event, fields] = lines[0];
+	assert.equal(event, "deferred");
+	assert.equal(fields.why, "retry");
+	assert.equal(fields.until, 11_000);
+	assert.equal(fields.jobId, "gh-a");
+	assert.equal(fields.target.number, 7);
+	failed({ opts: { attempts: 3 } });
+	assert.equal(lines[1][1].until, null, "an immediate retry has no forecast deadline");
+});

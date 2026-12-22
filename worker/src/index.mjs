@@ -2500,6 +2500,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 
 			const result = await runJob(effectiveJob, {
 				queueJobId: String(job.id),
+				// Cleanup precedes the queue decision. Reserve a separate sandbox name only for
+				// infrastructure throws with another attempt available, never from the job payload.
+				...(attemptsBefore + 1 < job.opts?.attempts ? { retrySandboxAttempt: attemptsBefore + 1 } : {}),
 				// Issue #917: when the job was queued (the bound on which questions a forge comment can answer) and the queue it
 				// came from (where a fresh-mode question's continuation goes). Deps, never job fields.
 				...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}),

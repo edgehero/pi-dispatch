@@ -370,7 +370,7 @@ export async function cleanup(prepared) {
  * its log lines, its live transcript and its artifacts are not in this directory's keeping and stay as they were.
  */
 export function makeCleanup({ sandboxDir, retentionHours = 0, log = () => {}, retains = () => true } = {}) {
-	return async function cleanupWithRetention(prepared, { job = null } = {}) {
+	return async function cleanupWithRetention(prepared, { job = null, retrySandboxAttempt = null } = {}) {
 		if (!prepared?.jobDir) return;
 		if (!sandboxDir || retentionHours <= 0) {
 			await cleanup(prepared);
@@ -387,7 +387,7 @@ export function makeCleanup({ sandboxDir, retentionHours = 0, log = () => {}, re
 			log("sandbox_not_kept", { jobId: prepared.sandbox?.jobId ?? null });
 			return;
 		}
-		retainJobDir(prepared, { sandboxDir, retentionHours, log });
+		retainJobDir(prepared, { sandboxDir, retentionHours, log, retrySandboxAttempt });
 	};
 }
 

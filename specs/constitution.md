@@ -1731,9 +1731,9 @@ passing, on the record — issue #80.)
   question above answers yes in all but a sampled case, and a queue retry would repeat the whole paid run to find
   out. It now exits 2 as `provider-stop-refusal`, read from a field the adapter sets (pi-ai's
   `rawStopReason`) or from the one fixed prefix the subscription adapter composes, never from the explanation, which
-  is the model's prose. The same caution holds: only Anthropic's own `refusal` (provider `anthropic`, api
-  `anthropic-messages`) is read, because it is the one shape proved against the pinned artifacts, and every other
-  provider's content stop, a gateway's on the same api included, stays retryable until it is proved on its own.
+  is the model's prose. The runner also recognizes the direct OpenAI Responses service's fixed request denial
+  in an error terminal (`INT-RUNNER-EXIT-CODE-PROTOCOL`). Only the proven provider and API pairs qualify.
+  A gateway's stop and unrecognized content stops stay outside this rule.
   **Subscription renewal (#781)** distinguishes an expired access snapshot from a revoked grant. The
   owning host may renew before admission. A known rejected grant requires reauthentication and is policy;
   a transient transport/store failure is infrastructure; an ambiguous refresh-token rotation is persisted
@@ -2258,3 +2258,4 @@ passing, on the record — issue #80.)
 | 2026-12-20 (#1310, drive waits) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's "Checked again before every start": nothing that blocks the item is open, a forge's "blocked by" link or what a goal's plan says it needs, one not known to be closed counting as open (the issue's note of 16 Dec: drive has to wait until what a task needs is closed). A GOAL moves after New task's own list of what it does not admit, and says that what a task needs is a link only where the forge's was measured. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (the blockers are read from the update's read and the plan, before any claim or reserve), `CONST-MERGE-NEVER-AUTOMATIC`. |
 | 2026-12-20 (#1310, the second review: the room rule) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the roadmap drive exception's Keep the goal moving: besides one move for each issue found closed, a plan moves one issue into Now with nothing closed once in its life, where none of its open issues stands in Now (a plan placed whole into Next while Now was full), and only an issue it placed in Next itself. A person who takes its issues out of Now again is never undone. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-BUDGET-BEFORE-TOKENS` (a move starts nothing; drive, where on, starts what stands in Now under its own checks). |
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: from "a merge grant's review" to "a review stage of a run this gate admitted", on the pull request that run opened, once per head and only after that head's checks passed, with no token and no forge write; its findings are an operator's to read, and a rejection goes back only as a follow-up. **`CONST-BUDGET-BEFORE-TOKENS` AMENDED** by one sentence: such a review reserves its cap, at most the automation's, before its first token, as every job does. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked: an approval merges nothing, and a rejection blocks no person. |
+| 2026-12-22 | **`CONST-RETRY-INFRA-ONLY` AMENDED** for the direct OpenAI request denial. Budget, isolation and session constraints UNCHANGED, checked. |

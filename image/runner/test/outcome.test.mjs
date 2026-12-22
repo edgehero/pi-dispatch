@@ -893,3 +893,22 @@ test("costRefusalField: beside the `why`, and only beside it, the refusal's four
 	for (const call of calls) assert.ok(call.startsWith("outcome, costRefusalWhy(), costRefusalNumbers())"), call.slice(0, 60));
 	assert.match(src, /costRefusalNumbers = \(\) => jobRefusal\(\)\?\.numbers \?\? null;/);
 });
+
+test("a direct OpenAI policy denial stops the job without recording the provider text", () => {
+	const message = "This content was flagged for possible cybersecurity risk. Fixture only.";
+	const base = { role: "assistant", provider: "openai", api: "openai-responses", stopReason: "error", errorMessage: message };
+	for (const terminal of [
+		base,
+		{ ...base, errorMessage: "OpenAI API error (400): " + JSON.stringify({ message, type: "invalid_request_error" }) },
+	]) {
+		for (const predicate of [TRANSIENT, NOT_TRANSIENT, null]) assert.deepEqual(classifyStopReason(terminal, predicate), STOP_REFUSED);
+	}
+	for (const delta of [
+		{ provider: "openrouter" }, { api: "openai-completions" }, { stopReason: "stop" },
+		{ rawStopReason: "length" }, { errorMessage: "quoted: " + message }, { errorMessage: "429 Too Many Requests" },
+		{ errorMessage: "OpenAI API error (400): {" }, { errorMessage: "OpenAI API error (400): null" },
+		{ errorMessage: "OpenAI API error (400): " + JSON.stringify({ message, type: "invalid_api_key" }) },
+		{ errorMessage: "OpenAI API error (500): " + JSON.stringify({ message, type: "invalid_request_error" }) },
+		{ errorMessage: "This content was flagged for possible cybersecurity risks." }, { errorMessage: undefined },
+	]) assert.equal(providerStopRefused({ ...base, ...delta }), false, JSON.stringify(delta));
+});

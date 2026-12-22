@@ -401,6 +401,12 @@ nothing.
 
 ## Unreleased: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
+| Area | Upgrade effect |
+| --- | --- |
+| [Job image](reasons.md#provider-stop-refusal) | The direct OpenAI policy denial now uses the existing terminal refusal. Older images still retry it. |
+| [Lifecycle feed](lifecycle-feed.md) | Workers publish confirmed retries as `deferred` using the existing `retry` reason. |
+| [Sandboxes](sandbox.md#finding-an-earlier-attempt) | Retained attempts use ordinary manifests with separate ids. No migration. Existing sandboxes remain readable. Allow disk space for each retained attempt. |
+
 Pull request #1563. Jobs, the worker and the console move from pi 1.10.0 to 1.11.0. No file, job or record version moves.
 Upgrade the job image, every worker and every console together, as [the order](#the-order) describes.
 

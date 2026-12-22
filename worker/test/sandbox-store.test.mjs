@@ -173,11 +173,33 @@ test("the per-job transcript copy is deleted BEFORE the rename, never carried al
 	assert.ok(fs.calls.removed.indexOf("/jobs/job-xyz/session") < 0 || fs.calls.renamed.length === 1);
 });
 
-test("a retry reuses the job id, and the latest attempt wins", () => {
-	const fs = fakeFs({ files: { "/jobs/job-xyz": "<dir>", "/sbx/gh-1": "<dir>", "/sbx/gh-1/manifest.json": "{\"jobId\":\"gh-1\"}" } });
-	retainJobDir(prepared(), { sandboxDir: "/sbx", fs });
-	assert.ok(fs.calls.removed.includes("/sbx/gh-1"), "the previous attempt's directory is cleared before the rename");
-	assert.deepEqual(fs.calls.renamed, [["/jobs/job-xyz", "/sbx/gh-1"]]);
+test("the first attempt stays openable under its own name with its own deadline", () => {
+	const fs = fakeFs({ files: { "/jobs/job-xyz": "<dir>", "/jobs/job-xyz/workspace/first": "first" } });
+	const opts = { sandboxDir: "/sbx", retentionHours: 1, fs };
+	const first = retainJobDir(prepared(), { ...opts, retrySandboxAttempt: 1, now: () => 1000 });
+	assert.equal(first.jobId, "gh-1.attempt-1");
+	assert.equal(first.workspace, "/sbx/gh-1.attempt-1/workspace");
+	fs.files["/jobs/job-xyz"] = "<dir>";
+	const last = retainJobDir(prepared(), { ...opts, now: () => 2000 });
+	assert.equal(last.jobId, "gh-1");
+	assert.equal(fs.files["/sbx/gh-1.attempt-1/workspace/first"], "first");
+	assert.equal(readManifest({ ...opts, jobId: first.jobId }).retainUntil, first.retainUntil);
+	assert.equal(Date.parse(last.retainUntil) - Date.parse(first.retainUntil), 1000);
+});
+
+test("retention never replaces a pinned workspace or drops it when the incoming save fails", () => {
+	for (const failOn of [undefined, "rename", "write"]) {
+		const pin = JSON.stringify({ jobId: "gh-1", pinnedUntil: "2099-01-01T00:00:00.000Z" });
+		const fs = fakeFs({ files: { "/jobs/job-xyz": "<dir>", "/sbx/gh-1": "<dir>", "/sbx/gh-1/manifest.json": pin }, failOn });
+		const result = retainJobDir(prepared(), { sandboxDir: "/sbx", fs, now: () => 1000 });
+		assert.equal(fs.files["/sbx/gh-1/manifest.json"], pin);
+		assert.ok(!fs.calls.removed.includes("/sbx/gh-1"));
+		if (failOn) assert.equal(result, null);
+		else {
+			assert.match(result.jobId, /^gh-1\.kept-[a-f0-9]{16}$/);
+			assert.equal(result.workspace, `/sbx/${result.jobId}/workspace`);
+		}
+	}
 });
 
 test("any retention failure falls back to deleting the job dir -- retention never leaves debris", () => {

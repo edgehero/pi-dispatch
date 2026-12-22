@@ -81,6 +81,10 @@ Then the event's own keys. A value that cannot be stated as its closed code is w
   dollar), null when the record has none. The two costs differ when the job settled at a floor: a call the provider never
   answered is charged its bound, so `settledMicros` is more than `costMicros`.
 
+A retry confirmed by the queue writes `deferred` with `why` set to `retry` under the same job id.
+The time in `until` estimates when a known backoff ends. It is null for an immediate or unknown delay.
+Keep the job outstanding until it ends, and count it as running only after another `started` line.
+
 ### Compare scheduling receipts
 
 On a worker, `PI_LIFECYCLE_RECEIPTS=1` adds a diagnostic `receipt` event to the existing v1 feed. It needs the
