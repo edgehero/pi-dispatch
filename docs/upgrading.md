@@ -67,6 +67,11 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 16. **Before 5.7.7**, if a tool or automation of yours acts on a label that appears on an issue, have it leave
    `pi-working` alone: from 5.7.7 the worker puts it on every issue a job is working on and takes it off again
    ([the 5.7.7 notes](#577-an-issue-says-when-a-job-is-working-on-it)).
+17. **Before 5.8.0**, run `pi-dispatch triggers check` with 5.8.0 on your triggers file. It refuses a near miss of
+   `run.review` (such as `run.reviews`) or of `run.repositoryLock` (such as `repoLock`), which earlier releases loaded and
+   dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
+   may go back to their job: where an automation's follow-ups are on, each is a paid job
+   ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
 
 ## The order
 
@@ -213,6 +218,8 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
+| An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
+| An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -392,397 +399,317 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Next release: the roadmap pages, done
-
-The five roadmap pages of Projects are drawn from their cards now ([console.md](console.md#roadmaps-the-timeline-and-lists)):
-a project's Roadmap tab, one item's page, the newest update's page, Projects > Timeline and Projects > Lists. Each kept its
-address and the queries it took, so a bookmark opens as it did. A link to one of the old pages' panels by its anchor
-(`#p-roadmap-waiting`, `#p-list-lanes`, `#p-projects-timeline` and the rest) lands on the panel that took its part, the
-page's script swapping the fragment in place. The console's timeline bundle no longer carries the roadmap's old chart or its
-arrows (`timeline-arrows`), which no page drew since every roadmap's timeline became the server's. A console-only change:
-nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
-
-## Next release: Projects > Lists as one page
-
-Projects > Lists ([central lists](roadmaps.md#central-lists)) is one page at the address it had: the chosen list's board, its
-four lanes side by side with each item's Move behind a round button, over a table of every list, beside what changed and who
-may move its items. A link to one of the old cards by its anchor (`#p-list-lanes`) lands on what took its part (the
-roadmap pages, done, above). Upgrade the
-console alone: nothing stored changes shape, the tab now reads every list's lanes for its table (as the Timeline does), and no
-worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
-
-## Next release: every project on one timeline, drawn by the server
-
-Projects > Timeline ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
-had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
-them and Done (14 days) at the foot, then the path to a goal (a tile until #1308), what needs you with what each item holds up
-and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline
-library on a roadmap page; the run timeline still does. It takes `?project=`, `?only=stuck` and `?range=2w`, and the old
-address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) lands on the chart. An
-operator's page reads the titles pi-dispatch keeps of the items on every roadmap, as a project's tab reads its own. Upgrade the
-console alone: nothing stored changes shape, and no worker, receiver or job image needs this release. Rolling the console back
-brings the old chart back.
-
-## Next release: a roadmap update's own page
-
-A project's roadmap update has a page of its own, `/projects/<id>/roadmap/update` ([an update's own
-page](roadmaps.md#an-updates-own-page)): each change with its reason and result, what the flow read, the checks and every
-state a roadmap can be in. Last update on the Roadmap tab opens it, where it opened the update's run before. Upgrade the
-console alone: it reads what the roadmap's store and the run history already keep, and nothing stored changes shape. Rolling
-the console back takes the page away, and Last update opens the run again.
-
-## Next release: one roadmap item's own page
-
-Each item of a project's roadmap has a page of its own, `/projects/<id>/roadmap/<item>` ([One item's
-page](roadmaps.md#one-items-page)), and every item on the Roadmap tab's lanes and in its timeline's table links to it. It
-reads what the tab reads, the roadmap's log whole (its newest 50 rows, where the tab reads 10), the item's work record and
-what the last portfolio snapshot measured of the project's items (`alloc:snapshot`, which Budget split reads). Upgrade the
-console alone: nothing stored changes shape, and no worker, receiver or job image needs this release. Its item cost shows
-once a worker of the release that keeps that snapshot (#1318) has run a portfolio job; before that it says no snapshot has
-measured it. Rolling the console back takes the page away, and its address then answers as no page.
-
-## Next release: a project's Roadmap tab as one page
-
-A project's Roadmap tab ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one page of the goals, the lanes, a plan, what waits
-for you, what changed, how the roadmap is kept and its timeline, at the address it had. `?view=timeline` no longer swaps the
-lanes for a chart: it opens the page with the timeline first, and `?range=2w` draws two weeks of it. A link to one of the old
-cards by its anchor (`#p-roadmap-waiting`) lands on what took its part (the roadmap pages, done, above); Needs you and a
-council's page now link to `#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart: a row is still dragged
-by its label within its lane, and a long roadmap is drawn for 16 weeks, the rest in its table. A change of the settings that
-only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo; one that widens it
-still waits for a Confirm. Upgrade the console
-alone: nothing stored changes shape, the snapshot's label trigger rows only gain the project their `run.roadmapDrive` names,
-and no worker, receiver or job image needs this release. Rolling the console back brings the old tab back.
-
-## Next release: a watch and a learning automation as forms
-
-New automation's Watch something and Learning are forms ([new automation](console.md#new-automation)): a watch source and the
-rule on it, and a dispatcher, each added or changed by a person after a preview. Watch's forms of JSON are gone; its Change and
-Add open these. Upgrade the console alone: the forms write the triggers file through its one funnel, which puts the version a
-workflow dispatcher needs (17), and a worker older than that holds its jobs until it is upgraded, as for a dispatcher written by
-hand. Nothing stored changes shape, and no worker, receiver or job image needs this release.
-
-## Next release: the Google AI Ultra connection card
-
-Update the console and the connection's owning worker in either order. The worker adds the client kind, terms
-acceptance and [estimated weekly sign-in end](subscription-auth.md#the-weekly-sign-in) to its 90-second subscription
-status. An older console ignores them. A new console shows missing facts as not published, without guessing from a
-refresh. No migration, new sign-in, job image or rollback step is needed for the card. The policy and credential store
-are unchanged; the status has no writer version and a missing field alone cannot identify an older release for doctor.
-
-## Next release: Check an event, and a whole triggers file in the console
-
-[Check an event](console.md#check-an-event) is drawn from its card, and checks a pasted or chosen triggers file by
-`pi-dispatch triggers check`'s own judge, which the published console carries in its own bundle: upgrade the console alone
-to get it, and no worker, receiver or job image need move with it. Nothing is stored and nothing is written: no kept state,
-backup path, migration or older-state detector changes, and a rollback is the console's package alone.
-
-## Next release: one lock chosen by repository
-
-Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).
-Only a file using the field needs triggers version 23. Version 22 is skipped to avoid conflicting with existing
-downstream readers. Jobs carry the existing list of lock names. No queue, claim or waiting list changes format.
-Before switching policy or rolling back, stop intake and drain affected jobs including retries. Restore the earlier
-file first and check it on every host before reverting readers. No migration for existing static locks is needed.
-
-## Next release: optional receipt events
-
-Update consumers of the [lifecycle feed](lifecycle-feed.md#compare-scheduling-receipts) before setting
-`PI_LIFECYCLE_RECEIPTS=1` on a worker. The setting is off by default. Previous pi-dispatch feed readers skip
-unknown events. External consumers should ignore `receipt` for queue state. Turn the option off before
-rolling readers back. Old day files stay readable in place and the existing feed reaper removes them in turn.
-No new backup path, migration or historical receipt reconstruction is required.
-
-## Next release: a child's last ledger write is not missed
-
-Issue #1450 changes only the job image's private, short-lived child ledgers: each atomic write now leads with a
-fixed-width increasing `revision`, so inode reuse within one filesystem clock tick cannot hide the latest spend.
-The parent checks that prefix before reusing a full read ([child metering](costs.md#pi-child-processes)). Ledger
-version 5 stays the same: older readers ignore the extra key, and newer readers read a ledger without it whole.
-Upgrade the job image to get the fix; an older image still has the metadata-only cache. No worker, receiver or
-console coupling, kept state, backup path or migration changes. These files never survive their container, so
-there is no older-state detector to register and nothing to undo on rollback.
-
-## Next release: the Automations list
-
-The console's Automations page ([the Automations list](console.md#the-automations-list)) shows every kind of automation in
-one list, and takes the place of the Triggers list. `/automation/triggers`, and `/triggers` from before 5.6.0, answer with a
-redirect to `/automation`, their `kind` read as the list's (a schedule's as On a schedule, every forge's as On the forge), so
-a bookmark or a link in an issue keeps working. A rule's own page stays at `/automation/triggers/<row>`. Nothing it stores
-changes: the switch on each row is the `off` field 5.7.3 added, and no worker, receiver or job image needs the console's
-release. Rolling the console back brings the Triggers list back at its address.
-
-## Next release: an automation's own page
-
-Issue #1359 gives each automation a page with five tabs at `/automation/triggers/<row>`: Overview, Tasks, Edit, Merging
-and History ([An automation's page](console.md#an-automations-page)). The trigger page's cards move to its Edit and History
-tabs, so a link to one of them by its anchor (`/automation/triggers/3#p-trigger-edit`) now opens the Overview, and the card
-is one tab further. The addresses themselves, and `/config/trigger?index=` that redirects to them, keep working.
-
-Doctor now names the line that says whether a worker has a merge identity: `merge.identity`, or `merge.identity-none` where
-a GitHub grant is declared and none is set up, in the results it publishes (`doctor:h:<name>`). The Merging tab reads them
-per machine, for a GitHub grant. A machine whose doctor last ran on an earlier release reads "not in its last doctor run"
-until doctor runs there again after its upgrade, so upgrade workers in any order and run doctor on each. No stored state
-changes format and nothing migrates. Rolling the console back leaves the ids unread; rolling a worker back makes its row
-read as not in its last doctor run.
-
-## Next release: an always-on automation's own page
-
-An always-on automation's page ([residents](residents.md#in-the-console)) has four views: its Overview at the address it had,
-and Messages, Edit and History beside it (`/automation/residents/<name>/messages`, `/edit`, `/history`). A link to one of its
-messages drawn before (`?message=` on the Overview) answers with a redirect to Messages, and `/fleet/resident?name=` still
-redirects to its Overview. History reads its segment logs on the console's own machine through the worker package of the
-same release (`listResidentLogs`, `readResidentLogTail`), and its Messages tab reads the items its worker read for it
-the same way (`readResidentItemFiles`), so upgrade the console with it. Delete of a pair writes the triggers file once,
-with the fields it already holds, and names the other entries it changed on a second audit row of the same ticket, a row
-every earlier console's audit page reads: nothing is stored that was not stored before, no worker, receiver or job image
-needs the console's release, and rolling the console back leaves a file every earlier release loads. An agent token's
-`/api/state` gains `messages: true` on a resident whose entry declares messages, absent otherwise, as `fleetChat` is.
-Pause applies at once from its button, with its Undo, and `pi-dispatch resident logs` writes out any character in a log
-that would drive a terminal.
-
-## Next release: an always-on automation's forms, and its To do
-
-An always-on automation's Edit tab holds its entry as a form in eight groups, `/automation/residents/new` adds one from
-nothing, and the Always on tab lists them with Needs a look ([residents](residents.md#changing-one-in-the-console)). The
-forms write the triggers file through the planner they wrote it through before, with no field it did not hold: no worker,
-receiver or job image needs the console's release for them, and the name `new` is refused only to an entry the console
-adds.
-
-A resident's [To do](residents.md#a-to-do) (issue #1462) changes what is stored, in three places, and the order matters:
-
-| What | Changes | An earlier release |
-|---|---|---|
-| `page.json` | Version 2, which may hold a To do (`cue: "action"`, `options: "todo"`). A version 1 page reads as before. | A worker refuses any version but 1 as `page-invalid`, the whole page, and keeps the last good one. A console reads a stored version 2 page as not known, its head still drawn. |
-| The resident's environment | `PI_RESIDENT_PAGE_VERSION=2` beside `PI_RESIDENT_QUESTIONS=1`. | A worker sets none, which a resident reads as 1. |
-| A question record | A resident's To do is written at version 4 (`QUESTION_RESIDENT_TODO_VERSION`); every other record keeps the version it had. | A console or a worker of 5.7.x reads it as newer: skipped, never changed, never shown. |
-| A resident's `/inbox` | A To do's report is an answer file whose `answer` is `{ report, ticked, ordered? }`. | Never written: its record is not read there. |
-
-So: upgrade every console first, then the worker of each resident whose page may ask. A worker that moves first tells its
-resident it reads version 2, and a To do it then asks is written where no earlier console shows it, so nobody can report
-it until the console moves. A worker of an earlier release tells its resident nothing, and a resident that asks for a To do
-there anyway is refused whole and keeps its last good page. To roll back, take the To do off the page first (the worker
-withdraws it), then roll the worker back, then the console: a version 4 record left open is skipped by the earlier
-release and lapses at its expiry, 30 days after it was asked or its day.
-
-A resident that moves to a worker of an earlier release, its entry's `worker` changed or that worker rolled back, leaves its
-To do open: that worker neither withdraws the version 4 record nor reads it. The console still shows it, and a report made
-of it is kept, answered, until a worker of this release holds the resident again and puts the report in its `/inbox`; till
-then the resident does not have it.
-
-## Next release: a starter's ledger, version 2
-
-Every apply now writes a starter's ledger, `starters/<name>/applied.json`, at version 2
-([what the Confirm writes](starters.md#what-the-confirm-writes)): beside what version 1 kept, each file it wrote with its
-sha256, one digest over them, the release or the commit it came from, and each trigger and desk as it was written. A
-version 1 ledger, which every earlier release wrote, keeps working: Undo reads it as before, and a console of an earlier
-release reads a version 2 one and undoes it the same way. A version 1 ledger has no file digests. Of a built-in starter the
-console knows its files all the same: no release had changed the built-in starters, and this one keeps a frozen record of their
-files as they shipped. Of a starter from a folder or a repository they are not known until its upgrade records them. The console alone writes and reads the ledger: no worker, receiver or job image needs
-the console's release, nothing migrates, and rolling the console back leaves ledgers an earlier console undoes.
-
-## Next release: each machine's copy of a starter
-
-Doctor reads each applied starter's folder and publishes the digest of its files beside what the host's jobs can load
-(`doctor:loads:<name>`, [each machine's copy](starters.md#each-machines-copy)). The list is a key an earlier console does not
-read, so it reads every record as before, and the record's version stays 1. The Starters page compares a machine's digest
-only once that machine's doctor of this release has run: upgrade the workers in any order, then run `pi-dispatch doctor` on
-each (a worker whose doctor runs on its interval does it by itself). Until then that machine's copy is not known, and the
-page names no machine it has not heard from. Doctor also says, as older state, which starters still have a version 1 ledger;
-the line goes once an upgrade records the ledger. Rolling a worker back stops its list; the console then reads that machine
-as not known.
-
-## Next release: starters that upgrade and roll back
-
-An applied starter has a state, and Upgrade and Roll back on its own page ([starters](starters.md#upgrading-one)); Apply a
-starter is drawn from the WorkAutomations card. All of it is the console's: no worker, receiver or job image needs its release,
-and nothing changes for a starter until a person confirms an upgrade. While an upgrade works, the ledger
-keeps what it said before, with the state `upgrading` and what the upgrade writes (`next`), and `starters/<name>/.previous.next/`
-holds what was there; at the end the ledger is the new one at version 2, and that copy becomes `starters/<name>/.previous/`.
-No worker reads either folder (a dot folder, skipped by every read of a starter's files). A console stopped in the middle
-leaves the copy, and Roll back puts it back. Rolling the console back leaves them: an earlier console reads the ledger, says
-its state word as it is, and its Undo removes the starter with its folders. An upgrade's preview and an apply's are paid
-acts now, as a schedule or a page it keeps can spend from its first start (a record that changes nothing else is not), and the audit log names them `starter-upgrade` and
-`starter-rollback` under the rows it already has. Undo now takes back a starter's day cap after another starter's apply
-rewrote the limits file, where it kept it as changed before.
-
-The built-in starters now ship with the console's package (`@edgehero/pi-dispatch-admin`, its `starters/` beside `dist/`).
-The console's bundles look for them there, and the package shipped none before, so a console installed from npm listed no
-built-in starter, applied none and could upgrade none. So did one run from a checkout of this repository, which runs the same
-build (`admin/dist/console.mjs`); a checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's package already ships them (doctor reads an applied
-copy, never these), and the job image needs none: a starter's desk mounts the deployment's own `starters/<name>/desk`.
-
-## Next release: New automation and an automation's Edit tab
-
-New automation and an automation's Edit tab ([An automation's Edit tab](console.md#an-automations-edit-tab), [New automation](console.md#new-automation))
-are drawn from their card: each part a line that opens in place, one form and one preview for the Edit tab's changes, refusals said
-under the field they name, and No limit with what still stops a run. The person's change of what a trigger's jobs get
-(`trigger-environment-edit`) now also takes its name, its venue, its turn limit and the four run options, so the Edit form and the
-name's own form are gone from the tab; the operator's pi tools keep `dispatch_trigger_edit` and `dispatch_trigger_name` as they
-were. New automation posts a new console action, `automation-add`, a person's: the add tool's own planner with a name and dollar
-limits on top, audited as `trigger-add`, a word every earlier audit page reads. A link kept to an old part of the tab
-(`#p-trigger-gets`, `#p-trigger-edit`) opens the tab at its top. New automation is judged as the Edit tab judges a change, so a
-machine whose release reads less than the new automation needs makes it wait, as it makes a change wait. Lines pasted on New
-automation are written with `"secretBundle": false` unless they name the key, as the form's entry always was. The fleet chat's
-card for a new automation no longer confirms on its own: it opens New automation filled with its fields, and the console refuses a
-card's ask of `trigger-add`; a conversation from before draws its card that way too.
-
-A run's record keeps one new key, `maxCostUsd: "none"`, for a run whose automation lifted its own dollar cap, so its page says No
-limit beside what it paid; every other record is as it was, and `v` stays 1. A worker from before writes no such key, so the page
-of a run it recorded says No limit for its turns alone, as before. Upgrade the worker with the console to have it; neither needs the
-other, and nothing else is stored that was not stored before: the reserve estimate only says, for a Confirm, that a job's automation
-lifted its own dollar cap. No receiver or job image needs this release, and rolling the console back brings the old tab back.
-
-## Next release: an automation's History tab
-
-An automation's History tab ([Its History tab](console.md#its-history-tab)) is drawn from its card: its day and runs, what
-waits in line, how it starts with a schedule's Fire now, what a change does to a job in line, what its jobs get on each
-machine as a table, and Delete. The form that changes what its jobs get moved to the Edit tab, so a link kept to it on
-History (`/automation/triggers/3/history#p-trigger-gets`) opens History, whose Change it opens the form; the addresses
-themselves keep working. Delete from History is a new console action, `automation-delete`, a person's alone: its preview
-holds the lines it deletes and the tasks in line it cancels, and its Confirm writes the triggers file and then cancels each
-through the queued cancel every console already makes, audited as `trigger-delete`, a word every earlier audit page reads.
-It is the one way to delete an automation: Settings' Delete opens it, and `dispatch_trigger_delete` (the operator's pi tool) and
-the fleet chat now delete nothing and say where a person does it. An add's Undo opens the same Delete, held to the entry it
-added, so a row the file moved since is refused rather than another automation deleted in its place.
-Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling the
-console back removes the action and the tab's new parts.
-## Next release: the dispatchers' pages
-
-`/automation/dispatchers` with no dispatcher named draws every dispatcher ([Dispatchers](console.md#dispatchers)), where it
-drew the first one the triggers file declares: a bookmark of it opens the overview, and each dispatcher's card opens its page,
-whose address (`?id=`, and `&wf=` for one workflow) is unchanged, as is `/dispatchers`, which redirects there.
-
-Three fields join what a worker stores, each read only where it is there:
-
-| What | Changes | An earlier release |
-|---|---|---|
-| A shadow dispatcher's event (`dispatcher:event:*`) | `findingId`, the watch store's id of the event it decides. | A console reads the fields it knows and leaves it. An event an earlier worker admitted has none, so the overview cannot tell that another dispatcher took it too. |
-| A workflow's record (`dispatcher:wf:*`) | `findingId`, the event that started it. | As above. |
-| A workflow's step | `startedAt` and `attempt`, from which the console names the step's run. | A worker keeps the steps it reads as they are; a step it writes has neither, and its page shows when it ended and no run. |
-
-Upgrade workers and the console in either order: nothing is read that an earlier release refuses, and nothing migrates. An
-event expires after 30 days and an ended workflow after 15, so the older shape leaves by itself, and there is no older-state
-detector to register. Rolling back loses the run of each step and the events several dispatchers took, nothing else. A
-dispatcher's Resume in the console now clears the pause it previewed and no other, by a script over the pause key it already
-wrote, and its Pause writes over no pause stored since its preview; the key keeps its format.
-
-## Next release: Automations > Map
-
-Spend's Flows map is [Automations > Map](console.md#the-map), at `/automation/map`, drawn from its card. `/spend/flows`, and
-`/insights/flows` from before 5.6.0, answer with a redirect to it that keeps a link's `view`, `select`, `paths` and
-`project`, so a bookmark or a link in an issue keeps working, narrowed to its project as before; Spend's `range` is left out,
-since the map counts its runs and its money over one window, the last 30 days of run records, where the Flows map drew
-Spend's range beside them. Spend has four
-views. Nothing is stored that was not stored before, no worker, receiver or job image needs the console's release, and rolling
-the console back brings the Flows map back at its address.
-
-## Next release: work on other machines
-
-The console asks the machine that holds something for it ([host requests](multi-host.md#host-requests)): Fire now on a
-schedule another machine serves, Copy the triggers file to a machine whose file differs while the schedules are held, its
-**Put back**, and an always-on automation's log read on the machine that runs it. Each is a host request, a person's preview
-and Confirm, audited as `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`. Fire now on
-another machine is held to that machine's own `PI_DISPATCH_RUN_ROOTS`, `PI_DISPATCH_RUN_PER_HOUR` and its flow's
-`ai-trigger: allow`, as a Fire now on its own console is: set them on each machine whose schedules you fire from elsewhere.
-
-| What | Changes | An earlier release |
-|---|---|---|
-| A host request (`pi-host-requests@<host>`) | Four operations, `cron-fire`, `triggers-copy`, `triggers-restore` and `resident-log`. A copy's apply and a log's read are removed from Valkey once answered, their answer kept two minutes under `host:req:result:<host>:<id>`, as a sealed request's is, and a log's lines never reach the queue's events stream. | A worker from before them answers each plan `unsupported`, and the console says so, with how to do it on that machine: its own console's Fire now, or `pi-dispatch run --trigger <id>` there; the file copied or put back there by hand; `pi-dispatch resident logs <name>` there. Nothing waits in silence. |
-| The triggers file on a machine a copy reached | Written as the copy's bytes, under the file's lock; the file it replaced kept beside it as `triggers.json.before-copy-<16 hex>-<16 hex>` (next to whatever `PI_TRIGGERS_FILE` names), the newest four. | Reads the file as any edit it did not make, and never reads a kept file. |
-
-Upgrade the workers before you use these from a console: a console of this release asks a worker of an earlier one and is told
-it does not take them. A worker of this release takes nothing new from an older console. A worker downgraded between a person's
-preview and Confirm takes the apply as a request it does not know and answers nothing the console reads, which the console
-says as not answered in two minutes. Nothing migrates, no file or job version moves, and there is no older-state detector: a
-kept `triggers.json.before-copy-<16 hex>-<16 hex>` is read by Put back alone. Rolling back removes the four, and leaves any kept
-file where it is, for a person to put back by hand. A worker's registry row gains `putBack`, which an older console ignores.
-
-## Next release: a goal as several tasks, and an automation's chain counted
-
-A goal ([the delivery chain](workflows.md#the-delivery-chain), issue #1310) is kept in a new key family,
-`roadmap:<project>:plans` ([backup](backup.md)), which the console writes at its Confirm and the worker that keeps the
-project's roadmap reads on its roadmap tick: it opens the plan's issues with its own forge identity, links them, places them
-and keeps the goal moving. **Upgrade the workers that keep roadmaps with the console, or first.** A plan a console keeps for a
-worker of an earlier release is taken by none: after 15 minutes it says no machine took it, and nothing was made. A worker of
-this release that meets no plan does nothing new. Each issue a plan opens gets `openedFor` on its work record, as New task's
-"Only open the issue" does, which every 5.7 worker reads, so its follow-ups stand on the person's confirm there too.
-
-GitHub's maker now answers the new issue's own `id` beside its number, for GitHub's blocked-by link; nothing stores it but the
-plan. That link is written within one repository: it was measured on github.com on 2026-12-21 with a user token of the gh
-login. The GitHub App's token, which a worker mints with Issues write for the one repository the blocked issue is in, is not
-measured yet, and a link to an issue of another repository is the one it may be refused, so a need of another GitHub
-repository stands in the issue's text ("Needs acme/api#12") until it is. What a task needs stands in its text on GitLab and
-Azure DevOps, between two forges, and for an issue whose own id GitHub did not give too. A link GitHub refuses is said on the
-plan's page with its status, for you to add by hand. Nothing stored changes shape for it: a task's `linked`
-and `unlinked` are the plan's own, as on Forgejo.
-
-Drive now waits for what blocks an item: it starts an item of Now only once its forge's "blocked by" links and what a plan
-says it needs have closed, and the Roadmap's Drive card says which waits for which. **Upgrade every worker that keeps a
-roadmap in drive mode together**: one of an earlier release starts the next item of Now whatever blocks it, and a console of
-an earlier release says such a wait as a reason it does not know. The fleet chat gains one tool, `dispatch_plan`, whose card is bound to its very body as an answer card is, and the
-console's chat client is rebuilt for it: upgrade the console and the fleet chat's worker together, as for any new tool.
-
-An automation's chain on its page now counts each stage over 30 days: Build from its own runs, the rest from the work records
-its follow-ups are summed from, and Plan from its project's plans: a console-only change, with no stored state of its own.
-
-Rolling back: a console of an earlier release does not draw plans, and a worker of an earlier release leaves them alone;
-the key has no expiry of its own, so delete `roadmap:*:plans` by hand if you roll back for good. Issues already made stay
-on their forge and on the lanes. No migration, no older-state detector (nothing of an older shape is left behind) and no
-job image change.
-
-## Next release: a review after the checks, on any automation
-
-An automation may name a review of its own, `run.review` ([a review after the checks](triggers.md#a-review-after-the-checks),
-issue #1310), and a merge grant's review now comes **after** the head's checks passed, where it came before them: a red build no
-longer buys a review. No file version: an older loader drops `run.review` and reviews nothing.
-
-**Upgrade the workers and the console together.** A worker of this release queues an automation's own review, its looks and a
-follow-up of the cause `review` stamped with job data version **27**; a worker of an earlier release holds them, with their
-reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console of an earlier
-release draws neither the verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
-
-**The job image.** Findings need an image that declares `reviewFindings` (this release's). An image from before it still runs
-every review: the worker hands it the input it reads, and its verdict is kept with no findings, which is never a rejection with
-findings, so nothing is sent back for it and the pull request waits for a person. Rebuild a derived image from this release to
-get findings. Nothing is refused for an older image.
-
-**Stored state.** The work record gains `verdicts` (the word, how many findings and their signature, never a key or a line), its
-lane facts `verdict`, and a key family beside it, `work:fd:<item>` ([backup](backup.md)), which holds what the newest three
-reviews of an item found, for operators, 35 days after its last write. A record an older worker writes keeps both. No
-migration and no older-state detector: nothing of an older shape is left behind. Rolling back: an older worker leaves the
-fields alone and the key expires by itself; a queued review or follow-up of this release waits for a worker of it, so finish
-or cancel them before rolling back for good.
-
-## Next release: the Automations section, done
-
-Every page of [Automations](console.md#automations) is drawn from its card now. Its Residents tab is called **Always on**,
-as the cards call it, at the same address (`/automation/residents`). Every address the section had before answers with a
-permanent redirect to its page in one step, its query kept as that page takes it: a bookmark of a resident's message
-(`/fleet/resident?name=<name>&message=<id>`, or its page with `?message=`) goes straight to its Messages tab, a `question`
-beside the message left behind (it is the Overview's), and a sign-in link that names one returns there. Spend's Flows map
-(`/spend/flows`, `/insights/flows`) keeps the map's view, rule, paths and project and leaves Spend's `range` behind. The week's lane labels on the Automations list take the room the panel has. A console-only
-change: nothing is stored, and no worker, receiver or job image need move with it; a rollback is the console's package alone.
-
-## Next release: a project's roadmap and item cost in the portfolio snapshot
-
-Issue #1318: a portfolio job's snapshot (`/job/portfolio.json`) gives each project two more blocks, `roadmap` (its Now, Next
-and Later, what waits, what is blocked, its open pull requests and what was done in 14 days) and `itemCost` (what a finished
-item cost and how many days it took, median and 80th percentile, over 90 days), each null with a word beside it saying why
-([what the snapshot holds](portfolio-manager.md#what-the-snapshot-holds)). Its `version` stays 1, and a flow that does not know
-the blocks reads the rest as before. Budget split shows each project's Now and Next and an item's cost beside its row, as the
-last snapshot gave them ([Spend views](insights.md)).
-
-| What | Changes | An earlier release |
-|---|---|---|
-| `/job/portfolio.json` | Per project `roadmap`, `itemCost`, and `roadmapWhy` or `itemCostWhy` beside a null one; `fleet.blocksOmitted` where a snapshot would have passed 64 KiB with them and was written without them. The worker reads the run records of the days past the last 7, back to 90, for `itemCost` alone, after the 7 days' read that `runs7d` and `runsComplete` come from as before. | A worker of an earlier release writes neither: a flow that reads them finds no key, which the example's report says as "not in the snapshot". |
-| Valkey keys | NEW `alloc:snapshot` ([backup](backup.md)): one value, what the last snapshot gave per project, counts and why words only, overwritten by each portfolio job. | A console of an earlier release does not read it. A console of this release meeting no value (no portfolio job started on a worker of this release, or none is set up) says none is kept and when one is; one a newer worker kept, that it was kept by a newer pi-dispatch. |
-
-Upgrade in any order. The worker that runs the portfolio job writes the blocks and the copy; the console reads the copy. Copy
-the example's new step and report ([`examples/portfolio-manager`](../examples/portfolio-manager/)) into your own flow to use
-them; your plan stays weights only and the host's rules are unchanged. Nothing migrates and no older-state detector is
-needed: `alloc:snapshot` has no older shape. Rolling back leaves the key unread; delete it with
-`valkey-cli DEL alloc:snapshot` if you roll back for good.
+## 5.8.0: the Automations section and the roadmap pages in the one layout, a goal as several tasks, a review after the checks, and starters that upgrade
+
+5.8.0 ships everything since 5.7.8. Every page of [Automations](console.md#automations) is drawn from its card (issue #1359,
+pull requests #1533, #1534, #1538 to #1541, #1545 to #1548, #1550, #1552 and #1553), with an always-on automation's To do
+(#1462) and No limit on a run's page (#1456), and so are the five roadmap pages of Projects (issue #1363, pull requests #1556
+to #1561). A goal is planned as several tasks and any automation may have a review after the checks (issue #1310, pull
+requests #1549, #1551 and #1554). An applied starter upgrades and rolls back (issue #1324, pull request #1544), and a
+portfolio job's snapshot holds each project's roadmap and what an item cost (issue #1318, pull request #1555). Beside them:
+one lock chosen by repository (issue #1394, pull request #1528), the Google AI Ultra connection card and its monthly
+allowance read right (issue #1397, pull requests #1531 and #1536), a child's last ledger write that the meter no longer misses
+(issue #1450, pull request #1507), a mixed model pool's paid dollars and plan use told apart (issue #1457, pull requests #1530
+and #1532), a To do report read again at its Confirm (issue #1490, pull request #1529), Needs you's requests, a stalled job
+that still runs and optional receipt events (pull request #1527), one retry per piece of work in Needs you (pull request
+#1537), a note on `model-not-allowed` (issue #1505, pull request #1526) and 5.7.8's record shape (pull request #1525). pi stays
+at 1.10.0.
+
+**First, what may cost money without being asked: a review's findings go back to the job.** A merge grant's review now comes
+**after** the head's checks passed, where it came before them, so a red build no longer buys a review. Once the job image is
+5.8.0's, a review that rejects a head with findings sends them back to the job as a follow-up of the cause `review`, a paid
+job, wherever that automation's follow-ups are on, as they are by default on a label trigger with `"resume": true` on
+GitHub and Forgejo ([a review's findings](follow-ups.md#what-it-does)). It counts toward the same tries as checks and
+conflicts, and `"on": ["conflict"]` still sends a review's findings back. To keep the review and send none of its findings
+back, set the follow-up mode to `off` or `shadow`. Nothing else that is new spends by itself: an automation's own review runs
+only where its trigger names `run.review`; a goal opens issues and starts nothing (on a roadmap in drive mode, drive starts
+each task it puts in Now, as for any item a person puts there, and Keep the goal moving puts more of them in Now for up to 30
+days); and Fire now on another machine, Copy and Put back of the triggers file and a starter's upgrade or roll back are each a
+person's preview and Confirm.
+
+**What moves, in this order.** Pause first ([the order](#the-order)), and resume only when all of it runs 5.8.0.
+
+1. **Check your triggers file with 5.8.0 before a service starts on it**, after the `npm install` and before the first
+   restart. `pi-dispatch triggers check` refuses a near miss of `run.review` (`run.reviews`, `run.reviewer`) and of
+   `run.repositoryLock` (`repoLock`, `locksByRepo` and the like, or the field anywhere but inside `run`), which 5.7.8 loaded
+   and dropped. A worker does not start on a file that is refused, nor a receiver or a poller.
+2. **The job image.** It changes beyond its version: a child's ledger writes lead with a `revision`, the runner reads Google AI
+   Ultra's monthly refusal that comes with a short retry hint, and the image declares `reviewFindings`, which a review needs to
+   keep its findings. An older image still runs every job, a review too (its verdict is kept with no findings), and nothing
+   is refused for one. Rebuild the images you derived from ours.
+3. **Every worker and every console, with every `/dispatch`, in one window.** Most of what is new is the console's, and much of
+   it asks a worker of the same release: a review and its follow-up, a goal's plan, a host request, the doctor ids an
+   automation's Merging tab reads. Where they cannot move at the same moment, two parts pull opposite ways: a resident's To do
+   wants every console before the worker of a resident whose page may ask, and a goal wants the workers that keep roadmaps
+   with the console or before it. In a short window: a To do asked meanwhile shows once the console moves, and a plan
+   confirmed meanwhile says after 15 minutes that no machine took it: nothing was made or spent, but its tasks are not kept,
+   so write the goal again. Then run `pi-dispatch doctor` on each worker host (a worker whose doctor runs on its interval does
+   it by itself): until it has, an automation's Merging tab reads that machine's merge identity as not in its last doctor
+   run, and the Starters page its copy of each starter as not known.
+4. **Every receiver and poller**, in the same `npm install`. Their dependency range moves to `^5.8.0`, and this time it is
+   needed: a receiver of 5.8.0 imports the lock chosen by repository from the worker package of the same release.
+5. **The sandbox gateway** if you run one: it changes in its version alone.
+6. **Resume.** Then, and not before every part runs 5.8.0: write the first `run.repositoryLock`, use Fire now, Copy or Put back
+   on another machine, and set `PI_LIFECYCLE_RECEIPTS=1` on a worker once the lifecycle feed's other readers know `receipt`.
+
+**In a mixed fleet:**
+
+- A worker of 5.7.8 holds an automation's own review, its looks and a follow-up of the cause `review` (job data version 27),
+  with their reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console
+  of 5.7.8 draws neither the verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
+- A triggers file with `run.repositoryLock` is version 23: a worker of 5.7.8 holds every job while it reads such a file and
+  does not start on it, and a receiver or poller of 5.7.8 does not start on it and keeps the triggers it had on a live edit.
+- A worker that moves before its console tells its resident it reads page version 2, and a To do it then asks is written where
+  no earlier console shows it. A worker of 5.7.8 tells its resident nothing, and a resident that asks for a To do there anyway
+  is refused whole and keeps its last good page.
+- A plan a console keeps for a worker of 5.7.8 is taken by none, and after 15 minutes it says no machine took it. A worker of
+  5.7.8 in drive mode starts the next item of Now whatever blocks it, and a console of 5.7.8 says such a wait as a reason it does
+  not know.
+- A console of 5.8.0 asks a worker of 5.7.8 for Fire now, Copy, Put back or a log, and is told it does not take them, with how to
+  do it on that machine.
+- Everything else reads both ways: the console-only pages, the dispatchers' new fields, the portfolio snapshot's blocks, the
+  starters' ledgers and the doctor ids. Each part's rows below say what an earlier release does with what it meets.
+
+**To go back to 5.7.8**, before [the usual steps](#rolling-back):
+
+1. While 5.8.0 still runs, take every To do off its page (the worker withdraws it), and finish or cancel the reviews and
+   follow-ups of the cause `review` that are in line: a worker of 5.7.8 leaves them waiting.
+2. Stop intake and drain the jobs of every trigger with `run.repositoryLock`, its retries included. Put back the triggers file
+   from before the field, check it on every host, and only then roll back the readers.
+3. Turn `PI_LIFECYCLE_RECEIPTS` off before you roll back the lifecycle feed's readers.
+4. Roll back the workers, then the consoles. If you go back for good, delete `roadmap:*:plans` and `alloc:snapshot` by hand.
+   Everything else that 5.8.0 stored an earlier release leaves alone or reads, and the rows below say what is lost.
+
+Each part's stored-state changes, mixed-version notes and way back are in [5.8.0](#580) below. What each change brings:
+
+**The Automations section** (issue #1359). Every page of [Automations](console.md#automations) is drawn from its card now. Its
+Residents tab is called **Always on**, as the cards call it, at the same address (`/automation/residents`). Every address the
+section had before answers with a permanent redirect to its page in one step, its query kept as that page takes it: a bookmark
+of a resident's message (`/fleet/resident?name=<name>&message=<id>`, or its page with `?message=`) goes straight to its
+Messages tab, a `question` beside the message left behind (it is the Overview's), and a sign-in link that names one returns
+there. Spend's Flows map (`/spend/flows`, `/insights/flows`) keeps the map's view, rule, paths and project and leaves Spend's
+`range` behind. The week's lane labels on the Automations list take the room the panel has. Page by page:
+
+- **The Automations list** ([the Automations list](console.md#the-automations-list)) shows every kind of automation in one
+  list, and takes the place of the Triggers list. `/automation/triggers`, and `/triggers` from before 5.6.0, answer with a
+  redirect to `/automation`, their `kind` read as the list's (a schedule's as On a schedule, every forge's as On the forge), so
+  a bookmark or a link in an issue keeps working. A rule's own page stays at `/automation/triggers/<row>`. Nothing it stores
+  changes: the switch on each row is the `off` field 5.7.3 added. Rolling the console back brings the Triggers list back at its
+  address.
+- **An automation's own page** has five tabs at `/automation/triggers/<row>`: Overview, Tasks, Edit, Merging and History
+  ([An automation's page](console.md#an-automations-page)). The trigger page's cards move to its Edit and History tabs, so a
+  link to one of them by its anchor (`/automation/triggers/3#p-trigger-edit`) now opens the Overview, and the card is one tab
+  further. The addresses themselves, and `/config/trigger?index=` that redirects to them, keep working. The Merging tab reads,
+  per machine and for a GitHub grant, whether each worker has a merge identity from the results doctor publishes
+  ([the doctor ids](#doctor-names-a-workers-merge-identity-1359)).
+- **New automation and an automation's Edit tab** ([An automation's Edit tab](console.md#an-automations-edit-tab),
+  [New automation](console.md#new-automation)) are drawn from their card: each part a line that opens in place, one form and one
+  preview for the Edit tab's changes, refusals said under the field they name, and No limit with what still stops a run. The
+  person's change of what a trigger's jobs get (`trigger-environment-edit`) now also takes its name, its venue, its turn limit
+  and the four run options, so the Edit form and the name's own form are gone from the tab; the operator's pi tools keep
+  `dispatch_trigger_edit` and `dispatch_trigger_name` as they were. New automation posts a new console action,
+  `automation-add`, a person's: the add tool's own planner with a name and dollar limits on top, audited as `trigger-add`, a
+  word every earlier audit page reads. A link kept to an old part of the tab (`#p-trigger-gets`, `#p-trigger-edit`) opens the
+  tab at its top. New automation is judged as the Edit tab judges a change, so a machine whose release reads less than the new
+  automation needs makes it wait, as it makes a change wait. Lines pasted on New automation are written with
+  `"secretBundle": false` unless they name the key, as the form's entry always was. The fleet chat's card for a new automation
+  no longer confirms on its own: it opens New automation filled with its fields, and the console refuses a card's ask of
+  `trigger-add`; a conversation from before draws its card that way too. A run whose automation lifted its own dollar cap says
+  No limit beside what it paid ([the record's key](#no-limit-on-a-runs-page-1456)). Rolling the console back brings the old tab
+  back.
+- **An automation's History tab** ([Its History tab](console.md#its-history-tab)) is drawn from its card: its day and runs, what
+  waits in line, how it starts with a schedule's Fire now, what a change does to a job in line, what its jobs get on each
+  machine as a table, and Delete. The form that changes what its jobs get moved to the Edit tab, so a link kept to it on
+  History (`/automation/triggers/3/history#p-trigger-gets`) opens History, whose Change it opens the form; the addresses
+  themselves keep working. Delete from History is a new console action, `automation-delete`, a person's alone: its preview
+  holds the lines it deletes and the tasks in line it cancels, and its Confirm writes the triggers file and then cancels each
+  through the queued cancel every console already makes, audited as `trigger-delete`, a word every earlier audit page reads.
+  It is the one way to delete an automation: Settings' Delete opens it, and `dispatch_trigger_delete` (the operator's pi tool)
+  and the fleet chat now delete nothing and say where a person does it. An add's Undo opens the same Delete, held to the entry
+  it added, so a row the file moved since is refused rather than another automation deleted in its place. Rolling the console
+  back removes the action and the tab's new parts.
+- **[Check an event](console.md#check-an-event)** is drawn from its card, and checks a pasted or chosen triggers file by
+  `pi-dispatch triggers check`'s own judge, which the published console carries in its own bundle. Nothing is stored and
+  nothing is written: no kept state, backup path, migration or older-state detector changes.
+- **Watch and a rule's board** are drawn from their card at the addresses they had (pull request #1533). Nothing is stored that
+  was not stored before, and the console takes its two new reads from the worker package of the same release.
+- **A watch and a learning automation as forms.** New automation's Watch something and Learning are forms
+  ([new automation](console.md#new-automation)): a watch source and the rule on it, and a dispatcher, each added or changed by
+  a person after a preview. Watch's forms of JSON are gone; its Change and Add open these. The forms write the triggers file
+  through its one funnel, which puts the version a workflow dispatcher needs (17), and a worker older than that holds its jobs
+  until it is upgraded, as for a dispatcher written by hand. Nothing stored changes shape.
+- **The dispatchers' pages.** `/automation/dispatchers` with no dispatcher named draws every dispatcher
+  ([Dispatchers](console.md#dispatchers)), where it drew the first one the triggers file declares: a bookmark of it opens the
+  overview, and each dispatcher's card opens its page, whose address (`?id=`, and `&wf=` for one workflow) is unchanged, as is
+  `/dispatchers`, which redirects there. Three fields join what a worker stores
+  ([the rows](#the-dispatchers-pages-1359)). A dispatcher's Resume in the console now clears the pause it previewed and no
+  other, by a script over the pause key it already wrote, and its Pause writes over no pause stored since its preview; the key
+  keeps its format.
+- **Automations > Map.** Spend's Flows map is [Automations > Map](console.md#the-map), at `/automation/map`, drawn from its
+  card. `/spend/flows`, and `/insights/flows` from before 5.6.0, answer with a redirect to it that keeps a link's `view`,
+  `select`, `paths` and `project`, so a bookmark or a link in an issue keeps working, narrowed to its project as before;
+  Spend's `range` is left out, since the map counts its runs and its money over one window, the last 30 days of run records,
+  where the Flows map drew Spend's range beside them. Spend has four views. Rolling the console back brings the Flows map back
+  at its address.
+- **Work on other machines.** The console asks the machine that holds something for it
+  ([host requests](multi-host.md#host-requests)): Fire now on a schedule another machine serves, Copy the triggers file to a
+  machine whose file differs while the schedules are held, its **Put back**, and an always-on automation's log read on the
+  machine that runs it. Each is a host request, a person's preview and Confirm, audited as `trigger-fire-elsewhere`,
+  `triggers-copy`, `triggers-put-back` and `resident-log-read`. Fire now on another machine is held to that machine's own
+  `PI_DISPATCH_RUN_ROOTS`, `PI_DISPATCH_RUN_PER_HOUR` and its flow's `ai-trigger: allow`, as a Fire now on its own console is:
+  set them on each machine whose schedules you fire from elsewhere ([the rows](#work-on-other-machines-1359)).
+
+The Automations list, New automation and the Edit tab (but for the run record's key), the History tab, Check an event, Watch
+and its forms, the dispatchers' overview, the Map and the section's addresses are the console's alone: nothing is stored that
+was not stored before, no worker, receiver or job image needs the console's release for them, and a rollback is the console's
+package alone. An automation's own page needs each machine's doctor of 5.8.0 for its merge identity, and work on other
+machines and the dispatchers' fields are the workers' too.
+
+**Always-on automations** (issue #1359, and #1462 for the To do).
+
+- **An always-on automation's own page** ([residents](residents.md#in-the-console)) has four views: its Overview at the address
+  it had, and Messages, Edit and History beside it (`/automation/residents/<name>/messages`, `/edit`, `/history`). A link to
+  one of its messages drawn before (`?message=` on the Overview) answers with a redirect to Messages, and
+  `/fleet/resident?name=` still redirects to its Overview. History reads its segment logs on the console's own machine through
+  the worker package of the same release (`listResidentLogs`, `readResidentLogTail`), and its Messages tab reads the items its
+  worker read for it the same way (`readResidentItemFiles`), so upgrade the console with it. Delete of a pair writes the
+  triggers file once, with the fields it already holds, and names the other entries it changed on a second audit row of the
+  same ticket, a row every earlier console's audit page reads: nothing is stored that was not stored before, no worker,
+  receiver or job image needs the console's release, and rolling the console back leaves a file every earlier release loads.
+  An agent token's `/api/state` gains `messages: true` on a resident whose entry declares messages, absent otherwise, as
+  `fleetChat` is. Pause applies at once from its button, with its Undo, and `pi-dispatch resident logs` writes out any
+  character in a log that would drive a terminal.
+- **Its forms.** An always-on automation's Edit tab holds its entry as a form in eight groups, `/automation/residents/new`
+  adds one from nothing, and the Always on tab lists them with Needs a look
+  ([residents](residents.md#changing-one-in-the-console)). The forms write the triggers file through the planner they wrote
+  it through before, with no field it did not hold: no worker, receiver or job image needs the console's release for them, and
+  the name `new` is refused only to an entry the console adds.
+- **Its [To do](residents.md#a-to-do)** changes what is stored, in three places, and the order matters: every console first,
+  then the worker of each resident whose page may ask ([the rows](#a-residents-to-do-1462)).
+
+**Starters** (issue #1324). Every apply writes a starter's ledger at version 2, with each file's digest, so an applied starter
+has a state and Upgrade and Roll back on its own page ([starters](starters.md#upgrading-one)); Apply a starter is drawn from the
+WorkAutomations card. Doctor publishes each machine's copy, which the Starters page compares. The ledger, its upgrade and the
+copies are in [the rows](#a-starters-ledger-version-2-its-upgrade-and-each-machines-copy-1324). The built-in starters now ship
+with the console's package (`@edgehero/pi-dispatch-admin`, its `starters/` beside `dist/`). The console's bundles look for
+them there, and the package shipped none before, so a console installed from npm listed no built-in starter, applied none and
+could upgrade none. So did one run from a checkout of this repository, which runs the same build (`admin/dist/console.mjs`); a
+checkout's build now copies them there too. Upgrade the console's package to get them; nothing else moves for it. The worker's
+package already ships them (doctor reads an applied copy, never these), and the job image needs none: a starter's desk mounts
+the deployment's own `starters/<name>/desk`.
+
+**A goal as several tasks, and a review after the checks** (issue #1310).
+
+- **A goal** ([the delivery chain](workflows.md#the-delivery-chain)) is planned as up to 8 tasks for one project, kept in a new
+  key family that the console writes at its Confirm and the worker that keeps the project's roadmap reads on its roadmap tick:
+  it opens the plan's issues with its own forge identity, links them, places them and keeps the goal moving
+  ([the rows](#a-goal-as-several-tasks-1310)). **Upgrade the workers that keep roadmaps with the console, or first.** GitHub's
+  "blocked by" link is written within one repository: it was measured on github.com on 2026-12-21 with a user token of the gh
+  login. The GitHub App's token, which a worker mints with Issues write for the one repository the blocked issue is in, is not
+  measured yet, and a link to an issue of another repository is the one it may be refused, so a need of another GitHub
+  repository stands in the issue's text ("Needs acme/api#12") until it is. What a task needs stands in its text on GitLab and
+  Azure DevOps, between two forges, and for an issue whose own id GitHub did not give too. A link GitHub refuses is said on the
+  plan's page with its status, for you to add by hand.
+- **Drive now waits for what blocks an item**: it starts an item of Now only once its forge's "blocked by" links and what a
+  plan says it needs have closed, and the Roadmap's Drive card says which waits for which. **Upgrade every worker that keeps a
+  roadmap in drive mode together**: one of an earlier release starts the next item of Now whatever blocks it, and a console of
+  an earlier release says such a wait as a reason it does not know.
+- **The fleet chat** gains one tool, `dispatch_plan`, whose card is bound to its very body as an answer card is, and the
+  console's chat client is rebuilt for it: upgrade the console and the fleet chat's worker together, as for any new tool.
+- **An automation's chain** on its page now counts each stage over 30 days: Build from its own runs, the rest from the work
+  records its follow-ups are summed from, and Plan from its project's plans: a console-only change, with no stored state of
+  its own.
+- **A review after the checks.** An automation may name a review of its own, `run.review`
+  ([a review after the checks](triggers.md#a-review-after-the-checks)), and a merge grant's review comes after the head's
+  checks, as the first part above says. No file version: an older loader drops `run.review` and reviews nothing.
+  **Upgrade the workers and the console together**, and the job image for findings ([the rows](#a-review-after-the-checks-1310)).
+
+**The roadmap pages** (issue #1363). The five roadmap pages of Projects are drawn from their cards now
+([console.md](console.md#roadmaps-the-timeline-and-lists)): a project's Roadmap tab, one item's page, the newest update's page,
+Projects > Timeline and Projects > Lists. Each kept its address and the queries it took, so a bookmark opens as it did. A link
+to one of the old pages' panels by its anchor (`#p-roadmap-waiting`, `#p-list-lanes`, `#p-projects-timeline` and the rest)
+lands on the panel that took its part, the page's script swapping the fragment in place. The console's timeline bundle no longer
+carries the roadmap's old chart or its arrows (`timeline-arrows`), which no page drew since every roadmap's timeline became the
+server's. Each is the console's alone: nothing stored changes shape, no worker, receiver or job image needs the console's
+release for them, and a rollback is the console's package alone. Page by page:
+
+- **A project's Roadmap tab** ([the Roadmap tab](roadmaps.md#the-roadmap-tab)) is one page of the goals, the lanes, a plan,
+  what waits for you, what changed, how the roadmap is kept and its timeline, at the address it had. `?view=timeline` no
+  longer swaps the lanes for a chart: it opens the page with the timeline first, and `?range=2w` draws two weeks of it. A link
+  to one of the old cards by its anchor (`#p-roadmap-waiting`) lands on what took its part; Needs you and a council's page now
+  link to `#p-wrm-waiting`. The project's own timeline is drawn by the server rather than the browser's chart: a row is still
+  dragged by its label within its lane, and a long roadmap is drawn for 16 weeks, the rest in its table. A change of the
+  settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo; one
+  that widens it still waits for a Confirm. The snapshot's label trigger rows only gain the project their `run.roadmapDrive`
+  names. Rolling the console back brings the old tab back.
+- **One roadmap item's own page**, `/projects/<id>/roadmap/<item>` ([One item's page](roadmaps.md#one-items-page)), and every
+  item on the Roadmap tab's lanes and in its timeline's table links to it. It reads what the tab reads, the roadmap's log whole
+  (its newest 50 rows, where the tab reads 10), the item's work record and what the last portfolio snapshot measured of the
+  project's items (`alloc:snapshot`, which Budget split reads). Its item cost shows once a worker of 5.8.0, the release that
+  keeps that snapshot (#1318), has run a portfolio job; before that it says no snapshot has measured it. Rolling the console
+  back takes the page away, and its address then answers as no page.
+- **A roadmap update's own page**, `/projects/<id>/roadmap/update` ([an update's own page](roadmaps.md#an-updates-own-page)):
+  each change with its reason and result, what the flow read, the checks and every state a roadmap can be in. Last update on
+  the Roadmap tab opens it, where it opened the update's run before. It reads what the roadmap's store and the run history
+  already keep. Rolling the console back takes the page away, and Last update opens the run again.
+- **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
+  had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
+  them and Done (14 days) at the foot, then the path to a goal (a tile until #1308), what needs you with what each item holds up
+  and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline
+  library on a roadmap page; the run timeline still does. It takes `?project=`, `?only=stuck` and `?range=2w`, and the old
+  address with no query opens as before; an anchor to its old card (`#p-projects-timeline`) lands on the chart. An operator's
+  page reads the titles pi-dispatch keeps of the items on every roadmap, as a project's tab reads its own. Rolling the console
+  back brings the old chart back.
+- **Projects > Lists** ([central lists](roadmaps.md#central-lists)) is one page at the address it had: the chosen list's board,
+  its four lanes side by side with each item's Move behind a round button, over a table of every list, beside what changed
+  and who may move its items. A link to one of the old cards by its anchor (`#p-list-lanes`) lands on what took its part. The
+  tab now reads every list's lanes for its table (as the Timeline does). Rolling the console back brings the old tab back.
+- **A project's roadmap and item cost in the portfolio snapshot** (issue #1318): a portfolio job's snapshot
+  (`/job/portfolio.json`) gives each project two more blocks, `roadmap` (its Now, Next and Later, what waits, what is blocked,
+  its open pull requests and what was done in 14 days) and `itemCost` (what a finished item cost and how many days it took,
+  median and 80th percentile, over 90 days), each null with a word beside it saying why
+  ([what the snapshot holds](portfolio-manager.md#what-the-snapshot-holds)). Its `version` stays 1, and a flow that does not
+  know the blocks reads the rest as before. Budget split shows each project's Now and Next and an item's cost beside its row, as
+  the last snapshot gave them ([Spend views](insights.md)). This one is the worker's too
+  ([the rows](#a-projects-roadmap-and-item-cost-in-the-portfolio-snapshot-1318)), in any order.
+
+**Locks, receipts and the meter.**
+
+- **One lock chosen by repository** (issue #1394). Upgrade workers, receivers, pollers and consoles before adding
+  [`run.repositoryLock`](locks.md#choose-one-lock-by-repository) ([the rows](#one-lock-chosen-by-repository-1394)).
+- **Optional receipt events** (pull request #1527). Update consumers of the
+  [lifecycle feed](lifecycle-feed.md#compare-scheduling-receipts) before setting `PI_LIFECYCLE_RECEIPTS=1` on a worker. The
+  setting is off by default ([the rows](#receipt-events-in-the-lifecycle-feed)).
+- **A child's last ledger write is not missed** (issue #1450). Only the job image's private, short-lived child ledgers change:
+  each atomic write now leads with a fixed-width increasing `revision`, so inode reuse within one filesystem clock tick cannot
+  hide the latest spend ([the rows](#a-childs-last-ledger-write-is-not-missed-1450)). Upgrade the job image to get the fix; an
+  older image still has the metadata-only cache.
+
+**Costs and connections.**
+
+- **The Google AI Ultra connection card** (issue #1397). Update the console and the connection's owning worker in either
+  order. The worker adds the client kind, terms acceptance and
+  [estimated weekly sign-in end](subscription-auth.md#the-weekly-sign-in) to its 90-second subscription status. An older
+  console ignores them. A new console shows missing facts as not published, without guessing from a refresh. No migration, new
+  sign-in, job image or rollback step is needed for the card. The policy and credential store are unchanged; the status has no
+  writer version and a missing field alone cannot identify an older release for doctor.
+- **Google AI Ultra's monthly allowance** (pull request #1536). The runner reads the exact monthly lead sentence of a Google
+  Interactions 429 or its stream error, so a monthly refusal that comes with a short retry hint holds the subscription, where
+  it was taken for a short per-model rate limit and later jobs picked the same spent plan; the worker then waits for a known
+  reset, or lets one job try again after six hours. Ship the job image to get it.
+- **A mixed model pool's costs** (issue #1457). A random-pool job not drawn yet names its pool and each billing kind's bound on
+  Confirm and New task rather than a single "up to $X", and a drawn job keeps and names its model and plan or key; Spend and
+  Home never add paid dollars and plan use together. The work record keeps each run's drawn model for it
+  ([the row](#a-runs-model-on-the-work-record-1457)).
+
+**Fixes.** Needs you tells a task from its requests, shows the pull request under review and its linked task, says who acts
+next and what answering does, and shows an operator the whole question before the Confirm (pull request #1527). A worker waits
+for its own attempt of a job that a queue stall marked, before it publishes the failure, and a running job stays stoppable when
+a second pickup displaced its handle; failed entries already there are left as they are. Needs you keeps the latest retry alone
+for one piece of work, sets it aside while a new run is in line or running, says when the automation or its follow-up is off,
+and links a run with no record to Fleet (pull request #1537). A To do's report or hold reads the record again at its Confirm,
+so a second report in line is refused with who reported first (issue #1490). And `docs/reasons.md` says why a job whose test
+command calls a model through pi stops as `model-not-allowed` (issue #1505). None of these changes what is stored.
 
 ## 5.7.8: a draft is never ready to merge, and a receipt whose post failed is tried again
 
@@ -1372,6 +1299,223 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### 5.8.0
+
+#### A resident's To do (#1462)
+
+A resident's [To do](residents.md#a-to-do) changes what is stored, in three places, and the order matters:
+
+| What | Changes | An earlier release |
+|---|---|---|
+| `page.json` | Version 2, which may hold a To do (`cue: "action"`, `options: "todo"`). A version 1 page reads as before. | A worker refuses any version but 1 as `page-invalid`, the whole page, and keeps the last good one. A console reads a stored version 2 page as not known, its head still drawn. |
+| The resident's environment | `PI_RESIDENT_PAGE_VERSION=2` beside `PI_RESIDENT_QUESTIONS=1`. | A worker sets none, which a resident reads as 1. |
+| A question record | A resident's To do is written at version 4 (`QUESTION_RESIDENT_TODO_VERSION`); every other record keeps the version it had. | A console or a worker of 5.7.x reads it as newer: skipped, never changed, never shown. |
+| A resident's `/inbox` | A To do's report is an answer file whose `answer` is `{ report, ticked, ordered? }`. | Never written: its record is not read there. |
+
+So: upgrade every console first, then the worker of each resident whose page may ask. A worker that moves first tells its
+resident it reads version 2, and a To do it then asks is written where no earlier console shows it, so nobody can report
+it until the console moves. A worker of an earlier release tells its resident nothing, and a resident that asks for a To do
+there anyway is refused whole and keeps its last good page. To roll back, take the To do off the page first (the worker
+withdraws it), then roll the worker back, then the console: a version 4 record left open is skipped by the earlier
+release and lapses at its expiry, 30 days after it was asked or its day.
+
+A resident that moves to a worker of an earlier release, its entry's `worker` changed or that worker rolled back, leaves its
+To do open: that worker neither withdraws the version 4 record nor reads it. The console still shows it, and a report made
+of it is kept, answered, until a worker of this release holds the resident again and puts the report in its `/inbox`; till
+then the resident does not have it.
+
+#### A starter's ledger, version 2, its upgrade and each machine's copy (#1324)
+
+Every apply now writes a starter's ledger, `starters/<name>/applied.json`, at version 2
+([what the Confirm writes](starters.md#what-the-confirm-writes)): beside what version 1 kept, each file it wrote with its
+sha256, one digest over them, the release or the commit it came from, and each trigger and desk as it was written. A
+version 1 ledger, which every earlier release wrote, keeps working: Undo reads it as before, and a console of an earlier
+release reads a version 2 one and undoes it the same way. A version 1 ledger has no file digests. Of a built-in starter the
+console knows its files all the same: no release had changed the built-in starters, and this one keeps a frozen record of
+their files as they shipped. Of a starter from a folder or a repository they are not known until its upgrade records them.
+The console alone writes and reads the ledger: no worker, receiver or job image needs the console's release, nothing
+migrates, and rolling the console back leaves ledgers an earlier console undoes.
+
+An applied starter has a state, and Upgrade and Roll back on its own page ([starters](starters.md#upgrading-one)). All of it is
+the console's: no worker, receiver or job image needs its release, and nothing changes for a starter until a person confirms an
+upgrade. While an upgrade works, the ledger keeps what it said before, with the state `upgrading` and what the upgrade writes
+(`next`), and `starters/<name>/.previous.next/` holds what was there; at the end the ledger is the new one at version 2, and
+that copy becomes `starters/<name>/.previous/`. A write refused in the middle puts the files and the day cap back from
+`.previous.next/`, and where that take back is refused too the ledger is left `partial`, with `next`, and the copy. A console
+stopped in the middle leaves the copy, and Roll back puts it back: it moves the copy to `starters/<name>/.previous.stopped/`
+while it works. No worker reads any of these folders (a dot folder, skipped by every read of a starter's files). Rolling the
+console back leaves them: an earlier console reads the ledger, says its state word as it is, and its Undo removes the starter with its folders.
+An upgrade's preview and an apply's are paid acts now, as a schedule or a page it keeps can spend from its first start (a
+record that changes nothing else is not), and the audit log names them `starter-upgrade` and `starter-rollback` under the rows
+it already has. Undo now takes back a starter's day cap after another starter's apply rewrote the limits file, where it kept
+it as changed before.
+
+Doctor reads each applied starter's folder and publishes the digest of its files beside what the host's jobs can load
+(`doctor:loads:<name>`, [each machine's copy](starters.md#each-machines-copy)). The list is a key an earlier console does not
+read, so it reads every record as before, and the record's version stays 1. The Starters page compares a machine's digest
+only once that machine's doctor of this release has run: upgrade the workers in any order, then run `pi-dispatch doctor` on
+each (a worker whose doctor runs on its interval does it by itself). Until then that machine's copy is not known, and the
+page names no machine it has not heard from. Doctor also says, as older state, which starters still have a version 1 ledger;
+the line goes once an upgrade records the ledger. Rolling a worker back stops its list; the console then reads that machine
+as not known.
+
+#### A goal as several tasks (#1310)
+
+A goal ([the delivery chain](workflows.md#the-delivery-chain)) is kept in a new key family, `roadmap:<project>:plans`
+([backup](backup.md)), which the console writes at its Confirm and the worker that keeps the project's roadmap reads on its
+roadmap tick: it opens the plan's issues with its own forge identity, links them, places them and keeps the goal moving.
+**Upgrade the workers that keep roadmaps with the console, or first.** A plan a console keeps for a worker of an earlier
+release is taken by none: after 15 minutes it says no machine took it, and nothing was made. A worker of this release that
+meets no plan does nothing new. Each issue a plan opens gets `openedFor` on its work record, as New task's "Only open the
+issue" does, which every 5.7 worker reads, so its follow-ups stand on the person's confirm there too.
+
+GitHub's maker now answers the new issue's own `id` beside its number, for GitHub's blocked-by link; nothing stores it but the
+plan. Nothing stored changes shape for the link: a task's `linked` and `unlinked` are the plan's own, as on Forgejo. The
+console writes a goal's acts as `plan-create`, `plan-close` and `plan-task-again` in the audit log, and the fleet chat's
+`dispatch_plan` keeps its card (`chat:card:*`) bound to its very body, as an answer card is. In the roadmap's log a move a plan
+made is a `person-move` row with `ask: "plan"` and `plan: <id>`, and `moving: true` for one Keep the goal moving made later,
+which a console of 5.7.8 draws as the person's move it is, without the plan; and drive's journal (`roadmap:<p>:drive`) gains
+the reason `waits-for-blockers`, with `waits: { ref, on }`, and `check` beside a `would` whose blockers the read could not
+judge, which a console of 5.7.8 says as a reason it does not know.
+
+Rolling back: a console of an earlier release does not draw plans, and a worker of an earlier release leaves them alone;
+the key has no expiry of its own, so delete `roadmap:*:plans` by hand if you roll back for good. Issues already made stay
+on their forge and on the lanes. No migration, no older-state detector (nothing of an older shape is left behind) and no
+job image change.
+
+#### A review after the checks (#1310)
+
+An automation may name a review of its own, `run.review` ([a review after the checks](triggers.md#a-review-after-the-checks)),
+and a merge grant's review now comes **after** the head's checks passed, where it came before them: a red build no longer buys
+a review. No file version: an older loader drops `run.review` and reviews nothing.
+
+**Upgrade the workers and the console together.** A worker of this release queues an automation's own review, its looks and a
+follow-up of the cause `review` stamped with job data version **27**; a worker of an earlier release holds them, with their
+reason shown, until it is upgraded, and never records a grant's decision for a run no grant covers. A console of an earlier
+release draws neither the verdicts nor the findings, and says a follow-up of the cause `review` as one for failed checks.
+
+**The job image.** Findings need an image that declares `reviewFindings` (this release's). An image from before it still runs
+every review: the worker hands it the input it reads, and its verdict is kept with no findings, which is never a rejection with
+findings, so nothing is sent back for it and the pull request waits for a person. Rebuild a derived image from this release to
+get findings. Nothing is refused for an older image.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Work records | The work record gains `verdicts` (the word, how many findings and their signature, never a key or a line), and its lane facts `verdict`. A record an older worker writes keeps both. A follow-up's cause can be `review`. |
+| Valkey keys | NEW `work:fd:<item>` ([backup](backup.md)), beside the work record: what the newest three reviews of an item found, for operators, 35 days after its last write. |
+| Job data | A review, its looks and a follow-up of the cause `review` are version 27. No other job moves. |
+| Merge gate keys | `merge-gate:review:<stageReviewKey>` holds a head's verdict beside its run's (`merge-gate:review:<run id>`), so a head is reviewed once by the same review whichever run asks, and `merge-gate:review:<stageReviewKey>:missed` marks a review of that head that never ran, never settled or never completed, with how many times. The same family, kept 35 days; a worker of 5.7.8 never reads either. |
+| Job input | `/job/merge-review.json` is version 2 on an image that declares `reviewFindings`, and `merge_verdict` takes `findings` there; an older image is handed version 1 and records the word alone. |
+| Migration | None, and no older-state detector: nothing of an older shape is left behind. |
+| Rolling back | An older worker leaves the fields alone and the key expires by itself; a queued review or follow-up of this release waits for a worker of it, so finish or cancel them before rolling back for good. |
+
+#### One lock chosen by repository (#1394)
+
+Upgrade workers, receivers, pollers and consoles before adding [`run.repositoryLock`](locks.md#choose-one-lock-by-repository).
+Only a file using the field needs triggers version 23. Version 22 is skipped to avoid conflicting with existing
+downstream readers. Jobs carry the existing list of lock names. No queue, claim or waiting list changes format.
+Before switching policy or rolling back, stop intake and drain affected jobs including retries. Restore the earlier
+file first and check it on every host before reverting readers. No migration for existing static locks is needed.
+
+#### Work on other machines (#1359)
+
+| What | Changes | An earlier release |
+|---|---|---|
+| A host request (`pi-host-requests@<host>`) | Four operations, `cron-fire`, `triggers-copy`, `triggers-restore` and `resident-log`. A copy's apply and a log's read are removed from Valkey once answered, their answer kept two minutes under `host:req:result:<host>:<id>`, as a sealed request's is, and a log's lines never reach the queue's events stream. | A worker from before them answers each plan `unsupported`, and the console says so, with how to do it on that machine: its own console's Fire now, or `pi-dispatch run --trigger <id>` there; the file copied or put back there by hand; `pi-dispatch resident logs <name>` there. Nothing waits in silence. |
+| The triggers file on a machine a copy reached | Written as the copy's bytes, under the file's lock; the file it replaced kept beside it as `triggers.json.before-copy-<16 hex>-<16 hex>` (next to whatever `PI_TRIGGERS_FILE` names), the newest four. | Reads the file as any edit it did not make, and never reads a kept file. |
+
+Upgrade the workers before you use these from a console: a console of this release asks a worker of an earlier one and is told
+it does not take them. A worker of this release takes nothing new from an older console. A worker downgraded between a person's
+preview and Confirm takes the apply as a request it does not know and answers nothing the console reads, which the console
+says as not answered in two minutes. Nothing migrates, no file or job version moves, and there is no older-state detector: a
+kept `triggers.json.before-copy-<16 hex>-<16 hex>` is read by Put back alone. Rolling back removes the four, and leaves any kept
+file where it is, for a person to put back by hand. A worker's registry row gains `putBack`, which an older console ignores.
+The audit log gains the kinds `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`.
+
+#### The dispatchers' pages (#1359)
+
+Three fields join what a worker stores, each read only where it is there:
+
+| What | Changes | An earlier release |
+|---|---|---|
+| A shadow dispatcher's event (`dispatcher:event:*`) | `findingId`, the watch store's id of the event it decides. | A console reads the fields it knows and leaves it. An event an earlier worker admitted has none, so the overview cannot tell that another dispatcher took it too. |
+| A workflow's record (`dispatcher:wf:*`) | `findingId`, the event that started it. | As above. |
+| A workflow's step | `startedAt` and `attempt`, from which the console names the step's run. | A worker keeps the steps it reads as they are; a step it writes has neither, and its page shows when it ended and no run. |
+
+Upgrade workers and the console in either order: nothing is read that an earlier release refuses, and nothing migrates. An
+event expires after 30 days and an ended workflow after 15, so the older shape leaves by itself, and there is no older-state
+detector to register. Rolling back loses the run of each step and the events several dispatchers took, nothing else.
+
+#### A project's roadmap and item cost in the portfolio snapshot (#1318)
+
+| What | Changes | An earlier release |
+|---|---|---|
+| `/job/portfolio.json` | Per project `roadmap`, `itemCost`, and `roadmapWhy` or `itemCostWhy` beside a null one; `fleet.blocksOmitted` where a snapshot would have passed 64 KiB with them and was written without them. The worker reads the run records of the days past the last 7, back to 90, for `itemCost` alone, after the 7 days' read that `runs7d` and `runsComplete` come from as before. | A worker of an earlier release writes neither: a flow that reads them finds no key, which the example's report says as "not in the snapshot". |
+| Valkey keys | NEW `alloc:snapshot` ([backup](backup.md)): one value, what the last snapshot gave per project, counts and why words only, overwritten by each portfolio job. | A console of an earlier release does not read it. A console of this release meeting no value (no portfolio job started on a worker of this release, or none is set up) says none is kept and when one is; one a newer worker kept, that it was kept by a newer pi-dispatch. |
+
+Upgrade in any order. The worker that runs the portfolio job writes the blocks and the copy; the console reads the copy, for
+Budget split and for a roadmap item's page. Copy the example's new step and report
+([`examples/portfolio-manager`](../examples/portfolio-manager/)) into your own flow to use them; your plan stays weights only
+and the host's rules are unchanged. Nothing migrates and no older-state detector is needed: `alloc:snapshot` has no older
+shape. Rolling back leaves the key unread; delete it with `valkey-cli DEL alloc:snapshot` if you roll back for good.
+
+#### No limit on a run's page (#1456)
+
+A run's record keeps one new key, `maxCostUsd: "none"`, for a run whose automation lifted its own dollar cap, so its page says
+No limit beside what it paid; every other record is as it was, and `v` stays 1. A worker from before writes no such key, so the
+page of a run it recorded says No limit for its turns alone, as before. Upgrade the worker with the console to have it; neither
+needs the other, and nothing else is stored that was not stored before: the reserve estimate only says, for a Confirm, that a
+job's automation lifted its own dollar cap. No receiver or job image needs this release.
+
+#### Doctor names a worker's merge identity (#1359)
+
+Doctor now names the line that says whether a worker has a merge identity: `merge.identity`, or `merge.identity-none` where
+a GitHub grant is declared and none is set up, in the results it publishes (`doctor:h:<name>`). The Merging tab reads them
+per machine, for a GitHub grant. A machine whose doctor last ran on an earlier release reads "not in its last doctor run"
+until doctor runs there again after its upgrade, so upgrade workers in any order and run doctor on each. No stored state
+changes format and nothing migrates. Rolling the console back leaves the ids unread; rolling a worker back makes its row
+read as not in its last doctor run.
+
+#### A run's model on the work record (#1457)
+
+Each run on a work record (`runs[]`) may keep the drawn model's `provider` and `model`, and `notional` where that provider was
+billed on a plan, so a board card and Needs you name the drawn model and its plan or key. The record's version stays 1, and a
+run recorded before keeps none: its card names no model. An earlier console leaves the fields alone.
+
+#### The Google AI Ultra connection's status (#1397)
+
+On a Google AI Ultra connection the host owns, the safe status its worker publishes every 90 seconds
+(`dispatch:subscription-status:<host>`) adds `googleClientKind` (`pi` or `own`), `acceptsGoogleUnpaidServicesTerms` and
+`estimatedGrantEndAt`; never the client, its id or its secret. An older console ignores them, and a new console shows a
+missing fact as not published. The policy and the credential store are unchanged, the status has no writer version, and a
+missing field alone cannot identify an older release for doctor.
+
+#### Receipt events in the lifecycle feed
+
+With `PI_LIFECYCLE_RECEIPTS=1` (off by default), a worker writes a `receipt` event to the
+[lifecycle feed](lifecycle-feed.md#compare-scheduling-receipts) for a polled GitHub label job's terminal receipt, after the
+terminal transition. Update consumers of the feed before setting it. Previous pi-dispatch feed readers skip unknown events.
+External consumers should ignore `receipt` for queue state. Turn the option off before rolling readers back. Old day files
+stay readable in place and the existing feed reaper removes them in turn. No new backup path, migration or historical receipt
+reconstruction is required.
+
+#### A child's last ledger write is not missed (#1450)
+
+Only the job image's private, short-lived child ledgers change: each atomic write now leads with a fixed-width increasing
+`revision`, so inode reuse within one filesystem clock tick cannot hide the latest spend. The parent checks that prefix before
+reusing a full read ([child metering](costs.md#pi-child-processes)). Ledger version 5 stays the same: older readers ignore the
+extra key, and newer readers read a ledger without it whole. Upgrade the job image to get the fix; an older image still has the
+metadata-only cache. No worker, receiver or console coupling, kept state, backup path or migration changes. These files never
+survive their container, so there is no older-state detector to register and nothing to undo on rollback.
+
+#### The console's audit rows and the fleet chat's cards
+
+| Stored state | What changes |
+|---|---|
+| Audit log | New kinds of a `write` row: `watch-set` and `dispatcher-set` (the watch and learning forms), `starter-upgrade` and `starter-rollback`, `plan-create`, `plan-close` and `plan-task-again`, and the four of work on other machines above. New automation writes `trigger-add` and History's Delete `trigger-delete`, and a name changed on the Edit tab is a `trigger-edit` row beside `trigger-name`. Delete of a resident pair and its Undo name the other entries they changed on a second `ok` row of their ticket. Every earlier audit page reads each of them. |
+| Triggers file | The console's forms write the fields its planners wrote before: no field or version is added but `run.review` and `run.repositoryLock` above. |
+| Fleet chat | A new automation's card (`chat:card:*`) fills New automation's form and confirms nothing, and a card's ask of `trigger-add` is refused. A watch or learning automation's card proposes its form's boxes and writes nothing. |
 
 ### 5.7.5
 
@@ -3797,6 +3941,9 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
      took away;
    - projects.json of version 3 or 4 (a project with `"followUps": false` or a `council`) is refused before 5.7.0, and one of
      version 2 (a `roadmap`) before 5.6.0: take the field out and set the version back ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council));
+   - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
+     the file from before the field and check it on every host before the readers go back
+     ([5.8.0](#one-lock-chosen-by-repository-1394));
    - a console token of a role the older console does not know is kept and signs in nowhere (5.0.0 and later).
    Fix those by hand, or restore the copy you took before the upgrade. Restoring `triggers.json` re-arms the one-shots
    that fired since: keep the newer `on.disarmed` marks ([backup.md](backup.md#restoring)).
@@ -3852,7 +3999,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
 - [zero-touch.md](zero-touch.md#what-the-numbers-can-prove): tracking starts with the release that records it.
 - [notifications.md](notifications.md): what changes with nothing configured.
 - [starters.md](starters.md#upgrading-one): a ledger from before version 2, which its upgrade records, and
-  [each machine's copy](starters.md#each-machines-copy), which a machine's doctor names once it runs this release.
+  [each machine's copy](starters.md#each-machines-copy), which a machine's doctor names once it runs 5.8.0.
 - [lifecycle-feed.md](lifecycle-feed.md#upgrading): the worker, the receiver and the console together.
 - [work.md](work.md#upgrading): a mixed fleet lists only the runs that ended on upgraded hosts.
 
