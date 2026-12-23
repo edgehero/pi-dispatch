@@ -56,9 +56,9 @@ export const CONNECTIONS_CSS = `
 .msi__acts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}
 .msi__acts .sa-login{min-width:0;max-width:100%}
 .msi__acts .sa-login:has([data-host-login-live]:not([hidden])){flex:1 1 100%}
-.msi [data-host-login-live]:not([hidden]){display:grid;gap:10px;margin-top:12px;overflow-wrap:anywhere}
+.msi [data-host-login-live]:not([hidden]){display:grid;gap:10px;justify-items:start;margin-top:12px;overflow-wrap:anywhere}
 .msi [data-host-login-live] p{margin:0}
-.msi .sa-login__ask{display:grid;gap:8px;justify-items:start}
+.msi .sa-login__ask{display:grid;gap:8px;justify-items:start;width:100%}
 .msi .sa-login__ask .input{width:100%}
 .cn-icon-list{display:grid;gap:12px}
 .cn-icon-list>li{display:flex;gap:8px;align-items:flex-start}
