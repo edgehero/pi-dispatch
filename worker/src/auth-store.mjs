@@ -70,7 +70,18 @@ export function validateAuthCredential(value, { provider } = {}) {
 	return { ...value, type: "oauth" };
 }
 
-export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.getuid?.() } = {}) {
+/** Why a stored subscription row is not one: it throws, and returns nothing for a row that is. */
+function checkSubscriptionRow(row, id) {
+	if (!["connected", "disconnected", "reauth-required", "refresh-uncertain"].includes(row.state) || typeof row.accountGroup !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(row.accountGroup) || (row.lastRefreshAt !== null && !Number.isSafeInteger(row.lastRefreshAt)) || (row.extraUsage !== undefined && !["unknown", "enabled", "disabled"].includes(row.extraUsage))) throw authError("auth-store-invalid");
+	if (row.credential !== null) validateAuthCredential(row.credential, { provider: row.provider });
+}
+
+/**
+ * The private store: one file per id, a lock per file, each write atomic and durable. `checkRow(row, id)` says what a row
+ * of this store holds, past the version, the id and the generation every store shares: a subscription's (the default), or
+ * an MCP server's sign-in (`mcp-auth.mjs`, issue #1264), each in a folder of its own.
+ */
+export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.getuid?.(), checkRow = checkSubscriptionRow } = {}) {
 	if (typeof dir !== "string" || !dir.startsWith("/")) throw authError("auth-store-invalid");
 	function secure(path, directory = false) {
 		const stat = fs.lstatSync(path);
@@ -95,8 +106,8 @@ export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.g
 			let text;
 			try { if (fs.fstatSync(fd).size > 512 * 1024) throw authError("auth-store-invalid"); text = fs.readFileSync(fd, "utf8"); } finally { fs.closeSync(fd); }
 			const row = JSON.parse(text);
-			if (row?.version !== 1 || row.id !== id || !Number.isSafeInteger(row.generation) || row.generation < 0 || !["connected", "disconnected", "reauth-required", "refresh-uncertain"].includes(row.state) || typeof row.accountGroup !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(row.accountGroup) || (row.lastRefreshAt !== null && !Number.isSafeInteger(row.lastRefreshAt)) || (row.extraUsage !== undefined && !["unknown", "enabled", "disabled"].includes(row.extraUsage))) throw authError("auth-store-invalid");
-			if (row.credential !== null) validateAuthCredential(row.credential, { provider: row.provider });
+			if (row?.version !== 1 || row.id !== id || !Number.isSafeInteger(row.generation) || row.generation < 0) throw authError("auth-store-invalid");
+			checkRow(row, id);
 			return row;
 		} catch (error) {
 			// Only malformed bytes or a determinate path error can certify a policy refusal.
@@ -149,5 +160,15 @@ export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.g
 		watcher.on("error", unavailable);
 		return () => watcher.close();
 	}
-	return { read, transaction, watch };
+	/** The ids that have a file here; none where the folder does not exist. */
+	function ids() {
+		try {
+			secure(dir, true);
+			return fs.readdirSync(dir).filter((name) => name.endsWith(".json") && !name.startsWith(".")).map((name) => name.slice(0, -5)).filter((id) => AUTH_ID_RE.test(id)).sort();
+		} catch (error) {
+			if (error?.code === "ENOENT") return [];
+			throw storeReadError(error);
+		}
+	}
+	return { read, transaction, watch, ids };
 }

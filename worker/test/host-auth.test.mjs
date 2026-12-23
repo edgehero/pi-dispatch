@@ -100,7 +100,7 @@ test("a sign-in session: the worker's own child, its frames published with a bou
 	assert.equal(parseLoginRecord(JSON.stringify({ ...JSON.parse(w.last().value), frames: [{ t: "notice", id: "unreviewed" }] }), { host: "mini2", session: started.session }), null);
 	assert.deepEqual(rec.ask, { n: 1, t: "ask", kind: "text", hint: "code" });
 	assert.equal(parseLoginRecord(w.last().value, { host: "mini3", session: started.session }), null, "another host's record is none");
-	assert.deepEqual(w.logins.openAsk(started.session), { connection: "claude-work", session: started.session, ask: 1, kind: "text" });
+	assert.deepEqual(w.logins.openAsk(started.session), { op: "auth-login", connection: "claude-work", session: started.session, ask: 1, kind: "text" });
 	// The answer: to the open question alone, one line on the child's stdin, never in a record.
 	assert.equal(w.logins.answer(SESSION, 1, "abc").refusal, "login-gone");
 	assert.equal(w.logins.answer(started.session, 2, "abc").refusal, "login-not-asking");

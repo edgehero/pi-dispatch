@@ -4,6 +4,25 @@ import { isDeterminateFsCode } from "./transient.mjs";
 
 export const LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH = "local-folder-holds-subscription-auth";
 
+/** A job's folder that holds this host's sign-ins to MCP servers (issue #1264, `mcp-auth.mjs`). */
+export const LOCAL_FOLDER_HOLDS_MCP_SIGN_INS = "local-folder-holds-mcp-sign-ins";
+
+/**
+ * Where those sign-ins are kept: beside the subscription store where that one has a place of its own, else beside the
+ * settings file.
+ */
+export function mcpAuthStoreDir({ authStoreDir = null, settingsFile }) {
+	return resolve(dirname(authStoreDir ?? settingsFile), "mcp-auth");
+}
+
+/**
+ * That folder where it exists, null before the first sign-in: a host that holds none has nothing a job's folder could
+ * expose, so a job whose folder is above it (a home folder) goes on running as before.
+ */
+export function heldMcpAuthStore(dir, { fs = realFs } = {}) {
+	try { fs.lstatSync(dir); return dir; } catch (error) { return ["ENOENT", "ENOTDIR"].includes(error?.code) ? null : dir; }
+}
+
 export function insideDirectory(base, path) {
 	const rel = relative(resolve(base), resolve(path));
 	return rel === "" || rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);

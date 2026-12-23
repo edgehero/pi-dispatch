@@ -29,6 +29,29 @@ export function privateEndpointEnvNames(id) {
 }
 
 /**
+ * Issue #1264: the variable that carries a job's current access token for ONE MCP server the host is signed in to
+ * (`signIn` in the overlay's mcp.json), `PI_DISPATCH_MCP_TOKEN_<NAME>`, where `<NAME>` is the server's name upper-cased
+ * with `-` turned into `_` (one-to-one under the name grammar). A PREFIX for the endpoint variables' reason above: the
+ * names are the operator's, and the worker is the only writer. Unlike those it IS a secret, so the redaction keeps it.
+ */
+export const MCP_TOKEN_ENV_PREFIX = "PI_DISPATCH_MCP_TOKEN_";
+
+/** Whether `name` is one of the MCP access token variables' names (`MCP_TOKEN_ENV_PREFIX`). */
+export function isMcpTokenEnvName(name) {
+	return typeof name === "string" && name.startsWith(MCP_TOKEN_ENV_PREFIX);
+}
+
+/** The variable one server's access token travels in. */
+export function mcpTokenEnvName(server) {
+	return `${MCP_TOKEN_ENV_PREFIX}${String(server).toUpperCase().replaceAll("-", "_")}`;
+}
+
+/** Whether `name` falls under a prefix whose variables only the worker writes. */
+export function isWorkerPrefixedEnvName(name) {
+	return isPrivateEndpointEnvName(name) || isMcpTokenEnvName(name);
+}
+
+/**
  * The environment variable names `buildContainerEnv` writes itself, spelled once (issue #225).
  *
  * This exists because `run.secrets` lets a trigger name env variables, and a trigger that names one the

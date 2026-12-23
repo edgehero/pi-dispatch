@@ -5,6 +5,9 @@ import { makeHistoryReader, serveHistory } from "./history-reader.mjs";
 import { serveArtifacts } from "./artifacts-channel.mjs";
 import { keepServing } from "./keep-serving.mjs";
 import { boundSubscriptionProviders, subscriptionIdentity } from "./subscription-runtime.mjs";
+import { configuredMcpAuth } from "./mcp-auth-config.mjs";
+import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
+import { heldMcpAuthStore, mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
@@ -2049,6 +2052,8 @@ export async function startWorker(
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
 	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
+	// Issue #1264: this host's sign-ins to MCP servers, read from its overlay's mcp.json at each use; null without an overlay.
+	const mcpAuth = configuredMcpAuth({ config, now: () => Number(now()) });
 	// Its errors as one message-only line (PR #475's review, round 2), like every Queue and Worker's: without a listener
 	// ioredis printed a stack per reconnect attempt.
 	onValkeyError(redis, "shared client");
@@ -2306,8 +2311,9 @@ export async function startWorker(
 	const residentDirectoriesNow = makeResidentDirectories({ triggersPath: onceTriggersFile, log });
 	// The stores no local job's folder may be or hold (issue #504 part B, #781): the envelope's file, the kept sandboxes
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
-	// so a resident's read-write `/state` is held off every store a job's folder is.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null };
+	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
+	// job: that folder is made by the first sign-in, and none is protected before it.
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => heldMcpAuthStore(mcpAuthStoreDir(config)) };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -3532,6 +3538,8 @@ export async function startWorker(
 		// Issue #1359 (row 11): where this host's triggers file is a copy a console made, the digests of the file that copy kept
 		// and of the copy (`before:copy`), so a console offers Put back where a person looks later; "" for none.
 		putBack: () => putBackField(keptPutBack(config.triggersFile)),
+		// Issue #1264: `[]` where the file cannot be read too, which its own lines say; "" would read as a worker from before.
+		mcpSignIns: () => { try { return mcpSignInsField(mcpAuth?.status() ?? []); } catch { return "[]"; } },
 		// Issue #501 part 6: a fingerprint of the dollar caps this host judges the SHARED dollar counters against (the four
 		// settings as a job resolves them, and the scoped-limits dollar rows), so doctor can name two hosts that would
 		// admit different jobs against one counter. A thunk for `fpCron`'s reason: the overlay and the scoped-limits file
@@ -4406,6 +4414,7 @@ export async function startWorker(
 			residents: config.residentsDir,
 			overlay: config.globalPiDir ?? null,
 			authStore: jobPlacementStores.authStoreDir,
+			mcpAuthStore: jobPlacementStores.mcpAuthStore(),
 			sandboxes: jobPlacementStores.sandboxDir,
 			envelope: jobPlacementStores.envelopeFile ? dirname(jobPlacementStores.envelopeFile) : null,
 			artifacts: config.artifactsDir ?? null,
@@ -5257,13 +5266,15 @@ export async function startWorker(
 			// granted when a person asks. The sign-in is a bounded session of the worker's own `auth login --frames` child, its
 			// frames published under `host:login:<host>:<session>`; the rest are this process's own subscription service, as
 			// the CLI's `auth` runs them. A host that configures no connection answers each `auth-unconfigured`.
-			const hostLogins = subscriptions
+			const hostLogins = subscriptions || mcpAuth
 				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), log })
 				: null;
 			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });
 			const authOps = makeAuthOperations({
 				host: config.workerName,
 				logins: hostLogins,
+				// Issue #1264: this host's sign-ins to MCP servers, in the same sessions.
+				mcp: mcpAuth,
 				seal: hostSeal,
 				now,
 				auth: subscriptions
