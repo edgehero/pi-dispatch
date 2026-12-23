@@ -1572,7 +1572,7 @@ def task_states(id_="p-wt-states"):
         state_tile(None, "Being answered", "The run queued or running on api#131 takes the answer: gh-2f9b.", '<a class="link" href="#">Open gh-2f9b</a>'),
         state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
         state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
-        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 without asking you. Steer or stop its run, answer otherwise on the issue or close it, and it counts against the council.", ""),
+        state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 without asking you. Steer or stop its run, reply on the issue with the comment phrase and another /choose, or close the issue, and it counts against the council. A plain &quot;no&quot; there counts for nothing.", ""),
         state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
         state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
                    btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),

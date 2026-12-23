@@ -115,7 +115,7 @@ def projectsettings_page():
               '<p>The miss: <a class="link" href="#">api#122</a>. It would have kept the v1 client; you dropped it. One it settled itself says what it chose, and how you said no: you stopped its run.</p>')
     floor_ = """<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation&#39;s declared cap, and a gate pi-dispatch cannot enforce.</li>
     <li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>"""
-    knows = nexts([("folder", "About api", "AGENTS.md and README.md at each run&#39;s base, 14 standing answers, and 23 earlier decisions by you or the council"),
+    knows = nexts([("folder", "About api", "AGENTS.md and README.md at each run&#39;s base, 14 standing answers, and 23 earlier decisions by a person"),
                    ("eye", "About you", "your decision notes above, and what you chose on similar requests")])
     seg = lambda label, opts: f'<div class="seg" role="radiogroup" aria-label="{label}">' + "".join(
         f'<label><input type="radio" name="wps-{label.lower()}"{" checked" if on else ""}{" disabled" if off else ""}>{sm("slot-held") if off else ""}{word}</label>' for word, on, off in opts) + "</div>"
@@ -169,7 +169,8 @@ def projectsettings_page():
         "At most 3 requests on one issue in 35 days, and 10 of api in 24 hours. The rest come to you",
         "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
         "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
-        "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or answer otherwise on the issue, up to 35 days after",
+        "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after",
+        "A plain &quot;no&quot; on the issue counts for nothing",
         "At 8 of its newest 10 or fewer it is back in shadow by itself",
         "Settled requests stay on Needs you for 7 days, each with its council run",
         "For requests asked from now on. Kept in projects.json, with a switch in Valkey. Audited as council-decide-on, with your name"], "Back to shadow, at once and without a Confirm", "Let the council decide")
@@ -276,12 +277,12 @@ def requests_page():
         ['<a class="link" href="#">web#520</a> Which date format do exports use?', '<a class="link" href="#">Round 1: 2 of 3 voted, 40s of 5m</a>', btn("Decide now", "", "steer")]]) +
         note("Decide now stops its job; the votes so far stay as advice. A council that has not started keeps a request from the list above for 10 minutes at most."), id_="p-wrq-council")
     settled = wcard("Settled by the council, 7 days", say("<b>web&#39;s council is back in shadow</b> since 12 Dec, 09:10 UTC: 8 of its newest 10 agreed, and 9 have to. Every request of web comes to you again. <a class=\"link\" href=\"#\">Its settings</a>", "attention", "fix") + wt([("Request", False), ("Choice", False), ("Council run", False), ("A person", False)], [
-        ['<a class="link" href="#">billing#261</a> Raise the limit to $3.00', "Approve, 3 of 3<small>nobody was asked</small>", '<a class="link" href="#">Its votes</a>', 'nobody: <a class="link" href="#">its run</a> went on at 14:58'],
-        ['<a class="link" href="#">billing#254</a> Round refunds up, or to the cent?', "To the cent, 3 of 3<small>a person said no</small>", '<a class="link" href="#">Its votes</a>', "said no: stopped its run"],
+        ['<a class="link" href="#">billing#261</a> Raise the limit to $3.00', "Approve, 3 of 3 <small>nobody was asked</small>", '<a class="link" href="#">Its votes</a>', 'nobody: <a class="link" href="#">its run</a> went on at 14:58'],
+        ['<a class="link" href="#">billing#254</a> Round refunds up, or to the cent?', "To the cent, 3 of 3 <small>a person said no</small>", '<a class="link" href="#">Its votes</a>', "said no: stopped its run"],
         ['<a class="link" href="#">web#430</a> Raise the limit to $2.00', "would choose Approve, 3 of 3, in shadow", '<a class="link" href="#">Its votes</a>', "a person agreed: web 6 of 10"]]) +
         note('33 more in these 7 days, on their projects&#39; pages: <a class="link" href="#">web&#39;s council</a> (20), <a class="link" href="#">billing&#39;s council</a> (13).') +
         f"""<h3 class="wf-h4">What it says on the issue</h3>
-  <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. Reply here to steer it.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, a question&#39;s with its label, the vote and the run. Never the members&#39; reasons. Where the automation takes no reply while a run works, it says how to stop the run instead.</footer></blockquote></div>""", id_="p-wrq-settled",
+  <div class="ny ny--full"><blockquote class="ny__q"><p>The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. To say no, reply with this repository&#39;s pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.</p><footer>The worker posts it once on billing#261, always in these words: the project, the choice, a question&#39;s with its label, the vote and the run. Never the members&#39; reasons. Where a run reads replies as messages, or no comment trigger hears one, it says how to stop the run instead.</footer></blockquote></div>""", id_="p-wrq-settled",
                    help_=("In shadow", "A council records what it would have settled, and the choice stays a person&#39;s. The count beside it is how often the same council would have chosen the same.", "docs/council.md"))
     checked = wcard("Checked by pi-dispatch, on api#131", props([("Asked", "15:13 UTC by gh-2f6a, Triage new api issues on mini1"),
                                                                  ("Council", '<a class="link" href="#">3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap</a>'),
@@ -299,7 +300,7 @@ def requests_page():
         state_tile("decide", "Awaiting approval", "A raise inside the automation&#39;s declared cap, or an approval gate.", ""),
         state_tile("todo", "A To do", "Only a person can do it, outside pi-dispatch. A reply on its issue does not settle it: you report it. One held until a day, and one that was reported, wait in line.", ""),
         state_tile(None, "With the council", "Votes so far and Decide now.", ""),
-        state_tile("ready", "Settled by the council", "Its choice, the vote and the run that went on, for 7 days. Steer or stop that run, answer otherwise on the issue or close it, and it counts against the council. In shadow the choice stays yours.", ""),
+        state_tile("ready", "Settled by the council", "Its choice, the vote and the run that went on, for 7 days. Steer or stop that run or close its issue while it works, or reply there with the comment phrase and /decline or another /choose, and it counts against the council. In shadow the choice stays yours.", ""),
         state_tile("fix", "Back in shadow", "A council that decided works as shadow until you let it decide again: its line says why, above what it settled.", ""),
         state_tile(None, "Advised", "The council&#39;s vote marks the recommended choice; you decide.", ""),
         state_tile("fix", "Flagged", "A member flagged it, such as for details that ask you to approve without checking. Its row says Flagged by the council, and no choice of it is marked. A roadmap with such a change says so too, without the flow&#39;s reason.", ""),
