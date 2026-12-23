@@ -35,6 +35,9 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 		async may(record) {
 			// What a council settles goes on under a dollar cap alone (issue #1241); the queued run says so on the item.
 			if (byCouncil(record) !== null && !capped()) return { why: "budget" };
+			// And a follow-up only as its rules stand now, which the queued run asks (`isFollowUpByCouncil`). Asked here, the first thing it would find
+			// is another job on the item: that very run.
+			if (byCouncil(record) !== null && job.followUp !== undefined) return { why: "failed" };
 			const live = await runtime.mayWake(record);
 			return live.ok === true ? mayStart() : live;
 		},

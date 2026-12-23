@@ -45,6 +45,8 @@ export async function clientAt(to) {
 	return client;
 }
 const jobs = [];
+/** Where the questions of the pickup `id` are kept, for a world beside it that reads them. */
+export const questionsOf = (id) => `${PREFIX}${id}:`;
 test.before(async () => {
 	if (skip) return;
 	valkey = await clientAt(valkeyUrl());
@@ -68,25 +70,25 @@ export const until = async (what, ready) => {
 /**
  * One pickup of a job that asks. `budget: false` is a host whose budget is off. The clock is the real one, moved on by `w.ahead`. `redis` is
  * the Valkey this worker sees, `over` what its store, its pauses or its runtime answer instead, and `w.second` what the container after a sleep
- * does. The job stands in Valkey as BullMQ keeps it, over once this pickup is.
+ * does. `ask` is what it asks and `job` its data over the one here, on the item `repo`; `ahead` moves the clock from the start. The job stands in Valkey as BullMQ keeps it, over once this pickup is.
  */
-export async function pickup({ budget = true, timeoutMs = 60_000, settings = {}, redis: seen = valkey, over = () => ({}), deps = {}, rule = {}, worker = {} } = {}) {
-	const repo = `org/wiring-${randomBytes(6).toString("hex")}`;
-	const id = `gh-${randomBytes(6).toString("hex")}`;
-	const w = { ahead: 0, fleet: false, restarting: false, waiting: [], reads: true, did: [], stops: [], left: [], enqueued: [], comments: [], heard: [], second: () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 }), controller: new AbortController(), settings: { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 1, softHoldPct: null, ...settings } };
+export async function pickup({ budget = true, timeoutMs = 60_000, settings = {}, redis: seen = valkey, over = () => ({}), deps = {}, rule = {}, worker = {}, repo = `org/wiring-${randomBytes(6).toString("hex")}`, id = `gh-${randomBytes(6).toString("hex")}`, ask = { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, job: more = {}, ahead = 0 } = {}) {
+	const w = { ahead, settledFor: [], fleet: false, restarting: false, waiting: [], reads: true, did: [], stops: [], left: [], enqueued: [], comments: [], heard: [], second: () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 }), controller: new AbortController(), settings: { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 1, softHoldPct: null, ...settings } };
 	const now = () => Date.now() + w.ahead;
 	const queueName = `q-${id}`;
-	const store = makeQuestionStore({ redis: seen, now, prefix: `${PREFIX}${id}:` });
+	const store = makeQuestionStore({ redis: seen, now, prefix: questionsOf(id) });
 	const pauses = makeQuestionPauseStore({ redis: seen, now });
+	// Its trigger as the file has it: what `job` says of a cap is the trigger's own word.
+	const entry = more.maxCostUsd === undefined ? ENTRY : { ...ENTRY, run: { ...ENTRY.run, maxCostUsd: more.maxCostUsd } };
 	const runtimeOf = (of, waits) => makeQuestionRuntime({
-		store: of, now, host: "h", pauses: waits, checkPolicy: () => ({ ok: true, entry: ENTRY, index: 0 }), comment: async (_job, said) => void w.comments.push(said),
+		store: of, now, host: "h", pauses: waits, checkPolicy: () => ({ ok: true, entry, index: 0 }), comment: async (_job, said) => void w.comments.push(said),
 		enqueueContinuation: async (record, fields) => (w.enqueued.push({ ...fields, id: questionContinuationJobId(record) }), { jobId: questionContinuationJobId(record) }),
 	});
 	Object.assign(store, over({ store, pauses, w }).store);
 	Object.assign(pauses, over({ store, pauses, w }).pauses);
 	const runtime = runtimeOf(store, pauses);
 	// Another worker's eyes, whose Valkey always answers.
-	const others = { store: makeQuestionStore({ redis: valkey, now, prefix: `${PREFIX}${id}:` }), pauses: makeQuestionPauseStore({ redis: valkey, now }) };
+	const others = { store: makeQuestionStore({ redis: valkey, now, prefix: questionsOf(id) }), pauses: makeQuestionPauseStore({ redis: valkey, now }) };
 	others.runtime = runtimeOf(others.store, others.pauses);
 	const kept = new Map();
 	const add = (key, by) => (kept.set(key, (kept.get(key) ?? 0) + by), kept.get(key));
@@ -97,7 +99,7 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 	};
 	const hostBudget = budget ? makeHostBudget({ settings: hostBudgetSettings({ PI_HOST_MEMORY_BUDGET: "4g", PI_HOST_CPU_BUDGET: "4" }, SIZE), jobDefault: SIZE, countLimit: () => 1 }) : null;
 	await hostBudget?.ready;
-	const data = { kind: "github", repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, trigger: { event: "issues", action: "labeled", deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } } };
+	const data = { kind: "github", repo, target: { type: "issue", number: 7, title: "t", body: "b" }, flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true, trigger: { event: "issues", action: "labeled", deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } }, ...more };
 	const jobDir = tempDir("question-wiring-");
 	mkdirSync(join(jobDir, "session"), { recursive: true });
 	const board = makePauseBoard();
@@ -112,7 +114,7 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 			log: () => {}, now: new Date(), comment: async () => {}, cleanup: async () => {}, collectChain: async () => ({ enqueued: 0, refused: 0 }),
 			mintToken: async () => "tok", isDefaultBranchProtected: async () => true,
 			imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause"] }),
-			prepareWorkspace: async () => ({ workspaceDir: join(jobDir, "ws"), workspace: join(jobDir, "ws"), jobDir, live: { hostDir: join(jobDir, "session") } }),
+			prepareWorkspace: async () => ({ workspaceDir: join(jobDir, "ws"), workspace: join(jobDir, "ws"), jobDir, live: { hostDir: join(jobDir, "session") }, requestForge: { kind: "github", host: "github.com" } }),
 			questionRuntime: runtime,
 			questionPauses: { find: () => ({ hours: 1, locks: {}, ...rule }), store: pauses, board, fleetPaused: async () => w.fleet, tip: async () => null, moved: async () => undefined },
 			runContainer: ({ prepared, pausing, waking = null }) => {
@@ -120,17 +122,18 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 					w.did.push("start:woken");
 					return Promise.resolve().then(() => w.second({ reads: () => (w.heard.push(waking.text), pausing.onAnswered(waking.wait)) }));
 				}
-				const text = questionFileText({ ask: { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, withdraw: [] });
+				const text = questionFileText({ ask, withdraw: [] });
 				writeFileSync(join(prepared.live.hostDir, "question.json"), text);
 				const facts = { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", turns: 1, askDigest: askDigestOf(text) };
 				w.did.push("start");
 				if (!pausing) return Promise.resolve(facts);
 				return new Promise((resolve) => pausing.onWaiting({ wait: "a".repeat(32), facts }, {
 					freeze: async () => (w.did.push("freeze"), true),
-					thaw: async ({ last, text: told }) => {
+					thaw: async ({ last, text: told, settled }) => {
 						if (w.thaw !== undefined && w.thaw !== "thaw-failed") return w.thaw;
 						if (!(await last())) return "failed";
 						w.did.push("thaw");
+						w.settledFor.push(settled);
 						if (w.thaw !== undefined) return w.thaw;
 						w.read = () => (w.heard.push(told), pausing.onAnswered("a".repeat(32)));
 						if (w.reads) w.read();
@@ -143,13 +146,13 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 			...deps,
 		},
 	});
-	w.id = questionId({ ...data, key: "way" });
+	w.id = questionId({ ...data, key: ask.key });
 	w.hostBudget = hostBudget;
 	Object.assign(w, { board, runId: null, others, repo });
 	w.record = async () => (await others.store.read(w.id)).record;
 	w.view = () => others.pauses.read(w.id);
 	w.waits = () => until("it waits", async () => (await w.view())?.state === "paused" && w.left.length === 1);
-	w.answer = () => others.runtime.before({ ...data, id: `gh-c-${randomBytes(4).toString("hex")}`, flow: "fix", trigger: { event: "issue_comment", action: "created", deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi go left" } } }, { queuedAt: now() });
+	w.answer = (body = "go left") => others.runtime.before({ ...data, id: `gh-c-${randomBytes(4).toString("hex")}`, flow: "fix", trigger: { event: "issue_comment", action: "created", deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: `@pi ${body}` } } }, { queuedAt: now() });
 	/** The run queued for its answer, picked up now. */
 	w.queued = () => others.runtime.before(w.enqueued.at(-1), {});
 	const key = queueKey(queueName, id);

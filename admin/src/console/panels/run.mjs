@@ -1461,9 +1461,8 @@ const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="li
 /** Issue #1241: the council whose settle let this run go on with nobody asked, and a person's no to it; null for every other run. */
 function letGoOnBy(view) {
   const r = recordOf(view);
-  if (r && r.startedBy !== "council") return null;
   const c = view.data?.runCouncil ?? null;
-  if (c === null) return r ? "its project's council: no person answered" : null;
+  if (c === null) return r?.startedBy === "council" ? "its project's council: no person answered" : null;
   return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose ${choiceHtml(c) ?? "the same"}, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
 }
 

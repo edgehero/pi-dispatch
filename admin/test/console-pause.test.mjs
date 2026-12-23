@@ -5,9 +5,14 @@ import { publicQuestion } from "@edgehero/pi-dispatch/question-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { planQuestionAnswer } from "../src/job-actions.mjs";
 import { readParkedRuns } from "../src/read-model.mjs";
-import { slotsOf } from "../src/console/panels/overview.mjs";
+import { CHAIN_WORDS } from "../src/console/panels/task-chain.mjs";
+import { sideOf, slotsOf } from "../src/console/panels/overview.mjs";
+import { resolveSearch } from "../src/console/search.mjs";
+import { active } from "./helpers/task-goldens.mjs";
 import { PAUSE_WHY_WORDS, PAUSE_WORDS, pauseLineHtml } from "../src/console/pause-part.mjs";
 import { PAUSE_DRAW, PAUSE_Q, drawPause, ended, pauseReads, paused } from "./helpers/pause-goldens.mjs";
+import { endTask } from "./helpers/end-goldens.mjs";
+import { finishGot } from "./helpers/finish-goldens.mjs";
 import { ASKS_BACK, SET } from "./helpers/question-set-goldens.mjs";
 import { ANSWER_JOB, ASK, drawTask, gh, inLine, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { FRESH, TASKS_NOW, drawTasks, freshFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -178,4 +183,38 @@ test("the preview's plan says that the sandbox still waits only where it does, f
 test("the pages read a wait through the fleet's own service, by question and by run", async () => {
   const { questionPause } = pauseReads(paused());
   assert.deepEqual([(await questionPause.read("x")).pause, (await questionPause.read(PAUSE_Q)).pause.state], [null, "paused"]);
+});
+
+/** The snapshot of a task whose run waits in its sandbox: its job is still an active one, and its question is open. */
+const waitingRun = async (over = {}) => {
+  const run = active("gh-2f6a", "acme/api#131", "api", TASKS_NOW - 40 * 60_000);
+  return tasksSnapshot({ running: [run], waiting: [], parked: [{ ...ASK, question: { ...ASK.question, mode: "fresh" } }], ...over });
+};
+
+test("a run that waits is at work for nobody: its task stands with its person, in the lanes, the sidebar's number and the list, and its own id opens it", async () => {
+  const s = await waitingRun();
+  const lanes = Object.entries(s.work.cards).filter(([, cards]) => cards.some((c) => c.item === gh("api", 131))).map(([lane]) => lane);
+  assert.deepEqual(lanes, ["you"], "one lane, and not Working");
+  const alone = await waitingRun({ running: [] });
+  assert.equal(sideOf(s, TASKS_NOW).projects.find((p) => p.id === "api").open, sideOf(alone, TASKS_NOW).projects.find((p) => p.id === "api").open, "its job adds no second task");
+  const fleet = { snapshot: async () => s, runById: async () => ({ missing: true }) };
+  assert.deepEqual(await resolveSearch(fleet, "gh-2f6a", "operator"), { page: "run", query: { id: "gh-2f6a" } });
+  assert.deepEqual(await resolveSearch(fleet, "api#131", "operator"), { page: "task", query: { item: gh("api", 131) } });
+});
+
+test("the chain says that the task is with its person and the line under the question what its sandbox does: each once", async () => {
+  const page = String(await drawTask(gh("api", 131), { snapshot: await waitingRun(), fleet: (s) => taskFleet(s, { over: pauseReads(paused()) }) }));
+  const chain = partOf(page, "p-wtc-chain");
+  const now = [...chain.matchAll(/<li class="tc__s tc__s--(\w+)[^>]*>.*?<b>(\w+)<\/b>/gs)].filter(([, state]) => state === "now" || state === "you").map(([, state, name]) => [name, state]);
+  assert.equal((chain.match(/aria-current="step"/g) ?? []).length, 1, JSON.stringify(now));
+  assert.doesNotMatch(text(chain), /sandbox|Paused|keeps its place/);
+  assert.equal((text(page).match(/pi keeps its place for/g) ?? []).length, 1);
+  assert.match(text(lineOf(partOf(page, "p-wt-ask"))), /^Paused pi keeps its place/);
+});
+
+test("how a task should end is asked with no run behind it, so its page looks for no sandbox and says nothing of one", async () => {
+  const asked = [];
+  const page = String(await endTask({}, { fleet: (s) => taskFleet(s, { over: { finishLine: { read: async () => finishGot(null) }, questionPause: { read: async (id) => (asked.push(id), { pause: paused() }), ofRun: async (id) => (asked.push(id), { pause: paused() }) } } }) }));
+  assert.match(text(partOf(page, "p-wt-ask")), /How should this task end\?/);
+  assert.deepEqual([asked, lineOf(partOf(page, "p-wt-ask")), /keeps its place|its sandbox/i.test(text(page))], [[], null, false]);
 });

@@ -70,6 +70,8 @@ export function answerToldText({ question, words, waitedMs, moved = null, moveUn
 	const waited = minutes < 90 ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : `${Math.round(minutes / 60)} hours`;
 	const decision = question?.decision === "approved" || question?.decision === "declined" ? question.decision : null;
 	const choice = typeof question?.choice?.key === "string" && QUESTION_CHOICE_KEY_RE.test(question.choice.key) ? question.choice : null;
+	// Issue #1566: a question that offered choices, answered in the person's own words, as `withQuestion` says it to a new run.
+	const own = question?.options === "choice" && choice === null;
 	const branch = moved !== null
 		? `The default branch moved while you waited: ${moved.commits === null ? "new commits came in" : moved.commits === 1 ? "1 commit came in" : `${moved.commits} commits came in`}, and it is now at ${moved.sha}. Fetch it and read those first: they may change what your question was about.`
 		: moveUnread
@@ -84,5 +86,6 @@ export function answerToldText({ question, words, waitedMs, moved = null, moveUn
 		fenceBlock(String(words ?? "")),
 		...(decision ? ["", "### Decision", decision] : []),
 		...(choice ? ["", "### Choice", choice.key, fenceBlock(String(choice.label ?? ""))] : []),
+		...(own ? ["", "### Choice", "none (the person answered in their own words, above)"] : []),
 	].join("\n");
 }

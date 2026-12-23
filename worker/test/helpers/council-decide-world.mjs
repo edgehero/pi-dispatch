@@ -47,13 +47,14 @@ export const agreeOn = (kind) => (kind === "approval" ? outputOf([["approve"], [
 /**
  * One request of `kind` waiting in its own store, and the runtime of the worker that asks its council. `switched` false leaves the project with
  * the file's word alone. `questions` makes it a set of them (issue #1566), which a person answers with `world.answers(rows)`. `live` is one under the names every other reader uses, for what finds a council by itself (a cancel).
+ * `of` is a question another world asks, `{ prefix, repo, id }`, in place of one of its own (issue #1567).
  */
-export async function decideWorld(kind, { settings = settingsOf({ mode: "decide" }), switched = true, live = false, request: over = {}, questions = null } = {}) {
+export async function decideWorld(kind, { settings = settingsOf({ mode: "decide" }), switched = true, live = false, request: over = {}, questions = null, of = null } = {}) {
 	const n = `${RUN}-${++made}`;
 	const project = live ? `api-${n}` : "api";
 	const prefix = live ? COUNCIL_PREFIX : `run:council-decide-${n}:`;
-	const asked = live ? QUESTION_PREFIX : prefix;
-	const repo = `acme/api-${n}`;
+	const asked = of?.prefix ?? (live ? QUESTION_PREFIX : prefix);
+	const repo = of?.repo ?? `acme/api-${n}`;
 	const seams = (w) => {
 		const now = () => w.clock.at;
 		const raced = { ...Object.fromEntries(["get", "exists", "smembers", "zrangebyscore", "set"].map((name) => [name, (...a) => redis[name](...a)])), eval: async (...a) => { const act = w.beforeWrite; w.beforeWrite = null; if (act) await act(); const answer = await redis.eval(...a); if (w.lostAnswer) { w.lostAnswer = false; throw Object.assign(new Error("gone"), { code: "ECONNRESET" }); } return answer; } };
@@ -73,10 +74,11 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 				answerWaits: async (source) => { w.sourceAsked = source; const act = w.beforeRead; w.beforeRead = null; if (act) await act(); return w.answerWaits; },
 				capped: (request) => { w.cappedAsked = request.continueJob; return w.capped; },
 				seen: { read: () => { if (w.saw instanceof Error) throw w.saw; return w.saw; }, write: (id) => { if (!(w.saw instanceof Error)) w.saw = id; }, over: (id) => { w.saw = id; } },
-				stop: async (asked) => { w.stopped.push(asked); if (w.stops instanceof Error) throw w.stops; return w.stops; },
+				stop: async (asked) => { w.stopped.push(asked); if (w.stops instanceof Error) throw w.stops; return typeof w.stops === "function" ? w.stops(asked) : w.stops; },
 				feed: (event, fields) => { w.feed.push([event, fields]); },
 				audit: { append: (row) => { if (w.auditFails) throw new Error("disk full"); w.audit.push(row); } },
 				enqueue: async (which, request) => { if (w.queueFails) throw new Error("queue"); w.adds++; const id = which === "approval" ? approvalCouncilJobId(request) : questionContinuationJobId(request, request.answer.actor.kind); if (!w.runs.has(id)) w.runs.set(id, request); },
+				waitsPaused: async (which, request) => w.waitsPaused?.(which, request) ?? false,
 				replyWay: (which, request) => { if (w.replyWay instanceof Error) throw w.replyWay; w.wayAsked = [which, request.kind]; return w.replyWay ?? null; },
 				comment: async (_which, _request, text) => { if (w.commentFails) throw new Error("forge"); w.comments.push(text); },
 			},
@@ -98,7 +100,8 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 		const got = await world.approvals.publish(request);
 		if (!got.ok) throw new Error(JSON.stringify(got));
 		Object.assign(world, { id: request.requestId, generation: 0, host: request.host, person: (value = "declined", decisionId = "person-1") => world.approvals.decide({ requestId: request.requestId, decisionId, decision: value, actor: { kind: "operator", id: "ops" }, text: "" }) });
-	} else {
+	} else if (of !== null) Object.assign(world, { id: of.id, generation: 1 });
+	else {
 		const got = await world.questions.publish({ ...item, flow: "triage", key: "limits", cue: "decision", options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], mode: "fresh", runId: `gh-${n}`, at: NOW - 5000, text: "Per API key, or per account?", triggerIndex: 2, configDigest: hex("trigger"), continueJob: { ...item, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-1", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs", ...(questions === null ? {} : { options: "free-text", choices: undefined, text: questionSetText(questions), request: { questions } }), ...over });
 		if (!got.ok) throw new Error(JSON.stringify(got));
 		const { id } = got.record;

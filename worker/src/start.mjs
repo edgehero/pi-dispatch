@@ -241,7 +241,7 @@ import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./counci
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { makeCouncilSeen } from "./council-restored.mjs";
-import { makeCouncilStop } from "./council-overrule.mjs";
+import { councilEndOf, makeCouncilStop } from "./council-overrule.mjs";
 import { makeCouncilAudit } from "./council-settle.mjs";
 import { removeQueuedJob, requestCancel } from "./cancel-state.mjs";
 import { makeRoadmapRequests } from "./council-roadmap.mjs";
@@ -2516,10 +2516,10 @@ export async function startWorker(
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
 		// Issue #1241: and so does a person who cancels one while it runs.
-		if (record.startedBy === "council" && record.reason === "operator-cancel") void councilOverruled?.({ runId: runIdOf(job), ended: "cancelled" });
 		// One that closed the issue while the run waited, or while it worked, was done with it.
-		else if (record.startedBy === "council" && record.reason === "item-closed") void councilOverruled?.({ runId: runIdOf(job), ended: "closed" });
-		else if (record.startedBy === "council" && Number.isFinite(Date.parse(record.startedAt ?? ""))) void councilRunEnded?.({ runId: runIdOf(job), startedAt: Date.parse(record.startedAt) });
+		const end = councilEndOf(record, job?.data);
+		if (end?.ended) void councilOverruled?.({ runId: runIdOf(job), ended: end.ended });
+		else if (end) void councilRunEnded?.({ runId: runIdOf(job), startedAt: end.startedAt });
 		// Issue #644: the status comment's last edit, from the record's classification. An infrastructure failure the queue
 		// will retry says the attempt ended and is being retried, not "finished": BullMQ retries an error that is not
 		// unrecoverable while attempts are left, and this record is written while the attempt still counts as running
@@ -4593,10 +4593,11 @@ export async function startWorker(
 				approvals: approvalStore, questions: questionStore,
 				queues: async () => [runtimeQueue, ...(await discoverHostQueuesReporting(redis)).names.map((name) => recoveryQueues.host(name))],
 				remove: (found) => removeQueuedJob({ redis, ...found, touchStore, touchOutbox, now }),
-				cancel: ({ jobId }) => requestCancel({ redis, jobId, ackTimeoutMs: 5_000 }), now,
+				cancel: ({ jobId }) => requestCancel({ redis, jobId, ackTimeoutMs: 5_000 }), standing: pauseStore.standing, now,
 			}),
 			audit: makeCouncilAudit({ logsDir: config.logsDir }),
 			feed: (event, fields) => lifecycleFeed.write(event, fields),
+			waitsPaused: async (kind, request) => kind === "question" && ["live", "woken"].includes(await pauseStore.standing(request.id, request.generation)),
 			enqueue: (kind, request) => (kind === "approval" ? enqueueCouncilApproval(request) : enqueueContinuation(request, councilContinuation(request))),
 			// The run as it was queued, and the forge's comment trigger as the file has it at this moment.
 			replyWay: (kind, request) => councilReplyWay(commentTriggerOf(entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers), request.kind), { steer: (kind === "approval" ? councilApprovalFields(request) : councilContinuation(request)).steer === true }),

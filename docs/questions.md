@@ -71,6 +71,10 @@ count, however often it waited, and its caps count over the whole of it. Where s
 something refuses it, the sandbox is closed and the answer starts a new run, as without the field. If its worker dies in the moment it goes
 on, nobody can say whether it read your answer: the question opens again, and its item says so.
 
+**A project's [council](council.md)** may answer a sandbox that waits, as you may, where the run has a dollar cap. A set wakes it only
+when the council settles every question of it; else it waits on for you. Say no afterwards and the run that went on stops, or, where it
+had not gone on yet, the answer is taken back. A follow-up's sandbox is closed instead, and a new run goes on with the answer.
+
 **A question back to pi** (This is a question for pi) goes to the same sandbox: pi answers in the same conversation and asks again what
 is still open. It costs a model call, and one run takes 5 of them. After the fifth, an answer starts a new run.
 

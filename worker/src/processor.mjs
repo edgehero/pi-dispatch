@@ -3626,7 +3626,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			capped: () => Number.isSafeInteger(job.maxCostMicros),
 			mayStart: pausePlan.mayStart,
 			claimed: (record) => (answeredBy = record.answer?.decisionId ?? null),
-			settled: settledFor === null ? null : async (entries) => deps.settled.forRun({ item: settledItem, answered: entries }),
+			settled: settledFor === null ? null : async (entries) => deps.settled.forRun({ item: settledItem, scope: job, answered: entries }),
 			moved: async () => pausePlan.moved(job, await tipThen),
 			async publish(facts) {
 				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null });

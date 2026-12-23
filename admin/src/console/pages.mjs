@@ -3025,8 +3025,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const runCouncilRead = async () => {
     // A job with no record yet waits or works, which is when a person's no still stops something, so it is asked about each of those.
     const record = data.run?.record ?? null;
-    if (name !== "run" || who?.role === "agent" || (record !== null && record.startedBy !== "council") || typeof deps.fleet?.councils?.ofRun !== "function") return;
+    if (name !== "run" || who?.role === "agent" || (record !== null && record.startedBy !== "council" && record.kind === "local") || typeof deps.fleet?.councils?.ofRun !== "function") return;
     data.runCouncil = await askedOr(() => deps.fleet.councils.ofRun(record?.recoveryOf ?? q.id).catch(() => null), null);
+    // Issue #1567: a run that waited in its sandbox started by something else, and is a council's only where the council names it as the one that went on.
+    if (record !== null && record.startedBy !== "council" && data.runCouncil?.settled?.runId !== String(record.recoveryOf ?? q.id).replace(/\.r[1-9]$/, "")) data.runCouncil = null;
     // Whether a reply on its issue arrives: this page holds no copy of the triggers file, so its one question of it is answered here.
     if (typeof data.runCouncil?.request?.item === "string" && typeof deps.paths?.triggersPath === "string") data.runCouncilReplies = repliesHere({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs, members: [data.runCouncil.request.item] });
   };
