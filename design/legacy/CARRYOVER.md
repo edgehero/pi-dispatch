@@ -266,7 +266,7 @@ No report found a gap on WorkNewTask.
 
 ### #1264: OAuth-only MCP servers
 
-- [ ] **OAuth through the host's broker.** WorkSettings: HubSpot is one line with Add. Draw the OAuth sign-in, the grant's state and refresh, which automation's runs get a short token, and Revoke. Source: #1264.
+- [x] **OAuth through the host's broker.** WorkMcpSignIn (Add itself is #1323's): HubSpot was one line with Add. Drew the OAuth sign-in, the grant's state and refresh, which automation's runs get a short token, and Revoke. Source: #1264.
 
 ### #1265: the GitHub App from the browser
 

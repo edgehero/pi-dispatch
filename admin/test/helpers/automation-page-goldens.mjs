@@ -121,12 +121,12 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
  * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true } = {}) {
+async function snapshotOf(path, { change = null, quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
   const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)), ...(putBack && i === 1 ? { putBack: ELSEWHERE_PUT_BACK } : {}) }));
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
-  return {
+  const snapshot = {
     ...base,
     readAt: NOW,
     triggers: view,
@@ -151,7 +151,17 @@ async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, a
     schedulersReadInPart: false,
     subscriptionAuth: { state: "ready", partial: false, connections: [] },
   };
+  change?.(snapshot);
+  return snapshot;
 }
+
+/** Issue #1264: two servers mini1 signs in to, one signed in and one nobody is, for the WorkMcpSignIn card's row of an automation. */
+const MCP_SIGN_INS = (s) => {
+  const at = (name, where) => ({ name, transport: "http", where, exposure: "codemode", enabled: true, refs: [], signIn: { host: "mini1", scopes: null } });
+  const held = (server, state) => ({ server, ownerHost: "mini1", state, where: `mcp.${server}.com`, issuer: null, signedInAt: null, lastRefreshAt: null, expiresAt: null, lifetimeMs: null, renewable: null, revocable: null });
+  s.overlayMcp = { ...(s.overlayMcp ?? {}), state: "ready", servers: [at("notion", "mcp.notion.com"), at("hubspot", "mcp.hubspot.com")] };
+  s.hostBudgets = s.hostBudgets.map((h) => (h.name === "mini1" ? { ...h, mcpSignIns: [held("notion", "connected"), held("hubspot", "disconnected")] } : h));
+};
 
 /** What the gate's journal holds of Fix frontend issues' runs, and the stop every worker reads. */
 const JOURNAL = Object.freeze({
@@ -290,6 +300,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { maxTurns: "none", maxCostUsd: "none", followUp: { mode: "off" } } } }),
   "automation-edit-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent" }),
   "automation-edit-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true }),
+  "automation-edit-mcp-sign-in.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { mcp: ["notion"] } }, state: { change: MCP_SIGN_INS }, hostLoads: mcpSignInHostLoads() }),
   "automation-edit-because.operator": () => drawAutomation({ page: "trigger-edit", query: "becauseRun=gh-7b21" }),
   "automation-edit-broken.operator": () => drawAutomation({ page: "trigger-edit", newer: true }),
   "automation-new-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify(DRAFT))}&from=${encodeURIComponent("c7f3a9e2:call_1")}`, conversation: { id: "c7f3a9e2", messages: [{ id: "m1", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "call_1", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger: DRAFT } } }] }] } }),
@@ -345,6 +356,13 @@ export function historyHostLoads({ sentryOnMini2 = true } = {}) {
   const row = (name, at, over) => ({ name, state: "current", ageMs: at, at: ago(at), every: 24, by: { uid: 1000, worker: true }, triggersVersion: "23", overlayExtensionsAllowed: true, extensions: [], skills: [], mcp: [sentry], packages: [{ name: "pi-lint", version: "1.4.2" }], flows, ...over });
   return { more: 0, hosts: [row("mini1", 4 * MIN, { image: "pi-job:5.7.3", piVersion: "1.9.0", extensions: [{ name: "git-guard", kind: "dir" }] }), row("mini2", 6 * MIN, { image: "pi-job:5.6.0", piVersion: "1.8.0", ...(sentryOnMini2 ? {} : { mcp: [] }) })] };
 }
+
+/** What each machine reported of the two servers it signs in to (issue #1264): the same rows, with no variable to hand over. */
+const mcpSignInHostLoads = () => {
+  const loads = historyHostLoads();
+  const mcp = ["notion", "hubspot"].map((name) => ({ name, transport: "http", where: `mcp.${name}.com`, exposure: "codemode", enabled: true, keys: [] }));
+  return { ...loads, hosts: loads.hosts.map((row) => ({ ...row, mcp })) };
+};
 
 /** The skew read of Fix frontend issues' jobs in line: web#433 behind web#415, and `refused` the words a change would refuse them with now. */
 const historySkew = (refused = []) => ({ rows: refused, queued: [{ jobId: "gh-d4f0", queue: "pi-jobs", state: "delayed", bucket: "run", why: "chained", queuedAt: ago(HOUR) }, ...refused.filter((r) => r.jobId !== "gh-d4f0").map((r) => ({ jobId: r.jobId, queue: "pi-jobs", state: "waiting", bucket: "slot", queuedAt: ago(30 * MIN) }))], incomplete: false });
