@@ -2,11 +2,11 @@
  * The fleet upgrade's steps (issue #1361, `INT-FLEET-UPGRADE`), over a world of machines that behave as the host requests say.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 const TO = "5.9.0";
 const FROM = "5.8.1";
@@ -212,37 +212,35 @@ test("the runs an older receiver queued without a field, since it began", () => 
 });
 
 test("a console goes on only with what its own file names, under the lease, and a read-only one with nothing", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pd-fleet-"));
-  try {
-    const record = begin(["m1"]);
-    let kept = record;
-    let leased = true;
-    const store = { read: async () => ({ record: kept }), save: async (at, r) => { kept = { ...r, rev: at.rev + 1 }; return kept; }, lease: async () => leased, release: async () => {} };
-    const w = worldOf(["m1"]);
-    const timers = { setTimer: () => ({ unref() {} }), clearTimer() {} };
-    const drive = (over = {}) => driveFleetUpgrade({ store, world: w, dir, ...timers, ...over });
-    // A record somebody wrote into Valkey: no file here names it.
-    await drive().kick();
-    assert.equal(w.queues["pi-dispatch"], false);
-    writeIntent(dir, record);
-    assert.equal(statSync(join(dir, FLEET_UPGRADE_FILE)).mode & 0o777, 0o600);
-    // The same id with another release or another machine is not what was confirmed.
-    for (const forged of [{ ...record, to: "9.9.9" }, { ...record, machines: [{ ...record.machines[0], name: "m9" }] }, { ...record, pausedBefore: [] }]) {
-      assert.equal(confirmedHere(dir, forged), false);
-      assert.notEqual(confirmedDigest(forged), confirmedDigest(record));
-    }
-    leased = false;
-    await drive().kick();
-    leased = true;
-    await drive({ readOnly: true }).kick();
-    assert.equal(w.queues["pi-dispatch"], false);
-    await drive().kick();
-    assert.equal(w.queues["pi-dispatch"], true);
-    assert.equal(kept.phase, "wait");
-    writeFileSync(join(dir, FLEET_UPGRADE_FILE), "{");
-    assert.equal(confirmedHere(dir, record), false);
-    assert.ok(readFileSync(join(dir, FLEET_UPGRADE_FILE)));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const dir = tempDir("pd-fleet-");
+  const record = begin(["m1"]);
+  let kept = record;
+  let leased = true;
+  const store = { read: async () => ({ record: kept }), save: async (at, r) => { kept = { ...r, rev: at.rev + 1 }; return kept; }, lease: async () => leased, release: async () => {} };
+  const w = worldOf(["m1"]);
+  const timers = { setTimer: () => ({ unref() {} }), clearTimer() {} };
+  const drive = (over = {}) => driveFleetUpgrade({ store, world: w, dir, ...timers, ...over });
+  // A record somebody wrote into Valkey: no file here names it.
+  await drive().kick();
+  assert.equal(w.queues["pi-dispatch"], false);
+  writeIntent(dir, record);
+  assert.equal(statSync(join(dir, FLEET_UPGRADE_FILE)).mode & 0o777, 0o600);
+  // The same id with another release or another machine is not what was confirmed.
+  for (const forged of [{ ...record, to: "9.9.9" }, { ...record, machines: [{ ...record.machines[0], name: "m9" }] }, { ...record, pausedBefore: [] }]) {
+    assert.equal(confirmedHere(dir, forged), false);
+    assert.notEqual(confirmedDigest(forged), confirmedDigest(record));
+  }
+  leased = false;
+  await drive().kick();
+  leased = true;
+  await drive({ readOnly: true }).kick();
+  assert.equal(w.queues["pi-dispatch"], false);
+  await drive().kick();
+  assert.equal(w.queues["pi-dispatch"], true);
+  assert.equal(kept.phase, "wait");
+  writeFileSync(join(dir, FLEET_UPGRADE_FILE), "{");
+  assert.equal(confirmedHere(dir, record), false);
+  assert.ok(readFileSync(join(dir, FLEET_UPGRADE_FILE)));
 });
 
 test("a machine whose worker says this is its undo is not taken along, and one with none to undo is not put back", async () => {
