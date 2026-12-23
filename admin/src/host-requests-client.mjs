@@ -30,7 +30,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { BACKUP_LIMITS, ELSEWHERE_OPERATIONS, HOST_CHILD_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_PHASES, UPGRADE_LIMITS, hostInputOf } from "@edgehero/pi-dispatch/setup-contract";
-import { enqueueHostRequest, keptApart, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
+import { enqueueHostRequest, keptApart, listHostRequests, readHostRequest, waitHostRequest } from "@edgehero/pi-dispatch/host-requests";
 import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { sealForHost, sealedShape } from "@edgehero/pi-dispatch/host-seal";
 import { hostLoginKey, loginSealKey, parseLoginRecord } from "@edgehero/pi-dispatch/host-auth";
@@ -125,7 +125,7 @@ async function withdraw(queue, id) {
   return false;
 }
 
-export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest } = {}) {
+export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => null, child = null, now = Date.now, random = randomBytes, planWaitMs = HOST_LIMITS.planWaitMs, applyWaitMs = HOST_LIMITS.applyWaitMs, upgradePlanWaitMs = UPGRADE_LIMITS.planWaitMs, backupPlanWaitMs = BACKUP_LIMITS.planWaitMs, backupApplyWaitMs = BACKUP_LIMITS.applyWaitMs, pollMs = 200, sleep, readRequest = readHostRequest, listRequests = listHostRequests } = {}) {
   const asks = [];
   const prune = () => {
     const at = Number(now());
@@ -317,6 +317,11 @@ export function makeHostRequestsClient({ queueFor, readRow, selfHost = () => nul
     serviceLog(host) {
       pruneServiceLogs();
       return serviceLogs.has(host) ? JSON.parse(JSON.stringify(serviceLogs.get(host))) : null;
+    },
+    /** Issue #1361: the last requests `host` was sent, by any console (`listHostRequests`), or `{ unreachable: true }`, never an empty list for a failed read. */
+    async requests(host) {
+      if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { rows: [], more: false };
+      try { return await listRequests(queueFor(host), { now }); } catch { return { unreachable: true }; }
     },
   };
 }

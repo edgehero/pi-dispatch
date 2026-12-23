@@ -1098,6 +1098,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
+      // Issue #1361, for the machine's page and Fleet: a machine's last requests, the worker's log a person read, and the fleet's upgrade.
+      hostRequestsOf: async (host) => (await hostRequests?.requests?.(host)) ?? { unreachable: true },
+      serviceLog: (host) => hostRequests?.serviceLog?.(host) ?? null,
+      fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
