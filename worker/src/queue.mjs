@@ -1,4 +1,5 @@
 import { makeApprovalStore } from "./approval-state.mjs";
+import { councilHears, councilWordOf } from "./council-said.mjs";
 import { validateFork } from "./fork-job.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { NEW_TASK_STARTED_BY, laneFlowOf, newTaskOfJob } from "./new-task-job.mjs";
@@ -21,7 +22,7 @@ import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
 import { normalizeTodoReport } from "./question-todo.mjs";
-import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
+import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
@@ -748,7 +749,8 @@ async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null,
  *     id and BullMQ's `EXISTS jobId` rejects it -- REQ-DEDUP-BY-DELIVERY-GUID.
  *   - `deduplication` keys on `repo#number:flow` for SEMANTIC_WINDOW_MS: distinct GUIDs from rapid
  *     re-labels or repeated PR pushes coalesce to one active job. It coexists with jobId; it does not
- *     replace it.
+ *     replace it. One delivery has no such window: a person's bare word on what a council settled on the item
+ *     (`councilHears`, issue #1241), which starts no run.
  */
 export async function enqueueGitHubJob(queue, fields, options) {
 	return await enqueueForgeJob(queue, "github", fields, options);
@@ -826,6 +828,14 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 		if (data.approvalRequestId !== undefined && found.request?.hostQueue) routedName = found.request.hostQueue;
 		// Issue #761: the binding above adds a field to built data, so the stamp is asked again for what is stored.
 		data = stampJobData(data, undefined, dataVersions);
+	}
+	// Issue #1241: a person's bare word on what a council settled there is no request for a run, so it joins none: swallowed by the window of one that waits or has
+	// just ended, it left no job, and neither the council nor anybody else heard the no. The GUID layer still holds, so one delivery is one job. A worker from before
+	// councils settled anything would take it for a request and run it, so it says which release hears it.
+	if (councilWordOf(data) !== null && "client" in queue && (await councilHears(data, await queue.client))) {
+		if (onAdd) onAdd();
+		await queue.add(kind, stampJobData(data, Math.max(JOB_DATA_FIELD_VERSIONS.byCouncil, data[JOB_DATA_VERSION_FIELD] ?? 1), dataVersions), { jobId, ...forgeJobOpts() });
+		return { jobId, deduplicated: false };
 	}
 	// Only the host owning the retained session can consume this decision. Central routing also covers console
 	// answers and held replies, whose callers may have selected the shared queue before a request existed.

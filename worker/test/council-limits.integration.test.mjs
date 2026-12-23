@@ -11,6 +11,9 @@ import { removeQueuedJob, requestCancel } from "../src/cancel-state.mjs";
 import { makeProcessor } from "../src/index.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
 import { parseConnection } from "../src/connection.mjs";
+import { makeQueue, enqueueForgeJob } from "../src/queue.mjs";
+import { randomUUID } from "node:crypto";
+import { Worker } from "bullmq";
 import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES, COUNCIL_UNASKED } from "../src/council-count.mjs";
 import { commentTriggerOf, councilNoWords, councilRepliers, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
 import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
@@ -867,6 +870,52 @@ test("a person's no is judged before every gate of the pickup: behind the counci
 		assert.deepEqual(p.seen.records.slice(-1).map((row) => [row.reason ?? row.result?.reason]), [["council-decided"]], "each has its record");
 		p.release();
 		await works;
+	}
+});
+
+/** A queue of its own on the suite's Valkey, and a worker that ends its jobs by hand. */
+async function ownQueue(t) {
+	const connection = parseConnection(url);
+	const queue = makeQueue(connection, { name: `pi-jobs-said-${randomUUID()}` });
+	const worker = new Worker(queue.name, async () => {}, { connection, autorun: false });
+	t.after(async () => { await worker.close(); await queue.obliterate({ force: true }); await queue.close(); });
+	return { queue, end: async (result) => { const token = randomUUID(); const job = await worker.getNextJob(token, { block: false }); await job.moveToCompleted(result, token, false); } };
+}
+
+test("a no is a job of its own beside a request that waits in the item's window, or ended inside it, and one delivery of it is one job and one miss (issue #1241)", { skip }, async (t) => {
+	for (const [kind, no] of KINDS.flatMap((kind) => [[kind, kind === "approval" ? "/decline" : "/choose per-account"]])) for (const ended of [false, true]) {
+		const what = `${kind} ${ended}`;
+		const { queue, end } = await ownQueue(t);
+		const w = await decideWorld(kind, { live: true });
+		await w.decide();
+		assert.equal(await w.by(), "council", what);
+		const send = async (body) => { const { job } = received(w, {}, `@pi ${body}`).got; return { job, got: await enqueueForgeJob(queue, "github", job) }; };
+		const first = await send("also look at the tests");
+		if (ended) await end({ outcome: "completed" });
+		// What asks for a run joins the one there is, as it always did: other words, and a key the settled request never had.
+		for (const body of ["and the docs", "/choose something-else"]) assert.deepEqual([(await send(body)).got].map((r) => [r.deduplicated, r.survivingJobId]), [[true, first.got.jobId]], `${what} ${body}`);
+		const { job, got } = await send(no);
+		assert.deepEqual(got, { jobId: got.jobId, deduplicated: false }, what);
+		assert.deepEqual(await enqueueForgeJob(queue, "github", job), got, "the same delivery again");
+		const waiting = (await queue.getJobs(["waiting"])).map((row) => row.id).sort();
+		assert.deepEqual(waiting, [...(ended ? [] : [first.got.jobId]), got.jobId].sort(), what);
+		const { data } = await queue.getJob(got.jobId);
+		assert.equal(data.dataVersion, 28, "a worker that knows of no council leaves it to one that does");
+		const p = pickup(w);
+		for (let i = 0; i < 2; i++) assert.equal((await p.take(got.jobId, data)).result.reason, "council-overruled", what);
+		assert.deepEqual([w.stopped.length, await misses(w), p.seen.started.length], [1, 1, 0], what);
+	}
+});
+
+test("a bare word where no council settled anything, or where something waits for it, keeps the window as it was (issue #1241)", { skip }, async (t) => {
+	for (const how of ["nothing was settled", "another item", "a question waits", "a bot's or nobody's"]) {
+		const { queue } = await ownQueue(t);
+		const w = await decideWorld("question", { live: true });
+		if (how !== "nothing was settled") await w.decide();
+		if (how === "a question waits") await w.askAgain({ key: "limits-2", text: "And for the old keys?" });
+		const send = async (body) => { const { job } = received(w, {}, `@pi ${body}`).got; return enqueueForgeJob(queue, "github", { ...job, ...(how === "another item" ? { target: { ...job.target, number: 9 } } : {}), ...(how.startsWith("a bot") ? { trigger: { ...job.trigger, sender: { id: null } } } : {}) }); };
+		const first = await send("also look at the tests");
+		for (const body of ["/choose per-account", "/choose per-key", "/approve", "/decline no"]) assert.deepEqual([await send(body)].map((r) => [r.deduplicated, r.survivingJobId, r.survivor]), [[true, first.jobId, "live"]], `${how} ${body}`);
 	}
 });
 

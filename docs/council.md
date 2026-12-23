@@ -310,7 +310,7 @@ record, the audit file and every page say that the council did it. It is not cou
 
 - **say no, however you like**: steer the run, stop it, take the decision back before the run starts, reply on the issue with your comment phrase followed by `/decline` or another `/choose`, up to 35 days after, or close
   the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run. It is judged before everything that holds a run back,
-  so one job at a time on the repository, or a wait on the comment trigger, does not keep it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says
+  so one job at a time on the repository, or a wait on the comment trigger, does not keep it, and another comment of the last ten minutes does not swallow it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says
   whether it stops, had ended already, or could not be reached. In that last case it is told to stop again every minute until it has ended. That holds for a run that goes on after its host was lost (`run.recover`) as well. One thing to know: while a run works that takes replies (`run.steer`), all you write on the issue goes to that run as a steer, a `/decline` too. It counts as a miss, and to
   stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. A plain "no" on the issue, or "no, wait", counts for nothing: with the phrase it does what any comment there does, without it nothing reads it
 - **every answer of yours counts**, not only these: where the council left a request to you and you chose otherwise than it would have, that is a miss too
@@ -335,7 +335,8 @@ that knows of councils. If one thing moved, the request waits for you with the v
 the issue). It does not try again later.
 
 **What a council settled is no answer of yours.** It is not under [What is settled](questions.md#what-is-settled) on the task, so a later run may ask you the same thing. The run it lets go on does get what you
-settled there before, like any other. Say `/choose` or `/approve` there yourself, with the council's choice or another, and that is your answer and stays settled. That run is also no new
+settled there before, like any other. Say `/choose` or `/approve` there yourself, with the council's choice or another, and that is your answer and stays settled. Not where the run is at work and takes messages
+(`run.steer`): there your `/choose` is a message to that run, and nothing keeps it as an answer. That run is also no new
 [round](follow-ups.md#what-counts-as-a-round) and gives the task no new ones, and neither does your no to it.
 
 **It never settles**, and you always decide:

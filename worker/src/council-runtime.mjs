@@ -33,7 +33,8 @@ import { approvalActor } from "./approval-policy.mjs";
 import { councilModeNow } from "./council-decide.mjs";
 import { makeCouncilOverrule } from "./council-overrule.mjs";
 import { COUNCIL_ASK_MAX, COUNCIL_LISTED, councilId, councilJobId, utcDay } from "./council-record.mjs";
-import { councilItemOf, councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
+import { askedThere, councilTakes, councilWordOf } from "./council-said.mjs";
+import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { COUNCIL_ROADMAP_MAX } from "./council-roadmap.mjs";
 import { councilOn, councilSettingsDigest, councilSetupDigest } from "./council-settings.mjs";
 import { askDigest, councilAfterComment, makeCouncilSettle } from "./council-settle.mjs";
@@ -588,23 +589,18 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		async personSays({ job }) {
 			let settledThere = false;
 			try {
-				if (settler === null || job?.trigger?.matched?.type !== "comment" || typeof job.trigger.comment?.body !== "string") return null;
-				// A run that goes on by an answer carries the comment its first run was started by: that one is no answer of now.
-				if (["approvalRequestId", "questionContinuation", "questionAnswer", "recoveryOf", "fork"].some((field) => job[field] !== undefined)) return null;
-				const reply = readReply(job.trigger.comment.body, { phrase: job.trigger.matched.phrase });
-				const said = reply.decision === "approved" ? "approve" : reply.decision === "declined" ? "decline" : reply.choice ?? null;
-				const item = said === null || approvalActor(job)?.kind !== "forge" ? null : councilItemOf(job);
-				if (item === null) return null;
+				const word = settler === null ? null : councilWordOf(job);
+				if (word === null) return null;
+				const { said, reply, item } = word;
 				const ids = await store.settledOn(item);
 				if (ids.length === 0) return null;
 				settledThere = true;
-				const open = await questions.openOnItem(job);
-				const asked = await approvals.find(job);
-				if (open.error || asked.error) return { error: true };
-				if (!open.ok || open.records.length > 0 || !asked.ok || asked.request?.state === "pending") return null;
+				const waits = await askedThere(job, { questions, approvals });
+				if (waits?.error) return { error: true };
+				if (waits) return null;
 				for (const id of ids) {
 					const record = await store.stored(id);
-					if (!record?.settled || !record.request.choices.includes(said)) continue;
+					if (!councilTakes(record, said)) continue;
 					// A person's own answer to the question, in words of its keys: settled on the task as any answer is (issue #1568), which the council's never was.
 					if (record.request.kind === "question") await keepAnswer({ job, record, reply });
 					const answer = (word, how) => ({ word, text: councilAfterComment({ project: record.project, choice: record.would, how }) });
