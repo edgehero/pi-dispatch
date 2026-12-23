@@ -680,6 +680,13 @@ function needCard(card, view, items) {
 }
 
 /**
+ * Whether a board of this query says what else needs a person, and so which of the reads behind that failed: the lanes with no filter. Not
+ * the list, which draws tasks alone. The page's load asks it too (issue #1583), so that the pill is Not live where the line is and
+ * nowhere else.
+ */
+export const saysBesideNeeds = (query) => query?.view !== "list" && !query?.project && !query?.who;
+
+/**
  * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on that
  * names no item on the board (issue #1461: one that does is on its task's card), in its own words, with Answer and its page; then,
  * in one line, how many more things Needs you lists, and how many that makes in
@@ -687,7 +694,7 @@ function needCard(card, view, items) {
  * differ the line says the other. Where that number is a floor, the last line says why, for the badge beside Tasks too.
  */
 function besideNeeds(view, items, board) {
-  if (view.query?.project || view.query?.who) return null;
+  if (!saysBesideNeeds(view.query)) return null;
   const cards = WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []);
   const asking = new Set(cards.flatMap(cardQuestions));
   const residents = items.filter((it) => it.kind === "resident-question" && !asking.has(residentQuestionIdOf(it.request)));

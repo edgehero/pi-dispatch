@@ -99,7 +99,7 @@ import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { btn, icon, seg } from "./kit.mjs";
 import { HEADLINE_ID, NAV_PANEL_IDS, navPanels, shellHtml } from "./shell.mjs";
-import { marksOf, needsCountOf, needsForAgent, needsOf, sideOf } from "./panels/overview.mjs";
+import { marksOf, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
 import { AUDIT_PARAMS, auditQueryString, parseAuditQuery, readAuditView } from "./audit-view.mjs";
@@ -206,7 +206,7 @@ import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
 import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
 import { SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
-import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
+import { projectBoard, saysBesideNeeds, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
@@ -3119,6 +3119,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // reads its own queue's waiting jobs and the shared queue's, with or without a registry row, so a mark of another
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
+    // Issue #1583: whether the board's Needs you lane says a read failed, for the same rule: the query says whether it is drawn at all.
+    if (onBoard && saysBesideNeeds(q) && needsReadFailed(data.snapshot)) data.needsUnread = true;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.
@@ -3509,7 +3511,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(name === "host" && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(name === "models" ? { models: modelsForAgent(data.models) } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** An agent's copy of a page's data, its snapshot with what the one number stands on and the copy would lose (`needsForAgent`). */

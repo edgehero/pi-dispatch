@@ -400,6 +400,8 @@ export const NEEDS_READS = Object.freeze([
 export const OLDER_MACHINE_TEXT = "An approval that an older machine asked for may be missing here.";
 /** The reads of `need` that failed, named; what an older machine does not keep is none of them (`OLDER_MACHINE_TEXT`). */
 const unreadNouns = (need, but = []) => NEEDS_READS.filter(([key]) => key !== "requests" && !but.includes(key) && need.unread.includes(key)).map(([, noun]) => noun);
+/** Whether a read that number stands on failed, over a page's snapshot: when `needsUnreadText` names one. Tasks' pill turns by it (#1583). */
+export const needsReadFailed = (s) => s !== null && typeof s === "object" && unreadNouns(needsOf(s)).length > 0;
 /**
  * Why the one number is a floor ("at least 9", "9+"), for a place that does not list the reads one by one: which were not made, and
  * that more may wait. Null where every one was.

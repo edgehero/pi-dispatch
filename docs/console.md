@@ -1256,7 +1256,8 @@ results and a triggers file nobody could read; on a host's page the waiting jobs
 its own queue and the shared one, and the run records of a host with no row; the run history or its last 24 hours on Runs; a run's record, transcript, inbox or chat, and
 for a refused run its host's doctor results and the day's runs; the open shells or cleanup notices on Sandboxes, and
 its configuration where a file of it could not be read; the answer rules in Needs you where the triggers file could not
-be read, and a question's check that could not be made. A file that was read and does not load is said as that and
+be read, and a question's check that could not be made; on Tasks what its Needs you lane says was not read, on the board
+with no filter, which is where that line is. A file that was read and does not load is said as that and
 is not a read that failed. A page whose reads were cut short says Not live too. A viewer's page is judged by what a
 viewer is drawn: a read that only an operator's cards say (the search for a run's child runs, a refused run's host and
 queue) does not turn its pill. A list that is full is

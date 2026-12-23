@@ -352,7 +352,7 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-search-board.operator": () => drawTasks({ query: "q=web" }),
   "tasks-search-none.viewer": () => drawTasks({ role: "viewer", query: "view=list&q=export" }),
   "tasks-search-unread.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: null }), query: "view=list&q=520" }); },
-  "tasks-side-unread.viewer": async () => { const s = await tasksSnapshot({ over: { projects: { invalid: "the projects file does not load" } } }); return drawTasks({ snapshot: s, role: "viewer" }); },
+  "tasks-side-unread.viewer": async () => { const s = await tasksSnapshot({ over: { projects: { invalid: "the projects file does not load" }, doctor: { unreachable: "timeout" } } }); return drawTasks({ snapshot: s, role: "viewer" }); },
   // Issue #1310: what a second agent found, on the cards, as an operator reads it and as a viewer does.
   "tasks-review-found.operator": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: REVIEWED_TITLES }), findings: REVIEWED_FINDINGS }); },
   "tasks-review-found.viewer": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", findings: REVIEWED_FINDINGS }); },
