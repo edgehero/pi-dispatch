@@ -2343,7 +2343,7 @@ const DRAW = {
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive({ ...snap, pauseWindows: { missing: true } }), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

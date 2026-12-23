@@ -13,7 +13,7 @@ import {
   SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
 } from "../src/console/panels/system.mjs";
 import { NO_EXPLANATION } from "../src/words.mjs";
-import { H, M, NOW, WAITING, at, draw, esc, row, snapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
+import { H, M, NOW, WAITING, at, draw, esc, row, snapshot as homeSnapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
 
 /**
  * The System page's panels (issue #1360, the WorkSystem card): each renderer called with a canned view at a fixed instant.
@@ -23,6 +23,8 @@ import { H, M, NOW, WAITING, at, draw, esc, row, snapshot, viewOf, waitingOf } f
  */
 
 const PANELS = [systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause];
+/** The overview's snapshot with what the reader gives this page beside it: a pause windows file that does not exist. */
+const snapshot = (over = {}) => homeSnapshot({ pauseWindows: { missing: true }, ...over });
 const CALM = { parked: [], failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } };
 /** What a reader reads of a panel: its text, one space between its parts. */
 const text = (out) => out.replace(/<svg[^]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,:;])(?!\.)/g, "$1").trim();
@@ -75,6 +77,46 @@ test("the state: running or paused, how many problems, what runs, what waits and
   assert.match(said(systemState, paused), /^Paused, no problems\./);
   assert.ok(!draw(systemState, paused).includes("tone-ok"), "a paused fleet is not good news");
   assert.match(said(systemState, snapshot({ queue: { ...snapshot().queue, pausedPartial: true } })), /^Part paused: 1 host queue, with /);
+});
+
+test("the state: a pause window over everything leads, with the words and the end Scheduled next gives it, and is not good news", () => {
+  const all = { scope: "*", from: "15:00", to: "17:00" };
+  const calm = (list, over = {}) => snapshot({ ...CALM, pauseWindows: windows(list), ...over });
+  const shown = (snap) => /<b>(Paused now: everything)<\/b><small>(.*?)<\/small>/.exec(draw(systemLine, snap)).slice(1).join(" ");
+  for (const list of [[all], [all, { scope: "*", from: "17:00", to: "19:00" }], [{ scope: "*", from: "00:00", to: "12:00" }, { scope: "*", from: "12:00", to: "00:00" }]]) {
+    const out = draw(systemState, calm(list));
+    assert.ok(out.includes(`<b>${shown(calm(list))}, no problems.</b> ${SYSTEM_WORDS.windowHolds} `), "the same markup in both places");
+    assert.match(out, /^<p class="wf-sysbig tone-attention">/);
+  }
+  assert.match(said(systemState, calm([all, { scope: "*", from: "17:00", to: "19:00" }])), /^Paused now: everything until 2026-10-08 19:00 UTC, no problems\. The pause window holds new jobs on a repository or a folder, .* 4 jobs are running, /);
+  // One over less than everything, and one that is not on now, change nothing.
+  for (const list of [[{ ...all, scope: "github:acme/api" }], [{ ...all, from: "15:45" }]]) {
+    assert.match(said(systemState, calm(list)), /^Running, no problems\. 4 jobs are running, /);
+    assert.match(draw(systemState, calm(list)), /tone-ok/);
+  }
+});
+
+test("the state: a person's pause of a queue and no worker online keep their own lead, with a window over everything after it", () => {
+  const on = (over) => said(systemState, snapshot({ ...CALM, pauseWindows: windows([{ scope: "*", from: "15:00", to: "17:00" }]), ...over }));
+  const after = ` Paused now: everything until 2026-10-08 17:00 UTC. ${SYSTEM_WORDS.windowHolds} `;
+  const queue = snapshot().queue;
+  assert.ok(on({ queue: { ...queue, pausedState: true } }).startsWith(`Paused, no problems.${after}`));
+  assert.ok(on({ queue: { ...queue, pausedPartial: true } }).startsWith(`Part paused: 1 host queue, no problems.${after}`));
+  const none = { hostBudgets: [], queue: { ...queue, workers: 0 } };
+  const lead = /^Nothing runs: no worker is online, with 1 problem\./;
+  assert.match(on(none), lead);
+  assert.ok(on(none).includes(`.${after}`));
+  assert.match(said(systemState, snapshot({ ...CALM, ...none, pauseWindows: { invalid: "x" } })), lead);
+  assert.match(draw(systemState, snapshot({ ...CALM, ...none })), /tone-failed/);
+});
+
+test("the state: pause windows nobody could read are said, and Running is not said over them", () => {
+  for (const [pauseWindows, words] of [[{ unreadable: "EACCES" }, SYSTEM_WORDS.windowsUnread], [{ invalid: "bad at /srv/x" }, SYSTEM_WORDS.windowsInvalid], [undefined, SYSTEM_WORDS.windowsUnread], [null, SYSTEM_WORDS.windowsUnread]]) {
+    const snap = snapshot({ ...CALM, pauseWindows });
+    assert.ok(said(systemState, snap).startsWith(`No queue is paused, no problems. ${words} 4 jobs are running, `), String(words));
+    assert.ok(!draw(systemState, snap).includes("tone-ok") && !draw(systemState, snap).includes("/srv"));
+  }
+  assert.match(said(systemState, snapshot({ ...CALM, pauseWindows: { missing: true } })), /^Running, no problems\. 4 jobs/, "no file is no window");
 });
 
 test("the state names a partial pause by how many queues, never by a queue's name, whatever its length", () => {
@@ -398,7 +440,7 @@ test("Scheduled next: pause windows or schedules not read are said, never as non
   assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], invalid: "bad" } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesInvalid}`);
   assert.equal(scheduledOf({ schedulers: [], schedulersReadInPart: true, pauseWindows: { windows: [] } }), `${SYSTEM_WORDS.pausesNone} ${SCHEDULES_PART_TEXT}`);
   // A window with no minutes of its own came from no file read whole, so none found is not none.
-  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [{ scope: "*", from: "18:00", to: "20:00" }] } }), SYSTEM_WORDS.startsNone);
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [{ scope: "*", from: "18:00", to: "20:00" }] } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesUnread}`);
   // A scheduler whose key the reader refused is counted, never drawn by its job's name ("local" for every one).
   assert.equal(scheduledOf({ schedulers: [{ key: null, name: "local", next: NOW + H }], pauseWindows: { windows: [] } }), `1 schedule with an id this page does not show has a start planned. ${SYSTEM_WORDS.pausesNone}`);
 });

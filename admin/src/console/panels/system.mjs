@@ -58,6 +58,9 @@ export const SYSTEM_WORDS = Object.freeze({
   pausesMore: "Also paused now",
   pausesUnread: "The pause windows could not be read, so the next pause is not known.",
   pausesInvalid: "The pause windows file does not load, so the next pause is not known.",
+  windowHolds: "The pause window holds new jobs on a repository or a folder, also one a person starts or starts again. It stops no running job and no always-on automation.",
+  windowsUnread: "The pause windows could not be read, so whether one is on now is not known.",
+  windowsInvalid: "The pause windows file does not load, so whether one is on now is not known.",
   queues: "What each queue holds",
   limits: "Limits",
   otherLimits: "Every other limit",
@@ -112,13 +115,21 @@ function pausedText(s) {
   return parts.length > 0 ? parts.join(" and ") : "some queues";
 }
 
-/** Whether the fleet runs, in a word or two, with whether that is good: what the queues that were read say. */
-function fleetState(s) {
+/**
+ * Whether the fleet runs, in a word or two, with whether that is good: what the queues that were read say, then what the
+ * pause windows do (`pausesOf`). A person's pause of a queue is the stronger state, so it leads where both hold; a window over
+ * everything leads where no queue is paused, and one over less is Scheduled next's alone. Windows nobody could read may
+ * hold everything, so "Running" is not said over them.
+ */
+function fleetState(s, pauses) {
   const q = s.queue ?? {};
   const unknown = pausedStateUnknown(s);
+  const window = everythingPaused(pauses);
   if (q.pausedState) return { word: unknown ? "Every queue that was read is paused" : "Paused", ok: false };
   if (q.pausedPartial) return { word: `Part paused: ${pausedText(s)}`, ok: false };
-  return unknown ? { word: "No queue that was read is paused", ok: false } : { word: "Running", ok: true };
+  if (window !== null) return { word: html`${pausedNowWords(window)} ${pauseEndHtml(window)}`, ok: false, window: true };
+  if (unknown) return { word: "No queue that was read is paused", ok: false };
+  return pauses.read ? { word: "Running", ok: true } : { word: "No queue is paused", ok: false };
 }
 
 /** How many problems, as the sentence says it after the state: a floor where a read behind the list was not made. */
@@ -149,11 +160,18 @@ export function systemState(view) {
   const s = view?.data?.snapshot;
   if (!s) return html`<p class="wf-sysbig tone-attention"><span class="dot"></span><span><b>Not known.</b> ${snapshotMissingText(view)}</span></p>`;
   const health = healthOf(s, view);
-  const state = fleetState(s);
+  const pauses = pausesOf(s, view);
+  const state = fleetState(s, pauses);
   const none = workersOnline(s).none;
-  const lead = none ? `${state.ok ? "Nothing runs" : state.word}: no worker is online` : state.word;
+  const queuePaused = Boolean(s.queue?.pausedState || s.queue?.pausedPartial);
+  const lead = none ? `${queuePaused || pausedStateUnknown(s) ? state.word : "Nothing runs"}: no worker is online` : state.word;
+  // A window over everything that the lead does not name is said after it, by the same words.
+  const window = everythingPaused(pauses);
+  const windows = window !== null
+    ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds} `
+    : pauses.read ? null : `${s.pauseWindows?.invalid ? SYSTEM_WORDS.windowsInvalid : SYSTEM_WORDS.windowsUnread} `;
   const tone = none ? "failed" : state.ok && health.problems.length === 0 && health.unread.length === 0 ? "ok" : "attention";
-  return html`<p class="wf-sysbig tone-${tone}"><span class="dot"></span><span><b>${lead}${problemsWords(health)}.</b> ${stateFacts(s, view)}</span></p>`;
+  return html`<p class="wf-sysbig tone-${tone}"><span class="dot"></span><span><b>${lead}${problemsWords(health)}.</b> ${windows}${stateFacts(s, view)}</span></p>`;
 }
 
 // ---- Needs a look --------------------------------------------------------------------------------------------------------
@@ -477,10 +495,8 @@ function scheduledNext(s, view) {
   const coming = (schedules ?? []).filter((x) => !past(x));
   const starts = coming.filter((x) => typeof x.key === "string").sort((a, b) => a.next - b.next);
   const nameless = coming.length - starts.length;
-  const read = s.pauseWindows;
-  const pauses = pausesAhead(Array.isArray(read?.windows) ? read.windows : [], view.now);
-  const pausesRead = read !== null && typeof read === "object" && !read.invalid && !read.unreadable && pauses.whole;
-  const onRow = (p) => row("pause", `Paused now: ${scopeWords(p.scope)}`, html`${p.more ? "at least until" : "until"} ${exactTimeHtml(p.until)}`);
+  const pauses = pausesOf(s, view);
+  const onRow = (p) => row("pause", pausedNowWords(p), pauseEndHtml(p));
   const nextRow = (p) => row("pause", `Next pause: ${scopeWords(p.scope)}${p.others > 0 ? ` and ${count(p.others)} more` : ""}`, html`${exactTimeHtml(p.at)}, ${p.window.from} to ${p.window.to} ${p.window.tz}`);
   const on = pauses.on.slice(0, PAUSED_MAX).map(onRow);
   const more = pauses.on.slice(PAUSED_MAX);
@@ -494,16 +510,30 @@ function scheduledNext(s, view) {
     nameless > 0 ? `${plural(nameless, "schedule")} with an id this page does not show ${nameless === 1 ? "has" : "have"} a start planned.` : null,
     overdue > 0 ? `${schedulesShort(s) ? "At least " : ""}${plural(overdue, "schedule")} ${overdue === 1 ? "is" : "are"} overdue.` : null,
     none && schedules !== null && schedules.length === 0 && !schedulesShort(s) ? SYSTEM_WORDS.startsNone : null,
-    none && pausesRead ? SYSTEM_WORDS.pausesNone : null,
+    none && pauses.read ? SYSTEM_WORDS.pausesNone : null,
     // A schedule list read in part (issue #986): the soonest start may be one of a queue nobody read.
     schedulesShort(s) ? SCHEDULES_PART_TEXT : null,
-    read?.invalid ? SYSTEM_WORDS.pausesInvalid : read?.unreadable ? SYSTEM_WORDS.pausesUnread : null,
+    pauses.read ? null : s.pauseWindows?.invalid ? SYSTEM_WORDS.pausesInvalid : SYSTEM_WORDS.pausesUnread,
   ].filter((n) => n !== null);
   return html`<h3 class="wf-h3">${SYSTEM_WORDS.scheduled}</h3>${more.length === 0 ? list([...on, ...ahead]) : html`${list(on)}${fold(SYSTEM_WORDS.pausesMore, count(more.length), list(more.map(onRow)))}${list(ahead)}`}${notes.map(line)}`;
 }
 
 /** What a pause window holds, as Automations' week names it: everything, a repository without its forge, or a folder by its last name. */
 const scopeWords = (scope) => (scope === "*" ? "everything" : shownPath(String(scope).replace(/^[a-z]+:(?=[^/\\])/, "")));
+
+/** A pause that is on, in the words and with the end the state's sentence and Scheduled next both draw. */
+const pausedNowWords = (p) => `Paused now: ${scopeWords(p.scope)}`;
+const pauseEndHtml = (p) => html`${p.more ? "at least until" : "until"} ${exactTimeHtml(p.until)}`;
+
+/** The pause of everything that is on, or null. */
+const everythingPaused = (pauses) => pauses.on.find((p) => p.scope === "*") ?? null;
+
+/** The snapshot's pause windows as `pausesAhead` gives them, with `read`: whether the file was read whole, so that none is none. */
+function pausesOf(s, view) {
+  const file = s.pauseWindows;
+  const pauses = pausesAhead(Array.isArray(file?.windows) ? file.windows : [], view.now);
+  return { ...pauses, read: file !== null && typeof file === "object" && !file.invalid && !file.unreadable && pauses.whole };
+}
 
 /** How far ahead a pause is looked for: a week to the minute, as `SYSTEM_WORDS.pausesNone` says. */
 const PAUSES_AHEAD_MS = 7 * 86_400_000;

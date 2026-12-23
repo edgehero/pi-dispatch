@@ -1542,7 +1542,13 @@ WorkSystem card). It took the place of the cards the overview drew before #1356.
 - **The state, in a sentence**: "Running, with 1 problem. 4 jobs are running, 8 are in line, and $15.04 of today's $25.00 is
   spent or held." It says Paused, or which part is ("Part paused: 2 host queues"), "Nothing runs: no worker is online", and
   what was not read as not known, never as 0. The day's spend is the deployment's day window, spent and held, against its
-  cap; with no day cap it is what was spent today.
+  cap; with no day cap it is what was spent today. While a [pause window](pause-windows.md) for everything (`"*"`) is on, it
+  opens with that and its end, as Scheduled next below says it: "Paused now: everything until 2026-10-08 17:00 UTC". The window
+  holds new jobs on a repository or a folder, also one a person starts or starts again. It stops no running job and no always-on
+  automation, and it does not hold a job that has neither: a dispatcher's decision or step, a council, a merge grant's review.
+  Where a person paused the queues, or no worker is online, the sentence opens with that and says the window after it. A window
+  for less than everything is under Scheduled next alone. Pause windows that could not be read, or whose file does not load,
+  are said here too, and then it says "No queue is paused", never "Running".
 - **Needs a look**: every problem, what it stops, and its way out: a host whose doctor fails, a sign-in to renew, a wait check
   that answers unreadably, an always-on automation that needs a person. They are the problems Home's health line counts, from
   one list, so the two never differ. Under them, what was not read, by name: with a read missing it never says there is no

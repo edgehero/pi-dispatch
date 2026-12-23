@@ -370,6 +370,14 @@ test("by project: each project has its colour, its place in the projects file, a
   };
   assert.deepEqual(tags(ZERO_TOUCH_PROJECTS), ["web wf-ptag wf-ptag--1", "api wf-ptag wf-ptag--2", "billing wf-ptag wf-ptag--3", "ops wf-ptag wf-ptag--4", "shop wf-ptag"], "the first four alone");
   assert.deepEqual(tags(null), ["web wf-ptag", "api wf-ptag", "billing wf-ptag", "ops wf-ptag", "shop wf-ptag"], "a file that was not read colours none");
+  // The ids are for the colours: one the report does not name is drawn for nobody.
+  const only = { projects: [{ id: "only-in-the-file" }, ...ZERO_TOUCH_PROJECTS.projects] };
+  for (const role of ["operator", "viewer"]) {
+    const query = parsePageQuery("zero-touch", new URLSearchParams());
+    const data = await loadPageData("zero-touch", query, { now: () => NOW, zeroTouch: async () => zeroTouchFixture(NOW), projects: () => only, fleet: { parkedCount: async () => 0 } }, { role });
+    const page = String((await renderPage("zero-touch", { session: { name: "reader", role }, data, query })).html);
+    assert.ok(page.includes("wf-ptag--2\">web<") && !page.includes("only-in-the-file"), role);
+  }
   const load = async (projects) => (await loadPageData("zero-touch", { days: 30, project: null, scope: null }, { now: () => NOW, zeroTouch: async () => zeroTouchFixture(NOW), projects, fleet: { parkedCount: async () => 0 } }, { role: "viewer" })).projects;
   assert.deepEqual(await load(() => ({ projects: [{ id: "web", name: "Web", members: ["/srv/web"] }] })), { projects: [{ id: "web" }] }, "never a name or a folder");
   assert.deepEqual(await load(() => ({ unreadable: "EACCES" })), { projects: [] });
