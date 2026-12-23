@@ -345,6 +345,14 @@ export const TASKS_DRAW = Object.freeze({
   "tasks-empty.operator": async () => { const s = await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] }); return drawTasks({ snapshot: s }); },
   "tasks-filtered.operator": () => drawTasks({ query: "project=docs&who=people" }),
   "tasks-partial.operator": async () => { const s = await tasksSnapshot({ partial: true }); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: null }), record: "unread", query: open520 }); },
+  // Issue #1449: the search in the filter row, as the list and as the board, what a viewer's finds and says of nothing, and a sidebar
+  // that knows neither the projects nor every problem.
+  "tasks-search.operator": () => drawTasks({ query: "view=list&q=export" }),
+  "tasks-search.viewer": () => drawTasks({ role: "viewer", query: "view=list&q=520" }),
+  "tasks-search-board.operator": () => drawTasks({ query: "q=web" }),
+  "tasks-search-none.viewer": () => drawTasks({ role: "viewer", query: "view=list&q=export" }),
+  "tasks-search-unread.operator": async () => { const s = await tasksSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: null }), query: "view=list&q=520" }); },
+  "tasks-side-unread.viewer": async () => { const s = await tasksSnapshot({ over: { projects: { invalid: "the projects file does not load" } } }); return drawTasks({ snapshot: s, role: "viewer" }); },
   // Issue #1310: what a second agent found, on the cards, as an operator reads it and as a viewer does.
   "tasks-review-found.operator": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: REVIEWED_TITLES }), findings: REVIEWED_FINDINGS }); },
   "tasks-review-found.viewer": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", findings: REVIEWED_FINDINGS }); },

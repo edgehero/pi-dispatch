@@ -1006,6 +1006,8 @@ test("searchPill and filterToggle: the RunsScreen card's search pill and the Run
   assert.equal(out(ui.filterToggle()), `<button class="fpill filterbar__toggle" type="button" data-filter-toggle aria-expanded="false" hidden data-reveal><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"></use></svg>Filters</button>`, "no filter applied, no count");
   assert.equal(out(ui.filterToggle({ count: 0 })), out(ui.filterToggle()));
   for (const bad of [-1, 1.5, "1", Number.NaN]) assert.throws(() => ui.filterToggle({ count: bad }), TypeError, String(bad));
+  // Issue #1449: one with no id is named by the label round it, and its bound is the field's own.
+  assert.ok(out(ui.searchPill({ name: "q", max: 200, placeholder: null })).endsWith(`<input type="search" name="q" maxlength="200" autocomplete="off" spellcheck="false"></label>`));
   for (const name of ["", "q q", "1q", null]) assert.throws(() => ui.searchPill({ id: "s", name }), RangeError, String(name));
   assert.throws(() => ui.searchPill({ id: "s", name: "q", label: "" }), TypeError, "a search field is named");
 });

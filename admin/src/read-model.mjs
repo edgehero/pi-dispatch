@@ -5591,6 +5591,8 @@ function sessionsKeptMs(env) {
 const RELEASE_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** How long the one count of what needs a person is kept for the pages that do not work it out themselves (issue #1309). */
 export const NEEDS_COUNT_KEEP_MS = 5_000;
+/** How old the one number may be on a page that makes no read, a refusal's (issue #1449). */
+export const NEEDS_COUNT_SHOWN_MS = 60_000;
 /**
  * How long the fleet reader's skew check waits for one waiting job (the reader's own read bound), named (issue #988)
  * for a page that hands the check this or what is left of its deadline, whichever is sooner.
@@ -6636,9 +6638,19 @@ export function createFleetReader(
   let lanesQuickUntil = 0;
   // Issue #1309: the one count, kept with what it stands on.
   let needsKept = null;
+  // Issue #1449: and the last one that was known, `{ at, got }`, for a page that may not read (`keptCount`).
+  let needsLast = null;
+  // After any change made on this console: the count, and what the sidebar says of the projects and the machines beside it.
+  // A page load that was on its way meanwhile read what stood before the change: `needsEpoch` tells it from one begun after (`noteNeeds`).
+  let needsEpoch = 0;
+  const forgetNeeds = () => {
+    needsEpoch += 1;
+    needsKept = null;
+    needsLast = null;
+  };
   const forgetLanes = () => {
     lanesEpoch += 1;
-    needsKept = null;
+    forgetNeeds();
     workLanesCache = null;
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
@@ -6804,6 +6816,7 @@ export function createFleetReader(
     // Issue #1357: a job this console cancelled or started, whose task moves now: a cancelled one stood In line for the
     // lanes' fifteen seconds, and its row in the waiting list for that read's five.
     forgetLanes,
+    forgetNeeds,
     // `waiting` (issue #737): true reads the waiting jobs into the snapshot's `waiting` (see the header); anything else
     // reads none, so a caller that draws no waiting job pays nothing for one.
     // `freshWaiting` bypasses the display cache for a setup preview/confirm that must observe the current IDs and
@@ -7441,7 +7454,8 @@ export function createFleetReader(
      * cold, against 3.7 ms for the plain one most pages read.
      *
      * Kept `NEEDS_COUNT_KEEP_MS`, or one second while the lanes are read every second after a change made here, and dropped with them
-     * (`forgetLanes`). One read for however many pages ask at once. Null where no rule was handed over (a reader with no console) or
+     * (`forgetLanes`) and after any change made here (`forgetNeeds`). With it, from the same read, what the sidebar says of each project and of the machines (`side`, issue #1449).
+     * One read for however many pages ask at once. Null where no rule was handed over (a reader with no console) or
      * the read failed; never throws. REJECTED: a count the worker writes: half of what needs a person is judged here alone.
      */
     async parkedCount() {
@@ -7452,14 +7466,33 @@ export function createFleetReader(
       entry.got = this.snapshot({ waiting: true, work: "cards" }).then((s) => countNeedsFn(s, nowFn()) ?? null).catch(() => null);
       needsKept = entry;
       // One that was not known is handed to whoever waits for it and kept for nobody: the next page asks again.
-      void entry.got.then((got) => { if (got === null && needsKept === entry) needsKept = null; });
+      void entry.got.then((got) => {
+        if (needsKept !== entry) return;
+        if (got === null || got.count === null) needsKept = null;
+        else needsLast = { at, got };
+      });
       return entry.got;
     },
-    /** A page's own snapshot that holds all the count stands on, so the badge of every other page says what that page's list does. */
-    noteNeeds(snapshot) {
-      if (countNeedsFn === null || !snapshot?.work?.cards || !snapshot.waiting) return;
+    /**
+     * The same, as it was last known and at most `NEEDS_COUNT_SHOWN_MS` old, or null: for a page that answers a refusal and so may wait
+     * for no read (issue #1449). Every open page keeps it fresh; nothing here asks for it.
+     */
+    keptCount() {
       const at = nowFn();
-      needsKept = { at, until: at + (at < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : NEEDS_COUNT_KEEP_MS), got: Promise.resolve(countNeedsFn(snapshot, at) ?? null) };
+      return needsLast !== null && at >= needsLast.at && at - needsLast.at < NEEDS_COUNT_SHOWN_MS ? needsLast.got : null;
+    },
+    /** What a page takes before it reads, and hands to `noteNeeds` with what it read. */
+    needsMark: () => needsEpoch,
+    /**
+     * A page's own snapshot that holds all the count stands on, so the badge of every other page says what that page's list does. One begun
+     * before a change made here (`asOf`, from `needsMark`) is kept for nobody: it would put back a project that was just deleted.
+     */
+    noteNeeds(snapshot, asOf = needsEpoch) {
+      if (asOf !== needsEpoch || countNeedsFn === null || !snapshot?.work?.cards || !snapshot.waiting) return;
+      const at = nowFn();
+      const got = countNeedsFn(snapshot, at) ?? null;
+      needsKept = { at, until: at + (at < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : NEEDS_COUNT_KEEP_MS), got: Promise.resolve(got) };
+      if (got !== null && got.count !== null) needsLast = { at, got };
     },
     /**
      * The runs page's counts (issue #737): the last 24 hours of the same cached wide window `parkedCount` reads (and the

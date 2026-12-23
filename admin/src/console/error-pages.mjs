@@ -287,9 +287,10 @@ function cardOf(kind, { status, sentence, page, runId, target }) {
  * shown only as its search field's value (see the header); `target` (issue #882) a short link's issue or request, as
  * `parseRunPath` rebuilt it, in place of `runId`, with the short link's words (`RUN_PATH_SENTENCES`, a 503 the
  * `untold` one). Every value goes through `html`. A no-run page's navigation marks Runs current, as the run page's
- * does: it stands where the run's page would.
+ * does: it stands where the run's page would. `data` holds what the sidebar's numbers stand on, where the caller has it (issue
+ * #1449): the page that was asked for, or the numbers the fleet reader last kept. Without it the sidebar has its links alone.
  */
-export function errorPage({ status, kind, theme = null, session = null, readOnly = false, restart = null, sentence = null, host = null, port = null, address = null, page = null, runId = null, target = null }) {
+export function errorPage({ status, kind, theme = null, session = null, readOnly = false, restart = null, sentence = null, host = null, port = null, address = null, page = null, runId = null, target = null, data = null }) {
   if (typeof kind !== "string" || !ERROR_KINDS.includes(kind)) throw new RangeError(`error-pages: unknown kind ${JSON.stringify(kind)} (one of ${ERROR_KINDS.join(", ")})`);
   const code = Number.isInteger(status) && status >= 400 && status <= 599 ? status : KIND_STATUS[kind];
   const said = kind === "no-run" ? noRunSaid(code, target) : ERROR_SENTENCES[kind];
@@ -297,6 +298,6 @@ export function errorPage({ status, kind, theme = null, session = null, readOnly
   const inner = kind === "host" ? hostCard({ status: code, host, port, address }) : cardOf(kind, { status: code, sentence, page, runId, target });
   return {
     status: code,
-    html: frameHtml({ name: "error", title: said.title, sub: said.sub, theme, session: nav ? session : null, readOnly: nav ? Boolean(readOnly) : false, restart: nav ? restart : null, nav, here: kind === "no-run" ? "runs" : kind === "no-project" ? "projects" : kind === "no-resident" ? "automation" : null }, inner),
+    html: frameHtml({ name: "error", title: said.title, sub: said.sub, theme, session: nav ? session : null, readOnly: nav ? Boolean(readOnly) : false, restart: nav ? restart : null, data: nav ? data : null, nav, here: kind === "no-run" ? "runs" : kind === "no-project" ? "projects" : kind === "no-resident" ? "automation" : null }, inner),
   };
 }

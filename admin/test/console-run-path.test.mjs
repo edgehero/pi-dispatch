@@ -413,3 +413,47 @@ test("the run page's goldens: the short link beside the id for a forge run, a ru
     assert.ok(!doc.includes("run-path") && !doc.includes("wf-head__title"), `${key}: no short link, and the head as before`);
   }
 });
+
+test("GET /search: a 303 to the page the words lead to, for every role, and never off the console; other words and parameters are the 400", async () => {
+  const snapshot = { active: [{ jobId: "gh-runs" }], parked: [], waiting: { rows: [] }, projects: { projects: [{ id: "web", name: "The Shop Front" }] }, work: { read: "whole", cards: { line: [{ item: "github:acme/web#12", project: "web", pr: null }] } } };
+  const c = await runConsole({ snapshot: async () => snapshot, runById: async () => ({ missing: true }), workTitles: async () => { throw new Error("no title is read to find a page"); } });
+  const route = ROUTES.filter((r) => r.path === "/search");
+  assert.deepEqual(route.map((r) => [r.method, r.auth, r.write]), [["GET", "viewer", false]]);
+  const go = (q, cookie = c.viewer, headers = HTML) => c.send({ path: `/search${q}`, headers: { cookie, ...headers } });
+  const cases = [["gh-runs", "/run?id=gh-runs"], ["web", "/projects/web"], ["12", "/tasks/github%3Aacme%2Fweb%2312"], ["acme/web#12", "/tasks/github%3Aacme%2Fweb%2312"], ["fix the page", "/tasks?view=list&q=fix+the+page"], ["//evil.example", "/tasks?view=list&q=%2F%2Fevil.example"], ["https://evil.example/x", "/tasks?view=list&q=https%3A%2F%2Fevil.example%2Fx"], ["caf\u00e9?&view=board", "/tasks?view=list&q=caf%C3%A9%3F%26view%3Dboard"], ["  ", "/tasks"], ["", "/tasks"]];
+  for (const cookie of [c.op, c.viewer, c.agent]) {
+    for (const [words, to] of cases) {
+      const res = await go(`?${new URLSearchParams({ q: words })}`, cookie);
+      assert.deepEqual([res.status, res.headers.location, res.text, res.headers["cache-control"]], [303, to, "", "no-store"], words);
+      assert.equal(new URL(res.headers.location, "http://console.invalid").origin, "http://console.invalid");
+    }
+  }
+  // A project's own name is a person's to find it by; to an agent the answer is that of any other words.
+  const named = async (cookie) => (await go("?q=the+shop+front", cookie)).headers.location;
+  assert.deepEqual([await named(c.op), await named(c.viewer), await named(c.agent)], ["/projects/web", "/projects/web", "/tasks?view=list&q=the+shop+front"]);
+  assert.equal((await go("")).headers.location, "/tasks", "no words at all");
+  for (const q of ["?q=a%1Bb", "?q=a%0d%0aset-cookie:x", `?q=${"x".repeat(201)}`, "?q=a&q=b", "?q=a&view=list", "?x=1"]) {
+    const res = await go(q);
+    assert.ok(res.status === 400 && res.headers.location === undefined && !res.text.includes("x".repeat(201)), q);
+    assert.equal((await go(q, c.viewer, { accept: "application/json" })).status, 400);
+  }
+  // Signed out, it goes to sign-in and is made again after it.
+  const out = await c.send({ path: "/search?q=web", headers: HTML });
+  assert.deepEqual([out.status, new URL(out.headers.location, "http://console.invalid").pathname], [303, "/login"]);
+  assert.equal(new URL(out.headers.location, "http://console.invalid").searchParams.get("next"), "/search?q=web");
+  // Nothing behind it: the board still opens.
+  assert.equal((await (await runConsole(null)).send({ path: "/search?q=web", headers: { cookie: c.op } })).status, 303);
+});
+
+test("a refusal's page has the sidebar's numbers as the console last knew them, and asks for none", async () => {
+  let asked = 0;
+  const kept = { count: 2, atLeast: false, side: { projects: [{ id: "web", slot: 1, open: 4, atLeast: false }], problems: { count: 3, atLeast: false } } };
+  const c = await runConsole({ keptCount: () => kept, parkedCount: async () => (asked++, kept), snapshot: async () => (asked++, {}) });
+  const page = await c.send({ path: "/nowhere", headers: { cookie: c.viewer, ...HTML } });
+  assert.deepEqual([page.status, asked], [404, 0]);
+  assert.ok(page.text.includes('<a href="/projects/web" title="web">') && page.text.includes("3 problems</a>") && page.text.includes("2 need you"));
+  const out = await c.send({ path: "/nowhere", headers: HTML });
+  assert.ok(!/wf-projs|wf-health|need you/.test(out.text), "signed out it says none of it");
+  const agent = await c.send({ path: "/nowhere", headers: { cookie: c.agent, ...HTML } });
+  assert.ok(!/wf-projs|wf-health/.test(agent.text));
+});

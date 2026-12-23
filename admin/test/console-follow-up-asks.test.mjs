@@ -599,7 +599,7 @@ test("a part nobody read makes all four a floor with the same number, and withou
     assert.deepEqual(said.kept, { count: Number(n), atLeast: true });
   }
   const none = await fourOf(await everyKind({ parkedUnreachable: "timeout" }));
-  assert.deepEqual([none.home, none.needs, none.board, none.badges, none.kept], [null, "not known", null, [null, null], null]);
+  assert.deepEqual([none.home, none.needs, none.board, none.badges, none.kept], [null, "not known", null, [null, null], { count: null, atLeast: true }]);
 });
 
 test("an agent reads the same number in its three places as a person, whatever was not read: only the words differ, and no subscription is named to it", async () => {
