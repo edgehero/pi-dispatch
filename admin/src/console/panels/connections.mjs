@@ -8,6 +8,7 @@ import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
+import { mcpSignInList } from "./mcp-sign-ins.mjs";
 
 const data = (view) => view.data?.connections ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -232,8 +233,10 @@ export function connectionsNotify(view) {
 
 export function connectionsMcp(view) {
   return card(view, "MCP servers", (v) => {
+    // Issue #1264: a server that takes a sign-in has its own row, with its state and its buttons.
+    const signed = new Set((v.mcpSignIns?.servers ?? []).map((s) => s.server));
     const refs = [...new Set((v.mcp?.servers ?? []).flatMap((s) => s.refs ?? []))];
-    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten from the host's own pi setup by Import pi packages, under Staged pi packages.</span></p>`;
+    return html`${v.mcp === null || v.mcp.unreadable ? html`<p>${state("overlay MCP file unavailable", "attention", "info")}</p>` : !(v.mcp.servers ?? []).length && !(v.mcp.refused ?? []).length ? html`<p class="muted">No overlay MCP server is declared.</p>` : null}${mcpSignInList(view, v.mcpSignIns)}<ul class="rows cn-mcp">${(v.mcp?.servers ?? []).filter((s) => !signed.has(s.name)).map((s) => ui.rowPill({ icon: "plug", items: [html`<b class="code">${s.name}</b>`, html`<span>${s.transport} · <span class="code">${s.where}</span></span>`], end: html`<span class="muted">${s.exposure}</span>${s.enabled ? state("on", "ok") : state("off")}` }))}${(v.mcp?.refused ?? []).map((name) => ui.rowPill({ icon: "failed", status: "failed", items: [html`<b class="code">${name}:</b>`, html`<span class="tinted">refused, ${(v.mcp?.problems ?? []).find((p) => p.name === name)?.problem ?? "the server declaration is not admitted by the worker"}.</span>`] }))}${ui.rowPill({ icon: "git", items: [html`<b class="code">forge</b>`, "GitHub or GitLab, as the job token; merge and approval tools withheld. Version in the job image."] })}</ul><p class="cn-note"><span>${refs.length ? html`References <span class="code">${refs.join(", ")}</span>. ` : null}Rewritten from the host's own pi setup by Import pi packages, under Staged pi packages.</span></p>`;
   });
 }
 

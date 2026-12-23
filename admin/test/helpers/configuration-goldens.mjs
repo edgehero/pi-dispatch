@@ -124,7 +124,29 @@ const google = (facts, role = "operator") => connection({ change: s => {
   });
 } }, role);
 
+/**
+ * Issue #1264, the WorkMcpSignIn card: one server signed in, one the vendor ended, one nobody signed in to on another host,
+ * one on a host from before the feature, and a sign-in left over for a server mcp.json no longer names.
+ */
+const HOUR = 3_600_000;
+const mcpHeld = (server, state, extra = {}) => ({ server, ownerHost: "mini1", state, where: `mcp.${server}.com`, issuer: `mcp.${server}.com`, signedInAt: NOW - 30 * HOUR, lastRefreshAt: NOW - 2 * HOUR, expiresAt: NOW + 6 * HOUR, lifetimeMs: 8 * HOUR, renewable: true, revocable: true, ...extra });
+export const mcpSignInSnapshot = (s) => {
+  const signed = (name, where, host) => ({ name, transport: "http", where, exposure: "codemode", enabled: true, refs: [], signIn: { host, scopes: null } });
+  s.overlayMcp.servers.unshift(signed("notion", "mcp.notion.com", "mini1"), signed("hubspot", "mcp.hubspot.com", "mini1"), signed("sentry", "mcp.sentry.dev", "mini2"), signed("intercom", "mcp.intercom.com", "build3"));
+  s.triggers.triggers[0].mcp = ["notion", "hubspot"];
+  s.triggers.triggers[1].mcp = ["notion"];
+  s.hostBudgets = [
+    { name: "mini1", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.9.0", mcpSignIns: [mcpHeld("notion", "connected"), mcpHeld("hubspot", "reauth-required", { signedInAt: null, lastRefreshAt: null, expiresAt: null, lifetimeMs: null, renewable: null, revocable: null }), mcpHeld("linear", "left-over", { where: "mcp.linear.app" })] },
+    { name: "mini2", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.9.0", mcpSignIns: [mcpHeld("sentry", "disconnected", { ownerHost: "mini2", issuer: null, signedInAt: null, lastRefreshAt: null, expiresAt: null, lifetimeMs: null, renewable: null, revocable: null })] },
+    { name: "build3", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.8.1", mcpSignIns: null },
+  ];
+};
+const mcpSignIn = (role = "operator", readOnly = false) => connection({ change: mcpSignInSnapshot }, role, readOnly);
+
 export const CONFIGURATION_DRAW = Object.freeze({
+  "connections-mcp-sign-in.operator": () => mcpSignIn(),
+  "connections-mcp-sign-in.viewer": () => mcpSignIn("viewer"),
+  "connections-mcp-sign-in-readonly.operator": () => mcpSignIn("operator", true),
   // Issue #844: /config over a Valkey that does not answer. The file-backed cards and their tab counts come from the
   // files; the secret cards, whose facts are Valkey's too, say they could not be read.
   "config-no-snapshot.operator": () => draw("config", { fleet: noSnapshotFleet() }),

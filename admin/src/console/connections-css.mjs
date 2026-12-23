@@ -45,6 +45,17 @@ export const CONNECTIONS_CSS = `
 .cn-providers .code,.cn-mcp .code{white-space:normal;overflow-wrap:anywhere}
 .cn-providers .end{font-size:11px}
 .cn-mcp .end{max-width:100%;flex-wrap:wrap}
+.msis{list-style:none;padding:0;margin:0 0 12px}
+.msi{padding:16px 0;min-width:0}
+.msi:first-child{padding-top:0}
+.msi+.msi{border-top:1px solid var(--line)}
+.msi__h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.msi__h .code,.msi__h .muted{min-width:0;overflow-wrap:anywhere}
+.msi__h .badge{margin-left:auto}
+.msi__s{margin:6px 0 10px}
+.msi__acts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}
+.msi__acts .sa-login{min-width:0;max-width:100%}
+.msi__acts .sa-login:has([data-host-login-live]:not([hidden])){flex:1 1 100%}
 .cn-icon-list{display:grid;gap:12px}
 .cn-icon-list>li{display:flex;gap:8px;align-items:flex-start}
 .cn-icon-list>li>span{min-width:0;overflow-wrap:anywhere}

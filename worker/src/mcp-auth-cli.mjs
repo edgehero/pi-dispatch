@@ -12,32 +12,11 @@ import { EXIT_POLICY } from "./exit-code.mjs";
 import { MCP_SIGN_IN_REDIRECT } from "./mcp-auth.mjs";
 import { configuredMcpAuth } from "./mcp-auth-config.mjs";
 import { MCP_SERVER_NAME_RE } from "./mcp-config.mjs";
+import { MCP_AUTH_WORDS } from "./mcp-sign-in-view.mjs";
 import { openBrowser } from "./open-browser.mjs";
 
 const USAGE = "usage: pi-dispatch mcp status | login SERVER | logout SERVER\n";
 const DIGEST_RE = /^[a-f0-9]{64}$/;
-/** What each failure means and what to do, at the terminal; any other is its code alone. */
-export const MCP_AUTH_WORDS = Object.freeze({
-	"mcp-auth-server-unknown": "mcp.json has no such server",
-	"mcp-auth-no-sign-in": "that server's entry has no `signIn`: add `\"signIn\": { \"host\": \"<this worker's name>\" }`",
-	"mcp-auth-other-host": "another host holds that server's sign-in: run this there",
-	"mcp-auth-config-unreadable": "mcp.json could not be read: `pi-dispatch doctor` says why",
-	"mcp-auth-discovery-failed": "the server did not say where to sign in",
-	"mcp-auth-address-refused": "the server named an address that is not a public https one, so nothing was sent there",
-	"mcp-auth-redirect-refused": "the vendor answered with a redirect, which a sign-in does not follow",
-	"mcp-auth-registration-refused": "the vendor refused to register pi-dispatch",
-	"mcp-auth-client-invalid": "that client id or secret is not one",
-	"mcp-auth-unsupported": "the vendor's sign-in lacks something pi-dispatch needs (a code sign-in with PKCE)",
-	"mcp-auth-answer-refused": "the vendor's answer was not this sign-in's, or it said no",
-	"mcp-auth-exchange-refused": "the vendor did not give a token for the sign-in",
-	"mcp-auth-token-unusable": "the vendor's token is not one a job can carry",
-	"mcp-auth-token-too-short": "the vendor's tokens last under 10 minutes, too short to keep a job on",
-	"mcp-auth-changed": "the server or its entry changed since the preview: look again",
-	"auth-store-location": "the folder for sign-ins would lie inside the overlay, the jobs folder or the sandbox folder: set PI_AUTH_STORE_DIR elsewhere",
-	"auth-login-cancelled": "it was cancelled or ran out of time",
-	"auth-terminal-required": "it needs a terminal to ask you in",
-});
-
 export async function runMcpAuth(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configFn = loadConfig, configure = configuredMcpAuth, openBrowserFn = openBrowser, terminalInput = process.stdin, terminalOutput = process.stdout, createPrompt = createInterface, exitProcess = (code) => process.exit(code), setTimer = setTimeout } = {}) {
 	const [command = "status", id, ...rest] = args;
 	const frames = command === "login" && rest[0] === "--frames" && (rest.length === 1 || (rest.length === 3 && rest[1] === "--expect" && DIGEST_RE.test(rest[2])));
