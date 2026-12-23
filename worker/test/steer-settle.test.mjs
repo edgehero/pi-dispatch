@@ -227,7 +227,7 @@ test("parseExitSteer: the decisive exit line's steer block, counts only", () => 
 
 test("F2, BY SHAPE: the terminal branch of the failed listener (a stall-kill the processor never saw) settles a steer job's inbox", () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	const from = src.indexOf("const onFailed = (job, err, { settledElsewhere = false } = {}) => {");
+	const from = src.indexOf("const onFailed = (job, err, { settledElsewhere = false, cancelled = false } = {}) => {");
 	assert.ok(from !== -1);
 	const body = src.slice(from, src.indexOf("\n\t\t};", from));
 	const terminal = body.indexOf("if (job?.finishedOn) {");
