@@ -164,8 +164,9 @@ export function systemState(view) {
   const state = fleetState(s, pauses);
   const none = workersOnline(s).none;
   const queuePaused = Boolean(s.queue?.pausedState || s.queue?.pausedPartial);
-  const lead = none ? `${queuePaused || pausedStateUnknown(s) ? state.word : "Nothing runs"}: no worker is online` : state.word;
-  // A window over everything that the lead does not name is said after it, by the same words.
+  // With no worker online a window over everything never leads: it is said after the lead, once, by the same words.
+  const queueLeads = queuePaused || (pausedStateUnknown(s) && state.window !== true);
+  const lead = none ? `${queueLeads ? state.word : "Nothing runs"}: no worker is online` : state.word;
   const window = everythingPaused(pauses);
   const windows = window !== null
     ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds} `

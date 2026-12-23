@@ -108,6 +108,12 @@ test("the state: a person's pause of a queue and no worker online keep their own
   assert.ok(on(none).includes(`.${after}`));
   assert.match(said(systemState, snapshot({ ...CALM, ...none, pauseWindows: { invalid: "x" } })), lead);
   assert.match(draw(systemState, snapshot({ ...CALM, ...none })), /tone-failed/);
+  // A queue whose paused flag was not read beside it: the window is still said once, after the lead, and never as raw markup.
+  const unread = { ...none, queueCounts: snapshot().queueCounts.map((x) => ({ ...x, paused: x.queue === "pi-jobs" ? null : false })), queueErrors: { "pi-jobs": "ERR" } };
+  assert.match(on(unread), /^Nothing runs: no worker is online, /);
+  assert.equal(on(unread).split("Paused now: everything").length - 1, 1);
+  assert.ok(!draw(systemState, snapshot({ ...CALM, ...unread, pauseWindows: windows([{ scope: "*", from: "15:00", to: "17:00" }]) })).includes("&lt;"));
+  assert.match(said(systemState, snapshot({ ...CALM, ...unread })), /^No queue that was read is paused: no worker is online, /);
 });
 
 test("the state: pause windows nobody could read are said, and Running is not said over them", () => {
@@ -201,6 +207,8 @@ test("Machines: a host that does not beat, whose jobs were not read, or that is 
   const late = draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 }) }));
   assert.match(late, /aria-label="mini1: not beating"><\/span>/);
   assert.ok(late.includes('aria-label="beat late"') && !late.includes(JOBS_UNREAD_TEXT), "not beating is not unread");
+  const both = draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1, jobs: null, jobsMore: null, jobsUnreadable: true }) }));
+  assert.ok(both.includes('aria-label="beat late"') && both.includes(JOBS_UNREAD_TEXT), "a late beat does not hide that its jobs were not read");
   assert.match(text(late), /3 registered, 2 beating, 3 connected · at least 3 slots busy/);
   // A clock that runs behind is no late beat: Valkey refreshed its row a moment ago.
   assert.ok(!draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: 2 * M, ttlAgeMs: 9_000, skewMs: 111_000 }) })).includes("mini1: not beating"));
@@ -282,6 +290,9 @@ test("In line: each job with its project, id, why and one action", () => {
   assert.match(text(body("due")), /Due since 2026-10-08 15:36 UTC; no worker has taken it/);
   const sched = `repeat:nightly-tidy:${at(15, 30)}`;
   assert.ok(body("due").includes(`title="${sched}">nightly-tidy, `) && !body("due").includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
+  // A hold stamped after now, by a clock that is ahead, says no held time.
+  const held = (since) => said(systemLine, snapshot({ waiting: waitingOf(WAITING.map((r) => (r.jobId === "gh-77c1" ? { ...r, held: { ...r.held, since } } : r))) }));
+  assert.ok(held(NOW - M).includes(". Held 1m") && !held(NOW + M).includes(". Held "));
 });
 
 test("In line: Cancel only for a job cancel-queued would plan; each other action only where its rule holds", () => {
@@ -520,6 +531,9 @@ test("Limits with each read behind it failed: said in its own words, never the e
   const count = draw(systemLimits, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: { rows: [] }, budget: null }));
   assert.deepEqual(limitsOf(count).get("Jobs today the deployment"), { value: "not known / 40", tone: "idle", hold: false });
   assert.ok(text(count).includes("The job or token counters could not be read"));
+  const dollar = draw(systemLimits, snapshot({ dollars: { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: null, full: false }] } }));
+  assert.deepEqual(limitsOf(dollar).get("Paid today the deployment"), { value: "not known / $25.00", tone: "idle", hold: false });
+  assert.ok(text(dollar).includes("The dollar counters could not be read."));
   for (const [settings, word] of [[{ path: "/srv/pi/settings.json", invalid: "dailyCap: must be a positive integer" }, "The settings overlay does not load, so its caps are not drawn."], [{ path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, "The settings overlay could not be read, so its caps are not drawn."], [null, "The settings overlay could not be read, so its caps are not drawn."], [{ invalid: "x", overlay: { dailyCap: 40, softHoldPct: 80 } }, "The settings overlay does not load, so its caps are not drawn."]]) {
     const out = draw(systemLimits, snapshot({ settings }));
     assert.ok(text(out).includes(word) && !out.includes(CAPS_EMPTY_TEXT) && !out.includes("Jobs today") && !out.includes("must be a positive") && !out.includes("/srv/pi") && limitsOf(out).has("Paid today the deployment"), JSON.stringify(settings));
