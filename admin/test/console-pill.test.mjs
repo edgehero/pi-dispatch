@@ -146,6 +146,15 @@ test("Tasks is Not live where its Needs you lane names a read that failed, and s
   assert.equal(dataUnread(await loadPageData("tasks", {}, down(), { live: true }), "tasks", "viewer"), true);
 });
 
+test("a host's page over terminal targets that could not be read is Not live for an operator alone, the stream's one load judged for each role (#1360)", async () => {
+  const page = () => consoleOn({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] });
+  const load = await loadPageData("host", parsePageQuery("host", "name=build3").query, page(), { live: true });
+  assert.equal(load.sandboxHostsUnread, true, "the mark is in the load every role shares");
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => dataUnread(load, "host", role)), [true, false, false], "a viewer's page draws no target, so its pill says nothing of them");
+  const viewer = await drawn("host", "name=build3", page(), "viewer");
+  assert.deepEqual([viewer.pill, viewer.marked, /terminal target/i.test(viewer.words)], [false, false, false]);
+});
+
 /** Every live page, as the real loader draws it here: `[page, query]`. */
 const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
 

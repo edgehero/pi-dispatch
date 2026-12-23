@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
 import { test } from "node:test";
 import { HOSTS_UNREAD, SANDBOX_DRAW, SANDBOX_HOSTS_FIXTURE, sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
@@ -340,8 +341,19 @@ test("terminal targets that could not be read are never drawn as none being set,
     assert.doesNotMatch(said, /no terminal target yet|Set its terminal target|Set it\b/, what);
     assert.equal(dataUnread(data, "sandboxes"), true, what); assert.match(page, /class="live live--off"[^>]* data-unread>/, what);
   }
+  // A host's own page folds the same command under each workspace it keeps.
+  const hostPage = async (hosts) => {
+    const now = Date.UTC(2026, 9, 8, 15, 39, 0), q = parsePageQuery("host", "name=build3").query;
+    const data = await loadPageData("host", q, { now: () => now, fleet: { snapshot: async () => FLEET_CARD_SNAPSHOT(), runsPage: async () => ({ runs: [], mirror: "ok", next: null }), parkedCount: async () => 0 }, sandboxes: { hosts } }, { role: "operator", readOnly: false });
+    return String((await renderPage("host", { data, query: q, session: { role: "operator", name: "ops" }, readOnly: false })).html);
+  };
+  const folds = (page) => [...page.matchAll(/<aside data-sandbox-command>[^]*?<\/aside>/g)].map(([fold]) => textOf(fold));
+  const unread = folds(await hostPage(read));
+  assert.ok(unread.length > 0, "the host keeps a workspace");
+  for (const fold of unread) { assert.match(fold, /The terminal targets could not be read, so the remote command is not known/); assert.doesNotMatch(fold, /Set its terminal target/); }
   // The control: a file that is not there was read, and holds no target.
   rmSync(path);
+  for (const fold of folds(await hostPage(read))) assert.match(fold, /Set its terminal target in Fleet for the remote command/);
   const none = await pageOn(read);
   assert.match(textOf(none.page), /build3 has no terminal target yet/); assert.equal(dataUnread(none.data, "sandboxes"), false); assert.doesNotMatch(textOf(none.page), /targets could not be read/);
 });

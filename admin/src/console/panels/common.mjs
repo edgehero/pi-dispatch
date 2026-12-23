@@ -765,12 +765,12 @@ const PAGE_UNREAD = Object.freeze({
     // of the kept workspace the page was opened for; and the hosts' doctor runs, on the card of a sandbox being
     // prepared (`plan`). On a page without that card nothing says so, and the pill is the page's.
     if ((d.sandboxRunUnread === true && pickedWorkspace(d)) || (unreached(hostLoadsOf(d)) && Boolean(d.sandboxes?.plan))) return true;
-    // Reads that answer in words: the gateway's where its read failed (`pages.mjs`; a registry it refuses says
-    // something else), and the report's where the deployment's configuration could not be read (`sandbox-data.mjs`;
-    // a triggers file that does not exist, or a host that published no settings, says something else).
-    // By a mark (issue #1360): the terminal targets, and who drives a shell in the browser, whose read answers with no words.
-    if (d.sandboxHostsUnread === true || shellsShort({ browserGateways: d.browserGateways }) === "unread") return true;
-    return [d.browserGateways?.problem, d.sandboxes?.refusal].some((words) => /could not be read/.test(String(words ?? "")));
+    // By a mark (issue #1360): the terminal targets, the browser terminals' enrollment, which has a `problem` only where it could
+    // not be used, whatever that says, and who drives a shell in the browser, whose read answers with no words.
+    if (d.sandboxHostsUnread === true || Boolean(d.browserGateways?.problem) || shellsShort({ browserGateways: d.browserGateways }) === "unread") return true;
+    // A read that answers in words: the report's, where the deployment's configuration could not be read (`sandbox-data.mjs`; a
+    // triggers file that does not exist, or a host that published no settings, says something else).
+    return /could not be read/.test(String(d.sandboxes?.refusal ?? ""));
   },
   host: (d, operator) => {
     // The terminal targets, which an operator's cards say could not be read (issue #1360).

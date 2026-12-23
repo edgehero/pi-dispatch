@@ -490,6 +490,7 @@ const MARKS = Object.freeze({
     ["the deployment's configuration", { sandboxes: { ...READ.sandboxes.sandboxes, options: [], refusal: "The triggers, projects or scoped limits could not be read. Fix the deployment configuration before preparing a sandbox." } }],
     ["the browser terminals, as the gateway answers a read of its own that failed", { browserGateways: { enabledHosts: [], sessions: [], drivers: [], partial: true, unread: true, problem: "Browser-terminal authorization could not be read. No attachment was authorized; retry from Sandboxes." } }],
     ["the browser terminals", { browserGateways: { enabledHosts: [], sessions: [], problem: "Browser-terminal information could not be read. Use the native terminal route." } }],
+    ["the browser terminals' enrollment, in a file the console refuses", { browserGateways: { enabledHosts: [], sessions: [], drivers: [], problem: "The sandbox gateways file is readable by others." } }],
   ],
   host: [
     ["the run records of a host with no row: none read", { hostHistory: null }],
@@ -553,7 +554,6 @@ test("dataUnread, by page: each read a page makes beside its snapshot marks the 
     ["run", { run: { record: { ...REFUSED_RECORD, budgetReserved: true }, source: "local" }, snapshot: null, runsWindow: null }, "nor does a refusal that kept its count slot"],
     ["run", { run: { record: REFUSED_RECORD, source: "local" }, snapshot: { queue: { fleetDegraded: null }, doctor: { hosts: [], more: 0 } }, runsWindow: { partial: false, byReason: {} } }, "a refused run whose snapshot and window answered"],
     ["run", { artifacts: { state: "unreadable", kept: 2 } }, "kept files this host's store cannot read"],
-    ["sandboxes", { browserGateways: { enabledHosts: [], sessions: [], problem: "The sandbox gateways file is readable by others." } }, "a gateways file the console refuses"],
     ["sandboxes", { sandboxes: { ...READ.sandboxes.sandboxes, sessionsMore: 3, hosts: [{ name: "build3", unreadable: true }] } }, "what a host published as unreadable"],
     ["host", { host: { name: "build3", jobsUnreadable: true }, hostHistory: null }, "a host that has a row: its history is not what the page draws"],
     ["host", { hostHistory: { runs: [], records: [], mirror: "off" } }, "a host no record names"],
