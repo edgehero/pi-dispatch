@@ -432,6 +432,15 @@ machines and by the venue it names. On more than one machine:
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
 
+**A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
+
+- **Check each machine's disk first.** Below 5% free a worker starts no new job, and below 15% it cleans up. Set
+  `PI_DISK_CRITICAL_PERCENT=0` or `PI_DISK_LOW_PERCENT=0` in `.env` to switch either off.
+- **Pin a kept sandbox you still need.** On a disk under 15% free, sandboxes go before their window is over.
+- **Images pulled before this release have no mark**, so none of them goes by itself until a person ticks it.
+- **`PI_ON_FAILURE`** is also called when a machine stops taking jobs, with `host-disk` where a job's id stands. A script that looks up the job should expect that.
+- **Only the worker needs this release.** Each machine cleans up for itself.
+
 What it stores is [below](#next-release).
 
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
@@ -1435,6 +1444,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### A machine keeps its own disk free (#1422)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW, all in `host:*`: `host:disk:<host>`, `host:retry:<host>`, `host:retried:*`, `host:retry-slot:*`, `host:ran:*`, `host:fault:<host>` ([backup](backup.md)). They expire by themselves. An earlier release does not read them. |
+| `.pi-dispatch-images.json` | NEW, in the deployment folder: the images this machine may remove. Deleting it is safe: nothing goes until it is written again. |
+| Job data, triggers file, run records | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
+| Mixed versions | A worker of an earlier release cleans nothing and holds nothing. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
+| Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
 
 #### Machine labels, and a job placed by its venue (#1321)
 

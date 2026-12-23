@@ -345,7 +345,9 @@ at another daemon is invisible to it, and only the rules above protect it.
   done). Three things follow.
   The window is a **floor** rather than a ceiling: a directory dies on the first sweep after its window
   closes, so at both defaults a retained workspace can live up to 48 hours. A restart after you lower
-  the retention setting still sweeps what the old one kept. And since issue #337 that reaper also removes
+  the retention setting still sweeps what the old one kept. The exception is a machine that runs out of disk: below 15%
+  free it removes kept workspaces before their window closes, the oldest first, never one you pinned or one a question
+  is open on ([a machine keeps its own disk free](sizing.md#a-machine-keeps-its-own-disk-free)). And since issue #337 that reaper also removes
   the run's `pi-sandbox-<jobId>-net` network, on the directory's own clock: a network whose id the pass no
   longer finds on disk, with nothing running, no `pi-sandbox-` container attached, and no container of its
   own that has not finished, is disconnected from whatever is left on it and removed. Your shell is held

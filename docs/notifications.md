@@ -88,6 +88,8 @@ arguments:
 
 - `outcome` is `failed` (final infrastructure failure) or `policy` (a worker abort or an in-container
   policy stop).
+- `jobId` is `host-disk`, and no job, when a machine stops taking jobs because its disk is nearly full: once, with
+  `failed disk-critical` ([a machine keeps its own disk free](sizing.md#a-machine-keeps-its-own-disk-free)).
 - `reason` is a fixed token, never a message: `worker-abort`, `runner-policy`, `provider-auth-refused`
   (the AI provider refused the key as an authentication or permission error: the key is bad, revoked, or
   not allowed this model or route, and every job fails the same way until the operator fixes it),
