@@ -1828,6 +1828,8 @@ export function runFieldsLines(f, lead, under = null) {
     ...(Array.isArray(f.privateEndpoints) && f.privateEndpoints.length > 0 ? [`private endpoints ${fieldText(f.privateEndpoints)}`] : []),
     // Issue #1409: only when set, so every other preview reads as it did.
     ...(typeof f.thinkingLevel === "string" ? [`thinking ${fieldText(f.thinkingLevel)}, or the nearest level each model has`] : []),
+    // Issue #1321: the same, for the labels its machine must hold.
+    ...(Array.isArray(f.requires) && f.requires.length > 0 ? [`only on a machine labelled ${fieldText(f.requires)}`] : []),
     ...(f.mayMerge === true ? ["may merge through the forge’s checks and approvals"] : []),
   ];
   return [`${lead}: ${parts.join("; ")}`];
@@ -2007,6 +2009,8 @@ export function waitingLine(row) {
 
 /** What a queued job's cancel does, the preview's last line. */
 const CANCEL_QUEUED_LINE = "It is removed from its queue before it starts; the run records of other jobs are not touched.";
+/** The same of a job its machine lost, which would run once more (issue #1422). */
+const CANCEL_LOST_LINE = "Its machine stopped while it ran, and it would run once more by itself. It does not, and its item is told so.";
 
 /** What a cancel does to the approval request its job answers (issue #1357, `planCancelQueued`'s `approval`), or null. */
 const CANCEL_APPROVAL_LINES = Object.freeze({
@@ -2221,6 +2225,12 @@ const jobActions = [
       if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
+      if (typeof p.machine === "string") {
+        return {
+          target: jobId, payload: { jobId, queue: p.queue }, expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter, machine: p.machine },
+          summary: [`Cancel job ${jobId}${p.target ? ` (${p.target})` : ""}, which waits for its machine ${p.machine}`, CANCEL_LOST_LINE], barLines: [CANCEL_LOST_LINE],
+        };
+      }
       const why = waitingLine(p.waiting);
       const ends = cancelEndsLines(p, ctx);
       return {

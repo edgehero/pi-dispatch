@@ -947,6 +947,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// is safe to default at all only because the gate below fires ONLY when a job names a backend --
 		// an unflagged job never consults this list.
 		blessedBackends = [DEFAULT_BACKEND],
+		// Issue #1321: the machine labels a job requires (`makeFindRequires`), and the ones this machine holds. The defaults
+		// read the job alone and hold none, so a wiring that forgot them refuses a job that asks for a label.
+		findRequires = (job) => ({ requires: job?.requires ?? [] }),
+		machineLabels = async () => ({ labels: [], archUnknown: false }),
 		// #227. The exit codes THIS JOB'S venue uses for "the runner never ran" -- a function of the job,
 		// not of the wiring, because which venue ran it is a per-job fact and the registry resolves it per
 		// job for every other backend function too. Docker's triple is the default because it is the only
@@ -1179,6 +1183,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	const refundLedgers = async (at) => {
 		try {
 			await releaseLedgers(redis, held, { now });
+			deps.noteRunSlot?.(false);
 			return true;
 		} catch (releaseError) {
 			log("budget_release_failed", { at, code: releaseError?.code ?? null });
@@ -1386,6 +1391,30 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// same class as the image ref below.
 			log("refused_backend_unblessed", { backend: job.backend, blessed: blessedBackends });
 			return { outcome: "policy", reason: "backend-unblessed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
+		// Issue #1321: and WHICH MACHINE, by the labels it holds (`run.requires`). Placed at enqueue by `routeForgeJob`, and
+		// checked here because placement abstains (no live machine holds them, or the registry could not be read), because a
+		// schedule and a job made by another job are not placed by it at all, and because a label added to a trigger binds the
+		// jobs already in line (`findRequires`), which were placed without it: one of those is refused here though another
+		// machine may hold the label, and is run again by a person. So the record names what was judged, not what was queued. Free and before every read, like the
+		// venue above: nothing is spawned, minted or reserved for a job this machine may not run. RETURNED, never retried:
+		// a retry would land on this machine again or on another like it, and the labels do not change by waiting.
+		const required = findRequires(job);
+		if (required.invalid === true || required.requires.length > 0) {
+			const held = required.invalid === true ? null : await machineLabels({ arch: required.requires.some((l) => l.startsWith("arch:")) });
+			const missing = held === null ? [] : required.requires.filter((l) => !held.labels.includes(l));
+			// The runtime has not said what processor this machine has, and that is all that is missing: a fact of this
+			// moment, not of the machine, so the attempt is given back as the image inspect's own unanswered daemon is.
+			if (missing.length > 0 && held.archUnknown && missing.every((l) => l.startsWith("arch:"))) {
+				throw new InfraRetry(runtimeUnavailable(resolveBackendName(job, blessedBackends[0]), "the machine's architecture check"), { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			if (held === null || missing.length > 0) {
+				const wanted = held === null ? "labels this worker cannot read" : `${missing.length === 1 ? "the label" : "the labels"} ${missing.map((l) => `"${l}"`).join(", ")}`;
+				await comment(job, `Refused: this trigger's jobs run only on a machine that holds ${wanted}, and the machine that took this one does not. Not run.`);
+				// Label names are operator-authored config, as the venue's is, so naming them is PII-safe.
+				log("refused_host_requirement", { missing, invalid: held === null });
+				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(held !== null && { requires: required.requires, lacksLabels: missing }) }; // return => not retried
+			}
 		}
 		// Issue #683: a folder job (a local run, a cron trigger's folder) on a venue that declares `localFolders` absent.
 		// The loader refuses a trigger that NAMES such a venue (`refusesLocalWorkspace`); this is the one it could not
@@ -3095,6 +3124,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 			slotCarried = claim === "carried";
 			slotOwnedByRun = true;
+		} else if ((await deps.hostRetrySlot?.()) === true) {
+			// Issue #1422: this attempt follows one its machine lost, whose container had started: that one's slot is still
+			// counted in every ledger it was reserved in, so the job is not counted twice.
+			slotCarried = true;
 		}
 		globalLedger = { scope: null, keyPrefix: null, caps, softHoldPct, reason: null };
 		let counted;
@@ -3107,6 +3140,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await refundLedgers("reserve-fault");
 			throw error;
 		}
+		if (counted.allowed) deps.noteRunSlot?.(true);
 		if (!counted.allowed) {
 			// Every ledger BEFORE the refusing one gives its slot back, last first: a ledger that did not issue the
 			// refusal gives back. Without this, an exhausted global window drains every arriving scope's and project's own
@@ -3486,7 +3520,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -3733,7 +3767,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// mid-job). It DID start, so this is never refunded as never-started: it keeps its slot and retries as infrastructure,
 		// BEFORE the exit-code switch, where the same code would read as a free never-started exit.
 		if (detached === true) {
-			return await recoverOrThrow(new InfraRetry(`the container outlived its docker run, exit ${code}`, { reason: "container-detached", exitCode: code, turns, tokens, usage, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), dollars, resources }));
+			return await recoverOrThrow(new InfraRetry(`the container outlived its docker run, exit ${code}`, { reason: "container-detached", exitCode: code, cutShort, turns, tokens, usage, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), dollars, resources }));
 		}
 
 		// A WORKER-initiated stop (30-min timeout via cancelJob, graceful-shutdown docker stop, or an
@@ -4339,7 +4373,7 @@ function isNeverStartedRetry(e) {
 }
 
 export class InfraRetry extends Error {
-	constructor(message, { cause, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded } = {}) {
+	constructor(message, { cause, reason, exitCode, turns, tokens, session, usage, provider, model, budgetReserved, dollars, resources, loaded, cutShort } = {}) {
 		super(message, cause ? { cause } : undefined);
 		this.name = "InfraRetry";
 		this.piDispatchRetry = true;
@@ -4369,6 +4403,8 @@ export class InfraRetry extends Error {
 		// Issue #800: what the run loaded, for a throw that REPLACES another (`runJob` sets it on the first), or that comes out
 		// of the run's wrapper before the processor noted it. Absent otherwise, so an error that holds none says so.
 		if (loaded !== undefined && loaded !== null) this.loaded = loaded;
+		// Issue #1422: the worker itself stopped the container while it still ran. Absent otherwise.
+		if (cutShort === true) this.cutShort = true;
 	}
 }
 

@@ -1306,6 +1306,9 @@ function facts(pairs) {
   return html`<dl class="facts">${pairs.filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
 }
 
+/** What a person wrote about a machine (issue #1321), or null. A person's text, so an agent's page never draws it, whatever it was handed. */
+export const hostDescriptionOf = (view, name) => { const all = view?.role === "agent" ? null : view?.data?.snapshot?.hostDescriptions; return all && Object.hasOwn(all, name) && typeof all[name] === "string" ? all[name] : null; };
+
 /** The sentence a panel shows when the snapshot could not be read at all, for a Valkey that did not answer. */
 export const SNAPSHOT_MISSING = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
@@ -1382,6 +1385,9 @@ function capMicrosOf(record) {
  * dying, and an overview that called it online would say jobs are being run when none is.
  */
 export const BEAT_FRESH_MS = MIN;
+
+/** Whether every machine of a registry read whole holds its new jobs for its own disk (issue #1422): nothing is paused, and nothing starts. */
+export const everyHostHolds = (s) => s?.queue?.fleetDegraded ? false : Array.isArray(s?.hostBudgets) && s.hostBudgets.length > 0 && s.hostBudgets.every((h) => Boolean(h?.consumerHealth?.hold));
 
 /**
  * Who drains the queue (issue #710): `{ count, online, connected, staleBeats, none }`.

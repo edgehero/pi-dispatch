@@ -45,7 +45,7 @@ export const SETUP_REASONS = Object.freeze([
 	"job-image-observable-runner-unsupported",
 	// The host: its settings, its size, its container runtime, its egress proxy.
 	"config-refused", "settings-overlay-invalid", "envelope-mismatch", "job-size-exceeds-host",
-	"job-size-exceeds-share", "backend-unblessed", "backend-floor-unobserved", "job-user-unmappable",
+	"job-size-exceeds-share", "backend-unblessed", "host-requirement-unmet", "backend-floor-unobserved", "job-user-unmappable",
 	"podman-conf-widens-job", "podman-service-restart-hold-expired", "netns-keeper-not-holding",
 	"netns-keeper-crash-loop", "egress-proxy-missing", "egress-proxy-stopped", "openshell-gateway-not-local",
 	"openshell-global-policy", "openshell-landlock-missing", "openshell-recover-unsupported",

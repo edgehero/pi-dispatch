@@ -67,6 +67,7 @@ import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
+import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
 import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
@@ -141,7 +142,8 @@ const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
  * `skip(rel)` leaves a path (and below it) out; `inPlace` restores only into the folder the backup was taken from;
  * `sameHost` restores only on the host whose worker name the backup carries: the seal key IS the host to the console
  * (issue #1293), so a copy on a second host would let either open what is sealed to the other, while the same host
- * restored keeps its key and the console's pin of it, and no value has to be sealed again.
+ * restored keeps its key and the console's pin of it, and no value has to be sealed again. The image record is the other:
+ * the images a person let THIS machine remove (issue #1422).
  * Not here, on purpose (docs/backup.md, "What is deliberately not backed up"): the jobs and sandbox folders, the
  * service manager's logs, console sign-in codes, egress grants, a staged secret file, and `console-devices/`, which a
  * restore would only bring back a removed browser with.
@@ -175,6 +177,7 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "model-proposals", kind: "file", at: ({ cwd }) => join(cwd, "model-proposals.json") },
 	{ id: "host-seal-key", kind: "file", secret: true, sameHost: true, at: ({ cwd }) => join(cwd, HOST_SEAL_KEY_FILE) },
 	{ id: "upgrade-record", kind: "file", at: ({ cwd }) => join(cwd, UPGRADE_RECORD_FILE) },
+	{ id: "image-record", kind: "file", sameHost: true, at: ({ cwd }) => join(cwd, IMAGE_RECORD_FILE) },
 	{ id: "valkey-volume-record", kind: "file", at: ({ cwd }) => join(cwd, ".pi-dispatch-valkey-volume.json") },
 	{ id: "console-tokens", kind: "file", secret: true, at: ({ env, cwd }) => tokensFilePath(env, cwd) },
 	{ id: "seal-pins", kind: "file", at: ({ env, cwd }) => join(dirname(tokensFilePath(env, cwd)), SEAL_PINS_FILE) },
@@ -2263,7 +2266,8 @@ async function restoreCommand(argv, ctx, deps) {
 							continue;
 						}
 						if (def?.sameHost && manifest.host !== workerName(env)) {
-							skipped.push(`${e.name} (it is ${manifest.host ?? "another host"}'s seal key, and this host is ${workerName(env)}: it makes its own at its next start)`);
+							const whose = `it is ${manifest.host ?? "another host"}'s`;
+							skipped.push(e.store === "image-record" ? `${e.name} (${whose} list of the images it may remove, and this host is ${workerName(env)}: it keeps its own)` : `${e.name} (${whose} seal key, and this host is ${workerName(env)}: it makes its own at its next start)`);
 							continue;
 						}
 						const to = targetOf(e, stores, keys.targets);

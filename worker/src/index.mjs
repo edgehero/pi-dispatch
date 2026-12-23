@@ -2605,6 +2605,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
 				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				// Issue #1422: whether this attempt goes on under the run slot of one the machine lost (host-outage.mjs).
+				...(deps?.hostRetrySlot ? { hostRetrySlot: () => deps.hostRetrySlot(job) } : {}),
+				...(deps?.noteRunSlot ? { noteRunSlot: (held) => void deps.noteRunSlot(job, held) } : {}),
 				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
 				// Issue #1308: the tip the run starts from, for its outcome. Handed the queue's own job, whose id and data name the run.
 				...(deps?.outcomes ? { noteOutcomeStart: () => void deps.outcomes.noteStart(job) } : {}),
@@ -3080,12 +3083,22 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await noteRetry(job, { project });
 				throw loop;
 			}
+			// Issue #1422: the last attempt of a job its machine lost is not its end. Asked before anything is settled or recorded,
+			// since what a job's end does (its folder's task, its work record, its comment, its inbox) cannot be taken back. An
+			// earlier one whose container nobody saw end is asked too: it may finish its work, so the queue's own retry of it, which
+			// waits for no proof, is called off where the machine is the cause.
+			const lastTry = attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1);
+			if (retryable && typeof deps?.hostWait === "function" && (lastTry || error.reason === "container-detached")) {
+				const waits = await Promise.resolve().then(() => deps.hostWait(job, error, { asked: containerAsked })).catch(() => null) ?? null;
+				if (lastTry || waits) error.hostWait = waits;
+				if (waits && !lastTry) job.discard();
+			}
 			await settleSteer({ error });
 			recordAfterGate({ job, error, startedAt, endedAt: new Date().toISOString() });
 			if (error instanceof InfraRetry) {
 				// Retryable: BullMQ retries per attempts, after its backoff. The retry's reason is recorded first (issue #737),
 				// since BullMQ delays the job itself after this throw, where no gate of ours can say why.
-				await noteRetry(job, { project });
+				if (!error.hostWait) await noteRetry(job, { project });
 				throw error;
 			}
 			// A non-retryable, non-infra error (our bug) must not retry forever. UnrecoverableError
@@ -3562,6 +3575,8 @@ export function makeLiveProcessors() {
 			}
 			return null;
 		},
+		/** The jobs whose processor runs in this process, each with the attempt it is: `[{ job, attempt }]`. */
+		list: () => [...active].map(([job, { attempt }]) => ({ job, attempt })),
 		cancel(job, reason) {
 			const entry = active.get(job);
 			if (!entry) return false;

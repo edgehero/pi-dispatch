@@ -983,6 +983,7 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	const deadline = statusDeadline(deadlineMs);
 	const within = deadline.within;
 	const { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } = status ? await import("./consumer-status.mjs") : {};
+	const { readDiskHolds, disksWords } = status ? await import("./disk-doctor.mjs") : {};
 	const { readPollerFacts } = status ? await import("./poller-facts.mjs") : {};
 	// EVERY queue this deployment drains (issue #57), not just the shared one. This is the kill switch:
 	// pausing `pi-jobs` alone would stop forge deliveries while a named host's cron, chained children
@@ -1033,6 +1034,8 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 	// does not answer cannot spend the queues' share of the deadline. The probe stays open until it ends (the `finally`);
 	// `pause` and `resume` are done with it here.
 	const consumersRead = status ? readConsumerStatus(probe, fleet?.hosts ?? [], { now: () => Number(now()), timeoutMs: within(CONSUMER_READ_TIMEOUT_MS) }) : null;
+	// Issue #1422: a machine whose disk is nearly full takes no new job, and no queue is paused for it, so it is said here.
+	const diskHoldsRead = status ? readDiskHolds(probe, fleet?.hosts ?? [], { timeoutMs: within(CONSUMER_READ_TIMEOUT_MS) }) : null;
 	if (!status) probe.disconnect?.();
 	const blind = fleet?.unreachable ?? null;
 	// The registry's rows that were not read in time (issue #1062, `readLiveHosts`' `incomplete`): their hosts' queues may
@@ -1089,11 +1092,12 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			// answered by then is null here, never a zero or a running queue: "wait until status shows no active job" must not
 			// be satisfied by a count nobody read.
 			const { readStatusWaiting, STATUS_WAITING_TIMEOUT_MS } = await import("./status-waiting.mjs");
-			const [rawStates, rawPer, waiting, consumers] = await Promise.all([
+			const [rawStates, rawPer, waiting, consumers, diskHolds] = await Promise.all([
 				answeredWithin(queues.map((q) => q.isPaused()), within(deadlineMs)),
 				answeredWithin(queues.map((q) => q.getJobCounts("waiting", "active", "paused", "delayed", "failed")), within(deadlineMs)),
 				readStatusWaiting(queues, { now: () => Number(now()), timeoutMs: within(STATUS_WAITING_TIMEOUT_MS) }),
 				consumersRead,
+				diskHoldsRead,
 			]);
 			// A queue Valkey answered with an error (issue #1053: its meta key holds a string, say) is one queue not read, named
 			// with that error's code in `queueErrors`, and every other queue is read and summed as usual.
@@ -1119,8 +1123,9 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			// read is `partial`, exit 1; a list that may be short is not a failure by itself, as #964 has it for a switch.
 			const listMayBeShort = blind !== null || registryShort !== null || Boolean(existing?.incomplete);
 			const errored = Object.keys(codes).length > 0 ? { queueErrors: codes } : {};
-			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers };
+			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, ...(diskHolds?.length === 0 ? {} : { diskHolds }), pollers };
 			write(`${JSON.stringify(out)}\n`);
+			for (const hold of diskHolds ?? []) process.stderr.write(`warning: ${label}${hold.host} starts no new job: its disk is nearly full (${disksWords(hold.volumes)}), since ${hold.since}. It cleans up by itself and goes on when there is room (issue #1422).\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as
 			// it does for a Valkey that refuses the connection: a queue answered with an error is a queue it found and did

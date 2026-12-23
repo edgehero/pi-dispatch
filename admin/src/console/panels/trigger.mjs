@@ -8,7 +8,7 @@ import { refusalLine } from "../../words.mjs";
 import { planTriggerAdd } from "../../write-plans.mjs";
 import { triggerBundleOf } from "../../read-model.mjs";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
-import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
+import { labelsHeld, triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
 import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
 import { fileTrouble } from "./config.mjs";
@@ -187,6 +187,8 @@ export const HAND_FIELDS = Object.freeze([
   "auxiliaryModels",
   // Issue #1394: the named locks its jobs hold one at a time.
   "locks",
+  // Issue #1321: the labels a machine must hold to run its jobs.
+  "requires",
   // Issue #1409: the thinking level its jobs ask pi for; each model runs at the nearest level it has.
   "thinkingLevel",
   // Issue #1310: a second agent's review of each head after its checks, which spends on its own: a person's, on the Edit tab.
@@ -212,6 +214,7 @@ function personForms(v, t) {
       ${box("image", "Change the job image", "What its jobs run, with their credentials inside: a name and tag or a digest. Empty uses each host's own job image.")}
       ${box("skillsDir", "Change the skills folder", "A folder on each host that runs its jobs. Empty uses none.")}
       ${locksBox(v, t, hidden)}
+      ${requiresBox(v, t, hidden)}
       ${editor("Change another field", actForm("trigger-run-set", { hidden: hidden(null), fields: html`${field("key", "Field", { id: "tr-run-key", options: OTHER_PERSON_KEYS.map((k) => ({ value: k, label: `run.${k}` })) })}${area("value", "Its value, as JSON: a string in quotes, a number, true or false, a list or an object. Empty removes the field.", { type: "json", rows: 3, max: 16384 })}`, label: "Preview the change" }))}
       <p class="muted">${KIND_STAYS_TEXT} A merge grant's mode is switched on its own card. Secret references are written here and never shown back.</p>`;
 }
@@ -226,6 +229,12 @@ function locksBox(v, t, hidden) {
   const others = [...new Set((v.data?.snapshot?.triggers?.triggers ?? []).filter((row) => row?.index !== t.index).flatMap((row) => (Array.isArray(row?.locks) ? row.locks : [])))].filter((name) => !(t.locks ?? []).includes(name)).sort();
   const named = others.length > 0 ? ` Named by other triggers: ${others.join(", ")}.` : "";
   return editor("One at a time with", actForm("trigger-run-set", { hidden: hidden("locks"), fields: field("value", "Locks", { id: "tr-run-locks", type: "list", value: Array.isArray(t.locks) ? t.locks.join(", ") : "", max: 200, hint: `Up to four lock names, a to z, 0 to 9 and hyphen, comma or space separated. Every job of every trigger that names the same lock runs one at a time, on any host. Empty removes them.${named}` }), label: "Preview the locks change" }));
+}
+/** Issue #1321: the labels a live machine holds, in words for a labels box, each with its machines; "" where none was read. */
+export const labelsHeldHint = (v) => { const held = labelsHeld(v?.data?.snapshot ?? {}); return held.length === 0 ? "" : ` Held now: ${held.map((l) => `${l.label} (${l.hosts.join(", ")})`).join(", ")}.`; };
+/** Issue #1321: Only on a machine with, the labels its jobs' machine must hold (`run.requires`), in a box of their own like the locks. */
+function requiresBox(v, t, hidden) {
+  return editor("Only on a machine with", actForm("trigger-run-set", { hidden: hidden("requires"), fields: field("value", "Labels", { id: "tr-run-requires", type: "list", value: Array.isArray(t.requires) ? t.requires.join(", ") : "", max: 200, hint: `Up to four labels, comma or space separated. A machine must hold them all; a job no live machine can run is refused before it spends anything. Empty lets any machine that runs its venue take it.${labelsHeldHint(v)}` }), label: "Preview the labels change" }));
 }
 export function triggerRun(v) {
   const t = trigger(v);
@@ -246,7 +255,7 @@ export function triggerRun(v) {
     html`${triggerGetsDrawn(v) ? html`<p>${triggerGetsHolds(v)} Its form is on this tab, ${Number.isSafeInteger(v.query?.index) ? html`<a class="link" href="${`${hrefOf("trigger-history", { index: v.query.index })}#p-wah-gets`}">History</a> says what each machine gives them` : "History says what each machine gives them"}, and Every field below lists each field.</p>` : null}<h3>Set by a person here</h3>
       ${personForms(v, t)}
       <h3>Its runs' sandbox</h3>${t.retainSandbox === false ? facts([["Sandbox", "not kept after a run"]]) : null}
-      ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}
+      ${hostRows.length ? facts(hostRows.map((h) => [h.name, `${h.backend ?? "venue not published"}${h.deploymentDefault ? " (that host's deployment default)" : " (trigger override)"}; ${h.blessed === null ? "blessing not published" : h.blessed ? "blessed" : "not blessed"}${h.lacksLabels ? `; without ${h.lacksLabels.join(", ")}` : ""}${h.capabilityUnknown ? "; required profile capabilities not published" : ""}${h.backend && BACKENDS[h.backend] ? `; ${Object.entries(BACKENDS[h.backend].serves).map(([key, value]) => `${key}: ${value === "image" ? "with the image" : value}`).join(", ")}` : ""}`])) : html`<p>No live host blessing facts are available.</p>`}
       <p>These live host declarations show published venue choices; a host that does not bless the selected venue refuses it before spend. ${t.runKind === "local" ? "Only the worker named by run.worker may run this local command. Its source forge supplies a wake-up, not a cloned workspace." : t.type === "cron" && t.repository ? "The schedule's owning host runs this cron trigger: the only host, or the one its run.worker names on a fleet. Its job clones the repository like any forge job." : t.type === "cron" ? "The schedule's owning host runs a cron trigger's local folder; the registry alone does not prove which host has that folder." : isAgent(v) ? null : "Hosts missing its required secret or wait profile are excluded where their capability list is published."}</p>
       ${isAgent(v) && !t.backend
         ? html`<p>The deployment’s default venue is ${AGENT_UNREAD}.</p>`

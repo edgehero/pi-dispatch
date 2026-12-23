@@ -14,7 +14,7 @@
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
-import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
+import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpMachineText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -204,7 +204,7 @@ function followUpTiles(view, card, record, needsFollow) {
   if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.`, acts: open ? stopAct(view) : null })];
   const why = followUpWhyText(f);
   const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
-  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, ${followUpNthText(f)}${Number.isSafeInteger(f.limit) ? ", within the task's limit" : ""}.` })];
+  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, ${followUpNthText(f)}${Number.isSafeInteger(f.limit) ? ", within the task's limit" : ""}.${followUpMachineText(f) === null ? "" : ` It was placed on ${f.machine}, which is not running, and goes ${followUpMachineText(f)}.`}` })];
   if (f.word === "stopped") {
     if (needsFollow) return [];
     if (chosen !== null && !followUpEndLeft(f)) return [tile({ title: "A person ended this task", text: why })];

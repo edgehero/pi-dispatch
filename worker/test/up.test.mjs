@@ -1,3 +1,4 @@
+import { IMAGE_RECORD_FILE } from "../src/image-record.mjs";
 import { test } from "node:test";
 import { readPackagedGrantHelper } from "../src/egress-conf-copy.mjs";
 import assert from "node:assert/strict";
@@ -892,6 +893,8 @@ test("registryQualified: the docker reference grammar's registry host (#523 revi
 	for (const s of ["pi-job:2.1.0", "my.job:dev", "team/job:7", "edgehero/pi-job:latest", "ghcr.io", "local/job"]) assert.equal(registryQualified(s), false, s);
 });
 
+// Issue #1422: what was just pulled is read by its name, so its id can join the images a later cleaning may remove.
+const PULLED_READ = ["docker", "image", "inspect", "--format", '{"id":{{json .Id}},"config":{{json .Config}}}', "ghcr.io/edgehero/pi-job:latest"];
 test("up: PI_JOB_IMAGE unset, empty or pi-job:latest is today's default: pi-job:latest checked, ghcr's latest pulled and tagged (#523)", async () => {
 	for (const [label, env, files] of [
 		["unset", { PI_PROVIDER: "anthropic" }, {}],
@@ -900,7 +903,19 @@ test("up: PI_JOB_IMAGE unset, empty or pi-job:latest is today's default: pi-job:
 	]) {
 		const h = harness({ env, files, plan: { ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
 		assert.equal(await h.run(), 0, label);
-		assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG]], label);
+		assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG], PULLED_READ], label);
+	}
+});
+
+test("up: an official image it pulled into Docker is recorded by its id, and one from another registry is not (#1422)", async () => {
+	const id = `sha256:${"a".repeat(64)}`;
+	const answer = { code: 0, output: JSON.stringify({ id, config: { Labels: { "dev.pi-dispatch.family": "pi-job" } } }) };
+	for (const [image, ref] of [[undefined, "ghcr.io/edgehero/pi-job:latest"], [PINNED, PINNED], ["registry.example/team/job:7", null]]) {
+		const h = harness({ env: { PI_PROVIDER: "anthropic", ...(image ? { PI_JOB_IMAGE: image } : {}) }, plan: { "docker image inspect --format": answer, ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
+		assert.equal(await h.run(), 0);
+		const text = h.store.get(`/deploy/${IMAGE_RECORD_FILE}`);
+		if (ref === null) assert.equal(text, undefined, "nothing of this deployment's");
+		else assert.deepEqual(Object.entries(JSON.parse(text).images).map(([key, r]) => [key, r.by, r.family]), [[id, "pulled", "pi-job"]], ref);
 	}
 });
 
@@ -944,7 +959,7 @@ test("up: the shell and .env spelling the SAME image differently is not a disagr
 	const h = harness({ env: { PI_PROVIDER: "anthropic", PI_JOB_IMAGE: "" }, files: { "/deploy/.env": "PI_JOB_IMAGE=pi-job:latest\n" }, plan: { ...green, "docker image inspect": 1, "docker pull": 0, "docker tag": 0 }, listening: true, argv: ["--yes"] });
 	assert.equal(await h.run(), 0);
 	assert.doesNotMatch(h.text(), /cannot tell which job image/);
-	assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG]]);
+	assert.deepEqual(imageCalls(h), [["docker", "image", "inspect", "pi-job:latest"], ["docker", ...PULL], ["docker", ...TAG], PULLED_READ]);
 });
 
 test("up: a PI_JOB_IMAGE from this shell only says an installed service reads .env instead (#523 review)", async () => {

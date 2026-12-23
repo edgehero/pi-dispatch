@@ -180,6 +180,28 @@ test("overlay-set and overlay-unset write this host's settings.json through its 
 	assert.equal(fs.readFileSync(broken.settingsPath, "utf8"), "{ not json", "a file the reader refuses is never written over");
 });
 
+test("a person gives a machine its labels and its line through the same two operations, and an arch: label or a second line is refused (#1321)", async () => {
+	const h = harness({ settings: JSON.stringify({ version: 1, maxTurns: 20 }) });
+	const set = async (key, value) => {
+		const plan = await h.ops.plan("overlay-set", { key, value });
+		assert.equal(valid("overlay-set", "plan", plan), true, JSON.stringify(plan));
+		assert.equal((await h.ops.apply("overlay-set", { key, value }, plan.digest)).state, "applied");
+		return plan.plan;
+	};
+	assert.deepEqual(await set("hostLabels", "gpu, rack-2"), { key: "hostLabels", before: { set: false, value: null }, after: { set: true, value: "gpu, rack-2" } });
+	assert.deepEqual((await set("hostLabels", "gpu big")).before, { set: true, value: "gpu, rack-2" });
+	await set("hostDescription", "The Mac mini under the stairs, it hums");
+	const { version: _v, ...held } = JSON.parse(fs.readFileSync(h.settingsPath, "utf8"));
+	assert.deepEqual(held, { maxTurns: 20, hostLabels: ["gpu", "big"], hostDescription: "The Mac mini under the stairs, it hums" });
+	assert.deepEqual(h.scheduled, [], "no restart: the next beat says it");
+	// Eight labels of 32 characters, the longest there is, fit the request.
+	await set("hostLabels", Array.from({ length: 8 }, (_, i) => `${i}`.padEnd(32, "x")).join(", "));
+	for (const [key, value] of [["hostLabels", "arch:arm64"], ["hostLabels", "GPU"], ["hostLabels", "a b c d e f g h i"], ["hostLabels", "gpu gpu"], ["hostDescription", "a\nb"], ["hostDescription", "x".repeat(81)], ["hostDescription", "a\u202eb"], ["maxCostUsd", "1".repeat(129)]]) assert.deepEqual(await h.ops.plan("overlay-set", { key, value }), { state: "refused", reason: "invalid-value" }, `${key} ${value.slice(0, 12)}`);
+	const gone = await h.ops.plan("overlay-unset", { key: "hostDescription" });
+	assert.equal((await h.ops.apply("overlay-unset", { key: "hostDescription" }, gone.digest)).state, "applied");
+	assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(h.settingsPath, "utf8")), "hostDescription"), false);
+});
+
 test("overlay-unset says what applies after it where that lifts the turn limit, and no other plan carries more than its three fields (#1456)", async () => {
 	const under = { maxTurns: "none", dailyCap: 25, weeklyCap: null, concurrency: 3 };
 	const h = harness({ settings: JSON.stringify({ maxTurns: 20, dailyCap: 5, weeklyCap: 40, concurrency: 4 }), settingsUnder: () => under });

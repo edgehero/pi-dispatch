@@ -418,6 +418,36 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
 
+**A trigger can choose its machine** ([which machine runs it](triggers.md#which-machine-runs-it), #1321), by labels you give your
+machines and by the venue it names. On more than one machine:
+
+- **Order: every worker before the receiver and the console.** A trigger that names a venue is sent to a machine that runs it
+  only once every live worker runs this release. Until then its jobs go where they went.
+- **After the upgrade**, a trigger with `run.backend` no longer runs or fails by which worker is free, and doctor on a machine
+  without that venue no longer fails for it while another one runs it. You change nothing.
+- **Follow-ups, roadmap drive starts and reviews go to the right machine too**, once every live worker runs this release. This
+  also closes an older gap: a follow-up or a drive start of a trigger with a [secret or wait profile](multi-host.md) went to
+  any machine, and one without the profile refused it.
+- **A machine that was off during the upgrade: upgrade it before its worker starts.** An older worker looks for work on the shared
+  queue only. It does not see a follow-up, drive start or review that waits on a machine's own queue, and can start it a second
+  time, which you pay for twice. If its worker starts by itself with the machine, upgrade right after you switch it on, and look for two runs of
+  one task.
+- **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
+  or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
+  `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
+
+**A machine keeps its own disk free** ([how](sizing.md#a-machine-keeps-its-own-disk-free), #1422). This is on after the upgrade.
+
+- **Check each machine's disk first.** Below 5% or 10 GB free, whichever is less, a worker starts no new job, and below 15% or 30 GB it
+  cleans up. Set `PI_DISK_CRITICAL_PERCENT=0` or `PI_DISK_LOW_PERCENT=0` in `.env` to switch either off.
+- **Pin a kept sandbox you still need.** On a disk under 15% or 30 GB free, sandboxes go before their window is over.
+- **Two deployments on one Docker**: upgrade both. One of an earlier release does not say which images it uses.
+- **Workers on the shared queue: upgrade them together.** A job a machine lost goes back in line once and keeps the run it was counted
+  for. An older worker that takes it from the shared queue does not know that, and counts it a second time against your limit on runs.
+- **Images pulled before this release have no mark**, so none of them goes by itself until a person ticks it.
+- **`PI_ON_FAILURE`** is also called when a machine stops taking jobs, at most once a day for a disk, with `host-disk-` and the disk (`host-disk-docker`) where a job's id stands. A script that looks up the job should expect that.
+- **Only the worker needs this release** to clean up. The console needs it to say which machine holds its jobs, and to cancel a job that waits for its machine.
+
 What it stores is [below](#next-release).
 
 ### Hosts a job may reach, at three levels, and what was refused (#1416)
@@ -1461,6 +1491,33 @@ Release numbers come from the git tags.
 | `/api/state` | New `refusedHosts`: whether the counts were read, whether the proxies record refusals now, and three numbers. No host. |
 | Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
 | Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |
+
+#### A machine keeps its own disk free (#1422)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW, all in `host:*`: `host:disk:<host>`, `host:disk-held:<host>`, `host:retry:<host>`, `host:retry-hosts`, `host:retried:*`, `host:retry-slot:*`, `host:ran:*`, `host:fault:<host>` ([backup](backup.md)). They expire by themselves. An earlier release does not read them. |
+| `.pi-dispatch-images.json` | NEW, in the deployment folder: the images this machine may remove. Deleting it is safe: nothing goes until it is written again. |
+| A Docker volume `pi-dispatch-images-*` | NEW, one a deployment, empty: its labels say which images the deployment uses. Delete only that of a deployment that is gone. Without it, another deployment on that Docker can remove an image this one names, until the worker writes it again (within an hour, or as its triggers change). |
+| Run records | A record gains `hostWait` while its job waits for its machine; an earlier release ignores it. |
+| Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
+| Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
+| Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
+
+#### Machine labels, and a job placed by its venue (#1321)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.requires` needs version 24, which a write of the console or the panel sets. A file without it keeps its version. |
+| Job data | A job of a trigger with `run.requires` carries the labels and is version 28: a worker of an earlier release holds it (`newer-release`) instead of running it anywhere. Every other job is byte for byte what it was. |
+| `settings.json` | Two new optional keys, `hostLabels` and `hostDescription`, each machine's own. No version moves: an earlier worker ignores them, and an earlier console or panel keeps them when it writes. |
+| `host:h:<name>` | `caps` gains `b:<venue>` and `l:<label>`, which an earlier reader skips, and `description` is new. The row is rewritten every 15 seconds. |
+| Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included, and `lacks`, the labels a machine that refused the job did not hold. An earlier release reads the record without them. |
+| `work:*`, `roadmap:<p>:drive:claims` | A follow-up's entry and a drive claim gain `queue` where the job is on a machine's own queue. Without one they are what they were. An entry given up because its machine was gone for an hour gains `gone`, and the item's state the machine's name, `machine`: an earlier release reads past both. |
+| `roadmap:<p>:drive` | A row gains `passed`, the items passed over for their machine, and the reason `waits-for-machine`, which an earlier console shows as not known. |
+| `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
+| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
+| Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
 
 #### A set of questions (#1566)
 

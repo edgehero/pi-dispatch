@@ -1880,6 +1880,18 @@ adversarial passes did.
   (a `run.waitFor` profile only that host declares) loses the route it had and takes the shared queue, where a
   host without the profile can pop it and refuse. **Upgrade the workers before the receiver** (and the console,
   whose re-run routes by the same rule).
+- **AMENDED 2026-12-23 (#1321)**: a job that names a venue (`run.backend`) or labels (`run.requires`) is placed by the same
+  rule with the same four abstentions, as `b:` and `l:` needs (`REQ-MACHINE-LABELS`, `INT-HOST-REGISTRY-CONTRACT`); before, a venue
+  only some hosts bless was a coin toss that refused the job. A job that asks for neither is placed byte for byte as before.
+  On a fleet where some live worker publishes no venue, a venue is not judged at all. **Upgrade the workers before the
+  receiver and the console**: with every worker first, no job goes to a host for having said more than another. **The jobs a
+  worker starts by itself are placed by it too** (a follow-up, a roadmap drive's start, a review), one function for all
+  (`job-placement.mjs`). They went to the shared queue whatever they needed, a secret or a wait profile included, so on a fleet
+  where one host has the profile a follow-up or a drive start could be refused by another: that gap is closed with it. A
+  review carries no profile. A queue's own dedup is what keeps such a job from being paid for twice, and it holds on one queue
+  only, so the queue is written on the claim before the job is added, a later try adds where the claim says, and a claim
+  whose host is gone waits and says so. While a worker of an earlier release is live they go to the shared queue, the only one it
+  looks on.
 - **Deliberately NOT routed either way**: `run.resume`. A session key is `sha256(kind, repo, ref)`, and the
   store itself records that it is "not random... anyone who knows the repository and the branch can compute
   it" -- so publishing keys to route on would disclose which repositories and branches a deployment works
@@ -3561,3 +3573,4 @@ adversarial passes did.
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`OQ-062` AMENDED**, still OPEN: the grant helper's load measured on Docker and rootless Podman, with what was not; two workers beside one proxy, a secret in small pieces, and the moment after a re-attach added; a helper that does not answer refuses now. **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can ask a host to open or close a host of everyone's (`egress-lists`). |
+| 2026-12-23 (#1321, machine labels) | **`OQ-032` AMENDED** (it stays CLOSED): a venue and labels are placed by the same rule and abstentions, a mixed fleet leaves the venue out, the upgrade order, and the jobs a worker makes itself, placed by the same function with the queue kept on their claim, which closes the same gap for a secret or wait profile. |

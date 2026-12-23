@@ -58,6 +58,67 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   operator diagnosis, not permission to restart or replay a paid job.
 - **Traces to:** `DES-CONSUMER-LIVENESS`, `DES-RETENTION-SWEEPS-ON-A-TIMER`, `INT-HOST-CONSUMERS`.
 
+## REQ-DISK-KEEPS-ITSELF-FREE
+
+- **Statement (#1422, NEW 2026-12-23)**: a machine shall keep its own disk free of what pi-dispatch left on it, and shall
+  start no job on a disk that is nearly full, without a person doing anything.
+- **What it measures**: the disk under each folder it writes to, Docker's own disk (which may be a virtual machine's) and, on
+  Podman, its store; and what of Docker's disk and its folders is build cache, kept sandboxes, job images, files of runs,
+  Valkey and other. Every read is bounded in time. What did not answer is `not read`, never empty or full.
+- **What it removes, in this order, until there is room**: kept sandboxes, the oldest first and before their window is
+  over; files of runs whose own time is over; images nothing names; build cache Docker did not use within
+  `PI_BUILD_CACHE_KEEP_HOURS` (72).
+- **What it never removes**: a sandbox a person pinned, one an open question holds, one younger than ten minutes; a file whose
+  time is not over; an image without pi-dispatch's own mark that no person ticked (decided by the owner, 2026-12-23); an
+  image an automation, switched off or on, a resident, a kept sandbox, a job in line, an open question, a task or
+  `PI_JOB_IMAGE` names; one a container uses, a stopped one too; and the newest version before the one in use of each family. Nothing is
+  forced. Where the images, the names or the containers could not all be read, no image goes: a file or folder that is missing,
+  does not read or is half read is not read, the triggers file too. A deployment that has none removes no image, and doctor says so. An image that
+  another deployment on the same Docker names or has on its list stays too.
+- **When** (decided by the owner, 2026-12-23): below `PI_DISK_LOW_PERCENT` (15) or `PI_DISK_LOW_GB` (30) free, whichever is less, worked
+  out for each disk in bytes, at once and at every `PI_SWEEP_INTERVAL_HOURS`, 0 included; the images also on the timed
+  sweep. A thing goes only for the full disk that holds it. After every cleaning it rests 15 minutes; a person's Clean up waits
+  for no rest, and a timed sweep that found nothing starts none. A percentage of `0` switches the mark off, `0` GB leaves the
+  percentage alone.
+- **The hold** (decided by the owner, 2026-12-23): below `PI_DISK_CRITICAL_PERCENT` (5) or `PI_DISK_CRITICAL_GB` (10) free, whichever is
+  less, worked out for each disk in bytes, this worker alone takes no new job from any queue it serves. What runs goes on,
+  cleaning goes on and no queue is paused. It takes jobs again by itself a quarter above that limit, at least 2 GB above it, and
+  never above the clean-up mark. Its limit is itself always under that mark, whatever the settings ask, and doctor says where it was
+  brought down. It outlives a restart. It ends only on a reading that shows room, or once that runtime never answered for a
+  day; a Docker with no image left to measure its disk with ends nothing, and doctor says what to do.
+  The owner gets at most one notice a day for one disk, which names it, for a disk that fills during a hold too. A person's pause and a shutdown are
+  apart from it, and neither ends the other. `status`, doctor, the console and its state say which disk, how much is free and
+  that nothing starts.
+- **No room at all** is 1% or 2 GB free, whichever is less, and never above the hold's limit, so no job starts while a lost job
+  waits for that disk. A checkpoint of a durable run leaves half the hold's limit free, so a run that may start can save.
+- **A person's Clean up**: a host request that shows what goes and why the rest stays, and removes no more than it showed.
+- **Traces to**: `DES-DISK-CLEANS-ONLY-ITS-OWN`, `INT-HOST-DISK`, `INT-HOST-REQUESTS`, `REQ-CONSUMER-LIVENESS`.
+
+## REQ-HOST-FAULT-RUNS-AGAIN-ONCE
+
+- **Statement (#1422, NEW 2026-12-23)**: a job that failed because its machine's Docker did not answer, or its disk had no
+  room, shall go back in line once, by itself, when that machine is well, and its item shall say that the machine
+  stopped it and not the task.
+- **A signal is no proof by itself**: a person's kill, a timeout, a cancel and a kill for memory end a container with 137 or 143 too.
+  It counts only where the runtime itself does not answer at that moment.
+- **Acceptance**: once, whatever happens after it; only a job that is run again after an infrastructure failure at all
+  (`CONST-RETRY-INFRA-ONLY`), after its own tries, or in place of the next one where nobody saw its container end; **only with proof that its container was cut short by the machine, or never
+  started**; only when that container is gone from the machine that ran it; under the run slot its lost attempt holds, never a
+  second one (`CONST-BUDGET-BEFORE-TOKENS`). An exit nobody saw, of a container that ended by itself, is no proof: the job then
+  ends in words and a person decides. The machine is the runtime of the job's own venue, and a fault from before the attempt began
+  never counts. A stall is taken only by the machine the job ran on. The claim, the slot and the wait belong to one job, not
+  to an id that can come back.
+- **The job has not ended while it waits**: its record says what it waits for (`hostWait`), and nothing that a job's end does is
+  done: no lifecycle `ended`, no final edit, no folder task or follow-up closed, no receipt. All of it is done once, when the job
+  is given up on. That is after a day, also while Docker stays down, and by any other worker where the job's own machine does not come back, exactly once
+  between them.
+- **Its item is being worked while it waits**: a dated start, drive, a follow-up, a repeating start and an approval treat such a job as one in
+  line, until a person cancels it.
+- **A person may cancel it** with `pi-dispatch cancel` or in the console; it then never runs once more.
+- **And**: a job this queue calls failed whose container still runs on this machine has that container stopped, unless this
+  worker itself saw the stall and waits for its processor.
+- **Traces to**: `DES-HOST-FAULT-IS-NOT-THE-TASKS`, `INT-HOST-DISK`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## REQ-QUEUE-BURST-NO-DROP
 
 - **Statement**: 50 deliveries arriving within 60 seconds shall produce 50 durably queued jobs. None
@@ -7918,6 +7979,45 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the second is deferred `lock-busy`, naming the first, until the first's container is gone, and then starts. No two
   containers holding the lock overlap, including after the holder's worker is killed and restarted while it holds the
   lock, and including when the second job is taken by a host whose triggers file does not name the lock.
+
+## REQ-MACHINE-LABELS
+
+- **ADDED 2026-12-23 (#1321).** Why: a fleet with one machine that runs OpenShell, or one amd64 box among arm64 ones, could not
+  say which machine a trigger's jobs need. A worker that did not bless the venue took the job off the shared queue and
+  refused it for good, so the same trigger ran or failed by which worker was free.
+- **Statement**: A person may give a machine up to eight **labels** in its own settings, and a trigger may require up to four
+  (`run.requires`, `INT-TRIGGERS-FILE-CONTRACT`), all of which the machine must hold. Its architecture is a label nobody types,
+  `arch:arm64` or `arch:amd64`, as the container runtime of its default venue names it. A job shall be placed, at enqueue,
+  on a live machine that blesses its venue and holds its labels, by the one rule secret and wait profiles are placed by
+  (`OQ-032`, `INT-HOST-REGISTRY-CONTRACT`), wherever a job is made for a forge: the receiver, a console re-run, a new task, a
+  follow-up, a roadmap drive's start and a review.
+- **Placed once** (`CONST-BUDGET-BEFORE-TOKENS`): a job a worker starts by itself keeps the queue it was placed on with its claim,
+  written before the job is added. A later try, on any worker and whatever the fleet is by then, shall add it there and nowhere
+  else. Where that machine is gone, the start shall wait for it and say so (`machine-away`), and a review shall end without a
+  verdict at its deadline and say so; neither is ever a second paid start.
+- **None waits for good unsaid**: a follow-up whose job is in no queue is given up after an hour without its machine, and its task
+  asks a person; a job that is in that machine's queue is never given up. A claim given up is refused at any later pickup, so a
+  machine that comes back does not run it beside what the person chose. The task's card and page name the machine, and doctor says
+  how many follow-ups wait for one that is gone. Drive passes over an item whose machine is gone or whose machine's queue is paused,
+  names it, and tries the next of Now; the item leaving Now frees its claim.
+- **Unchanged without either field**: a job that names no venue and no label shall be placed exactly as before.
+- **Refused before it spends** (`CONST-BUDGET-BEFORE-TOKENS`): a worker that takes a job it lacks a label for refuses it
+  `host-requirement-unmet` before a token is minted or anything reserved. Returned, never retried
+  (`CONST-RETRY-INFRA-ONLY`): the same machine would refuse it again. One case is the machine's own trouble and not the job's:
+  its runtime did not say its architecture and that is all that is missing, which is an infrastructure retry. A venue no
+  machine runs keeps `backend-unblessed`.
+- **Said before a job fails**: doctor warns of a trigger no live host can run, for its venue or a label, or because its secret or wait profile is on another host than they are, and the automation's
+  page says which live machines can run its jobs or that no live host can. Neither says that none can while a machine was not
+  read, the page says what it did not read, and neither says it while a live worker of an earlier release has not said which venues it runs. A run's record keeps what its job asked (`needs`).
+- **A person's alone**: no tool a model calls sets a label, a description or `run.requires`. Taking a label off a trigger is said
+  as a widening: its jobs, with their credentials, may then run on more machines.
+- **A machine's description** is one line for a person, at most 80 characters, and reaches a person's page and nothing else. One in the settings file that breaks the rule is left out, and
+  refuses no job.
+- **Not in this**: GPU or size as a need of their own, a sandbox runtime such as gVisor, and placing a job on the machine that owns a
+  subscription.
+- **Acceptance**: with two workers, one of which blesses the venue or holds the label, 20 deliveries all run on that one; a
+  label nobody holds is refused with nothing reserved, and doctor warns; a deployment with neither field places every
+  recorded case as the release before.
 
 ## REQ-TRIGGER-THINKING-LEVEL
 
@@ -15995,7 +16095,11 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1321, machine labels) | **`REQ-MACHINE-LABELS` NEW**: a machine's labels and description, `run.requires`, where a job is placed that it is placed once and what becomes of it when its machine is gone, the refusal before spend, and what doctor and the automation's page say. **UNCHANGED, checked**: `REQ-NAMED-LOCKS` (a lock is judged after placement, as it was). |
 | 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: three levels of lists, a block that wins, refusals recorded with secrets taken out, who reads them, and a job whose lists do not hold refused before it spends. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: three person-only actions, and a member change of a project with lists. **`REQ-CONSOLE-SECURITY` AMENDED**: hosts for operators, counts for everyone else. **UNCHANGED, checked**: `REQ-PRIVATE-ENDPOINTS` (its rules stand before the job's own hosts; a block of the host shuts a granted endpoint too, as a block shuts everything), `REQ-RESIDENT-SERVICES` (a resident has no project list and no automation list; everyone's block holds for it). |
 | 2026-12-23 (#1416, after its review) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a refused host is stored only where the job is certain by time and its secrets are at hand; the proof covers the helper and squid's last read of the blocklist; a blocklist that cannot be read stops no job without a list and is said loudly; `egress-helper-outdated`. **`REQ-CONSOLE-SECURITY` AMENDED**: `refusedHosts` carries closed words beside its numbers. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`REQ-DISK-KEEPS-ITSELF-FREE` NEW** and **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` NEW**: what a machine measures, removes and never removes, the hold on new jobs and its end, and the one run a job gets back that its machine lost. **UNCHANGED, checked**: `REQ-CONSUMER-LIVENESS` (a held consumer reads `paused`, never dead). |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED** by the owner's decision of 23 December: a machine cleans up below 15% or 30 GB free and holds new jobs below 5% or 10 GB, whichever is less, for each disk in bytes. This CHANGES the issue's own line 45 ("back above the low-water mark, jobs start again"): they start again a quarter above the hold's limit, at least 2 GB, never above the clean-up mark. Also NEW: one notice a day for a disk, 15 minutes of rest after a cleaning, only a full disk that holds the thing, missing is not empty, and another deployment's images. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: no second run without proof, the job has not ended while it waits, and a person may cancel it. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED**: a missing triggers file is always not read; the hold's limit is always under the clean-up mark; a hold ends only on a reading that shows room or after a day without an answer; a second disk has its own notice. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: a signal counts only where the runtime does not answer at that moment, a waiting job counts as live for whatever would start its item again, and any worker ends one whose day is over. |

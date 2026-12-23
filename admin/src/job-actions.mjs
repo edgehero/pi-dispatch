@@ -61,6 +61,7 @@ import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
+import { cancelLost, lostJobsOf, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
@@ -623,6 +624,8 @@ function runFieldsOf(entry, flow, repo) {
     // Issue #1409: the thinking level the trigger asks for, as the filters carry it; each model the job runs on takes the
     // nearest level it has, so a console job thinks exactly as a receiver one does.
     ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
+    // Issue #1321: the labels its machine must hold, which `forgeQueueName` places the job by, as the receiver would.
+    ...(run.requires !== undefined ? { requires: run.requires } : {}),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),
@@ -670,8 +673,9 @@ function runFieldsOf(entry, flow, repo) {
 // carries it; a managed fork's chosen level is not a folder run's to keep.
 // Issue #1456: and the run's own turns and dollar cap, whatever they say. Dropped, a run started at 5 turns, or a chained child
 // under its parent's cap, ran again under the deployment's, which may be no limit at all.
+// Issue #1321: and the labels its machine must hold, so work that needs a gpu is refused on a machine without one again too.
 export function randomRerunFields(data) {
-  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}) };
+  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
   if (data.modelSelection === undefined && data.auxiliaryModels === undefined) return allowance;
   return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...allowance };
 }
@@ -699,6 +703,8 @@ function runFieldsSummary(job) {
     ...(Array.isArray(job.locks) && job.locks.length > 0 ? { locks: job.locks } : {}),
     // Issue #1409: the thinking level it asks for, a closed word.
     ...(typeof job.thinkingLevel === "string" ? { thinkingLevel: job.thinkingLevel } : {}),
+    // Issue #1321: the labels a machine must hold to take it.
+    ...(Array.isArray(job.requires) && job.requires.length > 0 ? { requires: job.requires } : {}),
     ...(job.mayMerge === true ? { mayMerge: true } : {}),
   };
 }
@@ -1220,6 +1226,8 @@ export async function queuedAlready(queues, match) {
         if (jobs.length > ALREADY_PER_STATE) cut = true;
         for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) hits.push(job);
       });
+      // Issue #1422: one that waits for its machine is in none of those states, and runs once more.
+      for (const job of await lostJobsOf(q)) if (match(job, "waiting")) hits.push(job);
     }
     hits.sort((x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0));
     if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null };
@@ -1322,6 +1330,11 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
     // answering, and its socket is dropped at once when the preview's own timer fires first.
     redis = boundedClient(redisFn, url);
     const state = await found.job.getState().catch(() => "unknown");
+    // Issue #1422: a job its machine lost has failed, and runs once more by itself: that wait is cancelled as a queued job is.
+    const lost = state === "failed" ? await lostWaitOf({ redis, queue: found.queue, job: found.job }) : null;
+    if (lost !== null && !lost.row.cancelled) {
+      return { plan: { jobId, queue: found.queue, state, held: false, machine: lost.host, attemptsMade: countOf(found.job.attemptsMade) ?? 0, stalledCounter: countOf(found.job.stalledCounter) ?? 0, kind: JOB_KIND_RE.test(found.job.name ?? "") ? found.job.name : null, target: targetOf(found.job.data), waiting: null } };
+    }
     if (!WAITING_STATES.includes(state)) return { refusal: cancelQueuedRefusal("notQueued", { jobId, state }), status: 409 };
     const q = fleet.queueOf(found.queue);
     const refusal = await neverStartedRefusal(found.job, jobId, { redis, q });
@@ -1520,6 +1533,11 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
     const found = await fleet.find(jobId, expect.queue);
     if (!found || found.queue !== expect.queue) return { invalid: cancelQueuedRefusal("changed", { jobId }) };
     const state = await found.job.getState().catch(() => "unknown");
+    if (typeof expect.machine === "string") {
+      if (state !== "failed" || countOf(found.job.attemptsMade) !== expect.attemptsMade) return { invalid: cancelQueuedRefusal(state === "failed" ? "changed" : "started", { jobId }) };
+      redis = boundedClient(redisFn, url);
+      return { lost: await cancelLost({ redis, queue: found.queue, job: found.job }), queue: found.queue };
+    }
     const moved = movedSince(jobId, expect, found.job, state);
     if (moved !== null) return { invalid: moved };
     // The console's bounded client (issue #987): the removal writes through it (the hold's keys, the defer record), so a
@@ -1537,6 +1555,7 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
   })();
   try {
     const checked = await within(check, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+    if (Object.hasOwn(checked, "lost")) return checked.lost === "cancelled" ? { ok: true, jobId, queue: checked.queue, held: false } : { invalid: cancelQueuedRefusal(checked.lost === "going" ? "started" : "changed", { jobId }) };
     if (!checked.found) return checked;
     const { found, q, state, held } = checked;
     // The state first, then the job's hash (a fresh `getJob`, BullMQ's own reading of `atm`, `stc` and `finishedOn`): a

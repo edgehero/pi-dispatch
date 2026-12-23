@@ -53,6 +53,8 @@ function seed(d) {
 	put(join(d.cwd, "merge-app-test.pem"), "-----BEGIN MERGE KEY-----\n");
 	put(join(d.cwd, "host-seal.key"), "-----BEGIN PRIVATE KEY-----\nhost-a\n", OLD, 0o600);
 	put(join(d.cwd, ".pi-dispatch-upgrade.json"), '{"v":1,"from":[],"to":[]}\n', OLD, 0o600);
+	// Issue #1422: the images this machine may remove, its own alone.
+	put(join(d.cwd, ".pi-dispatch-images.json"), '{"version":1,"images":{}}\n', OLD, 0o600);
 	put(join(d.cwd, "console-tokens.json"), '{"version":1,"tokens":[]}\n');
 	put(join(d.cwd, SEAL_PINS_FILE), '{"version":1,"pins":{"host-a":{"keyId":"0123456789abcdef","at":1}}}\n');
 	// The egress files rendered from the endpoint files, which the proxy mounts; the grant helper keeps its mode.
@@ -261,6 +263,7 @@ test("the seal key goes back only on its own host; the upgrade record, the seal 
 	assert.equal(statSync(join(same.cwd, "host-seal.key")).mode & 0o777, 0o600);
 	assert.equal(readFileSync(join(same.cwd, ".pi-dispatch-upgrade.json"), "utf8"), '{"v":1,"from":[],"to":[]}\n');
 	assert.equal(statSync(join(same.cwd, ".pi-dispatch-upgrade.json")).mode & 0o777, 0o600);
+	assert.equal(readFileSync(join(same.cwd, ".pi-dispatch-images.json"), "utf8"), '{"version":1,"images":{}}\n');
 	assert.match(readFileSync(join(same.cwd, SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
 	assert.equal(readFileSync(join(same.cwd, "merge-app-test.pem"), "utf8"), "-----BEGIN MERGE KEY-----\n");
 	assert.equal(readFileSync(outside, "utf8"), "-----BEGIN MOVED KEY-----\n");
@@ -275,6 +278,8 @@ test("the seal key goes back only on its own host; the upgrade record, the seal 
 	assert.ok(!existsSync(join(other.cwd, "host-seal.key")), "no second host holds host-a's key");
 	assert.match(elsewhere.printed.out, /left out: files\/host-seal-key\/host-seal\.key \(it is host-a's seal key, and this host is host-b: it makes its own at its next start\)/);
 	assert.ok(existsSync(join(other.cwd, ".pi-dispatch-upgrade.json")));
+	assert.ok(!existsSync(join(other.cwd, ".pi-dispatch-images.json")), "no second host may remove what a person ticked on host-a");
+	assert.match(elsewhere.printed.out, /\.pi-dispatch-images\.json \(it is host-a's list of the images it may remove, and this host is host-b: it keeps its own\)/);
 	assert.match(readFileSync(join(other.root, "console", SEAL_PINS_FILE), "utf8"), /0123456789abcdef/);
 	assert.ok(existsSync(join(other.root, "console", "tokens.json")));
 });

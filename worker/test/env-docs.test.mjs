@@ -620,7 +620,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// PI_LOCK_WAIT_MAX_MS adds how long a job may wait for a named lock (#1394).
 	// PI_TASK_DRAFT_COST_USD adds what one draft of a task may spend (#1358).
 	// PI_LIFECYCLE_RECEIPTS adds the optional receipt mirror (#1136).
-	assert.equal(scanned, 171, "the scan must actually reach every assignment in the file");
+	// PI_DISK_LOW_PERCENT, PI_DISK_CRITICAL_PERCENT, their two GB and PI_BUILD_CACHE_KEEP_HOURS add the machine's own disk (#1422).
+	assert.equal(scanned, 176, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM

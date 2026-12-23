@@ -22,7 +22,7 @@ import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
+import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpMachineText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
@@ -368,7 +368,8 @@ export function waitLine(card, view) {
     // What held it may be over since it was written down: no job of this task runs (it would be in Working), and the
     // queue says itself whether it is paused.
     const resumed = back.why === "paused" && s.queue?.pausedState === false && s.queue.pausedPartial !== true;
-    const until = row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null;
+    // Issue #1321: a machine that is gone is what it waits for, a job in its queue or none.
+    const until = followUpMachineText(back) ?? (row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null);
     return { icon: "rerun", text: followUpWaitText(wrongOf(card, view, back), back.why, until), tries: followUpTryText(back), row, ex };
   }
   if (row === null && isAsked(card.followUp)) return { icon: "rerun", text: card.followUp.end ? TASK_WORDS.askedLast : TASK_WORDS.askedAgain, row: null, ex: null };
@@ -559,7 +560,7 @@ function pullRequestNeed(card, view, solid = true) {
   if (!stopped && kind !== "task-ended") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
   const why = stopped ? followUpWhyYouText(card.followUp) : card.followUp.end?.refused !== undefined ? "a person ended this task with a close, and the forge refused it" : null;
   // Issue #1310: the same findings twice, folded under what stopped it, for an operator.
-  const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" ? "What it found, twice" : kind === "task-ended" ? "What is left" : "What it found" }) : null;
+  const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" && typeof card.followUp.machine !== "string" ? "What it found, twice" : kind === "task-ended" ? "What is left" : "What it found" }) : null;
   return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros) };
 }
 

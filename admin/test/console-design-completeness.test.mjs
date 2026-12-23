@@ -33,6 +33,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkChain: "Planned by #1568, in the one layout of #1352: where a task is and why it came back; it replaces the lane's line of WorkTask, whose ledger takes it.",
   WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkAuditLog: "Planned by #1382, in the one layout of #1352: one audit log for people and always-on automations; its ledger arrives when it is built.",
+  WorkFault: "Planned by #1580, in the one layout of #1352: one request when several runs stop for the same cause; it stands on Needs you, its ledger arrives when it is built.",
+  WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
   WorkApproveChange: "Planned by #1571, in the one layout of #1352: a change to a protected file, approved and applied; its ledger arrives when it is built.",
   WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",

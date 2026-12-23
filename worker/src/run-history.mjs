@@ -1,3 +1,4 @@
+import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
@@ -24,7 +25,7 @@ import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-role
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
 import { waitArmed } from "./wait-for.mjs";
-import { secretProfileNeeded } from "./capabilities.mjs";
+import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
@@ -971,6 +972,37 @@ export function recordedSecretsProfile(data) {
 	return typeof name === "string" && SECRETS_PROFILE_NAME.test(name) ? name : null;
 }
 
+/** The most needs a record keeps: a profile, a venue, every wait a trigger may name and its four labels fit. */
+export const RECORD_NEEDS_MAX = 32;
+
+/**
+ * The record's `needs` (issue #1321): what its job asked of a machine, as the tokens it was placed by (`jobNeeds`,
+ * capabilities.mjs): `s:<profile>`, `w:<profile>`, `b:<venue>`, `l:<label>`, sorted. Null for a job that asked nothing, which
+ * is most of them, so their record is byte for byte what it was. Names of operator config alone, each held to its class's
+ * charset; read back through `parseCaps`, which drops a class this build does not know. `judged` is the labels a pickup that
+ * refused the job asked of its machine: its live trigger's among them, which a job queued before they were set does not carry.
+ */
+export function recordedNeeds(data, judged = undefined) {
+	const needs = [...new Set([...jobNeeds(data), ...jobNeeds({ requires: judged })])].sort();
+	return needs.length > 0 ? needs.slice(0, RECORD_NEEDS_MAX) : null;
+}
+
+/** The record's `lacks` (issue #1321): which of those the machine that refused the job did not have, as `l:<label>` tokens, else null. */
+export function recordedLacks(missing) {
+	const lacks = jobNeeds({ requires: missing });
+	return lacks.length > 0 ? lacks.slice(0, RECORD_NEEDS_MAX) : null;
+}
+
+/** A record's `needs` read back: its known tokens, or an empty list for a record without any. */
+export function needsOfRecord(record) {
+	return tokensOf(record?.needs);
+}
+/** A record's `lacks` read back, the same way. */
+export function lacksOfRecord(record) {
+	return tokensOf(record?.lacks);
+}
+const tokensOf = (list) => (Array.isArray(list) ? [...parseCaps(list.slice(0, RECORD_NEEDS_MAX).filter((t) => typeof t === "string").join(","))] : []);
+
 /**
  * The record's `steered` (issue #646): `{ delivered, late, withdrawn }`, three non-negative safe integers counted off the
  * run's inbox at its final outcome (inbox-settle.mjs), or null on any violation. Rebuilt, never the source's object.
@@ -1485,6 +1517,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const backend = resolveBackendName(data, defaultBackend);
 	const openshell = recordedOpenshell(source.openshell, backend);
 	const secretsProfile = recordedSecretsProfile(data);
+	const needs = recordedNeeds(data, source.requires);
+	const lacks = recordedLacks(source.lacksLabels);
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -1866,6 +1900,17 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// never in a comment, never handed to a model. CONDITIONAL, after `egressProxy`: present only for a run whose skill
 		// declares steps, so every other record is byte-identical. Additive, so `v` stays.
 		...(skillSteps !== null ? { skillSteps } : {}),
+		// What the job asked of a machine (issue #1321, INT-RUN-HISTORY-FILE-CONTRACT): the tokens it was placed by at enqueue,
+		// REBUILT from the job's own data (`recordedNeeds`), with the labels its refusal judged, names of operator config alone. CONDITIONAL, after `skillSteps`:
+		// present only for a job that needs a profile, names a venue or requires a label, so every other record is
+		// byte-identical. Additive, so `v` stays.
+		...(needs !== null ? { needs } : {}),
+		// Which of its labels the machine that refused it did not hold. CONDITIONAL, after `needs`: on that refusal alone.
+		...(lacks !== null ? { lacks } : {}),
+		// Why this failed attempt was not its job's end (issue #1422, INT-RUN-HISTORY-FILE-CONTRACT): the fault of the machine it
+		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
+		// without another run, and replaced with the record by that run. Additive, so `v` stays.
+		...(HOST_FAULT_CAUSES.includes(source.hostWait?.cause) ? { hostWait: source.hostWait.cause } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

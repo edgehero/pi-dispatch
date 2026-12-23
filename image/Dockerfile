@@ -310,6 +310,11 @@ RUN chmod +x /entrypoint.sh \
 ARG PI_VERSION=1.11.0
 LABEL dev.pi-dispatch.pi-version="${PI_VERSION}"
 
+# The image's family (issue #1422): beside the release the image workflow writes, it says what an image `pi-dispatch up`
+# pulled is a version of, so a machine keeps the one before. Every image built FROM this one inherits it, so it proves
+# nothing about whose an image is: the worker removes an image by the id it recorded when it pulled it, never by a label.
+LABEL dev.pi-dispatch.family="pi-job"
+
 # Which forges this image can actually SERVE -- read by the worker's pre-spend image preflight, on the same
 # `docker image inspect` that reads the pin above.
 #

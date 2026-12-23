@@ -70,6 +70,56 @@ export function observeConsumer(worker, events) {
 	};
 }
 
+/**
+ * A gate on ONE consumer's pickup (issue #1422): while it is shut this worker takes no new job, its running jobs go on, and
+ * opening it takes the next one at once. BullMQ's own `pause(true)` and `resume()` do neither (both measured on 5.80.4,
+ * and pinned by consumer-gate.integration.test.mjs): `_getNextJob` reads `paused` BEFORE it blocks in `waitForJob`, so a job
+ * that arrives up to a drain delay after the pause is still taken; and `resume()` beside a running job only flips the
+ * flag, so the main loop, which waits for that job in its queue of fetches, takes nothing until it ends. They are also
+ * what a stop uses (consumer-supervision.mjs), and a hold must never be mistaken for one.
+ *
+ * Three methods, each called as `this.<method>` by worker.js: `_getNextJob` waits at the gate, `moveToActive` answers no
+ * job while it is shut (the fetch that was already blocked when it shut, whose marker costs another host one drain delay
+ * at most, since `waitForJob` answers 0 at its own timeout and the fetch is then made), and `processJob`'s
+ * `fetchNextCallback` says no, so a job that ends takes no next one with it. `end()` opens it for good, for a stop.
+ *
+ * A fetch that waits at the gate is `worker.waiting`, as one that blocks in `waitForJob` is: the main loop reads that field to
+ * go on with the jobs it already has. Without it, a job whose fetch was under way when the gate shut stayed active and
+ * never started: the loop had asked for a second one at once, and waited for that alone. An open gate awaits nothing.
+ */
+export function gateConsumer(worker) {
+	let shut = false;
+	let ended = false;
+	let waiting = [];
+	const open = () => {
+		const all = waiting;
+		waiting = [];
+		for (const go of all) go();
+	};
+	const { _getNextJob: next, moveToActive: take, processJob: run } = worker;
+	if (typeof next === "function") worker._getNextJob = async function (...args) {
+		while (shut && !ended) {
+			this.waiting = new Promise((resolve) => waiting.push(resolve));
+			try { await this.waiting; } finally { this.waiting = null; }
+		}
+		return next.apply(this, args);
+	};
+	if (typeof take === "function") worker.moveToActive = async function (...args) {
+		return shut ? undefined : take.apply(this, args);
+	};
+	if (typeof run === "function") worker.processJob = function (job, token, fetchNext = () => true, ...rest) {
+		return run.call(this, job, token, () => !shut && fetchNext(), ...rest);
+	};
+	return {
+		shut: () => { if (!ended) shut = true; },
+		open: () => { shut = false; open(); },
+		isShut: () => shut && !ended,
+		// A stop: BullMQ's own `closing` and `paused` checks decide from here, so a waiting fetch must reach them. The gate
+		// stays shut for `moveToActive`: a worker that is stopping takes no job either.
+		end: () => { ended = true; open(); },
+	};
+}
+
 /** The key prefix every queue's keys share (queue-keys.js: `constructor(prefix = 'bull')`). */
 export const BULL_PREFIX = "bull";
 

@@ -258,9 +258,11 @@ function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOpti
 	const stored = { review };
 	const steps = [];
 	const noted = [];
+	const placed = new Map();
 	const runtime = makeMergeReview({
 		triggersPath,
 		store: {
+			placedOf: async (jobId) => placed.get(jobId) ?? null,
 			reviewOf: async (key) => (keyed === null ? stored.review : keyed.get(key) ?? null),
 			setReview: async ({ runId, review: r }) => (keyed === null ? (stored.review === null ? ((stored.review = { ...r, key: runId }), true) : false) : keyed.has(runId) ? false : (keyed.set(runId, r), true)),
 			markReviewMissed: keyed === null ? singleMark(stored) : markReviewMissedOn(keyed),

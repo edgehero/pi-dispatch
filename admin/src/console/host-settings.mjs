@@ -18,7 +18,8 @@
  */
 import { createHash } from "node:crypto";
 import { envKeyOf, envValueProblem } from "@edgehero/pi-dispatch/env-registry";
-import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
+import { HOST_PERSON_KEYS, HOST_PERSON_TEXT_MAX, hostDescriptionProblem, hostLabelsProblem, labelsFromText } from "@edgehero/pi-dispatch/host-labels";
+import { HOST_SET_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
@@ -72,13 +73,19 @@ function restartLines(plan, host, entry) {
 }
 const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
+/** What setting a machine's labels or its description does (issue #1321), said in the preview: neither is a job's setting. */
+const PERSON_KEY_LINES = Object.freeze({
+  hostLabels: (host) => [`${host} says its labels within a quarter of a minute, and a job that requires one it no longer has goes to a machine that has it, or is refused where none does. A job it already runs goes on.`, `Its arch: label comes from its container runtime and is not part of this list.`],
+  hostDescription: (host) => [`${host} says it within a quarter of a minute. Only people see it: no job, tool or agent session is given it.`],
+});
+
 /** The preview's words for a host's settings plan: the title, what the key does, now and after, the restart, the widening. */
 export function settingPlanLines(name, host, plan, { entry = null, widens = null } = {}) {
   const key = plan.key;
   const title = `${sets(name) ? "Set" : "Unset"} ${key} on ${host}`;
   const what = entry ? [entry.sentence] : [];
-  const change = `Now: ${sideText(plan.before)}. After this: ${sideText(plan.after, { def: plan.after.set ? null : isEnv(name) ? "its default" : "the .env value" })}.`;
-  const how = isEnv(name) ? restartLines(plan, host, entry) : [`${host}'s worker applies it at the next job's start; nothing restarts.`];
+  const change = `Now: ${sideText(plan.before)}. After this: ${sideText(plan.after, { def: plan.after.set ? null : isEnv(name) ? "its default" : key in PERSON_KEY_LINES ? null : "the .env value" })}.`;
+  const how = isEnv(name) ? restartLines(plan, host, entry) : PERSON_KEY_LINES[key]?.(host) ?? [`${host}'s worker applies it at the next job's start; nothing restarts.`];
   return [title, ...what, change, ...how, ...(widens ? [`This widens what jobs may do: ${widens}.`] : [])];
 }
 
@@ -107,10 +114,13 @@ function requestOf(name, body) {
     }
     return { host, key, entry, input: { key, restart: restartRaw } };
   }
-  if (!KNOWN_KEYS.includes(key)) return { refusal: settingReasonWords("key-unknown", { host, key: typeof key === "string" && /^[a-zA-Z]{1,32}$/.test(key) ? key : "That setting" }), status: 400 };
+  if (!HOST_SET_KEYS.includes(key)) return { refusal: settingReasonWords("key-unknown", { host, key: typeof key === "string" && /^[a-zA-Z]{1,32}$/.test(key) ? key : "That setting" }), status: 400 };
   if (name === "host-setting-set") {
     const value = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : null;
-    if (value === null || value === "" || value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
+    if (value === null || value === "" || value.length > (HOST_PERSON_KEYS.includes(key) ? HOST_PERSON_TEXT_MAX : 128) || /[\u0000-\u001f\u007f]/.test(value)) return { refusal: settingReasonWords("invalid-value", { host, key }), status: 400 };
+    // Issue #1321: a machine's labels and its description say which rule a value broke; the host judges it again.
+    const problem = key === "hostLabels" ? hostLabelsProblem(labelsFromText(value)) : key === "hostDescription" ? hostDescriptionProblem(value) : null;
+    if (problem !== null) return { refusal: `${problem}. The value is not shown back, and nothing was asked.`, status: 400 };
     return { host, key, entry: null, input: { key, value } };
   }
   return { host, key, entry: null, input: { key } };
@@ -226,7 +236,7 @@ const undoOf = (name) => (out) => {
 // Decided at the preview (the banner's words are), from what the plan said would follow the write.
 const doneOf = (name) => (out) => {
   const what = `${sets(name) ? "Set" : "Unset"} ${out.payload.key} on ${out.target}`;
-  if (!isEnv(name)) return `${what}; its worker applies it at the next job's start`;
+  if (!isEnv(name)) return out.payload.key in PERSON_KEY_LINES ? `${what}; its worker says it within a quarter of a minute` : `${what}; its worker applies it at the next job's start`;
   return `${what}; ${typeof out.payload.applies === "string" ? out.payload.applies : "it applies at the next restart"}`;
 };
 /** What follows a `.env` write, from the host's plan, for the banner after it. */

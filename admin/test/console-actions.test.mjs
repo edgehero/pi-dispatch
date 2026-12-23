@@ -10810,6 +10810,46 @@ test("settings.json on a host: set and unset through its worker, no restart, Und
   assert.ok(raise.json().summary.includes("This widens what jobs may do: a higher cap lets jobs spend more."));
 });
 
+// Issue #1321: only people read what a person wrote about a machine. The preview and the Undo of the person who changes it say the
+// text; the audit log keeps the host, the kind and two digests, and an agent opens neither the change, the Undo nor the log.
+test("a host's description is in no audit row, log line or answer an agent gets, set, unset or undone", async () => {
+  const { paths } = deployment();
+  const [old, next] = ["Under the stairs at Kerkstraat", "In the hall by the meter"];
+  let held = old;
+  const side = (value) => (value === null ? { set: false, value: null } : { set: true, value });
+  const hostRequests = settingsFake((req) => ({ key: req.input.key, before: side(held), after: side(req.input.value ?? null) }), { effects: ["write-settings"] });
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const mark = { audit: seen.audit.length, logs: seen.logs.length };
+  const set = await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: next });
+  assert.equal(set.confirm.status, 200, set.confirm.text);
+  assert.ok(set.preview.html.includes(old), "the person who sets it reads the old text, and has the way back to it");
+  held = next;
+  const unset = await c.both("host-setting-unset", { host: "mini1", key: "hostDescription" });
+  assert.equal(unset.confirm.status, 200, unset.confirm.text);
+  held = null;
+  assert.equal((await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: old })).confirm.status, 200, "an Undo is that write");
+  const rows = seen.audit.slice(mark.audit);
+  for (const text of [old, next, "stairs", "hall"]) {
+    assert.ok(!rows.some((row) => row.includes(text)), "no audit row");
+    assert.ok(!seen.logs.slice(mark.logs).some((line) => String(line).includes(text)), "no log line");
+  }
+  assert.deepEqual(rows.map((row) => JSON.parse(row)).filter((row) => row.action === "write").map((row) => [row.kind, row.target, row.reason ?? null]), [["host-setting-set", "mini1", null], ["host-setting-unset", "mini1", null], ["host-setting-set", "mini1", null]]);
+  const asked = hostRequests.asked.length;
+  for (const [name, body] of [["host-setting-set", { host: "mini1", key: "hostDescription", value: next }], ["host-setting-unset", { host: "mini1", key: "hostDescription" }]]) {
+    const got = await c.act(name, body, agent);
+    assert.equal(got.status, 403, "its preview would say the text that is there");
+    assert.doesNotMatch(got.text, /stairs|hall/);
+    const ticket = (await c.act(name, body)).json().ticket;
+    const taken = await c.confirm(name, ticket, agent);
+    assert.notEqual(taken.status, 200, "nor a person's preview, confirmed by its ticket");
+    assert.doesNotMatch(taken.text, /stairs|hall/);
+  }
+  assert.equal(hostRequests.asked.slice(asked).every((req) => req.phase === "plan"), true);
+  const { PAGES } = await import("../src/console/pages.mjs");
+  assert.equal(PAGES.audit.auth, "operator", "and an agent opens no audit log");
+});
+
 test("a local key on this console's own host goes to the setup child, and a console key restarts the console where a manager runs it (#1293 PR 4)", async () => {
   const { paths } = deployment();
   const hostRequests = hostRequestsFake({ answer: { plan: { transport: "child", operation: "setup-env-set" } } });

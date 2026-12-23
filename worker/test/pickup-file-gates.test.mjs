@@ -466,6 +466,7 @@ test("no job meets both the question and the approval refusal: a question's cont
 const FILE_READERS = {
 	makeFindLocks: { not: "the named locks a job waits for (issue #1394): a job whose trigger is not as it was takes the locks it carries, so no edit of the file refuses a job in line" },
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
+	makeFindRequires: { not: "the machine labels a job requires (issue #1321): what it carries and what its trigger's live entry names together, held against this machine and never against the file, so no edit of the file makes a job in line a refusal its next machine would not give" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
@@ -498,7 +499,7 @@ const FILE_READERS = {
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	makeWatchClosePolicy: { not: "a watch issue's quiet close, long after its run" },
-	parseTriggersDocument: { count: 5, not: "the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
+	parseTriggersDocument: { count: 6, not: "whether any trigger asks something of a machine, for the queues the roadmap's drive reads (#1321), the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
 	makeNewTaskTaker: { not: "a person's new task (issue #1358), whose trigger is held to the digest they confirmed before its job is queued; that job is a trigger's in line like any other, and meets every gate above" },
 	makeTaskDraftRuntime: { not: "pi's draft of a task (issue #1358), which is offered the repository's automations by name and starts none; no trigger queues it as its job in line" },
@@ -506,6 +507,7 @@ const FILE_READERS = {
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
+	makeDiskKeepingFn: { not: "the images the file names (issue #1422), read before one is removed, so that none of them goes; no job is judged by it" },
 	startersDirOf: { not: "the starters folder beside the file (issue #1193), whose desk/ folders a desk mounts; the file itself is not read" },
 };
 

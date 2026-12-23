@@ -32,7 +32,7 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 			self: BOT, tips: { main: sha(), "pi/issue-12": null }, pushes: {}, issue: { state: "open", title: "Title", body: "Body", authorWrites: true, author: PERSON, closedAt: null, labels: ["pi:fix"] },
 			pr: null, failing: [], pending: 0, checksOver: false, checksUnread: false, mainUnread: false, down: null, calls: 0,
 		},
-		asks: new Set(), others: [], paused: false, queue: new Map(), queued: [], enqueueFails: null, comments: [], logs: [], records: new Map(), schedules: [], storeFails: null, between: null,
+		asks: new Set(), others: [], paused: false, pausedQueues: new Set(), added: [], placement: undefined, queue: new Map(), queued: [], enqueueFails: null, comments: [], logs: [], records: new Map(), schedules: [], storeFails: null, between: null,
 	};
 	const f = w.forge;
 	const guard = () => { f.calls += 1; if (f.down !== null) throw f.down; };
@@ -68,7 +68,8 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		},
 		async schedule(ref, k, at) { w.schedules.push([ref, k, at]); return "ok"; },
 	};
-	const queue = { async add(name, data, opts) { if (w.enqueueFails) throw w.enqueueFails; if (!w.queue.has(opts.jobId)) { w.queue.set(opts.jobId, { data, state: "waiting", finishedOn: null }); w.queued.push({ id: opts.jobId, data }); } return { id: opts.jobId }; } };
+	// An id holds on one queue, as BullMQ keeps it: `added` says which each add went to, and the same id on another is a second job.
+	const queueOn = (on) => ({ async add(name, data, opts) { if (w.enqueueFails) throw w.enqueueFails; w.added.push([opts.jobId, on]); const there = w.queue.get(opts.jobId); if (there === undefined || there.on !== on) { w.queue.set(opts.jobId, { data, state: "waiting", finishedOn: null, on }); w.queued.push({ id: opts.jobId, data, on }); } return { id: opts.jobId }; } });
 	w.makeEngine = (over = {}) => makeFollowUps({
 		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), ...(acts !== undefined && { acts }), ...(deploymentCap !== undefined && { deploymentCap }),
 		entries: () => parseTriggers(w.fileText ?? JSON.stringify({ version: triggersFileVersionFor({ triggers: w.file }), triggers: w.file }), "/t.json"),
@@ -78,9 +79,10 @@ export function followUpWorld({ run = {}, kind = "forgejo", acts = undefined, pr
 		readItem: async () => { guard(); return { state: f.issue.state, title: f.issue.title, body: f.issue.body, labels: f.issue.labels }; },
 		asked: async () => { if (w.asks instanceof Error) throw w.asks; return w.asks.has("on-hold") ? "on-hold" : w.asks.size > 0; },
 		busy: async (items, { except = null } = {}) => { if (w.others instanceof Error) throw w.others; return w.others.some((i) => items.has(i)) || [...w.queue].some(([id, j]) => id !== except && ["waiting", "active", "delayed"].includes(j.state) && j.data.target.number === 12); },
-		queuePaused: async () => w.paused,
-		jobState: async (id) => (w.queue.has(id) ? { state: w.queue.get(id).state, finishedOn: w.queue.get(id).finishedOn } : null),
-		enqueue: (k, fields) => enqueueLateForgeJob(queue, k, fields),
+		queuePaused: async (on) => w.paused || w.pausedQueues.has(on),
+		...(w.placement !== undefined && { placement: w.placement }),
+		jobState: async (id, on = "pi-jobs") => (w.queue.get(id)?.on === on ? { state: w.queue.get(id).state, finishedOn: w.queue.get(id).finishedOn } : null),
+		enqueue: (k, fields, on = "pi-jobs") => enqueueLateForgeJob(queueOn(on), k, fields),
 		comment: async (target, text) => void w.comments.push({ number: target.target.number, text }),
 		...over,
 	});

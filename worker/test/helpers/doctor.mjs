@@ -42,7 +42,9 @@ export const NO_SUBSCRIPTION_QUOTA = async () => null;
 export const NO_NAMED_LOCKS = async () => null;
 // Issue #1422: disk readings must not depend on the developer's remaining space.
 export const ROOM_ON_DISK = async () => ({ totalBytes: 100n * 1024n ** 3n, availableBytes: 50n * 1024n ** 3n, ancestor: false });
-const QUIET = { readDiskSpace: ROOM_ON_DISK, readDollarRecords: NO_DOLLAR_RECORDS, readDollarCounters: NO_DOLLAR_COUNTERS, olderStateFindings: NO_OLDER_STATE, readSubscriptionQuota: NO_SUBSCRIPTION_QUOTA, readNamedLocks: NO_NAMED_LOCKS };
+// Issue #1422: the disk record is not read, as with a Valkey that does not answer; a test of its lines passes its own `readDiskRecord`.
+export const NO_DISK_RECORD = async () => { throw new Error("not read in a test"); };
+const QUIET = { readDiskSpace: ROOM_ON_DISK, readDollarRecords: NO_DOLLAR_RECORDS, readDollarCounters: NO_DOLLAR_COUNTERS, olderStateFindings: NO_OLDER_STATE, readSubscriptionQuota: NO_SUBSCRIPTION_QUOTA, readNamedLocks: NO_NAMED_LOCKS, readDiskRecord: NO_DISK_RECORD };
 // Issue #1060: what else doctor sends to the deployment's Valkey, which for a test is the address its doctor env's
 // VALKEY_URL names, and 127.0.0.1:6379 when that names none: CI's shared Valkey, or a developer's own Redis. Measured
 // before these defaults: six test files opened about 470 connections there in one run, nearly all for the host

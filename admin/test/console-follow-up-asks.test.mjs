@@ -481,6 +481,14 @@ test("one a person asked for past the rounds is never counted among them, runnin
   assert.doesNotMatch(now, /4 of 3/);
 });
 
+test("issue #1321: the task's page names the machine its follow-up waits for, and once that is given up asks how the task ends, never as a failure that came back", async () => {
+  const waits = textOf(await followedTask(704, { followUp: { word: "held", why: "machine-away", cause: "checks", try: 1, of: 3, machine: "mini2" } }));
+  assert.ok(waits.includes("It was placed on mini2, which is not running, and goes once mini2 runs again."), waits.slice(0, 900));
+  const said = textOf(askOf(await followedTask(704, { followUp: { word: "stopped", why: "follow-up-repeat", cause: "checks", try: 2, of: 3, ran: 1, machine: "mini2" } })));
+  assert.ok(said.includes("Its machine is gone") && said.includes("Stopped: its last round was placed on mini2, which did not come back, and never ran."), said);
+  assert.doesNotMatch(said, /same checks|The same|Nothing new|stopped by itself/);
+});
+
 test("Home's rows say the second line too: why none goes back by itself, and what is wrong beside what stopped it", async () => {
   const row = async (followUp, over = {}, role = "operator") => {
     const snapshot = { ...(await everyKind()), parked: [], failed: { rows: [], more: 0 }, parkedQuestionsMore: 0 };

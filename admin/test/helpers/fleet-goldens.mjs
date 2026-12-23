@@ -108,6 +108,8 @@ const states = {
   "host-upgrade.operator": () => draw("host", { consoleVersion: "5.7.0" }),
   "host-upgrade-asked.operator": () => draw("host", { consoleVersion: "5.7.0", asks: [{ host: "build3", op: "upgrade", at: NOW - 90_000, startedAt: NOW - 5 * HOUR, to: "5.7.0" }] }),
   "host-fresh.operator": () => draw("host"),
+  // Issue #1321: the labels it holds, its venues in their own row, and what a person wrote about it, escaped.
+  "host-labels.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ caps: ["b:local", "b:podman", "l:arch:arm64", "l:gpu", "s:prod"], capsSeen: true })], hostDescriptions: { build3: "Mac mini in the hall, <b>not</b> on the UPS" } }) }),
   "host-consumer-failed.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "failed", rows: [{ role: "host", verdict: "failed", lastFetchAt: NOW - MIN, lastTakenAt: NOW - HOUR }] } })] }) }),
   "host-consumer-idle.viewer": () => draw("host", { role: "viewer", snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [{ role: "shared", verdict: "idle", lastFetchAt: NOW - 5000, lastTakenAt: null }] } })] }) }),
   "fleet-consumer-failed.operator": () => draw("fleet", { snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "failed", rows: [] } })] }) }),

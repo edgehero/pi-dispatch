@@ -27,6 +27,7 @@ import {
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
 import { parseWaitProfiles } from "./wait-for.mjs";
+import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
 import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
@@ -191,6 +192,11 @@ const ENTRIES = {
 	PI_CONSOLE_AUDIT_RETENTION_DAYS: key(W, "How many days the console's audit trail is kept; 0 keeps it.", { parse: on((env) => nonNegativeInt(env, "PI_CONSOLE_AUDIT_RETENTION_DAYS", 30)), exact: true }),
 	PI_RUN_MIRROR_MAX_RUNS: key(W, "How many runs the shared run index keeps.", { parse: on((env) => boundedInt(env, "PI_RUN_MIRROR_MAX_RUNS", RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MIN, "", RUN_MIRROR_MAX_RUNS_MAX)), exact: true }),
 	PI_SWEEP_INTERVAL_HOURS: key(W, "How often the retention sweeps run again while the worker is up; 0 sweeps at start only.", { parse: on((env) => nonNegativeInt(env, "PI_SWEEP_INTERVAL_HOURS", SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS)), exact: true }),
+	PI_DISK_LOW_PERCENT: key(W, "Below this percentage of a disk free, or below PI_DISK_LOW_GB where that is less, the machine cleans up what pi-dispatch may remove; 0 never does.", { parse: on((env) => nonNegativeInt(env, "PI_DISK_LOW_PERCENT", DISK_LOW_PERCENT, DISK_PERCENT_MAX)), exact: true }),
+	PI_DISK_LOW_GB: key(W, "The most free GB of a disk the clean-up asks for, on a large disk less than its percentage; 0 is the percentage alone.", { parse: on((env) => nonNegativeInt(env, "PI_DISK_LOW_GB", DISK_LOW_GB, DISK_GB_MAX)), exact: true }),
+	PI_DISK_CRITICAL_PERCENT: key(W, "Below this percentage of a disk free, or below PI_DISK_CRITICAL_GB where that is less, this worker starts no new job; 0 never holds one.", { parse: on((env) => nonNegativeInt(env, "PI_DISK_CRITICAL_PERCENT", DISK_CRITICAL_PERCENT, DISK_PERCENT_MAX)), exact: true }),
+	PI_DISK_CRITICAL_GB: key(W, "The most free GB of a disk a new job asks for, on a large disk less than its percentage; 0 is the percentage alone.", { parse: on((env) => nonNegativeInt(env, "PI_DISK_CRITICAL_GB", DISK_CRITICAL_GB, DISK_GB_MAX)), exact: true }),
+	PI_BUILD_CACHE_KEEP_HOURS: key(W, "Docker build cache used within this many hours is kept when the machine cleans up.", { parse: on((env) => boundedInt(env, "PI_BUILD_CACHE_KEEP_HOURS", BUILD_CACHE_KEEP_HOURS, 1, "", BUILD_CACHE_KEEP_MAX_HOURS)), exact: true }),
 	PI_DOCTOR_INTERVAL_HOURS: key(W, "How often the worker runs doctor and publishes its checks; 0 runs none of its own.", { parse: on((env) => nonNegativeInt(env, "PI_DOCTOR_INTERVAL_HOURS", DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS)), exact: true }),
 	PI_UPDATES_LOOK: key(W, "Whether this host looks once a day for a newer pi and newer staged extensions.", { parse: switch01 }),
 	PI_HOST_REQUESTS: key(W, "Whether this host's worker takes requests from the console.", never("the host's own opt out of every browser request; a browser that could set it could also lift it")),

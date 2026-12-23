@@ -33,7 +33,7 @@ import * as nodeFs from "node:fs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { jobCountVerdict, tokenCapVerdict, windowState } from "@edgehero/pi-dispatch/budget";
 import { CANARY_LOCK_KEY } from "@edgehero/pi-dispatch/canary-lock";
-import { jobNeeds, parseCaps, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
+import { hostsPlacedOn, jobNeeds } from "@edgehero/pi-dispatch/capabilities";
 import { loadConfig } from "@edgehero/pi-dispatch/config";
 import { cronRunPrefixes, semanticWindowKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { dollarWindowCaps, dollarWindowFits } from "@edgehero/pi-dispatch/dollar-budget";
@@ -58,7 +58,7 @@ import { concurrencyFor, dollarCapsFor, isModelScope, isProjectScope, limitFor, 
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { selectedLocks, asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { recordInRepo } from "./costs.mjs";
-import { triggerSandboxHosts } from "./console/trigger-sandbox.mjs";
+import { placementRows, triggerSandboxHosts } from "./console/trigger-sandbox.mjs";
 import { notionalBoundProviders, subscriptionAuthView } from "./subscription-auth-view.mjs";
 import { afterMs } from "@edgehero/pi-dispatch/wait-for";
 import { scheduleFilesDiffer, scheduleFilesDifferText } from "./trigger-list.mjs";
@@ -90,7 +90,7 @@ export const APPLIES_ROWS = Object.freeze({
   allowed: ["model-choice", "model-allowed"], drawn: ["model-choice", "subscription", "model-cooldown", "model-window"], key: ["model-key"], endpoints: ["model-endpoint"],
   machines: ["host-room", "job-size", "host-slots"],
   gates: ["approval"], questions: ["question"],
-  venue: ["venue"], floor: ["venue-floor"], image: ["image"], egress: ["egress"], "private-endpoints": ["private-endpoint", "private-endpoint-slots"], secrets: ["secrets"], branch: ["branch-protection"],
+  venue: ["venue"], labels: ["labels"], floor: ["venue-floor"], image: ["image"], egress: ["egress"], "private-endpoints": ["private-endpoint", "private-endpoint-slots"], secrets: ["secrets"], branch: ["branch-protection"],
   tokens: ["tokens-day"], "jobs-scope": ["jobs-scope"], "jobs-project": ["jobs-project"], "jobs-everyone": ["jobs-deployment"], split: ["envelope", "dollars-other"],
   "dollars-everyone": ["dollars-deployment"], "dollars-scope": ["dollars-scope"], "dollars-project": ["dollars-project"], "dollars-model": ["dollars-model"], "one-run": ["job-cap"],
 });
@@ -200,7 +200,7 @@ const projectsOf = (facts, subject) => (subject.scope !== null && facts.projects
 /**
  * Where its job stands and who may take it: `{ queues, hosts, own }`. A schedule's stands in its machine's own queue, where
  * machines have one. A forge event's stands in the shared one, unless the receiver sends it to a machine that can serve it
- * because another cannot (`routeForgeJob`, the receiver's own answer, asked of each machine that could be chosen, since which
+ * because another cannot (`hostsPlacedOn`, the receiver's own rule, which names every machine that could be chosen, since which
  * of several it is comes with the job's id). `own` is true where the queue is a machine's own.
  */
 function placeOf(facts, { on, run, event }) {
@@ -212,9 +212,7 @@ function placeOf(facts, { on, run, event }) {
     return each.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: each, hosts: rows, own: true };
   }
   const needs = jobNeeds(event === null ? run : { ...run, deferredStart: event.deferredStart });
-  const seen = rows.map((h) => ({ ...h, caps: (h.caps ?? []).join(","), staleMs: h.staleMs ?? undefined }));
-  const cannot = seen.filter((h) => !needs.every((need) => parseCaps(h.caps).has(need)));
-  const sent = seen.filter((h) => !cannot.includes(h) && routeForgeJob({ hosts: [h, ...cannot], needs, jobId: "any", now: () => facts.now }) === h.name).map((h) => h.name);
+  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
 
@@ -231,15 +229,17 @@ function releaseOf(host, { versions }, { run, event, scope }) {
 
 /**
  * The machines that may take the job, with whether each may run its venue: those it can reach, less the ones that would hand
- * it back for an upgrade while another reads it. `takers` are those of them that may run the venue, or all where none may.
+ * it back for an upgrade while another reads it. `takers` are those of them that may run the venue and hold the labels it asks
+ * for (issue #1321), or all where none is both.
  */
 function takersOf(facts, subject) {
   const { on: _on, run } = subject;
   const place = placeOf(facts, subject);
   const release = new Map(place.hosts.map((h) => [h.name, releaseOf(h, facts, subject)]));
   const current = place.hosts.filter((h) => release.get(h.name) !== "older");
-  const able = triggerSandboxHosts({ type: "cron", backend: run.backend }, { hostBudgets: current.length > 0 ? current : place.hosts });
-  return { place, release, able, takers: able.some((h) => h.blessed !== false) ? able.filter((h) => h.blessed !== false) : able };
+  const able = triggerSandboxHosts({ type: "cron", backend: run.backend, requires: run.requires }, { hostBudgets: current.length > 0 ? current : place.hosts });
+  const may = able.filter((h) => h.blessed !== false && h.lacksLabels === undefined);
+  return { place, release, able, takers: may.length > 0 ? may : able };
 }
 
 /** Each machine it can reach, as the pickup's read takes it: its default venue, the keys it says it holds, and the share of a plan it keeps back. */
@@ -512,8 +512,8 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   };
 }
 
-/** The rows whose answer is a machine's: its release, what it can run and read, its venue, its proxy and its room. */
-const MACHINE_ROWS = Object.freeze(["release", "drawn", "key", "machines", "venue", "egress", "secrets"]);
+/** The rows whose answer is a machine's: its release, what it can run and read, its venue, its labels, its proxy and its room. */
+const MACHINE_ROWS = Object.freeze(["release", "drawn", "key", "machines", "venue", "labels", "egress", "secrets"]);
 
 /**
  * What each machine that may be handed the job answers to ALL of it, since one machine must pass every check: a map by name of
@@ -527,6 +527,7 @@ function standingOf({ facts, subject, machines, asked }) {
   const venues = new Map(triggerSandboxHosts({ type: "cron", backend: run.backend }, { hostBudgets: machines.place.hosts }).map((h) => [h.name, h.blessed]));
   const doctor = Array.isArray(s?.doctor?.hosts) ? s.doctor.hosts : [];
   const lacks = (needs) => servingOf(machines.place.hosts, needs).lack;
+  const noLabel = hostsLacking(machines.place.hosts, run.requires);
   const noCheck = lacks(jobNeeds({ waitFor: run.waitFor })), noSecrets = lacks(jobNeeds({ secretsProfile: run.secretsProfile, secrets: run.secrets, secretFiles: run.secretFiles }));
   return new Map(machines.place.hosts.map(({ name }) => {
     const stops = new Map();
@@ -539,6 +540,7 @@ function standingOf({ facts, subject, machines, asked }) {
     if (release === "older") stops.set("newer-release", "holds");
     if (release === "silent" || venues.get(name) === null) open = "unknown";
     if (venues.get(name) === false) stops.set("venue", "refuses");
+    if (noLabel.includes(name)) stops.set("labels", "refuses");
     if (noCheck.includes(name)) stops.set("wait-for", "refuses");
     if (noSecrets.includes(name)) stops.set("secrets", "refuses");
     const proxy = (doctor.find((h) => h.name === name)?.checks ?? []).find((c) => /^egress\.proxy(?:-\d+)?$/.test(c.id));
@@ -555,7 +557,7 @@ function standingOf({ facts, subject, machines, asked }) {
 
 /** Why a machine does not take a job, beside its name, by the bound that stops it there. A full one says its own why. */
 const MACHINE_WHY = Object.freeze({
-  "newer-release": "its release cannot read it yet", "wait-for": "it has no such check", "queue-pause": "its queue is paused", "job-size": "its size never fits there", "model-key": "it has no key", venue: "it may not run its venue", egress: "its network proxy is down", secrets: "it cannot read its secrets", subscription: "its plan is another machine's or cannot be used",
+  "newer-release": "its release cannot read it yet", "wait-for": "it has no such check", "queue-pause": "its queue is paused", "job-size": "its size never fits there", "model-key": "it has no key", venue: "it may not run its venue", labels: "it does not hold its labels", egress: "its network proxy is down", secrets: "it cannot read its secrets", subscription: "its plan is another machine's or cannot be used",
 });
 
 const FULL = Object.freeze(["host-room", "host-slots"]);
@@ -662,6 +664,12 @@ function servingOf(hosts, needs) {
   const silent = hosts.filter((h) => h.capsSeen !== true).map((h) => h.name);
   return { silent, lack: hosts.filter((h) => h.capsSeen === true && !needs.every((need) => h.caps.includes(need))).map((h) => h.name) };
 }
+
+/**
+ * Which of `hosts` lack a label its jobs require (issue #1321), by name. A machine that publishes no list lacks it too: a
+ * release that has labels publishes them.
+ */
+const hostsLacking = (hosts, requires) => (jobNeeds({ requires }).length === 0 ? [] : hosts.filter((h) => !jobNeeds({ requires }).every((need) => h.caps?.includes(need))).map((h) => h.name));
 
 /** Its date and its checks: the trigger's `run.waitFor`, and the date a person put on the request (`deferredStart`). */
 function waitsRow({ facts, subject, hosts, add, here }) {
@@ -928,7 +936,16 @@ function whereRows({ facts, subject, hosts, add, skip, here, branch }) {
     const runs = yes.length > 0 ? `, which ${listed(yes)} ${yes.length === 1 ? "runs" : "run"}` : "";
     add("venue", ["venue"], "Venue", state === "refuses" ? `${venue}, which no machine here may run` : `${venue}${runs}${silent > 0 || hosts.length === 0 ? `${runs === "" ? ", and no machine says whether it runs it" : ", and not every machine says whether it does"}` : ""}${no.length > 0 ? `; ${listed(no)} would refuse it` : ""}`, state, run.backend === undefined ? AT.venues : here, state === "depends" ? byMachine : {});
   }
-  const able = (hosts ?? []).filter((h) => h.blessed !== false).map((h) => h.name);
+  if ((run.requires ?? []).length === 0) skip("labels", "it asks for none, so any machine that runs its venue may take it");
+  else if (hosts === null || hosts.length === 0) add("labels", ["labels"], "Labels", `${listed(run.requires)}; which machines hold ${run.requires.length === 1 ? "it" : "them"} was not read`, "unknown", here);
+  else {
+    // Asked of the machines that may run its venue, as its secrets are: a label on one that may not run it is no answer.
+    const runs = hosts.filter((h) => h.blessed !== false), judged = runs.length > 0 ? runs : hosts;
+    const no = judged.filter((h) => h.lacksLabels !== undefined).map((h) => h.name), yes = judged.filter((h) => h.lacksLabels === undefined).map((h) => h.name);
+    const them = run.requires.length === 1 ? "it" : "them all";
+    add("labels", ["labels"], "Labels", yes.length === 0 ? `${listed(run.requires)}: no live host can run this, since none${judged.length < hosts.length ? " that runs its venue" : ""} holds ${them}. Refused before it spends anything` : `${listed(run.requires)}, which ${listed(yes)} ${yes.length === 1 ? "holds" : "hold"}${no.length > 0 ? `; ${listed(no)} would refuse it` : ""}`, yes.length === 0 ? "refuses" : no.length > 0 ? "depends" : "clear", here, yes.length > 0 && no.length > 0 ? byMachine : {});
+  }
+  const able = (hosts ?? []).filter((h) => h.blessed !== false && h.lacksLabels === undefined).map((h) => h.name);
   const budgets = (s?.hostBudgets ?? []).filter((h) => able.includes(h.name));
   {
     const floors = budgets.filter((h) => (Array.isArray(h.backends?.floor) ? h.backends.floor.length > 0 : Boolean(h.backends?.floor)));

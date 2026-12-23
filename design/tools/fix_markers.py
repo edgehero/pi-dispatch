@@ -8,8 +8,8 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkDecisions", "WorkApproveChange", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
-    "Projects": ["WorkProjects", "WorkProject", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
+    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkDecisions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkFirstRun", "WorkSetup"],
+    "Projects": ["WorkProjects", "WorkProject", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkZeroTouch", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkNetwork", "WorkHost", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
     "Settings": ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkSecurity", "WorkAuditLog", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
@@ -43,7 +43,7 @@ STATUS = {
     "WorkNeedsYou": (BUILT, "Built by #1356, part of #1352: the Needs you item, drawn in Home's Needs you, its images by #1405; the board and a task's page show its other two sizes with #1357; a To do by #1470, on an issue and a pull request."),
     "WorkProjectSettings": (PLANNED, "#1363. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Its Council (#1242) and what a project opts out of (#1309) are built on today's project page; switching to decide waits for #1241."),
     "WorkAutomations": (BUILT, "Built by #1359, part of #1352: every kind in one list, each in one sentence, what waits on each (#1462), what never takes effect (#1325), the week and the starters with Applied, Upgrade, Roll back and Undo and each starter's own page with Apply a starter and its upgrade (#1324)."),
-    "WorkAutomationEdit": (BUILT, "Built by #1359, part of #1352: New automation for each kind and an automation's Edit tab, every part a line that opens in place, one preview and one Confirm, its refusals under their fields, and No limit with what still stops a run (#1456), and a watch and a learning automation as forms. Its chain's review of its own by #1310. May reach waits for #1416 and machine labels for #1321."),
+    "WorkAutomationEdit": (BUILT, "Built by #1359, part of #1352: New automation for each kind and an automation's Edit tab, every part a line that opens in place, one preview and one Confirm, its refusals under their fields, and No limit with what still stops a run (#1456), and a watch and a learning automation as forms. Its chain's review of its own by #1310. Machine labels by #1321. May reach waits for #1416."),
     "WorkWatchLearn": (BUILT, "Built by #1359, part of #1352: Watch, a rule's board, and every dispatcher, one in shadow and one in steps with Pause, Resume and Cancel. Change and Add open the watch and learning forms. What a dispatcher proposes waits for #1268, a tile in its place."),
     "WorkResident": (BUILT, "Built by #1359, part of #1352: an always-on automation's page, its Overview, Messages, Edit and History tabs, and by #1462: its To do, on a page of version 2. Its log on another machine is read there, asked of that machine's worker (#1359)."),
     "WorkResidentEdit": (BUILT, "Built by #1359, part of #1352: an always-on automation's Edit tab in eight groups with the change beside them, New always-on automation and the list with Needs a look, Resume and Restart."),
@@ -68,6 +68,8 @@ STATUS = {
     "WorkChain": (PLANNED, "#1568. Where a task is, on its own page, with a follow-up beside a secret (#1569) and a task whose automation went while it waited (#1542), in the one layout of #1352."),
     "WorkDisk": (PLANNED, "#1422. What fills a machine's disk and what pi-dispatch does before it is full, in the one layout of #1352."),
     "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
+    "WorkFault": (PLANNED, "#1580. One request when several runs stop for the same cause, in the one layout of #1352."),
+    "WorkAfterMerge": (PLANNED, "#1581. Whether main still works after a merge, what waits while it does not, and who fixes it, in the one layout of #1352."),
     "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
     "WorkQuestions": (PLANNED, "#1567 and #1568. The paused sandbox and answers for a project's other tasks, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled, Done means and how a task ends there by #1568."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),

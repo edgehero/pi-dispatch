@@ -11,12 +11,12 @@ const env = { PI_JOBS_DIR: "/srv/jobs", PI_SANDBOX_DIR: "/srv/sandboxes", PI_LOG
 
 test("filesystem capacity uses blocks available to this account and exact bigint arithmetic", async () => {
 	const calls = [];
-	const result = await readDiskSpace("/srv/jobs", { statfsFn: async (...args) => {
+	const result = await readDiskSpace("/srv/jobs", { statFn: async () => ({ dev: 7 }), statfsFn: async (...args) => {
 		calls.push(args);
 		return { bsize: 4096n, blocks: 2n ** 60n, bavail: 2n ** 59n, bfree: 2n ** 60n };
 	} });
 	assert.deepEqual(calls, [[resolve("/srv/jobs"), { bigint: true }]]);
-	assert.deepEqual(result, { totalBytes: 2n ** 72n, availableBytes: 2n ** 71n, ancestor: false });
+	assert.deepEqual(result, { totalBytes: 2n ** 72n, availableBytes: 2n ** 71n, ancestor: false, device: 7 });
 });
 
 test("an absent directory measures the nearest existing ancestor, with no writes", async () => {
@@ -53,17 +53,28 @@ test("negative available blocks mean full; malformed and zero-size capacity is u
 	]) await assert.rejects(readDiskSpace("/srv", { statfsFn: async () => fs }));
 });
 
-test("doctor measures each configured store separately and warns strictly below 15 percent", async () => {
+test("doctor measures each configured store separately and warns strictly below 15 percent or 30 GB", async () => {
 	const paths = [];
 	const free = [15n, 14n, 0n, 50n];
 	const checks = await diskSpaceChecks(env, { read: async (path) => { paths.push(path); return capacity(free[paths.length - 1]); } });
 	assert.deepEqual(paths, Object.values(env).map((p) => resolve(p)));
 	assert.deepEqual(checks.map((c) => c.ok), [true, false, false, true]);
 	assert.equal(checks[1].warn, true);
-	assert.match(checks[1].label, /14 MiB available to this account of 100 MiB \(14\.0% free\); below 15% free/);
-	assert.match(checks[1].fix, /does not clean up files or pause jobs/);
+	assert.match(checks[1].label, /14 MiB available to this account of 100 MiB \(14\.0% free\); below 15% or 30 GB, whichever is less/);
+	assert.match(checks[1].fix, /below 15% or 30 GB, whichever is less, the worker removes what pi-dispatch may remove; below 5% or 10 GB, whichever is less, it starts no new job/);
 	assert.equal(checks[0].fix, undefined);
+	const large = (gb) => ({ totalBytes: 2_000_000_000_000n, availableBytes: gb * 1_000_000_000n, ancestor: false });
+	assert.deepEqual((await diskSpaceChecks(env, { read: async () => large(30n) })).map((c) => c.ok), [true, true, true, true], "2% of a large disk is room enough");
+	assert.equal((await diskSpaceChecks(env, { read: async () => large(29n) }))[0].ok, false);
+	assert.equal((await diskSpaceChecks({ ...env, PI_DISK_LOW_GB: "0" }, { read: async () => large(299n) }))[0].ok, false, "the share alone");
 	assert.equal(checks.some((c) => c.fixAction), false);
+	// A hold asked at or above the clean-up mark begins under it, and that is said once.
+	for (const [over, total, said] of [[{ PI_DISK_CRITICAL_GB: "0" }, 4_000n, /200 GB.*24 GB.*4000 GB/], [{ PI_DISK_LOW_PERCENT: "5", PI_DISK_CRITICAL_PERCENT: "5" }, 100n, /5 GB.*4 GB.*100 GB/]]) {
+		const got = (await diskSpaceChecks({ ...env, ...over }, { read: async () => ({ totalBytes: total * 1_000_000_000n, availableBytes: total * 900_000_000n, ancestor: false }) })).slice(4);
+		assert.equal(got.length, 1);
+		assert.match(got[0].label, said);
+		assert.deepEqual([got[0].ok, got[0].warn], [false, true]);
+	}
 });
 
 test("unknown capacity stays a warning, does not leak errors and does not hide the other stores", async () => {

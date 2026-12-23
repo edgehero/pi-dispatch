@@ -1,4 +1,6 @@
 import { diskSpaceChecks } from "./disk-space.mjs";
+import { diskKeepingChecks, readDiskRecord } from "./disk-doctor.mjs";
+import { recordPull } from "./disk-docker.mjs";
 import { triggersPath } from "./triggers-path.mjs";
 import { consumerHealthOf, consumerHealthText } from "./consumer-health.mjs";
 import { readConsumerStatus } from "./consumer-status.mjs";
@@ -88,6 +90,9 @@ import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./priv
 import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
 import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
+import { hostDescriptionProblem } from "./host-labels.mjs";
+import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "./machine-needs-doctor.mjs";
+import { jobNeeds } from "./capabilities.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
@@ -324,6 +329,8 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		readSubscriptionQuota,
 		// Issue #1394: the named locks' read (`defaultReadNamedLocks`). Undefined means the default, which reads the real Valkey.
 		readNamedLocks,
+		// Issue #1422: this host's disk record (`defaultReadDiskRecord`). Undefined means the default, which reads the real Valkey.
+		readDiskRecord: readDiskRecordFn,
 		// Issue #1248: the merge identity's reads of GitHub and Forgejo, replaced in the tests as `collectChecks` replaces them.
 		mergeNetwork,
 		forgejoMergeNetwork,
@@ -527,7 +534,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	seams.readDiskSpace = deps.readDiskSpace;
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
@@ -923,7 +930,7 @@ export const CLI_SERVICE_KEYS = Object.freeze({
 const CLI_KEY_NAMES = [...new Set(Object.values(CLI_SERVICE_KEYS).flat())];
 // A Set, since issue #707 made two of the worker's keys (PI_OPENSHELL_ENGINE, PI_OPENSHELL_GATEWAY) venue keys too: each
 // key once, in the order it is first named.
-export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
+export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
 
 /** Issue #471 (gate round 1): what a service manager gives every service itself, so a `.env` need not carry it. */
 const AMBIENT_SERVICE_KEYS = Object.freeze(["TMPDIR", "TEMP", "XDG_RUNTIME_DIR", "HOME"]);
@@ -2212,7 +2219,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2313,6 +2320,7 @@ export async function collectChecks(shellVars, seams) {
 							const pulled = await runCmd(spawn, "docker", ["pull", "ghcr.io/edgehero/pi-job:latest"], runTimeouts.pull);
 							if (pulled.code !== 0) return { ok: false, note: pulled.ended === "timeout" ? `docker pull did not finish within ${Math.round(runTimeouts.pull / 60000)} minutes` : "docker pull failed" };
 							if ((await runCmd(spawn, "docker", ["tag", "ghcr.io/edgehero/pi-job:latest", "pi-job:latest"], runTimeouts.cmd)).code !== 0) return { ok: false, note: "docker tag failed" };
+							await recordPull({ spawn, dir: cwd, ref: "ghcr.io/edgehero/pi-job:latest" });
 							return { ok: true };
 						},
 					},
@@ -2541,6 +2549,7 @@ export async function collectChecks(shellVars, seams) {
 	} catch {
 		blessedList = null;
 	}
+	const unblessedChecks = [];
 	if (blessedList !== null) {
 		const unblessed = new Map();
 		for (const { label, backend, served } of namedBackends) {
@@ -2556,6 +2565,7 @@ export async function collectChecks(shellVars, seams) {
 					: `run.backend "${backend}" is not in PI_BACKENDS (${blessedList.join(",")}), so every job of ${labels.join(", ")} is refused (backend-unblessed)`,
 				fix: `add ${backend} to ${nameDeclared ? "this host's " : ""}PI_BACKENDS, or change run.backend on ${labels.length === 1 ? "that trigger" : "those triggers"} to a venue PI_BACKENDS lists -- ${nameDeclared ? "this host's worker refuses each such job it picks up" : "the worker refuses each such job"} before it spends`,
 			});
+			unblessedChecks.push({ check: checks.at(-1), backend, labels });
 		}
 	}
 	const podmanRouted = new Set(imageRoutes.filter((r) => resolveBackendName(r, defaultVenue) === PODMAN_BACKEND).map((r) => r.image));
@@ -3794,6 +3804,18 @@ export async function collectChecks(shellVars, seams) {
 			...(health.state !== "healthy" ? { fix: failed ? "check the worker service logs; run pi-dispatch service restart on that host if it has not restarted itself" : "check the worker service and its version; new workers publish queue activity, older workers need an upgrade and restart" } : {}),
 		});
 	}
+	// Issue #1321: each trigger no live host can run, for its venue or a label it requires. And a venue only this host lacks: its
+	// jobs are sent to a host that runs it, so the failing line above becomes a fact, by who sends them: a receiver of an
+	// earlier release does not, and nothing it publishes says which it is, so the line says what it rests on.
+	if (!parseError) {
+		const live = { hosts: (fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), whole: !fleet.incomplete, selfName: workerNameOf(declaredWorkerName) };
+		for (const { check, backend, labels } of unblessedChecks) {
+			const elsewhere = venueServedElsewhere({ ...live, asks: machineAsks.filter((ask) => ask.backend === backend && ask.served) });
+			if (elsewhere.length > 0) Object.assign(check, { ok: true, fix: undefined, label: `run.backend "${backend}" is not in this host's PI_BACKENDS (${blessedList.join(",")}); the jobs of ${labels.join(", ")} go to ${elsewhere.join(", ")}, which ${elsewhere.length === 1 ? "runs" : "run"} it, once the receiver and the console run this release too: an earlier one, which doctor cannot see, still queues them for any host, and this one refuses its share (backend-unblessed)` });
+		}
+		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
+	}
+	checks.push(...machineWaitChecks({ waits: fleet.machineWaits ?? null, hosts: (fleet.hosts ?? []).map((h) => ({ name: printable(h.name) })), whole: !fleet.incomplete && !fleet.unreachable }));
 	// Issue #1394: each named lock the triggers file names, who holds it and how many wait (named-locks-doctor.mjs), from the
 	// Valkey the worker pins. Nothing at all where the file names none.
 	if (!parseError && lockedTriggers.length > 0) {
@@ -5346,6 +5368,12 @@ export async function collectChecks(shellVars, seams) {
 
 	section("dirs");
 	checks.push(...await diskSpaceChecks(env, { cwd, read: seams.readDiskSpace }));
+	// Issue #1422: what this host's worker last read of its disk, what it would remove and why the rest stays. A Valkey that
+	// did not answer has its own line above.
+	if (seams.publishTo?.url) {
+		const record = await (seams.readDiskRecord ?? defaultReadDiskRecord)(seams.publishTo.url, seams.publishTo.name).catch(() => undefined);
+		if (record !== undefined) checks.push(...diskKeepingChecks(record));
+	}
 	// Issue #918: the worker refuses to start while a private endpoint folder lies inside a path a job container can see,
 	// or is a symlink (start.mjs, `privateFoldersInsideJobPaths`), so this is a FAILURE naming the folder and the path.
 	// Judged on the job paths the WORKER reads (`envelopeJobPaths`: `PI_TRIGGERS_FILE` as the service reads it, never a
@@ -5534,7 +5562,9 @@ export async function collectChecks(shellVars, seams) {
 				// release on keeps. An earlier panel or console (4.3.1 included) drops every key it does not know when it writes
 				// the file (`secretBundles` included, which it predates), so the fix says to upgrade those first. NAMES only,
 				// sorted and capped, never a value.
-				const unknown = [...(overlay.carry?.unknownKeys ?? [])].map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
+				const description = overlay.carry?.unknownKeys?.includes("hostDescription") ? hostDescriptionProblem(overlay.carry.doc.hostDescription) : null;
+				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "correct it in that file, or set it on the machine's page" });
+				const unknown = [...(overlay.carry?.unknownKeys ?? [])].filter((key) => key !== "hostDescription").map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
 				if (unknown.length > 0) {
 					const shown = unknown.slice(0, UNKNOWN_KEYS_SHOWN);
 					const more = unknown.length - shown.length;
@@ -8021,7 +8051,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8162,6 +8192,11 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			namedBackends: triggers
 				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
 				.filter((r) => typeof r.backend === "string"),
+			// Issue #1321: every trigger that asks a venue or a label of a host, with the one host that runs its jobs where it
+			// has one (machine-needs-doctor.mjs). A schedule another machine holds and this file does not name is not judged here.
+			machineAsks: triggers
+				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, requires: t.run.requires, needs: jobNeeds(t.run), served: servedHere(t), own: t.run.worker ?? (t.on.type === "cron" ? workerNameOf(declaredWorkerName) : null) }))
+				.filter((r) => (typeof r.backend === "string" || r.requires !== undefined) && (r.served || r.own !== workerNameOf(declaredWorkerName))),
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
 			// question.
@@ -10773,7 +10808,9 @@ async function defaultReadHosts(url) {
 			// Issue #1359: the pollers' too, which take events in as a receiver does.
 			const { readPollerStatus } = await import("./poller-status.mjs");
 			const pollers = await readPollerStatus(client).catch(() => null);
-			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
+			// Issue #1321: how many follow-ups wait for a machine that is gone.
+			const machineWaits = await readMachineWaits(client, { bound: (p) => boundedOp(p, DOCTOR_VALKEY_OP_TIMEOUT_MS) }).catch(() => null);
+			return { ...fleet, ...(machineWaits ? { machineWaits } : {}), consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
 		});
 	} catch (err) {
 		return { unreachable: err?.message ?? "registry unreadable" };
@@ -10864,6 +10901,11 @@ export async function withDoctorClient(url, fn, { connectTimeoutMs = DOCTOR_VALK
 			// a release that failed has stopped mattering
 		}
 	}
+}
+
+/** Issue #1422: this host's disk record's default read (`readDiskRecord`); it rejects where the Valkey did not answer. */
+async function defaultReadDiskRecord(url, name) {
+	return withDoctorClient(url, (client) => boundedOp(readDiskRecord(client, name), DOCTOR_VALKEY_OP_TIMEOUT_MS));
 }
 
 /** A command's reply, or a rejection after `ms` (the client is dropped by `withDoctorClient` either way). */

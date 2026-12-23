@@ -113,7 +113,7 @@ test("a review already in line when the item turns out to be such a task is not 
 	const data = { kind: "merge-review", mergeReview: { subject, head: SHA, base: "b".repeat(40), pullRequest: 5 } };
 	for (const [answer, reason] of [[false, null], [true, "merge-review-not-needed"], [null, "merge-review-not-needed"]]) {
 		const reviews = [];
-		const runtime = makeMergeReview({ triggersPath, now: () => NOW, stopped: async () => false, ownOptions: async () => answer, store: { reviewOf: async () => null, setReview: async (r) => (reviews.push(r), true) }, enqueueStep: async () => {}, mint: async () => "t", materialize: async () => ({}) });
+		const runtime = makeMergeReview({ triggersPath, now: () => NOW, stopped: async () => false, ownOptions: async () => answer, store: { placedOf: async () => null, reviewOf: async () => null, setReview: async (r) => (reviews.push(r), true) }, enqueueStep: async () => {}, mint: async () => "t", materialize: async () => ({}) });
 		const got = await runtime.resolve(data);
 		assert.deepEqual([got.result?.reason ?? null, got.data !== undefined, reviews.length], [reason, reason === null, reason === null ? 0 : 1]);
 	}

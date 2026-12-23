@@ -141,6 +141,15 @@ test("issue #1409: doctor names a near miss of run.thinkingLevel, which 5.6.2 dr
 	assert.match(refused.label, /run\.reasoningEffort is not a field -- did you mean run\.thinkingLevel\?/);
 });
 
+test("issue #1321: a host description the rule refuses is a warning of its own, never a broken file and never its text", async () => {
+	const { checks } = await doctorWith(JSON.stringify({ maxTurns: 5, hostDescription: "SECRET-PLACE".repeat(9) }));
+	const line = checks.filter((c) => /hostDescription/.test(c.label));
+	assert.deepEqual([line.length, line[0].warn], [1, true]);
+	assert.match(line[0].label, /: hostDescription is at most 80 characters\. This machine shows no description$/);
+	assert.equal(checks.some((c) => ["settings.overlay", "settings.unknown-keys"].includes(c.id) && c.ok === false), false);
+	assert.equal(JSON.stringify(checks).includes("SECRET-PLACE"), false);
+});
+
 test("the overlay keys this build does not know are named, sorted and capped, as a warning, never with a value", async () => {
 	const { checks, settingsFile } = await doctorWith(JSON.stringify({ maxTurns: 5, zetaCap: "SECRET-VALUE-1", futureCap: 3, secretBundles: {} }));
 	const line = checks.filter((c) => c.id === "settings.unknown-keys");

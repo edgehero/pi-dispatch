@@ -33,8 +33,6 @@ import { NEW_TASK_OPTIONS, NEW_TASK_STARTED_BY, isTaskStart, taskBegun, taskGive
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { makeRefused, newItemRef } from "./roadmap-asks.mjs";
 import { LABEL_EVENT, driveRunFields, driveScopeOf } from "./roadmap-drive-start.mjs";
-import { QUEUE, hostQueueName } from "./queue.mjs";
-import { jobNeeds, routeForgeJob } from "./capabilities.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { isForgeTriggerOf } from "./trigger-identity.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -69,19 +67,6 @@ export function newTaskJobFields({ ask, entry, base, scope, number }) {
 		newTask: { project: ask.project, by: ask.by, ...(options.length > 0 && { options }), ...(ask.options.flow !== undefined && { flow: base.run.flow }) },
 	};
 }
-
-/**
- * The queue a task's job goes on: the one the receiver would choose for its label's (`receiver/src/route.mjs`, the one rule of
- * capabilities.mjs), a host's own where only some hosts hold a secret or wait profile it needs, else the shared one. A
- * registry that cannot be read is the shared queue, as there.
- */
-export const taskQueueOf = ({ readHosts, now = Date.now }) => async (kind, fields) => {
-	const needs = jobNeeds(fields);
-	if (needs.length === 0) return QUEUE;
-	const hosts = await Promise.resolve().then(readHosts).catch(() => []);
-	const name = routeForgeJob({ hosts, needs, jobId: forgeDeliveryJobId(kind, fields.trigger.deliveryId), now });
-	return name === null ? QUEUE : hostQueueName(name);
-};
 
 /**
  * The job a label asks for that joined a task's given-up one, `(data) => queued` or null where the triggers file starts nothing
@@ -157,7 +142,7 @@ const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "auto
  * `{ text, path }` (a throw is a file that cannot be read: another host may take the ask); `serves(kind)` whether it holds
  * that forge's credential; `makeItem(member, { title, body })` `{ number, actor }` and `labelItem(member, number, labels)`,
  * both throwing as new-task-forges.mjs says; `projectIdOf(path)` GitLab's; `work` the work store;
- * `queueFor(kind, fields)` `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
+ * `queueFor(kind, fields)` job-placement.mjs `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
  * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. One look at a time, and `tick` never throws.
  */
 export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, now = Date.now, log = () => {} }) {
