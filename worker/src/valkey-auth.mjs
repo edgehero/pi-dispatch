@@ -104,12 +104,25 @@ export function dollarsDoubled(script) {
 	return script.replaceAll("$", () => "$$");
 }
 
+/** The one address of this machine that Valkey listens on besides 127.0.0.1 (issue #1361, valkey-listen.mjs), from `.env`. */
+export const VALKEY_LISTEN_KEY = "PI_VALKEY_LISTEN";
+
+/** Why `value` is no address Valkey may listen on, or null: one IPv4 address on a private network, never every address and never a public one. */
+export function listenAddressProblem(value) {
+	const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(typeof value === "string" ? value : "");
+	const [a, b, c, d] = m ? m.slice(1).map(Number) : [];
+	if (!m || [a, b, c, d].some((n) => n > 255) || [a, b, c, d].join(".") !== value) return "it is not an IPv4 address";
+	return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ? null : "it is not on a private network";
+}
+/** The address the `.env` names, or null for none and for one that may not be used, which leaves Valkey on 127.0.0.1 alone. */
+export const listenAddressOf = (value) => (listenAddressProblem(value) === null ? value : null);
+
 /**
  * `deploy/docker-compose.yml`'s Valkey, as one `docker run` (`up`'s docker step and doctor's fix), published on `port`. `-e VALKEY_PASSWORD`
  * names the variable only: the docker CLI takes its value from its OWN environment (the caller's spawn env), so the
- * password is on no argv. Same image, AOF on, loopback only, the named volume, the health check above.
+ * password is on no argv. Same image, AOF on, loopback only but for `listen`, the named volume, the health check above.
  */
-export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
+export function valkeyDockerRunArgs({ port = 6379, deployment = null, listen = null, image = VALKEY_IMAGE } = {}) {
 	return [
 		"run",
 		"-d",
@@ -123,6 +136,7 @@ export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
 		"-p",
 		// VALKEY_URL's port on 127.0.0.1 (the container listens on 6379 inside), as the Quadlet unit's PublishPort= is.
 		`127.0.0.1:${port}:6379`,
+		...(listen ? ["-p", `${listen}:${port}:6379`] : []),
 		"-v",
 		"pi-dispatch-valkey-data:/data",
 		"-e",
@@ -135,7 +149,7 @@ export function valkeyDockerRunArgs({ port = 6379, deployment = null } = {}) {
 		"3s",
 		"--health-retries",
 		"5",
-		VALKEY_IMAGE,
+		image,
 		"sh",
 		"-c",
 		VALKEY_START_SCRIPT,

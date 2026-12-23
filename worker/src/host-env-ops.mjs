@@ -52,7 +52,9 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	const rename = origin === "rename" && key === "PI_WORKER_NAME" && op === "env-set";
 	// And a machine that has no name gets one from its own console alone: the one it already goes by, so nothing moves.
 	const naming = origin === "child" && key === "PI_WORKER_NAME" && op === "env-set";
-	if (entry.class === "never" && !rename && !naming) return refused("key-never");
+	// And where Valkey listens: its own plan (valkey-listen.mjs), in the setup child alone.
+	const listen = origin === "valkey-listen" && key === "PI_VALKEY_LISTEN";
+	if (entry.class === "never" && !rename && !naming && !listen) return refused("key-never");
 	if (entry.class === "local" && origin !== "child") return refused("key-local");
 	if (entry.secret && !secret) return refused("key-secret");
 	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");

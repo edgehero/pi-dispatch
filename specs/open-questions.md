@@ -3309,7 +3309,8 @@ adversarial passes did.
 
   The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names. A writer can stop one, or
   make a console think a step is done. Each request it could ask, it could ask directly.
-  Retiring a machine that is gone is no request: a console does it, after a person's Confirm. Valkey's own listen address is no request either.
+  Retiring a machine that is gone is no request: a console does it, after a person's Confirm. Valkey's own listen address (`PI_VALKEY_LISTEN`) is no request
+  either: the setup child of a console on that machine changes it, and once it is open, whoever has the password on that network is a writer too.
 
   Neither reaches the setup child, a model, or a key the registry classes `local` or `never`, but for the name a `rename` writes.
 - **What would close it**: requests signed with a console key the hosts pin. An Ed25519 key made when the console is set

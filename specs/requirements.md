@@ -5926,13 +5926,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
-- **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Fifteen actions, a person's alone (no agent token, tool, fleet
+- **AMENDED 2026-12-23 (#1361): a machine and the fleet's upgrade.** Sixteen actions, a person's alone (no agent token, tool, fleet
   chat card or kept page; the machine's own worker refuses one without the person's Confirm):
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
     (`host`, `release`), `host-proxy-reload` (`host`), `host-log-read` (`host`), `host-venue-check` (`host`, `venue`) and `host-metrics-timer` (`host`, `on`,
     `everyMin`), not. `host-retire-gone` (`host`, `jobs`), destructive, is done by the console itself, only for a machine with no live row.
   - `host-name` (`host`): this console's own machine, which has no `PI_WORKER_NAME`, gets the name it goes by already, through the setup
     child (`--host-setup`); refused for any other machine, and for one that has a name.
+  - `valkey-listen` (`address`, empty for 127.0.0.1 alone), destructive, with an Undo: only in a console on Valkey's own machine, through the
+    setup child, never a host request. One IPv4 address of that machine on a private network, only with a password; the preview says who
+    can then do what, and that nothing on the way is encrypted. Where Valkey does not come up on it, the old address shall be put back.
   - `fleet-upgrade-start` (`version`, `hosts`) and `fleet-upgrade-back` (`host`), destructive; `fleet-upgrade-stop`, `fleet-upgrade-go-on`, and
     `fleet-upgrade-end`, which resumes the queues and so is paid.
   - A rename and a retirement shall be refused on the machine that holds Valkey and while a job, an always-on automation or kept work
@@ -7079,7 +7082,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `fleet-pause`, `folder-task-drop`, `queue-pause`, `resident-delete`, `trigger-delete`, `automation-delete`, `pause-window-delete`, `limit-delete`,
     `secret-profile-remove`, `secret-bundle-remove`, `board-freeze`, `board-clear`, `board-revert`, `sandbox-end`, `device-remove`, `sessions-end-all`, `setup-worker-stop`, `setup-worker-restart`, `setup-receiver-stop`,
     `setup-receiver-restart`, `setup-viewer-revoke`, `setup-provider-key-replace`, `merge-grant-on`, `starter-undo`, `workflow-cancel`, `roadmap-drive-on`, `roadmap-drive-resume`, `list-delete`, `receiver-restart`, `host-secret-replace`, `project-bundle-unset`, `host-leftover-remove`, `host-auth-logout`, `host-upgrade`, `host-restore`, `triggers-copy`, `triggers-put-back`,
-    `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
+    `host-rename`, `host-retire`, `host-retire-gone`, `host-proxy-rules`, `valkey-listen`, `fleet-upgrade-start`, `fleet-upgrade-back`), and for `host-restart` where its preview
     is a restart now (issue #1293), for `host-backup` where its preview interrupts running jobs (issue #1322), for `project-delete` unless it ends an opt-out of follow-ups (paid then, issue #1309), and for a preview that says so (a secret's Replace by Generate, a host whose seal key changed, a bundle bound, issue #1293 PR 5; an import that stages extensions or packages, PR 6a; a sign-in whose host's seal key changed, PR 6b), and never beside `paid`, and the bar's ring and its Confirm's
     fill follow (paid, danger or plain). `confirmLabel` says what the button does: a paid act's most ("Retry for up to
     $2.00", "Re-run (reserve
@@ -16138,4 +16141,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1422, after the second look of both reviews) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED**: a missing triggers file is always not read; the hold's limit is always under the clean-up mark; a hold ends only on a reading that shows room or after a day without an answer; a second disk has its own notice. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: a signal counts only where the runtime does not answer at that moment, a waiting job counts as live for whatever would start its item again, and any worker ends one whose day is over. |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
-| 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: fifteen actions, a person's alone. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW top bullet: sixteen actions, a person's alone. |

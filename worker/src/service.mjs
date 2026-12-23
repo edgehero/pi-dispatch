@@ -65,7 +65,7 @@ import { cliDeploymentEnv, deploymentServiceEnv } from "./service-env.mjs";
 import * as nodeFs from "node:fs";
 import { REFUSAL_LOG_TMPFS } from "./egress-proxy-state.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
-import { VALKEY_HEALTH_SCRIPT, VALKEY_IMAGE, VALKEY_PASSWORD_KEY, VALKEY_START_SCRIPT, dollarsDoubled, newValkeyPassword, valkeyPasswordDecision } from "./valkey-auth.mjs";
+import { VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, listenAddressOf, VALKEY_IMAGE, VALKEY_PASSWORD_KEY, VALKEY_START_SCRIPT, dollarsDoubled, newValkeyPassword, valkeyPasswordDecision } from "./valkey-auth.mjs";
 import { ALL_QUADLET_FILES, ALLOWLIST_PLACEHOLDER, BLOCKLIST_PLACEHOLDER, GRANTS_PLACEHOLDER, MODEL_ENDPOINTS_PLACEHOLDER, PRIVATE_DIR_PLACEHOLDER, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, PROXY_CONF_PLACEHOLDER, QUADLET_FILES, applyStack, decideValkey, describeAction, passwdNameFrom, readSubuidRanges, readValkeyKeys, valkeySharedOn, VALKEY_SHARED_KEY, describeRollBack, journalWrite, rollBackWrites, foreignContainerRefusal, foreignContainers, lingerNote, planStack, proxyConfCopyPath, proxyRestartWarning, quadletDir, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal, valkeyEnvPath, valkeyPasswordRestartWarning, workerUnitDeps } from "./podman-stack.mjs";
 
 /** This command's default fs seam: its own calls, and every call the `.env` writer makes (`ENV_WRITER_FS`, issue #522). */
@@ -1418,7 +1418,7 @@ async function podmanStackFor(ctx, venue, { readKeeper = false, egress = true } 
 		if (decided.generate) pendingPassword = ctx.newPassword();
 		valkeyPassword = decided.password ?? pendingPassword;
 	}
-	const components = stackComponents({ venues: venue.venues, env: venue.env, includeValkey: valkey.include, armed, valkeyPort: valkey.port, valkeyPassword });
+	const components = stackComponents({ venues: venue.venues, env: venue.env, includeValkey: valkey.include, armed, valkeyPort: valkey.port, valkeyListen: listenAddressOf(venue.env[VALKEY_LISTEN_KEY]), valkeyPassword });
 	components.notes.push(...valkey.notes, ...passwordNotes);
 	// Gate round 2: the service reads PI_VALKEY_SHARED from .env alone, so a shell export says nothing; named, not honoured.
 	if (typeof ctx.env[VALKEY_SHARED_KEY] === "string") components.notes.push(sharedShellIgnored(ctx.env[VALKEY_SHARED_KEY], join(ctx.deployDir, ".env")));

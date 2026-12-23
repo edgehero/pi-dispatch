@@ -30,7 +30,7 @@ import { DEFAULT_EGRESS_PROXY, egressProxyName } from "./egress.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { BLOCKLIST_NAME, GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME } from "./egress-proxy-state.mjs";
 import { readPackagedGrantHelper } from "./egress-conf-copy.mjs";
-import { VALKEY_PASSWORD_KEY, valkeyEnvFileText } from "./valkey-auth.mjs";
+import { VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, valkeyEnvFileText } from "./valkey-auth.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileSystemdHazard, envFileValueLines, invisibleCharacter, quotedRegions, readEnvAssignments } from "./env-file.mjs";
 import { NETNS_KEEPER, NETNS_KEEPER_FORMAT, NETNS_KEEPER_NOW_FORMAT, STARTED_AT_FORMAT, NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_AFTER_PROXY_GRACE_MS, judgeNetnsKeeper, podmanNeedsNetnsKeeper, makeDetachGate, detachBlockedSentence, DETACH_GATE_READ_TIMEOUT_MS, DETACH_GATE_READ_MAX_BUFFER, runtimeFromFacts } from "./netns-keeper.mjs";
 
@@ -303,6 +303,12 @@ export function valkeyTarget(url) {
 	if (valkeySchemeOf(parsed.protocol) === null) return { error: `VALKEY_URL's scheme is ${parsed.protocol}, not redis:, rediss:, valkey: or valkeys:` };
 	const host = parsed.hostname.replace(/^\[(.*)\]$/, "$1").toLowerCase() || "127.0.0.1";
 	return { host, port: parsed.port === "" ? DEFAULT_VALKEY_PORT : Number(parsed.port) };
+}
+
+/** Valkey's unit with the lines it publishes on: 127.0.0.1, and `listen` where there is one (issue #1361). */
+export function withValkeyListen(text, port, listen) {
+	const own = `PublishPort=127.0.0.1:${port}:6379\n`;
+	return text.replace(/^PublishPort=.*:6379\n/gm, (line) => (line === own ? line : "")).replace(own, () => `${own}${listen ? `PublishPort=${listen}:${port}:6379\n` : ""}`);
 }
 
 /** The 4 bytes of a dotted IPv4 address, or null. */
@@ -790,7 +796,7 @@ export function probeTcpAddress(host, port, timeoutMs = 1500) {
  *            what Podman 4.9 turns into a dead route out. On every Podman version, since on 5.x it is one idle
  *            container (measured harmless on 5.8.1), and a rule with no version read in it cannot misread one.
  */
-export function stackComponents({ venues, env, includeValkey, armed, valkeyPort = DEFAULT_VALKEY_PORT, valkeyPassword = null }) {
+export function stackComponents({ venues, env, includeValkey, armed, valkeyPort = DEFAULT_VALKEY_PORT, valkeyListen = null, valkeyPassword = null }) {
 	const notes = [];
 	const valkey = !venues.localUsed && includeValkey;
 	const keeper = armed === true;
@@ -801,7 +807,7 @@ export function stackComponents({ venues, env, includeValkey, armed, valkeyPort 
 		else notes.push(`PI_EGRESS_PROXY names ${name}, your own proxy: the shipped ${DEFAULT_EGRESS_PROXY} unit is not installed for it, because its \`--replace\` would remove any container of that name. Keep ${name} running under this account's Podman yourself`);
 	}
 	// Issue #468: the password the Quadlet Valkey starts with (null for none, which starts it without one, as before).
-	return { valkey, proxy, keeper, notes, valkeyPort, valkeyPassword: valkey ? valkeyPassword : null };
+	return { valkey, proxy, keeper, notes, valkeyPort, ...(valkeyListen ? { valkeyListen } : {}), valkeyPassword: valkey ? valkeyPassword : null };
 }
 
 /**
@@ -848,6 +854,7 @@ export function planStack({ components, templatesDir, deployDir, home, fs, readT
 			// listens on 6379 inside). The template's line is pinned (TEMPLATE_PINS), so this replacement always lands.
 			text = text.replace(`PublishPort=127.0.0.1:${DEFAULT_VALKEY_PORT}:6379`, () => `PublishPort=127.0.0.1:${components.valkeyPort}:6379`);
 		}
+		if (file === QUADLET_FILES.valkey.file && components.valkeyListen) text = withValkeyListen(text, components.valkeyPort ?? DEFAULT_VALKEY_PORT, components.valkeyListen);
 		const path = join(dir, file);
 		let state = "new";
 		if (fs.existsSync(path)) {
@@ -1269,7 +1276,7 @@ export function readServiceKeys(content, keys, { loader = "systemd", path = ".en
  * refused, naming what in it is the problem.
  */
 export function readValkeyKeys(content, { loader = "systemd", path = ".env" } = {}) {
-	const read = readServiceKeys(content, ["VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY], { loader, path });
+	const read = readServiceKeys(content, ["VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_LISTEN_KEY], { loader, path });
 	return read.error ? { error: `${read.error}, so which Valkey the worker uses is unknown` } : read;
 }
 

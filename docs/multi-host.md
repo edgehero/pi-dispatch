@@ -219,6 +219,18 @@ A cron trigger whose folder is on another machine is **unserved** here: this wor
 install a scheduler for it, and boots and drains everything else. Before, a single missing folder
 refused the whole worker, taking every unrelated trigger down with it.
 
+## Let another machine reach Valkey
+
+The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0.1 alone. A console on that machine, started with
+`--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
+which takes a few seconds, and keeps its queue. It has to have a password.
+
+Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
+encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
+compose runs is not changed from here: change its `ports` line.
+
+On the other machine, set `VALKEY_URL=redis://<address>:6379` and the same `VALKEY_PASSWORD`.
+
 ## Rename or retire a machine
 
 Both are asked in the console and done by the machine's own worker (issue #1361). Only a signed-in person can ask. Both are refused on the

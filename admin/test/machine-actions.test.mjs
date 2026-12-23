@@ -190,3 +190,18 @@ test("a machine with no name gets the one it goes by, from its own console alone
   for (const a of [{ ...ctx.a, hostRequests: { self: () => "attic" } }, { ...ctx.a, setup: null }]) assert.match((await act("host-name").preview({ host: "mini1" }, { ...ctx, a })).refusal, /Only a console on mini1 itself/);
   assert.equal(asked.length, 2, "nothing was asked for another machine");
 });
+
+test("Valkey's address is asked of the setup child alone, warns before it opens the queue, and gives an Undo", async () => {
+  const asked = [];
+  const setup = { preview: async (...args) => { asked.push(args.slice(0, 2)); return { envPlan: { before: { set: false, value: null } }, payload: { setupRef: "r1" }, summary: ["x"] }; }, apply: async (op) => { asked.push([op]); return { ok: true }; } };
+  const ctx = { session: { name: "ann" }, a: { hostRequests: { self: () => "mini1", askHost: async () => { throw new Error("never a host request"); } }, setup } };
+  const open = await act("valkey-listen").preview({ address: "192.168.7.5" }, ctx);
+  assert.deepEqual([open.danger, open.payload], [true, { setupRef: "r1", op: "setup-env-set", before: "" }]);
+  assert.match(open.summary.join(" "), /unencrypted.*pi-dispatch up/);
+  const close = await act("valkey-listen").preview({ address: "" }, ctx);
+  assert.match(close.summary.join(" "), /Every other machine loses the queue/);
+  assert.deepEqual(await act("valkey-listen").apply({ payload: open.payload }, ctx), { ok: true });
+  assert.deepEqual(asked, [["setup-env-set", { key: "PI_VALKEY_LISTEN", value: "192.168.7.5" }], ["setup-env-unset", { key: "PI_VALKEY_LISTEN" }], ["setup-env-set"]]);
+  assert.match((await act("valkey-listen").preview({ address: "10.0.0.1" }, { ...ctx, a: { ...ctx.a, setup: null } })).refusal, /Only a console on Valkey's own machine/);
+  assert.equal((await act("valkey-listen").preview({ address: "0.0.0.0; x" }, ctx)).status, 400);
+});

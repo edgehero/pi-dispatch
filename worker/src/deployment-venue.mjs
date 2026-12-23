@@ -8,6 +8,7 @@ import { parseBackendList, venuesOf } from "./backends.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
 import { envValueShown } from "./env-file.mjs";
 import { STACK_KEYS, VALKEY_SHARED_KEY, readStackKeys, readValkeyKeys } from "./podman-stack.mjs";
+import { VALKEY_LISTEN_KEY } from "./valkey-auth.mjs";
 
 /** The venue keys only the openshell venues read (issue #707). */
 const OPENSHELL_KEYS = Object.freeze(["PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY"]);
@@ -136,6 +137,8 @@ export function deploymentValkeyEnv({ env, fs, envPath, platform, command = "up"
 		merged[VALKEY_SHARED_KEY] = keys[VALKEY_SHARED_KEY];
 		fromFile[VALKEY_SHARED_KEY] = keys[VALKEY_SHARED_KEY];
 	}
+	// Issue #1361: where that Valkey also listens is said in the file alone too.
+	if (Object.hasOwn(keys, VALKEY_LISTEN_KEY)) merged[VALKEY_LISTEN_KEY] = keys[VALKEY_LISTEN_KEY];
 	if (typeof env[VALKEY_SHARED_KEY] === "string") notes.push(sharedShellIgnored(env[VALKEY_SHARED_KEY], envPath));
 	if (conflicts.length > 0) {
 		return { error: `${conflicts.join("; ")}. ${command} would judge the shell's Valkey while the service uses the file's. Make them agree: change ${envPath} (what the service reads), or unset the key in this shell` };

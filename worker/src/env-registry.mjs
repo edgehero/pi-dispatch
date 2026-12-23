@@ -168,6 +168,7 @@ const ENTRIES = {
 	VALKEY_URL: key([...WR, "console", "gateway", "cli"], "Where the queue is.", never("the way to the queue itself, which every request travels through; changed from a browser it could cut the host off")),
 	VALKEY_PASSWORD: key([...WR, "console", "cli"], "The queue's password, sent by every client.", { ...SECRET, ...never("the key to the queue itself, the trust boundary every request crosses") }),
 	PI_VALKEY_PORT: key(CLI, "The port the compose file publishes its Valkey on.", never("where the queue listens; changed from a browser it could cut every host off from it")),
+	PI_VALKEY_LISTEN: key(CLI, "The one address of this machine's own that its Valkey listens on besides 127.0.0.1.", never("opens the queue to a network; only the console on Valkey's own machine, started with --host-setup, changes it")),
 	PI_VALKEY_SHARED: key([...W, "cli"], "Whether a Valkey another account holds may be used on purpose.", never("lets other accounts read and drain this deployment's jobs, a decision made on the host")),
 	PI_WORKER_NAME: key([...WR, "gateway", "console"], "What this machine calls itself in the fleet.", never("the name every host request is addressed by; changed from a browser the host would stop answering its own queue")),
 	PI_JOB_IMAGE: key(W, "The image a job runs when its trigger names none.", { parse: on(jobImageFrom), exact: true, ...local("names the image every job runs with its credentials inside; from another host it could run anything") }),

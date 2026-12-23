@@ -19,8 +19,8 @@ test("the registry's keys are .env.example's, both ways, each once", () => {
 	assert.deepEqual(extra, [], "a key the registry classes and .env.example does not document");
 });
 
-test("the never list, pinned by name: no browser path writes these", () => {
-	assert.deepEqual(ENV_NEVER_KEYS, ["PI_CONSOLE_ALLOWED_HOSTS", "PI_CONSOLE_BIND_PUBLIC", "PI_CONSOLE_LAN", "PI_CONSOLE_LAN_PORT", "PI_CONSOLE_LISTEN", "PI_CONSOLE_READ_ONLY", "PI_CONSOLE_TOKENS_FILE", "PI_HOST_REQUESTS", "PI_VALKEY_PORT", "PI_VALKEY_SHARED", "PI_WORKER_NAME", "VALKEY_PASSWORD", "VALKEY_URL"]);
+test("the never list, pinned by name: no setting of the console writes these", () => {
+	assert.deepEqual(ENV_NEVER_KEYS, ["PI_CONSOLE_ALLOWED_HOSTS", "PI_CONSOLE_BIND_PUBLIC", "PI_CONSOLE_LAN", "PI_CONSOLE_LAN_PORT", "PI_CONSOLE_LISTEN", "PI_CONSOLE_READ_ONLY", "PI_CONSOLE_TOKENS_FILE", "PI_HOST_REQUESTS", "PI_VALKEY_LISTEN", "PI_VALKEY_PORT", "PI_VALKEY_SHARED", "PI_WORKER_NAME", "VALKEY_PASSWORD", "VALKEY_URL"]);
 	// The design's minimum, by name, whatever else joins it.
 	for (const k of ["PI_CONSOLE_READ_ONLY", "VALKEY_URL", "VALKEY_PASSWORD", "PI_WORKER_NAME", "PI_HOST_REQUESTS"]) assert.equal(envKeyOf(k).class, "never", k);
 	for (const k of ["PI_SECRET_RESOLVER_ROOTS", "PI_DISPATCH_RUN_ROOTS", "PI_JOB_IMAGE", "PI_GLOBAL_PI_DIR", "PI_SECRET_PROFILES", "PI_ON_FAILURE", "PI_ARTIFACTS_RENDER_HTML", "PI_ARTIFACTS_SCRIPTS"]) assert.equal(envKeyOf(k).class, "local", k);

@@ -1,5 +1,6 @@
 /** Closed host-side setup operations. HTTP never chooses a program, argv, directory or environment (#774). */
 import * as nodeFs from "node:fs";
+import { VALKEY_LISTEN_KEY } from "./valkey-auth.mjs";
 import { createHash } from "node:crypto";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -152,6 +153,8 @@ async function makePlan(request, ctx) {
 	// Issue #1293 (INT-ENV-REGISTRY): a `local` key on this, the console's own host, which only this child may change
 	// (`origin: "child"`); the worker's own boot judgement of a worker key, the registry's parse of every key.
 	if (request.operation === "setup-env-set" || request.operation === "setup-env-unset") {
+		// Issue #1361: where Valkey listens is written and applied in one, since a container's port cannot change under it.
+		if (request.input?.key === VALKEY_LISTEN_KEY) return (await import("./valkey-listen.mjs")).planValkeyListen({ value: request.input?.value, unset: request.operation === "setup-env-unset" }, ctx);
 		const { planEnvChange, envDigestInputs } = await import("./host-env-ops.mjs");
 		const planned = planEnvChange({ op: request.operation === "setup-env-set" ? "env-set" : "env-unset", key: request.input?.key, value: request.input?.value, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, bootCheck: (next) => loadConfig(next), origin: "child" });
 		if (planned.refusal) return planned;
@@ -228,6 +231,10 @@ export async function runSetupHost(request, deps = {}) {
 			try { saved = updateEnvFile(before.path, plan.key, value, { fs: guardedFs, platform, narrow: true, overwrite }); }
 			catch (e) { return answer(e?.code === "SETUP_STALE" ? "refused" : "unknown", e?.code === "SETUP_STALE" ? "plan-stale" : "process-failed"); }
 			return answer(saved.changed ? "applied" : "unchanged", "ready", { effects: saved.changed ? plan.effects : [] });
+		}
+		if (plan.valkey) {
+			const done = await (await import("./valkey-listen.mjs")).applyValkeyListen(plan, ctx);
+			return answer(done.state, done.reason, { effects: done.effects });
 		}
 		if (plan.component === "env") {
 			const { writeEnvChange } = await import("./host-env-ops.mjs");

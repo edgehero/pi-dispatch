@@ -14,6 +14,7 @@
  *   host-log-read       the end of the worker's log, for ten minutes on this console (`hostRequests.serviceLog`)
  *   host-venue-check    doctor's live check of one venue
  *   host-metrics-timer  the metrics timer on or off
+ *   valkey-listen       the address Valkey listens on besides 127.0.0.1, on its own machine alone and by no request (a danger confirm)
  *
  * THE CONFIRM. Each apply carries `confirm: { at, name }`, made here, at the person's Confirm, and nowhere else. The worker
  * refuses an apply without it. It proves nothing against somebody who can write to Valkey (OQ-063).
@@ -33,7 +34,7 @@ export const MACHINE_ACTION_OPS = Object.freeze({
   "host-rename": "rename", "host-retire": "retire", "host-image-pull": "image-pull", "host-proxy-reload": "proxy-reload", "host-proxy-rules": "proxy-rules",
   "host-log-read": "service-log", "host-venue-check": "venue-check", "host-metrics-timer": "metrics-timer",
 });
-export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "host-retire-gone"]);
+export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "valkey-listen", "host-retire-gone"]);
 
 const VENUES = Object.freeze({ local: "Docker", docker: "Docker", podman: "Podman", openshell: "OpenShell", "openshell-bind": "OpenShell (bind)" });
 const venueText = (v) => VENUES[v] ?? v;
@@ -292,7 +293,45 @@ const nameAction = {
   },
 };
 
-export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), nameAction, goneAction]);
+/**
+ * The address Valkey listens on besides 127.0.0.1, so that another machine can join. No host request: the setup child of a
+ * console on Valkey's own machine does it (worker/src/valkey-listen.mjs), and nobody who can write to Valkey can ask for it.
+ */
+const LISTEN = "PI_VALKEY_LISTEN";
+const listenAction = {
+  name: "valkey-listen", kind: "valkey-listen", paid: false, bulk: false, needs: ["hostRequests"],
+  async preview(body, ctx) {
+    const address = body.address ?? "";
+    if (typeof address !== "string" || !/^(?:\d{1,3}(?:\.\d{1,3}){3})?$/.test(address)) return { refusal: "address is one IPv4 address of this machine on a private network, or empty for 127.0.0.1 alone; nothing was changed", status: 400 };
+    if (!ctx.a.setup) return { refusal: "Only a console on Valkey's own machine, started with --host-setup, can change where it listens. Nothing was changed.", status: 409 };
+    let self = null;
+    try { self = ctx.a.hostRequests.self?.() ?? null; } catch { self = null; }
+    const op = address === "" ? "setup-env-unset" : "setup-env-set";
+    const out = await ctx.a.setup.preview(op, { key: LISTEN, ...(address === "" ? {} : { value: address }) }, { session: ctx.session, signal: ctx.signal });
+    if (out?.refusal) return out;
+    const text = (a) => (a ? `127.0.0.1 and ${a}` : "127.0.0.1 alone");
+    if (out?.unchanged) return { unchanged: `Valkey listens on ${text(address)} already.` };
+    const before = out.envPlan.before.value ?? "";
+    return {
+      ...out, payload: { ...out.payload, op, before }, target: self ?? "this machine", beforeDigest: sha({ listen: before }), afterDigest: sha({ listen: address }), danger: true,
+      summary: [
+        address === "" ? "Close Valkey to other machines" : `Let other machines reach Valkey at ${address}`,
+        `Now it listens on ${text(before)}. After this: ${text(address)}.`,
+        ...(address === ""
+          ? ["Every other machine loses the queue at once, and its worker waits until it can reach Valkey again."]
+          : ["Whoever can reach that address and has the password can read every job, start jobs that cost money, and change the fleet. The password and the jobs cross that network unencrypted. Use a network you trust, or a VPN.", "Keep that address fixed on this machine: if it goes away, Valkey does not start after a reboot."]),
+        "Valkey starts again, so it is away for a few seconds. Its queue is kept, and running jobs go on. If it does not come back, the old address is put back.",
+        "If this is cut short, run pi-dispatch up in the deployment folder.",
+        audited("valkey-listen"),
+      ],
+    };
+  },
+  async apply(entry, ctx) {
+    return ctx.a.setup.apply(entry.payload.op, entry, { session: ctx.session });
+  },
+};
+
+export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), nameAction, listenAction, goneAction]);
 
 const none = () => null;
 const rule = (fields, danger, undo, confirmLabel, done, inverse = none) => ({ fields, danger, undo: typeof undo === "function" ? undo : () => undo, inverse, confirmLabel, done });
@@ -307,6 +346,11 @@ export const MACHINE_WRITE_RULES = Object.freeze({
   "host-proxy-rules": rule(["host"], true, "The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time.", () => "Take the new rules", (out) => `The proxy on ${out.target} runs this release's rules`),
   "host-log-read": rule(["host"], false, "A read changes nothing to take back.", () => "Read the log", (out) => `Read the end of the worker's log on ${out.target}; its page shows it for ten minutes`),
   "host-venue-check": rule(["host", "venue"], false, "A check changes nothing, so there is nothing to put back.", () => "Check it", (out) => `${out.target} is checking ${venueText(out.payload?.input?.venue)}; its page says how it ended`),
+  "valkey-listen": rule(["address"], true,
+    (out) => (out.payload?.before ? `Let Valkey listen on ${out.payload.before} again` : "Close Valkey to other machines again"),
+    (out) => (out.payload?.op === "setup-env-unset" ? "Close it" : "Open it"),
+    (out) => (out.payload?.op === "setup-env-unset" ? "Valkey listens on 127.0.0.1 alone" : "Other machines can reach Valkey"),
+    (out) => ({ action: "valkey-listen", body: { address: out.payload?.before ?? "" } })),
   "host-metrics-timer": rule(["host", "on", "everyMin"], false,
     (out) => (out.payload?.before ? `Turn it back ${timerText(out.payload.before)}` : "Turn it back as it was"),
     (out) => (out.payload?.input?.on ? "Turn it on" : "Turn it off"),

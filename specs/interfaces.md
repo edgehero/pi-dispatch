@@ -18120,6 +18120,12 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-SETUP-HOST
 
+- **AMENDED 2026-12-23 (#1361)**: `setup-env-set` and `setup-env-unset` take two `never` keys more, each by rules of its own. `PI_WORKER_NAME`: only
+  set, only where neither the `.env` nor the child's environment has one, and only to the name the machine goes by already. `PI_VALKEY_LISTEN`
+  (`worker/src/valkey-listen.mjs`): one IPv4 address of this machine on a private network, only over a Valkey that `up` (its label names this folder) or
+  the Quadlet unit runs, and only with a password. The plan binds the container's id or the unit's text. The apply writes `.env`, then starts Valkey
+  again on the same volume and image, and puts the old address back where it does not answer in 25 seconds. Reasons `valkey-by-hand`, `valkey-no-password`,
+  `valkey-not-back`; effect `restart-valkey`.
 - **Status**: **IMPLEMENTED** (issue #774), after prerequisite specs PR #783. This is a local setup
   protocol and private action-state contract, not an additional listener, shell API or public snapshot format.
 - **Authority**: the console process must be started with `serve --host-setup`, explicitly persisted only by
@@ -19172,8 +19178,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
-    `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_WORKER_NAME`
-    (the name every host request is addressed by); `PI_HOST_REQUESTS` (the host's own opt-out: a browser that could set
+    `PI_VALKEY_SHARED` (where the queue listens, and other accounts reading it, decided on the host); `PI_VALKEY_LISTEN` (AMENDED
+    2026-12-23, #1361: the address Valkey listens on besides 127.0.0.1, by `valkey-listen` alone); `PI_WORKER_NAME`
+    (the name every host request is addressed by; AMENDED 2026-12-23, #1361: by `rename` alone, or by `host-name` where there is none); `PI_HOST_REQUESTS` (the host's own opt-out: a browser that could set
     it could lift it); `PI_CONSOLE_LISTEN`, `PI_CONSOLE_BIND_PUBLIC`, `PI_CONSOLE_LAN`, `PI_CONSOLE_LAN_PORT` (where
     the console answers and to whom, decided on the host); `PI_CONSOLE_ALLOWED_HOSTS` (the guard against another site's
     page reaching the console); `PI_CONSOLE_TOKENS_FILE` (who may sign in).
@@ -24029,4 +24036,4 @@ is said before a run draws it.
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`INT-HOST-DISK` NEW**: the machine's disk record, the jobs that wait for their machine, the image record, `status`' `diskHolds` and the notice. **`INT-HOST-REQUESTS` AMENDED**: `disk-clean` and `image-adopt`. |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`INT-HOST-DISK` AMENDED**: the two GB settings, `host:disk-held:<host>`, keys of one job and its proof, the cause named `runtime-not-answering`, the volume a deployment says its images on, the console's `hold`, and a notice that names its disk. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `hostWait`. **`INT-WORKSPACE-CHECKPOINT-STORE` AMENDED**: what a checkpoint leaves free follows the hold's limit in bytes. |
 | 2026-12-23 (#1422, after the second look of both reviews) | **`INT-HOST-DISK` AMENDED**: `host:retry-hosts`, `unmeasured` of a volume, `imagesUnread` of the disk record and `silent` of the held row, all additive; an earlier record without them reads as before. |
-| 2026-12-23 (#1361, what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check` and `metrics-timer`, the Confirm an apply carries, the journal, `host:retired:<host>` and the list of a machine's requests. An older worker refuses each as a request it does not know. **`INT-FLEET-UPGRADE` NEW**: `fleet:upgrade`, its lease and the console's own file. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field), `INT-JOB-DATA-CONTRACT` (a job that moves to the shared queue keeps its data). |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`INT-HOST-REQUESTS` AMENDED**: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check` and `metrics-timer`, the Confirm an apply carries, the journal, `host:retired:<host>` and the list of a machine's requests. An older worker refuses each as a request it does not know. **`INT-FLEET-UPGRADE` NEW**: `fleet:upgrade`, its lease and the console's own file. **`INT-CONSOLE-SETUP-HOST` AMENDED**: the machine's first name and `PI_VALKEY_LISTEN`. **`INT-ENV-REGISTRY` AMENDED**: that key. **UNCHANGED, checked**: `INT-HOST-REGISTRY-CONTRACT` (no new field), `INT-JOB-DATA-CONTRACT` (a job that moves to the shared queue keeps its data). |
