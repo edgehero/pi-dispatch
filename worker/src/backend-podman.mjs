@@ -1267,7 +1267,7 @@ export function makePodmanBackend(opts = {}) {
 		binds: true,
 		runContainer,
 		imagePreflight: makeImagePreflightFn({ image, bin: "podman", ...spawnSeam }),
-		egressPreflight: keeperPreflight(makeEgressPreflightFn({ proxy: egressProxy, armed: egress, bin: "podman", ...(jobEgress && listsNeeded ? { listsNeeded, held: jobEgress.held } : {}), ...spawnSeam }), { armed: egress, proxy: egressProxy, info, spawnFn }),
+		egressPreflight: keeperPreflight(makeEgressPreflightFn({ proxy: egressProxy, armed: egress, bin: "podman", ...(jobEgress && listsNeeded ? { listsNeeded, held: jobEgress.held, helperOld: jobEgress.helperOld } : {}), ...spawnSeam }), { armed: egress, proxy: egressProxy, info, spawnFn }),
 		stopContainer: makeStopContainerFn({ bin: "podman", ...execSeam }),
 		pause: gated(verbs.pause),
 		unpause: gated(verbs.unpause),

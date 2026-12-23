@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { editListText, makeEveryoneLists } from "../src/egress-everyone.mjs";
@@ -48,8 +48,13 @@ function host({ allow = "api.example.com\n", block = "# none\n", running = ["doc
 	const locks = { taken: 0, released: 0 };
 	const state = { running, held, parse: 0, reconfigure: 0, ps: 0, stale: false };
 	const run = async (_s, bin, args) => {
-		calls.push([bin, args[0], ...args.slice(-1)].join(" "));
 		if (args[0] === "ps") return { code: state.ps, stdout: state.running.includes(bin) ? `other-${PROXY}\n${PROXY}\n` : `other-${PROXY}\n` };
+		if (args.at(-1).endsWith("exec squid -k reconfigure")) {
+			// Never before the second after the file's own time, which is what proves that squid read it.
+			calls.push(`${bin} exec ${/while \[ "\$\(date \+%s\)" -le (\d+) \]/.exec(args.at(-1))[1]} reconfigure`);
+			return { code: state.reconfigure, stdout: "" };
+		}
+		calls.push([bin, args[0], ...args.slice(-1)].join(" "));
 		if (args[2] === "sh") {
 			const file = args.at(-1).includes("blocklist") ? "egress-blocklist.conf" : "egress-allowlist.conf";
 			return { code: 0, stdout: `${createHash("sha256").update(state.stale ? "old" : readFileSync(join(dir, file))).digest("hex")}  -\n` };
@@ -81,6 +86,7 @@ test("one Confirm writes every name, has squid take the rules first, and reads t
 	const own = h.calls.filter((c) => c.startsWith("docker exec")).map((c) => c.split(" ").at(-1));
 	assert.deepEqual(own.slice(-2), ["parse", "reconfigure"]);
 	assert.equal(own.filter((c) => c === "reconfigure").length, 1);
+	assert.ok(h.calls.includes(`docker exec ${Math.floor(statSync(join(h.dir, "egress-allowlist.conf")).mtimeMs / 1000)} reconfigure`));
 	assert.deepEqual(h.locks, { taken: 1, released: 1 });
 	assert.deepEqual(h.logs, [["egress_lists_changed", { list: "allow", change: "add", names: 2, proxies: 2 }]], "counts and no host");
 });
@@ -101,6 +107,9 @@ test("a block is refused while a running proxy does not hold the blocklist, and 
 	assert.equal((await h.ops.plan(add(["a.test"]))).state, "planned");
 	h.state.held = { unread: true };
 	assert.equal((await h.ops.plan(add(["ads.example"], "block"))).reason, "unavailable");
+	// A hand's edit squid has not read: the reload of this change reads it.
+	h.state.held = { held: false, why: "stale" };
+	assert.equal((await h.ops.plan(add(["ads.example"], "block"))).state, "planned");
 	h.state.held = { held: true };
 	assert.equal((await confirm(h, add(["ads.example"], "block"))).answer.state, "applied");
 	assert.equal(h.text("block"), "# none\nads.example\n");

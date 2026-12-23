@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { egressListsCheck } from "../src/egress-lists-doctor.mjs";
@@ -34,4 +34,25 @@ test("an older proxy is a warning that says not recorded and names up, and a fai
 	assert.match((await check({ held: false, why: "rules" }, { custom: true })).fix, /your own proxy/);
 	const unread = await check({ unread: true });
 	assert.deepEqual([unread.ok, unread.warn], [false, true]);
+});
+
+test("everyone's list that cannot be read fails loudly and says that jobs run, before the proxy is asked", async () => {
+	const dir = tempDir("lists-doctor-");
+	mkdirSync(join(dir, "egress-blocklist.conf"));
+	const c = await egressListsCheck({ bin: "docker", proxy: "p", dir, prefix: "podman: ", held: async () => assert.fail("asked"), run: async () => ({}) });
+	assert.deepEqual([c.ok, c.warn], [false, undefined]);
+	assert.match(c.label, /^podman: Everyone's blocked hosts cannot be read: egress-blocklist\.conf in this folder is a folder, not a file, so it blocks nothing\. Jobs run all the same/);
+	assert.match(c.fix, /`rmdir egress-blocklist\.conf`.*`pi-dispatch init`.*`pi-dispatch up`/);
+	const denied = await egressListsCheck({ bin: "docker", proxy: "p", dir, readFileSync: () => { throw Object.assign(new Error("no"), { code: "EACCES" }); } });
+	assert.match(denied.label, /did not open \(EACCES\), so whether it holds is not known/);
+});
+
+test("a list changed by hand and not reloaded, and a helper from before the lists, are each said with what mends it", async () => {
+	const stale = await check({ held: false, why: "stale" }, { blocklist: "ads.example\n" });
+	assert.match(stale.label, /egress-blocklist\.conf was changed after squid last read it\. What was blocked since may still be open, and every job here is refused/);
+	assert.match(stale.fix, /^reload it: `docker exec pi-dispatch-egress-proxy squid -k parse && docker exec pi-dispatch-egress-proxy squid -k reconfigure`/);
+	const helper = await check({ held: false, why: "helper" });
+	assert.deepEqual([helper.ok, helper.warn], [false, undefined], "no request passes, whatever the lists hold");
+	assert.match(helper.label, /refuses every request.*Every job here is refused before it starts \(egress-helper-outdated\)/);
+	assert.match(helper.fix, /pi-dispatch up/);
 });

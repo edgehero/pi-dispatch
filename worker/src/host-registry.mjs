@@ -88,11 +88,13 @@ export function parsePutBack(raw) {
 
 /**
  * Issue #1416: what a machine says of each egress proxy in its row's `egressLists`: the proof's words (`egress-held.mjs`: `held`, or why
- * not), and `unread` where the proxy did not answer.
+ * not), `unreadable` where the worker cannot read everyone's blocklist, whatever the proxy holds, and `unread` where the proxy did not answer.
  */
-export const HELD_WORDS = Object.freeze(["held", "rules", "not-loaded", "blocklist", "unread"]);
+export const HELD_WORDS = Object.freeze(["held", "rules", "not-loaded", "helper", "blocklist", "stale", "unreadable", "unread"]);
+/** Where: a runtime's proxy, or `openshell`, which has none and writes the lists into each job's own policy. */
+export const HELD_RUNTIMES = Object.freeze(["docker", "podman", "openshell"]);
 
-/** The registry's `egressLists`: `docker=held,podman=rules`, `off` with no policy, "" before the first answer. Fixed words only. */
+/** The registry's `egressLists`: `docker=held,podman=rules`, `openshell=held` for a host that runs jobs there alone, `off` with no policy, "" before the first answer. Fixed words only. */
 export function heldField(states, { armed }) {
 	if (!armed) return "off";
 	return [...states].map(([bin, word]) => `${bin}=${word}`).join(",");
@@ -103,7 +105,7 @@ export function parseHeldField(text) {
 	if (text === "off") return [];
 	if (typeof text !== "string" || text === "") return null;
 	const rows = text.split(",").map((part) => part.split("="));
-	return rows.length <= 2 && rows.every(([bin, word, more]) => ["docker", "podman"].includes(bin) && HELD_WORDS.includes(word) && more === undefined) ? rows.map(([runtime, word]) => ({ runtime, word })) : null;
+	return rows.length <= 2 && rows.every(([bin, word, more]) => HELD_RUNTIMES.includes(bin) && HELD_WORDS.includes(word) && more === undefined) ? rows.map(([runtime, word]) => ({ runtime, word })) : null;
 }
 
 /**

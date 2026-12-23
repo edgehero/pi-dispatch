@@ -20,7 +20,7 @@
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync as fsReadFileSync } from "node:fs";
+import { readFileSync as fsReadFileSync, statSync as fsStatSync } from "node:fs";
 import { join } from "node:path";
 import { parseAllowlist } from "./egress-allowlist.mjs";
 import { writeInPlace } from "./egress-cli.mjs";
@@ -33,6 +33,15 @@ const LISTS = Object.freeze({ allow: { file: "egress-allowlist.conf", target: AL
 const COMMAND_MS = 10_000;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const refused = (reason, extra = {}) => ({ state: "refused", reason, ...extra });
+
+/**
+ * The reload's argv. squid's log knows a reconfigure to the second, and the proof (egress-held.mjs) takes the file as read only where
+ * its own time (`changedAt`, ms) is before that second, so the reload waits for the next one: a second at most, and 3 where the clocks differ.
+ */
+export function reloadArgs(proxy, changedAt) {
+	const second = Number.isFinite(changedAt) ? Math.floor(changedAt / 1000) : 0;
+	return ["exec", proxy, "sh", "-c", `n=0; while [ "$(date +%s)" -le ${second} ] && [ $n -lt 15 ]; do sleep 0.2; n=$((n+1)); done; exec squid -k reconfigure`];
+}
 
 /**
  * A list file's text with `names` added or removed: `{ text, changed, covered, folded }`. `changed` are the names that do change
@@ -77,8 +86,16 @@ export function editListText(text, { change, names }) {
  * venues that have a proxy (none for an OpenShell-only host, whose policies read the files at each start); `lock()` the
  * deployment's setup lock; `after()` told once a change landed. Every dependency is injected.
  */
-export function makeEveryoneLists({ host, dir, armed, proxy, bins = [], lock = () => ({ release() {} }), readFileSync = fsReadFileSync, write = writeInPlace, held = proxyHoldsLists, run = runWithInput, spawnFn = nodeSpawn, after = () => {}, log = () => {} }) {
+export function makeEveryoneLists({ host, dir, armed, proxy, bins = [], lock = () => ({ release() {} }), readFileSync = fsReadFileSync, statSync = fsStatSync, write = writeInPlace, held = proxyHoldsLists, run = runWithInput, spawnFn = nodeSpawn, after = () => {}, log = () => {} }) {
 	const command = (bin, args) => run(spawnFn, bin, args, "", { timeoutMs: COMMAND_MS });
+	/** The file's own time (ms), or null where it cannot be said, which proves nothing. */
+	const changedAt = (list) => {
+		try {
+			return statSync(join(dir, LISTS[list].file)).mtimeMs;
+		} catch {
+			return null;
+		}
+	};
 
 	/** The runtimes whose proxy runs now, or null where one could not say. */
 	async function running() {
@@ -120,8 +137,9 @@ export function makeEveryoneLists({ host, dir, armed, proxy, bins = [], lock = (
 		if (edit.changed.length === 0) return { state: "unchanged", reason: "ready", plan };
 		if (input.list === "block") {
 			for (const bin of proxies) {
-				const answer = await held({ spawnFn, bin, proxy, blocklist: text, run });
-				if (answer.held !== true) return refused(answer.unread ? "unavailable" : "egress-lists-unheld");
+				const answer = await held({ spawnFn, bin, proxy, blocklist: text, changedAt: changedAt(input.list), run });
+				// A hand's edit nobody reloaded is no reason to refuse: this change reloads the file.
+				if (answer.held !== true && answer.why !== "stale") return refused(answer.unread ? "unavailable" : "egress-lists-unheld");
 			}
 		}
 		return { state: "planned", text, next: edit.text, plan, digest: sha256(JSON.stringify({ op: "egress-lists", host, input, file: sha256(text), proxies })) };
@@ -172,7 +190,7 @@ export function makeEveryoneLists({ host, dir, armed, proxy, bins = [], lock = (
 					const why = await wrong(bin, input.list, got.next);
 					if (why !== null) return undone(why);
 				}
-				const read = await Promise.all(got.plan.proxies.map((bin) => command(bin, ["exec", proxy, "squid", "-k", "reconfigure"])));
+				const read = await Promise.all(got.plan.proxies.map((bin) => command(bin, reloadArgs(proxy, changedAt(input.list)))));
 				log("egress_lists_changed", { list: input.list, change: input.change, names: got.plan.names.length, proxies: got.plan.proxies.length });
 				after();
 				if (read.some((answer) => answer.code !== 0)) return { state: "partial", reason: "egress-reload-failed", effects: ["write-egress-list"], plan: got.plan };

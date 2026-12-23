@@ -1948,6 +1948,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			log("refused_private_endpoint_proxy_outdated", { proxy: egress.proxy ?? null });
 			return { outcome: "policy", reason: "private-endpoint-proxy-outdated", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
+		// Issue #1416: the proxy's rules ask a helper from before them, which refuses every request, the provider's among them.
+		if (egress?.helperOutdated) {
+			await comment(job, EGRESS_LISTS_COMMENTS["egress-helper-outdated"]);
+			log("refused_egress_helper_outdated", { proxy: egress.proxy ?? null });
+			return { outcome: "policy", reason: "egress-helper-outdated", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
 		// Issue #1416: the proxy runs and does not hold this job's lists, or everyone's blocks. Never run as if it did.
 		if (egress?.listsUnheld) {
 			await comment(job, EGRESS_LISTS_COMMENTS["egress-lists-unenforced"]);

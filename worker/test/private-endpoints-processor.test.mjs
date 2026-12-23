@@ -125,6 +125,15 @@ test("a proxy that does not hold the lists a job needs refuses it free, before a
 	assert.deepEqual(h.logs.find(([e]) => e === "refused_egress_lists_unenforced")?.[1], { proxy: "pi-dispatch-egress-proxy", why: "rules" });
 });
 
+test("a proxy that refuses every request, its helper being from before its rules, refuses every job free (#1416)", async () => {
+	const h = deps({ egressPreflight: async () => ({ ok: true, proxy: "pi-dispatch-egress-proxy", helperOutdated: true }) });
+	const result = await runJob(job({ privateEndpoints: undefined }), h.deps);
+	assert.deepEqual([result.outcome, result.reason, result.budgetReserved], ["policy", "egress-helper-outdated", false]);
+	assert.deepEqual(h.calls, []);
+	assert.deepEqual(h.comments.at(-1), EGRESS_LISTS_COMMENTS["egress-helper-outdated"]);
+	assert.deepEqual(h.logs.find(([e]) => e === "refused_egress_helper_outdated")?.[1], { proxy: "pi-dispatch-egress-proxy" });
+});
+
 test("every refusal reason has its comment, and no comment names a host, a port or an id", () => {
 	assert.deepEqual(Object.keys(PRIVATE_ENDPOINT_COMMENTS).sort(), ["private-endpoint-proxy-outdated", "private-endpoint-unknown", "private-endpoint-venue-unsupported", "private-endpoint-withdrawn"]);
 	for (const text of Object.values(PRIVATE_ENDPOINT_COMMENTS)) {

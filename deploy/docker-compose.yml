@@ -137,7 +137,7 @@ services:
       # DIRECTORY and squid then fails confusingly, which is why init writes it first.
       - ../egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z
       # The BLOCKLIST, yours too (issue #1416): a host in it is refused to every job, whatever list allows it. `init`
-      # scaffolds it with no entry, and squid will not start without the file.
+      # scaffolds it with no entry. Without the file Docker mounts a folder in its place, and squid starts and blocks nothing.
       - ../egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z
       # The declared model endpoints' rules (issue #503), rendered from model-endpoints.json by
       # `pi-dispatch egress render` and read by the rules' `include`. `init` scaffolds it empty. It must exist:

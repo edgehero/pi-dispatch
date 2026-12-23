@@ -497,10 +497,22 @@ replaces the proxy, then run the job again.
 The job has hosts of its own to allow or to block (its project's `egress` in `projects.json`, its automation's
 `run.egress`), or this host's `egress-blocklist.conf` blocks some for everyone, and the egress proxy here does not hold
 those lists: it was started before pi-dispatch had them, its rules file was edited, it has not read the rules it mounts,
-or it still sees an older copy of the blocklist. A blocked host would be open to the job. Nothing was spent.
+it still sees an older copy of the blocklist, or the blocklist was changed and not reloaded. A blocked host would be open
+to the job. Nothing was spent.
 
 What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), then run
-the job again. `pi-dispatch doctor` says which of the four it is.
+the job again. After a change to `egress-blocklist.conf` by hand, reload the proxy instead (docs/egress.md, "Allow and block
+a host"). `pi-dispatch doctor` says which it is, and what mends it.
+
+### egress-helper-outdated
+
+The egress proxy on this host runs the rules of this release, and the helper program those rules ask
+(`egress-private/endpoint-grant` in the deployment folder) is one from before them. It answers no to every question, so the
+proxy refuses every request of every job, the model provider's among them. It happens where the rules were replaced by hand
+or by a new compose file, and the helper was not. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which puts the
+helper back to this release's copy, then run the job again.
 
 ### private-endpoint-venue-unsupported
 

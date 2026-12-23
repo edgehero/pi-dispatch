@@ -242,6 +242,7 @@ export const PRIVATE_ENDPOINT_COMMENTS = Object.freeze({
  */
 export const EGRESS_LISTS_COMMENTS = Object.freeze({
 	"egress-lists-unenforced": "Refused: hosts are allowed or blocked for this job, and the egress proxy on this worker host does not hold those lists, so a blocked host would be open to it. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, then re-run the job. Not run.",
+	"egress-helper-outdated": "Refused: the egress proxy on this worker host runs this release's rules beside an older helper program, and refuses every request until the two match, so the job could not reach its model provider. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, which replaces the helper, then re-run the job. Not run.",
 });
 
 /** The public comments of the bundle refusals (issue #704). Fixed text: no bundle id, profile, variable or path. */

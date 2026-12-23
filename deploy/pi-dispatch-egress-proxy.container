@@ -35,7 +35,7 @@ Network=pi-dispatch-egress-out.network
 Volume=/opt/pi-dispatch/deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z
 Volume=/opt/pi-dispatch/egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z
 # The BLOCKLIST, yours too (issue #1416): refused to every job, whatever list allows it. `init` scaffolds it with no
-# entry, and squid will not start without the file.
+# entry. Without the file squid starts and blocks nothing.
 Volume=/opt/pi-dispatch/egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z
 # The declared model endpoints' rules (issue #503), the deployment folder's own file like the list, never a copy:
 # `pi-dispatch egress render` rewrites it in place, and a copy would not be the file the render wrote. `init`

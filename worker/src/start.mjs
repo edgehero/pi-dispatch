@@ -3780,7 +3780,7 @@ export async function startWorker(
 					// cannot disagree about which proxy is meant. Nothing is memoised here either -- an operator who
 					// starts the proxy mid-day must not stay refused, and one who stops it must not stay admitted.
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
-					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held }),
+					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held, helperOld: egressLists.jobEgress.helperOld }),
 					runContainer: makeRunContainerFn({
 						image: config.jobImage,
 						hostEnv: env,

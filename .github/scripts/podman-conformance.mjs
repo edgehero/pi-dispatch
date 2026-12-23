@@ -84,7 +84,7 @@ const { jobSizeDefaults } = await load("worker/src/job-size.mjs");
 const { grantOnAttach, grantsDirOf, removeGrantsOf } = await load("worker/src/endpoint-grants.mjs");
 const { loadPrivateEndpoints } = await load("worker/src/private-endpoints.mjs");
 const { proxyHoldsLists } = await load("worker/src/egress-held.mjs");
-const { parseRefusalRead, readRefusalsArgs } = await load("worker/src/egress-refusals.mjs");
+const { makeRefusalBook, parseRefusalRead, readRefusalsArgs, START_MARGIN_MS, tieRefusals } = await load("worker/src/egress-refusals.mjs");
 const { makeLogSink } = await load("worker/src/run-history.mjs");
 const { SECRET_FILE_FIXTURES, SECRET_FILES_PROBE_SOURCE, judgeSecretFilesProbe } = await load(".github/scripts/secret-files-conformance.mjs");
 
@@ -351,13 +351,17 @@ async function egressLists() {
 	const deployment = process.env.PI_CONFORMANCE_DEPLOYMENT;
 	if (armed !== true || !deployment) return { ran: false, ok: armed !== true, detail: armed === true ? "PI_CONFORMANCE_DEPLOYMENT is not set" : "PI_EGRESS is off" };
 	const fail = (why) => ({ ran: true, ok: false, detail: why });
-	const held = await proxyHoldsLists({ spawnFn: spawn, bin: "podman", proxy, blocklist: nodeFs.readFileSync(join(deployment, "egress-blocklist.conf"), "utf8") });
+	const blocklist = join(deployment, "egress-blocklist.conf");
+	const held = await proxyHoldsLists({ spawnFn: spawn, bin: "podman", proxy, blocklist: nodeFs.readFileSync(blocklist, "utf8"), changedAt: nodeFs.statSync(blocklist).mtimeMs });
 	if (held.held !== true) return fail(`${proxy} does not hold the lists (${held.why ?? "it did not answer"})`);
-	const readLog = async () => {
-		const answer = await podman(readRefusalsArgs(proxy), { timeoutMs: 30_000 });
-		return answer.code === 0 ? parseRefusalRead(answer.stdout) : null;
+	const readLog = async (confirm = null) => {
+		const began = Date.now();
+		const answer = await podman(readRefusalsArgs(proxy, confirm), { timeoutMs: 30_000 });
+		const read = answer.code === 0 ? parseRefusalRead(answer.stdout) : null;
+		return read === null ? null : { ...read, clock: { at: read.at, began, ended: Date.now() } };
 	};
-	if ((await readLog())?.recorded !== true) return fail("the refusal log could not be read");
+	const before = await readLog();
+	if (before?.recorded !== true) return fail("the refusal log could not be read");
 	const network = networkNameFor(`pi-job-conformance-lists-${nonce}`);
 	const dir = grantsDirOf(deployment, "podman");
 	const lists = { allow: ["job-allowed.example.com", "everyone-blocked.example.com"], block: ["api.anthropic.com"] };
@@ -367,18 +371,24 @@ async function egressLists() {
 		if ((await createJobNetwork(spawn, { network, proxy, bin: "podman" })) === false) return fail(`could not make ${network}`);
 		const granted = await grantOnAttach({ spawnFn: spawn, bin: "podman", proxy, network, dir, ids: [], lists });
 		if (!granted.ok) return fail(`the lists were not written and read back (${granted.why})`);
+		// Tied as the worker ties them: by the address this job's proxy was seen at, and when.
+		const book = makeRefusalBook();
+		book.open({ bin: "podman", network, job: {}, jobId: "conformance" }).at(granted.addresses);
+		await new Promise((resolve) => setTimeout(resolve, START_MARGIN_MS + 100));
 		const asked = await podman(["run", "--rm", "--pull=never", `--network=${network}`, "--entrypoint", "node", image, "-e", LISTS_PROBE, proxy, ...refused, ...passed]);
 		const codes = new Map(asked.stdout.trim().split("\n").map((line) => line.split(" ")));
 		const problems = [];
 		for (const target of refused) if (codes.get(target) !== "403") problems.push(`${target} answered ${codes.get(target) ?? "nothing"} instead of 403`);
 		for (const target of passed) if (!/^\d{3}$/.test(codes.get(target) ?? "") || codes.get(target) === "403") problems.push(`${target} answered ${codes.get(target) ?? "nothing"}, so the job's own host is not open to it`);
 		const mine = new Set(granted.addresses.map(({ address }) => address));
-		const log = await readLog();
+		const log = await readLog(before.place);
 		const hosts = (log?.lines ?? []).filter((line) => mine.has(line.address)).map((line) => `${line.host.toLowerCase().replace(/\.$/, "")}:${line.port}`);
 		const wanted = refused.map((target) => target.toLowerCase().replace(/\.(?=:)/, ""));
 		if (hosts.slice().sort().join() !== wanted.slice().sort().join()) problems.push(`the refusal log holds ${hosts.join(", ") || "nothing"} for this job, not ${wanted.join(", ")}`);
-		if (log?.emptied !== true) problems.push("the refusal log could not be emptied in place");
-		const again = await readLog();
+		const tied = tieRefusals((log?.lines ?? []).filter((line) => mine.has(line.address)), { bin: "podman", book, clock: log?.steady ? log.clock : null, everyone: { allow: [], block: [] } });
+		if (tied.rows.length !== refused.length || tied.untied !== 0) problems.push(`${tied.rows.length} of ${refused.length} refusals were tied to this job, and ${tied.untied} to none`);
+		const again = await readLog(log?.place);
+		if (again?.emptied !== true) problems.push("the refusal log could not be emptied in place");
 		if (again?.lines.some((line) => mine.has(line.address))) problems.push("a second read gave the same refusals again");
 		return problems.length > 0 ? fail(problems.join("; ")) : { ran: true, ok: true, detail: `${refused.length} refused (everyone's block over both allows, the job's block over everyone's allow in any case, an unlisted host, another port), the job's own host let through, and the log held those ${refused.length} and nothing else, once` };
 	} finally {

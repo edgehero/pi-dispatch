@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { heldArgs, judgeHeld, proxyHoldsLists } from "../src/egress-held.mjs";
@@ -259,27 +259,40 @@ test("changing a running job's lists renames the new grant over the old one, and
 
 const RULES = readFileSync(new URL("../../deploy/egress-proxy.conf", import.meta.url), "utf8");
 const BLOCKED = "# everyone's\nevil.example.com\n";
-const answerOf = ({ rules = RULES, log = "log", blocklist = BLOCKED } = {}) => `${rules}== pi-dispatch lists ==\n${log}\n${createHash("sha256").update(blocklist).digest("hex")}  -\n`;
+const CHANGED = 1798000000250.5;
+const answerOf = ({ rules = RULES, log = "log", helper = "OK", read = "0 1798000060000", blocklist = BLOCKED } = {}) => `${rules}== pi-dispatch lists ==\n${log}\nhelper ${helper}\nread ${read}\n${createHash("sha256").update(blocklist).digest("hex")}  -\n`;
 
 test("a proxy holds lists only with the shipped rules, read by the squid that runs, and this deployment's blocklist", async () => {
-	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED }), { held: true });
-	assert.deepEqual(judgeHeld(answerOf({ log: "none" }), { blocklist: BLOCKED }), { held: false, why: "not-loaded" }, "new rules in a file squid has not read");
-	assert.deepEqual(judgeHeld(answerOf({ blocklist: "# old copy\n" }), { blocklist: BLOCKED }), { held: false, why: "blocklist" }, "a save by rename leaves the mount on the old file");
-	assert.deepEqual(judgeHeld(answerOf(), { blocklist: null }), { held: false, why: "blocklist" });
+	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED, changedAt: CHANGED }), { held: true });
+	assert.deepEqual(judgeHeld(answerOf({ log: "none" }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "not-loaded" }, "new rules in a file squid has not read");
+	assert.deepEqual(judgeHeld(answerOf({ blocklist: "# old copy\n" }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "blocklist" }, "a save by rename leaves the mount on the old file");
+	assert.deepEqual(judgeHeld(answerOf(), { blocklist: null, changedAt: CHANGED }), { held: false, why: "blocklist" });
+	for (const helper of ["ERR", "", "OK2"]) assert.deepEqual(judgeHeld(answerOf({ helper }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "helper" }, "a helper from before the lists, or none that runs");
+	// `<second of the last reconfigure> <when this squid began, ms>`: after the file's own time, or not proved.
+	for (const [read, held] of [
+		["1798000001 1797000000000", true],
+		["1798000000 1797000000000", false],
+		["1797999999 1797000000000", false],
+		["0 1798000000251", true],
+		["0 1798000000250", false],
+		["0 ", false],
+		["", false],
+	]) assert.deepEqual(judgeHeld(answerOf({ read }), { blocklist: BLOCKED, changedAt: CHANGED }), held ? { held: true } : { held: false, why: "stale" }, read);
+	assert.deepEqual(judgeHeld(answerOf(), { blocklist: BLOCKED, changedAt: null }), { held: false, why: "stale" }, "a time nobody could read");
 	// Each deciding line gone, or two of them swapped, is not proved.
-	const deciding = RULES.split("\n").filter((line) => /^(http_access|external_acl_type|acl (blocked|job_clear|job_host))/.test(line));
+	const deciding = RULES.split("\n").filter((line) => /^(http_access|external_acl_type|logformat|access_log|logfile_rotate|acl (blocked|job_clear|job_host|to_host_local|refused))/.test(line));
 	assert.ok(deciding.length > 10);
-	for (const line of deciding) assert.deepEqual(judgeHeld(answerOf({ rules: RULES.replace(`${line}\n`, "") }), { blocklist: BLOCKED }), { held: false, why: "rules" }, line);
+	for (const line of deciding) assert.deepEqual(judgeHeld(answerOf({ rules: RULES.replace(`${line}\n`, "") }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "rules" }, line);
 	const swapped = RULES.replace("http_access deny blocked\n", "").replace("http_access allow allowed\n", "http_access allow allowed\nhttp_access deny blocked\n");
 	assert.notEqual(swapped, RULES);
-	assert.deepEqual(judgeHeld(answerOf({ rules: swapped }), { blocklist: BLOCKED }), { held: false, why: "rules" }, "an allow before the block opens the blocked host");
-	assert.deepEqual(judgeHeld(answerOf({ rules: `http_access allow all\n${RULES}` }), { blocklist: BLOCKED }), { held: false, why: "rules" });
+	assert.deepEqual(judgeHeld(answerOf({ rules: swapped }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "rules" }, "an allow before the block opens the blocked host");
+	assert.deepEqual(judgeHeld(answerOf({ rules: `http_access allow all\n${RULES}` }), { blocklist: BLOCKED, changedAt: CHANGED }), { held: false, why: "rules" });
 	// The command: bounded, read only, and no answer is retried rather than read as old.
 	const seen = [];
-	const held = (answer) => proxyHoldsLists({ proxy: PROXY, blocklist: BLOCKED, run: async (_s, bin, args, _i, opts) => (seen.push([bin, args, opts]), answer) });
+	const held = (answer) => proxyHoldsLists({ proxy: PROXY, blocklist: BLOCKED, changedAt: CHANGED, run: async (_s, bin, args, _i, opts) => (seen.push([bin, args, opts]), answer) });
 	assert.deepEqual(await held({ code: 0, stdout: answerOf() }), { held: true });
 	assert.deepEqual(await held({ code: null, stdout: "" }), { unread: true });
-	assert.deepEqual(await held({ code: 1, stdout: `${RULES}== pi-dispatch lists ==\nlog\n` }), { held: false, why: "blocklist" }, "no blocklist is mounted");
+	assert.deepEqual(await held({ code: 1, stdout: `${RULES}== pi-dispatch lists ==\nlog\nhelper OK\nread 0 1798000060000\n` }), { held: false, why: "blocklist" }, "no blocklist is mounted");
 	assert.deepEqual(seen[0], ["docker", heldArgs(PROXY), { timeoutMs: 15_000 }]);
 });
 
@@ -306,6 +319,48 @@ test("the preflight asks the proxy only when a list has to hold, and refuses, re
 	assert.deepEqual(await of(true, { unread: true }), { unavailable: PROXY, state: "unreported" });
 });
 
+test("a helper from before the lists beside the new rules refuses every job in the preflight, and only a folder that holds one is asked about", async () => {
+	const asked = [];
+	const of = ({ old, needed = false, answer }) => makeEgressPreflight({ armed: true, spawnFn: running([]), listsNeeded: () => needed, helperOld: () => old, held: async (o) => (asked.push(o), answer) })({ kind: "github" });
+	const refused = { ok: true, proxy: PROXY, helperOutdated: true };
+	assert.deepEqual(await of({ old: false, answer: { held: false, why: "helper" } }), { ok: true, proxy: PROXY });
+	assert.equal(asked.length, 0);
+	assert.deepEqual(await of({ old: true, answer: { held: false, why: "helper" } }), refused);
+	assert.deepEqual(await of({ old: false, needed: true, answer: { held: false, why: "helper" } }), refused);
+	// The proxy from before the lists, with its own helper: a job with no list runs as it did, and one that did not answer stops none.
+	assert.deepEqual(await of({ old: true, answer: { held: false, why: "rules" } }), { ok: true, proxy: PROXY });
+	assert.deepEqual(await of({ old: true, answer: { unread: true } }), { ok: true, proxy: PROXY });
+	const dir = tempDir("egress-wiring-");
+	const w = makeEgressWiring({ dir, armed: true, bins: ["docker"], projects: () => [], triggersPath: join(dir, "none.json") });
+	assert.equal(w.jobEgress.helperOld(), false, "no helper here");
+	mkdirSync(join(dir, "egress-private"));
+	writeFileSync(join(dir, "egress-private/endpoint-grant"), readFileSync(HELPER));
+	assert.equal(w.jobEgress.helperOld(), false);
+	writeFileSync(join(dir, "egress-private/endpoint-grant"), "#!/bin/bash\nanswer=ERR\n");
+	assert.equal(w.jobEgress.helperOld(), true);
+});
+
+test("everyone's blocklist that cannot be read stops no job without a list, is said, and never lets one with a list start", async () => {
+	const dir = tempDir("egress-wiring-");
+	writeFileSync(join(dir, "egress-allowlist.conf"), ".open.example\n");
+	mkdirSync(join(dir, "egress-blocklist.conf"));
+	const rows = projects([project({ block: ["ads.example"] })]);
+	const logs = [];
+	const of = (bins) => makeEgressWiring({ dir, armed: true, bins, projects: () => rows, triggersPath: join(dir, "none.json"), log: (event, fields) => logs.push([event, fields]), held: async (ask) => judgeHeld(answerOf(), ask) });
+	const w = of(["docker"]);
+	const [mine, plain] = [{ kind: "github", repo: "acme/web" }, { kind: "github", repo: "acme/none" }];
+	assert.deepEqual([w.listsNeeded(plain), w.listsNeeded(mine)], [false, true]);
+	assert.equal((await w.jobEgress.held({ bin: "docker" })).held, false);
+	assert.equal(w.field(), "docker=unreadable");
+	assert.deepEqual(logs, [["egress_lists_not_held", { proxy: PROXY, runtime: "docker", why: "unreadable" }]]);
+	assert.deepEqual([w.allowlist(plain), w.blocklist(plain)], [[".open.example"], []]);
+	for (const list of [w.allowlist, w.blocklist]) assert.throws(() => list(mine), /egress-blocklist\.conf cannot be read/);
+	// A host that runs jobs on OpenShell alone has no proxy to ask, and still says that it holds them or cannot.
+	assert.equal(of([]).field(), "openshell=unreadable");
+	rmdirSync(join(dir, "egress-blocklist.conf"));
+	assert.deepEqual(parseHeldField(of([]).field()), [{ runtime: "openshell", word: "held" }]);
+});
+
 // ── the wiring ────────────────────────────────────────────────────────────────────────────────────────
 
 test("the wiring: everyone's blocks need a proxy that holds them for every job, and the venue that writes a policy gets every level", async () => {
@@ -315,7 +370,7 @@ test("the wiring: everyone's blocks need a proxy that holds them for every job, 
 	const rows = projects([project({ allow: ["files.example.com"], block: ["ads.example"] })]);
 	const logs = [];
 	let answer = { held: false, why: "rules" };
-	const w = makeEgressWiring({ dir, armed: true, bins: ["docker"], projects: () => rows, triggersPath: join(dir, "none.json"), log: (event, fields) => logs.push([event, fields]), held: async (o) => (assert.equal(o.blocklist, existsSync(join(dir, "egress-blocklist.conf")) ? readFileSync(join(dir, "egress-blocklist.conf"), "utf8") : null), answer) });
+	const w = makeEgressWiring({ dir, armed: true, bins: ["docker"], projects: () => rows, triggersPath: join(dir, "none.json"), log: (event, fields) => logs.push([event, fields]), held: async (o) => (assert.equal(o.blocklist, existsSync(join(dir, "egress-blocklist.conf")) ? readFileSync(join(dir, "egress-blocklist.conf"), "utf8") : null), assert.equal(o.changedAt, existsSync(join(dir, "egress-blocklist.conf")) ? statSync(join(dir, "egress-blocklist.conf")).mtimeMs : null), answer) });
 	const mine = { kind: "github", repo: "acme/web" };
 	const plain = { kind: "github", repo: "acme/none" };
 	assert.equal(w.listsNeeded(mine), true);
