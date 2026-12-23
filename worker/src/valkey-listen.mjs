@@ -66,7 +66,7 @@ export async function planValkeyListen({ value, unset }, ctx) {
 	if (read.untrusted || read.unreadable || read.unread?.length || read.hazardSkipped?.length) return refused("env-unsafe");
 	const target = valkeyTarget(read.env.VALKEY_URL);
 	if (target.error || !isLoopbackHost(target.host)) return refused("valkey-by-hand");
-	const password = read.env[VALKEY_PASSWORD_KEY];
+	const password = read.fromFile?.[VALKEY_PASSWORD_KEY];
 	if (!unset && valkeyPasswordProblem(password) !== null) return refused("valkey-no-password");
 	const port = target.port ?? DEFAULT_VALKEY_PORT;
 	const now = await valkeyNow({ dir, home: ctx.serviceDeps?.home, fs, platform, port, run: runnerOf(ctx) });
