@@ -21,7 +21,7 @@ import { needsOffTask, waitsForCouncil, withCouncilText } from "../task-board.mj
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, moneyHtml, plural, progressText, snapshotMissingText, timeHtml, unaskedQueuesText, waitingFloor } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
-import { NEEDS_READS, UNREAD, activeUnread, activeUnreadText, hostsOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
+import { UNREAD, activeUnread, activeUnreadText, healthOf, hostsOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectSlot, projectsByJob, slotsOf, spendTodayFacts, waitingOf } from "./overview.mjs";
 import { WORK_LANE_REFS, workItemOfRun } from "../../work-view.mjs";
 import { PINS_UNREAD_TEXT, pinnedBy, subjectOf } from "./pins.mjs";
 import { agentWritesLine } from "./agent-writes.mjs";
@@ -93,8 +93,6 @@ export const HOME_WORDS = Object.freeze({
 export const HOME_RUNS_ZOOMS = Object.freeze(["1h", "3h", "24h"]);
 export const HOME_RUNS_ZOOM = "3h";
 
-/** The Needs you kinds that are the machines' problems, which the health line names (a request or a failed job is not). */
-const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
 /** The most running jobs "pi is working on" lists, the most activity rows, and the most rows Coming up lists. */
 export const HOME_WORK_MAX = 6;
 export const HOME_ACTIVITY_MAX = 6;
@@ -111,7 +109,7 @@ export function homeGreeting(session, now) {
 }
 
 /** A card in the WorkHome card's frame: its head (title, a sub line, an end) and its body. */
-function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
+export function wfCard({ title, help = null, sub = null, end = null, body, cls = "", label = null }) {
   return html`<div class="wf-card${cls ? ` ${cls}` : ""}"${label === null ? null : html` aria-label="${label}"`}><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub !== null ? html`<span class="wf-card__sub">${sub}</span>` : null}${end !== null ? html`<span class="wf-card__end">${end}</span>` : null}</div>${body}</div>`;
 }
 
@@ -200,11 +198,11 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
 });
 
 /** One line of health: the machines' problems (Needs you's own items of those kinds), the hosts' slots, the day's spend. */
-function healthLine(s, view, need = needsOf(s, { now: view.now }), listed = needsItemsOf(need, view, projectsByJob(s))) {
-  const items = listed.filter((it) => HEALTH_KINDS.includes(it.kind));
-  const problems = [...(need.noWorker ? ["no worker is online"] : []), ...items.map((it) => String(it.title ?? ""))].filter((t) => t !== "");
+function healthLine(s, view, need, listed) {
+  const health = healthOf(s, view, need, listed);
+  const problems = health.problems.map((it) => String(it.short ?? it.title));
   // What the line stands on and could not read is named, never "No problems." over it (the reads Needs you names).
-  const unread = NEEDS_READS.filter(([key]) => ["doctor", "registry", "residents", "subscriptions", "waiting"].includes(key) && need.unread.includes(key)).map(([, label]) => label);
+  const unread = health.unread.map(({ label }) => label);
   const registryRead = Array.isArray(s.hostBudgets) && !s.queue?.fleetDegraded;
   const hosts = Array.isArray(s.hostBudgets) ? s.hostBudgets.filter((h) => h && typeof h.name === "string") : [];
   const slots = hosts.map((h) => slotsOf(h)).reduce((acc, sl) => ({ busy: acc.busy + (sl.unknown ? 0 : sl.run + sl.hold), cap: acc.cap + (Number.isSafeInteger(sl.total) ? sl.total : 0) }), { busy: 0, cap: 0 });
@@ -297,7 +295,7 @@ export const homeWork = homePanel(HOME_WORDS.workTitle, (s, view) => {
     const age = Number.isSafeInteger(row.startedAt) && Number.isFinite(view.now) ? html`<span>${ageText(view.now - row.startedAt)}</span>` : null;
     return html`<li class="wf-row"><div class="wf-row__m"><div class="tk__top">${ui.mark()}${ptagHtml(row.project, s)}<a class="link" href="${(workItemOfRun(row) === null ? null : hrefTo(view, "task", { item: workItemOfRun(row) })) ?? hrefTo(view, "run", { id: row.jobId }) ?? "#"}"><span class="tk__ref"${!council && shortRef(ref) === ref ? null : html` title="${ref}"`}>${council ? "A council" : shortRef(ref)}</span></a></div>${say}${stepHtml(p, view.now, operator)}</div><div class="wf-row__n">${age}${limit}<span>${HOME_WORDS.spentLater}</span></div></li>`;
   });
-  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-active">System</a>.</p>` : null;
+  const more = active.length > HOME_WORK_MAX ? html`<p class="wf-sys__l">And ${count(active.length - HOME_WORK_MAX)} more on <a class="link" href="${hrefTo(view, "system") ?? "/system"}#p-ws-machines">System</a>.</p>` : null;
   // A list of running jobs not read whole (issue #962): no "Nothing is running" and no whole count, but what was read.
   const unread = activeUnreadText(s, active.length);
   const sub = unread === null ? count(active.length) : active.length === 0 ? "not known" : `${count(active.length)} or more`;
@@ -446,7 +444,7 @@ const weekNote = (view) => {
  * that say where the number comes from and what was not read.
  */
 /** Separate "On plans" line for Home's spend panel (issue #1457): plan windows and list price, never added to Paid. */
-function homePlansLine(s, view, notionalMicros) {
+export function homePlansLine(s, view, notionalMicros) {
   const subRaw = s?.subscriptionAuth;
   const active = subRaw ? subscriptionAuthView(subRaw, { now: view.now }).connections.filter((c) => c.active === true && c.provider !== null) : [];
   const planParts = active.map((c) => `${providerPlanOrKey(c.provider, { subscription: true })}: ${planWindowSummary(c)}`);

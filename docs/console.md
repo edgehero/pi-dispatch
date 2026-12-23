@@ -558,9 +558,9 @@ pressed, and the board holds still until you confirm or close it. In the open ta
 or the buttons it is for. On every page its Confirm and Cancel are in view when it opens, clear of a phone's tab bar, however
 much the bar says and however low the window is: a bar that fits shows whole, and a taller one opens at its foot, with the
 rest of its lines a scroll up.
-On Home a button in its two columns (Needs you's Retry or Answer, Pinned's Unpin), and on the System page one in its
-top row (In line, Running), opens it under the whole row, never between two of its cards; in the columns under the row it opens right after its card. Wherever it
-opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
+On Home a button in its two columns (Needs you's Retry or Answer, Pinned's Unpin), and on the System page one in its row of
+Machines, In line and Limits, opens it under the whole row, never between two of its cards; elsewhere it opens right after
+its card. Wherever it opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
 reader and the Tab key go on from the bar; an answer that redraws the bar while the focus is in it puts the focus on
 its new title, and never takes a focus you moved elsewhere meanwhile. Each time the bar's contents change while it is
 open (the answer arrives, a refusal, a line of the page's own), the page scrolls just enough again, so an answer taller
@@ -568,7 +568,7 @@ than the "Previewing" bar never leaves its Confirm below the screen's edge. When
 can see it (a card above it redrawn, the "Updates paused while you edit" note, a live note, the sign-out banner), the bar
 stays where it is on your screen, also when you scrolled up to read its lines. Closing the bar
 (Cancel, Close, or after an answer) puts the focus back on the button you pressed, or, when that card was redrawn
-meanwhile, on the same button in the redrawn card (the System page's Hosts card is redrawn almost every second, as its beat
+meanwhile, on the same button in the redrawn card (the System page's Machines card is redrawn almost every second, as its beat
 ages change), or on the card itself when it has no such button any more, so Tab goes on from where you were; it does so
 only when the focus was in the bar or nowhere, and never takes a focus you moved elsewhere either. A name too long for
 the bar (a host's queue in its lines, its Undo or its Confirm button) breaks inside it rather than widening the page.
@@ -912,11 +912,11 @@ opens the page it pointed at.
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
-| `/system` | The System page, live: the machinery the overview drew until #1356, as it was, until this page is rebuilt (#1360): In line, how many jobs wait to start and why; Running, the jobs in each host's slots; the caps; waiting jobs by reason ([Waitlists](#waitlists)); and the hosts, with the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
+| `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run with [its mark](#marks-and-the-help-button) and how long ago it ended, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
-| `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, by project and by cause ([Zero touch](#zero-touch)). |
+| `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
@@ -972,7 +972,7 @@ opens the page it pointed at.
 
 Fleet lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
 recorded reason. A truncated read says that rows may be missing, and a read that left out a queue's list, or could not
-find every queue, says that instead. The System page's Waitlists link to this list for the rest. The
+find every queue, says that instead. The System page's In line links to this list for the rest. The
 Delayed panel separates scheduled runs and held jobs from other waits; a missing reason is named rather than guessed.
 A queue Valkey answered with an error has a row of its own in Queues ("Not read: Valkey answered WRONGTYPE."), and a
 schedule list read in part is counted as "at least".
@@ -1016,7 +1016,7 @@ Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md
 by a container not confirmed gone, a claim no worker wrote, or not known when Valkey does not answer), the run holding
 it with its host and the claim's time left, and how many wait. Who waits lists each lock's line oldest first, by when
 each job was made, with how long it has waited and when it gives up; cancel a waiting job on its run page. A waiting
-run's own page, Overview and the waitlists say the same: the lock to an operator, "a named lock" to anyone else, the
+run's own page, Home and the System page's In line say the same: the lock to an operator, "a named lock" to anyone else, the
 run holding it, its place in line, when it gives up, and that it holds no project slot, with a link to this tab.
 
 A person sets a trigger's locks on its page, in One at a time with (`trigger-run-set`, names comma or space separated,
@@ -1061,7 +1061,7 @@ each status's ink on its tint and its text on its solid colour, the focus ring o
 AA contrast in both themes. A status mark's own colour is exempt (the amber attention mark is 2:1 against a card in the
 light theme), because a mark is not what tells a state: every status badge is an icon and a word; the kit's coloured dot
 is, by its rule, drawn only beside what it marks (given a label, it also carries a name for a screen reader): the
-System page's Hosts card draws one per host, beside the host's name and the age of its last beat (amber once the beat is
+System page's Machines card draws one per host, beside the host's name (amber once the beat is
 late), named "beating" or "beat late", or in the neutral tone and named "beat not read" while the host registry could
 not be read; and every state of the live pill is a word beside its mark, except on a phone, where the pill is one mark
 whose shape says the state (a dot for Live, a retry arrow for Reconnecting, a stop square for Not live, the sign-out
@@ -1079,7 +1079,7 @@ and every state and notice of the one-time link's page; Home all clear, its firs
 kind of wait alone, a host whose clock is out of step or whose registry row has no expiry, and the longest names it
 draws in running text (a host with the longest name a worker can have, its queue paused and holding a job waiting for
 its slot, another such host gone from the registry with a job left in its queue, a 176-character cron trigger next in
-Scheduled, and a long doctor result), and the preview bar under the Hosts card with the longest names in it (Resume
+Scheduled, and a long doctor result), and the preview bar under the Machines card with the longest names in it (Resume
 fleet with two such hosts' queues paused, which its lines and its Undo name, and one such queue's Pause, which its
 lines, its Undo and its Confirm button name). The one shell (the sidebar and the top line) is checked too, at 320
 and 375 pixels as mobile-emulated windows and at 759, 760, 761, 800, 940, 1024, 1059, 1060, 1179, 1180, 1181, 1280,
@@ -1148,9 +1148,7 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 
 A viewer sees references, counts and states: no composer, no suggestions and no writes, a running job without the tool
 it runs, and a request's kind without its words. On a read-only console an operator sees no button. The machinery the
-overview drew before (In line, Running, the caps, Waitlists and the hosts with the kill switch) is on the System page,
-`/system`, since issue #1356, until the System page is rebuilt (#1360); what this section says of those cards holds
-there.
+overview drew before (what waits and why, the machines, the limits and the kill switch) is on the [System](#system) page.
 
 The line under its heading says what may need you, and stays current while the page is open. It is one of four
 lines:
@@ -1195,7 +1193,7 @@ that code means and, for a key of another type or a permission, what an operator
 "try again", which waiting would not make true); "This page could not read the deployment in time" where the page's
 deadline cut a read of a Valkey that may be answering; and "This console failed while it read the deployment" where
 the console's own code failed, which is not Valkey's doing, and whose cause the console's log names. A page that could not read the
-deployment offers no change, with one exception, the kill switch: Fleet and the System page's Hosts card still show an
+deployment offers no change, with one exception, the kill switch: Fleet and the System page's Pause everything still show an
 operator **Pause the fleet** and **Resume the fleet** under their sentence, with "The kill switch works without a read:
 a pause reaches every queue it finds, and its answer names them." A Valkey that stopped answering is when the fleet has
 to be stopped, and the switch needs no read of the page's: a console started during the outage had no Pause on any page.
@@ -1210,7 +1208,7 @@ file), and a host's page says
 there is no capacity history for it only when the host registry and the run mirror both answered. A file that is
 there has one of two words wherever a page words it: it could not be read where nobody could read it, and it does
 not load where it was read and is refused. That holds on Automations, a project's page, Secrets, Configuration, the answer rules,
-Watch, Sandboxes, Models, Zero touch, Connections, the System page's Caps card and the map. Sandboxes names the
+Watch, Sandboxes, Models, Zero touch, Connections, the System page's Limits and the map. Sandboxes names the
 file that stopped a preparation, and says a projects file the deployment names does not exist when it is absent. A
 file that does not load is not a read that failed, so a live page's pill stays Live over it. Automations says a rule had 0 runs where
 the run history was read, and "unknown" only where a side of it was not. A count of a trigger's runs, on Automations, on
@@ -1236,8 +1234,8 @@ that part: the host registry on Home, the System page, Fleet, a host's page, Set
 a refused run; the running jobs on Home, the System page, Fleet and a host's page; the parked runs on
 Home and in Needs you, whose list also stands on the host registry, the board's lanes and the other reads of Home's; and on each live page whatever a card there says could not be read: on Home the waiting
 jobs, the failed jobs, the doctor results, the day's runs, the lanes of work, the week's spend, the roadmaps and a list of waiting jobs that was not read, or a look for
-queues that did not finish; on the System page the waiting jobs, the doctor results and a settings overlay nobody could
-read; on Fleet the waiting jobs, the failed jobs, the doctor results and the held jobs; on the System page and Fleet, a
+queues that did not finish; on the System page the waiting jobs, the doctor results, the always-on automations' status, the dollar counters, what the
+soft hold refused, and a settings overlay, pause windows or scoped limits nobody could read; on Fleet the waiting jobs, the failed jobs, the doctor results and the held jobs; on the System page and Fleet, a
 list of waiting jobs or a queue's paused flag that was not read, a look for queues that did not finish, a queue Valkey
 answered with an error and schedules read in part; on Set up the doctor
 results and a triggers file nobody could read; on a host's page the waiting jobs and the doctor results, the same of
@@ -1266,15 +1264,15 @@ finish or the host registry was not read (a look that failed in an outage is mad
 within a few seconds of Valkey answering again);
 "A list of waiting jobs could not be read: pi-jobs (Valkey answered WRONGTYPE). Jobs waiting there may be missing
 here." when a queue's list was not read; and "Not every waiting job was read, so jobs in line may be missing here."
-when the read stopped at a bound of its own, which is no failed read and leaves the pill Live. The System page's In line
-and Waitlists, the Timeline page, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
+when the read stopped at a bound of its own, which is no failed read and leaves the pill Live. The System page's In line,
+the Timeline page, a host's jobs, Fleet's Delayed card, a project's "in line (at least)", a trigger's
 jobs in line and the Models page all follow it, and none says that nothing waits. A job whose queue's paused flag
 could not be read is listed under "A free slot or a pause: the queue's paused flag could not be read", with the queue
 and what Valkey answered: it waits, and which of the two it waits for is not known. A schedule list that was read in
 part says "at least N schedules" (or "no schedule was read") and "Not every queue's schedules could be read, so more
 may be registered."; a cron rule whose schedule is not in it has a next fire that is "not known", on Automations and on
 its own page. A queue Valkey answered with an error is a row of Fleet's Queues card that says so, and is named on the
-System page's queue row and Hosts card, and its host's page. A host whose row was not read is named with its row's key
+System page (What each queue holds and Needs a look), and its host's page. A host whose row was not read is named with its row's key
 and what Valkey answered, and with what that asks: a key that holds another kind of value, or a permission, stays
 until someone puts it right, and a passing state may be gone at the next read. Such a host is drawn as it was last
 seen if this console read it before; one it never read has no row, its own page is headed "Row not read", and Fleet
@@ -1358,7 +1356,7 @@ start was used. Each could say there that a run may have been queued. The same h
 after it was ready, before the job was sent (2026-11-25, #1072): its client refuses the job before anything leaves, so
 the start says nothing was queued, and Fire now adds that the start was used and that this minute's fire is taken. A re-run that lands on the queue of the host
 that owns an approval names that queue, so its Undo cancels the job where it is. No page lists
-every waiting job: Runs lists a run only once it has ended, the System page names the first few waiting jobs of each reason
+every waiting job: Runs lists a run only once it has ended, the System page names the first five waiting jobs of each reason
 and Fleet counts them. So the next preview looks for a run like it and says when one is already queued or running, with
 the job's id and when it was queued. Confirming then asks for another: the queue refuses it while it takes it as a
 duplicate (a refused start or Fire now still uses a start of the hour), and queues a second run after that. A cron
@@ -1432,8 +1430,7 @@ waiting", "No run has settled any spend today.") or All clear is shown only over
 read failed, or stopped short, the card says that in a sentence of its own instead, rather than showing nothing as if
 nothing were there.
 
-Home's Needs you and its day's spend, and the System page's top row, In line and Running (described here, as they were
-the overview's):
+Home's Needs you and its day's spend:
 
 - **Needs you**: the questions (parked runs nobody has answered) and the things to fix (failed jobs the
   queue still keeps, and hosts in the registry whose last doctor run has a failing check; a host gone from the
@@ -1443,7 +1440,7 @@ the overview's):
   on, or from a retest or trial claimed since, which may still be running; over an older worker it is not shown), a
   subscription whose sign-in must be renewed (or whose renewal is uncertain), and a wait check that answered
   unreadably three times in a row, each with how many jobs wait on it and a link to where it is changed; a wait that
-  clears by itself stays under In line), then up to five of them, the most urgent first (Blocking, then High, then the
+  clears by itself stays under the System page's In line), then up to five of them, the most urgent first (Blocking, then High, then the
   oldest), each drawn as the Needs you item ([The Needs you item](#the-needs-you-item)), with its
   project (where a run record the console read names one; a line says so once when a row has none), its reference and
   its way on: on a console that takes changes a question is answered from the item, or its **Answer** opens its task
@@ -1499,36 +1496,6 @@ the overview's):
   refusals in the last 24 hours.") only when, beyond that, the last 24 hours were read back a whole day with no failed
   and no refused run: the same rule as the line under the title, so the two never disagree. With no worker online it
   says so, and is never All clear: nothing in line runs until a worker starts.
-- **In line**: how many jobs wait to start, how long the oldest has waited, and how many wait for each reason: a free
-  slot, another run, a time or a check, and a retry's backoff always, and a pause window, a host getting ready, a
-  paused queue, a job past its due that no worker has taken, a reason this console does not know, or no reason
-  recorded when a job does. Each reason is the one the worker recorded as it put the job back in line
-  ([wait-for.md](wait-for.md), trap 4); [Waitlists](#waitlists) lists the jobs. A reason's row with jobs also says
-  what they mostly wait on ("6 held on a wait check, 2 dated") and links to its group in Waitlists ("See why"), and a
-  line under the rows names the job that has waited longest and what holds it. When the console's read of the waiting
-  jobs stopped short (a queue holds more than it reads, there are more than 64 queues, or a queue holds a job whose id
-  is not one the console shows), every number on the card is a floor: "5 or more jobs waiting to start", each reason's
-  count "2 or more" (or "-" where it found none of that reason), and "longest 40m or more", since the job that has
-  waited longest may be one it did not read; the card then says "Not every waiting job was read, so jobs in line may
-  be missing here.", the timeline's sentence for the same thing. When such a read found none, the number is a dash
-  beside "jobs waiting: not known", never "nothing is waiting". The same holds, each with its own sentence, when a
-  queue's list could not be read (the queue is named, with what Valkey answered) and when not every queue could be
-  found. A job whose queue's paused flag could not be read is counted under "Slot or pause, not known", never under a
-  free slot.
-- **Running**: how many jobs run, in how many of all the hosts' slots, and each host's slots as dots (running, held,
-  free) with how many are free, "full", or how many a job that is gone still holds. A host that publishes no slot
-  count says "slots not published". With no host in the registry, jobs that run say so ("4 jobs running, slots not
-  published": a worker from before the registry). When the registry could not be read the card says so ("The host
-  registry could not be read; this shows the fleet as it was last seen."), under the hosts as last seen or in their
-  place, never that no host is registered; a registry that was never read has nothing last seen, so the card says
-  the hosts could not be read. When the running jobs themselves could not be read, the number is a dash beside "not
-  known", or the jobs that were read beside "or more running", never a 0. A host whose slots are not known has no dots and no slot shown free or
-  held: every host while the registry could not be read ("as last seen": its row is as the last read left it, so a
-  slot shown free there is one nobody knows is free), a host that has not checked in within the last minute ("not
-  beating", since a host that does not check in takes no job), and one whose list of running jobs could not be read
-  ("running jobs unreadable"); then the count of slots used is a floor ("in 5 or more slots"; with none counted, just
-  "nothing is running" or "4 jobs running, slots not known"). A long host name is cut short with an ellipsis to leave
-  room for its dots and words; hover it for the whole name.
 - **The day's spend** (Home's Last 7 days on Today, and its health line): the deployment's day window, spent and held, against its cap and as a percentage of it; with no day
   cap, or when that window's counter could not be read, the spend settled today (the bars' sum); with neither read, a
   dash beside "not known". Under it a bar for each UTC hour so far, that hour's settled spend from the run records
@@ -1554,95 +1521,72 @@ under the chips; a triggers file that could not be read, or does not load, says 
 and when the parked questions could not be read no chip shows a count, and the card says so. On a phone the chips stand
 one per row.
 
-Home's Coming up holds each project's Now, Pinned its pins and What pi did the agent's writes today; the [run timeline](#the-run-timeline) is a page of its own, opened from Coming up's Timeline link and the day's spend. On the
-System page the caps sit beside the [waitlists](#waitlists) and the hosts, under In line and Running.
+Home's Coming up holds each project's Now, Pinned its pins and What pi did the agent's writes today; the [run timeline](#the-run-timeline) is a page of its own, opened from Coming up's Timeline link and the day's spend. The
+System page has [the limits, the machines and what waits](#system).
 
-- **Caps**: a capsule for each window that has a cap, filled to its percent used: the jobs started today, this week
-  and this month, the tokens used today, then each dollar window (`Deploy $` for the deployment's, a project's by its
-  id, a model's by the model alone, the key under them saying which of those is a project and which a model; a scope's
-  by its last folder, as every page shows a path, or a repository as it is, and the key names no scope). Open, Soft
-  hold and Full are words in the key as well as colours. On the job windows a mark shows the soft hold, at the
-  settings overlay's `softHoldPct`, and a job window at or past it is amber: from there the worker refuses new starts
-  and nothing is spent, which the card says. The token and dollar windows have no soft hold. A percentage short of the
-  cap is rounded down, so a window short of its cap never reads 100%. The caps show no money: Spend opens the Spend
-  page, which has the amounts. The windows are UTC days, Monday to Sunday UTC weeks and UTC months, as the budget
-  counts them, and the card says so: "today" may have started at 02:00 your time. The job and token caps and the soft
-  hold come from the settings overlay, so when the console could not read that file the card draws none of them and
-  says "The settings overlay could not be read, so its caps are not drawn."; when the file was read and the worker
-  would refuse it (and with it every job) it says "The settings overlay does not load, so its caps are not drawn.";
-  the dollar windows are read on their own and still show. A window whose counter could not be read
-  is not drawn, and the card says so ("The job or token counters could not be read, so their windows are not
-  drawn.", "The dollar counters could not be read."). It says "The settings overlay sets no cap." only when no window
-  has a cap and nothing went unread, since over a failed read that would say the deployment spends without a limit;
-  the sentence names the overlay because a cap the worker takes from its own environment (`PI_DAILY_CAP` and the
-  rest) is in nothing the console reads.
-- **Hosts**: its head says what it counts: "3 beating" (the hosts that checked in within the last minute), "3
-  registered, 2 beating" when not all of them did, "3 registered, 2 beating, 3 connected" when the queue also sees more
-  workers connected than beat, "2 connected" with no host registered (the workers the queue sees), "none registered"
-  when it cannot say, and "as last seen" when the registry could not be read. Beside it, whether the fleet is paused
-  (or, when only some of its queues are, how many: "Partly paused: 2 host queues", "Partly paused: the shared queue", or
-  both; the Waitlists' Queues line and each host's row name them), and **Pause fleet** until the whole fleet is paused,
-  **Resume fleet** once any of it is (so a fleet partly paused offers both, as Fleet does), and both whenever some
-  queue's state is not known: a queue Valkey answered with an error, no queue read, or a host registry not read whole.
-  When the card could not read the deployment at all, it says so and still offers an operator Pause the fleet and
-  Resume the fleet under that sentence, the one change a page that read nothing offers. A worker is online when its
-  host checked in within the last minute (every worker checks in every 15 seconds). When none has and the queue sees no
-  worker connected either, the card starts with "No worker online: jobs queue but nothing runs them", with a link to
-  Fleet. A host's check-in age is how long ago Valkey last refreshed the host's registry row, which every check-in does,
-  so it needs neither host's clock and a worker whose clock is behind still checks in on time; only where the console
-  could not ask Valkey that is it the console host's clock against the worker's, and then a worker whose clock is behind
-  looks staler than it is. While the queue still sees more workers connected than check in (a count with no clock in
-  it), the card says "Host beats look stale (clock skew?), but the queue still sees its workers connected" instead. When
-  the host registry cannot be read, it says it shows the fleet as last seen and judges nothing. Then a row per host: how
-  long ago it beat (amber past a minute; while the registry cannot be read, "as last seen", with a dot that judges
-  nothing, named "beat not read"), its venues (its default first), its slots (no dots for a host whose slots are
-  not known, as on Running: one that has not checked in within the last minute, and every host while the registry could
-  not be read), its last doctor result in one line (the first failing check and how old the result is, how many warn,
-  how many pass, or "No doctor result yet"), its own queue's waiting and running counts, and the pause of its own queue
-  (Resume once it is paused). A host's name, its notes and its queue break wherever they must, so a 64-character name,
-  the longest a worker can have, fits a phone; a name outside the characters a worker name is made of (a letter or a
-  digit, then letters, digits, `.`, `_` and `-`, at most 64; one written into Valkey by hand) is no host and is not
-  shown. A host whose list of running jobs could not be read says so ("Its list of running jobs could not be read, so
-  how many it runs, and how many of its slots are free, is not known."). A host whose clock is more than 30 seconds out
-  from the console's gets a line that says by how much ("build3's clock is about 1m 48s behind this console's: its beat
-  says 2m ago, and Valkey last refreshed its row 12s ago."), measured against how long ago Valkey last refreshed the
-  host's row, which needs neither host's clock ([multi-host.md](multi-host.md)). Keep the hosts' clocks in sync (NTP)
-  and the line goes away. A host whose registry row has no expiry, so that it never leaves the registry by itself, is
-  said too: the host may be gone, and doctor or a restart of its worker clears it.
-
-The fleet page judges the queue the same way: with no worker online its Fleet line is never green, even when nothing
-is paused ("not paused, but no worker is online").
+The fleet page judges the queue as the System page does: with no worker online its Fleet line is never green, even when
+nothing is paused ("not paused, but no worker is online").
 
 Below 1,200 pixels (about 1,450 with the sidebar beside the page) the two columns stand one under the other; on a
 phone everything is one column, Needs you first.
 
-**What a viewer sees.** The same cards, numbers and ids, with no button that changes something (Retry, Cancel, a
-host's pause, Pause fleet), none of the waitlists' links (their Open Fleet, Edit and Chain) and no command to copy; a
-row of Needs you opens its run's page or Fleet, and the "No worker online" warning's Open Fleet is there too. Why a
-job waits is said in the worker's own words for both roles, a reason this console has no words for (one a newer worker
-recorded) included, as its word with "no explanation yet", since saying no reason was recorded would be false; a wait
-check's profiles and their last answers, and the sentence about a slot a gone job holds, are an operator's. Nobody
-reads a failed job's own text on Home: its row is its id. An operator on a read-only console reads all of
-that, and gets no button and none of the waitlists' links either.
+**What a viewer sees.** The same cards, numbers and ids, with no button that changes something and no command to copy; a
+row of Needs you opens its run's page or Fleet. Nobody reads a failed job's own text on Home: its row is its id. An operator
+on a read-only console reads all of that, and gets no button either.
 
-**Where the old panels went.** Before issue #737 the overview was the old panels, one under another. What they showed
-is still here, or one click away:
+### System
 
-- whether the fleet is paused: the Hosts card's head (Paused, or Partly paused with how many queues are), and each
-  queue's "paused" in the Waitlists' Queues line and on its host's row;
-- the queue counts: the Waitlists' Queues line, and each host's own queue on its Hosts row; the whole table is on
-  Fleet;
-- the parked runs waiting for an answer, and how many are being answered: Needs you's questions;
-- the failed jobs awaiting retry: Needs you's "to fix", with Retry; every failed job, with its record's reason, is on
-  Fleet;
-- the problems of the last 24 hours: Needs you's last line, linked to the runs. The five most frequent refusal reasons
-  are in [`/api/state`](#the-state-api) (`refusals24h`), and the runs list filters the refused runs by reason;
-- "No worker online" and the stale-beats note: the Hosts card;
-- how many workers there are: the Hosts card's head, which says how many hosts beat, and how many are registered and
-  connected where those differ;
-- the spend against the caps: Caps, as percentages, and Home's day's spend, in money;
-- the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
-  System page counts them in Running and the Timeline page draws each one.
+System, at `/system`, is how the factory runs, for when something is wrong or you want the machinery (issue #1360, the
+WorkSystem card). It took the place of the cards the overview drew before #1356. Its panels, in order:
+
+- **The state, in a sentence**: "Running, with 1 problem. 4 jobs are running, 8 are in line, and $15.04 of today's $25.00 is
+  spent or held." It says Paused, or which part is ("Part paused: 2 host queues"), "Nothing runs: no worker is online", and
+  what was not read as not known, never as 0. The day's spend is the deployment's day window, spent and held, against its
+  cap; with no day cap it is what was spent today.
+- **Needs a look**: every problem, what it stops, and its way out: a host whose doctor fails, a sign-in to renew, a wait check
+  that answers unreadably, an always-on automation that needs a person. They are the problems Home's health line counts, from
+  one list, so the two never differ. Under them, what was not read, by name: with a read missing it never says there is no
+  problem. It also says when the beats look stale while the queue still sees its workers connected (a clock that is out).
+- **Machines**: how many beat, how many slots are busy, then each host with its venues, its slots as dots (running, held,
+  free) and in words: how many are free, or how many a job that is gone still holds. A host's slots are not known, with no
+  dot drawn free, while the registry could not be read ("as last seen"), when it has not checked in within the last minute
+  ("not beating") or when its list of running jobs could not be read. A host whose clock is more than 30 seconds out gets a
+  line that says by how much, against how long ago Valkey last refreshed its row, which needs neither host's clock
+  ([multi-host.md](multi-host.md)); so does one whose registry row has no expiry, which doctor or a restart of its worker
+  clears. **Health, queues and pauses** opens each host's last beat, its last doctor result in one line (the first failing
+  check and how old the result is, how many warn, or how many pass), its own queue, and **Pause** or **Resume** of that
+  queue.
+- **In line**: every job that waits to start, by why ([In line](#in-line)), what is scheduled next and what each queue holds.
+- **Limits**: a bar for each cap ([below](#limits-on-the-system-page)).
+- **Go deeper**: Runs, Fleet, Spend and Settings.
+- **Pause everything**: the kill switch, as on Fleet: nothing new starts, on any machine or from any automation, and running
+  jobs keep running. Once everything is paused it is **Resume everything**; with part of it paused, or a queue's state not
+  read, both are offered. Each shows its preview first. When the page could not read the deployment at all, both still stand
+  there: the one change a page that read nothing offers.
+
+A name wraps inside its card however long it is, so a 64-character host name, the longest a worker can have, fits a phone.
+A fold you opened stays open while the page updates itself. **A viewer** reads the same counts, reasons and limits, with no
+button; why a job waits is said in the worker's own words for both roles, while a wait check's profiles and last answers are an
+operator's. **On a read-only console** an operator sees no button and the page says so.
+
+A link to one of the old cards by its anchor lands on what took its part: `#p-active` and `#p-hosts` on Machines, `#p-waiting`
+and `#p-waitlists` on In line, `#p-caps` on Limits.
+
+#### Limits on the System page
+
+A limit's bar says what is used and its cap, and stops short of full until the cap is reached. The deployment's dollars and
+jobs for today and this week stand first, with every limit that is full or past the soft hold; **Every other limit** folds the
+rest: the month, the tokens, each project's and model's dollars, and the job counts a repository, a folder or a project has of
+its own ([scoped limits](scoped-limits.md)). A folder is named by its last part. On the deployment's job counts a line marks
+the soft hold, the settings overlay's `softHoldPct`: from there the worker refuses new starts and nothing is spent, and the
+panel says how many it refused today, linked to those runs. None of them waits in line. Dollar and token caps, and a scope's
+own counts, refuse at the cap. Days, weeks (Monday to Sunday) and months are UTC, as the budget counts them.
+
+Each source is read on its own, and one that could not be read is said in a sentence, with its limits not drawn: the settings
+overlay (which holds the job and token caps and the soft hold), the counters, the dollar windows, and the scoped limits file.
+"The settings overlay sets no cap." stands only where nothing went unread; it names the overlay because a cap the worker takes
+from its own environment (`PI_DAILY_CAP` and the rest) is in nothing the console reads. Under the limits, the plans you are
+signed in to and how much of each is used.
 
 ### Tasks
 
@@ -2274,9 +2218,9 @@ says which sources were read; it never claims to have proved the beginning of an
 record that requested input states that fact, without asserting that it remains unanswered. Current running, waiting,
 parked and slot-holding facts still come from the live snapshot. Retention and run-record formats are unchanged.
 
-### Waitlists
+### In line
 
-The Waitlists card lists the jobs waiting to start by why they wait, and for each job what holds it and what you can
+The System page's In line lists the jobs waiting to start by why they wait, and for each job what holds it and what you can
 do about it. A row reads, for example, "Its repository's concurrent limit is full. The limit `github:acme/web`, 6 at
 once. What you can do: Change the limit", or for a random pool "No reviewed model is available; a model is cooling
 down. Its pool: `openai/gpt-5.5` subscription used up until 18:00; `openrouter/anthropic/claude-sonnet-5.5` cooling
@@ -2287,9 +2231,8 @@ under Spend), never the row's own button again; an operator also reads a command
 window's scope; a viewer reads the kind ("A limit on its repository or folder") and, since a viewer changes nothing,
 "Where an operator changes it" in place of "What you can do". A job's id opens its run's page, which says the same for
 a job that has not started (it reads the waiting jobs for that, never the whole snapshot). Under a read that was cut,
-the counts under In line's rows are floors and no job is named as the longest. A bar at its top shows each reason's share, each
-part at least wide enough for its mark and its count (it wraps onto more rows when they do not all fit); then a
-group for each reason that has jobs, in this order:
+every count is a floor ("5 or more jobs") and no job is named as the longest. Each reason that has jobs is a fold with its
+count, in this order; opened, it says first what its jobs mostly wait on ("Mostly: 6 held on a wait check, 2 dated."):
 
 | Group | What its jobs wait for |
 |---|---|
@@ -2304,8 +2247,7 @@ group for each reason that has jobs, in this order:
 | A reason this console does not know | what its record names, a reason this console has no words for (most often a newer worker's), shown as its word with "no explanation yet" |
 | No reason was recorded | nothing the worker recorded: a worker older than the record, a retry the queue made by itself, a job added with a delay, or a record that is an earlier wait's or that names no reason at all |
 
-Each group lists up to five jobs, then says how many more it does not list ("And 3 more waiting for this, not listed:
-this card lists the first 5 of each reason; every one is on Fleet."). A job's line has its project (where it is known before the job
+Each group lists up to five jobs, then says how many more there are ("And 3 more waiting for this; every one is on Fleet."). A job's line has its project (where it is known before the job
 starts; when a line shown has none, a note says once that such a job "is in no project, or its project is not known
 until it starts"), its id and why it waits in the worker's own words: "build3 has no free job slot", "Chained after
 gh-b3d7; starts when its folder is free", "Held until <time>", "Attempt 2 of 3 at <time>". A dated request's line adds where
@@ -2321,8 +2263,8 @@ longer one breaks. A line's action stays at its right, also when it wraps onto a
 
 For an operator on a console that takes changes, a line has at most one action:
 
-- **Open Fleet**, on a job waiting for a slot on a host where a job that is gone still holds one: a link to the fleet
-  page, where the host is. There is no button that frees the slot, since the console reaches no other host's container
+- **Open** the host, on a job waiting for a slot on a host where a job that is gone still holds one: a link to that host's
+  page. There is no button that frees the slot, since the console reaches no other host's container
   runtime, and the group says so for an operator ("The slot frees when that job's container is gone; nothing in the
   console reaches another host's runtime.").
 - **Edit**, on a cron trigger's next run that is overdue, while the triggers file holds that trigger: a link to the
@@ -2347,25 +2289,23 @@ link to the host's page. A worker older than these records says the sentence alo
 
 When no job waits for a slot, another run, or a time or a check, the card says so in one line, but only when it read
 every waiting job. When the read stopped short, one line says the counts are a floor, for both roles: "Only the first
-64 queues were read; 3 more were not, so the counts are a floor." (more than 64 queues), or "A queue holds more
-waiting jobs than are read, so the counts are a floor." (also when a queue holds a job whose id is not one the console
-shows, which it counts as not read), or both in one sentence. Under the groups, always:
+64 queues were read; 3 more were not, so the counts are a floor.", or, when a queue holds more waiting jobs than one read
+takes or a job whose id is not one the console shows, "Not every waiting job was read, so jobs in line may be missing here. The
+counts are a floor." A queue whose list could not be read is named, with what Valkey answered. Otherwise a line under the folds
+names the job that has waited longest, and what holds it. Then, always:
 
-- **Queues**: each queue's counts, the shared `pi-jobs` and each registered host's by its name (`@build3`): paused,
-  how many wait, how many are delayed, and how many the pause holds; then each other queue that still holds jobs in
-  line, most often one whose host left the registry ("`@zeta` 3 in line, its host not in the registry"); a queue a
-  host left behind with nothing in it is not listed. A queue whose name is too long for the line puts its counts on
-  the line under it;
-- **Scheduled**: the next three cron fires, soonest first, each by its trigger's id, and how many more. The console
+- **Scheduled next**: the pause window that is on, or the next one within a week ("Next pause: acme/web", with its times), then
+  the next three starts of the schedules, soonest first, each by its trigger's id, and how many more. The console
   shows a schedule's id only when it is made of the characters a trigger id may hold, at most 200 of them: wider than
   the 176 the triggers file takes since 5.0.0 ([triggers.md](triggers.md)), so a schedule an earlier release made for a
   longer id still shows by its id and can be removed; one written into Valkey by hand may be neither, and
   then no other name stands in for it (not the schedule's job name, `local` for every one): it is left out here, and
-  the fleet page's Schedules table shows it as "-", with "-" for its stalls, beside its pattern and next run;
-- **the soft hold's refusals**: "The soft hold refuses rather than holds. 3 today.", linked to those runs. None of
-  them waits in line: from the soft hold the worker refuses a new start rather than queueing it, so a job it turned
-  away is a refused run, never a waiting one. The line shows when the settings overlay sets `softHoldPct` or the soft
-  hold refused a run today.
+  the fleet page's Schedules table shows it as "-", with "-" for its stalls, beside its pattern and next run. Pause windows
+  that could not be read, or do not load, are said so;
+- **What each queue holds**, a fold: the shared `pi-jobs` and each registered host's queue by its name (`@build3`): paused,
+  how many wait, how many are delayed, and how many the pause holds; then each other queue that still holds jobs in
+  line, most often one whose host left the registry ("3 in line, its host not in the registry"); a queue a
+  host left behind with nothing in it is not listed. One Valkey answered with an error says "not read".
 
 ### First run
 
@@ -2568,7 +2508,7 @@ change, each with its audit row:
   (host setup's browser sign-in) stays.
 - **Upgrade** (issue #1293), on Fleet's row of a host whose worker runs an older release than this console ("Upgrade
   build3 to 5.7.0"), on the host's page (Host operations, the release filled in with this console's, or one you type),
-  and as the lever of a job that waits for its host's upgrade (`newer-release`) on the System page's Waitlists, Fleet's
+  and as the lever of a job that waits for its host's upgrade (`newer-release`) on the System page's In line, Fleet's
   Delayed and the job's own page. The preview names every package it moves and to which version, the exact pi that
   release pins, what restarts (the receiver where its service there is this deployment's, then the worker once its jobs
   finish, or after 30 minutes), what does not (a console service on that host keeps its release until it is restarted
@@ -2675,7 +2615,7 @@ A row shows two chips at most, what matters most first, and says the rest after 
 Money in lists and on Home is shown in one form, to the cent with thousands commas
 (`$1,234.56`), so the rows of a column compare at a glance; hover it for the exact amount. An amount spent against a
 cap is rounded down, so a window a fraction of a cent short of its cap never reads as the cap (and a spend under a
-cent reads `$0.00`); a cap or a price is rounded to the nearest cent. The System page's Caps show percentages, not money.
+cent reads `$0.00`); a cap or a price is rounded to the nearest cent. The System page's Limits show both to the cent.
 
 A time says how long ago something happened: `now`, `2m ago`, `3h ago`, then `yesterday 17:39` and `Tue 17:39` for the last
 7 days, and after that the date (`1 Oct 17:39`, with its year where it is another one). It is the same on every page, in
@@ -3332,8 +3272,9 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Home | Retry | A failed job in Needs you, as on Fleet (below). |
 | New task | Draft it, Stop the draft | Asks pi to write a task from your words ([a draft by pi](#a-draft-by-pi)), for at most the amount the button says; it opens and starts nothing. Stop ends one, for nothing where it had not begun. No Undo: what a draft used is spent. A person's action, which no tool reaches. |
 | New task | Create task, Only open the issue | Opens an issue on a project's forge and starts the automation you picked on it, or opens it alone ([New task](#new-task)). Create task costs what its run costs, up to the limit the preview shows; opening the issue alone is free. No Undo: the issue stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
-| System | Cancel | A job in the Waitlists that never started ([below](#cancelling-a-queued-job)). |
-| System | Pause, Resume | One host's queue, on its Hosts row, or with Pause fleet and Resume fleet the whole fleet, as on Fleet (below). |
+| System | Cancel | A job in In line that never started ([below](#cancelling-a-queued-job)). |
+| System | Pause, Resume | One host's queue, in Machines' fold, or with Pause everything and Resume everything the whole fleet, as on Fleet (below). |
+| System | Start now, Clear cooldown | On a job in In line that waits for its date or check ([below](#starting-a-held-job-now)), or for a model that is cooling down ([below](#clearing-a-models-cooldown)). |
 | Fleet | Cancel | Stops a running job on whichever host runs it, or removes a held one. A running job that no worker acknowledges is reported as not cancelled, never as done. A held job whose removal was asked for and not answered within the time limit, or whose hold was cleared while the job itself could not be removed, is reported as a change that did not finish, never as nothing changed. A held job's preview comes within 10 seconds whatever Valkey does (past that it says the fleet did not answer within 10 seconds, and that nothing was changed), and its answer within its own time limit. |
 | Fleet | Retry | Puts a failed job back in the queue. The worker runs it again from the start, through every budget check, so it can cost money. The job keeps the attempts it made, so it has no Undo: Cancel stops it once it runs. |
 | Fleet | Remove | Deletes a failed job from the queue. Its run record stays. |
@@ -3573,7 +3514,7 @@ Re-run on a run's page queues the same work again:
 **Run after** (issue #1126): a forge or cron run's re-run (scheduled or fired by hand), and a cron trigger's Fire now,
 take an optional date
 (`2026-12-01`, 00:00 UTC, or an instant with its zone, such as `2026-12-01T08:00Z`). The job is held until then and
-shows on the [Waitlists](#waitlists) as dated by the console; at the date the worker reads the item (or the trigger)
+shows in the System page's [In line](#in-line) as dated by the console; at the date the worker reads the item (or the trigger)
 again and starts against it as it is then, and the preview says so. A date that has passed, one further out than
 `PI_DEFERRED_START_MAX_MS` (60 days by default) or one that cannot be read is refused at the preview, and one that
 passes while the preview waits for its confirm is refused at the confirm, never run now in its place. A folder run's
@@ -3609,7 +3550,7 @@ After a re-run is queued, the banner's **Undo** offers to cancel the new run bef
 
 The console can take a job out of its queue before it starts: waiting, delayed, waiting by priority or in a paused
 queue, held on a [`run.waitFor`](wait-for.md) condition or not. The ways to it are Cancel on a job in the System page's
-[Waitlists](#waitlists), which shows it only for a job this would take, and the Undo on a re-run's banner. It takes only
+[In line](#in-line), which shows it only for a job this would take, and the Undo on a re-run's banner. It takes only
 a job that has never started, and refuses, with nothing changed:
 
 - a job that has made an attempt and waits to retry: a retry keeps its run's steer and held replies open for the next
@@ -3618,7 +3559,7 @@ a job that has never started, and refuses, with nothing changed:
 - a job handed back after a stall, since an attempt of it may have finished;
 - a recovery, which owes the run it continues that run's final record;
 - a cron trigger's next run: pause the trigger or edit its schedule (the queue refuses to remove it anyway; once it
-  is overdue, its line in Waitlists offers its trigger's Edit instead of Cancel);
+  is overdue, its line in In line offers its trigger's Edit instead of Cancel);
 - a job that is not waiting to start any more.
 
 The preview names the job and says why it waits, in the worker's own words ("Its folder is busy with another run",
@@ -3628,7 +3569,7 @@ taken, says "Due since <time>; no worker has taken it", whatever it recorded. A 
 (from a newer worker) is shown as its word with "no explanation yet". With no record, a delayed job says "No reason
 was recorded" and a held one "Waiting on a time or a check"; a job ready to run (waiting, or waiting by priority) says
 "Waiting for a free slot", or "In a paused queue" when its queue is paused. Each is the same sentence the job's line
-in [Waitlists](#waitlists) starts with. It says the job is removed before it
+in [In line](#in-line) starts with. It says the job is removed before it
 starts and that no other job's run records are touched. The confirm button is red ("Cancel the queued job"), and
 there is no Undo: a redelivery of the same event, or the trigger's next fire, queues the job again. The confirm looks
 for the job again and refuses if it moved to another queue, if it started since the preview, or if any rule above now
@@ -3679,7 +3620,7 @@ those remain eligible. If the generation instead reports `queue-job-missing`, fo
 
 A job waiting for its [date](wait-for.md#dated-requests) ("Dated: starts after <time>"), held on its
 [wait check](wait-for.md), waiting for a check slot, or whose check keeps answering in a way the worker cannot read has
-a **Start now** button for an operator, on its Waitlists line, on Fleet's Delayed card and on its own run page. The
+a **Start now** button for an operator, on its line of the System page's In line, on Fleet's Delayed card and on its own run page. The
 preview says why it waits, what Start now skips (its date; or its wait check and its profiles, as if they had answered
 yes) and what still applies: host slots, scoped limits, the budget and the model limits, checked at its pickup as for
 any job. For a dated request it says too that its item is read once more, as at its date (a date label taken off or an
@@ -4114,7 +4055,7 @@ Each parked run in `parked` carries its `jobId` as well, so a script can open it
 and the five most frequent reasons, which no console page lists any more, or null when the run history could not be
 read; `failures24hFloor` marks both counts as a floor. Both count by the console's words, so a durable run that was lost
 and could not be continued (recorded `policy`, called failed) is in `failures24h` and not in `refusals24h`. Whether a
-worker is online is `hosts[].lastBeatAgeMs` with `workers`: the System page's Hosts card counts a host whose last beat is
+worker is online is `hosts[].lastBeatAgeMs` with `workers`: the System page's Machines counts a host whose last beat is
 at most 60,000 ms old, and says no worker is online only when none is and `workers` (BullMQ's connected workers on the
 shared queue, which holds no clock; null, read as 0, when unknown) is not above zero either. With `fleetDegraded` true
 it judges neither way. `lastBeatAgeMs` is the age the card judges by: when Valkey last refreshed the host's row where
@@ -5466,11 +5407,28 @@ person has Decide now, and not on a read-only console.
 
 ## Zero touch
 
-Runs has a second tab, **Zero touch**, with 7, 30 and 90 day workload touch rates, project/repository breakdowns,
-streaks, waits, causes and linked fixes. Longer or incomplete history is explicitly partial. Question groups and
-all writes are for operators only; the page never quotes questions. Grouping is an explicitly confirmed capped job,
-not a page-load model call. Read [Zero touch](zero-touch.md) for counting rules, opt-in private capture, retention,
-source-linked instruction/configuration fixes and settling incomplete accounting.
+Runs has a second tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
+days, against a goal of 5%, and what would lower it. Its panels, in order:
+
+- **The numbers**: touches per 10 attempts with the change against the interval before, a line week by week over the goal and a
+  word (Under goal below 5%, High from 30%, Above goal between); attempts with no person; questions; approvals; the zero-touch
+  streak and whose it is, where 30 days make a zero-touch project; the hours runs waited for a person, the median and what waits
+  now; and what was answered from a draft. A window covered in part says from when, and why.
+- **A question runs keep asking**, for operators: each group of similar questions with its runs, **Name this group**, and **Add
+  to instructions**, whose preview is the exact change to the triggers file. A fixed group stays, with "none since" where no
+  question came back. **Preview grouping job** starts the small paid job that groups a question. The page never quotes one.
+- **By project**: a meter with the goal's tick, the change against the interval before, the days since the last touch and the
+  most common cause. A project opens to its repositories and folders, and **Open as runs** lists the touched runs.
+- **Fixes and how they do**: each fix with its count before and after over equal spans, and **Preview removing the sentence**.
+- **What counts as a touch**: the six causes as one bar for every project, each with its count and a link to its fix, and by
+  project in a fold.
+
+A viewer reads the numbers, projects, causes and fixes, with no question groups, no person and no instruction text, and no
+Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. A
+sentence pi drafts, tried on kept runs, and a verdict by how often a run still asks wait for #1314, and a tile says so. All
+writes are for operators, and grouping is a capped job a person confirms, not a page-load model call. Read
+[Zero touch](zero-touch.md) for counting rules, opt-in private capture, retention, source-linked fixes and settling
+incomplete accounting.
 
 The touched-run view uses `touched=1` with `days=7`, `30` or `90` and optional opaque `scope`; these page controls
 persist through pagination and live updates. Configuration pages may carry `becauseRun=<retained refusal id>` to

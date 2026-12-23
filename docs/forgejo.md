@@ -174,7 +174,7 @@ removed, so the receiver wakes an item's dated holds on **every** `label_updated
 reads the item to decide: its trigger label gone ends it, its date label gone cancels it, a moved date holds it again.
 A re-fire of the trigger rule while a dated hold waits (an unrelated label added, or a removal Forgejo reports as
 `label_updated`) ends `deferred-start-pending` and wakes the hold instead of running, so removing the date label never
-starts the job now. To run it now, remove the date label, wait until the hold leaves the Waitlists, then add the trigger
+starts the job now. To run it now, remove the date label, wait until the hold leaves the System page's In line, then add the trigger
 label again.
 
 ## Who can trigger a job

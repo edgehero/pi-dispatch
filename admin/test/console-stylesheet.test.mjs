@@ -43,7 +43,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "f09b9b6a875fd56156eb4a8589ab0a5c38195bd017abdbadd056004151983de6", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "a53b27ded915943599c57e5f72172bd9f10e34110e8008bb21ea891f6eb6e32b", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -95,19 +95,20 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "sandboxes", "zero-touch", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "sandboxes", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
   assert.equal(PAGE_CSS.runs, RUNS_CSS);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
+  assert.equal(Object.hasOwn(PAGE_CSS, "zero-touch"), false, "Runs > Zero touch (issue #1360, the WorkZeroTouch card) too");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
   assert.equal(PAGE_CSS.login, PAGE_CSS["login-code"], "the two sign-in pages are one card's rules");
   // The audit log's viewer refusal draws the error card inside the signed-in frame, on the audit page's body.
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|sandboxes|zero-touch|insights(?:-budget-split|-capacity|-breakdown)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|sandboxes|insights(?:-budget-split|-capacity|-breakdown)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });
@@ -697,7 +698,7 @@ test("the overview's page rules: the first run's checklist as SetupScreen writes
   assert.doesNotMatch(PAGE_CSS.overview, /@container|:has\(/, "nothing past the browser floor in the overview's layout");
 });
 
-test("the overview's spacing: notes 6 px apart, a banner a row gap above what follows, a host note's glyph on its first line, a waitlist's notes and rows", () => {
+test("the overview's spacing: notes 6 px apart, and a banner a row gap above what follows", () => {
   const O = rulesOf(PAGE_CSS.overview);
   // A card's sentences one under another, and one under the key row, 6 px apart: bundle.css gives a sentence no
   // margin, and the key row space above it alone.
@@ -711,65 +712,24 @@ test("the overview's spacing: notes 6 px apart, a banner a row gap above what fo
   // notes on its big numbers' words).
   assert.ok(!Object.keys(bundleRule(".bigpair")).some((k) => k.startsWith("margin")));
   assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub,.card>.bigpair+.card__sub"], { "margin-top": "var(--space-3)" });
-  // A host's tinted note keeps its glyph beside its first line when it wraps (bundle.css centres it on the whole note),
-  // centred on that line: bundle.css's 20 px line, its 14 px small glyph.
-  assert.equal(bundleRule(".hostrow__x > span")["align-items"], "center");
-  assert.deepEqual(O.top[".hostrow__x>.tinted"], { "align-items": "flex-start" });
-  const line = Number(/^(\d+)px$/.exec(bundleRule("body")["line-height"])[1]);
-  const glyph = Number(/^(\d+)px$/.exec(bundleRule(".ic--sm").height)[1]);
-  assert.equal(bundleRule(".hostrow__x")["line-height"], undefined, "the note's line is the body's");
-  assert.deepEqual(O.top[".hostrow__x>.tinted>.ic"], { "margin-top": `${(line - glyph) / 2}px` });
-  // A waitlist's notes under its rows indented as bundle.css indents the rows, on a phone too.
-  assert.deepEqual(O.top[".wl__g>.card__sub"], { "padding-left": bundleRule(".wl__l")["padding-left"] });
-  assert.deepEqual(O.media[PHONE][".wl__g>.card__sub"], { "padding-left": bundleRule(".wl__l", { phone: true })["padding-left"] });
-  // Above a phone a row's sentence keeps 10em beside the tag and the id, else it wraps under them with the action:
-  // bundle.css gives it what is left (flex 1 from nothing), and beside a cron run's id that was about 50 px. An id
-  // wider than the row breaks (bundle.css keeps a code span on one line) rather than pushing the row out of its card.
-  assert.equal(bundleRule(".wl__t").flex, "1");
-  assert.equal(bundleRule(".code")["white-space"], "nowrap");
-  assert.deepEqual(O.top[".wl__l li"], { "flex-wrap": "wrap" });
-  assert.deepEqual(O.top[".wl__l li>.wl__t"], { flex: "1 1 10em", "min-width": "0" });
-  assert.deepEqual(O.top[".wl__l li>.code"], { "min-width": "0", "white-space": "normal", "overflow-wrap": "anywhere" });
-  // On a phone a waitlist row wraps (bundle.css), and its sentence takes a line of its own under the tag, the id and
-  // the action. The action is at the row's right at every width, on a line of its own too: the rule was the phone's
-  // alone, and a wrapped action sat at the left above a phone.
-  assert.deepEqual(bundleRule(".wl__l li", { phone: true }), { "flex-wrap": "wrap" });
-  assert.deepEqual(O.media[PHONE][".wl__l li>.wl__t"], { flex: "1 1 100%", order: "2" });
-  assert.deepEqual(O.top[".wl__l li>.btn,.wl__l li>.act"], { "margin-left": "auto" });
-  assert.equal(O.media[PHONE][".wl__l li>.btn,.wl__l li>.act"], undefined, "one rule, not a phone's copy");
 });
 
-test("the overview's long names: a host's, a queue's and a doctor note's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
+test("the overview's long names: a sentence's and a step's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
   const O = rulesOf(PAGE_CSS.overview);
-  // Every name in running text breaks anywhere, in the code face too: a host row's name and notes, a waitlist row's
-  // sentence (a host, a stray host queue, the job holding a slot, a wait check's profiles), a card's sentence
-  // (Scheduled's trigger ids) and a first run's step (the host its worker step names). bundle.css breaks none of them
-  // and keeps a code span on one line, so a 64-character host name pushed a phone's page sideways (the worker step's to
-  // 584 px), and a stray queue's sentence a 375 px page to 568 px.
+  // Every name in running text breaks anywhere, in the code face too: a card's sentence and a first run's step (the host its
+  // worker step names). bundle.css breaks neither and keeps a code span on one line, so a 64-character host name pushed a
+  // phone's page sideways (the worker step's to 584 px).
   assert.equal(bundleRule(".code")["white-space"], "nowrap");
-  for (const sel of [".hostrow__n", ".hostrow__x", ".qp", ".wl__t", ".card__sub"]) assert.equal(bundleRule(sel)["overflow-wrap"], undefined, sel);
+  assert.equal(bundleRule(".card__sub")["overflow-wrap"], undefined);
   assert.equal(O.top[".su-step__s"]["overflow-wrap"], undefined, "the step's own rule is its type");
-  assert.deepEqual(O.top[".hostrow__n,.hostrow__x,.wl__t,.card__sub,.su-step__s"], { "overflow-wrap": "anywhere" });
+  assert.deepEqual(O.top[".card__sub,.su-step__s"], { "overflow-wrap": "anywhere" });
   // A name is a box of its own, as wide as its line at most: it moves whole to the next line where it fits there, and
   // breaks only where it is longer than a line. As text, "nightly-tidy" broke after its dash at the end of a line.
-  assert.deepEqual(O.top[".hostrow__x .code,.qp .code,.wl__t .code,.card__sub .code,.su-step__s .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere" });
-  // A queue's pill breaks its name alone, never its counts' words: anywhere on the whole pill let its flex items shrink
-  // below their words ("paus/ed", "delaye/d"). The counts go under a name too long for the line, and the pill, 30 px
-  // high in bundle.css, grows with its lines and keeps that height for one.
-  assert.deepEqual(O.top[".hostrow__n,.hostrow__x,.qp"], { "min-width": "0" });
-  assert.equal(bundleRule(".qp").display, "inline-flex");
-  for (const [sel, d] of Object.entries(O.top)) if (/(?:^|,)\.qp(?:,|$)/.test(sel)) assert.equal(d["overflow-wrap"], undefined, sel);
+  assert.deepEqual(O.top[".card__sub .code,.su-step__s .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere" });
   // A card head's end group (the Hosts head: a pause chip, Pause fleet and Resume fleet) wraps within the head, which
   // bundle.css wraps, rather than running past a phone's edge in one line.
   assert.equal(bundleRule(".card__head .end")["flex-wrap"], undefined);
   assert.deepEqual(O.top[".card__head>.end"], { "flex-wrap": "wrap", "justify-content": "flex-end", "min-width": "0" });
-  // A name too long for its line takes it, and what follows goes under it (the venues beside the name, a queue line's
-  // counts beside its queue), rather than being squeezed a letter a line beside it; a tinted note does not wrap, so its
-  // glyph stays beside its text.
-  assert.deepEqual(O.top[".hostrow__n,.hostrow__x>span:not(.tinted)"], { "flex-wrap": "wrap" });
-  assert.equal(bundleRule(".qp").height, "30px");
-  const line = Number(/^(\d+)px$/.exec(bundleRule("body")["line-height"])[1]);
-  assert.deepEqual(O.top[".qp"], { height: "auto", "min-height": "30px", "padding-top": `${(30 - line) / 2}px`, "padding-bottom": `${(30 - line) / 2}px`, "flex-wrap": "wrap" });
   // A card head's chip (the Hosts head's pause state) is as wide as the head's end group at most, its words wrapping
   // inside it, one line keeping bundle.css's 26 px: a chip wider than the card ran out of it on the left.
   assert.equal(bundleRule(".chip")["white-space"], "nowrap");

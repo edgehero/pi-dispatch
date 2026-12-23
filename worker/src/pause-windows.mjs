@@ -341,6 +341,23 @@ export function windowEndAt(w, nowMs, formatters = null) {
 }
 
 /**
+ * When the first occurrence of `w` that starts AFTER `nowMs` starts, in epoch ms, or null where none does within `days`
+ * days (issue #1360: the console says which pause comes next). A window open at `nowMs` is not one: `windowEndAt` says
+ * when it ends. Days are walked in the window's own zone by the rules `windowEndAt` reads (`qualifies`), so the two never
+ * name different days.
+ */
+export function windowStartAfter(w, nowMs, { days = 8, formatters = null } = {}) {
+	const today = zonedParts(w.tz, nowMs, formatters);
+	for (let i = 0; i <= days; i++) {
+		const p = i === 0 ? today : shiftDay(w.tz, today, i, formatters);
+		if (!qualifies(w, p)) continue;
+		const start = wallToMs(w.tz, p.y, p.mo, p.d, Math.floor(w.fromMin / 60), w.fromMin % 60, formatters);
+		if (start > nowMs) return start;
+	}
+	return null;
+}
+
+/**
  * The scope key a window matches against: the folder for a local job, the repo for any forge-backed one.
  * Keyed on local rather than on a list of forges, so a new forge is scoped by its `repo` automatically --
  * an enumeration that forgot one would make that forge's jobs unpausable, which is a silent failure.

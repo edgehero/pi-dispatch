@@ -151,14 +151,15 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
   assert.equal(none.length, 13);
-  // Issue #1356: and the System page's five, the overview's machinery, and the Timeline page's chart, each says so too.
-  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
+  // Issue #1360: and the System page's five that a snapshot draws, and the Timeline page's chart, each says so too; Go deeper
+  // reads nothing, and a viewer's Pause everything says who can.
+  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-ws-deeper", "p-ws-pause"].includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 6);
   for (const h of sysNone) assert.match(h, /could not be read/);
   assert.equal(none.filter((h) => h === "").length, 6, "the three setup panels, the composer and pi suggests (an operator's), and the pins (issue #1192: none read here)");
   for (const h of none.filter((x) => x !== "")) assert.match(h, /could not be read/);
   const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
-  assert.match(some, /Partly paused/);
+  assert.match(some, /Part paused: /);
   assert.match(some, /at least 7 failed/);
   assert.match(some, /fleet as it was last seen/);
   assert.ok(!some.includes("gh-<x>"), "a hostile job id is text");
@@ -1764,15 +1765,15 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline, caps, waitlists and hosts on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
+test("Home: the first run's three, then the WorkHome card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
   assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-setup", "p-setup-pi", "p-setup-empty", "p-wh-flow", "p-wh-runs", "p-wh-new", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]);
   // Issue #1356: the timeline, on a page of its own.
   assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrt-chart"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");
-  // Issue #1356: what waits, what runs, the caps, the waitlists and the hosts, on the System page, in the order they stood.
+  // Issue #1360: the machinery, on the System page, the WorkSystem card's panels in its order.
   const system = (await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]);
+  assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]);
 });
 
 test("the day's failed and refused runs are Needs you's foot line, linked, a floor said once, cancels not counted (#710, #737)", async () => {
@@ -1788,29 +1789,32 @@ test("the day's failed and refused runs are Needs you's foot line, linked, a flo
   assert.ok(!lost.includes("Last 24 hours"));
 });
 
-test("no worker online: the hosts panel warns first, by the hosts' beats, and the fleet page says the same (#710, #737)", async () => {
-  const hostsOf = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-hosts");
+/** The sentence as Needs a look titles it, without its full stop. */
+const NO_WORKER = NO_WORKER_TEXT.replace(/\.$/, "");
+
+test("no worker online: System says it first, by the hosts' beats, and the fleet page says the same (#710, #737)", async () => {
+  const hostsOf = async (over) => { const got = new Map(await overviewOf({ ...snapshot(), ...over })); return ["p-ws-state", "p-ws-problems", "p-ws-machines"].map((id) => got.get(id)).join(""); };
   const queue = { pausedState: false, pausedPartial: false, counts: { waiting: 4 }, workers: 2, queues: 1 };
   const host = (name, staleMs) => ({ name, concurrency: "2", jobs: [], staleMs });
   // Every row's last beat older than a minute and no worker BullMQ can see: nothing drains the queue.
   const stale = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", BEAT_FRESH_MS + 1), host("h2", null)] });
-  assert.ok(stale.includes(NO_WORKER_TEXT) && stale.indexOf(NO_WORKER_TEXT) < stale.indexOf("hostrow"), stale);
+  assert.ok(stale.includes(NO_WORKER) && stale.indexOf("no worker is online") < stale.indexOf(NO_WORKER) && stale.indexOf(NO_WORKER) < stale.indexOf("wf-mach"), stale);
   assert.ok(!stale.includes(STALE_BEATS_TEXT));
-  assert.match(stale, /<span class="card__sub">2 registered, 0 beating<\/span>/);
+  assert.match(stale, /<span class="wf-card__sub">2 registered, 0 beating · /);
   const fleetQueuesHtml = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: "unknown" }, queueCounts: [{ queue: "pi-jobs", paused: false, counts: { waiting: 4 } }], hostBudgets: [host("h1", BEAT_FRESH_MS + 1)] } }))).map((p) => [p.id, p.html])).get("p-fleetbar");
   assert.ok(fleetQueuesHtml.includes(NO_WORKER_TEXT), "the fleet bar says the same");
   // No registry row and no BullMQ worker either.
   const empty = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [] });
-  assert.ok(empty.includes(NO_WORKER_TEXT));
+  assert.ok(empty.includes(NO_WORKER));
   // A paused fleet with no worker still warns, and says it is paused.
   const paused = await hostsOf({ queue: { ...queue, workers: "unknown", pausedState: true }, hostBudgets: [host("h1", 5 * 60_000)] });
-  assert.ok(paused.includes(NO_WORKER_TEXT) && paused.includes(">Paused</span>"));
+  assert.ok(paused.includes(NO_WORKER) && paused.includes("<b>Paused: no worker is online"));
   // One fresh beat: no warning; a fleet whose registry is unreadable is judged by nobody.
   const live = await hostsOf({ queue, hostBudgets: [host("h1", BEAT_FRESH_MS), host("h2", BEAT_FRESH_MS + 1)] });
-  assert.ok(!live.includes(NO_WORKER_TEXT));
-  assert.match(live, /<span class="card__sub">2 registered, 1 beating, 2 connected<\/span>/);
+  assert.ok(!live.includes(NO_WORKER));
+  assert.match(live, /<span class="wf-card__sub">2 registered, 1 beating, 2 connected · /);
   const blind = await hostsOf({ queue: { ...queue, fleetDegraded: "registry unreadable" }, hostBudgets: [host("h1", 10 * 60_000)] });
-  assert.ok(!blind.includes(NO_WORKER_TEXT), "an unreadable registry is not an empty one");
+  assert.ok(!blind.includes(NO_WORKER), "an unreadable registry is not an empty one");
   assert.match(blind, /fleet as it was last seen/);
   // A registry with no row: BullMQ's own count is the fallback (it cannot see beats).
   assert.deepEqual(workersOnline({ queue: { workers: 3 }, hostBudgets: [] }), { count: 3, online: 3, connected: 3, staleBeats: false, none: false });
@@ -1824,27 +1828,27 @@ test("no worker online: the hosts panel warns first, by the hosts' beats, and th
 });
 
 test("clock skew: a host whose beats look stale while BullMQ sees its worker is not \"no worker online\" (#710, #737)", async () => {
-  const hostsOf = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-hosts");
+  const hostsOf = async (over) => { const got = new Map(await overviewOf({ ...snapshot(), ...over })); return ["p-ws-state", "p-ws-problems", "p-ws-machines"].map((id) => got.get(id)).join(""); };
   const queue = { pausedState: false, pausedPartial: false, counts: { waiting: 4 }, queues: 1 };
   const host = (name, staleMs) => ({ name, concurrency: "2", jobs: [], staleMs });
   // The repro: a worker 50 s behind with a 15 s beat reads 61 s stale for part of every minute; BullMQ, clock-free, sees it.
   const skew = workersOnline({ queue: { workers: 1 }, hostBudgets: [{ staleMs: 61_000 }] });
   assert.deepEqual(skew, { count: 1, online: 0, connected: 1, staleBeats: true, none: false });
   const page = await hostsOf({ queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] });
-  assert.ok(!page.includes(NO_WORKER_TEXT), page);
+  assert.ok(!page.includes(NO_WORKER), page);
   assert.ok(page.includes(STALE_BEATS_TEXT), "the softer note, not the warning");
   const fleet = new Map((await pagePanels("fleet", ctxOf("viewer", { snapshot: { ...snapshot(), queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 61_000)] } }))).map((p) => [p.id, p.html])).get("p-fleetbar");
   assert.ok(fleet.includes(STALE_BEATS_TEXT) && !fleet.includes(NO_WORKER_TEXT), "the fleet bar agrees");
   // A fresh registry with BullMQ blind (no CLIENT SETNAME): online, no note, no warning.
   const blind = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", 1000)] });
-  assert.ok(!blind.includes(NO_WORKER_TEXT) && !blind.includes(STALE_BEATS_TEXT));
+  assert.ok(!blind.includes(NO_WORKER) && !blind.includes(STALE_BEATS_TEXT));
   assert.deepEqual(workersOnline({ queue: { workers: "unknown" }, hostBudgets: [host("h1", 1000)] }), { count: 1, online: 1, connected: 0, staleBeats: false, none: false });
   // Both say nobody: the warning.
   const both = await hostsOf({ queue: { ...queue, workers: "unknown" }, hostBudgets: [host("h1", 61_000)] });
-  assert.ok(both.includes(NO_WORKER_TEXT));
+  assert.ok(both.includes(NO_WORKER));
   // One fresh beat of two, BullMQ seeing the one: a host is down, not a clock; no note.
   const one = await hostsOf({ queue: { ...queue, workers: 1 }, hostBudgets: [host("h1", 1000), host("h2", 5 * 60_000)] });
-  assert.ok(!one.includes(STALE_BEATS_TEXT) && !one.includes(NO_WORKER_TEXT));
+  assert.ok(!one.includes(STALE_BEATS_TEXT) && !one.includes(NO_WORKER));
   assert.equal(BEAT_FRESH_MS, 60_000);
 });
 
@@ -1862,11 +1866,11 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   assert.match(panels.get("p-wh-flow"), /<span title="\$1\.234567">\$1\.23<\/span> of <span title="\$50\.00">\$50\.00<\/span> today/);
   const today = (await pagePanels("overview", ctxOf("viewer", { snapshot: snap }, { week: "today" }))).find((x) => x.id === "p-wh-week").html;
   assert.match(today, /<span><b><span title="\$1\.234567">\$1\.23<\/span><\/b> of <span title="\$50\.00">\$50\.00<\/span><\/span>/);
-  // Caps: jobs started against their caps, a capsule per window with a cap; the windows are UTC, and say so.
-  const caps = panels.get("p-caps");
-  assert.match(caps, /title="Jobs today: 30%"/, "3 started of 10");
-  assert.ok(!caps.includes("Jobs week"), "no cap, no capsule");
-  assert.match(caps, /title="Deploy \$ month: 99%"/, "a window short of its cap never reads as the cap");
+  // Caps: jobs started against their caps, a bar per window with a cap; the windows are UTC, and say so.
+  const caps = panels.get("p-ws-limits");
+  assert.match(caps, /aria-valuenow="30" aria-valuemin="0" aria-valuemax="100" aria-label="Jobs today, the deployment"/, "3 started of 10");
+  assert.ok(!caps.includes("Jobs this week"), "no cap, no row");
+  assert.match(caps, /aria-valuenow="99" [^>]*aria-label="Paid this month, the deployment"[^]*?width="99\.0%"[^]*?title="\$99\.999">\$99\.99 <span>\/ \$100\.00<\/span>/, "a window short of its cap never reads as the cap");
   assert.ok(caps.includes(COUNT_WINDOWS_UTC_TEXT), "the windows are UTC, and say so");
   assert.match(COUNT_WINDOWS_UTC_TEXT, /UTC/);
   // The runs list's Job cap column.

@@ -598,7 +598,7 @@ export const overlayRefused = (read) => read !== null && typeof read === "object
 
 /**
  * A settings overlay the snapshot holds and that was not read: a file nobody could read, or a view that holds no
- * overlay, which the overview's Caps card says could not be read. A file that does not exist is an empty overlay,
+ * overlay, which the System page's Limits say could not be read. A file that does not exist is an empty overlay,
  * read; one that was read and is refused does not load (`overlayRefused`), and the card says that.
  */
 const overlayUnread = (s) => {
@@ -624,9 +624,9 @@ const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "wh
  * own, held to the real readers over a Valkey that fails a read, and no sentence is new. A key the data lacks is a
  * read the page did not make, never a mark: the loader sets each key a page reads.
  *
- *   - system (issue #1356, the overview's machinery): the waiting jobs and the doctor results, which In line, Waitlists
- *     and the Hosts card draw, the waiting set's marks below, and the settings overlay where nobody could read it,
- *     which its Caps card draws.
+ *   - system (issue #1360): the waiting jobs and the doctor results, which In line, Needs a look and Machines draw, the
+ *     waiting set's marks below, the settings overlay where nobody could read it, and what its Limits, its Scheduled next
+ *     and its Needs a look stand on besides (`systemUnread`).
  *   - overview, fleet: the waiting jobs, the failed jobs and the doctor results, which their cards draw; on the
  *     overview the day's fold
  *     (`dayUnread`), which its other unread sentences come from (the day's failures, the run history, the spend
@@ -676,9 +676,8 @@ const PAGE_UNREAD = Object.freeze({
   // and a schedule list read in part (`schedulersReadInPart`).
   // Issue #1136: the residents too, which Needs you counts and says could not be read whole (`residentsReadWhole`).
   // Issue #1192: and the pins, whose card says they could not be read.
-  // Issue #1356: an errored queue, a schedule list read in part and the settings overlay are Waitlists', the Hosts card's
-  // and the Caps card's, which the System page draws now.
-  // A paused flag not read is said in words by In line and Waitlists alone (the overview's timeline names it only in a
+  // Issue #1360: an errored queue, a schedule list read in part and the settings overlay are the System page's to say.
+  // A paused flag not read is said in words by its In line alone (the overview's timeline names it only in a
   // row's hover title, which no reader of the page's words sees), so the overview keeps the floor's mark only.
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
@@ -692,11 +691,11 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
   // became of the task its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
-  // Issue #1356: the System page holds the overview's machinery: In line and Waitlists (the waiting jobs and their marks,
-  // an errored queue, a schedule list read in part), the Hosts card (the doctor results) and Caps (the settings overlay).
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
   timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
-  system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot),
+  // Issue #1360: the System page: In line (the waiting jobs and their marks, a schedule list read in part), an errored queue,
+  // Needs a look (the doctor results) and Limits (the settings overlay), and what `systemUnread` names.
+  system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || systemUnread(d.snapshot),
   // The held jobs too: Fleet's own card says "The held jobs could not be read." and its header "held jobs unreadable".
   fleet: (d) => partUnread(d.snapshot, ["waiting", "failed", "doctor", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
@@ -805,11 +804,18 @@ const PAGE_UNREAD = Object.freeze({
  */
 const residentsUnread = (s) => s?.residents !== null && typeof s?.residents === "object" && (Boolean(s.residents.unreadable) || s.residents.unknown === true || s.residents.state === "file-unreadable" || s.residents.state === "file-invalid");
 
+/**
+ * What System (issue #1360) says could not be read beside what every page of the machinery reads: the always-on automations
+ * behind Needs a look, the pause windows of Scheduled next, the scoped limits and the dollar ledgers of Limits, and, where
+ * a soft hold is set, how many starts it refused today.
+ */
+const systemUnread = (s) => residentsUnread(s) || Boolean(s?.pauseWindows?.unreadable) || Boolean(s?.scopedLimits?.unreadable) || Boolean(s?.dollars?.unreachable) || (Number.isInteger(s?.settings?.overlay?.softHoldPct) && s.softHoldToday === null);
+
 const PAGE_PARTS = Object.freeze({
   // Issue #1356: the running jobs are Running's (the System page's) and the timeline's (the Timeline page's) now; the
   // overview's headline counts them as a floor or not known, which is no read it says failed.
   overview: ["registry", "parked"],
-  // Issue #1356: the Hosts card and Running; the timeline the running jobs, whose read it says when it failed (it says
+  // Issue #1360: Machines and the state's sentence; the timeline the running jobs, whose read it says when it failed (it says
   // nothing of the registry, so the registry is no mark there).
   system: ["registry", "active"],
   timeline: ["active"],

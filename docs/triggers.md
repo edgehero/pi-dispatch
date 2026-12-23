@@ -1831,7 +1831,7 @@ trigger sets `quotaReserve` start:
   so new first jobs wait while those still run.
 - It is `true` or `false`; anything else, such as `"true"`, is refused when the file loads. Absent is `false`.
 - Every trigger type takes it but a watch rule, which refuses it when the file loads.
-- Every other job waits, and is never refused: it shows as `subscription-reserve` on the console's waitlists and starts
+- Every other job waits, and is never refused: it shows as `subscription-reserve` in the System page's In line and starts
   when the window drops below the reserve or resets. It asks again at the reset or after five minutes, whichever is
   sooner, or after a minute when a random pool's or a fallback list's choice found every candidate held (the waitlist
   then names the earliest reset any blocked candidate knows, and the first blocked candidate's reason). A job of a

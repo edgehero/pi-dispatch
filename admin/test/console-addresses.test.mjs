@@ -230,13 +230,37 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked].sort());
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys)].sort(), "and those of #1360, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
   assert.deepEqual(Object.entries(OLD_ADDRESSES).filter(([, page]) => ROADMAP_PAGES.includes(page)), []);
   // The old Roadmap tab's views both open the page, each its own way (the timeline first or the lanes), never a refusal.
   for (const view of ["lanes", "timeline"]) assert.deepEqual(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&view=${view}`)).query, { id: "web", view });
+});
+
+/** The panels System and Runs > Zero touch drew before issue #1360, each the id a link named it by, and the one that took its part. */
+const OLD_PANELS_1360 = Object.freeze({
+  system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
+  "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
+});
+
+test("issue #1360: System and Zero touch keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  assert.deepEqual([hrefOf("system"), hrefOf("zero-touch")], ["/system", "/runs/zero-touch"]);
+  for (const [name, moved] of Object.entries(OLD_PANELS_1360)) {
+    for (const role of ["operator", "viewer"]) {
+      const page = readFileSync(new URL(`./fixtures/console/${name}.${role}.html`, import.meta.url), "utf8");
+      for (const [id, now] of Object.entries(moved)) {
+        assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+        assert.ok(page.includes(`<section id="${now}" data-panel>`) && !page.includes(` id="${id}"`), `${name} for ${role}: ${id}`);
+        assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name)}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
+      }
+    }
+  }
+  const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
+  for (const id of ["p-active", "p-hosts"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: `/fleet#${id}` }).location.hash, `#${id}`, `Fleet draws ${id} itself`);
 });
 
 // Issue #1363, its last part: a link or a bookmark to an old roadmap panel by its anchor lands on what took its part, swapped in

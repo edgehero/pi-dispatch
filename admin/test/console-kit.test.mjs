@@ -905,63 +905,6 @@ test("schedulerRunOf: a cron trigger's run from its id, BullMQ's repeat:<trigger
   for (const id of [`manual:hourly-sync:${slot}`, `manual:hourly-sync:${slot + 1}`]) assert.equal(ui.schedulerRunOf(id), null, id);
 });
 
-test("waitBar: the Waitlists card's bar, a segment per reason in proportion, alternating greys, every segment wide enough to read", () => {
-  const card = onCard("TimelineAndWaitlists", `<svg class="wbar" height="30" role="img" aria-label="In line by reason"><rect class="wb wb--0" x="0.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-slot" x="0.00%" width="14" height="14"/></g><text class="wb-t" x="0.00%" dx="30" y="20">1</text><rect class="wb wb--1" x="20.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-chain" x="20.00%" width="14" height="14"/></g><text class="wb-t" x="20.00%" dx="30" y="20">1</text><rect class="wb wb--2" x="40.00%" y="0" width="20.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-clock" x="40.00%" width="14" height="14"/></g><text class="wb-t" x="40.00%" dx="30" y="20">1</text><rect class="wb wb--3" x="60.00%" y="0" width="40.00%" height="30" rx="8"/><g transform="translate(10 8)"><use class="wb-g" href="#i-rerun" x="60.00%" width="14" height="14"/></g><text class="wb-t" x="60.00%" dx="30" y="20">2</text></svg>`);
-  // The kit closes `<use>` with `</use>`, as it writes every icon.
-  const kitOf = (s) => s.replace(/(<use class="wb-g"[^>]*?)\/>/g, "$1></use>");
-  const segments = [{ icon: "slot", count: 1 }, { icon: "chain", count: 1 }, { icon: "clock", count: 1 }, { icon: "rerun", count: 2 }];
-  assert.equal(out(ui.waitBar(segments, { label: "In line by reason" })), kitOf(card));
-  const bar = (counts) => {
-    const s = out(ui.waitBar(counts.map((count, i) => ({ icon: ICON_NAMES[i], count })), { label: "x" }));
-    return Array.from(s.matchAll(/<rect class="wb wb--(\d)" x="([\d.]+)%" y="(\d+)" width="([\d.]+)%"[^>]*\/><g transform="translate\(10 (\d+)\)">.*?<text class="wb-t" x="[\d.]+%" dx="30" y="(\d+)">([\d,]+)<\/text>/g), (m) => ({ cls: Number(m[1]), x: m[2], y: Number(m[3]), w: Number(m[4]), gy: Number(m[5]), ty: Number(m[6]), text: m[7] }));
-  };
-  const heightOf = (counts) => Number(/<svg class="wbar" height="(\d+)"/.exec(out(ui.waitBar(counts.map((count, i) => ({ icon: ICON_NAMES[i], count })), { label: "x" })))[1]);
-  // What a segment's glyph and count need on the narrowest bar (310 px, the card's at 375): the glyph 10 px in and 14
-  // wide, 6 px, the count at 13 px, 800 (Chrome draws a tabular digit 8.8 px wide), and 10 px before the end.
-  assert.equal(ui.WAIT_BAR_PX, 310);
-  const needPx = (text) => 30 + text.length * 8.8 + 10;
-  // A share under a segment's least is raised to it and the others share the rest; a row's widths always add up to 100.
-  assert.deepEqual(bar([30, 1]).map((s) => s.w), [84.19, 15.81]);
-  assert.deepEqual(bar([60, 1, 1, 2]).map((s) => s.w), [52.58, 15.81, 15.8, 15.81]);
-  assert.deepEqual(bar([1, 1, 1]).map((s) => s.w), [33.33, 33.34, 33.33]);
-  for (const counts of [[1, 1, 1], [7, 3], [100, 1, 1, 1, 1, 1], [5, 9, 13, 2, 1], [1, 2, 3, 4, 5, 6, 7, 8], [120, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1204, 999, 88, 7, 1, 1, 1, 1, 1, 1], DEFER_BUCKETS.map(() => 120)]) {
-    const segs = bar(counts);
-    assert.equal(segs.length, counts.length, counts.join(" "));
-    const rows = Map.groupBy(segs, (s) => s.y);
-    for (const [y, row] of rows) {
-      assert.equal(Math.round(row.reduce((a, s) => a + s.w, 0) * 100), 10000, `${counts.join(" ")}: the row at ${y}`);
-      assert.equal(row.at(-1).x, (100 - row.at(-1).w).toFixed(2), "a row's last segment ends at 100%");
-      for (const s of row) {
-        assert.ok((s.w / 100) * ui.WAIT_BAR_PX >= needPx(s.text), `${counts.join(" ")}: ${s.text} has ${((s.w / 100) * ui.WAIT_BAR_PX).toFixed(1)} px`);
-        assert.deepEqual([s.gy, s.ty], [y + 8, y + 20], "its glyph and its count in its own row");
-      }
-    }
-    assert.equal(heightOf(counts), rows.size * 30 + (rows.size - 1) * 6, "a row 30 px high, 6 px apart");
-  }
-  // Every bucket the worker's leaf has, one job each: ten segments need more than one bar holds, so two rows of five,
-  // each even, the card's four greys in turn across both.
-  const all = bar(DEFER_BUCKETS.map(() => 1));
-  assert.deepEqual(all.map((s) => s.cls), DEFER_BUCKETS.map((_, i) => i % 4));
-  assert.deepEqual(all.map((s) => s.y), DEFER_BUCKETS.map((_, i) => (i < 5 ? 0 : 36)));
-  for (const s of all) assert.ok(Math.abs(s.w - 20) <= 0.01, `an even share: ${s.w}`);
-  assert.equal(heightOf(DEFER_BUCKETS.map(() => 1)), 66);
-  // A three-digit count's segment is wider than a one-digit count's, and never cut ("1:" for 120 was a cut "120").
-  const wide = bar([120, 1, 1, 1, 1, 1]);
-  assert.equal(wide[0].text, "120");
-  assert.ok(wide[0].w > wide[1].w);
-  // A reason with no jobs is not drawn, and the greys still alternate across the ones that are.
-  assert.deepEqual(bar([2, 0, 3]).map((s) => [s.cls, s.w]), [[0, 40], [1, 60]]);
-  assert.equal(out(ui.waitBar([{ icon: "slot", count: 0 }], { label: "x" })), "", "nothing waits: no bar");
-  assert.equal(out(ui.waitBar([], { label: "x" })), "");
-  assert.match(out(ui.waitBar([{ icon: "slot", count: 1204 }], { label: "x" })), /<text class="wb-t" x="0\.00%" dx="30" y="20">1,204<\/text>/);
-  assert.equal(heightOf([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]), 66, "the largest count still fits a row of its own");
-  assert.throws(() => ui.waitBar([{ icon: "nope", count: 1 }], { label: "x" }), RangeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: -1 }], { label: "x" }), TypeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: 1.5 }], { label: "x" }), TypeError);
-  assert.throws(() => ui.waitBar([{ icon: "slot", count: 1 }]), TypeError, "the bar is named");
-  assert.throws(() => ui.waitBar("slot", { label: "x" }), TypeError);
-});
-
 test("actForm: a write's form, its hidden fields typed as the script reads them, then the kit's button; no preview area", () => {
   // Needs you's Retry, a paid act (the card's plain link is the console's two-step write).
   assert.equal(out(ui.actForm({ action: "retry-failed", hidden: [["jobId", "gh-5d10"], ["queue", "pi-jobs"]], label: "Retry", kind: ["sm", "paid"] })), `<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--paid" type="submit">Retry</button></form>`);
@@ -1143,7 +1086,7 @@ test("hostile text is escaped and its control bytes scrubbed in every helper tha
     ui.btn({ label: H, href: "/runs?q=<x>" }), ui.btn({ kind: "round", icon: "pause", label: H }), ui.btn({ label: H, name: H, value: H }),
     // PR 3's marks.
     ui.slots({ run: 1, label: H }), ui.capsule({ name: H, window: H, pct: 50, hold: 80 }), ui.capsule({ name: "x", window: "y", pct: 50, label: H }),
-    ui.spendDots({ hours: [1], label: H }), ui.waitBar([{ icon: "slot", count: 1 }], { label: H }),
+    ui.spendDots({ hours: [1], label: H }),
     ui.rowPill({ items: [H], end: { text: H, status: "attention" }, action: { label: H, href: "/run?id=\"><script>" } }), ui.rowPill({ items: [], end: H }), ui.rowPill({ items: [], end: { text: H, faint: true } }),
     ui.actForm({ action: "x", hidden: [["n", H]], label: H }),
     // PR 4's filters and summaries.

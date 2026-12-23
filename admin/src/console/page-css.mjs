@@ -72,7 +72,6 @@ import { GATEWAY_CONSOLE_CSS } from "./gateway-css.mjs";
 import { SETUP_CSS } from "./setup-css.mjs";
 import { ANSWERER_CSS } from "./answerer-css.mjs";
 import { SANDBOX_CSS } from "./sandbox-css.mjs";
-import { ZERO_TOUCH_CSS } from "./zero-touch-css.mjs";
 /**
  * The console's own rules after the Pulse stylesheet (issue #737): what the shell needs that `components/bundle.css`
  * does not draw (`SHELL_CSS`), each page's own rules (`PAGE_CSS`), and the one function that confines a block of rules
@@ -695,31 +694,14 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  * - a card's sentences one under another (`p.card__sub`, and one under the key row) 6 px apart, where Needs you's foot
  *   line met its definition and the caps' key met their UTC sentence with no gap; a banner in a card (the hosts'
  *   notes) one row gap above what follows it, where the stale-beats note touched the first host;
- * - a card head's chip (the Hosts head's pause state) as wide as the head's end group at most, its words wrapping
+ * - a card head's chip as wide as the head's end group at most, its words wrapping
  *   inside it and the chip growing down from its one-line 26 px: bundle.css keeps a chip on one line, and the end group
  *   is aligned to the head's right, so a chip wider than the card ran out of it on the left, past the page's edge;
- * - a host's tinted note (its doctor, its clock, its registry row) with its glyph beside the note's first line: bundle.css
- *   centres the glyph on the whole note, which on a note that wraps sits between its lines (3 px is the 14 px glyph
- *   centred on the 20 px line);
- * - EVERY NAME IN RUNNING TEXT BREAKS ANYWHERE, in the code face too (bundle.css keeps a `.code` on one line): a host's
- *   name and its notes (`.hostrow__n`, `.hostrow__x`), a waitlist row's sentence (`.wl__t`: a host, a stray host queue,
- *   the job holding a slot, a wait check's profiles), a card's sentence (`.card__sub`: Scheduled's trigger ids) and a
- *   first run's step (`.su-step__s`: the host its worker step names, 584 px at 375 px for a 64-character one). A
- *   host name may be 64 characters with nowhere to break, a trigger id longer, a held slot's job id 128: on one line each
- *   pushed a 375 px page sideways (to 568 px for a stray queue's sentence) and a 1440 px one too. Only the names break
- *   anywhere and only where they must: a name in the code face is a box of its own, as wide as its line at most, so one
- *   that fits a line moves to the next whole (as text, "nightly-tidy" broke after its dash at a line's end) and only a
- *   longer one breaks; the words around them break between words. A queue's pill (`.qp`) breaks its
- *   name alone: anywhere on the whole pill let its flex items shrink below their words, and its counts read "paus/ed"
- *   and "delaye/d"; its counts go under a name too long for the line, and the pill is as tall as its lines. A sentence
- *   in a row may shrink below its content (`min-width: 0`), since what it holds can always break;
- * - a waitlist's notes under its rows ("And 2 more", the free slot's sentence) indented as bundle.css indents the rows
- *   (38 px; none on a phone, where the rows are not indented either);
- * - a waitlist row's sentence at least 10em wide beside the row's tag and id, else on the next line with the action:
- *   bundle.css gives it what the rest leave (`flex: 1` from nothing), which beside a cron trigger's run, whose id is
- *   BullMQ's `repeat:<trigger>:<slot>`, was about 50 px and ten lines; an id wider than the row broken where it
- *   must (bundle.css keeps a `.code` on one line), rather than pushing the row out of its card; and the row's action at
- *   its right at every width, on a line of its own too (a wrapped action sat at the left above a phone);
+ * - EVERY NAME IN RUNNING TEXT BREAKS ANYWHERE, in the code face too (bundle.css keeps a `.code` on one line): a card's
+ *   sentence (`.card__sub`) and a first run's step (`.su-step__s`: the host its worker step names, 584 px at 375 px for a
+ *   64-character one). Only the names break anywhere and only where they must: a name in the code face is a box of its own, as
+ *   wide as its line at most, so one that fits a line moves to the next whole (as text, "nightly-tidy" broke after its dash at a
+ *   line's end) and only a longer one breaks; the words around them break between words;
  * - a timeline row's name (a project's tag, a host's name) cut with an ellipsis 8 px short of the 124 px heads' column,
  *   its repositories broken where they must: bundle.css keeps a tag on one line, and a long name ran over the lane. The
  *   browser measures the cut, which no estimate on the server could match on every font; the name is whole in its
@@ -735,9 +717,7 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  * - on a phone, the KPI cards one to a row again (the rule above is more specific than bundle.css's), and the cards
  *   inside the layout's wrappers 12 px apart, as `<main>` stands the wrappers there (bundle.css's own phone gap), so
  *   the one column of cards is evenly spaced and the confirm slot, which the script puts after the KPI cards' grid
- *   (`[data-slot-after]`), stands one card gap under it, as everywhere else; a waitlist row's sentence on a line of
- *   its own under the row's tag, id and action (the action at the row's right): bundle.css wraps the row there but
- *   keeps the sentence beside them, where at 375 px it had about 90 px and ran to five lines; and the timeline opened
+ *   (`[data-slot-after]`), stands one card gap under it, as everywhere else; and the timeline opened
  *   scrolled to its end, where now and what is in line are (its scroll box right to left, the timeline inside it left
  *   to right): a phone shows about half of the 720 px, and at its start that was the oldest hours and the row heads
  *   alone. A person scrolls back for the heads and the past; the row's accessible name says its name either way.
@@ -792,19 +772,8 @@ main>.cards-4>section>.card{height:100%}
 .card>.banner+*{margin-top:var(--space-3)}
 .card__head>.end{flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .card__head>.end>.chip{min-width:0;max-width:100%;height:auto;min-height:26px;padding-top:3px;padding-bottom:3px;white-space:normal;overflow-wrap:anywhere}
-.hostrow__x>.tinted{align-items:flex-start}
-.hostrow__x>.tinted>.ic{margin-top:3px}
-.hostrow__n,.hostrow__x,.qp{min-width:0}
-.hostrow__n,.hostrow__x,.wl__t,.card__sub,.su-step__s{overflow-wrap:anywhere}
-.hostrow__n,.hostrow__x>span:not(.tinted){flex-wrap:wrap}
-.hostrow__x .code,.qp .code,.wl__t .code,.card__sub .code,.su-step__s .code{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.qp{height:auto;min-height:30px;padding-top:5px;padding-bottom:5px;flex-wrap:wrap}
-.wl__g>.card__sub{padding-left:38px}
-.wl__l li{flex-wrap:wrap}
-.wl__l li>.wl__t{flex:1 1 10em;min-width:0}
-.wl__l li>.code{min-width:0;white-space:normal;overflow-wrap:anywhere}
-.wl__l li>.btn,.wl__l li>.act{margin-left:auto}
-.wl__l li>.btn{max-width:100%;height:auto;min-height:32px;white-space:normal;overflow-wrap:anywhere}
+.card__sub,.su-step__s{overflow-wrap:anywhere}
+.card__sub .code,.su-step__s .code{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .tp-l--run .tp-sub{fill-opacity:1}
 .tp-l--out-parked{fill:var(--parked-ink)}
 .tl-wrap .tl{min-width:720px}
@@ -813,13 +782,12 @@ main>.cards-4>section>.card{height:100%}
 #p-wrt-chart .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
 #p-wrt-chart .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
 #p-wrt-chart .projseg::-webkit-scrollbar{display:none}
-#p-waiting .rowpill>span:not([class]){min-width:0;flex:0 1 auto;white-space:normal}
 .projseg a{display:inline-flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 12px;border-radius:var(--radius-pill);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}
 .projseg a b{color:var(--ink-muted);font-weight:600;font-size:12px}
 .projseg a[aria-current="page"]{background:var(--primary);color:var(--on-primary)}
 .projseg a[aria-current="page"] b{color:var(--on-primary);opacity:.75}
 @media (max-width: ${OVERVIEW_LAYOUT.stackMax}px){main>.cols{grid-template-columns:minmax(0,1fr)}main>.cards-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}.wl__l li>.wl__t{flex:1 1 100%;order:2}.wl__g>.card__sub{padding-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
+@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
 
 /** Venue declaration treatments and local switch wrapping, from gen_fleet2.py's card rules. */
@@ -848,7 +816,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, "zero-touch": ZERO_TOUCH_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 
 /**

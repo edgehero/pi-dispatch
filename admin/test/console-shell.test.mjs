@@ -402,10 +402,10 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     const panels = await pagePanels(name, ctx);
     assert.deepEqual(panels.map((p) => p.id), ids, `${name}: pagePanels lists panelIds`);
     const page = String((await renderPage(name, ctx)).html);
-    // The Zero touch page draws its rate card alone while its report is not ready, here one that was not read (issue
-    // #988; tracking that has not started, issue #962): the other seven would hold the same sentence, or nothing.
-    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-zt-") && p.id !== "p-zt-rate") : [];
-    assert.equal(left.length, name === "zero-touch" ? 7 : 0, name);
+    // The Zero touch page draws its numbers alone while its report is not ready, here one that was not read (issue
+    // #988; tracking that has not started, issue #962): the other four would hold the same sentence, or nothing.
+    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-wzt-") && p.id !== "p-wzt-numbers") : [];
+    assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
       const tag = SHELL_PANEL_IDS.includes(p.id) ? "span" : ["p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";

@@ -107,27 +107,30 @@ test("/fleet active jobs: a list no queue answered for says running jobs are not
 
 test("the overview: unread running jobs are not known in Running, the headline and the timeline's notes; a read, empty list says nothing is running", async () => {
   const lost = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: true }));
-  assert.match(lost["p-active"], /Running - not known The running jobs could not be read, so what runs is not known\./);
+  assert.match(lost["p-ws-state"], /What runs is not known,/);
+  assert.match(lost["p-ws-machines"], /The running jobs could not be read, so what runs is not known\./);
   assert.ok(!all(lost).toLowerCase().includes(RUNNING_EMPTY.title), "nowhere 'nothing is running'");
   assert.ok(lost["p-headline"].toLowerCase().includes(RUNNING_UNREAD_TITLE), lost["p-headline"]);
   assert.ok(lost["p-wrt-chart"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
   const empty = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: false }));
   assert.ok(empty["p-headline"].toLowerCase().includes(RUNNING_EMPTY.title), empty["p-headline"]);
-  assert.match(empty["p-active"], /Running 0 /);
+  assert.match(empty["p-ws-state"], /Nothing is running,/);
   assert.ok(!all(empty).includes("running jobs could not be read") && !all(empty).toLowerCase().includes(RUNNING_UNREAD_TITLE));
   const part = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }], activeUnreachable: true }));
-  assert.match(part["p-active"], /Running live 1 or more running Not every queue's running jobs could be read, so more may be running\./);
+  assert.match(part["p-ws-state"], /At least 1 job is running,/);
+  assert.match(part["p-ws-machines"], /Not every queue's running jobs could be read, so more may be running\./);
   assert.ok(part["p-headline"].includes("At least 1 job running") || part["p-headline"].includes("at least 1 job running"), part["p-headline"]);
 });
 
 test("the overview over a registry that was never read says the hosts are not known, not 'as it was last seen' and not that none is registered", async () => {
   const never = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, hostBudgets: [], queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null }));
-  for (const id of ["p-active", "p-hosts"]) {
+  for (const id of ["p-ws-problems", "p-ws-machines"]) {
     assert.ok(never[id].includes(HOSTS_UNREAD_TEXT), never[id]);
     assert.ok(!never[id].includes(REGISTRY_UNREAD_TEXT) && !never[id].includes(HOSTS_EMPTY.body), never[id]);
   }
   const seen = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
-  for (const id of ["p-active", "p-hosts"]) assert.ok(seen[id].includes(REGISTRY_UNREAD_TEXT) && !seen[id].includes(HOSTS_UNREAD_TEXT), seen[id]);
+  assert.ok(seen["p-ws-problems"].includes(REGISTRY_UNREAD_TEXT) && !seen["p-ws-problems"].includes(HOSTS_UNREAD_TEXT), seen["p-ws-problems"]);
+  assert.ok(/^\s*Machines as last seen/.test(seen["p-ws-machines"]) && !seen["p-ws-machines"].includes(HOSTS_UNREAD_TEXT), seen["p-ws-machines"]);
 });
 
 // Issue #1062: a registry that answered with some hosts' rows not read in time was read in part. Its rows that answered
@@ -151,7 +154,7 @@ test("/fleet and the overview over a registry read in part say so, draw the rows
   assert.ok(empty["p-hosts"].includes(HOSTS_PART_EMPTY_TEXT), empty["p-hosts"]);
   for (const never of [HOSTS_LAST_EMPTY_TEXT, "No host is registered", ...COULD_NOT]) assert.ok(!empty["p-hosts"].includes(never), never);
   const overview = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...overviewSnapshot().queue, fleetDegraded: "1 of 4 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000 }));
-  for (const id of ["p-active", "p-hosts"]) assert.ok(overview[id].includes(REGISTRY_PART_TEXT), overview[id]);
+  assert.ok(overview["p-ws-problems"].includes(REGISTRY_PART_TEXT), overview["p-ws-problems"]);
   assert.match(all(overview), /The host registry was read in part(, so| and the queue sees no worker connected, so) failing doctors are not counted/);
   for (const never of COULD_NOT) assert.ok(!all(overview).includes(never), never);
 });
@@ -203,20 +206,20 @@ test("over a registry read in part a row it did not read is not counted, dated o
   const base = overviewSnapshot({ ...OVERVIEW_CALM });
   const partRows = notRead(base.hostBudgets, "build3");
   const part = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: partRows }));
-  assert.equal(lastSeenCount(part["p-hosts"]), 1, part["p-hosts"]);
-  assert.match(part["p-hosts"], new RegExp(`at least ${partRows.filter((h) => beatFresh(h)).length} beating`));
-  assert.match(part["p-hosts"], /build3 \S+ as last seen/, "the row not read is as last seen");
-  assert.match(part["p-hosts"], /mini1 \S+ \d+s /, "the row read is drawn with its beat's age");
-  // The Running card: the row read draws its free slots, the row not read is as last seen.
-  assert.match(part["p-active"], /build3 as last seen mini1 \d+ free/, part["p-active"]);
+  assert.equal(lastSeenCount(part["p-ws-machines"].split("Health, queues and pauses")[1]), 1, part["p-ws-machines"]);
+  assert.match(part["p-ws-machines"], new RegExp(`at least ${partRows.filter((h) => beatFresh(h)).length} beating`));
+  assert.match(part["p-ws-machines"], /build3 as last seen/, "the row not read is as last seen");
+  assert.match(part["p-ws-machines"], /mini1 beat \d+s ago/, "the row read is drawn with its beat's age");
+  // The row read draws its free slots, the row not read is as last seen.
+  assert.match(part["p-ws-machines"], /build3 .*?As last seen mini1 .*?\d+ free/, part["p-ws-machines"]);
   // No row read beats and the queue sees no worker: whether one is online is not known, never judged on "at least 0".
   const silent = partRows.map((h) => ({ ...h, ttlAgeMs: undefined, beatAt: undefined, staleMs: 600_000 }));
   const quiet = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
-  assert.ok(quiet["p-hosts"].includes(`Hosts ${NO_BEAT_READ}`) && !quiet["p-hosts"].includes("at least 0"), quiet["p-hosts"]);
+  assert.ok(quiet["p-ws-machines"].includes(`Machines ${NO_BEAT_READ}`) && !quiet["p-ws-machines"].includes("at least 0"), quiet["p-ws-machines"]);
   assert.ok(quiet["p-wh-you"].includes("The host registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-wh-you"]);
   const whole = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
-  assert.ok(lastSeenCount(whole["p-hosts"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
-  assert.doesNotMatch(whole["p-hosts"], /mini1 \S+ \d+s /, "and no row is drawn with a beat of now");
+  assert.ok(lastSeenCount(whole["p-ws-machines"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
+  assert.doesNotMatch(whole["p-ws-machines"], /mini1 beat \d+s ago/, "and no row is drawn with a beat of now");
   // dispatch_hosts' and the state API's age, the host page and the run page's heartbeat: none from a row not read.
   const state = stateOf(snap({ queue: partQueue(), hostsReadAt: NOW - 1_000, hostBudgets: rows }), "operator", { now: NOW });
   assert.equal(state.hosts.find((h) => h.name === "build3").lastBeatAgeMs, null);
@@ -619,5 +622,5 @@ test("issue #1356: the first run's checklist leads Home, its panels under it, an
   assert.ok(home["p-setup"].length > 0, "the checklist");
   for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.ok(home[id].length > 0, `Home's ${id} is drawn under the steps`);
   const system = await panelsOf("system", s);
-  for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
+  for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

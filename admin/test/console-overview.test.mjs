@@ -5,121 +5,32 @@ import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import {
   COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, NEEDS_EMPTY,
   NEEDS_ROWS_MAX, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT,
-  REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SOFT_HOLD_REFUSED_TEXT, SOFT_HOLD_TEXT, SPEND_EMPTY, SPEND_HOURS_TEXT,
-  STALE_BEATS_TEXT, WAITING_EMPTY, WAITING_MAIN_BUCKETS, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, WAITLIST_ROWS_MAX,
-  hostSkewText, overviewActive, overviewCaps, overviewHeadline, overviewHosts, overviewSetup, supersededText,
-  overviewSetupEmpty, overviewSetupPi, overviewTimeline, overviewWaiting, overviewWaitlists,
-  JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence,
-  CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, BEAT_NOT_READ_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
+  REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SPEND_EMPTY, SPEND_HOURS_TEXT,
+  STALE_BEATS_TEXT, WAITING_EMPTY, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, hostSkewText, overviewHeadline,
+  overviewSetup, supersededText, overviewSetupEmpty, overviewSetupPi, overviewTimeline, JOBS_UNREAD_TEXT,
+  JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence, CAPS_EMPTY_TEXT,
+  LAST_SEEN_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
 import { BEAT_FRESH_MS } from "../src/console/panels/common.mjs";
 import { HOME_WORDS, homeActivity, homeFlow, homeNext, homeWeek, homeWork, homeYou } from "../src/console/panels/home.mjs";
 import { schedulerRunOf } from "../src/console/kit.mjs";
+import { systemLine } from "../src/console/panels/system.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
 import { PAGES } from "../src/console/pages.mjs";
 import { FIRST_RUN_COMMANDS } from "../src/doctor-view.mjs";
 import { NO_EXPLANATION } from "../src/words.mjs";
+import { H, M, NOW, RUNS, WAITING, at, draw, esc, row, snapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
 
 /**
  * The overview's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), each renderer called with a canned view at a fixed instant:
- * nothing here reads a Valkey or the wall clock. The kit's marks (`slots`, `capsule`, `spendDots`, `waitBar`, `rowPill`,
+ * nothing here reads a Valkey or the wall clock. The kit's marks (`slots`, `capsule`, `spendDots`, `rowPill`,
  * `actForm`) and the timeline's markup are pinned in their own tests; here, what each panel puts in them and around
  * them, for both roles.
  */
 
-const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
-const M = 60_000;
-const H = 60 * M;
-const at = (hh, mm) => Date.UTC(2026, 9, 8, hh, mm, 0);
-
-const RUNS = [
-  { jobId: "gh-f0c2", kind: "github", target: "acme/web#433", project: "web", host: "mini1", outcome: "failed", reason: null, startedAt: at(15, 6), endedAt: at(15, 10), parentJobId: null },
-  { jobId: "gh-2f6a", kind: "github", target: "acme/api#12", project: "api", host: "mini1", outcome: "completed", reason: "awaiting-input", startedAt: at(14, 52), endedAt: at(15, 13), parentJobId: null },
-  { jobId: "gh-5d10", kind: "github", target: "acme/api#9", project: "api", host: "mini2", outcome: "failed", reason: null, startedAt: at(14, 40), endedAt: at(14, 49), parentJobId: null },
-  { jobId: "gh-9575", kind: "github", target: "acme/web#490", project: "web", host: "mini1", outcome: "completed", reason: null, startedAt: at(14, 35), endedAt: at(14, 57), parentJobId: null },
-];
-
-function row(o) {
-  return { queue: "pi-jobs", state: "delayed", why: null, known: false, dueAt: NOW + M, queuedAt: NOW - 10 * M, recordedAt: null, untilAt: null, project: null, projectFrom: null, host: null, holder: null, endpoint: null, budgetWhy: null, trigger: null, attempt: null, attempts: null, attemptsMade: 0, stalled: 0, kind: "github", recovery: false, schedulerNext: false, held: null, ...o };
-}
-
-const WAITING = [
-  row({ jobId: "gh-c9e1", bucket: "slot", why: "host-slot", known: true, project: "billing", host: "build3", queuedAt: NOW - 40 * M }),
-  row({ jobId: "gh-d4f0", bucket: "run", why: "chained", known: true, project: "web", holder: "gh-b3d7" }),
-  row({ jobId: "gh-77c1", bucket: "check", why: "wait-after", known: true, project: "web", untilAt: Date.UTC(2026, 9, 9, 7, 0), dueAt: Date.UTC(2026, 9, 9, 7, 0), queuedAt: NOW - (2 * H + 14 * M), trigger: 2, held: { since: NOW - (2 * H + 14 * M), label: "after x + ci", checks: 4, after: null, answers: [{ profile: "ci-green", answer: "hold", at: NOW - 3 * M }] } }),
-  row({ jobId: "gh-71b2", bucket: "retry", why: "retry", known: true, project: "api", attempt: 2, attempts: 3, attemptsMade: 1, untilAt: NOW + 4 * M }),
-  row({ jobId: "local-aa01", bucket: "pause", why: "pause-window", known: true, project: "ops", untilAt: at(20, 0) }),
-  row({ jobId: "gh-bb02", bucket: "ready", why: "podman-restart", known: true, host: "build3" }),
-  row({ jobId: "gh-cc03", bucket: "paused", state: "paused", queue: "pi-jobs@mini2" }),
-  row({ jobId: "gh-ff06", bucket: "due", why: "host-slot", known: true, host: "build3", project: "api", dueAt: NOW - 3 * M }),
-  row({ jobId: `repeat:nightly-tidy:${at(15, 30)}`, bucket: "due", kind: "local", schedulerNext: true, dueAt: at(15, 30), queuedAt: at(15, 30) }),
-  row({ jobId: "gh-ee05", bucket: "unknown", why: "brand-new-why", known: false }),
-  row({ jobId: "gh-dd04", bucket: "none" }),
-];
-
-function waitingOf(rows, extra = {}) {
-  const byBucket = Object.fromEntries(DEFER_BUCKETS.map((b) => [b, rows.filter((r) => r.bucket === b).length]));
-  return { at: NOW, rows, scheduled: [], byBucket, byQueue: [{ queue: "pi-jobs", inLine: rows.length, scheduled: 0, truncated: false }], truncated: false, ...extra };
-}
-
-function snapshot(over = {}) {
-  return {
-    queue: { pausedState: false, pausedPartial: false, counts: { waiting: 1, active: 4, delayed: 8, failed: 1 }, workers: 3, queues: 4, fleetDegraded: null },
-    queueCounts: [
-      { queue: "pi-jobs", paused: false, counts: { waiting: 1, delayed: 8 } },
-      { queue: "pi-jobs@build3", paused: false, counts: { active: 1 } },
-      { queue: "pi-jobs@mini1", paused: false, counts: { active: 2 } },
-      { queue: "pi-jobs@mini2", paused: true, counts: { active: 1, paused: 1 } },
-    ],
-    hostBudgets: [
-      { name: "build3", concurrency: "3", jobs: [{ id: "gh-4a7e", p: "billing", at: at(10, 30), o: true }, { id: "gh-e802", p: "billing", at: at(13, 39), o: false }], jobsMore: 0, staleMs: 10_000, ttlAgeMs: 5_000, skewMs: 5_000, noExpiry: false, backends: { blessed: ["podman"] } },
-      { name: "mini1", concurrency: "4", jobs: [{ id: "gh-c41f", p: "web", at: at(14, 50), o: false }, { id: "gh-b3d7", p: "web", at: at(15, 27), o: false }], jobsMore: 0, staleMs: 22_000, ttlAgeMs: 8_000, skewMs: 14_000, noExpiry: false, backends: { blessed: ["local"] } },
-      { name: "mini2", concurrency: "2", jobs: [{ id: "local-9e20", p: "ops", at: at(15, 33), o: false }], jobsMore: 0, staleMs: 22_000, ttlAgeMs: null, skewMs: null, noExpiry: false, backends: { blessed: ["local", "openshell"] } },
-    ],
-    active: [
-      { jobId: "gh-e802", queue: "pi-jobs@build3", startedAt: at(13, 39), host: "build3" },
-      { jobId: "gh-c41f", queue: "pi-jobs@mini1", startedAt: at(14, 50), host: "mini1" },
-      { jobId: "gh-b3d7", queue: "pi-jobs@mini1", startedAt: at(15, 27), host: "mini1" },
-      { jobId: "local-9e20", queue: "pi-jobs@mini2", startedAt: at(15, 33), host: "mini2" },
-    ],
-    budget: { day: 25, week: 165, month: 168, tokensToday: 3_120_000 },
-    settings: { overlay: { dailyCap: 40, weeklyCap: 200, monthlyCap: 600, dailyTokenCap: 8_000_000, softHoldPct: 80 } },
-    dollars: { rows: [
-      { ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: 15_040_000, full: false },
-      { ledger: "scope", name: "project:web", window: "week", capMicros: 40_000_000, counterMicros: 10_400_000, full: false },
-      { ledger: "model", name: "claude-sonnet-5-5", window: "week", capMicros: 60_000_000, counterMicros: 24_600_000, full: false },
-    ] },
-    spendByHour: { hours: Array.from({ length: 24 }, (_, i) => (i > 15 ? null : i >= 9 ? 400_000 * (i - 8) : 0)), unpriced: 1, floor: false, partial: false },
-    softHoldToday: { count: 3, floor: false, partial: false },
-    parked: [{ target: "acme/api#12", kind: "github", jobId: "gh-2f6a", parkedAt: at(15, 13), ageMs: NOW - at(15, 13), answered: false, chainCount: null, answering: false }],
-    parkedUnreachable: null,
-    failures24h: 2,
-    refusals24h: { count: 1, top: [{ reason: "scope-cap", count: 1 }] },
-    failures24hFloor: false,
-    failed: { rows: [{ jobId: "gh-5d10", attemptsMade: 3, failedReason: "REASON-TEXT <b>", queue: "pi-jobs", endedAt: NOW - 50 * M, reason: null }], more: 0 },
-    doctor: { hosts: [
-      { name: "build3", ageMs: 72 * H, at: NOW - 72 * H, version: "4.3.1", openshell: false, every: 24, by: { uid: 1001, worker: true }, counts: { ok: 30, warn: 0, fail: 1 }, checks: [{ id: "docker.3", level: "fail", label: "Docker daemon unreachable" }], more: 0 },
-      { name: "mini1", ageMs: 3 * H, at: NOW - 3 * H, version: "4.3.1", openshell: false, every: 24, by: { uid: 1001, worker: true }, counts: { ok: 40, warn: 1, fail: 0 }, checks: [{ id: "valkey.2", level: "warn", label: "another account also listens" }], more: 0 },
-    ], more: 0 },
-    runsDay: { runs: RUNS, floor: false, partial: false },
-    runs: RUNS.map((r) => ({ ...r, startedAt: new Date(r.startedAt).toISOString(), endedAt: new Date(r.endedAt).toISOString() })),
-    waiting: waitingOf(WAITING),
-    schedulers: [{ key: "nightly-tidy", name: "local", pattern: "0 3 * * *", next: Date.UTC(2026, 9, 9, 3, 0), overdueMs: 0 }],
-    triggers: { triggers: [{ type: "cron", id: "nightly-tidy", folder: "/srv/site", index: 0 }, { type: "label", forge: "github", index: 1 }] },
-    ...over,
-  };
-}
-
-const viewOf = (snap, { role = "operator", readOnly = false, query = {}, pages = undefined, deployment = { folder: "pi-dispatch" } } = {}) => ({ page: "overview", data: { now: NOW, snapshot: snap, deployment }, role, readOnly, query, env: {}, now: NOW, ...(pages === undefined ? {} : { pages }) });
-const draw = (render, snap, opts) => String(render(viewOf(snap, opts)));
-
-/** A sentence as a page holds it: `html` escapes its quote. */
-const esc = (text) => text.replace(/&/g, "&amp;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-// Issue #1356: the System page's six (the overview's machinery until then), and Home's panels, which draw Needs you
-// and the day's spend (Home's Last 7 days on Today: `spendToday`).
-const SIX = [overviewWaiting, overviewActive, overviewTimeline, overviewCaps, overviewWaitlists, overviewHosts];
+// Home's panels, which draw Needs you and the day's spend (Home's Last 7 days on Today: `spendToday`), and the Timeline page's
+// card. The System page's (issue #1360) are in console-system.test.mjs.
 const HOME = [homeFlow, homeYou, homeWork, homeActivity, homeWeek, homeNext];
 const spendToday = (view) => homeWeek({ ...view, query: { ...view.query, week: "today" } });
 const SETUP = [overviewSetup, overviewSetupPi, overviewSetupEmpty];
@@ -131,19 +42,19 @@ test("the overview links to its pages by PAGES' names: the copy of their paths i
 });
 
 test("every sentence is plain: no em dash, no emoji, no control byte", () => {
-  const all = [COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, SOFT_HOLD_REFUSED_TEXT, SOFT_HOLD_TEXT, SPEND_HOURS_TEXT, SPEND_SUM_TEXT, STALE_BEATS_TEXT, WAITING_CUT_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, ...[NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY].flatMap((e) => [e.title, e.body])];
+  const all = [COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, SPEND_HOURS_TEXT, SPEND_SUM_TEXT, STALE_BEATS_TEXT, WAITING_CUT_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, ...[NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY].flatMap((e) => [e.title, e.body])];
   for (const s of all) assert.match(s, /^[\x20-\x7e]+$/, s);
 });
 
-test("no snapshot: System's six and Home's panels say the one fixed sentence, the setup draws nothing, and the headline says Valkey was not read", () => {
-  for (const render of [...SIX, ...HOME]) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
+test("no snapshot: the timeline and Home's panels say the one fixed sentence, the setup draws nothing, and the headline says Valkey was not read", () => {
+  for (const render of [overviewTimeline, ...HOME]) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
   for (const render of SETUP) assert.equal(draw(render, null), "");
   assert.match(String(overviewHeadline(viewOf(null))), /^Valkey could not be read/);
 });
 
 test("no panel carries inline style, script or a handler, and every one is a card, never a section: the page draws each panel's section", () => {
   for (const role of ["operator", "viewer"]) {
-    for (const render of [...SIX, ...HOME]) {
+    for (const render of [overviewTimeline, ...HOME]) {
       const out = draw(render, snapshot(), { role });
       assert.doesNotMatch(out, /<script|<style|\sstyle=|\son[a-z]+=|javascript:/i, render.name);
       // Issue #1356: Home's are the WorkHome card's frames.
@@ -409,166 +320,6 @@ test("Needs you: all clear only when its sentence is true; a read that failed is
   assert.match(lost, /The doctor results could not be read/);
 });
 
-// ---- In line ---------------------------------------------------------------------------------------------------------
-
-test("In line: how many wait, the oldest's age, and the count of each reason, the four main ones always", () => {
-  const out = draw(overviewWaiting, snapshot());
-  assert.match(out, /<span class="chip">longest 2h 14m<\/span>/);
-  assert.match(out, /<p class="kpi"><b>11<\/b><span>jobs waiting to start<\/span><\/p>/);
-  // Every bucket with a job, in the leaf's order: the reader's own two (due, unknown) beside the worker's.
-  const shorts = [...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">/g)].map((m) => m[1]);
-  assert.deepEqual(shorts, DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].short));
-  assert.match(out, /<span>Due, not taken<\/span><span class="end"><b>2<\/b><\/span>/);
-  assert.match(out, /<span>Unknown reason<\/span><span class="end"><b>1<\/b><\/span>/);
-  assert.match(out, /<span>No reason recorded<\/span><span class="end"><b>1<\/b><\/span>/, "a reason recorded is not counted as none");
-  // Issue #1298: a row with jobs says what they mostly wait on and links to its group in Waitlists; one with none does not.
-  assert.match(out, /<span>Due, not taken<\/span><span class="end"><b>2<\/b><\/span><a class="rowpill__act" href="#wl-due">See why<\/a>/);
-  assert.match(out, /<p class="card__sub"><b>Due, not taken<\/b>: 2 due and not taken<\/p>/, "under the rows, what each reason's jobs mostly wait on");
-  assert.match(out, /<p class="card__sub">Waiting longest: <a href="\/run\?id=[^"]+">/, "the longest wait has a name and a reason");
-  const one = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[3]]) }));
-  assert.match(one, /<b>1<\/b><span>job waiting to start<\/span>/);
-  for (const b of WAITING_MAIN_BUCKETS) assert.ok(one.includes(`<span>${DEFER_BUCKET_WORDS[b].short}</span>`), b);
-  assert.equal((one.match(/See why/g) ?? []).length, 1, "only the row with a job links to its group");
-  assert.ok(!one.includes(DEFER_BUCKET_WORDS.pause.short), "a reason with no job is not listed beyond the main four");
-  assert.match(draw(overviewWaiting, snapshot({ waiting: waitingOf([]) })), /<b>0<\/b><span>nothing is waiting<\/span>/);
-  // A floor is said in the label, the big number a count alone; a cut read that found no job is not "nothing is waiting".
-  const floor = draw(overviewWaiting, snapshot({ waiting: waitingOf(WAITING, { truncated: true }) }));
-  assert.match(floor, /<p class="kpi"><b>11<\/b><span>or more jobs waiting to start<\/span><\/p>/);
-  assert.ok(!floor.includes("at least"));
-  // A read cut before it found a job: a dash and "not known", as Needs you writes a number nothing was read for, and why;
-  // never "0 or more", which says nothing.
-  const cut = draw(overviewWaiting, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) }));
-  assert.match(cut, /<p class="kpi"><b>-<\/b><span>jobs waiting: not known<\/span><\/p>/);
-  assert.ok(cut.includes(`<p class="card__sub">${WAITING_CUT_TEXT}</p>`) && !cut.includes("or more") && !cut.includes(WAITING_EMPTY.title));
-  // Every cut read says why its numbers are floors, in the one cut sentence, whichever the cut was.
-  assert.ok(floor.includes(`<p class="card__sub">${WAITING_CUT_TEXT}</p>`), "a cut read that found jobs says the cut too");
-  assert.ok(!out.includes(WAITING_CUT_TEXT), "a whole read does not");
-  const lost = draw(overviewWaiting, snapshot({ waiting: { unreachable: true } }));
-  assert.ok(lost.includes("The waiting jobs could not be read."));
-  // A bucket this console does not know is counted under none, so the counts add up to the total.
-  assert.match(draw(overviewWaiting, snapshot({ waiting: waitingOf([row({ jobId: "gh-z", bucket: "zzz" })]) })), /<span>No reason recorded<\/span><span class="end"><b>1<\/b><\/span>/);
-});
-
-test("In line under a cut read: every number a floor, each reason's count N or more or a dash, never a whole count", () => {
-  const ends = (out) => Object.fromEntries([...out.matchAll(/<li class="rowpill">.*?<span>([^<]+)<\/span><span class="end">(.*?)<\/span>(?:<a class="rowpill__act"[^>]*>[^<]*<\/a>)?<\/li>/g)].map((m) => [m[1], m[2]]));
-  const short = (b) => DEFER_BUCKET_WORDS[b].short;
-  // Found jobs, then cut (at the queue bound, or inside a queue: one rule for both).
-  for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, queuesCut: 0 }]) {
-    const out = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[0], WAITING[0], WAITING[3]], extra) }));
-    const got = ends(out);
-    assert.equal(got[short("slot")], "<b>2</b> or more", JSON.stringify(extra));
-    assert.equal(got[short("retry")], "<b>1</b> or more");
-    for (const b of ["run", "check"]) assert.equal(got[short(b)], "<b>-</b>", `${b}: none found, so not a 0`);
-    assert.ok(!Object.values(got).some((e) => /^<b>\d+<\/b>$/.test(e)), "no reason row draws a whole count");
-    // The oldest job read has waited 40 minutes; one the read did not reach may have waited longer.
-    assert.match(out, /<span class="chip">longest 40m or more<\/span>/);
-    // Issue #1298: the reasons under the rows are floors too, and no job is named the longest.
-    assert.match(out, /<p class="card__sub"><b>Free slot<\/b>: 2 or more waiting for a job slot<\/p>/);
-    assert.ok(!out.includes("Waiting longest:"), "the longest may be a job the read did not reach");
-  }
-  // Cut before it found any: every row a dash, no chip (no job's age was read), never four whole 0s.
-  const none = ends(draw(overviewWaiting, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 3 }) })));
-  assert.deepEqual(Object.values(none), WAITING_MAIN_BUCKETS.map(() => "<b>-</b>"));
-  assert.ok(!draw(overviewWaiting, snapshot({ waiting: waitingOf([], { truncated: true }) })).includes("longest"));
-  // A whole read keeps its whole counts, 0 included, and its chip says the age alone.
-  const whole = draw(overviewWaiting, snapshot({ waiting: waitingOf([WAITING[0]]) }));
-  assert.equal(ends(whole)[short("run")], "<b>0</b>");
-  assert.match(whole, /<span class="chip">longest 40m<\/span>/);
-});
-
-// ---- Running ---------------------------------------------------------------------------------------------------------
-
-test("Running: the jobs running in the slots used of all, and per host its dots with the held slot called out", () => {
-  const out = draw(overviewActive, snapshot());
-  assert.match(out, /<span class="chip tone-running">.*live<\/span>/);
-  assert.match(out, /<p class="kpi"><b>4<\/b><span>in 5 of 9 slots<\/span><\/p>/);
-  assert.match(out, /<b title="build3">build3<\/b><span class="sls" role="img" aria-label="build3: 1 running, 1 held, 1 free">/, "the host's name whole in its title");
-  assert.match(out, /<span class="end tinted tone-attention"><b class="tinted">1 held<\/b><\/span>/);
-  assert.match(out, /<span class="end faint">2 free<\/span>/);
-  const none = draw(overviewActive, snapshot({ hostBudgets: [], active: [] }));
-  assert.match(none, /<b>0<\/b><span>nothing is running<\/span>/);
-  assert.ok(none.includes(HOSTS_EMPTY.body) && !none.includes("live"));
-});
-
-test("Running: the label follows the count of jobs, so jobs with no host row run and say their slots are not published", () => {
-  const active = snapshot().active.slice(0, 2);
-  const out = draw(overviewActive, snapshot({ hostBudgets: [], active }));
-  assert.match(out, /<p class="kpi"><b>2<\/b><span>jobs running, slots not published<\/span><\/p>/);
-  assert.ok(!out.includes(RUNNING_EMPTY.title));
-  assert.match(draw(overviewActive, snapshot({ hostBudgets: [], active: active.slice(0, 1) })), /<b>1<\/b><span>job running, slots not published<\/span>/);
-  // A registry that could not be read holds no row this tick: it says so, never that no host is registered.
-  const blind = draw(overviewActive, snapshot({ hostBudgets: [], active, queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } }));
-  assert.ok(blind.includes(REGISTRY_UNREAD_TEXT) && !blind.includes(HOSTS_EMPTY.body));
-});
-
-test("Running: a host's jobs past the registry's list count as running slots; one host with no slot count leaves the total unknown", () => {
-  const more = draw(overviewActive, snapshot({ hostBudgets: [{ name: "build3", concurrency: "8", jobs: [{ id: "gh-1", at: NOW - M, o: false }], jobsMore: 3, staleMs: 1000 }] }));
-  assert.match(more, /in 4 of 8 slots/);
-  assert.match(more, /aria-label="build3: 4 running, 0 held, 4 free"/);
-  const some = draw(overviewActive, snapshot({ hostBudgets: [{ name: "a", concurrency: "2", jobs: [], staleMs: 1 }, { name: "b", jobs: [{ id: "gh-1", at: NOW, o: false }], staleMs: 1 }] }));
-  assert.match(some, /<span>in 1 slot<\/span>/, "no total, never the sum of the hosts that publish one");
-  assert.match(some, /<span class="end faint">slots not published<\/span>/);
-});
-
-test("a host whose running jobs could not be read has no slot drawn free: no dots, its words, and Running's slots a floor", () => {
-  const hosts = snapshot().hostBudgets.map((h) => (h.name === "mini1" ? { ...h, jobs: null, jobsMore: null, jobsUnreadable: true } : h));
-  const running = draw(overviewActive, snapshot({ hostBudgets: hosts }));
-  assert.match(running, /<b title="mini1">mini1<\/b><span class="sls" role="img" aria-label="mini1: running jobs unreadable"><\/span><span class="end tinted tone-attention"><b class="tinted">running jobs unreadable<\/b><\/span>/);
-  assert.match(running, /<p class="kpi"><b>4<\/b><span>in 3 or more slots<\/span><\/p>/, "build3's 2 and mini2's 1, the rest not known, and no total");
-  const card = draw(overviewHosts, snapshot({ hostBudgets: hosts }));
-  assert.ok(card.includes('aria-label="mini1: running jobs unreadable"></span>') && card.includes(JOBS_UNREAD_TEXT));
-  assert.ok(!card.includes("mini1: 0 running"));
-});
-
-test("Running: a host that has not beaten within the minute has no slot drawn free: no dots, not beating, its slots out of the total", () => {
-  const late = snapshot().hostBudgets.map((h) => (h.name === "mini1" ? { ...h, staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 } : h));
-  const out = draw(overviewActive, snapshot({ hostBudgets: late }));
-  assert.match(out, /<b title="mini1">mini1<\/b><span class="sls" role="img" aria-label="mini1: not beating"><\/span><span class="end tinted tone-attention"><b class="tinted">not beating<\/b><\/span>/);
-  assert.match(out, /<p class="kpi"><b>4<\/b><span>in 3 or more slots<\/span><\/p>/, "build3's 2 and mini2's 1, and no total");
-  // A host whose clock runs behind beats when Valkey refreshed its row, whatever its own stamp says: its slots are drawn.
-  const skewed = snapshot().hostBudgets.map((h) => (h.name === "mini1" ? { ...h, staleMs: 2 * M, ttlAgeMs: 9_000, skewMs: 111_000 } : h));
-  assert.ok(!draw(overviewActive, snapshot({ hostBudgets: skewed })).includes('aria-label="mini1: not beating"'), "a skewed host beats");
-  assert.ok(!String(overviewHeadline(viewOf(snapshot({ ...CALM, hostBudgets: skewed.map((h) => (h.name === "mini1" ? h : { ...h, staleMs: 5 * M, ttlAgeMs: 5 * M })) })))).startsWith(NO_WORKER_TEXT), "a skewed host is a worker online");
-  // A beat exactly a minute old still beats; a row with no beat readable does not.
-  assert.ok(!draw(overviewActive, snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: BEAT_FRESH_MS, ttlAgeMs: BEAT_FRESH_MS })) })).includes(NOT_BEATING_WORDS));
-  assert.ok(draw(overviewActive, snapshot({ hostBudgets: snapshot().hostBudgets.map((h, i) => (i === 0 ? { ...h, staleMs: null, ttlAgeMs: null } : h)) })).includes('aria-label="build3: not beating"'));
-  // One that does not beat and whose running jobs could not be read: Running says the first, Hosts still says the second.
-  const both = snapshot({ hostBudgets: late.map((h) => (h.name === "mini1" ? { ...h, jobs: null, jobsUnreadable: true } : h)) });
-  assert.ok(draw(overviewActive, both).includes('aria-label="mini1: not beating"') && draw(overviewHosts, both).includes(JOBS_UNREAD_TEXT));
-  // No host beats and the queue sees no worker: the headline says no worker is online, and no card draws a slot free.
-  const gone = snapshot({ ...CALM, active: [], queue: { ...snapshot().queue, workers: 0 }, hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: 5 * M, ttlAgeMs: 5 * M })) });
-  assert.ok(String(overviewHeadline(viewOf(gone))).startsWith(NO_WORKER_TEXT));
-  for (const [what, render] of [["Running", overviewActive], ["Hosts", overviewHosts]]) {
-    const card = draw(render, gone);
-    assert.ok(!/\d+ free/.test(card) && !card.includes('<i class="sl"></i>'), `${what}: no slot free`);
-  }
-  // A floor of no slot says nothing: the count's own words.
-  assert.match(draw(overviewActive, gone), /<b>0<\/b><span>nothing is running<\/span>/);
-  assert.match(draw(overviewActive, { ...gone, active: snapshot().active.slice(0, 1) }), /<b>1<\/b><span>job running, slots not known<\/span>/);
-  // A host that does not beat has its list of running jobs read all the same: its Hosts row never says that list could
-  // not be read, which only a host whose list was not read says.
-  const lateHosts = draw(overviewHosts, snapshot({ hostBudgets: late }));
-  assert.ok(lateHosts.includes('aria-label="mini1: not beating"') && !lateHosts.includes(JOBS_UNREAD_TEXT), "not beating is not unread");
-});
-
-test("Running: the rows of a registry that could not be read are as last seen: no slot drawn free from them, and said so", () => {
-  // The rows last read, fresh then (their ages are as old as that read): this tick's registry read failed.
-  const blind = snapshot({ queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } });
-  const out = draw(overviewActive, blind);
-  for (const name of ["build3", "mini1", "mini2"]) {
-    assert.ok(out.includes(`<b title="${name}">${name}</b><span class="sls" role="img" aria-label="${name}: ${LAST_SEEN_WORDS}"></span><span class="end tinted tone-attention"><b class="tinted">${LAST_SEEN_WORDS}</b></span>`), `${name}: no dots, its words`);
-  }
-  assert.ok(!/\d+ free/.test(out) && !out.includes('<i class="sl"></i>') && !out.includes("held"), "no slot drawn free, and none held");
-  assert.match(out, /<p class="kpi"><b>4<\/b><span>jobs running, slots not known<\/span><\/p>/, "the count's own words, no total");
-  assert.ok(out.includes(`<p class="card__sub">${REGISTRY_UNREAD_TEXT}</p>`), "the card says the registry was not read");
-  // The Hosts card draws the same slots by the same rule, beside its own line.
-  const hosts = draw(overviewHosts, blind);
-  assert.ok(hosts.includes(`aria-label="build3: ${LAST_SEEN_WORDS}"></span>`) && !/\d+ free/.test(hosts) && hosts.includes(REGISTRY_UNREAD_TEXT));
-  // Read again, the same rows draw their slots.
-  assert.match(draw(overviewActive, snapshot()), /<span>in 5 of 9 slots<\/span>/);
-  assert.ok(!draw(overviewActive, snapshot()).includes(REGISTRY_UNREAD_TEXT));
-});
-
 // ---- Spend today -----------------------------------------------------------------------------------------------------
 
 test("Spend today (Home's Last 7 days on Today, issue #1356): the day window's spent and held of its cap, the hours' settled spend as the card's bars, said under them", () => {
@@ -687,12 +438,12 @@ test("the timeline with each read behind it failed or cut: says which, and its e
   // A read not made whole is said beside what was drawn, too.
   assert.ok(draw(overviewTimeline, snapshot({ runsDay: { runs: RUNS, floor: false, partial: true } })).includes("Some run records could not be read"));
   // One cut sentence, `WAITING_CUT_TEXT`, for any cut read (at the queue bound, or a queue read in part), in the same
-  // words in the timeline and in In line.
+  // words in the timeline and on the System page (console-system.test.mjs).
   assert.equal(WAITING_CUT_TEXT, "Not every waiting job was read, so jobs in line may be missing here.");
   for (const extra of [{ truncated: true, queuesCut: 3 }, { truncated: true, queuesCut: 0, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }]) {
     for (const rows of [[], [WAITING[3]]]) {
       const snap = snapshot({ ...whole, waiting: waitingOf(rows, extra) });
-      for (const render of [overviewTimeline, overviewWaiting]) assert.equal(draw(render, snap).split(`<p class="card__sub">${WAITING_CUT_TEXT}</p>`).length, 2, `${render.name}: once, ${JSON.stringify(extra)}, ${rows.length} found`);
+      assert.equal(draw(overviewTimeline, snap).split(`<p class="card__sub">${WAITING_CUT_TEXT}</p>`).length, 2, `once, ${JSON.stringify(extra)}, ${rows.length} found`);
     }
   }
 });
@@ -715,286 +466,6 @@ test("the timeline shows every role a reason this console has no words for as re
   }
 });
 
-// ---- Caps ------------------------------------------------------------------------------------------------------------
-
-test("Caps: a capsule per window with a cap, the soft hold on the job windows alone, its words the worker's", () => {
-  const out = draw(overviewCaps, snapshot());
-  assert.match(out, /<a class="btn btn--sm" href="\/spend">Spend<\/a>/);
-  assert.equal((out.match(/<div class="cap"/g) ?? []).length, 7, "three job windows, tokens, three dollar windows");
-  assert.equal((out.match(/class="cap__hold"/g) ?? []).length, 3, "the soft hold on the job windows only (budget.mjs)");
-  assert.match(out, /title="Jobs week: 82%">[^]*?tone-attention[^]*?<\/div>/, "past the soft hold: attention; a share below the cap is rounded down");
-  assert.match(out, /title="Jobs today: 62%">[^]*?tone-ok[^]*?<\/div>/);
-  // A window's "$" is joined to its name by a no-break space, so a long name never leaves it alone on a line.
-  assert.match(out, /<b>Deploy&nbsp;\$<\/b>today/);
-  assert.match(out, /title="Deploy \$ today: \d+%"/, "the title and the image's name keep a plain space");
-  assert.match(out, /web \$ is project web; claude-sonnet-5-5 \$ is model claude-sonnet-5-5/);
-  const provider = draw(overviewCaps, snapshot({ dollars: { rows: [{ ledger: "model", name: "anthropic/claude-sonnet-5-5", window: "week", capMicros: 10, counterMicros: 1, full: false }] } }));
-  assert.match(provider, /<b>claude-sonnet-5-5&nbsp;\$<\/b>week/);
-  assert.match(provider, /claude-sonnet-5-5 \$ is model anthropic\/claude-sonnet-5-5/);
-  assert.match(out, /Soft hold line \(80%\)/);
-  assert.ok(out.includes(SOFT_HOLD_TEXT) && out.includes(COUNT_WINDOWS_UTC_TEXT));
-  assert.ok(!out.includes("new jobs wait"), "the design's words, which the worker does not do, are not drawn");
-  const noHold = draw(overviewCaps, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: null }));
-  assert.ok(!noHold.includes(SOFT_HOLD_TEXT) && !noHold.includes("cap__hold") && noHold.includes(COUNT_WINDOWS_UTC_TEXT));
-  assert.ok(draw(overviewCaps, snapshot({ settings: { overlay: {} }, dollars: null })).includes(CAPS_EMPTY_TEXT));
-});
-
-/** A capsule's tone, by its title's name and window ("Jobs today"). */
-const capTone = (out, what) => new RegExp(`title="${what}: \\d+%"><svg class="tone-([a-z]+)"`).exec(out)?.[1] ?? null;
-
-test("Caps: a window's tone is the budget's own band (budget.mjs windowState): amber from the soft hold, full at the cap", () => {
-  const caps = (budget, overlay, dollars = { rows: [] }) => draw(overviewCaps, snapshot({ budget, settings: { overlay }, dollars }));
-  // The soft hold turns a job window amber where the next start would pass it, floor(cap * pct / 100), and no sooner.
-  assert.equal(capTone(caps({ day: 32 }, { dailyCap: 40, softHoldPct: 80 }), "Jobs today"), "attention");
-  assert.equal(capTone(caps({ day: 31 }, { dailyCap: 40, softHoldPct: 80 }), "Jobs today"), "ok");
-  assert.equal(capTone(caps({ day: 40 }, { dailyCap: 40, softHoldPct: 80 }), "Jobs today"), "failed", "at the cap: full");
-  assert.equal(capTone(caps({ day: 39 }, { dailyCap: 40 }), "Jobs today"), "ok", "no soft hold: ok up to the cap");
-  // The token window takes no soft hold: past the hold's percent it is still open, and full at its cap.
-  assert.equal(capTone(caps({ tokensToday: 90 }, { dailyTokenCap: 100, softHoldPct: 80 }), "Tokens today"), "ok");
-  assert.equal(capTone(caps({ tokensToday: 100 }, { dailyTokenCap: 100, softHoldPct: 80 }), "Tokens today"), "failed");
-  // A dollar window is full where its counter says so (the worker's own `full`), even short of 100%.
-  const dollar = (full) => caps({}, {}, { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 100, counterMicros: 99, full }] });
-  assert.equal(capTone(dollar(true), "Deploy \\$ today"), "failed");
-  assert.equal(capTone(dollar(false), "Deploy \\$ today"), "ok");
-});
-
-test("Caps: a folder scope is named by its last folder for every role, and no line writes a scope's raw name", () => {
-  const dollars = { rows: [
-    { ledger: "scope", name: "/home/sam/clients/acme-secret", window: "day", capMicros: 5_000_000, counterMicros: 1_000_000, full: false },
-    { ledger: "scope", name: "C:\\Users\\sam\\clients\\winfolder", window: "week", capMicros: 5_000_000, counterMicros: 1, full: false },
-    { ledger: "scope", name: "acme/widgets", window: "week", capMicros: 5_000_000, counterMicros: 1, full: false },
-    { ledger: "scope", name: "github:acme/api", window: "month", capMicros: 5_000_000, counterMicros: 1, full: false },
-  ] };
-  for (const role of ["operator", "viewer"]) {
-    const out = draw(overviewCaps, snapshot({ dollars }), { role });
-    for (const raw of ["/home/sam", "clients/acme-secret", "Users", "rob\\"]) assert.ok(!out.includes(raw), `${role}: ${raw} is nowhere`);
-    assert.match(out, /<b>\.\.\.\/acme-secret&nbsp;\$<\/b>today/, `${role}: the folder by its last folder`);
-    assert.match(out, /<b>\.\.\.\/winfolder&nbsp;\$<\/b>week/, `${role}: a drive path too`);
-    assert.match(out, /<b>acme\/widgets&nbsp;\$<\/b>week/, `${role}: a repo as it is`);
-    assert.match(out, /<b>github:acme\/api&nbsp;\$<\/b>month/, `${role}: a forge's repo as it is`);
-    assert.ok(!/ \$ is (?!model|project)/.test(out), `${role}: the key names a project or a model, never a scope`);
-  }
-});
-
-test("Caps with each read behind it failed: a counter not read is said, and the empty sentence only where no window has a cap", () => {
-  const counts = "The job or token counters could not be read, so their windows are not drawn.";
-  // The dollar counters' read failed, with no count cap: the line, never the empty sentence, never the reader's message.
-  const lost = draw(overviewCaps, snapshot({ settings: { overlay: {} }, dollars: { rows: [], unreachable: "connect build3.lan" } }));
-  assert.ok(lost.includes("The dollar counters could not be read.") && !lost.includes(CAPS_EMPTY_TEXT) && !lost.includes("build3.lan"));
-  // Beside a count window: its capsule, and the line.
-  const beside = draw(overviewCaps, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: { rows: [], unreachable: "x" } }));
-  assert.ok(beside.includes('title="Jobs today: ') && beside.includes("The dollar counters could not be read."));
-  // A dollar window whose counter came back null (the counters' one read failed): not drawn, said.
-  const nul = draw(overviewCaps, snapshot({ settings: { overlay: {} }, dollars: { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: null, full: false }] } }));
-  assert.ok(nul.includes("The dollar counters could not be read.") && !nul.includes(CAPS_EMPTY_TEXT) && !nul.includes("Deploy"));
-  // A job counter that is no number, or no budget read at all.
-  for (const budget of [{ day: "junk" }, null, undefined]) {
-    const out = draw(overviewCaps, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: { rows: [] }, budget }));
-    assert.ok(out.includes(counts) && !out.includes(CAPS_EMPTY_TEXT) && !out.includes("Jobs today"), JSON.stringify(budget));
-  }
-  // Every read made and no window with a cap: the empty sentence, naming the overlay it read, and no line of a read.
-  const none = draw(overviewCaps, snapshot({ settings: { overlay: {} }, dollars: { rows: [] } }));
-  assert.ok(none.includes(CAPS_EMPTY_TEXT) && !none.includes("could not be read"));
-  assert.ok(!none.includes("No cap is set"), "the worker's own caps from its environment are in no read, so never that no cap is set");
-  assert.ok(!draw(overviewCaps, snapshot()).includes("could not be read"), "every read made: no line");
-});
-
-test("Caps draws the overlay's caps only from a settings read made whole: an invalid or missing overlay is said, never the empty sentence", () => {
-  const settingsUnread = "The settings overlay could not be read, so its caps are not drawn.";
-  // The reader's answer for an overlay the worker's validator refuses, on which the worker refuses every job; a read
-  // with no overlay object; and no settings read at all.
-  // One word per case (issue #988): an overlay that was read and is refused does not load; one nobody could read, and
-  // a view with no overlay, could not be read.
-  const settingsRefused = "The settings overlay does not load, so its caps are not drawn.";
-  for (const settings of [{ path: "/srv/pi/settings.json", invalid: "dailyCap: must be a positive integer" }, { path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, { path: "/srv/pi/settings.json", overlay: null }, { path: "/srv/pi/settings.json", overlay: [] }, null, undefined]) {
-    const what = JSON.stringify(settings) ?? "undefined";
-    const refused = typeof settings?.invalid === "string" && !settings.invalid.startsWith("settings file unreadable");
-    const settingsUnread = refused ? settingsRefused : "The settings overlay could not be read, so its caps are not drawn.";
-    const out = draw(overviewCaps, snapshot({ settings, dollars: { rows: [] } }));
-    assert.ok(out.includes(settingsUnread), `${what}: said`);
-    assert.equal(out.includes("could not be read"), !refused, `${what}: its own word, and not the other`);
-    assert.ok(!out.includes(CAPS_EMPTY_TEXT) && !out.includes("No cap is set"), `${what}: never the empty sentence`);
-    assert.ok(!out.includes("must be a positive") && !out.includes("/srv/pi") && !out.includes("EACCES"), `${what}: never the reader's message or path`);
-    // Beside the dollar windows, read on their own: those are drawn, and the overlay's are not.
-    const beside = draw(overviewCaps, snapshot({ settings }));
-    assert.ok(beside.includes(settingsUnread) && beside.includes('title="Deploy $ today: ') && !beside.includes('title="Jobs ') && !beside.includes("Soft hold"), `${what}: the dollar windows alone`);
-  }
-  // An invalid read that still carries an overlay's keys draws none of them.
-  assert.ok(!draw(overviewCaps, snapshot({ settings: { invalid: "x", overlay: { dailyCap: 40, softHoldPct: 80 } } })).includes('title="Jobs today'));
-  // Read whole: its caps, and no such line.
-  assert.ok(![settingsUnread, settingsRefused].some((line) => draw(overviewCaps, snapshot()).includes(line)));
-});
-
-// ---- Waitlists -------------------------------------------------------------------------------------------------------
-
-test("Waitlists: every reason's jobs in the worker's order, each with its project, id, why and one action", () => {
-  const out = draw(overviewWaitlists, snapshot());
-  assert.match(out, /<svg class="wbar" height="\d+" role="img" aria-label="In line by reason">/);
-  const titles = [...out.matchAll(/<p class="wl__h">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
-  assert.deepEqual(titles, DEFER_BUCKETS.map((b) => DEFER_BUCKET_WORDS[b].title));
-  // A slot a gone job holds: nothing here frees it, so no button says so; a link to the host, on Fleet until the host
-  // page exists, and the sentence that says how the slot frees.
-  // Issue #1298: the job's id opens its run, and the row says what a person can do (the slots), beside its own button.
-  assert.match(out, /<span class="ptag">billing<\/span><a href="\/run\?id=gh-c9e1"><span class="code">gh-c9e1<\/span><\/a><span class="wl__t">build3 has no free job slot\. <span class="code">gh-4a7e<\/span> still holds one of its slots\. What you can do: <span class="wl__do"><a class="link" href="\/settings#cf-settings">Change the slots<\/a><\/span><\/span><a class="btn btn--sm btn--ghost" href="\/fleet">Open Fleet<\/a>/);
-  assert.ok(!out.includes("Free slot") && !out.includes("btn--danger\" href"), "no write, and no link drawn as one");
-  assert.equal(out.split(esc(FREE_SLOT_TEXT)).length, 2, "said once, under the slot group");
-  // Chain: the run it waits for. Edit: its trigger's Edit tab (issue #1359), on the configuration page until that page exists.
-  assert.match(out, /Chained after gh-b3d7; starts when its folder is free<\/span><a class="btn btn--sm btn--ghost" href="\/run\?id=gh-b3d7">Chain<\/a>/);
-  assert.match(out, /<a class="btn btn--sm btn--ghost" href="\/settings">Edit<\/a>/);
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, "trigger-edit": { path: "/automation/triggers/:index/edit" }, host: { path: "/fleet/host" } };
-  const later = draw(overviewWaitlists, snapshot(), { pages });
-  assert.match(later, /href="\/automation\/triggers\/3\/edit">Edit</, "its Edit tab (issue #1359)");
-  assert.match(later, /<a class="btn btn--sm btn--ghost" href="\/fleet\/host\?name=build3">Open build3<\/a>/, "the host's page by its name, once it exists");
-  // Held: how long, and an operator reads the profiles' last answers.
-  assert.match(out, /Held until <time datetime="2026-10-09T07:00:00\.000Z" data-time="exact">2026-10-09 07:00 UTC<\/time>\. Held 2h 14m; last answers: <span class="code">ci-green<\/span> not yet/);
-  // A retry has made attempts: no Cancel. A job that never started: Cancel, a destructive write.
-  assert.match(out, /Attempt 2 of 3 at <time[^>]*>2026-10-08 15:43 UTC<\/time><\/span><\/li>/);
-  assert.match(out, /<span class="code">local-aa01<\/span>.*?<form class="act" data-action="cancel-queued" autocomplete="off"><input type="hidden" name="jobId" value="local-aa01"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm btn--danger" type="submit">Cancel<\/button><\/form>/);
-  // An operator reads an unknown reason's token, in the code face, under its own bucket's title.
-  assert.ok(out.includes(`Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}`));
-  assert.match(out, /<b>A reason this console does not know<\/b><span class="count">1<\/span><\/p><ul class="wl__l"><li><a href="\/run\?id=gh-ee05"><span class="code">gh-ee05<\/span>/);
-  // Past its due with no worker taking it: the reader's sentence, whatever the job recorded. One that never started:
-  // Cancel. A scheduler's next run: no Cancel (the queue refuses to remove it), but its cron trigger's Edit, on the
-  // configuration page until the trigger page exists.
-  // The scheduler's run reads as its trigger and its run time, the raw id in its title.
-  const sched = `repeat:nightly-tidy:${at(15, 30)}`;
-  const schedId = `<span class="code" title="${sched}">nightly-tidy, <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time> run</span>`;
-  assert.match(out, /<span class="code">gh-ff06<\/span><\/a><span class="wl__t">Due since <time datetime="2026-10-08T15:36:08\.000Z" data-time="exact">2026-10-08 15:36 UTC<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><form class="act" data-action="cancel-queued"/);
-  assert.ok(out.includes(`${schedId}</a><span class="wl__t">Due since <time datetime="2026-10-08T15:30:00.000Z" data-time="exact">2026-10-08 15:30 UTC</time>; no worker has taken it. What you can do: <span class="wl__do"><a class="link" href="/fleet">Open Fleet</a></span></span><a class="btn btn--sm btn--ghost" href="/settings">Edit</a></li>`));
-  assert.ok(!out.includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
-  assert.ok(later.includes(schedId) && later.includes('href="/automation/triggers/1/edit">Edit<'), "its trigger by index, once the page exists");
-  assert.match(out, /<div class="qrow"><span class="card__sub">Queues<\/span><span class="qp"><b class="code">pi-jobs<\/b>1 waiting, 8 delayed<\/span>/);
-  assert.match(out, /<span class="qp"><b class="code">@mini2<\/b>paused, 1 held by the pause<\/span>/);
-  assert.match(out, /Scheduled: <span class="code">nightly-tidy<\/span> <time/);
-  // A scheduler whose key the reader refused is left out, never named by BullMQ's job name ("local").
-  const refused = draw(overviewWaitlists, snapshot({ schedulers: [{ key: null, name: "local", pattern: "0 3 * * *", next: Date.UTC(2026, 9, 9, 3, 0), overdueMs: 0 }] }));
-  assert.ok(!refused.includes('<span class="code">local</span>'), "never local");
-  assert.match(out, new RegExp(`${SOFT_HOLD_REFUSED_TEXT} <a href="/runs\\?outcome=refused&amp;reason=soft-hold">3 today</a>\\.`));
-  assert.ok(out.includes(WAITING_UNKNOWN_PROJECT_TEXT));
-});
-
-test("Waitlists: a read cut at its queue bound or inside a queue says the counts are a floor, in one line, for every role", () => {
-  const queues = (n, truncated = () => false) => Array.from({ length: n }, (_, i) => ({ queue: i === 0 ? "pi-jobs" : `pi-jobs@h${i}`, inLine: 0, scheduled: 0, truncated: truncated(i) }));
-  const floorOf = (extra) => {
-    const lines = ["operator", "viewer"].map((role) => [...draw(overviewWaitlists, snapshot({ waiting: waitingOf(WAITING, extra) }), { role }).matchAll(/<p class="card__sub">([^<]*a floor\.)<\/p>/g)].map((m) => m[1]));
-    assert.deepEqual(lines[1], lines[0], "a viewer reads what an operator reads");
-    return lines[0];
-  };
-  assert.deepEqual(floorOf({ byQueue: queues(64), queuesCut: 3, truncated: true }), ["Only the first 64 queues were read; 3 more were not, so the counts are a floor."]);
-  assert.deepEqual(floorOf({ byQueue: queues(64, (i) => i === 5), queuesCut: 1, truncated: true }), ["Only the first 64 queues were read; 1 more was not, and a queue holds more waiting jobs than are read, so the counts are a floor."]);
-  assert.deepEqual(floorOf({ byQueue: queues(4, (i) => i === 2), queuesCut: 0, truncated: true }), ["A queue holds more waiting jobs than are read, so the counts are a floor."]);
-  assert.deepEqual(floorOf({ byQueue: queues(4), queuesCut: 0, truncated: false }), []);
-});
-
-test("Waitlists with its read failed or cut: says so, and never its calm line", () => {
-  const retry = [row({ jobId: "gh-r1", bucket: "retry", why: "retry", known: true, attempt: 2, attempts: 3, attemptsMade: 1, untilAt: NOW + M })];
-  assert.ok(draw(overviewWaitlists, snapshot({ waiting: waitingOf(retry) })).includes(`<b>${WAITLISTS_CALM}</b>`), "read whole: calm");
-  for (const role of ["operator", "viewer"]) {
-    const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }), { role });
-    assert.ok(lost.includes("The waiting jobs could not be read.") && !lost.includes(WAITLISTS_CALM), role);
-    for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }]) {
-      const cut = draw(overviewWaitlists, snapshot({ waiting: waitingOf(retry, extra) }), { role });
-      assert.ok(!cut.includes(WAITLISTS_CALM) && cut.includes("so the counts are a floor."), `${role}: ${JSON.stringify(extra)}`);
-    }
-  }
-});
-
-test("Waitlists for a viewer: the worker's vocabulary, no action, no profile, no slot sentence", () => {
-  const out = draw(overviewWaitlists, snapshot(), { role: "viewer" });
-  assert.ok(!out.includes("data-action") && !out.includes("btn--danger") && !out.includes(">Chain<") && !out.includes(">Edit<") && !out.includes("btn--ghost"));
-  assert.ok(!out.includes("ci-green") && !out.includes(esc(FREE_SLOT_TEXT)));
-  // A reason this console has no words for was recorded: a viewer reads it so, as an operator does, never "No reason
-  // was recorded"; a job with no record at all does read that.
-  const unknown = `<span class="code">gh-ee05</span></a><span class="wl__t">Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}</span>`;
-  assert.ok(out.includes(unknown) && draw(overviewWaitlists, snapshot()).includes(unknown));
-  assert.match(out, /<span class="code">gh-dd04<\/span><\/a><span class="wl__t">No reason was recorded<\/span>/);
-  // Issue #1298: a viewer, who cannot act, reads where an operator changes it, as links to pages, never a button.
-  assert.match(out, /Where an operator changes it: <span class="wl__do"><a class="link" href="\/settings#cf-pause-windows">Edit the pause windows<\/a><\/span>/);
-  assert.ok(!out.includes("What you can do"), "never told to do what a viewer cannot");
-  assert.match(out, /build3 has no free job slot/, "the worker's own sentences are the vocabulary a viewer reads");
-});
-
-test("Waitlists: Cancel only for a job cancel-queued would plan, Edit only where the record names a trigger", () => {
-  const job = (o) => row({ jobId: "gh-x", bucket: "slot", ...o });
-  const cancels = (r) => draw(overviewWaitlists, snapshot({ waiting: waitingOf([r]) })).includes('data-action="cancel-queued"');
-  assert.equal(cancels(job({})), true);
-  for (const bad of [{ attemptsMade: 1 }, { attemptsMade: null }, { stalled: 1 }, { stalled: null }, { recovery: true }, { schedulerNext: true }, { jobId: "bad id" }]) assert.equal(cancels(job(bad)), false, JSON.stringify(bad));
-  const held = row({ jobId: "gh-h", bucket: "check", held: { since: NOW - M, label: null, checks: 1, after: null, answers: [] } });
-  const out = draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) }));
-  assert.ok(!out.includes(">Edit<") && out.includes('data-action="cancel-queued"'), "no trigger: no Edit; it never started: Cancel");
-  // A bucket with nothing for a slot, a run or a check says so once; more than the list shows is counted.
-  const many = Array.from({ length: WAITLIST_ROWS_MAX + 2 }, (_, i) => row({ jobId: `gh-r${i}`, bucket: "retry", why: "retry", known: true, attempt: 2, attempts: 3, attemptsMade: 1, untilAt: NOW + i * M }));
-  const calm = draw(overviewWaitlists, snapshot({ waiting: waitingOf(many) }));
-  assert.ok(calm.includes(`<b>${WAITLISTS_CALM}</b>`));
-  assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([held]) })).includes(WAITLISTS_CALM), "a job held on a check is no calm");
-  assert.ok(calm.includes(`And 2 more waiting for this, not listed: this card lists the first ${WAITLIST_ROWS_MAX} of each reason; <a class="link" href="/fleet#p-delayed">every one is on Fleet</a>.`), "#748's promise: the rest link to Fleet's Delayed card (#1298)");
-  const lost = draw(overviewWaitlists, snapshot({ waiting: { unreachable: true } }));
-  assert.ok(lost.includes("The waiting jobs could not be read.") && lost.includes('class="qrow"'));
-});
-
-test("Waitlists: each action only where its rule holds: the held slot's link, Chain and Edit by bucket, Edit by a cron trigger", () => {
-  const orphanHost = [{ name: "build3", concurrency: "2", jobs: [{ id: "gh-4a7e", p: null, at: NOW - H, o: true }], jobsMore: 0, staleMs: 1000 }];
-  const list = (rows, over = {}, opts = {}) => draw(overviewWaitlists, snapshot({ waiting: waitingOf(rows), ...over }), opts);
-  // A slot row waiting on something a gone job's slot does not free (a size no host fits) is no held slot.
-  const size = list([row({ jobId: "gh-x", bucket: "slot", why: "size-never-fits", known: true, host: "build3" })], { hostBudgets: orphanHost });
-  assert.ok(!size.includes("still holds one of its slots") && !size.includes(">Open Fleet<") && !size.includes(esc(FREE_SLOT_TEXT)));
-  assert.ok(size.includes('data-action="cancel-queued"'));
-  for (const why of ["host-slot", "host-budget"]) assert.ok(list([row({ jobId: "gh-x", bucket: "slot", why, known: true, host: "build3" })], { hostBudgets: orphanHost }).includes(">Open Fleet<"), why);
-  // Past its due a job waits on nothing its record names: Cancel, never the record's Chain or Edit.
-  const due = list([row({ jobId: "gh-x", bucket: "due", why: "chained", known: true, holder: "gh-b3d7", dueAt: NOW - 3 * M }), row({ jobId: "gh-y", bucket: "due", why: "wait-after", known: true, trigger: 2, dueAt: NOW - 3 * M })]);
-  assert.ok(!due.includes(">Chain<") && !due.includes(">Edit<"));
-  assert.equal((due.match(/data-action="cancel-queued"/g) ?? []).length, 2);
-  // A scheduler's run is edited through its cron trigger alone: a label trigger of the same id is not its scheduler.
-  const sched = row({ jobId: `repeat:nightly-tidy:${NOW - M}`, bucket: "due", schedulerNext: true, dueAt: NOW - M });
-  assert.ok(!list([sched], { triggers: { triggers: [{ type: "label", id: "nightly-tidy", index: 5 }] } }).includes(">Edit<"));
-  assert.ok(list([sched]).includes('href="/settings">Edit<'));
-  // And by its own id: beside another cron trigger, a scheduler no trigger is named for gets no Edit; the one named for
-  // it, its own index.
-  const other = row({ jobId: `repeat:hourly-sync:${NOW - M}`, bucket: "due", schedulerNext: true, dueAt: NOW - M });
-  assert.ok(!list([other]).includes(">Edit<"), "nightly-tidy's trigger is not hourly-sync's");
-  const pages = { ...OVERVIEW_LINKS, trigger: { path: "/automation/triggers/:index" }, "trigger-edit": { path: "/automation/triggers/:index/edit" } };
-  const both = { triggers: { triggers: [...snapshot().triggers.triggers, { type: "cron", id: "hourly-sync", index: 3 }] } };
-  assert.ok(list([other], both, { pages }).includes('href="/automation/triggers/4/edit">Edit<'));
-  assert.ok(list([sched], both, { pages }).includes('href="/automation/triggers/1/edit">Edit<'));
-});
-
-test("Waitlists on a read-only console: an operator reads every row and its sentence, and gets no action, link or form", () => {
-  const orphanHost = [{ name: "build3", concurrency: "2", jobs: [{ id: "gh-4a7e", p: null, at: NOW - H, o: true }], jobsMore: 0, staleMs: 1000 }];
-  const rows = [row({ jobId: "gh-a", bucket: "slot", why: "host-slot", known: true, host: "build3" }), row({ jobId: "gh-b", bucket: "run", why: "chained", known: true, holder: "gh-b3d7" }), row({ jobId: "gh-c", bucket: "check", why: "wait-after", known: true, trigger: 2, untilAt: NOW + H }), row({ jobId: "gh-d", bucket: "pause", why: "pause-window", known: true, untilAt: NOW + H })];
-  const out = draw(overviewWaitlists, snapshot({ hostBudgets: orphanHost, waiting: waitingOf(rows) }), { readOnly: true });
-  assert.ok(!out.includes("data-action") && !out.includes(">Chain<") && !out.includes(">Edit<") && !out.includes(">Open Fleet<"));
-  assert.ok(out.includes("still holds one of its slots") && out.includes(esc(FREE_SLOT_TEXT)), "an operator still reads the held slot's sentences");
-});
-
-test("Waitlists' foot: a hold stamped after now says no held time; a fire already past is not scheduled; a floor says at least", () => {
-  const future = row({ jobId: "gh-h", bucket: "check", why: "wait-throttled", known: true, held: { since: NOW + 5 * M, label: null, checks: 1, after: null, answers: [] } });
-  assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([future]) })).includes(". Held"));
-  const past = draw(overviewWaitlists, snapshot({ schedulers: [{ key: "old", name: "old", next: NOW - H }, { key: "soon", name: "soon", next: NOW + H }] }));
-  assert.ok(past.includes('<span class="code">soon</span>') && !past.includes('<span class="code">old</span>'));
-  assert.match(draw(overviewWaitlists, snapshot({ softHoldToday: { count: 2, floor: true } })), />at least 2 today</);
-  assert.match(draw(overviewWaitlists, snapshot({ softHoldToday: { count: 2, floor: false } })), />2 today</);
-  // With a soft hold set, a day with none says so; with none set and none refused, no line.
-  assert.ok(draw(overviewWaitlists, snapshot({ softHoldToday: { count: 0, floor: false } })).includes(`${SOFT_HOLD_REFUSED_TEXT} 0 today.`));
-  assert.ok(!draw(overviewWaitlists, snapshot({ softHoldToday: { count: 0, floor: false }, settings: { overlay: { dailyCap: 40 } } })).includes(SOFT_HOLD_REFUSED_TEXT));
-  // The next fires, soonest first.
-  const order = draw(overviewWaitlists, snapshot({ schedulers: [{ key: "late", name: "late", next: NOW + 2 * H }, { key: "soon", name: "soon", next: NOW + H }] }));
-  assert.ok(order.indexOf('<span class="code">soon</span>') < order.indexOf('<span class="code">late</span>'));
-});
-
-test("Scheduled names a scheduler by its key alone: one whose key the reader refused is left out, whatever its job name", () => {
-  // BullMQ's `name` is the job's ("local" for every cron trigger), so it never stands in for a refused key.
-  const schedulers = [
-    { key: null, name: "local", pattern: "0 * * * *", every: null, next: NOW + 5 * M, overdueMs: 0 },
-    { key: "nightly-tidy", name: "local", pattern: "0 3 * * *", every: null, next: NOW + 9 * M, overdueMs: 0 },
-  ];
-  const line = /Scheduled: (.*?)<\/p>/.exec(draw(overviewWaitlists, snapshot({ schedulers })))?.[1] ?? "";
-  assert.ok(line.includes('<span class="code">nightly-tidy</span>'), "the keyed scheduler is drawn");
-  assert.equal((line.match(/<span class="code">/g) ?? []).length, 1, "and only it");
-  assert.ok(!line.includes("local") && !line.includes("more"), "the refused one is neither named nor counted");
-  // With only the refused one, no Scheduled line at all.
-  assert.ok(!draw(overviewWaitlists, snapshot({ schedulers: schedulers.slice(0, 1) })).includes("Scheduled:"));
-});
-
 test("a scheduler's run is named by its trigger and its run time wherever a row draws its id, the raw id in its title", () => {
   const id = `repeat:hourly-sync:${at(15, 0)}`;
   assert.deepEqual(schedulerRunOf(id), { scheduler: "hourly-sync", at: at(15, 0) });
@@ -1002,25 +473,11 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   assert.deepEqual(schedulerRunOf("repeat:x:9999999999999999"), { scheduler: "x", at: null }, "a slot no date can show");
   const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z" data-time="exact">2026-10-08 15:00 UTC</time> run</span>`;
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
-  assert.ok(draw(overviewWaitlists, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
+  assert.ok(draw(systemLine, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
   // In Needs you the reference is the item's one cut element, so its time is words, never an element inside it.
   assert.ok(draw(homeYou, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes(`<span class="ny__ref" title="${id}">hourly-sync, 2026-10-08 15:00 UTC run</span>`), "a failed scheduler run in Needs you too");
-  const far = draw(overviewWaitlists, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
+  const far = draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
   assert.ok(far.includes('<span class="code">repeat:x:9999999999999999</span>'), "with no date to show, the raw id");
-});
-
-test("Waitlists: a job in the queue of a host the registry no longer names says so, and the Queues line lists that queue", () => {
-  const stray = row({ jobId: "gh-z1", bucket: "slot", why: "host-slot", known: true, host: "zeta", queue: "pi-jobs@zeta" });
-  const waiting = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
-  for (const role of ["operator", "viewer"]) {
-    const out = draw(overviewWaitlists, snapshot({ waiting }), { role });
-    assert.ok(out.includes('. It is in <span class="code">pi-jobs@zeta</span>, whose host is not in the registry'), role);
-    assert.ok(out.includes('<span class="qp"><b class="code">@zeta</b>1 in line, its host not in the registry</span>'), `${role}: the queue the waiting read found it in`);
-    assert.ok(!out.includes("@old"), `${role}: a queue with nothing in line is not listed`);
-  }
-  // A host the registry names is no stray; a registry that could not be read judges none.
-  assert.ok(!draw(overviewWaitlists, snapshot({ waiting: waitingOf([{ ...stray, queue: "pi-jobs@mini2" }]) })).includes("not in the registry"));
-  assert.ok(!draw(overviewWaitlists, snapshot({ waiting, queue: { ...snapshot().queue, fleetDegraded: "x" } })).includes("whose host is not in the registry"));
 });
 
 // ---- why a job waits -------------------------------------------------------------------------------------------------
@@ -1061,8 +518,6 @@ test("waitingSentence is the cancel preview's line (`actions.mjs` waitingLine), 
   for (const r of rows) assert.equal(String(waitingSentence(r)), String(waitingLine(r).bar), r.jobId ?? r.why);
 });
 
-// ---- Hosts -----------------------------------------------------------------------------------------------------------
-
 test("hostSkewText: a host's clock against this console's, both ways, only past the claim's bound", () => {
   assert.equal(hostSkewText({ name: "build3", skewMs: 108_000, staleMs: 120_000, ttlAgeMs: 12_000 }), "build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.");
   assert.equal(hostSkewText({ name: "mini1", skewMs: -95_000, staleMs: 0, ttlAgeMs: 4_000 }), "mini1's clock is about 1m 35s ahead of this console's: Valkey last refreshed its row 4s ago, and its beat is stamped later than that.");
@@ -1071,136 +526,19 @@ test("hostSkewText: a host's clock against this console's, both ways, only past 
   assert.equal(hostSkewText({ name: "x", skewMs: 90_000, staleMs: 100_000, ttlAgeMs: null }), null);
 });
 
-test("Hosts: each host's beat, venues, slots, doctor, queue and pause; the fleet's state and Pause fleet in the head", () => {
-  const snap = snapshot();
-  snap.hostBudgets[0] = { ...snap.hostBudgets[0], staleMs: 2 * M, skewMs: 108_000, ttlAgeMs: 12_000 };
-  snap.hostBudgets[1] = { ...snap.hostBudgets[1], staleMs: 75_000, skewMs: 0, ttlAgeMs: 75_000 };
-  snap.hostBudgets[2] = { ...snap.hostBudgets[2], noExpiry: true };
-  const out = draw(overviewHosts, snap);
-  // mini1 beats late: the head says what it counts, the hosts registered, those beating and BullMQ's connected. build3's
-  // clock runs behind, but Valkey refreshed its row 12s ago: it beats, and its beat's age is Valkey's.
-  assert.match(out, /<h2>Hosts<\/h2><span class="card__sub">3 registered, 2 beating, 3 connected<\/span>/);
-  assert.match(out, /aria-label="beating"><\/span><span class="hostrow__n"><b>build3<\/b>[^]*?<span class="hostrow__beat"><svg[^>]*><use href="#i-beat"><\/use><\/svg>12s<\/span>/, "the skewed host beats, 12s ago");
-  assert.match(out, /<form class="act" data-action="fleet-pause" autocomplete="off"><button class="btn btn--sm btn--danger" type="submit"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"><\/use><\/svg>Pause fleet<\/button><\/form>/);
-  assert.match(out, /<span class="hostrow__n"><b>build3<\/b><span>podman<\/span><\/span>/);
-  assert.match(out, /<span class="hostrow__beat tone-attention">.*?1m 15s<\/span>|<span class="hostrow__beat tone-attention">.*?1m<\/span>/, "a late beat in the attention ink");
-  assert.match(out, /Doctor: Docker daemon unreachable, 3 days old, stale/);
-  assert.match(out, /1 doctor warning/);
-  assert.ok(out.includes(`<span class="faint">${NO_DOCTOR_TEXT}</span>`));
-  assert.match(out, /<span class="code">@build3<\/span> 0 waiting, 1 running/);
-  assert.match(out, /<span class="code">@mini2<\/span> paused, 1 waiting, 1 running/);
-  // The registry's notes in the attention tone, each with its glyph as the doctor's line has its own: never colour alone.
-  const glyph = '<span class="tinted tone-attention"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"></use></svg>';
-  assert.ok(out.includes(`${glyph}${esc("build3's clock is about 1m 48s behind this console's")}`));
-  assert.ok(out.includes(`${glyph}${HOST_NO_EXPIRY_TEXT}</span>`));
-  // Each host's own queue: pause it, or resume it when paused (a paid write); none for a queue the snapshot lacks.
-  assert.match(out, /data-action="queue-pause" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm btn--round btn--danger" type="submit" aria-label="Pause build3">/);
-  assert.match(out, /data-action="queue-resume" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@mini2"><button class="btn btn--sm btn--round btn--paid" type="submit" aria-label="Resume mini2">/);
-  const noQueue = draw(overviewHosts, snapshot({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: {} }] }));
-  assert.ok(!noQueue.includes("queue-pause"));
-  // The fleet paused: Resume fleet, paid, and no Pause; partly paused: named, with both, as Fleet offers them.
-  const paused = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedState: true } }));
-  assert.match(paused, /data-action="fleet-resume".*?btn--paid.*?Resume fleet/);
-  assert.ok(!paused.includes('data-action="fleet-pause"'));
-  const partly = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedPartial: true } }));
-  assert.match(partly, /Partly paused: 1 host queue</, "how many, never which: the Queues line and the host's row name it");
-  assert.match(partly, /<span class="end">.*?data-action="fleet-pause".*?Pause fleet<\/button><\/form><form class="act" data-action="fleet-resume" autocomplete="off"><button class="btn btn--sm btn--paid" type="submit">.*?Resume fleet<\/button><\/form>/);
-  assert.ok(!out.includes('data-action="fleet-resume"'), "nothing paused: no Resume fleet");
-  // A viewer: no write at all.
-  assert.ok(!draw(overviewHosts, snap, { role: "viewer" }).includes("data-action"));
-});
-
-test("Hosts: a partial pause says how many queues are paused, never their names, whatever their length", () => {
-  const long = `build-${"x".repeat(51)}-gpu-03`;
-  const headOf = (queueCounts) => /<div class="card__head">[^]*?<\/div>/.exec(draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, pausedPartial: true }, queueCounts })))?.[0] ?? "";
-  const chip = (queueCounts) => /<span class="chip tone-attention"><svg[^]*?<\/svg>([^<]*)<\/span>/.exec(headOf(queueCounts))?.[1] ?? null;
-  const qc = snapshot().queueCounts;
-  assert.equal(chip(qc), "Partly paused: 1 host queue");
-  const many = [...qc.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, paused: true } : q)), { queue: `pi-jobs@${long}`, paused: true, counts: {} }];
-  assert.equal(chip(many), "Partly paused: 3 host queues");
-  assert.ok(!headOf(many).includes(long) && !headOf(many).includes("@"), "no queue named in the head");
-  assert.equal(chip(qc.map((q) => ({ ...q, paused: q.queue === "pi-jobs" }))), "Partly paused: the shared queue");
-  assert.equal(chip(qc.map((q) => (q.queue === "pi-jobs" ? { ...q, paused: true } : q))), "Partly paused: the shared queue and 1 host queue");
-  assert.equal(chip(qc.map((q) => ({ ...q, paused: false }))), "Partly paused: some queues", "a partial pause no queue count shows");
-  // Each paused queue is named where there is room: the Waitlists' Queues line.
-  assert.ok(draw(overviewWaitlists, snapshot({ queueCounts: many })).includes(`<span class="qp"><b class="code">@${long}</b>paused</span>`));
-});
-
-test("Hosts: the head's count says what it counts: beating hosts, all three where they differ, BullMQ's connected with no row", () => {
-  const head = (snap) => /<h2>Hosts<\/h2><span class="card__sub">([^<]+)<\/span>/.exec(draw(overviewHosts, snap))?.[1] ?? null;
-  assert.equal(head(snapshot()), "3 beating", "every registered host beats, and BullMQ sees no more");
-  assert.equal(head(snapshot({ queue: { ...snapshot().queue, workers: 5 } })), "3 registered, 3 beating, 5 connected");
-  const late = snapshot().hostBudgets.map((h, i) => (i === 0 ? { ...h, staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 } : h));
-  assert.equal(head(snapshot({ hostBudgets: late, queue: { ...snapshot().queue, workers: 2 } })), "3 registered, 2 beating");
-  // No registry row: the workers BullMQ sees, by their own word, never as hosts that beat.
-  assert.equal(head(snapshot({ hostBudgets: [], queue: { ...snapshot().queue, workers: 2 } })), "2 connected");
-  assert.equal(head(snapshot({ hostBudgets: [], queue: { ...snapshot().queue, workers: "unknown" } })), "none registered");
-  assert.equal(head(snapshot({ queue: { ...snapshot().queue, fleetDegraded: "x" } })), "as last seen");
-});
-
-test("Hosts: a beat exactly a minute old is fresh; a host's own queue is the one named for it, never a name that ends the same", () => {
-  const fresh = draw(overviewHosts, snapshot({ hostBudgets: [{ name: "build3", concurrency: "2", jobs: [], staleMs: BEAT_FRESH_MS }] }));
-  assert.ok(fresh.includes('aria-label="beating"') && !fresh.includes("hostrow__beat tone-attention"));
-  const named = draw(overviewHosts, snapshot({ hostBudgets: [{ name: "ild3", concurrency: "2", jobs: [], staleMs: 1 }], queueCounts: [{ queue: "pi-jobs@build3", paused: false, counts: {} }, { queue: "pi-jobs@ild3", paused: false, counts: {} }] }));
-  assert.match(named, /name="queue" value="pi-jobs@ild3"/);
-  assert.ok(!named.includes('value="pi-jobs@build3"'));
-});
-
-test("Hosts: no worker online leads; stale beats are the softer note; an unread registry is said, never as empty", () => {
-  const none = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, workers: "unknown" }, hostBudgets: [] }));
-  assert.ok(none.includes(NO_WORKER_TEXT) && none.includes(HOSTS_EMPTY.body));
-  assert.match(none, /<a class="btn btn--sm" href="\/fleet">Open Fleet<\/a>/);
-  const stale = draw(overviewHosts, snapshot({ hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 })) }));
-  assert.ok(stale.includes(STALE_BEATS_TEXT) && !stale.includes(NO_WORKER_TEXT));
-  const blind = draw(overviewHosts, snapshot({ queue: { ...snapshot().queue, fleetDegraded: "registry unreadable at 10.9.9.9" } }));
-  assert.ok(blind.includes(REGISTRY_UNREAD_TEXT) && !blind.includes("10.9.9.9") && !blind.includes(NO_WORKER_TEXT));
-  assert.match(blind, /<span class="card__sub">as last seen<\/span>/);
-  const empty = draw(overviewHosts, snapshot({ hostBudgets: [], queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } }));
-  assert.ok(empty.includes(REGISTRY_UNREAD_TEXT) && !empty.includes(HOSTS_EMPTY.body), "no row read: not known, never no host registered");
-});
-
-// Issue #737: the Hosts row follows Running's rule over a registry that could not be read this tick.
-test("Hosts over an unread registry: every row's dot judges nothing and its age is as last seen, as Running's slots are", () => {
-  const late = snapshot().hostBudgets.map((h, i) => (i === 0 ? { ...h, staleMs: BEAT_FRESH_MS + 15_000, ttlAgeMs: BEAT_FRESH_MS + 15_000 } : h));
-  const read = draw(overviewHosts, snapshot({ hostBudgets: late }));
-  assert.match(read, /aria-label="beat late"/, "a registry read this tick judges the beat");
-  assert.match(read, /hostrow__beat tone-attention/);
-  const blind = draw(overviewHosts, snapshot({ hostBudgets: late, queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } }));
-  const rows = blind.match(/<li class="hostrow">[^]*?<\/li>/g) ?? [];
-  assert.equal(rows.length, late.length, "the rows last seen are drawn");
-  assert.equal(BEAT_NOT_READ_WORDS, "beat not read");
-  for (const row of rows) {
-    assert.ok(row.startsWith(`<li class="hostrow"><span class="dot tone-idle" role="img" aria-label="${BEAT_NOT_READ_WORDS}"></span>`), row);
-    assert.match(row, new RegExp(`<span class="hostrow__beat"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-beat"></use></svg>${LAST_SEEN_WORDS}</span>`), row);
-  }
-  assert.doesNotMatch(blind, /aria-label="(?:beating|beat late)"|hostrow__beat tone-attention/, "no beat judged fresh or late from a read that did not happen");
-  // Running says the same of the same rows.
-  assert.ok(draw(overviewActive, snapshot({ hostBudgets: late, queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } })).includes(`: ${LAST_SEEN_WORDS}`));
-});
-
-test("a hostile value from another host is text: a doctor label, a host name and a venue are escaped", () => {
-  const evil = "<img src=x onerror=alert(1)>";
-  const snap = snapshot({ doctor: { hosts: [{ name: "build3", ageMs: H, counts: { ok: 1, warn: 0, fail: 1 }, checks: [{ id: "docker.1", level: "fail", label: evil }], more: 0 }], more: 0 } });
-  snap.hostBudgets[1] = { ...snap.hostBudgets[1], name: "<b>m</b>", backends: { blessed: [evil] } };
-  for (const render of [overviewHosts, overviewActive, homeYou]) {
-    const out = draw(render, snap);
-    assert.ok(!out.includes("<img") && !out.includes("<b>m</b>"), render.name);
-  }
-});
-
 // ---- the first run ---------------------------------------------------------------------------------------------------
 
 const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
 
 test("first run: the checklist leads Home, its panels under it, and gives way as soon as a run is on record", () => {
-  // Issue #1356: the System page's six wait on the overview while the checklist stands; Home's panels are drawn under it
+  // Issue #1356: the timeline waits while the checklist stands; Home's panels are drawn under it
   // (the WorkHome card's First run).
-  for (const render of SIX) assert.equal(draw(render, fresh()), "", render.name);
+  assert.equal(draw(overviewTimeline, fresh()), "");
   for (const render of HOME) assert.notEqual(draw(render, fresh()), "", render.name);
   for (const render of SETUP) assert.notEqual(draw(render, fresh()), "", render.name);
   const ran = fresh({ runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
   for (const render of SETUP) assert.equal(draw(render, ran), "", render.name);
-  for (const render of [...SIX, ...HOME]) assert.notEqual(draw(render, ran), "", render.name);
+  for (const render of [overviewTimeline, ...HOME]) assert.notEqual(draw(render, ran), "", render.name);
 });
 
 test("first run: the progress, each step's tile, word and sentence, and an operator's commands and the one primary", () => {
@@ -1320,8 +658,8 @@ test("Needs you: a used-up subscription past its retest, a sign-in to renew, a w
   assert.match(out, /<b class="ny__t">Trigger #5 answers its wait check unreadably; 1 job waits<\/b>/);
   for (const absent of ["chatgpt-fresh", "claude-trial", "claude-team", "Trigger #6"]) assert.ok(!out.includes(absent), `${absent}: the retest is still ahead, a trial is granted, a reset is known, or the check failed twice only`);
   assert.equal(String(overviewHeadline(viewOf(s))), "Needs you: 4 to fix. 4 jobs running.");
-  // In line says the same of those jobs: a person-only wait is no wait that clears itself.
-  assert.match(draw(overviewWaiting, s), /<b>Time or check<\/b>: 3 on a used-up subscription, 2 on a subscription used up six hours or more, 4 other<\/p>/);
+  // System's In line says the same of those jobs: a person-only wait is no wait that clears itself.
+  assert.match(draw(systemLine, s), /Mostly: 3 on a used-up subscription, 2 on a subscription used up six hours or more, 4 other\.<\/p>/);
 });
 
 test("All clear is never said over a waiting list read only in part, nor over a subscription state nobody read while a job waits on one", () => {

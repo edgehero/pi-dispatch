@@ -188,27 +188,27 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const key of ["overview.operator", "overview.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
     assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question, 1 roadmap to decide and 2 to fix\. 4 jobs running\.<\/span>/, key);
-    // Issue #1356: the machinery is the System page's now, and drawn there whole (below).
-    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(!first[key].html.includes(`id="${id}"`), `${key}: no ${id}`);
+    // Issue #1360: the machinery is the System page's, and drawn there whole (below).
+    assert.ok(!first[key].html.includes('id="p-ws-'), `${key}: no panel of System`);
   }
   for (const key of ["system.operator", "system.viewer"]) {
     assert.match(first[key].html, /<body data-page="system" data-now="\d{13}" data-live="system" data-query="">/, key);
     assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><\/div>/, `${key}: the System heading current`);
-    for (const id of ["p-waiting", "p-active", "p-caps", "p-waitlists", "p-hosts"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
-    // Issue #1298: seven, a model pool's wait and a repository limit's among them; each row with jobs says what they wait
-    // on and links to its own group in Waitlists.
-    assert.match(first[key].html, /<p class="kpi"><b>7<\/b><span>jobs waiting to start<\/span><\/p>/, `${key}: seven in line`);
-    for (const [word, n, bucket] of [["Free slot", 2, "slot"], ["Another run", 1, "run"], ["Time or check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<span>${word}</span><span class="end"><b>${n}</b></span><a class="rowpill__act" href="#wl-${bucket}">See why</a>`), `${key}: ${word} ${n}`);
-    assert.match(first[key].html, /<p class="card__sub"><b>Time or check<\/b>: 1 held until a time, 1 on models cooling down<\/p>/, `${key}: what the time-or-check jobs wait on`);
+    for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
+    // Issue #1298: seven, a model pool's wait and a repository limit's among them; each fold's title says what its
+    // jobs wait on, and what they mostly wait for.
+    assert.match(first[key].html, /<h2>In line<\/h2><span class="wf-card__sub">7 jobs<\/span>/, `${key}: seven in line`);
+    for (const [word, n, bucket] of [["Waiting for a free slot", 2, "slot"], ["Waiting for another run to finish", 1, "run"], ["Waiting on a time or a check", 2, "check"], ["Retry backoff", 2, "retry"]]) assert.match(first[key].html, new RegExp(`<details class="wf-fold" id="wl-${bucket}" data-live-fold><summary><svg[^]*?</svg><b>${word}</b><span>${n}</span></summary>`), `${key}: ${word} ${n}`);
+    assert.match(first[key].html, /Mostly: 1 held until a time, 1 on models cooling down\./, `${key}: what the time-or-check jobs wait on`);
   }
-  assert.ok(system.includes('<span class="code">gh-c9e1</span></a><span class="wl__t">build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm btn--ghost" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
-  assert.ok(system.includes('<span class="code">gh-d4f0</span></a><span class="wl__t">Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm btn--ghost" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
-  assert.ok(system.includes('<span class="code">gh-71b2</span></a><span class="wl__t">Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z" data-time="exact">'), "the retry, its backoff from the worker's record");
+  assert.ok(system.includes('<span class="code">gh-c9e1</span></a></span><span>build3 has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-settings">Change the slots</a></span></span><a class="btn btn--sm" href="/fleet/host?name=build3">Open build3</a>'), "the slot gh-4a7e still holds, its host detail link, and what a person can do");
+  assert.ok(system.includes('<span class="code">gh-d4f0</span></a></span><span>Chained after gh-b3d7; starts when its folder is free</span><a class="btn btn--sm" href="/run?id=gh-b3d7">Chain</a>'), "the chained job");
+  assert.ok(system.includes('<span class="code">gh-71b2</span></a></span><span>Attempt 2 of 3 at <time datetime="2026-10-08T15:43:08.000Z" data-time="exact">'), "the retry, its backoff from the worker's record");
   // Issue #1298: the model pool's wait names each model, what holds it and until when; the limit's names its row.
   assert.ok(system.includes('Its pool: <span class="code">openai/gpt-5.5</span> subscription used up until <time datetime="2026-10-08T18:00:00.000Z" data-time="exact">2026-10-08 18:00 UTC</time>; <span class="code">openrouter/anthropic/claude-sonnet-5.5</span> cooling down until <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">2026-10-08 15:52 UTC</time>. The first frees up at <time datetime="2026-10-08T15:52:00.000Z" data-time="exact">'), "the pool's models");
   assert.ok(system.includes('The limit <span class="code">github:acme/web</span>, 6 at once. What you can do: <span class="wl__do"><a class="link" href="/settings#cf-scoped-limits">Change the limit</a></span>'), "the limit row, by name, for an operator");
   assert.ok(first["system.viewer"].html.includes("A limit on its repository or folder, 6 at once.") && !first["system.viewer"].html.includes("github:acme/web</span>, 6 at once"), "a viewer reads the kind of limit, never its scope");
-  assert.ok(!first["system.viewer"].html.includes('btn--ghost" href="/fleet">Open Fleet</a>') && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
+  assert.ok(!/<section id="p-ws-line" data-panel>[^]*?class="btn[^]*?<\/section>/.test(first["system.viewer"].html.slice(0, first["system.viewer"].html.indexOf('id="p-ws-limits"'))) && !first["system.viewer"].html.includes(">Edit</a>"), "a viewer is offered no action");
   // Issue #1356: the timeline on its own page, its other grouping through its query.
   assert.match(first["timeline-host.operator"].html, /<a href="\/timeline">Project<\/a><a href="\/timeline\?rows=host" aria-current="page">Machine<\/a>/, "the other grouping, through the query (24h, the default, left out)");
   assert.match(first["timeline-host.operator"].html, /<body data-page="timeline" data-now="\d{13}" data-live="timeline" data-query="rows=host&amp;zoom=24h">/);

@@ -48,7 +48,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   SandboxesScreen: 771,
   RunWorkspace: 790, RunWorkspaceStates: 790,
   RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800,
-  ZeroTouchScreen: 777, ZeroTouchViewer: 777, ZeroTouchPhone: 777,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
   ConfigScreen: 750,
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
@@ -114,6 +113,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
   WorkResidentEdit: 1359,
+  // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
+  // WorkZeroTouch card, which took the ZeroTouch cards (#777).
+  WorkSystem: 1360, WorkZeroTouch: 1360,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,

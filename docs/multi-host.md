@@ -604,11 +604,11 @@ host's first beat never reads that way, since the reader finds rows through the 
 name only after setting the expiry. A row with no expiry is one a beat did not finish: for a moment, when a beat
 writes again a row that expired while its name was still listed, and for good when the worker died between writing the
 row and setting its expiry. A reader that cannot ask, or a key that went between the two reads, leaves all three
-unknown. The console's System page says two of them on its Hosts card: a host whose clock is more than 30 seconds out, by
+unknown. The console's System page says two of them on its Machines card: a host whose clock is more than 30 seconds out, by
 how much, and a host whose row has no expiry ([console.md](console.md#home)). And it takes the first as a
 host's check-in age: every beat sets the row's expiry again, so how long ago that was is how long ago the host beat,
 whatever its clock says. Whether a worker is online, the slots the System page draws as free, each host's row and age on
-its Hosts card, its first-run checklist, the fleet page's hosts table, the `lastBeatAgeMs` of
+its Machines card, its first-run checklist, the fleet page's hosts table, the `lastBeatAgeMs` of
 [`/api/state`](console.md#the-state-api) and the `/dispatch` panel's hosts view all go by that age, so a host whose
 clock runs behind still checks in on time there (and its line says its clock is behind); where the reader could not
 ask, the age is the console's clock against the host's beat time, as before. Nothing else decides on them: the

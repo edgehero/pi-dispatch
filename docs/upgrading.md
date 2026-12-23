@@ -415,6 +415,15 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 
 What it stores is [below](#next-release).
 
+### System and Zero touch in the one layout
+
+**System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
+why, every limit and Pause everything (#1360, [System](console.md#system)). New on it: the next pause window and the next three
+schedules, and the limits of single projects, repositories and folders. **Zero touch** has its numbers, the questions, each
+project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). Both keep their address and every action they
+had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
+needs doing.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0

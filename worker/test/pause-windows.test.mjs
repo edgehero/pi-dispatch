@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope } from "../src/pause-windows.mjs";
+import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope, windowEndAt, windowStartAfter } from "../src/pause-windows.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 
 const wrap = (windows) => JSON.stringify({ windows });
@@ -258,4 +258,41 @@ test("a pause holds a job until a second before it ends, so a boundary tick neve
 	assert.equal(pauseHolds({ until: at + 1001 }, at), true);
 	assert.equal(pauseHolds({ until: at + 1000 }, at), false);
 	assert.equal(pauseHolds({ until: at }, at), false);
+});
+
+// ── the next start (issue #1360) ────────────────────────────────────────────────────────────────────────
+
+test("windowStartAfter names the first start after an instant, never the window that is open, in the window's own zone", () => {
+	const [daily] = parse([{ scope: "*", from: "18:00", to: "20:00" }]);
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 15)), UTC(2026, 10, 8, 18));
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 18)), UTC(2026, 10, 9, 18), "the start itself is not after itself");
+	assert.equal(windowStartAfter(daily, UTC(2026, 10, 8, 19)), UTC(2026, 10, 9, 18), "open now: the next day's");
+	// 02:00 in Amsterdam is 00:00 UTC in summer time and 01:00 after the clocks go back on 25 October 2026.
+	const [night] = parse([{ scope: "*", from: "02:00", to: "06:00", tz: "Europe/Amsterdam" }]);
+	assert.equal(windowStartAfter(night, UTC(2026, 10, 8, 15)), UTC(2026, 10, 9, 0));
+	assert.equal(windowStartAfter(night, UTC(2026, 10, 25, 15)), UTC(2026, 10, 26, 1));
+});
+
+test("windowStartAfter keeps a window's weekdays and dates, and is null where no start falls within the days asked", () => {
+	// 8 October 2026 is a Thursday.
+	const [monday] = parse([{ scope: "*", from: "09:00", to: "10:00", days: ["mon"] }]);
+	assert.equal(windowStartAfter(monday, UTC(2026, 10, 8, 15)), UTC(2026, 10, 12, 9));
+	assert.equal(windowStartAfter(monday, UTC(2026, 10, 8, 15), { days: 3 }), null);
+	const [thursday] = parse([{ scope: "*", from: "09:00", to: "10:00", days: ["thu"] }]);
+	assert.equal(windowStartAfter(thursday, UTC(2026, 10, 8, 15)), UTC(2026, 10, 15, 9), "a week later, inside the default");
+	const [dated] = parse([{ scope: "*", from: "22:00", to: "06:00", dateFrom: "2026-10-10", dateTo: "2026-10-10" }]);
+	assert.equal(windowStartAfter(dated, UTC(2026, 10, 8, 15)), UTC(2026, 10, 10, 22));
+	assert.equal(windowStartAfter(dated, UTC(2026, 10, 10, 23)), null, "its one night has started");
+	const [past] = parse([{ scope: "*", from: "22:00", to: "06:00", dateTo: "2026-10-01" }]);
+	assert.equal(windowStartAfter(past, UTC(2026, 10, 8, 15)), null);
+});
+
+test("windowStartAfter and windowEndAt agree: a minute into the start it names, the window is open", () => {
+	const formatters = new Map();
+	for (const w of parse([{ scope: "*", from: "22:00", to: "06:00", tz: "America/New_York", days: ["fri", "sun"] }, { scope: "acme/web", from: "00:00", to: "12:00", tz: "Asia/Tokyo" }])) {
+		const start = windowStartAfter(w, UTC(2026, 10, 8, 15), { formatters });
+		assert.equal(windowEndAt(w, start - 60_000), null);
+		assert.ok(windowEndAt(w, start + 60_000) > start);
+	}
+	assert.equal(formatters.size, 2, "the caller's formatter cache is used");
 });

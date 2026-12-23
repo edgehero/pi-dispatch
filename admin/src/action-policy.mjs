@@ -74,7 +74,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "cancel-queued": rule("unattended", "Removal prevents a queued start.", "dispatch_cancel"),
   // Issues #1336 and #1337: a person's levers on a wait. Start now skips a date or a wait check someone chose, and starts a
   // run that may spend; a cleared cooldown sends jobs back to a provider that refused them. The agent names the page.
-  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or Waitlists."),
+  "start-now": rule("person", "Skipping a job's date or its wait check is a person's choice, on the job's page or the System page's In line."),
   "cooldown-clear": rule("person", "Sending jobs back to a model that failed is a person's choice, on Models."),
   "cancel-held": rule("unattended", "Removal prevents a held start.", "dispatch_cancel", "dispatch_wait_cancel"),
   "cancel-all-held": rule("unattended", "Removal prevents held starts.", "dispatch_cancel"),

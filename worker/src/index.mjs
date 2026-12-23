@@ -955,7 +955,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// it would turn the removal of a date label, a cancel, into "run now". So it ends `deferred-start-pending` with a
 		// record and no comment, and wakes the hold, which reads the item and ends or holds on as the item now says. Free
 		// (one read of the item's index), before anything is held or spent. To run now instead, the date label comes off,
-		// the hold leaves the Waitlists, and then the job label goes on again (docs/wait-for.md).
+		// the hold leaves the console's In line, and then the job label goes on again (docs/wait-for.md).
 		// Issue #1309 part 4: when this job was asked for, as far as it knows alone (its queue time, or a later Start now), and
 		// the one way it ends because another live job carries its request: that time, and every time a request joined THIS
 		// job, go to the other one first (ask-time.mjs), so a job whose item closed is judged by the newest of them. False

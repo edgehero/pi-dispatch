@@ -329,6 +329,21 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
+  // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
+  "p-waiting": "p-ws-line",
+  "p-waitlists": "p-ws-line",
+  "p-active": "p-ws-machines",
+  "p-hosts": "p-ws-machines",
+  "p-caps": "p-ws-limits",
+  // Issue #1360: Zero touch's cards of #777.
+  "p-zt-rate": "p-wzt-numbers",
+  "p-zt-streak": "p-wzt-numbers",
+  "p-zt-wait": "p-wzt-numbers",
+  "p-zt-handled": "p-wzt-numbers",
+  "p-zt-projects": "p-wzt-projects",
+  "p-zt-causes": "p-wzt-rules",
+  "p-zt-questions": "p-wzt-asks",
+  "p-zt-fixes": "p-wzt-fixed",
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

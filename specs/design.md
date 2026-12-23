@@ -20069,6 +20069,18 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
+  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` draws the WorkSystem card's seven panels from the
+    reads the holding page made, and the five renderers it borrowed (`overviewWaiting`, `overviewActive`, `overviewCaps`,
+    `overviewWaitlists`, `overviewHosts`) and the waitlist bar are gone. ONE LIST OF PROBLEMS: Needs a look draws `healthOf`,
+    the list Home's health line counts, and the page judges no host itself. WHEN THE NEXT PAUSE WINDOW STARTS is
+    `windowStartAfter` in the worker's `pause-windows` leaf, beside the end the worker holds a job to, so a zone, a day and a
+    clock change are read one way. FOLDS THAT DO NOT HOLD THE PAGE: an open fold keeps a live panel from being swapped, since
+    a person may be typing in it; System's folds hold buttons only and are most of the page, so each is marked `data-live-fold`,
+    is swapped, and stays open by its title. THE SOFT HOLD'S LINE stands on the deployment's job counts alone, where the worker
+    refuses from it. Departures from the card: the sentence counts jobs, a fold is titled in the worker's words for a wait, and a
+    limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
+    health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
+    open fold, which left the machines as they were for as long as one was open.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
     draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
@@ -23182,7 +23194,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   (`admin/src/console/wait-words.mjs`) turns a waiting row and what the page already read (the scoped limits, the parsed
   pause windows, the subscription connections, the triggers, the reader's role) into parts, never html: the worker's
   sentence, what holds the job, when that frees up, and what a person can do (a page, or a command on a host). The console
-  draws the parts as html, the cancel preview and the fleet chat as text, so the Overview's In line and Waitlists, Fleet's
+  draws the parts as html, the cancel preview and the fleet chat as text, so the System page's In line, Fleet's
   Delayed card, the host page, the timeline, a queued job's run page and the preview cannot drift. A table keyed by
   every reason in `DEFER_WHYS` says each one's phrase, whether it clears by itself and its levers, so a new reason must
   say them before it ships. A reference that resolves to nothing in the page's copy of a file says so ("a limit row no
@@ -23749,7 +23761,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
   ticket. A narrow console-only append action respects the instruction tool prohibition. The fix stores a typed
   occurrence predicate and safe change metadata, not question or instruction text. Compare equal elapsed spans and
   state coverage and run exposure; untouched refusals and unanswered repeated questions still count.
-- **Presentation**: the on-demand Zero touch tab uses the three published cards, native project disclosure and GET
+- **Presentation**: the on-demand Zero touch tab uses the WorkZeroTouch card (since #1360; the three cards of #770 before),
+  one markup for a wide page and a phone, native project disclosure and GET
   window/scope navigation. Viewer projection happens before rendering. No question or model-written name reaches a
   list, panel, generic tool result or state API. #771 and #772 remain separate, with honest deferred dispositions.
   AMENDED 2026-11-21 (#962): the report has a third state, `not-started`, beside `ready` and `unavailable`. A touch
@@ -28169,3 +28182,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1360, System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System from its card": one list of problems with Home, the next pause window from the worker's own leaf, folds that do not hold a live page, where the soft hold's line stands, the departures from the card and what was rejected. **`DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` AMENDED**, Presentation: the WorkZeroTouch card in place of the three. **UNCHANGED, checked**: `INT-CONSOLE-EVENT-STREAM` (System is live as it was, Zero touch is not), `DES-WORK-LANES`. |

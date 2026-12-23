@@ -2915,6 +2915,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the
+  one shell and the card's order: the state in a sentence (`p-ws-state`: running, paused or which part is, the problems
+  counted, the jobs that run and wait, the day's spend); Needs a look (`p-ws-problems`: the problems Home's health line counts,
+  from one list, each with what it stops and its way out, and by name what was not read); the machines (`p-ws-machines`: each
+  one's slots and what is wrong with its row, and folded its beat, doctor result, own queue and that queue's Pause or Resume);
+  In line (`p-ws-line`: a fold a reason with its count and first five jobs, each with why it waits and its one action; Scheduled
+  next, the pause window that is on or the next within a week and the next three schedules; and what each queue holds); Limits
+  (`p-ws-limits`: every cap the console reads with what is used of it, the soft hold's line on the deployment's job counts and
+  how many it refused today, the plans); the pages under this one (`p-ws-deeper`); and the kill switch (`p-ws-pause`). Every
+  action the holding page had (the fleet's and a host's pause and resume, Start now, Clear cooldown, Cancel) shall stand
+  there with the preview it had, and the kill switch where nothing could be read too (#1035). A count is whole, an empty
+  sentence or a green state is drawn, and the pill is Live, only over reads made whole: the page's own additions to that are
+  the residents' status, the pause windows, the scoped limits, the dollar counters and what the soft hold refused. A viewer
+  reads every count, reason and limit and no form, and never a wait check's profiles; a read-only console draws no form and
+  says so. An open fold shall not hold its panel's updates back, and shall stay open through them. A link to one of the
+  five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
+  `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
+  `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
 - **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
   (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
@@ -3401,7 +3419,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
   (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
   be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
-  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card.
+  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card
+  (built 2026-12-23: this requirement's first bullet).
   The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
   `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
@@ -7584,8 +7603,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-ZERO-TOUCH-RATE
 
-- **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its cards are
-  `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone`.
+- **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its card is
+  `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
+- **AMENDED 2026-12-23 (#1360), the page from its card**: `/runs/zero-touch` shall draw five panels in the card's order: the
+  numbers (`p-wzt-numbers`: the window's choice, its cover, touches per 10 attempts with the change, the weekly line over the
+  5% goal and a word, attempts with no person, questions, approvals, the streak, the wait for a person, the drafts); the
+  questions runs keep asking (`p-wzt-asks`, an operator's: the groups, their name, Add to instructions, the paid grouping
+  job, a fixed group with "none since"); each project (`p-wzt-projects`: a meter with the goal's tick, the change, the days
+  since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzt-fixed`: each before and
+  after over equal spans, and its undo); and what counts as a touch (`p-wzt-rules`: the six causes on one scale, each with a
+  link to its fix). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
+  as the report's code. With nothing to count the numbers panel shall stand alone and say why once. What #1314 adds shall be a
+  tile that names it, never a number. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
+  `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouch ledger.
 - **Statement**: Runs has a second, Zero touch tab over 7, 30 or 90 days, per project and repository or local folder.
   It shows the share of ended workload runs that needed a person, the weekly trend, zero-touch streaks, hours waiting
   for a person, causes, operator-only question groups and explicitly linked fixes.
@@ -15922,3 +15952,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1360, System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "System from its card": the seven panels of `/system`, what each says and does, what keeps the pill from Live, and the old panels' anchors; the System holding page's bullet points to it. **`REQ-ZERO-TOUCH-RATE` AMENDED**, NEW bullet "the page from its card": its five panels, the goal's words, a cover's reasons in words, #1314 as a tile. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (every action of both pages with its preview, tier and audit row), `REQ-CONSOLE-SECURITY` (what a viewer reads), `REQ-SCOPED-PAUSE-WINDOWS` (what a window holds and when it ends; when the next one starts is read from the same file), `REQ-SCOPED-LIMITS`, `REQ-FLEET-CHAT` (its read of what waits). |

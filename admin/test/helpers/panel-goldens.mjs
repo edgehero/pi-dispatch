@@ -952,19 +952,29 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview" } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
   const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
   for (const { id, html: inner } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${inner}</`), `${name}: panel ${id}`);
   return markLive(String(page.html), "on");
 }
 
-/** Issue #1356: the System page, where the overview's machinery is held (In line, Running, Caps, Waitlists, Hosts). */
-const systemLive = (snapshot, opts = {}) => overviewLive(snapshot, { ...opts, page: "system" });
+/** Issue #1360: what the System page reads beside the overview: the pause windows, and the limits of single scopes with their counters. */
+const SYSTEM_FILES = Object.freeze({
+  pauseWindows: { windows: [
+    { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC", days: null, fromMin: 1080, toMin: 1200 },
+    { scope: "*", from: "02:00", to: "06:00", tz: "Europe/Amsterdam", days: null, fromMin: 120, toMin: 360 },
+  ] },
+  scopedLimits: { limits: [{ scope: "github:acme/api", day: 10, week: 40 }, { scope: "/srv/clients/acme-site", day: 4 }] },
+  scopedBudget: { rows: [{ scope: "github:acme/api", day: 10, week: 22 }, { scope: "/srv/clients/acme-site", day: 1 }] },
+});
+
+/** The System page (issue #1360, the WorkSystem card; #1356 held the overview's machinery there until then). */
+const systemLive = (snapshot, opts = {}) => overviewLive(snapshot === null ? null : { ...SYSTEM_FILES, ...snapshot }, { ...opts, page: "system" });
 
 /**
  * Issue #1356: Needs you with what an operator's load reads of its requests (the WorkNeedsYou card's api#131 and
@@ -1018,6 +1028,13 @@ const NY_FLEET = (snapshot) => ({
   requestTexts: async () => ({ texts: NY_TEXTS }),
 });
 const nySnapshot = () => overviewSnapshot({ parked: NY_PARKED });
+
+/** Every read behind the System page that can fail alone, failed. */
+const SYSTEM_UNREAD = Object.freeze({
+  waiting: { unreachable: true }, active: [], activeUnreachable: true, doctor: { unreachable: "timeout" }, dollars: { rows: [], unreachable: "timeout" }, budget: null, softHoldToday: null,
+  settings: { path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, spendByHour: null,
+  pauseWindows: { windows: [], unreadable: true }, scopedLimits: { limits: [], unreadable: true }, scopedBudget: { rows: [] },
+});
 
 /** The overview's problem state with only bucket `bucket`'s jobs in line. */
 const waitlist = (bucket) => systemLive(overviewSnapshot({
@@ -2111,12 +2128,12 @@ const DRAW = {
   "confirm-preview-long-names.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host, LONG_NAMES.peer]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
   },
   "confirm-preview-long-queue.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("queue-pause", { queue: `pi-jobs@${LONG_NAMES.peer}` });
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "queue-pause, long name") });
+    return openSlotAfter(await systemLive(snap), "p-ws-machines", { lift: true, fold: "Health, queues and pauses", inner: answerHtml(answer, 200, "queue-pause, long name") });
   },
   // The kill switch reached one Valkey and not the other: the one refusal that never says nothing was changed.
   "confirm-refused-partial.operator": async () => {
@@ -2139,12 +2156,12 @@ const DRAW = {
   "confirm-preview-start-now.operator": async () => {
     const plan = { jobId: "gh-77c2", queue: "pi-jobs", why: "wait-hold", skip: "check", recordedAt: NOW, untilAt: NOW + 4 * MIN, target: "acme/web#88", profiles: ["ci-green"], afterAhead: false, waiting: WAITING_BY_BUCKET.check[1] };
     const answer = await actionWorld({ rm: { planStartNow: async () => ({ plan }) } }).preview("start-now", { jobId: "gh-77c2", queue: "pi-jobs" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "start-now") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "start-now") });
   },
   // Issue #1337: a model's cooldown cleared from Models: its end and the jobs that wait on it.
   "confirm-preview-cooldown-clear.operator": async () => {
     const answer = await actionWorld({ rm: { planCooldownClear: async ({ model }) => ({ plan: { model, kind: "rate-limited", until: NOW + 25 * MIN } }) }, fleet: { snapshot: async () => ({ waiting: waitingOf(WAITING_BY_BUCKET.check) }) } }).preview("cooldown-clear", { model: "anthropic/claude-sonnet-5-5" });
-    return openSlotAfter(await waitlist("check"), "p-waitlists", { inner: answerHtml(answer, 200, "cooldown-clear") });
+    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "cooldown-clear") });
   },
   // The same cancel, confirmed after the job started: refused, nothing changed, and a way to look again.
   "confirm-refused-started.operator": async () => {
@@ -2239,6 +2256,14 @@ const DRAW = {
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
+  // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
+  // behind it failed: each says so, and none draws a 0 or a calm line.
+  "system-problems.operator": async () => systemLive(overviewSnapshot()),
+  "system-problems.viewer": async () => systemLive(overviewSnapshot(), { session: VIEWER }),
+  "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
+  "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
+  "system-unread.operator": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD)),
+  "system-unread.viewer": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD), { session: VIEWER }),
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),
   "system-all-clear.viewer": async () => systemLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #917: the owner decision a review asked, beside the parked run: purple in Needs you with its cue's words and its
@@ -2302,12 +2327,12 @@ const DRAW = {
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
   },
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-hosts", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

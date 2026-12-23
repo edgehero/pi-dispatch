@@ -624,10 +624,10 @@ read from the environment only, and only by the owner host, so set it on every h
 
 When a window the job's Claude model is checked against stands at or above the reserve, only jobs whose trigger sets
 `run.quotaReserve: true` start ([triggers](triggers.md#using-the-subscription-quota-reserve)). Every other job waits.
-It is not refused: it waits, at no cost, with the reason `subscription-reserve` on the console's waitlists ("The
+It is not refused: it waits, at no cost, with the reason `subscription-reserve` in the System page's In line ("The
 subscription account is at or above its quota reserve"), and asks again at the window's reset or after five minutes,
 whichever is sooner. When a random pool's or a fallback list's choice of model finds every candidate held, the job
-asks again after a minute instead (for a random pool, at a reset that comes sooner). The waitlist names a reset: the
+asks again after a minute instead (for a random pool, at a reset that comes sooner). In line names a reset: the
 latest reset of the windows holding the job, when every one of them has one; or, when a random pool's or a fallback
 list's choice found every candidate held, the earliest reset any blocked candidate knows, while the reason stays the
 first blocked candidate's. A job of a trigger you mark in the meantime starts at its next ask.

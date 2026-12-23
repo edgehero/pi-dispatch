@@ -440,7 +440,7 @@ Three doors, same as quiet hours:
   worker also records why it deferred each job (`scope-folder`, `scope-repo`, `scope-project`, `schedule-busy` for a
   cron run on a repository whose last run is still going, or `chained` for a chained job, with the parent job it
   follows; see [wait-for.md](wait-for.md), trap 4), which the console's System page
-  counts and lists by reason (In line and Waitlists, [console.md](console.md#waitlists)) and its preview of a queued
+  counts and lists by reason (the System page's In line, [console.md](console.md#in-line)) and its preview of a queued
   job's cancel says; the panel's count is unchanged.
 - The counters live under hashed keys (`budget:s:<16 hex>`) so scopes containing `:` or `/` cannot
   collide with the global key namespace; the panel and `dispatch_limits` recompute the hash from the

@@ -1757,7 +1757,7 @@ ${FIT_JS}
   // NO CHANGE THIS SCRIPT MAKES OUTSIDE THE OPEN SLOT MOVES IT IN THE WINDOW (issue #737): a panel swapped (above the
   // slot, its height is the slot's place), the kept-still note put into the panel the slot holds, a live note shown or
   // hidden, the stale note's words, the sign-out banner. Each moves what is under it, and the slot with its Confirm went
-  // below the fold a moment after the answer: at 1440 px the Hosts card, which changes every tick, took its kept-still
+  // below the fold a moment after the answer: at 1440 px the System page's Machines, which changes every tick, took its kept-still
   // note about 200 ms after the answer and pushed Pause's Confirm from 956 to 1020 px of a 1000 px window. So the page is
   // scrolled by what the slot moved. It is never brought into view again here (issue #1357): a slot taller than the
   // window opens at its foot, and a reader who scrolled up to its lines would be pulled back down on every tick. Only
@@ -2031,7 +2031,7 @@ ${FIT_JS}
   }
   // The focus back where the reader was before the slot opened (issue #737): the button that opened it; else, when the
   // stream swapped that button's panel while the slot held it, the same button in the swapped card (sameButton: on
-  // the overview the Hosts card is drawn anew on every tick, so its button was always replaced and the focus always
+  // the System page Machines is drawn anew on every tick, so its button was always replaced and the focus always
   // fell to the card); else the card that asked, focusable by script alone as the slot's title is. Without it, Close
   // and Cancel removed the control that held the focus and the browser gave it to the page's body, so the next Tab
   // started from the top of the page, in another panel.
@@ -2314,7 +2314,9 @@ ${FIT_JS}
   function inUse(panel) {
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
-    if (panel.querySelector("details[open] form[data-action]")) return true;
+    // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
+    // it open (foldsIn), so an open one holds nothing back.
+    if (panel.querySelector("details[open]:not([data-live-fold]) form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
@@ -2358,7 +2360,7 @@ ${FIT_JS}
   }
   // The ONE panel swap, for a stream's panel and a held one's update alike. IT NEVER DROPS THE FOCUS (issue #737): a
   // focused button holds no panel, so the swap replaces it and the browser hands the focus to the page's body. On the
-  // overview the Hosts card is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
+  // System page Machines is drawn anew on every tick, so a keyboard reader on its Pause buttons was sent back to the
   // top of the page each tick and never reached the rows past the first.
   function swapPanel(el, markup) {
     delete pending[el.id];
@@ -2419,7 +2421,7 @@ ${FIT_JS}
   // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc"))) return out;
+    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc") || el.querySelector("[data-live-fold]"))) return out;
     var folds = el.querySelectorAll("details.wf-fold");
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
