@@ -87,6 +87,8 @@ import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./priv
 import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
 import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
+import { machineNeedChecks, venueServedElsewhere } from "./machine-needs-doctor.mjs";
+import { jobNeeds } from "./capabilities.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
@@ -2211,7 +2213,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, skillsDirs, forges, repositories, flows, excludedNames, costCaps, limitedRuns, modelRuns, privateRuns, lockedTriggers, mergeGrants, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	const modelRoleProjects = readProjectFacts(bootEnv, fileExists).projects;
 	const scopedLimitFacts = readScopedLimitFacts(bootEnv, fileExists);
 	const pauseWindowFacts = readPauseWindowFacts(bootEnv, fileExists, versionTables.pauseWindows);
@@ -2540,6 +2542,7 @@ export async function collectChecks(shellVars, seams) {
 	} catch {
 		blessedList = null;
 	}
+	const unblessedChecks = [];
 	if (blessedList !== null) {
 		const unblessed = new Map();
 		for (const { label, backend, served } of namedBackends) {
@@ -2555,6 +2558,7 @@ export async function collectChecks(shellVars, seams) {
 					: `run.backend "${backend}" is not in PI_BACKENDS (${blessedList.join(",")}), so every job of ${labels.join(", ")} is refused (backend-unblessed)`,
 				fix: `add ${backend} to ${nameDeclared ? "this host's " : ""}PI_BACKENDS, or change run.backend on ${labels.length === 1 ? "that trigger" : "those triggers"} to a venue PI_BACKENDS lists -- ${nameDeclared ? "this host's worker refuses each such job it picks up" : "the worker refuses each such job"} before it spends`,
 			});
+			unblessedChecks.push({ check: checks.at(-1), backend, labels });
 		}
 	}
 	const podmanRouted = new Set(imageRoutes.filter((r) => resolveBackendName(r, defaultVenue) === PODMAN_BACKEND).map((r) => r.image));
@@ -3792,6 +3796,16 @@ export async function collectChecks(shellVars, seams) {
 			label: `${printable(health.name)}: ${consumerHealthText(health)}${detail ? ` (${detail})` : ""}`,
 			...(health.state !== "healthy" ? { fix: failed ? "check the worker service logs; run pi-dispatch service restart on that host if it has not restarted itself" : "check the worker service and its version; new workers publish queue activity, older workers need an upgrade and restart" } : {}),
 		});
+	}
+	// Issue #1321: each trigger no live host can run, for its venue or a label it requires. And a venue only this host lacks: its
+	// jobs are sent to a host that runs it, so the failing line above becomes a fact.
+	if (!parseError) {
+		const live = { hosts: (fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), whole: !fleet.incomplete, selfName: workerNameOf(declaredWorkerName) };
+		for (const { check, backend, labels } of unblessedChecks) {
+			const elsewhere = venueServedElsewhere({ ...live, asks: machineAsks.filter((ask) => ask.backend === backend && ask.served) });
+			if (elsewhere.length > 0) Object.assign(check, { ok: true, fix: undefined, label: `run.backend "${backend}" is not in this host's PI_BACKENDS (${blessedList.join(",")}); the jobs of ${labels.join(", ")} go to ${elsewhere.join(", ")}, which ${elsewhere.length === 1 ? "runs" : "run"} it` });
+		}
+		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
 	}
 	// Issue #1394: each named lock the triggers file names, who holds it and how many wait (named-locks-doctor.mjs), from the
 	// Valkey the worker pins. Nothing at all where the file names none.
@@ -8020,7 +8034,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { privateRuns: [], lockedTriggers: [], mergeGrants: [], watchSources: {}, watchRules: 0, dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8161,6 +8175,11 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			namedBackends: triggers
 				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, served: servedHere(t) }))
 				.filter((r) => typeof r.backend === "string"),
+			// Issue #1321: every trigger that asks a venue or a label of a host, with the one host that runs its jobs where it
+			// has one (machine-needs-doctor.mjs). A schedule another machine holds and this file does not name is not judged here.
+			machineAsks: triggers
+				.map((t, index) => ({ label: automationLabel(t, index), backend: t.run.backend, requires: t.run.requires, needs: jobNeeds(t.run), served: servedHere(t), own: t.run.worker ?? (t.on.type === "cron" ? workerNameOf(declaredWorkerName) : null) }))
+				.filter((r) => (typeof r.backend === "string" || r.requires !== undefined) && (r.served || r.own !== workerNameOf(declaredWorkerName))),
 			// REQ-PER-TRIGGER-SKILLS. The distinct host directories the file names, deduped like `images`,
 			// because the checks below cost a filesystem walk each and two triggers sharing a directory are one
 			// question.
