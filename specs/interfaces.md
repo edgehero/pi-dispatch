@@ -16021,7 +16021,8 @@ most 80 characters, no control, format or line-break character, no backslash and
 (`hostDescriptionProblem`), "" for none. A machine's name alone does not say which box it is. The reader checks the rule again
 (`parseHostDescription`, null for anything else), every page escapes it, and it goes to a person's page and no further: the
 console's snapshot holds it under `hostDescriptions`, never on a host row, and it is in no prompt, no job, no `dispatch_*`
-answer, no run record and no agent token's read. This is `targetFor`'s `local:<basename>` discipline applied to
+answer, no run record and no agent token's read. The fleet chat reads a page as its person's role shows it, but without this
+line, and the audit row of a change to it holds the host, the kind and two digests. This is `targetFor`'s `local:<basename>` discipline applied to
 a Valkey value, and it earns its strictness from the READER rather than the writer -- the panel is where
 an operator screenshots, and `doctor` prints these rows. A value that must be carried but cannot satisfy
 the rule is HASHED before it arrives (`scopeKeyPrefix`'s idiom), never abbreviated. A test asserts that no
