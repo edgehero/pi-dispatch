@@ -56,6 +56,15 @@ export function parseFleetUpgrade(raw) {
   return r;
 }
 
+/**
+ * Doctor's failures as two releases can be compared by: `{ key, text }`. A check's derived id (`egress.3`) is only its place in the
+ * list, which another release's doctor numbers otherwise, so what tells them apart is the words, any number in them aside.
+ */
+export const failuresOf = (checks) => checks.filter((c) => c.level === "fail").map((c) => {
+  const text = String(c.label ?? c.id).replace(/\s+/g, " ").slice(0, 160);
+  return { key: createHash("sha256").update(text.replace(/\d+/g, "#")).digest("hex").slice(0, 16), text };
+});
+
 /** What a person confirmed: everything of a record that no step may change. */
 export const confirmedDigest = (r) => createHash("sha256").update(JSON.stringify([r.id, r.to, r.by, r.at, r.pausedBefore, r.machines.map((m) => [m.name, m.from, m.own === true, m.podman === true])])).digest("hex");
 
@@ -244,8 +253,8 @@ export async function stepFleetUpgrade(before, world, save) {
   // doctor
   const seen = await world.doctor(m.name);
   if (m.asked !== null && seen !== null && seen.at !== m.doctorBefore) {
-    const fresh = seen.failing.filter((id) => !m.failing.includes(id));
-    if (fresh.length > 0 && !m.passed.includes("doctor")) { m.found = fresh.slice(0, 5); return stop("doctor-failed"); }
+    const fresh = seen.failing.filter((f) => !m.failing.includes(f.key));
+    if (fresh.length > 0 && !m.passed.includes("doctor")) { m.found = fresh.slice(0, 3).map((f) => f.text); return stop("doctor-failed"); }
     m.state = "done";
     m.asked = null;
     m.at = now;
@@ -371,7 +380,7 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
   };
   const doctor = async (name) => {
     const got = await doctorOf(name).catch(() => null);
-    return got ? { at: got.at, failing: got.checks.filter((c) => c.level === "fail").map((c) => c.id) } : null;
+    return got ? { at: got.at, failing: failuresOf(got.checks) } : null;
   };
   const stores = () => ({ triggers: versionIn(fs, paths.triggersPath), settings: versionIn(fs, paths.settingsFile), pauseWindows: versionIn(fs, paths.pauseWindowsPath), projects: versionIn(fs, paths.projectsFile) });
   let by = "console";
@@ -399,7 +408,7 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
       return Promise.all(rows.map(async (h) => ({
         name: h.name, version: h.version, backends: h.backends ?? null,
         reads: Object.fromEntries(Object.entries(STORE_FIELDS).flatMap(([store_, field]) => (/^\d{1,6}$/.test(String(h[field] ?? "")) ? [[store_, Number(h[field])]] : []))),
-        failing: (await doctor(h.name))?.failing ?? [],
+        failing: ((await doctor(h.name))?.failing ?? []).map((f) => f.key),
       })));
     },
     planUpgrade: (host, release, who) => hostRequests.askHost({ host, op: "upgrade", phase: "plan", input: { version: release }, by: who }),

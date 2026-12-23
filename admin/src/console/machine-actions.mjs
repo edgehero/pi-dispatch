@@ -73,7 +73,7 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     "holds-valkey": `${host} holds the Valkey every machine reads, so it is not ${verbOf[op] ?? "changed"} from here. Nothing was changed.`,
     "valkey-unknown": `Whether ${host} holds the fleet's Valkey could not be told just now, and a machine that does is never ${verbOf[op] ?? "changed"}. Nothing was changed; try again.`,
     "machine-bound": `${host} still has work, so it is not ${verbOf[op] ?? "changed"}. ${plan?.bound?.length > 0 ? boundLines(plan.bound).join(" ") : "Look at its page."} Nothing was changed.`,
-    "bound-unread": `What still belongs to ${host} could not be read whole just now, so nothing was changed. Try again.`,
+    "bound-unread": `What still belongs to ${host} could not be read whole just now, so nothing was changed. Try again. If its PI_SANDBOX_DIR is set, that folder has to be there.`,
     "name-taken": "That name is this machine's own already, or another machine still goes by it: one that runs, or one with work that waits for it. Choose another. Nothing was changed.",
     "name-shadowed": `${host}'s service gets its name from somewhere other than the .env in its deployment folder, so a new name there would change nothing. Take PI_WORKER_NAME out of the service's own settings first. Nothing was changed.`,
     "machine-changing": `${host} is being renamed or retired already, or is live again. Wait until its page says it is done. Nothing was changed.`,
@@ -90,6 +90,7 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
     if (op === "image-pull" && reason === "unsupported") return older;
     return older;
   }
+  if (op === "image-pull" && reason === "images-unread") return `The image is on ${host}, but it could not be put on the list of images that may be cleaned up later, so jobs still use the old one. Pull it again.`;
   if (op === "image-pull" && reason === "not-newer") return `That release is older than ${host}'s own, so its image is not pulled there: a newer worker settles a capped job on an older image at the floor. Nothing was changed.`;
   if (op === "image-pull" && reason === "not-published") return "pi-dispatch published no such release, so there is no image of it to pull. Nothing was changed.";
   if (op === "retire" && reason === "no-detached-run") return `${host} has no service manager that can finish this once its worker is gone (Windows, or no systemd-run). Retire it there: stop and uninstall its services, then retire its name here once its worker is gone. Nothing was changed.`;

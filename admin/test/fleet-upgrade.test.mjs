@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
 
 const TO = "5.9.0";
 const FROM = "5.8.1";
@@ -22,7 +22,7 @@ function worldOf(names, { own = null, console = FROM, active = 0 } = {}) {
     pause: async () => { for (const q of Object.keys(w.queues)) w.queues[q] = true; return true; },
     resume: async (queue) => { w.queues[queue] = false; return true; },
     row: async (name) => (w.m[name].down ? null : { version: w.m[name].version, startedAt: w.m[name].startedAt }),
-    doctor: async (name) => ({ at: w.m[name].doctorAt, failing: w.m[name].failing }),
+    doctor: async (name) => ({ at: w.m[name].doctorAt, failing: failuresOf(w.m[name].failing.map((label) => ({ id: "env.1", level: "fail", label }))) }),
     restartConsole: () => { w.restarts += 1; return own !== null; },
     async ask(name, op, phase, input) {
       const m = w.m[name];
@@ -43,6 +43,7 @@ function worldOf(names, { own = null, console = FROM, active = 0 } = {}) {
   };
   return w;
 }
+const keysOf = (labels) => failuresOf(labels.map((label) => ({ level: "fail", label }))).map((f) => f.key);
 const begin = (names, over = {}) => newFleetUpgrade({ to: TO, by: "ann", at: 1_000_000, pausedBefore: ["held"], id: "a".repeat(32), machines: names.map((name) => ({ name, from: FROM, own: name === over.own, podman: name === over.podman, failing: over.failing ?? [] })), stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } });
 /** Steps until it stands still; each saved record is read back as Valkey would give it. */
 async function run(record, w, { max = 60 } = {}) {
@@ -157,11 +158,11 @@ test("a disk that is held full stops it, and one that does not answer stops it a
 
 test("a check that fails only since the upgrade stops it; one that failed before does not", async () => {
   const w = worldOf(["m1"]);
-  w.m.m1.failing = ["env.key", "worker.start"];
-  const r = await run(begin(["m1"], { failing: ["env.key"] }), w);
-  assert.deepEqual([r.reason, r.machines[0].found], ["doctor-failed", ["worker.start"]]);
+  w.m.m1.failing = ["key 3 is unset", "worker does not start"];
+  const r = await run(begin(["m1"], { failing: keysOf(["key 12 is unset"]) }), w);
+  assert.deepEqual([r.reason, r.machines[0].found], ["doctor-failed", ["worker does not start"]]);
   assert.equal((await run(goOn(r), w)).state, "done");
-  assert.equal((await run(begin(["m1"], { failing: ["env.key", "worker.start"] }), worldOf(["m1"]))).state, "done");
+  assert.equal((await run(begin(["m1"], { failing: keysOf(["key 3 is unset", "worker does not start"]) }), worldOf(["m1"]))).state, "done");
 });
 
 test("a machine on Podman waits for a person's step", async () => {
@@ -173,7 +174,7 @@ test("a machine on Podman waits for a person's step", async () => {
 
 test("one machine goes back, its image first, and the others are not taken on after it", async () => {
   const w = worldOf(["m1", "m2", "m3"]);
-  w.m.m2.failing = ["worker.start"];
+  w.m.m2.failing = ["worker does not start"];
   let r = await run(begin(["m1", "m2", "m3"]), w);
   assert.equal(r.reason, "doctor-failed");
   w.asked.length = 0;

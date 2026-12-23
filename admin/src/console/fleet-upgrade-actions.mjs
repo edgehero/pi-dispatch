@@ -33,7 +33,7 @@ export function stoppedWords(record) {
     "resumed-meanwhile": "Somebody resumed a queue before every job was done. Go on pauses the fleet again.",
     "units-by-hand": `${host} runs jobs on Podman. If its services are Quadlet units, run pi-dispatch service install --force there now, then go on.`,
     "console-by-hand": `This console could not restart itself into ${record.to}. Restart it on ${host}, then go on.`,
-    "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join(", ")}. Look at it first; go on takes it as it is.`,
+    "doctor-failed": `Doctor on ${host} fails on something it did not fail on before: ${(m?.found ?? []).join("; ")}. Its page says what settles it; go on takes it as it is.`,
     "doctor-silent": `No doctor result came back from ${host}. Go on leaves it at that.`,
     "timed-out": `${host} did not finish ${STEP_WORDS[m?.step] ?? "its step"} in time. Look at its page.`,
     "not-started": `${host} took the request for ${STEP_WORDS[m?.step] ?? "its step"} and shows nothing of it. Go on asks it again.`,
