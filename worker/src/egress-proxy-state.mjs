@@ -125,15 +125,20 @@ function directivesOf(text) {
 
 /**
  * The rules' decisions, in order (issue #1416): every `http_access` and `include` line, and the ACLs the job's lists and
- * the blocklist are read by. The ORDER is what makes a block win and what keeps an unlisted name from being resolved, so
+ * the blocklist are read by, with this host's own addresses and the refusal log's lines. The ORDER is what makes a block win and what keeps an unlisted name from being resolved, so
  * a copy is held to the whole list and never to the presence of one line.
  */
-const LIST_DIRECTIVES = /^(?:http_access |include |external_acl_type |acl (?:allowed|blocked|job_clear|job_host|SSL_ports|Safe_ports|CONNECT) )/;
+const LIST_DIRECTIVES = /^(?:http_access |include |external_acl_type |logformat |access_log |logfile_rotate |acl (?:allowed|blocked|job_clear|job_host|SSL_ports|Safe_ports|CONNECT|to_host_local|refused) )/;
 export const LIST_RULES = Object.freeze([
 	`acl allowed dstdomain -n "${ALLOWLIST_TARGET}"`,
 	"acl SSL_ports port 443",
 	"acl Safe_ports port 80",
 	"acl CONNECT method CONNECT",
+	"acl to_host_local dst 127.0.0.0/8 0.0.0.0/32 169.254.0.0/16 10.0.2.2/32 ::1 ::/128 fe80::/10",
+	"logformat pirefused %tS %>la %rm %>rd %>rP %Ss/%03>Hs",
+	"acl refused http_status 403",
+	`access_log stdio:${REFUSAL_LOG_PATH} logformat=pirefused on-error=drop refused`,
+	"logfile_rotate 0",
 	`acl blocked dstdomain -n "${BLOCKLIST_TARGET}"`,
 	`external_acl_type pi_job ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8 queue-size=1024 %>la %DST ${GRANT_HELPER_TARGET}`,
 	"acl job_clear external pi_job pass",
@@ -226,8 +231,8 @@ const sameList = (a, b) => Array.isArray(a) && a.length === b.length && a.every(
  * mounting the two files is current, as every proxy made before #503 does. `rulesIncludePrivate` does the same for the
  * two folders issue #918 mounts (`rulesIncludePrivate`): the private endpoints' folder and THIS runtime's grant folder,
  * `grantsVenue` (`local` for the Docker proxy, `podman` for the rootless one), since an address is unique within one
- * daemon only. `rulesReadBlocklist` does it for the two mounts of issue #1416: the blocklist, which squid will not start
- * without, and the tmpfs its refusal log is on. `outOfDate` is true when missing mounts that the rules need are the ONLY
+ * daemon only. `rulesReadBlocklist` does it for the two mounts of issue #1416: the blocklist, without which
+ * squid starts and blocks nothing (measured), and the tmpfs its refusal log is on. `outOfDate` is true when missing mounts that the rules need are the ONLY
  * drift: the proxy is this folder's, made before #503, #918 or #1416.
  */
 export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMounts = true, platform = "linux", rulesInclude = false, rulesIncludePrivate = false, rulesReadBlocklist = false, grantsVenue = "local" }) {
@@ -284,7 +289,7 @@ export function shippedProxyDrift(state, { cwd, realpath = (p) => p, compareMoun
 	if (binds.some((m) => m.destination === BLOCKLIST_TARGET)) expected[BLOCKLIST_TARGET] = resolve(cwd, BLOCKLIST_NAME);
 	else if (rulesReadBlocklist) {
 		includeMissing += 1;
-		drift.push(`nothing is mounted at ${BLOCKLIST_TARGET}, where ${resolve(cwd, BLOCKLIST_NAME)} belongs: this folder's rules read it, and squid will not start again without it`);
+		drift.push(`nothing is mounted at ${BLOCKLIST_TARGET}, where ${resolve(cwd, BLOCKLIST_NAME)} belongs: this folder's rules read it, and without it squid blocks nothing`);
 	}
 	if (rulesReadBlocklist && Array.isArray(state.tmpfs) && !state.tmpfs.includes(REFUSAL_LOG_DIR)) {
 		includeMissing += 1;

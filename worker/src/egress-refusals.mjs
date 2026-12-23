@@ -3,15 +3,23 @@
  * the policy that asks for a host no list allows gets a 403, and until now the only trace was the agent's own words.
  *
  * WHERE IT COMES FROM. The proxy writes one line per refusal to a log on a tmpfs of its own (`REFUSAL_LOG_PATH`, 8 MB, gone with
- * the container). This worker reads what is new every 10 seconds with one command in the proxy, which then empties what it
- * read without telling squid (a hole punched in the file), so nothing is lost and the log never fills on a host that reads it.
+ * the container). This worker reads what is new every 10 seconds with one command in the proxy. The next read says what this one
+ * brought here, and only that is then emptied, without telling squid (a hole punched in the file): a read that was cut short is
+ * read again, and the log never fills on a host that reads it.
  * Not a byte of it is asked for while no job has run since the last read, and one read is out at a time, killed at its bound, so
  * a runtime that does not answer never holds the worker up.
  *
- * WHOSE IT IS. A line names the proxy's own address on the network the request came in on, and a job's network is its alone. So
- * the address is the job, for as long as it runs and a minute after (`makeRefusalBook`). A line that is no job's (a resident's, a
- * shell a person opened, a job of a worker that has restarted) is counted and its host is dropped, since nobody can say
- * whose secrets it might hold.
+ * WHOSE IT IS. A host may be kept only when the job that asked is CERTAIN and that job's secrets were at hand to take out of it.
+ * A line names the proxy's own address on the network the request came in on, and when the request began. A network is one
+ * job's alone, but its addresses are given out again as soon as it is gone (measured: 190 ms later), so the address alone is
+ * never enough, however few jobs are known: a job of this worker's life before a restart, a resident or a shell may have had it.
+ * It is certain only for a request that began after this worker saw the proxy at that address for that job, `START_MARGIN_MS`
+ * later, and before the job's end. Every other line is `untied`: counted, and its host neither kept nor logged.
+ *
+ * THE CLOCKS. The line's time is the proxy's clock, a job's times are this worker's. Each read brings the proxy's own time, and
+ * a line's time here is a span as wide as that read took, all of which has to be the job's. A clock that was set in between
+ * (`STEP_MS`) takes the certainty with it: the proxy's, seen against its time since boot, unties the whole read, and this worker's,
+ * seen against its monotonic clock, starts every job's time again. The first read of a log has nothing to compare with and is untied too.
  *
  * WHAT IS KEPT. A host with the job's secrets taken out (egress-refusal-scrub.mjs) BEFORE anything stores or logs it, its reason,
  * the job's project and automation, and when. Counted once a minute per host and job, so a job in a loop costs one write a
@@ -40,7 +48,11 @@ export const REFUSAL_READ_TIMEOUT_MS = 8_000;
 export const REFUSAL_READ_BYTES = 2 * 1024 * 1024;
 export const DAY_HOSTS_MAX = 500;
 export const JOB_HOSTS_MAX = 100;
-/** How long a job that ended still owns its address: two reads, and the time one may take. */
+/** How long a request after the proxy was seen at an address is still nobody's: what squid took over from the job before (measured: under 100 ms). */
+export const START_MARGIN_MS = 1_000;
+/** A clock that moved more than this against one that only runs forward was set. */
+export const STEP_MS = 500;
+/** How long a job that ended is still known: two reads, and the time one may take. */
 export const BOOK_KEEP_MS = 60_000;
 /** Runs of one automation refused at the same host before pi-dispatch proposes to allow it. */
 export const SUGGEST_RUNS = 3;
@@ -48,88 +60,151 @@ export const SUGGEST_RUNS = 3;
 const OFFSET_PATH = `${REFUSAL_LOG_PATH}.read`;
 const HEAD = "== pi-dispatch refusals ";
 
+const PLACE_ID = /^[0-9a-f-]{36}$/;
+const isPlace = (place) => PLACE_ID.test(place?.id ?? "") && [place.end, place.boot].every((n) => Number.isSafeInteger(n) && n >= 0);
+
 /**
- * The read's argv. It keeps its own place beside the log, so a worker that restarts goes on where the last one stopped, and a log
- * that is shorter than its place is a new one. First line: whether there is a log, how much of it was new, and how much of that
- * was skipped. The place is written and the hole punched after the text is out, so a read cut short is read again.
+ * The read's argv. `confirm` is the `place` an earlier read answered and this worker has read whole: up to there the log is emptied,
+ * and nothing else ever is. The place is kept beside the log as `<id> <offset> <boot>`: the id is made with it, so what one container's log
+ * confirmed says nothing of the next one's, and `boot` is the instant the machine started by the proxy's clock, as it was at the
+ * read that is confirmed. A worker that restarts goes on at the place. One read at a time, under a lock: a client that was killed
+ * leaves its command running. First line: how much is new, how much of that is skipped, whether the emptying worked, the place, the
+ * proxy's time, and `boot` now and before (0 for none).
  */
-export function readRefusalsArgs(proxy) {
+export function readRefusalsArgs(proxy, confirm = null) {
+	const done = isPlace(confirm) ? confirm : null;
 	const script = [
 		`f=${REFUSAL_LOG_PATH}; p=${OFFSET_PATH}`,
-		`if [ ! -f $f ]; then echo '${HEAD}none 0 0'; exit 0; fi`,
-		"o=$(cat $p 2>/dev/null); case $o in ''|*[!0-9]*) o=0;; esac",
-		"s=$(stat -c %s $f) || exit 1",
-		"[ $s -lt $o ] && o=0",
+		`if [ ! -f $f ]; then echo '${HEAD}none'; exit 0; fi`,
+		"exec 9>$p.lock && flock -w 5 9 || exit 1",
+		"i=; o=; b=; if [ -f $p ]; then read -r i o b < $p; fi",
+		'case "$i" in *[!0-9a-f-]*) i=;; esac; case "$o$b" in *[!0-9]*) i=;; esac; [ -n "$o" ] && [ -n "$b" ] || i=',
+		"s=$(stat -c %s $f) && t=$(date +%s%3N) && u=$(cut -d' ' -f1 /proc/uptime) || exit 1",
+		"c=$((t-${u%.*}${u#*.}0)); e=1",
+		"keep() { echo \"$i $o $b\" > $p.new && mv $p.new $p; }",
+		'if [ -z "$i" ] || [ $s -lt $o ]; then i=$(cat /proc/sys/kernel/random/uuid) || exit 1; o=0; b=0; keep || exit 1; fi',
+		...(done === null ? [] : [`if [ "$i" = ${done.id} ] && [ ${done.end} -ge $o ] && [ ${done.end} -le $s ]; then o=${done.end}; b=${done.boot}; keep || exit 1; [ $o -eq 0 ] || fallocate -p -o 0 -l $o $f 2>/dev/null || e=0; fi`]),
 		"n=$((s-o)); k=0",
 		`[ $n -gt ${REFUSAL_READ_BYTES} ] && k=$((n-${REFUSAL_READ_BYTES}))`,
-		`echo "${HEAD}log $n $k"`,
+		`echo "${HEAD}log $n $k $e $i $s $t $c $b"`,
 		"[ $n -eq 0 ] && exit 0",
-		"tail -c +$((o+k+1)) $f | head -c $((n-k)) || exit 1",
-		"echo $s > $p",
-		"fallocate -p -o 0 -l $s $f 2>/dev/null || echo '== not emptied'",
+		"tail -c +$((o+k+1)) $f | head -c $((n-k))",
 	].join("; ");
 	return ["exec", proxy, "sh", "-c", script];
 }
 
 const LINE = /^(\d{9,11})\.(\d{3}) ([0-9a-f.:]{3,39}) ([A-Z]{1,16}) (\S{1,1024}) (\d{1,5}) TCP_DENIED[A-Z_]*\/403$/;
 
-/** One line of the log as `{ at, address, method, host, port }`, or null for anything that is not one. */
+/** One line of the log as `{ at, address, method, host, port }`, `at` when the request began by the proxy's clock, or null for anything that is not one. */
 export function parseRefusal(line) {
 	const m = LINE.exec(line);
 	return m === null ? null : { at: Number(m[1]) * 1000 + Number(m[2]), address: m[3], method: m[4], host: m[5], port: Number(m[6]) };
 }
 
-/** A read's text: `{ recorded, skipped, emptied, lines, unread }`, or null when it is not one. */
+const READ_HEAD = /^== pi-dispatch refusals log (\d{1,15}) (\d{1,15}) ([01]) ([0-9a-f-]{36}) (\d{1,15}) (\d{13}) (\d{1,14}) (\d{1,14})$/;
+
+/**
+ * A read's text, or null when it is not one: `{ recorded, skipped, emptied, lines, unread, place, at, steady }`. `place` is what the next
+ * read confirms, `at` the proxy's own time, and `steady` whether its clock ran on unset since the read before.
+ */
 export function parseRefusalRead(stdout) {
 	const text = String(stdout ?? "");
 	const end = text.indexOf("\n");
-	const head = /^== pi-dispatch refusals (none|log) (\d+) (\d+)$/.exec(text.slice(0, end));
-	if (end === -1 || head === null) return null;
-	const rows = text.slice(end + 1).split("\n").filter((row) => row !== "");
-	const emptied = rows.at(-1) !== "== not emptied";
-	if (!emptied) rows.pop();
+	if (end === -1) return null;
+	const first = text.slice(0, end);
+	if (first === `${HEAD}none`) return { recorded: false, skipped: 0, emptied: true, lines: [], unread: 0, place: null, at: null, steady: false };
+	const head = READ_HEAD.exec(first);
+	if (head === null) return null;
+	const [fresh, skipped, emptied, , size, at, boot, before] = head.slice(1).map(Number);
+	const body = text.slice(end + 1);
+	// A command that ended early brought less than it said: nothing of it is confirmed, and it is read again.
+	if (Buffer.byteLength(body) < fresh - skipped) return null;
+	const rows = body.split("\n").filter((row) => row !== "");
 	// The first row after a skip is most likely half of one.
-	if (Number(head[3]) > 0) rows.shift();
+	if (skipped > 0) rows.shift();
 	const lines = rows.map(parseRefusal).filter((row) => row !== null);
-	return { recorded: head[1] === "log", skipped: Number(head[3]), emptied, lines, unread: rows.length - lines.length };
+	return { recorded: true, skipped, emptied: emptied === 1, lines, unread: rows.length - lines.length, place: { id: head[4], end: size, boot }, at, steady: before > 0 && Math.abs(boot - before) <= STEP_MS };
 }
 
 /**
  * Which job each address is. `open({ bin, network, job, jobId, project, secrets })` as a job's network is made, `{ at(addresses),
- * close() }` for the addresses the proxy is found at there (more than one over a run whose proxy was replaced) and its end.
- * `secrets` is a function, read when the first refusal comes, since a run's credentials are renewed.
+ * close() }` for the addresses the proxy is found at there (more than one over a run whose proxy was replaced) and its end, which is
+ * before the network goes. An address is the job's from the moment it is told, never from the job's start. `secrets` is a function,
+ * read when a refusal comes, since a run's credentials are renewed. `mono` is a clock that only runs forward.
  */
-export function makeRefusalBook({ now = () => Date.now(), keepMs = BOOK_KEEP_MS } = {}) {
+export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = BOOK_KEEP_MS } = {}) {
 	const entries = new Set();
-	const sweep = () => {
+	let ahead = now() - mono();
+	let era = 0;
+	const look = () => {
+		const is = now() - mono();
+		if (Math.abs(is - ahead) > STEP_MS) {
+			// Set, or the machine slept: no time noted before can be compared with one after.
+			era += 1;
+			for (const entry of entries) {
+				if (entry.to !== null) entries.delete(entry);
+				else for (const address of entry.addresses.keys()) entry.addresses.set(address, now());
+			}
+		}
+		ahead = is;
 		for (const entry of entries) if (entry.to !== null && now() - entry.to > keepMs) entries.delete(entry);
 	};
 	return {
 		open({ bin, network, job, jobId, project = null, secrets = () => [] }) {
-			sweep();
-			const entry = { bin, network, job, jobId, project, secrets, addresses: new Set(), from: now(), to: null, counted: new Map(), scrub: null, values: [] };
+			look();
+			const entry = { bin, network, job, jobId, project, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
 			entries.add(entry);
 			return {
 				at(addresses) {
-					for (const { address } of addresses) entry.addresses.add(address);
+					look();
+					for (const { address } of addresses) if (!entry.addresses.has(address)) entry.addresses.set(address, now());
 				},
 				close() {
+					look();
 					entry.to ??= now();
 				},
 			};
 		},
+		/** Changes when this worker's clock was set, or its machine slept. */
+		era() {
+			look();
+			return era;
+		},
 		/** Whether a job of this runtime has run since `since`, so that a read could find anything. */
 		ranSince(bin, since) {
-			sweep();
+			look();
 			return [...entries].some((entry) => entry.bin === bin && (entry.to === null || entry.to >= since));
 		},
-		/** The jobs that had this address, and the one the line is of: the only one, or the only one that ran at `at`. */
-		of(bin, address, at) {
+		/**
+		 * The jobs known at this address (`had`), and the one a request is of that began between `first` and `last` by this worker's clock: the
+		 * only one whose time holds that whole span, or null. One job known is no proof: another may have had the address before.
+		 */
+		of(bin, address, { first, last }) {
 			const had = [...entries].filter((entry) => entry.bin === bin && entry.addresses.has(address));
-			const then = had.length > 1 ? had.filter((entry) => at >= entry.from && at <= (entry.to ?? Infinity)) : had;
+			const then = had.filter((entry) => first >= entry.addresses.get(address) + START_MARGIN_MS && last <= (entry.to ?? Infinity));
 			return { had, entry: then.length === 1 ? then[0] : null };
 		},
 	};
+}
+
+/** A host with the secrets of every job in `had` taken out, `{ host, hidden }`, or null where one's secrets are not at hand. */
+function scrubbed(name, had) {
+	let host = name;
+	let hidden = false;
+	for (const one of had) {
+		let values;
+		try {
+			values = [...one.secrets()];
+		} catch {
+			return null;
+		}
+		// Made again when the run holds another value: a credential renewed after the first refusal is a secret too.
+		if (one.scrub === null || values.length !== one.values.length || values.some((value, i) => value !== one.values[i])) [one.scrub, one.values] = [makeHostScrub(values), values];
+		const answer = one.scrub(host);
+		host = answer.host;
+		hidden ||= answer.hidden;
+	}
+	return { host, hidden };
 }
 
 /** The automation a job is of, as a row keeps it: its place and its entry's own kind (`matchedEventType`), or a schedule's id, and its skill. Never text a payload chose. */
@@ -145,29 +220,23 @@ const rowId = (row) => createHash("sha256").update(JSON.stringify([row.host, row
 
 /**
  * The lines of one read as what to count: `{ rows: [{ row, jobId, at, first }], untied, held }`. `first` is the first time this
- * run is refused so, `untied` the lines that are no job's, and `held` the ones past a job's own `JOB_HOSTS_MAX`. The host in a row
- * went through the secrets of EVERY job that had the address, so a clock that is a little off cannot pick the wrong job's.
+ * run is refused so, `untied` the lines that are no certain job's, and `held` the ones past a job's own `JOB_HOSTS_MAX`. `clock` is
+ * `{ at, began, ended }`: the proxy's time, and this worker's before and after the read, or null where a clock was set in between, which
+ * unties every line. The host in a row went through the secrets of EVERY job known at the address.
  */
-export function tieRefusals(lines, { bin, book, everyone, listsOf = () => NO_LISTS }) {
+export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () => NO_LISTS }) {
 	const rows = [];
 	let untied = 0;
 	let held = 0;
 	for (const line of lines) {
-		const { had, entry } = book.of(bin, line.address, line.at);
-		if (entry === null) {
+		const at = clock ? { first: line.at - clock.at + clock.began, last: line.at - clock.at + clock.ended } : null;
+		const { had, entry } = at === null ? { had: [], entry: null } : book.of(bin, line.address, at);
+		const clean = entry === null ? null : scrubbed(line.host, had);
+		if (clean === null) {
 			untied += 1;
 			continue;
 		}
-		let host = line.host;
-		let hidden = false;
-		for (const one of had) {
-			// Made again when the run holds another value: a credential renewed after the first refusal is a secret too.
-			const values = [...one.secrets()];
-			if (one.scrub === null || values.length !== one.values.length || values.some((value, i) => value !== one.values[i])) [one.scrub, one.values] = [makeHostScrub(values), values];
-			const answer = one.scrub(host);
-			host = answer.host;
-			hidden ||= answer.hidden;
-		}
+		const { host, hidden } = clean;
 		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job) });
 		const what = `${reason} ${host}`;
 		const minute = Math.floor(line.at / 60_000);
@@ -281,7 +350,7 @@ export function refusalSuggestions(rows) {
  * not there (`egress_refusals_not_recorded`), one that did not answer, one it cannot empty, a store that did not take it.
  */
 export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spawnFn = nodeSpawn, run = runWithInput, log = () => {}, now = () => Date.now(), timers = { setInterval, clearInterval }, everyMs = REFUSAL_READ_MS }) {
-	const states = proxies.map(({ bin, proxy }) => ({ bin, proxy, readAt: 0, inFlight: false, said: null }));
+	const states = proxies.map(({ bin, proxy }) => ({ bin, proxy, readAt: 0, inFlight: false, said: null, place: null }));
 	const say = (state, event, fields) => {
 		if (state.said === event) return;
 		state.said = event;
@@ -290,13 +359,16 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 	const readOne = async (state) => {
 		if (state.inFlight || !book.ranSince(state.bin, state.readAt)) return;
 		state.inFlight = true;
+		const era = book.era();
 		const began = now();
 		try {
-			const answer = await run(spawnFn, state.bin, readRefusalsArgs(state.proxy), "", { timeoutMs: REFUSAL_READ_TIMEOUT_MS, maxStdout: REFUSAL_READ_BYTES + 4096 });
+			const answer = await run(spawnFn, state.bin, readRefusalsArgs(state.proxy, state.place), "", { timeoutMs: REFUSAL_READ_TIMEOUT_MS, maxStdout: REFUSAL_READ_BYTES + 4096 });
 			const read = answer.code === 0 ? parseRefusalRead(answer.stdout) : null;
 			// Not answered: `readAt` stays, so the next tick asks again.
 			if (read === null) return say(state, "egress_refusals_unread");
+			const ended = now();
 			state.readAt = began;
+			state.place = read.place;
 			if (!read.recorded) return say(state, "egress_refusals_not_recorded");
 			say(state, read.emptied ? null : "egress_refusals_not_emptied");
 			if (read.skipped > 0) log("egress_refusals_skipped", { proxy: state.proxy, bytes: read.skipped });
@@ -307,7 +379,7 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 			} catch {
 				// unreadable: every host then reads as one no list allows, which offers what a person may do about it
 			}
-			await store.record(tieRefusals(read.lines, { bin: state.bin, book, everyone: lists, listsOf }), now());
+			await store.record(tieRefusals(read.lines, { bin: state.bin, book, clock: read.steady && book.era() === era ? { at: read.at, began, ended } : null, everyone: lists, listsOf }), now());
 		} catch {
 			say(state, "egress_refusals_unsaved");
 		} finally {
@@ -323,9 +395,10 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 /**
  * What `run-container.mjs` is handed (`jobEgress`): the job's own lists as the files are now, whether the proxy holds lists, and the
  * book's page for the job. `projects()` is the live projects, `triggerEgress(job)` the live automation's hosts
- * (triggers-file.mjs `makeTriggerEgress`), `heldBy({ spawnFn, bin, proxy })` the proof (egress-held.mjs), `projectOf(job)` its id.
+ * (triggers-file.mjs `makeTriggerEgress`), `heldBy({ spawnFn, bin, proxy })` the proof (egress-held.mjs), `projectOf(job)` its id, and
+ * `helperOld()` what the preflight asks (egress.mjs).
  */
-export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf = () => null, run = runWithInput }) {
+export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf = () => null, helperOld = () => false, run = runWithInput }) {
 	return {
 		listsOf(job, before = NO_LISTS) {
 			const automation = triggerEgress(job);
@@ -334,6 +407,7 @@ export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf
 			return hasLists(lists) ? { ...lists, triggerAllow: automation.ok ? automation.allow : (before.triggerAllow ?? []) } : NO_LISTS;
 		},
 		held: heldBy,
+		helperOld,
 		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [] }) {
 			const page = book.open({ bin, network, job, jobId, project: projectOf(job), secrets });
 			page.at(addresses);

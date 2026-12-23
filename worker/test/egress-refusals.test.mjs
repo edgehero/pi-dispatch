@@ -4,7 +4,7 @@ import { readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeHostScrub } from "../src/egress-refusal-scrub.mjs";
-import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
+import { BOOK_KEEP_MS, DAY_HOSTS_MAX, JOB_HOSTS_MAX, makeJobEgress, makeRefusalBook, makeRefusalReader, makeRefusalStore, START_MARGIN_MS, parseRefusal, parseRefusalRead, readRefusals, readRefusalsArgs, REFUSAL_READ_BYTES, refusalAutomation, refusalKeyFor, refusalSuggestions, tieRefusals } from "../src/egress-refusals.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1416 (REQ-EGRESS-ALLOWLIST, INT-EGRESS-REFUSALS-KEY): what the proxy refused, whose job asked, and what is kept of it.
@@ -14,7 +14,17 @@ const NETWORK = "pi-job-j1-net";
 const PROXY = "pi-dispatch-egress-proxy";
 const SECRET = "ghs_AbCdEfGh1234567890zzYYxxWWvv";
 const line = (host, { at = T0, address = "10.77.1.9", method = "CONNECT", port = 443, status = "TCP_DENIED/403" } = {}) => `${Math.floor(at / 1000)}.${String(at % 1000).padStart(3, "0")} ${address} ${method} ${host} ${port} ${status}`;
-const read = (...lines) => `== pi-dispatch refusals log ${lines.join("\n").length} 0\n${lines.map((l) => `${l}\n`).join("")}`;
+const ID = "0b9d1c9e-1111-4222-8333-444455556666";
+const BOOT = T0 - 86_400_000;
+const NONE = "== pi-dispatch refusals none\n";
+/** One read's text, as the command prints it: `at` the proxy's own time, `before` its boot instant at the read before (0 for none). */
+const readAt = ({ at = T0, skipped = 0, emptied = 1, id = ID, end = 4_000, boot = BOOT, before = BOOT } = {}, ...lines) => {
+	const body = lines.map((l) => `${l}\n`).join("");
+	return `== pi-dispatch refusals log ${body.length + skipped} ${skipped} ${emptied} ${id} ${end} ${at} ${boot} ${before}\n${body}`;
+};
+const read = (...lines) => readAt({}, ...lines);
+/** The proxy's clock and this worker's alike, and a read that took no time. */
+const SAME = { at: T0, began: T0, ended: T0 };
 
 // ── the scrub ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -62,51 +72,73 @@ test("a line is a refusal in the proxy's own shape, or nothing", () => {
 	for (const bad of ["", "garbage", line("a.example", { status: "TCP_MISS/403" }), line("a.example", { status: "TCP_DENIED/407" }), line("a b"), `${line("a.example")} more`, line("a.example", { address: "evil" })]) assert.equal(parseRefusal(bad), null, bad);
 });
 
-test("a read says whether there is a log, what it skipped and whether it could empty it", () => {
-	assert.deepEqual(parseRefusalRead("== pi-dispatch refusals none 0 0\n"), { recorded: false, skipped: 0, emptied: true, lines: [], unread: 0 });
-	const full = parseRefusalRead(`== pi-dispatch refusals log 99 50\n${line("cut.example")}\n${line("a.example")}\njunk\n== not emptied\n`);
+test("a read says whether there is a log, what it skipped, whether it could empty it, its place and whether the clock ran on", () => {
+	assert.deepEqual(parseRefusalRead(NONE), { recorded: false, skipped: 0, emptied: true, lines: [], unread: 0, place: null, at: null, steady: false });
+	const full = parseRefusalRead(readAt({ skipped: 50, emptied: 0 }, line("cut.example"), line("a.example"), "junk"));
 	assert.deepEqual([full.skipped, full.emptied, full.lines.map((l) => l.host), full.unread], [50, false, ["a.example"], 1], "the first line after a skip may be half of one");
-	for (const bad of ["", "hello\n", "== pi-dispatch refusals log x 0\n", "== pi-dispatch refusals log 1 0"]) assert.equal(parseRefusalRead(bad), null, bad);
+	assert.deepEqual([full.place, full.at, full.steady], [{ id: ID, end: 4_000, boot: BOOT }, T0, true]);
+	for (const [before, steady] of [[0, false], [BOOT - 501, false], [BOOT + 501, false], [BOOT + 500, true]]) assert.equal(parseRefusalRead(readAt({ before }, line("a.example"))).steady, steady, String(before - BOOT));
+	const whole = read(line("a.example"), line("b.example"));
+	for (const bad of ["", "hello\n", "== pi-dispatch refusals log x 0\n", NONE.trim(), whole.slice(0, -20), whole.replace(ID, "../../etc/passwd")]) assert.equal(parseRefusalRead(bad), null, bad);
 });
 
-test("the shipped read keeps its place, empties what it read, starts again on a new log and skips past its bound", { skip: process.platform !== "linux" }, () => {
+test("only a place this proxy could have answered reaches the command", () => {
+	const plain = readRefusalsArgs(PROXY);
+	for (const bad of [{ id: "$(id)", end: 1, boot: 1 }, { id: ID, end: "1; id", boot: 1 }, { id: ID, end: -1, boot: 1 }, { id: ID, end: 1 }, {}]) assert.deepEqual(readRefusalsArgs(PROXY, bad), plain, JSON.stringify(bad));
+	assert.ok(readRefusalsArgs(PROXY, { id: ID, end: 7, boot: 9 }).at(-1).includes(`"$i" = ${ID} ] && [ 7 -ge $o ]`));
+});
+
+test("the shipped read empties only what a read before it brought, starts again on a new log and skips past its bound", { skip: process.platform !== "linux" }, () => {
 	const dir = tempDir("refusals-");
 	const log = join(dir, "refused.log");
-	const go = () => {
-		const script = readRefusalsArgs(PROXY).at(-1).replaceAll("/var/log/pi-egress", dir);
+	const go = (confirm) => {
+		const script = readRefusalsArgs(PROXY, confirm).at(-1).replaceAll("/var/log/pi-egress", dir);
 		const res = spawnSync("sh", ["-c", script], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
 		assert.equal(res.status, 0, res.stderr);
 		return parseRefusalRead(res.stdout);
 	};
+	const hosts = (got) => got.lines.map((l) => l.host);
 	assert.equal(go().recorded, false);
 	writeFileSync(log, `${line("a.example")}\n`);
-	assert.deepEqual(go().lines.map((l) => l.host), ["a.example"]);
-	assert.deepEqual(go().lines, []);
+	const first = go();
+	assert.deepEqual([hosts(first), first.steady], [["a.example"], false], "nothing to hold the clock against yet");
+	assert.deepEqual(hosts(go()), ["a.example"], "a read nobody confirmed is read again");
 	appendFileSync(log, `${line("b.example")}\n${line("c.example")}\n`);
-	assert.deepEqual(go().lines.map((l) => l.host), ["b.example", "c.example"]);
+	const second = go(first.place);
+	assert.deepEqual([hosts(second), second.steady], [["b.example", "c.example"], true]);
+	assert.deepEqual(hosts(go({ ...second.place, id: ID })), ["b.example", "c.example"], "another log's place confirms nothing");
+	assert.deepEqual(hosts(go(second.place)), []);
+	assert.deepEqual(hosts(go(first.place)), [], "a place it is past takes nothing back");
 	writeFileSync(log, `${line("new.example")}\n`);
-	assert.deepEqual(go().lines.map((l) => l.host), ["new.example"], "a log shorter than its place is a new one");
+	const fresh = go(second.place);
+	assert.deepEqual([hosts(fresh), fresh.steady], [["new.example"], false], "a log shorter than its place is a new one");
 	const many = `${line("m.example")}\n`;
 	appendFileSync(log, many.repeat(Math.ceil((REFUSAL_READ_BYTES + 5_000) / many.length)));
-	const past = go();
+	const past = go(fresh.place);
 	assert.ok(past.skipped > 0 && past.lines.length > 1_000);
-	assert.ok(statSync(log).blocks * 512 < REFUSAL_READ_BYTES || !past.emptied, "what was read takes no room");
+	const last = go(past.place);
+	assert.ok(statSync(log).blocks * 512 < REFUSAL_READ_BYTES || !last.emptied, "what was confirmed takes no room");
 });
 
 // ── whose it is ──────────────────────────────────────────────────────────────────────────────────────
 
 const JOB = { kind: "github", repo: "acme/web", flow: "fix", trigger: { matched: { index: 3, type: "label", label: "<script>" } } };
-const NO_LISTS = { everyone: { allow: [], block: [] } };
+const NO_LISTS = { clock: SAME, everyone: { allow: [], block: [] } };
+/** A book whose job was opened long enough before T0 for T0's lines to be its own. */
+const bookBefore = (ms = 60_000) => {
+	const clock = { t: T0 - ms };
+	return { clock, book: makeRefusalBook({ now: () => clock.t }) };
+};
 const openJob = (book, { address = "10.77.1.9", secrets = [SECRET], jobId = "j1", job = JOB, bin = "docker" } = {}) => {
-	const page = book.open({ bin, network: NETWORK, job, jobId, project: "shop", secrets: () => secrets });
+	const page = book.open({ bin, network: NETWORK, job, jobId, project: "shop", secrets: typeof secrets === "function" ? secrets : () => secrets });
 	page.at([{ address }]);
 	return page;
 };
 
 test("a line is the job's whose network has the address, with the host scrubbed and no word a payload chose", () => {
-	const clock = { t: T0 };
-	const book = makeRefusalBook({ now: () => clock.t });
+	const { clock, book } = bookBefore();
 	openJob(book);
+	clock.t = T0;
 	const tied = tieRefusals([line(`${SECRET}.evil.example`), line("new.example"), line("x.example", { address: "10.77.2.9" })].map(parseRefusal), { bin: "docker", book, ...NO_LISTS });
 	assert.deepEqual(tied, {
 		rows: [
@@ -126,7 +158,7 @@ test("a line is the job's whose network has the address, with the host scrubbed 
 });
 
 test("a credential renewed after a run's first refusal is taken out of the next one", () => {
-	const book = makeRefusalBook({ now: () => T0 });
+	const { book } = bookBefore();
 	const secrets = ["alpha-tango-42-kilo"];
 	openJob(book, { secrets });
 	const host = (name) => tieRefusals([parseRefusal(line(name))], { bin: "docker", book, ...NO_LISTS }).rows[0].row.host;
@@ -137,7 +169,7 @@ test("a credential renewed after a run's first refusal is taken out of the next 
 });
 
 test("a job in a loop is counted once a minute for each host, and past 100 hosts of one job they are counted and not listed", () => {
-	const book = makeRefusalBook({ now: () => T0 });
+	const { book } = bookBefore();
 	openJob(book);
 	const tie = (lines) => tieRefusals(lines.map(parseRefusal), { bin: "docker", book, ...NO_LISTS });
 	assert.equal(tie(Array.from({ length: 500 }, (_, i) => line("loop.example", { at: T0 + i }))).rows.length, 1);
@@ -147,39 +179,109 @@ test("a job in a loop is counted once a minute for each host, and past 100 hosts
 	assert.deepEqual([many.rows.length, many.held], [JOB_HOSTS_MAX - 1, 201]);
 });
 
-test("an address two jobs had: the time picks the job, both jobs' secrets are taken out, and no time picks none", () => {
+/** What one line at `ms` after T0 is tied to, read by clocks that agree: the job's id, or null for nobody's. */
+let asked = 0;
+const whose = (book, ms, { clock = SAME } = {}) => {
+	// Another host each time: one host of one job counts once a minute.
+	const tied = tieRefusals([parseRefusal(line(`h${(asked += 1)}.example`, { at: T0 + ms }))], { bin: "docker", book, clock, everyone: { allow: [], block: [] } });
+	assert.equal(tied.rows.length + tied.untied, 1);
+	return tied.rows[0]?.jobId ?? null;
+};
+
+test("one job known at an address is no proof: a request from before the proxy was seen there, or after the job's end, is nobody's", () => {
+	const clock = { t: T0 };
+	const book = makeRefusalBook({ now: () => clock.t });
+	const page = book.open({ bin: "docker", network: NETWORK, job: JOB, jobId: "b", secrets: () => [] });
+	clock.t = T0 + 3_000;
+	page.at([{ address: "10.77.1.9" }]);
+	// The job before it at this address is one this worker never knew: it ran before a restart, or was a shell or a resident.
+	for (const ms of [-60_000, -1, 0, 2_999, 3_000, 3_000 + START_MARGIN_MS - 1]) assert.equal(whose(book, ms), null, `${ms}`);
+	assert.equal(whose(book, 3_000 + START_MARGIN_MS), "b");
+	clock.t = T0 + 20_000;
+	page.at([{ address: "10.77.1.9" }]);
+	assert.equal(whose(book, 5_000), "b", "seen there again takes nothing away");
+	page.close();
+	assert.equal(whose(book, 20_000), "b");
+	assert.equal(whose(book, 20_001), null, "a shell on the address after it");
+	const tied = tieRefusals([parseRefusal(line("q7zk93mxv2lpt0.evil.example", { at: T0 }))], { bin: "docker", book, ...NO_LISTS });
+	assert.deepEqual(tied, { rows: [], untied: 1, held: 0 }, "its host is nowhere in what is counted");
+});
+
+test("an address two jobs had: the time picks the one, both jobs' secrets are taken out, and the time between is nobody's", () => {
 	const clock = { t: T0 };
 	const book = makeRefusalBook({ now: () => clock.t });
 	const first = openJob(book, { jobId: "first", secrets: ["alpha-tango-42-kilo"] });
 	clock.t = T0 + 5_000;
 	first.close();
-	clock.t = T0 + 6_000;
+	clock.t = T0 + 5_200;
 	openJob(book, { jobId: "second", secrets: ["zulu-hotel-97-oscar"] });
-	const at = (ms, host) => tieRefusals([parseRefusal(line(host, { at: T0 + ms }))], { bin: "docker", book, ...NO_LISTS });
-	assert.equal(at(1_000, "a.example").rows[0].jobId, "first");
-	assert.equal(at(7_000, "alphatango42kilo.example").rows[0].row.host, "[redacted].example", "a clock a little off must not leave the other job's secret in");
-	assert.equal(at(7_000, "b.example").rows[0].jobId, "second");
-	assert.deepEqual(at(5_500, "c.example"), { rows: [], untied: 1, held: 0 });
-	// Two that ran at once with it (an address freed and taken within the clocks' difference): nobody's, never the first one's.
-	const both = makeRefusalBook({ now: () => T0 });
+	for (const [ms, id] of [[1_000, "first"], [5_000, "first"], [5_100, null], [5_200, null], [6_199, null], [6_200, "second"]]) assert.equal(whose(book, ms), id, `${ms}`);
+	assert.equal(tieRefusals([parseRefusal(line("alphatango42kilo.example", { at: T0 + 7_000 }))], { bin: "docker", book, ...NO_LISTS }).rows[0].row.host, "[redacted].example");
+	// Two known at once: nobody's, never the first one's.
+	const { book: both } = bookBefore();
 	for (const jobId of ["one", "other"]) openJob(both, { jobId });
-	assert.equal(tieRefusals([parseRefusal(line("e.example"))], { bin: "docker", book: both, ...NO_LISTS }).untied, 1);
-	// A job that ended owns its address for a minute, and then nobody does.
+	assert.equal(whose(both, 0), null);
+	// Read late: the first job is forgotten, and its line is not the second's.
 	clock.t = T0 + 5_000 + BOOK_KEEP_MS + 1;
 	assert.equal(book.ranSince("docker", 0), true);
-	assert.equal(at(1_000, "d.example").rows[0].jobId, "second", "one job left with the address");
+	assert.equal(whose(book, 1_000), null);
+	assert.equal(whose(book, 7_000), "second");
+});
+
+test("the proxy's clock is held against this worker's at each read, as wide as the read took", () => {
+	const clock = { t: T0 };
+	const book = makeRefusalBook({ now: () => clock.t });
+	const page = openJob(book, { jobId: "b" });
+	clock.t = T0 + 30_000;
+	page.close();
+	// The proxy's machine runs an hour ahead, and the read took between 0 and 400 ms of this worker's time.
+	const ahead = { at: T0 + 3_600_000 + 31_000, began: T0 + 31_000, ended: T0 + 31_400 };
+	const at = (ms) => whose(book, 3_600_000 + ms, { clock: ahead });
+	for (const [ms, id] of [[999, null], [1_000, "b"], [29_600, "b"], [29_601, null]]) assert.equal(at(ms), id, `${ms}`);
+	assert.equal(whose(book, 5_000, { clock: ahead }), null);
+	assert.equal(whose(book, 5_000, { clock: null }), null, "a clock was set: nothing can be compared");
+});
+
+test("this worker's clock set, or its machine asleep, starts every job's time again and forgets the ended ones", () => {
+	for (const step of [-3_600_000, 3_600_000, 501]) {
+		const clock = { t: T0, mono: 0 };
+		const book = makeRefusalBook({ now: () => clock.t, mono: () => clock.mono });
+		const pass = (ms) => ((clock.t += ms), (clock.mono += ms));
+		openJob(book, { jobId: "ended", address: "10.77.3.9" }).close();
+		openJob(book, { jobId: "b" });
+		pass(10_000);
+		const era = book.era();
+		assert.equal(whose(book, 9_000), "b");
+		clock.t += step;
+		assert.notEqual(book.era(), era);
+		const set = clock.t - T0;
+		assert.deepEqual([whose(book, set - 1), whose(book, set + START_MARGIN_MS - 1), whose(book, set + START_MARGIN_MS)], [null, null, "b"], String(step));
+		assert.deepEqual(book.of("docker", "10.77.3.9", { first: T0 + 1_500, last: T0 + 1_500 }), { had: [], entry: null });
+		const after = book.era();
+		pass(60_000);
+		assert.equal(book.era(), after, "time that passes is no step");
+	}
+});
+
+test("a host whose job's secrets are not at hand is counted and not kept", () => {
+	const { book } = bookBefore();
+	openJob(book, { secrets: () => { throw new Error("gone"); } });
+	assert.equal(whose(book, 0), null);
+	const { book: none } = bookBefore();
+	openJob(none, { secrets: () => null });
+	assert.equal(whose(none, 0), null);
 });
 
 // ── the reader ───────────────────────────────────────────────────────────────────────────────────────
 
-function reading({ answer = { code: 0, stdout: read(line("new.example")) }, store = { record: async () => {} }, clock = { t: T0 } } = {}) {
+function reading({ answer = { code: 0, stdout: read(line("new.example")) }, store = { record: async () => {} }, clock = { t: T0, mono: T0 }, mono = () => clock.t } = {}) {
 	const logs = [];
 	const calls = [];
 	const state = { answer };
 	const timers = { setInterval: (fn, ms) => ((timers.ms = ms), (timers.fn = fn), 1), clearInterval: () => (timers.cleared = true) };
-	const book = makeRefusalBook({ now: () => clock.t });
+	const book = makeRefusalBook({ now: () => clock.t, mono });
 	const recorded = [];
-	const reader = makeRefusalReader({ proxies: [{ bin: "docker", proxy: PROXY }], book, store: { record: async (r) => (recorded.push(r), store.record(r)) }, everyone: () => ({ allow: [], block: [] }), listsOf: () => ({ allow: [], block: [] }), run: async (_s, bin, args, _i, opts) => (calls.push([bin, args[0], opts]), typeof state.answer === "function" ? state.answer() : state.answer), log: (event, fields) => logs.push([event, fields]), now: () => clock.t, timers });
+	const reader = makeRefusalReader({ proxies: [{ bin: "docker", proxy: PROXY }], book, store: { record: async (r) => (recorded.push(r), store.record(r)) }, everyone: () => ({ allow: [], block: [] }), listsOf: () => ({ allow: [], block: [] }), run: async (_s, bin, args, _i, opts) => (calls.push([bin, args[0], opts, args.at(-1)]), typeof state.answer === "function" ? state.answer() : state.answer), log: (event, fields) => logs.push([event, fields]), now: () => clock.t, timers });
 	return { reader, book, calls, logs, recorded, clock, state, timers };
 }
 
@@ -189,8 +291,9 @@ test("the log is read every 10 seconds while jobs run and once after the last, n
 	await h.reader.tick();
 	assert.equal(h.calls.length, 0, "no job has run");
 	const page = openJob(h.book);
-	await h.reader.tick();
 	h.clock.t += 10_000;
+	h.state.answer = { code: 0, stdout: readAt({ at: T0 + 10_000 }, line("new.example", { at: T0 + 5_000 })) };
+	await h.reader.tick();
 	await h.reader.tick();
 	assert.equal(h.calls.length, 2);
 	h.clock.t += 5_000;
@@ -201,7 +304,7 @@ test("the log is read every 10 seconds while jobs run and once after the last, n
 	h.clock.t += 10_000;
 	await h.reader.tick();
 	assert.equal(h.calls.length, 3);
-	assert.deepEqual(h.calls[0], ["docker", "exec", { timeoutMs: 8_000, maxStdout: REFUSAL_READ_BYTES + 4096 }]);
+	assert.deepEqual(h.calls[0].slice(0, 3), ["docker", "exec", { timeoutMs: 8_000, maxStdout: REFUSAL_READ_BYTES + 4096 }]);
 	assert.equal(h.recorded[0].rows[0].row.host, "new.example");
 	h.reader.stop();
 	assert.equal(h.timers.cleared, true);
@@ -225,11 +328,50 @@ test("a command that hangs is never joined by a second one, and one that fails i
 	assert.deepEqual(h.logs, [["egress_refusals_unread", { proxy: PROXY }]]);
 });
 
+test("a read confirms the last one that came whole, and never one that was cut short or did not answer", async () => {
+	const h = reading();
+	openJob(h.book);
+	const confirms = () => /"\$i" = (\S+) \] && \[ (\d+) -ge/.exec(h.calls.at(-1)[3])?.slice(1) ?? null;
+	await h.reader.tick();
+	assert.equal(confirms(), null, "nothing read yet");
+	h.state.answer = { code: null, stdout: readAt({ end: 9_000 }, line("a.example")) };
+	await h.reader.tick();
+	assert.deepEqual(confirms(), [ID, "4000"]);
+	h.state.answer = { code: 0, stdout: readAt({ end: 9_000 }, line("a.example")).slice(0, -9) };
+	await h.reader.tick();
+	assert.deepEqual(confirms(), [ID, "4000"], "killed");
+	h.state.answer = { code: 0, stdout: readAt({ end: 9_000 }, line("a.example")) };
+	await h.reader.tick();
+	assert.deepEqual(confirms(), [ID, "4000"], "cut short");
+	await h.reader.tick();
+	assert.deepEqual(confirms(), [ID, "9000"]);
+});
+
+test("a clock that was set makes a whole read nobody's: the proxy's since the read before, or this worker's during it", async () => {
+	const clock = { t: T0, mono: T0 };
+	const h = reading({ clock, mono: () => clock.mono });
+	const pass = (ms) => ((clock.t += ms), (clock.mono += ms));
+	openJob(h.book);
+	pass(10_000);
+	const lines = [line("new.example", { at: T0 + 5_000 })];
+	const tick = async (answer) => {
+		h.state.answer = answer;
+		await h.reader.tick();
+		const { rows, untied } = h.recorded.at(-1);
+		return [rows.length, untied];
+	};
+	assert.deepEqual(await tick({ code: 0, stdout: readAt({ at: T0 + 10_000, before: 0 }, ...lines) }), [0, 1], "the first read of a log");
+	assert.deepEqual(await tick({ code: 0, stdout: readAt({ at: T0 + 10_000, before: BOOT - 2_000 }, ...lines) }), [0, 1]);
+	assert.deepEqual(await tick(() => ((clock.t += 700), { code: 0, stdout: readAt({ at: T0 + 10_000 }, ...lines) })), [0, 1]);
+	pass(10_000);
+	assert.deepEqual(await tick({ code: 0, stdout: readAt({ at: clock.t }, line("new.example", { at: clock.t - 5_000 })) }), [1, 0]);
+});
+
 test("a proxy with no log, a log that cannot be emptied, a skipped part and a store that fails are each said, with no host", async () => {
-	const h = reading({ answer: { code: 0, stdout: "== pi-dispatch refusals none 0 0\n" }, store: { record: async () => { throw new Error("secret.example"); } } });
+	const h = reading({ answer: { code: 0, stdout: NONE }, store: { record: async () => { throw new Error("secret.example"); } } });
 	openJob(h.book);
 	await h.reader.tick();
-	h.state.answer = { code: 0, stdout: `== pi-dispatch refusals log 10 5\nx\n== not emptied\n` };
+	h.state.answer = { code: 0, stdout: readAt({ skipped: 5, emptied: 0 }, "x") };
 	await h.reader.tick();
 	h.state.answer = { code: 0, stdout: read(line("new.example")) };
 	await h.reader.tick();
@@ -247,9 +389,10 @@ test("the run's page: its address from the grant, or asked beside the start wher
 	egress.opened({ ...at, jobId: "plain" });
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(asked, [["docker", PROXY]]);
-	assert.equal(book.of("docker", "10.77.1.9", T0).entry.jobId, "plain");
-	assert.equal(book.of("docker", "10.77.5.9", T0).entry.jobId, "granted");
-	assert.equal(book.of("docker", "10.77.5.9", T0).entry.project, "shop");
+	const then = { first: T0 + START_MARGIN_MS, last: T0 + START_MARGIN_MS };
+	assert.equal(book.of("docker", "10.77.1.9", then).entry.jobId, "plain");
+	assert.equal(book.of("docker", "10.77.5.9", then).entry.jobId, "granted");
+	assert.equal(book.of("docker", "10.77.5.9", then).entry.project, "shop");
 });
 
 // ── the counts ───────────────────────────────────────────────────────────────────────────────────────
