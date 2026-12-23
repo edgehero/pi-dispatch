@@ -79,7 +79,8 @@ function checkSubscriptionRow(row, id) {
 /**
  * The private store: one file per id, a lock per file, each write atomic and durable. `checkRow(row, id)` says what a row
  * of this store holds, past the version, the id and the generation every store shares: a subscription's (the default), or
- * an MCP server's sign-in (`mcp-auth.mjs`, issue #1264), each in a folder of its own.
+ * an MCP server's sign-in (`mcp-auth.mjs`, issue #1264), each in a folder of its own. A transaction with `replaceInvalid` is
+ * handed null for a file whose content is damaged, to write over; one that others may read is refused as ever.
  */
 export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.getuid?.(), checkRow = checkSubscriptionRow } = {}) {
 	if (typeof dir !== "string" || !dir.startsWith("/")) throw authError("auth-store-invalid");
@@ -131,7 +132,7 @@ export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.g
 			try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; }
 		}
 	}
-	async function transaction(id, fn, { signal } = {}) {
+	async function transaction(id, fn, { signal, replaceInvalid = false } = {}) {
 		initialize();
 		const path = pathFor(id);
 		// proper-lockfile locks a name, not the inode replaced by atomic rename. Never steal a live holder.
@@ -141,7 +142,9 @@ export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.g
 		catch { throw authError("auth-store-unavailable", { transient: true }); }
 		try {
 			signal?.throwIfAborted();
-			return await fn(read(id), async (row) => { if (compromised) throw authError("auth-store-lock-lost"); write(id, row); });
+			let saved;
+			try { saved = read(id); } catch (error) { if (!replaceInvalid || error?.code !== "auth-store-invalid") throw error; saved = null; }
+			return await fn(saved, async (row) => { if (compromised) throw authError("auth-store-lock-lost"); write(id, row); });
 		} finally { await release(); }
 	}
 	// A directory watch survives the atomic rename of a connection file. It is only a wake-up:

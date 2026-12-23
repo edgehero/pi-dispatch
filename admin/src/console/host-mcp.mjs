@@ -15,6 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { MCP_SERVER_NAME_RE } from "@edgehero/pi-dispatch/mcp-config";
+import { MCP_SIGN_IN_REDIRECT } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 import { authReasonWords, byOf } from "./host-auth.mjs";
 import { plural } from "./confirm-view.mjs";
 
@@ -57,23 +58,29 @@ export function mcpPlanLines(name, { host, server, plan, keyId = null }) {
       ...(plan.tokenSite === plan.site ? [] : [`${host} gets its tokens from ${plan.tokenSite}.`]),
       `Jobs act in the account you sign in with. ${plan.scopes === null ? "mcp.json asks for no permission in particular, so the vendor decides what it gives." : plan.scopes === 0 ? "mcp.json asks for no permission." : `mcp.json asks for ${plural(plan.scopes, "permission")}, which the vendor shows you.`}`,
       `${host} keeps the sign-in in a private folder. A job gets only a token that ends by itself, and only where its automation names ${server}.`,
-      ...(own ? [`This vendor wants an app you made there: have its client id and client secret ready.`] : []),
+      ...(own ? [`This vendor wants an app you make there, with the return address ${MCP_SIGN_IN_REDIRECT}. Make it first: once you start, you have the time below to enter its client id and client secret.`] : []),
       `What you type is sealed to ${host}'s key${keyId ? ` ${keyId}` : ""} and opened only there.`,
       ...(inUse(plan.state) ? ["The sign-in in use goes on until this one is done, and stays if this one is not."] : []),
       ...(plan.revocable ? [] : ["This vendor has no way to take the access back from here: that is done in your account there."]),
       `It stops after ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished. Cancel ends it sooner.`,
     ];
   }
+  const ended = plan.state === "reauth-required";
   return [
     `Sign out of ${server} on ${host}`,
-    `${host} forgets the sign-in${plan.revocable === true ? `, then asks the vendor to take the access back.` : ". This vendor has no way to take the access back from here: do that in your account there."}`,
-    `Jobs that use ${server} stop before they start, and cost nothing, until someone signs in again.`,
-    "A job that runs now keeps its token until that ends.",
+    ended ? `${host} forgets what it still keeps of a sign-in that has already ended.` : `${host} forgets the sign-in${plan.revocable === true ? `, then asks the vendor to take the access back.` : ". This vendor has no way to take the access back from here: do that in your account there."}`,
+    // One left over is used by no job, whatever another server of that name does; one that ended stops its jobs already.
+    plan.state === "left-over" ? `No job uses it: mcp.json no longer gives ${server} to ${host}.` : `Jobs that use ${server}${ended ? " already" : ""} stop before they start, and cost nothing, until someone signs in again.`,
+    ...(ended || plan.state === "left-over" ? [] : ["A job that runs now keeps its token until that ends."]),
   ];
 }
 
-/** What a sign-out leaves to do, said after it. */
-export const mcpSignedOutLine = (revoked) => (revoked === true ? "The vendor took the access back, so nothing is left to do." : "The vendor did not confirm that it took the access back: remove pi-dispatch in your account there.");
+/** What a sign-out leaves, said after it: `says`, or `todo` where the person has something left to do. Null where nothing was held. */
+export function mcpSignedOut(revoked) {
+  if (revoked === true) return { says: "The vendor took the access back, so nothing is left to do." };
+  if (revoked === null) return { says: "There was no access left to take back, so nothing is left to do." };
+  return { todo: "Your turn: remove pi-dispatch in your account at the vendor, which did not confirm that it took the access back." };
+}
 
 export const HOST_MCP_ACTIONS = HOST_MCP_ACTION_NAMES.map((name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests", "hostAuth"],
@@ -111,7 +118,7 @@ export const HOST_MCP_ACTIONS = HOST_MCP_ACTION_NAMES.map((name) => ({
       const repinned = ctx.a.hostAuth.confirmPin(p.host, p.keyId ?? null);
       return { ok: true, state: "applied", host: p.host, connection: p.server, loginOp: p.op, loginSession: session, ...(repinned ? { auditNote: repinned } : {}) };
     }
-    if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, connection: p.server, says: mcpSignedOutLine(got.plan?.revoked) };
+    if (got?.state === "applied") return { ok: true, state: "applied", host: p.host, connection: p.server, ...mcpSignedOut(got.plan?.revoked) };
     if (got?.state === "unchanged") return { ok: true, state: "unchanged", host: p.host, connection: p.server };
     if (got?.state === "unknown" || got?.state === "partial") return { invalid: got.reason === "host-did-not-answer" ? `${p.host}'s worker did not answer in time, so whether it acted is not known. Look again on this page.` : words(got.reason), partial: true };
     return { invalid: words(got?.reason ?? "unavailable") };

@@ -489,7 +489,7 @@ export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged =
 				try { out = await bounded(mcp.logout(input.connection, { signal: AbortSignal.timeout(callMs) }), callMs + 1000); }
 				catch { return { state: "unknown", reason: "unavailable" }; }
 				await Promise.resolve().then(mcpChanged).catch(() => {});
-				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, state: "disconnected", revoked: out.revoked === true } };
+				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, state: "disconnected", revoked: typeof out.revoked === "boolean" ? out.revoked : null } };
 			}
 			if (op === "auth-logout") {
 				let out;

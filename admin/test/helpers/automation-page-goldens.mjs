@@ -301,6 +301,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent" }),
   "automation-edit-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true }),
   "automation-edit-mcp-sign-in.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { mcp: ["notion"] } }, state: { change: MCP_SIGN_INS }, hostLoads: mcpSignInHostLoads() }),
+  "automation-edit-mcp-sign-in-needed.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { mcp: ["notion", "hubspot"] } }, state: { change: MCP_SIGN_INS }, hostLoads: mcpSignInHostLoads() }),
   "automation-edit-because.operator": () => drawAutomation({ page: "trigger-edit", query: "becauseRun=gh-7b21" }),
   "automation-edit-broken.operator": () => drawAutomation({ page: "trigger-edit", newer: true }),
   "automation-new-draft.operator": () => drawNew({ query: `draft=${encodeURIComponent(JSON.stringify(DRAFT))}&from=${encodeURIComponent("c7f3a9e2:call_1")}`, conversation: { id: "c7f3a9e2", messages: [{ id: "m1", role: "assistant", parts: [{ type: "tool-dispatch_trigger_add", toolCallId: "call_1", state: "output-available", output: { kind: "proposal", action: "trigger-add", body: { trigger: DRAFT } } }] }] } }),

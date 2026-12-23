@@ -2555,10 +2555,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// folder it RESOLVES. The processor asks which project the resolved folder belongs to, from the same projects
 				// snapshot, and refuses before any reserve when it is another project's.
 				pickupProject: project,
+				// Issue #1264: no attempt follows this one, so a vendor that does not answer is said as the reason instead of retried. Never
+				// for a recovery, which has one attempt and holds itself instead: a refusal would end the run and drop its checkpoint.
+				lastTry: !job.data?.recoveryOf && !(attemptsBefore + 1 < job.opts?.attempts),
 				// Issue #704 review: a bundle profile this host lacks defers a job on a multi-host worker's SHARED queue
 				// (another host may serve it), the never-fits gate's predicate above; elsewhere it refuses.
-				// Issue #1264: no attempt follows this one, so a vendor that does not answer is said as the reason instead of retried.
-				lastTry: !(attemptsBefore + 1 < job.opts?.attempts),
 				bundleProfileDeferrable: multiHost && (job.queueName ?? QUEUE) === QUEUE,
 				// Issue #918: this host's declaration as the private endpoint gate above read it, and the same hand-back rule.
 				...(privateIds.length > 0 ? { privateEndpointsDeclared: privateDeclared, privateEndpointsDeferrable: multiHost && (job.queueName ?? QUEUE) === QUEUE, privateEndpointsHeld: privateHeld } : {}),

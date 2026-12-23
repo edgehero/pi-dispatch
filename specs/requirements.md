@@ -10114,11 +10114,18 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   server carries the renewed one with no reconnect, and every other job on the sign-in gets it too. Given a sign-out during a run,
   then the job keeps its token and is stopped two minutes before it ends. Given a server that points its sign-in at an address
   that is not public `https`, or answers with a redirect, then nothing is sent there. Given a server that names another site
-  between the preview and the confirm, then the sign-in ends.
+  between the preview and the confirm, then the sign-in ends. Given a server whose revocation address is on a site the preview
+  does not name, then a sign-out sends it nothing and says what is left to do. Given a crashed run's recovery and a vendor that
+  does not answer, then the recovery is held and tried again, never refused. Given a client the vendor no longer takes, then the
+  next sign-in brings another.
 - **Residuals**: the agent can use the server with everything the person allowed, and code it runs in the container can read the
   token there; a copied token works until the vendor ends it, and how long that is, is the vendor's choice. A job that needs a
   subscription kept on one host and a sign-in kept on another waits for ever: neither host can take it, and nothing says so but
-  its wait. A new sign-in with another account reaches a job that is running. No real vendor was signed in to for this release.
+  its wait. A new sign-in with another account reaches a job that is running, and does not end the first account's access. A vendor
+  that ends the access before the token is due for renewal is noticed only then, and not at all for a token that names no end: a job
+  that starts in between ends as `mcp-unavailable`. A job already running in a folder that holds the store's place when `mcp.json`
+  first asks its host for a sign-in is not stopped, so the docs ask for it to end first. No real vendor was signed in to for this
+  release.
 - **Traces to**: `REQ-MCP-OPERATOR-SERVERS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-TOKEN-SCOPED-PER-JOB`,
   `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `DES-MCP-HOST-SIGN-IN`, `INT-MCP-SIGN-IN-STORE`,
   `INT-OVERLAY-MCP-CONFIG`, `INT-CREDENTIAL-DROP`, `INT-HOST-REQUESTS`.

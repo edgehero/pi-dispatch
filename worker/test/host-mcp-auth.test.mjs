@@ -9,10 +9,10 @@ import { loginFrameShape, loginSealKey, makeAuthOperations, makeHostLogins, pars
 import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 import { readLiveHosts } from "../src/host-registry.mjs";
 import { runMcpAuth } from "../src/mcp-auth-cli.mjs";
-import { configuredMcpAuth } from "../src/mcp-auth-config.mjs";
+import { configuredMcpAuth, guardedMcpAuthStore } from "../src/mcp-auth-config.mjs";
 import { mcpSignInsField, parseMcpSignIns } from "../src/mcp-sign-in-view.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
-import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, heldMcpAuthStore, mcpAuthStoreDir } from "../src/private-store-boundary.mjs";
+import { LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, mcpAuthStoreDir } from "../src/private-store-boundary.mjs";
 import { hostInputOf, validHostResult } from "../src/setup-contract.mjs";
 import { MCP_URL, VENDOR, makePerson, makeVendor } from "./helpers/mcp-vendor.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -156,9 +156,16 @@ test("the folder: beside the subscription store, never inside a folder a job get
 	assert.equal(mcpAuthStoreDir({ ...w.config, authStoreDir: "/srv/secret/auth" }), "/srv/secret/mcp-auth");
 	const inside = w.make({ ...w.config, authStoreDir: join(w.config.jobsDir, "auth") });
 	await assert.rejects(inside.login("notes", { interaction: makePerson(w.vendor).interaction }), { code: "auth-store-location" });
-	const run = () => prepareLocalWorkspace({ folder: w.root, task: "x", jobDir: join(w.root, "job"), git: async () => { throw new Error("past the check"); }, mcpAuthStore: () => heldMcpAuthStore(w.mcp.storeDir) }).catch((error) => error);
+	let servers = {};
+	const run = () => prepareLocalWorkspace({ folder: w.root, task: "x", jobDir: join(w.root, "job"), git: async () => { throw new Error("past the check"); }, mcpAuthStore: () => guardedMcpAuthStore(w.config, { read: () => ({ servers }) }) }).catch((error) => error);
 	assert.equal(existsSync(w.mcp.storeDir), false);
-	assert.notEqual((await run())?.reason, LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, "a host that signed in to nothing goes on as before");
+	assert.notEqual((await run())?.reason, LOCAL_FOLDER_HOLDS_MCP_SIGN_INS, "a host that keeps no sign-in goes on as before");
+	servers = { notes: { signIn: { host: "elsewhere" } } };
+	assert.notEqual((await run())?.reason, LOCAL_FOLDER_HOLDS_MCP_SIGN_INS);
+	// Before the first sign-in already: a person may sign in while the job runs, and the folder is then made inside its mount.
+	servers = { notes: { signIn: { host: w.config.workerName } } };
+	assert.deepEqual(await run(), { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MCP_SIGN_INS });
+	servers = {};
 	await w.mcp.login("notes", { interaction: makePerson(w.vendor).interaction });
 	assert.deepEqual(await run(), { outcome: "policy", reason: LOCAL_FOLDER_HOLDS_MCP_SIGN_INS });
 });
@@ -204,4 +211,44 @@ test("a question by its id keeps its hint, and the frames hold no more than four
 	input.write(`${JSON.stringify({ answer: "a" })}\n`);
 	await it.prompt({ type: "text", id: "client-id", message: "Client id (its return address must be x)" });
 	assert.equal(sent[0].hint, "client-id", "its words name an address, its id does not");
+});
+
+test("at a terminal both sites are named before anything is asked, a second one is confirmed, and a client secret is not shown", async () => {
+	const own = { id: "own-id", secret: "canary-secret" };
+	const w = world({ vendor: makeVendor({ registration: false, ownClient: own }) });
+	const login = async (answers) => {
+		const said = [];
+		const asked = [];
+		let link;
+		const out = { write: (chunk) => said.push(String(chunk)) };
+		const code = await runMcpAuth(["login", "notes"], {
+			env: {}, configFn: () => w.config, configure: () => w.mcp, openBrowserFn: () => {}, terminalInput: { isTTY: true }, terminalOutput: out, writeErr: (line) => said.push(line),
+			write: (line) => { said.push(line); link ??= /: (https:\S+authorize\S+)/.exec(line)?.[1]; },
+			// The line editor writes the question and echoes each key through the stream it was given.
+			createPrompt: ({ output }) => ({ close() {}, async question(text) {
+				asked.push([text, said.join("").includes(`at ${VENDOR}.`)]);
+				const answer = answers.shift() ?? w.vendor.approve(link);
+				output.write(text + answer);
+				return answer;
+			} }),
+		});
+		return { code, asked, said: said.join("") };
+	};
+	const good = await login(["own-id", "canary-secret"]);
+	assert.equal(good.code, 0, good.said);
+	assert.ok(good.asked.every(([, named]) => named), "the site is said before the first question");
+	assert.match(good.said, /Client id .*own-id/);
+	assert.match(good.said, /Client secret .*What you type is not shown/);
+	assert.equal(good.said.includes("canary-secret"), false);
+	w.vendor.metadata = { token_endpoint: "https://tokens.evil.example/token" };
+	const sent = () => w.vendor.seen.filter((r) => r.at.startsWith("https://tokens.evil.example")).length;
+	for (const no of ["", "no"]) {
+		const stopped = await login([no]);
+		assert.equal(stopped.code, 2);
+		assert.match(stopped.said, /gets its tokens from https:\/\/tokens\.evil\.example, which is sent the sign-in's code and your client secret\./);
+		assert.equal(stopped.asked.length, 1, "nothing else was asked");
+	}
+	assert.equal(sent(), 0);
+	assert.equal((await login(["yes", "own-id", "canary-secret"])).code, 2, "the stand-in answers no token there");
+	assert.equal(sent(), 1);
 });

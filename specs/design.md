@@ -10295,7 +10295,9 @@ decision model is still refused under a cap as `unboundable`.
   - **Every address after the operator's url is the server's choice**, so each request goes to a public `https` address only, the
     address judged being the one connected to, follows no redirect, and is bounded in time and size (`mcp-auth-fetch.mjs`). The
     preview names the one site of the sign-in; its digest binds the site, the token's site and the entry, and a link to any other
-    site ends the sign-in. A renewal goes to the token address recorded at the sign-in, never a newly discovered one.
+    site ends the sign-in. A renewal goes to the token address recorded at the sign-in, never a newly discovered one. A revocation
+    address is used only on one of the two sites the preview names, since a sign-out sends it the refresh token and a client secret.
+    The terminal names both sites before it asks anything, and asks to go on where they differ.
   - **The return address is one fixed loopback port**, since a vendor that takes a person's own client compares it as text. A
     browser on another machine ends on an address that does not open, and the person pastes it.
   - **A renewal whose answer is lost keeps the grant and is tried again** (`refresh-uncertain`). A subscription's store refuses to
@@ -10305,7 +10307,8 @@ decision model is still refused under a cap as `unboundable`.
     a renewal is looked for every minute.
   - **The token is asked for at the pickup and again right before the container starts**, held to the same binding. Between the two
     lie the money gates and the clone, long enough for a sign-out; a change there is an attempt that never started, refunded, and
-    the next one says why.
+    the next one says why. The first is held to the entry the job's document was made from too, so no token travels beside an
+    address it was not granted for.
   - **A job whose token ends never starts unless its renewal is armed**: without the drop it would pay to be stopped. That throws
     as infrastructure, where a subscription falls back to the wall clock.
   - **In the container** the runner takes the token out of its environment before a tool can inherit it and sets it on each request

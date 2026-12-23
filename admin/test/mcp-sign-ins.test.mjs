@@ -7,11 +7,12 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
 import { MCP_AUTH_WORDS, MCP_SIGN_IN_STATES } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 import { hostTransport, loginAnswer } from "../src/host-requests-client.mjs";
-import { MCP_SHOWN_STATES, mcpSignInsIn, mcpSignInsOf, mcpTokenWords } from "../src/mcp-sign-ins.mjs";
+import { MCP_SHOWN_STATES, mcpNeedsSignIn, mcpSignInsIn, mcpSignInsOf, mcpTokenWords } from "../src/mcp-sign-ins.mjs";
 import { connectionsProblems, modelConnections } from "../src/connections-view.mjs";
 import { readOverlayMcpView } from "../src/read-model.mjs";
 import { connectionsMcp } from "../src/console/panels/connections.mjs";
-import { MCP_STATE_WORDS } from "../src/console/panels/mcp-sign-ins.mjs";
+import { MCP_STATE_WORDS, mcpSignInFix } from "../src/console/panels/mcp-sign-ins.mjs";
+import { doneBannerHtml } from "../src/console/confirm-view.mjs";
 import { makeHostAuth } from "../src/console/host-auth.mjs";
 import { HOST_MCP_ACTIONS } from "../src/console/host-mcp.mjs";
 import { readFileSync } from "node:fs";
@@ -70,12 +71,14 @@ test("the row says the token's real lifetime, who gets it, and what a vendor wit
   assert.match(one({}), /Given to jobs of trigger 1/);
   assert.match(one({ lifetimeMs: null, lastRefreshAt: null }), /how long it lasts is not said, signed in yesterday/);
   assert.match(one({ renewable: false }), /The vendor gave no way to renew it, so it ends at /);
-  assert.match(one({ renewable: false, expiresAt: NOW - 1 }), /so it ends now: sign in again/);
 });
 
 test("no button for a viewer, a read-only console, or a host that could not take the answers sealed", () => {
   const rows = mcpSignInsOf({ servers: [server("notion")], hosts: [host([held("notion")])], triggers: [] });
-  for (const view of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(draw(rows, view), /data-action=|pi-dispatch mcp/);
+  assert.doesNotMatch(draw(rows, { role: "viewer" }), /data-action=|pi-dispatch mcp/);
+  const reading = draw(rows, { readOnly: true });
+  assert.doesNotMatch(reading, /data-action=/);
+  assert.match(cardText(reading), /pi-dispatch mcp login notion.*On mini1\./, "a read-only console says how it is done on the host");
   const deaf = draw(rows, { hosts: [host([held("notion")], { hostRequests: null })] });
   assert.doesNotMatch(deaf, /data-action=/);
   assert.match(cardText(deaf), /takes no requests from the console, so this is done on the host/);
@@ -98,6 +101,8 @@ test("an automation's row says which server its token is for, and a model hears 
   const row = mcpSignInsOf({ servers: [server("notion")], hosts: [host([held("notion")])] }).servers[0];
   assert.equal(mcpTokenWords(row), "a short-lived token for mcp.notion.com only, from the sign-in on mini1");
   assert.equal(mcpTokenWords({ ...row, state: "reauth-required" }), "needs a sign-in on mini1 first: its jobs stop before they start");
+  assert.equal(mcpTokenWords({ ...row, state: "reauth-required" }, false), "would need a sign-in on mini1 first", "one the automation does not name stops nothing");
+  assert.deepEqual([mcpNeedsSignIn({ ...row, state: "changed" }), mcpNeedsSignIn(row), mcpNeedsSignIn({ ...row, state: "changed", enabled: false }), mcpNeedsSignIn(undefined)], [true, false, false, false]);
   assert.equal(mcpTokenWords({ ...row, state: "away" }), "takes a sign-in on mini1, whose state is not known here");
   assert.equal(mcpTokenWords(undefined), null);
   const model = modelConnections({ mcp: { servers: [server("notion"), { name: "docs", transport: "http", enabled: true, refs: ["DOCS_TOKEN"] }] }, mcpSignIns: { servers: [row] } }).mcp.servers;
@@ -159,7 +164,7 @@ test("the sign-in's preview names the one site, whose account the jobs act in an
   assert.match(said, /The sign-in in use goes on until this one is done, and stays if this one is not\./);
   assert.doesNotMatch(said, /gets its tokens from|client id/);
   assert.match(await lines({ tokenSite: "https://api.notion.com" }), /mini1 gets its tokens from https:\/\/api\.notion\.com\./);
-  assert.match(await lines({ client: "own" }), /This vendor wants an app you made there: have its client id and client secret ready\./);
+  assert.match(await lines({ client: "own" }), /This vendor wants an app you make there, with the return address http:\/\/127\.0\.0\.1:47264\/callback\. Make it first/);
   assert.match(await lines({ scopes: 2 }), /asks for 2 permissions, which the vendor shows you/);
   assert.match(await lines({ revocable: false }), /This vendor has no way to take the access back from here/);
   assert.doesNotMatch(await lines({ state: "disconnected" }), /The sign-in in use/);
@@ -204,7 +209,12 @@ test("a sign-out says before it what a running job keeps, and after it whether t
   const seen = await w.preview("host-mcp-logout");
   assert.match(seen.summary.join("\n"), /mini1 forgets the sign-in, then asks the vendor to take the access back\.\nJobs that use notion stop before they start.*\nA job that runs now keeps its token until that ends\./);
   assert.equal((await w.apply("host-mcp-logout", seen.payload)).says, "The vendor took the access back, so nothing is left to do.");
-  for (const revoked of [false, undefined]) assert.match((await world({ apply: { plan: { revoked } } }).apply("host-mcp-logout", seen.payload)).says, /did not confirm.*remove pi-dispatch in your account there/);
+  assert.deepEqual(await world({ apply: { plan: { revoked: null } } }).apply("host-mcp-logout", seen.payload).then(({ says, todo }) => [says, todo]), ["There was no access left to take back, so nothing is left to do.", undefined], "nobody was asked, so nobody failed to confirm");
+  for (const revoked of [false, undefined]) assert.match((await world({ apply: { plan: { revoked } } }).apply("host-mcp-logout", seen.payload)).todo, /^Your turn: remove pi-dispatch in your account at the vendor, which did not confirm/);
+  const lines = async (state) => (await world({ plan: { state, revocable: state === "left-over" ? true : null } }).preview("host-mcp-logout")).summary.join("\n");
+  assert.match(await lines("left-over"), /asks the vendor to take the access back\.\nNo job uses it: mcp\.json no longer gives notion to mini1\.$/);
+  assert.match(await lines("reauth-required"), /already ended\.\nJobs that use notion already stop before they start/);
+  assert.doesNotMatch(await lines("reauth-required"), /vendor to take|running|runs now/);
   assert.match((await world({ plan: { revocable: false } }).preview("host-mcp-logout")).summary[1], /no way to take the access back from here/);
 });
 
@@ -225,4 +235,28 @@ test("the page has words for every way a sign-in fails on its host", () => {
   const codes = new Set([...login.matchAll(/authError\("(mcp-auth-[a-z-]+)"/g)].map((m) => m[1]));
   assert.ok(codes.size >= 4, "the scan reads the login's failures");
   for (const code of codes) assert.ok(Object.hasOwn(MCP_AUTH_WORDS, code), code);
+});
+
+test("each reader is told what they can do: no button, no \"here\", and nothing about jobs of a server that is off", () => {
+  const rows = (state, extra = {}) => ({ servers: [{ ...mcpSignInsOf({ servers: [server("notion")], hosts: [host([held("notion", state)])], triggers: [{ index: 0, mcp: ["notion"] }] }).servers[0], ...extra }], leftOver: [] });
+  const said = (state, view, extra) => cardText(draw(rows(state, extra), view));
+  assert.match(said("disconnected"), /sign in here, and it does the rest/);
+  for (const view of [{ role: "viewer" }, { readOnly: true }]) assert.match(said("disconnected", view), /an operator signs in, and it does the rest/);
+  for (const state of ["disconnected", "reauth-required", "changed"]) {
+    assert.match(said(state), /jobs stop before they start/, state);
+    assert.doesNotMatch(said(state, {}, { enabled: false }), /jobs stop|sign in here/, `${state}, off`);
+  }
+  const problem = connectionsProblems([], [], [], null, rows("disconnected"))[0];
+  const fix = (view) => { const { fix: words, action } = mcpSignInFix(view, problem); return [words, action === null ? null : /href="([^"]*)"/.exec(String(action))[1]]; };
+  assert.deepEqual(fix({ role: "operator" }), ["Sign in under MCP servers on this page.", "#p-mcp"], "never to the host's page, which has no Sign in");
+  assert.deepEqual(fix({ role: "viewer" }), ["An operator signs in, under MCP servers on this page or on mini1.", null]);
+  assert.deepEqual(fix({ role: "operator", readOnly: true }), ["This console is read-only: run pi-dispatch mcp login notion on mini1.", null]);
+});
+
+test("what is left for the person after a sign-out leads its banner, which asks for attention", () => {
+  const banner = (change) => String(doneBannerHtml({ summary: "Signed out of notion on mini1", by: "ops", ...change }));
+  const left = banner({ todo: "Your turn: remove pi-dispatch there." });
+  assert.match(left, /tone-attention/);
+  assert.match(cardText(left), /Your turn: remove pi-dispatch there\. Changed by ops/);
+  assert.doesNotMatch(banner({ says: "Nothing is left to do." }), /tone-attention/);
 });

@@ -1,5 +1,5 @@
 /**
- * What a worker says of its sign-ins to MCP servers, on its registry row (issue #1264, `INT-WORKER-REGISTRY`, field
+ * What a worker says of its sign-ins to MCP servers, on its registry row (issue #1264, `INT-HOST-REGISTRY-CONTRACT`, field
  * `mcpSignIns`): one row per server, names, closed words and instants alone. Never a token, a client id, a scope or a
  * path. This module imports nothing, so the console's page and the worker read one grammar.
  *
@@ -15,6 +15,9 @@
  */
 export const MCP_SIGN_IN_STATES = Object.freeze(["connected", "disconnected", "reauth-required", "refresh-uncertain", "changed", "left-over", "other-host", "unavailable"]);
 export const MCP_SIGN_INS_MAX = 32;
+/** Where every sign-in returns: one fixed address, since a vendor that takes an app of your own compares it as text. */
+export const MCP_SIGN_IN_PORT = 47264;
+export const MCP_SIGN_IN_REDIRECT = `http://127.0.0.1:${MCP_SIGN_IN_PORT}/callback`;
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SITE_RE = /^[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/;
@@ -50,11 +53,14 @@ export const MCP_AUTH_WORDS = Object.freeze({
 	"mcp-auth-registration-refused": "the vendor refused to register pi-dispatch",
 	"mcp-auth-client-invalid": "that client id or secret is not one",
 	"mcp-auth-unsupported": "the vendor's sign-in lacks something pi-dispatch needs (a code sign-in with PKCE)",
-	"mcp-auth-answer-refused": "the vendor's answer was not this sign-in's, or it said no",
+	"mcp-auth-answer-refused": "the address was not the one this sign-in ended on, or the vendor said no: start again",
 	"mcp-auth-exchange-refused": "the vendor did not give a token for the sign-in",
+	"mcp-auth-client-refused": "the vendor no longer knows the app this host had there, which is now set aside: sign in again to make or name another",
 	"mcp-auth-token-unusable": "the vendor's token is not one a job can carry",
 	"mcp-auth-token-too-short": "the vendor's tokens last under 10 minutes, too short to keep a job on",
 	"mcp-auth-changed": "the server or its entry changed since the preview: look again",
+	"auth-store-invalid": "the file that holds this sign-in is damaged: sign in again, which replaces it",
+	"auth-store-permissions": "others may read the folder that holds sign-ins, or it is not yours: correct its owner and permissions",
 	"auth-store-location": "the folder for sign-ins would lie inside the overlay, the jobs folder or the sandbox folder: set PI_AUTH_STORE_DIR elsewhere",
 	"auth-login-cancelled": "it was cancelled or ran out of time",
 	"auth-terminal-required": "it needs a terminal to ask you in",

@@ -16,10 +16,12 @@ export function mcpAuthStoreDir({ authStoreDir = null, settingsFile }) {
 }
 
 /**
- * That folder where it exists, null before the first sign-in: a host that holds none has nothing a job's folder could
- * expose, so a job whose folder is above it (a home folder) goes on running as before.
+ * That folder where it exists, or where one is about to: `asked()` says whether mcp.json gives this host a sign-in, since a
+ * person may sign in while a job runs. Null otherwise: a host that keeps none has nothing a job's folder could expose, so a
+ * job whose folder is above it (a home folder) goes on running as before.
  */
-export function heldMcpAuthStore(dir, { fs = realFs } = {}) {
+export function heldMcpAuthStore(dir, { fs = realFs, asked = () => false } = {}) {
+	if (asked() === true) return dir;
 	try { fs.lstatSync(dir); return dir; } catch (error) { return ["ENOENT", "ENOTDIR"].includes(error?.code) ? null : dir; }
 }
 

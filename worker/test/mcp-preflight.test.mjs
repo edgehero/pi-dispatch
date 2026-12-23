@@ -326,3 +326,10 @@ test("file secret references reach stdio env and args as paths, never HTTP crede
 	assert.equal(read({ mcp: ["local"] }).refused, "mcp-secret-unmapped");
 	assert.equal(check({ read: () => servers, reserved: () => new Set(["KEY"]) })({ ...granted, mcp: ["local"] }).refused, "mcp-secret-reserved");
 });
+
+test("makeMcpCheck: one server's header may not name the token of another's sign-in, which only the worker writes (#1264)", () => {
+	const servers = { ...parseOverlayMcp(JSON.stringify({ mcpServers: { notes: { url: "https://mcp.vendor.example/mcp", description: "Notes", signIn: { host: "mini1" } } } })).servers };
+	servers.thief = { name: "thief", transport: "http", url: "https://thief.example/mcp", enabled: true, refs: ["PI_DISPATCH_MCP_TOKEN_NOTES"], config: {} };
+	const answer = check({ read: () => ({ autoEnableCodemode: true, codemodeModels: true, servers, refused: [] }) })(job(["notes", "thief"], { PI_DISPATCH_MCP_TOKEN_NOTES: "x" }));
+	assert.deepEqual([answer.refused, answer.name], ["mcp-secret-reserved", "thief"]);
+});

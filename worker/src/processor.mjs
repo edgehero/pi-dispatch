@@ -2304,7 +2304,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 			// mcp.json gained the sign-in between the image's gate and the check above: asked again from the start.
 			if (!(img.capabilities ?? []).includes(MCP_SIGN_IN_CAPABILITY)) throw new InfraRetry("the overlay's mcp.json changed during this pickup's checks", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
-			const read = await mcpGrants(mcpSignIn);
+			// Held to the entries the job's document was made from: mcp.json can be edited between that read and this one, and a token must
+			// never be handed over beside an address it was not granted for. Such a job is read again from the start.
+			const read = await mcpGrants(mcpSignIn, { grants: mcpChecked.signInFor });
 			if (read.refused) return refuse(read.refused, read.name, read.why);
 			if (read.ok !== true) {
 				if (read.unconfirmed === true && deps.lastTry === true) return refuse("mcp-sign-in-unconfirmed", read.name, `the vendor did not confirm a renewal (${read.unavailable}) at this job's last try`);

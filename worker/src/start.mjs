@@ -5,9 +5,8 @@ import { makeHistoryReader, serveHistory } from "./history-reader.mjs";
 import { serveArtifacts } from "./artifacts-channel.mjs";
 import { keepServing } from "./keep-serving.mjs";
 import { boundSubscriptionProviders, subscriptionIdentity } from "./subscription-runtime.mjs";
-import { configuredMcpAuth } from "./mcp-auth-config.mjs";
+import { configuredMcpAuth, guardedMcpAuthStore } from "./mcp-auth-config.mjs";
 import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
-import { heldMcpAuthStore, mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
@@ -2313,8 +2312,8 @@ export async function startWorker(
 	// The stores no local job's folder may be or hold (issue #504 part B, #781): the envelope's file, the kept sandboxes
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
-	// job: that folder is made by the first sign-in, and none is protected before it.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => heldMcpAuthStore(mcpAuthStoreDir(config)) };
+	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config) };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -5048,7 +5047,7 @@ export async function startWorker(
 			}),
 			// Issue #1264: the servers this host is signed in to. Read from the same mcp.json at each pickup, and each token from the host's own
 			// store, renewed there when it is due; a job is handed the token and nothing else of the sign-in.
-			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir }),
+			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir, host: config.workerName }),
 			keepsMcpSignIn: (host) => host === config.workerName,
 			...(mcpAuth ? {
 				mcpGrants: (servers, options) => mcpGrantsFor(mcpAuth, servers, options),

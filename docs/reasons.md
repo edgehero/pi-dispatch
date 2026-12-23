@@ -1705,7 +1705,8 @@ What to do: run the automation in the `local` or `podman` venue, or drop the ser
 A server did not start, failed its handshake, or refused the connection (an authentication error among them).
 
 What to do: check that the server starts and accepts the job's credentials. The run's Loaded card and the job log's `exit`
-line name it.
+line name it. For a server you [sign in to](mcp.md#sign-in-to-a-server), sign in again: its vendor may have ended the access
+before the token was due for renewal, which this host cannot see.
 
 ### mcp-config-mismatch
 

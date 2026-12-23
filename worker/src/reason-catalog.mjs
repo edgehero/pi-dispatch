@@ -440,7 +440,7 @@ const ROWS = [
 	["mcp-sign-in-other-host", mcpRefusalComment("mcp-sign-in-other-host", null), "Name this host in the server's `signIn` in `mcp.json` and sign in there, or let the automation run on the host that keeps the sign-in."],
 	["mcp-sign-in-split", mcpRefusalComment("mcp-sign-in-split", null), "Keep the sign-ins of the servers one automation uses on one host: change `signIn.host` in `mcp.json`, and sign in there."],
 	["mcp-sign-in-venue", mcpRefusalComment("mcp-sign-in-venue", null), "Run the automation in the `local` or `podman` venue, or drop the server from `run.mcp`."],
-	["mcp-unavailable", TERMINAL_COMMENTS["mcp-unavailable"], "Check that the server starts and accepts the job's credentials (the job log names it on the `exit` line)."],
+	["mcp-unavailable", TERMINAL_COMMENTS["mcp-unavailable"], "Check that the server starts and accepts the job's credentials (the job log names it on the `exit` line). For a server you sign in to on Connections, sign in again: its vendor may have ended the access."],
 	["mcp-config-mismatch", TERMINAL_COMMENTS["mcp-config-mismatch"], "Run a worker and a job image of the same release."],
 	["mcp-secret-missing", TERMINAL_COMMENTS["mcp-secret-missing"], "Check the secrets the trigger passes in `run.secrets`."],
 	["mcp-command-missing", TERMINAL_COMMENTS["mcp-command-missing"], "Install the server's program in the job image or the overlay."],

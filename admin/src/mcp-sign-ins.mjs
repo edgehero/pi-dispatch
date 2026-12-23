@@ -43,11 +43,14 @@ export function mcpSignInsIn(snapshot, triggers = null) {
   return mcpSignInsOf({ servers: snapshot?.overlayMcp?.servers ?? [], hosts: !snapshot || (queue?.fleetDegraded && !part) ? null : snapshot.hostBudgets ?? null, hostsInPart: part, triggers });
 }
 
-/** What a server's sign-in means for an automation's jobs, in one phrase for its "Its jobs get" row, or null for none. */
-export function mcpTokenWords(row) {
+/** Whether a server an automation names stops its jobs until a person signs in: what its row and its closed line warn of. */
+export const mcpNeedsSignIn = (row) => row?.enabled !== false && MCP_NEEDS_SIGN_IN.includes(row?.state);
+
+/** What a server's sign-in means for an automation's jobs, in one phrase for its "Its jobs get" row, or null for none; `on` is whether it names the server. */
+export function mcpTokenWords(row, on = true) {
   if (!row) return null;
   if (row.state === "connected" || row.state === "refresh-uncertain") return `a short-lived token for ${row.where} only, from the sign-in on ${row.host}`;
-  if (MCP_NEEDS_SIGN_IN.includes(row.state)) return `needs a sign-in on ${row.host} first: its jobs stop before they start`;
+  if (MCP_NEEDS_SIGN_IN.includes(row.state)) return on ? `needs a sign-in on ${row.host} first: its jobs stop before they start` : `would need a sign-in on ${row.host} first`;
   return `takes a sign-in on ${row.host}, whose state is not known here`;
 }
 

@@ -138,8 +138,8 @@ Say in `mcp.json` which machine does this, by its worker's name (`PI_WORKER_NAME
 ### Sign in
 
 On the console's **Connections** page, under MCP servers, press **Sign in**. The preview names the site you will sign in at,
-and the page links to no other. If your browser is on another machine, the sign-in ends on an address there that does not
-open: copy that whole address and paste it into the page. You can do the same in a terminal on the machine that keeps it:
+and the page links to no other. If your browser is on the machine that keeps the sign-in, the page finishes by itself. If it is
+on another machine, the sign-in ends on an address there that does not open: copy that whole address and paste it into the page. You can do the same in a terminal on the machine that keeps it:
 
 ```bash
 pi-dispatch mcp login notion
@@ -151,7 +151,7 @@ Only a person can sign in or out. No agent can, and neither can the fleet chat.
 
 **An app of your own.** Some vendors register nobody by themselves. The sign-in then asks for a client id and secret: create
 an OAuth app at the vendor, give it the return address `http://127.0.0.1:47264/callback`, and enter its id and secret when
-asked. Both stay on that machine.
+asked. Both stay on that machine. If the vendor's page says it does not know the app any more, press **Sign out** and sign in again.
 
 What these vendors' public pages said on 23 December 2026. No sign-in to a real vendor was tested for this release:
 
@@ -159,7 +159,7 @@ What these vendors' public pages said on 23 December 2026. No sign-in to a real 
 |---|---|---|
 | Notion, Linear, Sentry, Atlassian, Intercom | nothing to prepare | they say how access can be taken back, so signing out can do it |
 | HubSpot | an app of your own | HubSpot says its server is not designed for use without a signed-in user, and points such use to its REST API with a service key |
-| Gmail | a Google client of your own | its setup page works with test users you list |
+| Gmail | a Google client of your own | its setup page works with test users you list. Google asks for permissions by name, so name them in `scopes` |
 
 ### What a job gets
 
@@ -179,10 +179,15 @@ What these vendors' public pages said on 23 December 2026. No sign-in to a real 
 
 **Sign out** deletes the sign-in from that machine and asks the vendor to take the access back. The page says whether the
 vendor did; if not, remove pi-dispatch in your account at the vendor. A job that is running keeps the token it has until
-that ends, and is then stopped. Signing in again with another account reaches a running job too, at its next token.
+that ends, and is then stopped. Signing in again with another account reaches a running job too, at its next token, and does
+not end the first account's access: sign out before it, or remove pi-dispatch there.
 
-The sign-ins are in `mcp-auth/` beside the settings file, or beside `PI_AUTH_STORE_DIR` where that is set. No local job can
-mount a folder that holds them. See [backup](backup.md).
+**When the vendor ends the access early**, for example because you removed pi-dispatch in your account there, this host only
+learns it at the next renewal. A job that starts before that ends as `mcp-unavailable`: sign in again.
+
+The sign-ins are in `mcp-auth/` beside the settings file, or beside `PI_AUTH_STORE_DIR` where that is set. From the moment
+`mcp.json` asks a machine for a sign-in, no local job can start there in a folder that holds that place. A job that already
+runs in such a folder, a home folder for example, is not stopped: let it finish before you sign in for the first time. See [backup](backup.md).
 
 ## Naming servers in a trigger
 

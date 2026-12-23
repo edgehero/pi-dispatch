@@ -190,8 +190,8 @@ export function connectionsProblems(hosts, runs = [], forges = [], pollers = nul
   // Issue #1264: a server an automation names, whose sign-in only a person can bring back. One nothing uses waits in its card.
   for (const row of mcpSignIns?.servers ?? []) {
     if (!row.enabled || !MCP_NEEDS_SIGN_IN.includes(row.state) || !(row.triggers?.length > 0)) continue;
-    const why = row.state === "reauth-required" ? "The vendor ended the sign-in." : row.state === "changed" ? "mcp.json changed since the sign-in, so its token is not used." : "Nobody is signed in.";
-    problems.push({ kind: "mcp", host: row.host, title: `${row.server} needs a sign-in on ${row.host}`, text: `${why} Jobs that use it stop before they start, and cost nothing.`, fix: "Sign in under MCP servers on this page.", run: null });
+    const why = row.state === "reauth-required" ? "The sign-in ended." : row.state === "changed" ? "mcp.json changed since the sign-in, so its token is not used." : "Nobody is signed in.";
+    problems.push({ kind: "mcp", host: row.host, title: `${row.server} needs a sign-in on ${row.host}`, text: `${why} Jobs that use it stop before they start, and cost nothing.`, fix: "Sign in under MCP servers on this page.", run: null, server: row.server });
   }
   return problems;
 }

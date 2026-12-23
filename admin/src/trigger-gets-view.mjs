@@ -15,7 +15,7 @@
  * of a rule that moves with the deployment's settings.
  */
 import * as nodeFs from "node:fs";
-import { mcpTokenWords } from "./mcp-sign-ins.mjs";
+import { mcpNeedsSignIn, mcpTokenWords } from "./mcp-sign-ins.mjs";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
 import { EXCLUDABLE_TOOL_NAMES, MCP_EXCLUDABLE_TOOL_NAMES, asWritten, mcpServerToolPattern, triggersFileVersionProblem, validateExcludeExtensionTools } from "@edgehero/pi-dispatch/triggers";
 import { flowBasisOf, hostsAgree } from "@edgehero/pi-dispatch/host-loads";
@@ -576,7 +576,8 @@ function mcpRow({ trigger, rows, overlayServers, hostsUnread = false, signIns = 
     const lacking = rows.filter((row) => listsWhole(row, "mcp") && !(row.mcp ?? []).some((server) => server.name === name)).map((row) => row.name);
     const unknown = rows.filter((row) => !on.includes(row.name) && !off.includes(row.name) && !lacking.includes(row.name)).map((row) => row.name);
     const tag = [on.length > 0 ? listed(on) : null, off.length > 0 ? `off on ${listed(off)}` : null, lacking.length > 0 ? `not on ${listed(lacking)}` : null, unknown.length > 0 ? `unknown on ${listed(unknown)}` : null].filter(Boolean).join("; ");
-    return { name, on: named.includes(name), sub: [defined.length > 0 ? serverWords(defined, named.includes(name)) : hostsUnread ? TRIGGER_GETS_WORDS.serverUnread : "no host says how it is defined", mcpTokenWords((signIns?.servers ?? []).find((s) => s.server === name))].filter(Boolean).join(" · "), tag, lacks: off.length + lacking.length > 0 };
+    const signIn = (signIns?.servers ?? []).find((s) => s.server === name);
+    return { name, on: named.includes(name), needsSignIn: named.includes(name) && mcpNeedsSignIn(signIn), sub: [defined.length > 0 ? serverWords(defined, named.includes(name)) : hostsUnread ? TRIGGER_GETS_WORDS.serverUnread : "no host says how it is defined", mcpTokenWords(signIn, named.includes(name))].filter(Boolean).join(" · "), tag, lacks: off.length + lacking.length > 0 };
   });
   return { items, none: items.length === 0, noneWord: rows.some((row) => row.state === "current") ? TRIGGER_GETS_WORDS.noServers : hostsUnread ? TRIGGER_GETS_WORDS.serversUnread : TRIGGER_GETS_WORDS.noServersKnown };
 }

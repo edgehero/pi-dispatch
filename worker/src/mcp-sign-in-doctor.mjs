@@ -36,7 +36,7 @@ export function mcpSignInChecks({ read, off = [], liveHosts = [] }) {
 		} else if (row.state === "refresh-uncertain") {
 			warn(": the vendor did not confirm the last renewal of its access, which is tried again", `if this stays, ${login(row.server)}`);
 		} else if (row.state === "unavailable") {
-			warn(": this host's sign-in to it could not be read", "check the owner and permissions of the `mcp-auth` folder beside the settings file: docs/mcp.md");
+			warn(": this host's sign-in to it could not be read", `run \`pi-dispatch mcp login ${row.server}\` on this host: it replaces a damaged file, and says so where the owner or permissions of the \`mcp-auth\` folder are wrong`);
 		} else {
 			const said = { "reauth-required": "the vendor ended this host's sign-in", changed: "its entry changed since a person signed in" }[row.state] ?? "nobody is signed in to it on this host";
 			warn(`: ${said}, so a job that names it is refused before it spends`, login(row.server));

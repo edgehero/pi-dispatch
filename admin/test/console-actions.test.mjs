@@ -11762,7 +11762,7 @@ test("a sign-in to an MCP server and its end over their routes: a person's, audi
   const logout = await c.both("host-mcp-logout", { host: "mini2", server: "notion" });
   assert.equal(logout.preview.danger, true, "its jobs stop until someone signs in again");
   assert.equal(logout.confirm.json().change.summary, "Signed out of notion on mini2");
-  assert.equal(logout.confirm.json().change.says, "The vendor did not confirm that it took the access back: remove pi-dispatch in your account there.");
+  assert.equal(logout.confirm.json().change.todo, "Your turn: remove pi-dispatch in your account at the vendor, which did not confirm that it took the access back.");
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-mcp-logout", "mini2/notion", "ok"]);
   assert.equal((await c.act("host-mcp-login", { host: "mini2", server: "../x" })).status, 400);
 });

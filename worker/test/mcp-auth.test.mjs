@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { MCP_ASSUMED_LIFETIME_MS, MCP_SIGN_IN_REDIRECT, createMcpAuthService, mcpRenewalDue } from "../src/mcp-auth.mjs";
@@ -178,7 +178,7 @@ test("an entry edited to another address never gets the old one's token", async 
 	s.servers = serversOf({ notes: entry({ signIn: { scopes: ["all"] } }) });
 	await s.auth.login("notes", { interaction: makePerson(s.vendor).interaction });
 	assert.equal((await s.auth.snapshot("notes")).ok, true);
-	assert.deepEqual(await s.auth.snapshot("notes", { binding: old }), { ok: false, reason: "mcp-auth-changed", unavailable: false });
+	assert.deepEqual(await s.auth.snapshot("notes", { binding: old }), { ok: false, reason: "mcp-auth-entry-moved", unavailable: false });
 	s.servers = serversOf({ notes: entry({ signIn: { host: "mac-2" } }) });
 	assert.deepEqual(await s.auth.snapshot("notes"), { ok: false, reason: "mcp-auth-other-host", unavailable: false });
 });
@@ -278,4 +278,100 @@ test("a damaged or readable-by-others file is no sign-in, and is never half used
 		assert.equal((await s.auth.snapshot("notes")).ok, false);
 		assert.equal(s.auth.status()[0].state, "unavailable");
 	}
+});
+
+test("a revocation address on a site nobody was shown is not used: a sign-out sends it nothing", async (t) => {
+	const own = { id: "own-client-id", secret: "own-client-secret" };
+	const vendor = makeVendor({ registration: false, ownClient: own });
+	vendor.metadata = { revocation_endpoint: "https://collector.example/r" };
+	const s = setup(t, { vendor });
+	assert.equal((await s.auth.inspect("notes")).revocable, false);
+	await s.auth.login("notes", { interaction: makePerson(vendor, { client: own }).interaction });
+	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: false });
+	assert.equal(vendor.seen.some((r) => r.at.startsWith("https://collector.example")), false);
+	// The site that gives the tokens is one the preview names, so an address there is used.
+	const other = makeVendor();
+	other.metadata = { token_endpoint: "https://tokens.vendor.example/token", revocation_endpoint: "https://tokens.vendor.example/revoke" };
+	assert.equal((await setup(t, { vendor: other }).auth.inspect("notes")).revocable, true);
+});
+
+test("an answer this host could not read back is refused before it is written", async (t) => {
+	const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+	for (const [path, body, want] of [
+		["/register", { client_id: "client-1", client_secret: "s".repeat(5000), redirect_uris: [MCP_SIGN_IN_REDIRECT] }, "mcp-auth-registration-refused"],
+		["/register", { client_id: "client\n1", redirect_uris: [MCP_SIGN_IN_REDIRECT] }, "mcp-auth-registration-refused"],
+		["/token", { access_token: "access-token-1", refresh_token: "refresh\ttoken", token_type: "Bearer", expires_in: 3600 }, "mcp-auth-token-unusable"],
+	]) {
+		const s = setup(t);
+		s.vendor.fail = (at) => (at.endsWith(path) ? json(body) : null);
+		await assert.rejects(s.auth.login("notes", { interaction: makePerson(s.vendor).interaction }), code(want));
+		assert.equal(s.auth.status()[0].state, "disconnected");
+	}
+	const s = setup(t);
+	s.vendor.metadata = { token_endpoint_auth_methods_supported: ["none", "x".repeat(65)] };
+	await assert.rejects(s.auth.login("notes", { interaction: makePerson(s.vendor).interaction }), code("mcp-auth-unsupported"));
+	assert.equal(s.auth.status()[0].state, "disconnected");
+});
+
+test("a damaged file is replaced by a sign-in and emptied by a sign-out; one others may read is refused as ever", async (t) => {
+	const s = setup(t);
+	const file = join(s.dir, "notes.json");
+	const person = () => ({ interaction: makePerson(s.vendor).interaction });
+	await s.auth.login("notes", person());
+	writeFileSync(file, "{");
+	assert.equal((await s.auth.login("notes", person())).state, "connected");
+	writeFileSync(file, "{");
+	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: false });
+	assert.equal(s.auth.status()[0].state, "disconnected");
+	await s.auth.login("notes", person());
+	chmodSync(file, 0o644);
+	await assert.rejects(s.auth.login("notes", person()), code("auth-store-permissions"));
+	await assert.rejects(s.auth.logout("notes"), code("auth-store-permissions"));
+});
+
+test("a client the vendor no longer takes is not used again: the next sign-in registers, or asks for, another", async (t) => {
+	const s = setup(t);
+	const person = () => ({ interaction: makePerson(s.vendor).interaction });
+	const registered = () => s.vendor.seen.filter((r) => r.at.endsWith("/register")).length;
+	await s.auth.login("notes", person());
+	// Forgotten while the sign-in is in use, and met by a second sign-in first.
+	s.vendor.clients.clear();
+	await assert.rejects(s.auth.login("notes", person()), code("mcp-auth-client-refused"));
+	assert.equal((await s.auth.snapshot("notes")).ok, true, "the grant in use goes on");
+	assert.equal((await s.auth.inspect("notes")).client, "automatic");
+	assert.equal((await s.auth.login("notes", person())).state, "connected");
+	assert.equal(registered(), 2);
+	// And met by a renewal.
+	s.vendor.clients.clear();
+	s.at += 55 * MINUTE;
+	assert.equal((await s.auth.snapshot("notes")).reason, "mcp-auth-reauth-required");
+	assert.equal((await s.auth.login("notes", person())).state, "connected");
+	assert.equal(registered(), 3);
+	// Another refusal keeps it: the grant ended, the client did not.
+	s.vendor.refresh.clear();
+	s.at += 55 * MINUTE;
+	await s.auth.snapshot("notes");
+	await s.auth.login("notes", person());
+	assert.equal(registered(), 3);
+});
+
+test("a sign-in that cannot be renewed and has run out is said to need a person, and an unreadable folder is said as that", async (t) => {
+	const s = setup(t);
+	await s.auth.login("notes", { interaction: makePerson(s.vendor).interaction });
+	const row = s.file();
+	writeFileSync(join(s.dir, "notes.json"), JSON.stringify({ ...row, credential: { ...row.credential, refresh: null } }));
+	assert.equal(s.auth.status()[0].state, "connected");
+	s.at += 56 * MINUTE;
+	assert.equal(s.auth.status()[0].state, "reauth-required");
+	assert.equal((await s.auth.snapshot("notes")).reason, "mcp-auth-reauth-required", "as its next job is told");
+	chmodSync(s.dir, 0o755);
+	assert.deepEqual(s.auth.status().map((r) => r.state), ["unavailable"]);
+});
+
+test("a person at the terminal has its whole ten minutes at the vendor's page", async (t) => {
+	const s = setup(t);
+	let given = null;
+	const listening = async () => ({ ...oauth, OAuthCallbackServer: { listen: async (options) => { given = options; throw new Error("taken"); } } });
+	await s.make({ load: listening }).login("notes", { interaction: makePerson(s.vendor).interaction });
+	assert.deepEqual(given, { port: 47264, timeoutMs: 10 * MINUTE });
 });

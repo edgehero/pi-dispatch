@@ -8,7 +8,7 @@ import { envKeyOf } from "@edgehero/pi-dispatch/env-registry";
 import { docsHref } from "../../words.mjs";
 import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { hrefOf } from "../addresses.mjs";
-import { mcpSignInList } from "./mcp-sign-ins.mjs";
+import { mcpSignInFix, mcpSignInList } from "./mcp-sign-ins.mjs";
 
 const data = (view) => view.data?.connections ?? null;
 const operator = (view) => view.role === "operator" && !view.readOnly;
@@ -100,7 +100,9 @@ export function connectionsProblems(view) {
   // Issue #1293 (PR 5): a receiver's missing webhook secret is generated here, on this console's own host, whose .env said so.
   const own = settingHosts(view)[0] ?? null;
   const generate = hit?.generate && own !== null ? webhookSecretForm(view, { id: "cn-problem-secret", key: hit.generate, host: own, set: false, cls: "cn-problem-act", label: "Generate secret" }) : null;
-  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${hit.fix}`, actions: hit.host || hit.run || generate ? html`${generate}${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
+  // Issue #1264: a sign-in is done in its own card below, or by someone else, never on the host's page.
+  const signIn = hit?.kind === "mcp" ? mcpSignInFix(view, hit) : null;
+  return html`${hit ? ui.banner({ status: "refused", title: hit.title, body: html`${hit.text} ${signIn === null ? hit.fix : signIn.fix}`, actions: signIn !== null ? signIn.action : hit.host || hit.run || generate ? html`${generate}${hit.host ? ui.btn({ href: `/fleet/host?name=${encodeURIComponent(hit.host)}`, label: `Open ${hit.host}` }) : null}${hit.run ? ui.btn({ href: `/run?id=${encodeURIComponent(hit.run)}`, label: `Open ${hit.run}` }) : null}` : null }) : null}${v.environmentUnknown ? ui.banner({ status: "attention", title: "Deployment metadata could not be read completely", body: "Some settings are unknown. Check the deployment's .env and its permissions; no values from an unreadable declaration are shown." }) : null}${v.snapshotUnreadable ? ui.banner({ status: "attention", title: "Fleet facts unavailable", body: v.filesRead === true ? CONNECTIONS_FROM_FILES_TEXT : "The console could not read the host registry, doctor records or trigger facts. File sections remain readable." }) : null}`;
 }
 
 /**

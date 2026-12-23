@@ -7,7 +7,9 @@
  * One of:
  *   { ok: true, document }        `document` null when the job names no server
  *                                 `signIn` beside it lists the servers whose access token this host has to hand the job, and
- *                                 `signInHost` the host that holds them (issue #1264; neither is there without one)
+ *                                 `signInHost` the host that holds them, and `signInFor` each one's `{ server, binding }`, so a
+ *                                 token is granted for the very entry the document was made from (issue #1264; none is
+ *                                 there without one)
  *   { refused, name, why }        a determinate refusal, returned (CONST-RETRY-INFRA-ONLY): `refused` is the reason
  *   { unavailable: code }         the overlay could not be read just now, an errno that may pass: retried
  *
@@ -38,7 +40,7 @@
  */
 import { isWorkerPrefixedEnvName } from "./reserved-env.mjs";
 import { allowlistEntryFor, egressRefusalFor, packageRunnerHosts } from "./egress-allowlist.mjs";
-import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, forgeMcpEgressUrl, forgeMcpServer, gitlabUrlProblem, jobMcpDocument, MCP_SERVER_NAME_RE, readOverlayMcp } from "./mcp-config.mjs";
+import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, forgeMcpEgressUrl, forgeMcpServer, gitlabUrlProblem, jobMcpDocument, MCP_SERVER_NAME_RE, mcpSignInBinding, readOverlayMcp } from "./mcp-config.mjs";
 import { MCP_SERVERS_MAX, RESERVED_ENV_NAMES, mcpServerToolPattern } from "./triggers.mjs";
 
 /**
@@ -220,7 +222,7 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 				throw error;
 			}
 		}
-		return { ok: true, document: jobMcpDocument({ ...parsed, servers }, names), ...(signIn.length > 0 ? { signIn, signInHost: servers[signIn[0]].signIn.host } : {}) };
+		return { ok: true, document: jobMcpDocument({ ...parsed, servers }, names), ...(signIn.length > 0 ? { signIn, signInHost: servers[signIn[0]].signIn.host, signInFor: signIn.map((server) => ({ server, binding: mcpSignInBinding(servers[server]) })) } : {}) };
 	};
 }
 
@@ -285,11 +287,11 @@ export function mcpRouteProblem(servers, names, excluded, options) {
  * Whether a job names a server of the overlay whose access token its host hands it (issue #1264), which needs an image that takes one. Asked
  * before the whole check, for the image's; a file that cannot be read answers no, and that check says why.
  */
-export function jobTakesMcpToken(job, { globalPiDir, read = readOverlayMcp } = {}) {
+export function jobTakesMcpToken(job, { globalPiDir, host, read = readOverlayMcp } = {}) {
 	if (!Array.isArray(job?.mcp) || !globalPiDir) return false;
 	try {
 		const servers = read(globalPiDir)?.servers ?? {};
-		return job.mcp.some((name) => typeof name === "string" && Object.hasOwn(servers, name) && servers[name].signIn !== undefined);
+		return job.mcp.some((name) => typeof name === "string" && Object.hasOwn(servers, name) && servers[name].signIn?.host === host);
 	} catch {
 		return false;
 	}

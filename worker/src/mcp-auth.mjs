@@ -16,6 +16,10 @@
  * sent to the url, so an entry edited to another address must never be handed the token of the old one: a grant whose
  * binding is not the entry's is no grant (`changed`), and the person signs in again.
  *
+ * WHERE ITS SECRETS GO: to the two sites a preview names, the one a person signs in at and the one that gives the tokens, and
+ * nowhere else. A server's metadata names a revocation address too: one on any other site is not used, and the sign-out then
+ * says what is left to do there.
+ *
  * WHEN A RENEWAL'S RESULT IS UNKNOWN (the vendor may have rotated the refresh token and the answer was lost, or this
  * process died in between) the row says `refresh-uncertain` and the grant is KEPT, and the next renewal sends the same
  * refresh token again. A subscription's store refuses to (`auth-connections.mjs`) because its providers are known to
@@ -26,10 +30,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { authError, createAuthStore } from "./auth-store.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
 import { authUrlProblem, makeMcpAuthFetch, neverSent } from "./mcp-auth-fetch.mjs";
+import { mcpSignInBinding } from "./mcp-config.mjs";
+import { MCP_SIGN_IN_PORT, MCP_SIGN_IN_REDIRECT } from "./mcp-sign-in-view.mjs";
 
-/** Where every sign-in returns: one fixed address, since a vendor that takes a client of yours compares it as text. */
-export const MCP_SIGN_IN_PORT = 47264;
-export const MCP_SIGN_IN_REDIRECT = `http://127.0.0.1:${MCP_SIGN_IN_PORT}/callback`;
+export { MCP_SIGN_IN_REDIRECT };
 /** A token is renewed this long before it ends, or at half its life where that is shorter. */
 export const MCP_RENEW_BEFORE_MS = 10 * 60_000;
 /** The shortest-lived token a job can be kept on: a renewal is looked for every minute and must reach the job in time. */
@@ -41,11 +45,6 @@ export const MCP_ASSUMED_LIFETIME_MS = 60 * 60_000;
 const STORED_STATES = ["connected", "disconnected", "reauth-required", "refresh-uncertain"];
 const MAX_INSTANT = 253_402_300_799_999;
 const TEXT_MAX = 65_536;
-
-/** What a grant is bound to, as one digest. */
-export function mcpSignInBinding(server) {
-	return createHash("sha256").update(JSON.stringify([server.name, server.url, server.signIn?.host ?? null, server.signIn?.scopes ?? null])).digest("hex");
-}
 
 const text = (value, max = TEXT_MAX) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 const instant = (value) => Number.isSafeInteger(value) && value > 0 && value <= MAX_INSTANT;
@@ -80,6 +79,7 @@ function credentialOf(tokens, { at, previous = null }) {
 	// not at the first renewal of a paid run.
 	if (!credentialDropTokenAllowed(tokens.access_token)) throw authError("mcp-auth-token-unusable");
 	const refresh = tokens.refresh_token ?? previous?.refresh ?? null;
+	if (refresh !== null && !text(refresh)) throw authError("mcp-auth-token-unusable");
 	const named = tokens.expires_in === undefined ? null : Math.floor(tokens.expires_in * 1000);
 	if (named !== null && !instant(at + named)) throw authError("mcp-auth-token-unusable");
 	const lifetimeMs = named ?? (refresh === null ? null : MCP_ASSUMED_LIFETIME_MS);
@@ -90,6 +90,10 @@ function credentialOf(tokens, { at, previous = null }) {
 const codeOf = (error) => (typeof error?.code === "string" && /^(?:auth|mcp-auth)-[a-z-]+$/.test(error.code) ? error.code : null);
 /** The vendor's own words for a refusal that no retry of the same request changes. */
 const GRANT_ENDED = new Set(["invalid_grant", "invalid_client", "unauthorized_client", "invalid_scope", "access_denied", "invalid_target"]);
+/** Of those, the ones that say the vendor no longer takes this CLIENT: signing in with it again would fail the same way. */
+const CLIENT_REFUSED = new Set(["invalid_client", "unauthorized_client"]);
+/** The longest a person has at the vendor's page: the terminal's own bound (the console ends a sign-in sooner). */
+export const MCP_SIGN_IN_BOUND_MS = 10 * 60_000;
 
 /**
  * The service. `readServers()` gives the overlay's servers by name (`readOverlayMcp(...).servers`), read at each call:
@@ -109,7 +113,14 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		if (server.signIn.host !== host) throw authError("mcp-auth-other-host");
 		return server;
 	}
+	/** The row, null where the file is damaged too: a sign-in replaces such a file, so nobody has to delete it by hand. */
+	function stored(name) {
+		try { return store.read(name); } catch (error) { if (error?.code === "auth-store-invalid") return null; throw error; }
+	}
 	const empty = (server) => ({ version: 1, id: server.name, generation: 0, state: "disconnected", binding: mcpSignInBinding(server), url: server.url, signedInAt: null, lastRefreshAt: null, client: null, provider: null, credential: null });
+
+	/** A sign-in with nothing to renew it whose token no job could start with any more: its next job is refused, so it is said. */
+	const ranOut = (row) => row.credential !== null && row.credential.refresh === null && row.credential.expires !== null && row.credential.expires - now() <= MCP_TOKEN_MIN_RUNWAY_MS;
 
 	/** What anyone may be told of a server's sign-in: never a token, a client id, a digest or a vendor's text. */
 	function safe(server, row, state = null) {
@@ -119,7 +130,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 			server: server.name,
 			where: new URL(server.url).host,
 			ownerHost: server.signIn.host,
-			state: state ?? (row === null ? "disconnected" : bound ? row.state : row.credential === null ? "disconnected" : "changed"),
+			state: state ?? (row === null ? "disconnected" : bound ? (ranOut(row) ? "reauth-required" : row.state) : row.credential === null ? "disconnected" : "changed"),
 			scopes: server.signIn.scopes ? [...server.signIn.scopes] : null,
 			issuer: live?.provider ? new URL(live.provider.issuer).host : null,
 			signedInAt: live?.credential ? live.signedInAt : null,
@@ -138,7 +149,10 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 			if (server.signIn.host !== host) return safe(server, null, "other-host");
 			try { return safe(server, store.read(server.name)); } catch { return safe(server, null, "unavailable"); }
 		});
-		for (const id of store.ids()) {
+		// A folder that cannot be listed says nothing of what is left over in it; each server above has said it cannot be read.
+		let held = [];
+		try { held = store.ids(); } catch { /* as above */ }
+		for (const id of held) {
 			if (Object.hasOwn(servers, id) && servers[id].signIn?.host === host) continue;
 			try { const row = store.read(id); if (row?.credential) rows.push(leftOver(row)); } catch { /* No entry asks for it, and nothing of it can be said. */ }
 		}
@@ -161,20 +175,22 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 			if (address === undefined || address === null || address === "") continue;
 			if (typeof address !== "string" || authUrlProblem(address) !== null) throw authError("mcp-auth-address-refused");
 		}
+		const site = new URL(metadata.authorization_endpoint).origin;
+		const tokenSite = new URL(metadata.token_endpoint).origin;
+		const revocation = typeof metadata.revocation_endpoint === "string" && metadata.revocation_endpoint !== "" ? metadata.revocation_endpoint : null;
 		return {
-			oauth, metadata, resource, issuer: found.authorizationServerUrl,
-			site: new URL(metadata.authorization_endpoint).origin,
-			tokenSite: new URL(metadata.token_endpoint).origin,
-			revocationEndpoint: typeof metadata.revocation_endpoint === "string" && metadata.revocation_endpoint !== "" ? metadata.revocation_endpoint : null,
+			oauth, metadata, resource, issuer: found.authorizationServerUrl, site, tokenSite,
+			// A sign-out sends it the refresh token and the client's secret, so it has to be a site the person was shown.
+			revocationEndpoint: revocation !== null && [site, tokenSite].includes(new URL(revocation).origin) ? revocation : null,
 		};
 	}
 	/** Whether the row already holds a client this sign-in can use: the same entry, issuer and token address. */
-	const knownClient = (server, row, found) => (row?.client && row.provider && row.binding === mcpSignInBinding(server) && row.provider.issuer === String(found.issuer) && new URL(row.provider.tokenEndpoint).origin === found.tokenSite ? row.client : null);
+	const knownClient = (server, row, found) => (row?.client && row.client.refused !== true && row.provider && row.binding === mcpSignInBinding(server) && row.provider.issuer === String(found.issuer) && new URL(row.provider.tokenEndpoint).origin === found.tokenSite ? row.client : null);
 
 	/** Who signs people in to `server` now, with the preview's facts and the digest a confirmed preview is held to. */
 	async function look(server, signal) {
 		const found = await discover(server, signal);
-		const row = store.read(server.name);
+		const row = stored(server.name);
 		const known = knownClient(server, row, found);
 		const client = known ? "known" : found.metadata.registration_endpoint ? "automatic" : "own";
 		const expect = createHash("sha256").update(JSON.stringify([mcpSignInBinding(server), found.site, found.tokenSite, client])).digest("hex");
@@ -186,7 +202,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 	/** The authorization answer: the browser on this host, or the address the person pastes, whichever comes first. */
 	async function answerOf({ oauth, authorization, interaction, signal }) {
 		let callback = null;
-		try { callback = await oauth.OAuthCallbackServer.listen({ port: MCP_SIGN_IN_PORT }); } catch { /* The port is taken: pasting the address is the way that is left. */ }
+		try { callback = await oauth.OAuthCallbackServer.listen({ port: MCP_SIGN_IN_PORT, timeoutMs: MCP_SIGN_IN_BOUND_MS }); } catch { /* The port is taken: pasting the address is the way that is left. */ }
 		const ended = new AbortController();
 		const until = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
 		const pasted = interaction.prompt({ type: "text", id: "callback-url", message: "Paste the whole address your browser ended on", signal: until }).then((input) => oauth.responseFromRedirectUrl(String(input), authorization));
@@ -221,6 +237,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 				registered = await oauth.registerClient(found.issuer, { metadata, scope, fetch, signal, clientMetadata: { client_name: "pi-dispatch", redirect_uris: [MCP_SIGN_IN_REDIRECT], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" } });
 			} catch (error) { throw authError(codeOf(error) ?? "mcp-auth-registration-refused"); }
 			client = { id: registered.client_id, secret: registered.client_secret ?? null, own: false };
+			if (!text(client.id, 2048) || !(client.secret === null || text(client.secret, 4096))) throw authError("mcp-auth-registration-refused");
 		}
 		if (!client) {
 			// The vendor registers nobody by itself: a client the person made there, with this return address on it.
@@ -246,7 +263,15 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		if (response.iss !== undefined ? response.iss !== metadata.issuer : metadata.authorization_response_iss_parameter_supported === true) throw authError("mcp-auth-answer-refused");
 		let tokens;
 		try { tokens = await oauth.exchangeAuthorizationCode(found.issuer, { metadata, clientInformation: information, code: response.code, codeVerifier: started.codeVerifier, redirectUrl: MCP_SIGN_IN_REDIRECT, resource: resource ?? undefined, fetch, signal }); }
-		catch (error) { throw authError(codeOf(error) ?? "mcp-auth-exchange-refused"); }
+		catch (error) {
+			// A client this host already had and the vendor no longer takes: marked, so the next sign-in brings a new one. The grant
+			// that may still be in use stays as it is.
+			if (known && CLIENT_REFUSED.has(error?.code)) {
+				await store.transaction(name, async (saved, write) => { if (saved?.client?.id === known.id) await write({ ...saved, client: { ...saved.client, refused: true } }); });
+				throw authError("mcp-auth-client-refused");
+			}
+			throw authError(codeOf(error) ?? "mcp-auth-exchange-refused");
+		}
 		const at = now();
 		const credential = credentialOf(tokens, { at });
 		return store.transaction(name, async (saved, write) => {
@@ -254,9 +279,11 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 			if (mcpSignInBinding(ownEntry(name)) !== binding) throw authError("mcp-auth-changed");
 			const row = { ...empty(server), generation: (saved?.generation ?? 0) + 1, state: "connected", signedInAt: at, lastRefreshAt: at, client, credential,
 				provider: { issuer: String(found.issuer), tokenEndpoint: metadata.token_endpoint, revocationEndpoint: found.revocationEndpoint, authMethods: [...(metadata.token_endpoint_auth_methods_supported ?? [])], resource } };
+			// Held to what is read back, before it is written: a vendor's odd answer must not leave a file nobody can use or end.
+			try { checkMcpSignInRow(row); } catch { throw authError("mcp-auth-unsupported"); }
 			await write(row);
 			return safe(server, row);
-		}, { signal });
+		}, { signal, replaceInvalid: true });
 	}
 
 	/** The row's grant renewed under its lock; answers the row to use, or throws a closed code. */
@@ -275,7 +302,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 				signal: AbortSignal.timeout(15_000),
 			});
 		} catch (error) {
-			if (GRANT_ENDED.has(error?.code)) return settle({ ...row, state: "reauth-required", generation: row.generation + 1, credential: null }, authError("mcp-auth-reauth-required"));
+			if (GRANT_ENDED.has(error?.code)) return settle({ ...row, state: "reauth-required", generation: row.generation + 1, credential: null, client: CLIENT_REFUSED.has(error.code) ? null : client }, authError("mcp-auth-reauth-required"));
 			// Never sent: the grant is as it was, and so is what the row said of it.
 			if (neverSent(error)) return settle(row, authError("mcp-auth-unreachable", { transient: true }));
 			throw authError("mcp-auth-refresh-uncertain", { transient: true, uncertain: true });
@@ -296,7 +323,8 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		try {
 			const server = ownEntry(name);
 			const bound = mcpSignInBinding(server);
-			if (binding !== null && binding !== bound) throw authError("mcp-auth-changed");
+			// The caller holds a document made from another entry than the one there now: its own trouble, not the sign-in's.
+			if (binding !== null && binding !== bound) throw authError("mcp-auth-entry-moved");
 			return await store.transaction(name, async (saved, write) => {
 				if (saved === null || saved.state === "disconnected") throw authError("mcp-auth-signed-out");
 				if (saved.binding !== bound) throw authError("mcp-auth-changed");
@@ -326,12 +354,17 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 	/** Signed out here first, then said to the vendor: a revocation that fails leaves nothing usable on this host. */
 	async function logout(name, { signal } = {}) {
 		// By the row, not the entry: a server taken out of mcp.json leaves a grant a person must still be able to end.
-		if (store.read(name) === null) ownEntry(name);
+		let damaged = null;
+		try { if (store.read(name) === null) ownEntry(name); }
+		catch (error) { if (error?.code !== "auth-store-invalid") throw error; damaged = ownEntry(name); }
 		const before = await store.transaction(name, async (saved, write) => {
+			// A damaged file says nothing that could be sent to the vendor: it is emptied, and what is left there is the person's to remove.
+			if (saved === null && damaged) await write(empty(damaged));
 			if (saved === null) return null;
 			await write({ ...saved, generation: saved.generation + 1, state: "disconnected", signedInAt: null, lastRefreshAt: null, client: null, provider: null, credential: null });
 			return saved;
-		}, { signal });
+		}, { signal, replaceInvalid: damaged !== null });
+		if (damaged && !before) return { server: name, state: "disconnected", revoked: false };
 		const endpoint = before?.provider?.revocationEndpoint ?? null;
 		if (!before?.credential) return { server: name, state: "disconnected", revoked: null };
 		if (endpoint === null) return { server: name, state: "disconnected", revoked: false };

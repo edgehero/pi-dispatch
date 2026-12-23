@@ -4944,6 +4944,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;
+  // Issue #1264: what the change leaves for this person to do elsewhere, which leads its banner.
+  if (typeof result?.todo === "string" && result.todo !== "") change.todo = result.todo;
   if (result?.touchWarning || result?.warning || result?.results?.some((row) => row.touchWarning)) change.summary += " Zero touch accounting is incomplete and waiting to be settled on the Zero touch page. The action succeeded; do not repeat it for its metric.";
   // Past the bound what it did goes first: the Undo is worth more than words that the page it changed says as well.
   if (Buffer.byteLength(JSON.stringify(change), "utf8") > FLASH_MAX_BYTES) delete change.lines;

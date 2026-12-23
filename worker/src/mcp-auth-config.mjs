@@ -4,6 +4,18 @@ import { createMcpAuthService } from "./mcp-auth.mjs";
 import { readOverlayMcp } from "./mcp-config.mjs";
 import { heldMcpAuthStore, mcpAuthStoreDir, privateStoreExposed } from "./private-store-boundary.mjs";
 
+/**
+ * The folder no local job may hold, asked per job, or null: where a sign-in is kept, or mcp.json asks this host for one. A file
+ * that cannot be read asks for none, and nobody can sign in by it either.
+ */
+export function guardedMcpAuthStore(config, { read = readOverlayMcp } = {}) {
+	const asked = () => {
+		if (!config.globalPiDir) return false;
+		try { return Object.values(read(config.globalPiDir)?.servers ?? {}).some((server) => server.signIn?.host === config.workerName); } catch { return false; }
+	};
+	return heldMcpAuthStore(mcpAuthStoreDir(config), { asked });
+}
+
 /** This host's service, or null where it has no overlay, so no `mcp.json` either. */
 export function configuredMcpAuth({ config, now = Date.now, ...seams }) {
 	if (!config.globalPiDir) return null;

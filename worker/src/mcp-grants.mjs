@@ -22,8 +22,8 @@ const UNCONFIRMED = new Set(["mcp-auth-refresh-uncertain", "mcp-auth-unreachable
 
 /**
  * `mcpGrantsFor(service, servers, { grants, signal })` -> `{ ok: true, grants }`, `{ refused, name, why }` (determinate, a
- * person has to act), or `{ unavailable, name, unconfirmed }` (another try may do better). `grants`, a former answer's, holds
- * each token to the entry the job was admitted with.
+ * person has to act), or `{ unavailable, name, unconfirmed }` (another try may do better, as where the entry changed since the
+ * caller read it). `grants`, each `{ server, binding }`, holds each token to the entry the caller read.
  */
 export async function mcpGrantsFor(service, servers, { grants = null, signal } = {}) {
 	const out = [];

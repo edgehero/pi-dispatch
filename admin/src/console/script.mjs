@@ -1107,17 +1107,24 @@ export const CONSOLE_SCRIPT = `"use strict";
     var id = null;
     var shown = "";
     var timer = null;
+    // What went wrong with the last answer, kept over the next reads until another one is sent; and whether the person has just
+    // acted here, so the focus goes on to what they do next instead of falling to the page.
+    var refusal = "";
+    var follow = false;
     function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
     function say(text) { live.hidden = false; live.textContent = text; }
     function show(state) {
-      var key = JSON.stringify(state);
+      var key = JSON.stringify([state, refusal]);
       if (key === shown) return;
       shown = key;
+      var now = document.activeElement;
+      var here = follow && (!now || now === document.body || (typeof box.contains === "function" && box.contains(now)));
       live.hidden = false;
       live.textContent = "";
+      var opens = null;
       (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {
         var kind = f.t;
-        if (kind === "link") { var p = el("p"); var a = el("a", mcp ? "Open the sign-in page at " + siteOf(f.url) : "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
+        if (kind === "link") { var p = el("p"); var a = el("a", mcp ? "Open the sign-in page at " + siteOf(f.url) : "Open the provider's sign-in page", mcp ? "btn btn--sm btn--primary" : "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); opens = a; }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }
         if (kind === "notice") { var n = loginNotice(f, el); if (n) live.appendChild(n); }
       });
@@ -1150,20 +1157,31 @@ export const CONSOLE_SCRIPT = `"use strict";
           var text = input.value;
           input.value = "";
           send.disabled = true;
+          refusal = "";
+          follow = true;
           post("/api/host/login/answer", { host: host, session: id, ask: ask.n, text: text }, true).then(function (r) {
             text = null;
             shown = "";
-            if (!r.ok) { live.appendChild(el("p", errorOf(r))); send.disabled = false; return; }
+            if (!r.ok) refusal = errorOf(r);
             poll();
-          }, function () { text = null; send.disabled = false; live.appendChild(el("p", "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again.")); });
+          }, function () { text = null; shown = ""; refusal = "The console could not be reached, so the answer may not have been sent. Read what the sign-in shows before you answer again."; poll(); });
         });
         live.appendChild(form);
+        if (refusal) live.appendChild(el("p", refusal));
+        if (mcp && ask.hint === "callback-url") live.appendChild(el("p", "In a browser on " + host + " itself nothing needs pasting: this page finishes by itself."));
       }
       if (state.state === "running") {
         var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
         stop.setAttribute("type", "button");
         stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) live.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
         live.appendChild(stop);
+      }
+      // A sign-in page to open comes before the address to paste after it; with neither, the box itself, so what it says is read.
+      if (here && (state.ask || state.state !== "running")) {
+        follow = false;
+        var next = opens || live.querySelector("[data-host-login-answer]") || live.querySelector("select") || live;
+        if (next === live) live.setAttribute("tabindex", "-1");
+        if (typeof next.focus === "function") next.focus();
       }
     }
     function poll() {
@@ -1177,7 +1195,7 @@ export const CONSOLE_SCRIPT = `"use strict";
         if (r.body.state === "running") timer = setTimeout(poll, 2000);
       }).catch(function () { timer = setTimeout(poll, 4000); });
     }
-    hostLoginBoxes[op + "/" + host + "/" + connection] = function (session) { id = session; shown = ""; say("The sign-in is starting on " + host + "."); poll(); };
+    hostLoginBoxes[op + "/" + host + "/" + connection] = function (session) { id = session; shown = ""; refusal = ""; follow = true; say("The sign-in is starting on " + host + "."); poll(); };
     // After a reload: this person's own session of the connection, where the console still keeps one running.
     if (typeof fetch === "function") fetch("/api/host/login?host=" + encodeURIComponent(host) + "&connection=" + encodeURIComponent(connection) + (mcp ? "&op=mcp-login" : ""), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
       if (id === null && b && typeof b.session === "string" && b.state === "running") { id = b.session; show(b); timer = setTimeout(poll, 2000); }

@@ -1803,7 +1803,7 @@ refactor apart.
   of any other job is byte for byte what it was, and the version stays 1: the image capability `mcpSignIn` says that the runner
   reads the key. A renewal is asked for from `renewAt` on, once a minute, in a lane of its own per server; a sibling job's renewal,
   or a new sign-in, is picked up at the store file's change and at each check. A row is taken only for the same server and binding,
-  a newer generation and a later end. The redactor knows a token before it is published. Two minutes before the published token
+  a newer generation and at least two minutes left. The redactor knows a token before it is published. Two minutes before the published token
   ends with nothing newer, the job stops as `credential-expired`. The runner applies a row only to a server whose token it was
   started with, so a drop never gives a job a server.
 - **The Google AI Ultra plan (AMENDED 2026-12-10, #1397)**: a `subscriptions` row may be `google-ai-ultra`. Its
@@ -9880,12 +9880,16 @@ validator rather than a second copy of it.
   made at the first sign-in, one `<server>.json` each, 0600, written whole beside itself and renamed, under the store's own lock
   (`auth-store.mjs`, shared with the subscription store). A sign-in is refused where the folder would lie inside the overlay, the
   jobs folder or the sandbox folder (`auth-store-location`), and a local job whose folder holds it is refused
-  (`local-folder-holds-mcp-sign-ins`), once it exists.
+  (`local-folder-holds-mcp-sign-ins`), from the moment it exists or `mcp.json` asks this host for a sign-in (`guardedMcpAuthStore`).
+  A job admitted before the entry was written is the one this does not see, so the docs ask for it to end first.
 - **A file**: `{ version: 1, id, generation, state, binding, url, signedInAt, lastRefreshAt, client, provider, credential }`.
   `state` is `connected`, `refresh-uncertain`, `reauth-required` or `disconnected`, the first two exactly where `credential` is
   held. `binding` is the SHA-256 of the entry's name, url, host and scopes. `client` is `{ id, secret, own }`; `provider`
   `{ issuer, tokenEndpoint, revocationEndpoint, authMethods, resource }`, as the sign-in found them; `credential`
-  `{ access, refresh, expires, lifetimeMs }`. A file that is not whole is refused, never half used (`checkMcpSignInRow`).
+  `{ access, refresh, expires, lifetimeMs }`. A file that is not whole is refused, never half used (`checkMcpSignInRow`), which a
+  sign-in asks of its own row before it writes; a sign-in replaces a damaged file and a sign-out empties it, each refusing one that
+  others may read. `client` is dropped, or marked `refused` while a grant is still in use, once the vendor answers that it does not
+  take it. `revocationEndpoint` is null where its site is neither the one a person signs in at nor the one that gives the tokens.
 - **Writers**: a sign-in, a renewal (marked `refresh-uncertain` before the request leaves, settled after) and a sign-out, on the
   host named in the entry alone. `generation` rises at each. **Readers**: `snapshot` (the access token, its end and its
   generation), `status` (what `mcpSignIns` and doctor say) and nothing else. `pi-dispatch backup` takes the folder as a secret.

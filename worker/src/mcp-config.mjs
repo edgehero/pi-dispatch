@@ -31,10 +31,19 @@
  * The one server a job may connect that this file does not define is the forge's own (`forgeMcpServer`,
  * DES-FORGE-MCP), whose name `forge` the overlay may therefore not use.
  */
+import { createHash } from "node:crypto";
 import { lstatSync as fsLstatSync, readFileSync as fsReadFileSync } from "node:fs";
 import { basename, isAbsolute, join, posix } from "node:path";
 import { findDuplicateKey } from "./json-duplicates.mjs";
 import { mcpTokenEnvName } from "./reserved-env.mjs";
+
+/**
+ * What a sign-in to a server is bound to, as one digest (issue #1264, `mcp-auth.mjs`): its name, its url, the host that keeps
+ * it and the scopes. The token is sent to the url, so one granted for another address is never this entry's.
+ */
+export function mcpSignInBinding(server) {
+	return createHash("sha256").update(JSON.stringify([server.name, server.url, server.signIn?.host ?? null, server.signIn?.scopes ?? null])).digest("hex");
+}
 
 /** The file's name, in the overlay and in a host agent dir. */
 export const MCP_CONFIG_FILE_NAME = "mcp.json";
