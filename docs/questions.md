@@ -227,7 +227,7 @@ there either. In the list such an answer has `"for": "project"`:
   wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
 - **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
 - **It never takes another answer's place without telling you.** In a project's list a question is known by its first line, since two tasks may call two questions by
-  one key. Where the project has another answer to the same question, or has 25 already, the preview names the answer that goes.
+  one key. Where the project has another answer to the same question, in capitals or not, or its list is full, the preview names the answer that goes.
 - **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
   given on keeps it. Taking the answer back before its run started takes it off the project too.
 - **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A
@@ -317,7 +317,7 @@ for operators.
 ordered, whatever the agent called it, unless it called it Blocking.
 
 **A review can leave one too.** Where a review finds [a test only a person can do](follow-ups.md#a-test-nobody-ran), pi-dispatch asks for it on the task in the
-same way (issue #1573), also where the automation itself may ask nothing. It stands while the automation still has its review.
+same way (issue #1573), also where the automation itself may ask nothing. It names the commit, and says whether a merge grant may merge it once you report the test as done. It stands while the automation still has its review.
 
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) asks for one on a

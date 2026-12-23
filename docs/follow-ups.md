@@ -40,17 +40,25 @@ A review may find that a test is missing. On a job image that declares `reviewMi
 - **A test the pipeline can run** goes back to pi like every other finding, as a round. It never comes to a person by itself. The page says
   that a test is missing.
 - **A test only a person can do**, such as printing a label on a real printer, becomes a [To do](questions.md#a-to-do) on the task, once nothing
-  else of the review is left for pi. One To do holds all of them, one step a test, in the review's words. Your report starts the automation's next run, which reads
+  else of the review is left for pi. One To do holds all of them, one step a test, in the review's words. It names the commit to try. Your report starts the automation's next run, which reads
   what you saw, and the next review reads it too.
 
 **While such a test is open, no [merge grant](merge-grant.md) merges the change**, whatever a later review says and however the task goes on: a last round, a finish line of your
 own, the label put on again. It is open until you report it as done. "It can't be done" leaves it open, and so the merge is yours.
 
+**Done is not always enough.** Where the review rejected the change for your test alone, that commit stays rejected and its merge is yours, also once the test is done. Where a review approved
+it, a merge grant may merge it after your report. The To do says which of the two it is.
+
 **You are asked once for a change.** What you reported is not asked again for the same change, also where a commit only brought the default branch in. Where the change is another by
-then, a review may ask for it again, and it is told what you said before. After 3 reports on one task pi-dispatch asks no more: the test stays open and the merge is yours.
+then, a review may ask for it again, and it is told what you said before. A review that began before your report did not read it, so it asks again. After 3 reports on one task pi-dispatch asks no more: the test stays open and the merge is yours.
 
 **The task and the run say who asks and when**, or that nobody will: with a To do, once the rest is done where a round is on its way, or not at all, for
 instance where follow-ups are off or the rounds are used. Then do it before you merge.
+
+**Where pi-dispatch lost track, the merge is yours.** A list that could not be written or read, or a commit that no review saw, counts as not known: the grant's part of the run's page then says
+"Not known: not every test of this task is on record for this commit". It stays so for later commits of the task. Test the change yourself, then merge it.
+
+**When a pull request merged**, what was open on it is over. What an earlier pull request of the same task left open holds only that one.
 
 **Where nothing goes back**, the pull request waits for a person, and the task says why: its follow-ups are off, they are in shadow, or they are not sent on
 that forge yet. A run of a schedule has no issue to leave a To do on, so its page says that a test is left for a person.

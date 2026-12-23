@@ -135,7 +135,8 @@ A grant may ask a second agent to read the change before the gate decides:
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
 - **A test only a person can do** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)) that a review named on the task leaves it as `test-open` until a person reports it as done,
-  also where a later review approves. Where it cannot be read whether one is open, it is left too.
+  also where a later review approves. A change the review rejected for that test alone stays `review-rejected`: its merge is yours, also once the test is done. Where it is not known whether one is open, it is left as `unknown`, and stays so
+  for the task's later commits: test the change yourself, then merge it.
 - **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
   trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription
