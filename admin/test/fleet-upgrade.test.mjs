@@ -244,3 +244,23 @@ test("a console goes on only with what its own file names, under the lease, and 
     assert.ok(readFileSync(join(dir, FLEET_UPGRADE_FILE)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a machine whose worker says this is its undo is not taken along, and one with none to undo is not put back", async () => {
+  const w = worldOf(["m1"]);
+  const ask = w.ask;
+  let undo = true;
+  w.ask = async (...at) => { const got = await ask(...at); return at[1] === "upgrade" && at[2] === "plan" ? { ...got, plan: { ...got.plan, undo } } : got; };
+  const on = await run(begin(["m1"]), w);
+  assert.deepEqual([on.state, on.reason], ["stopped", "not-newer"]);
+  undo = false;
+  w.m.m1.version = TO;
+  const back = await run(putBack({ ...on, state: "stopped" }, "m1"), w);
+  assert.deepEqual([back.state, back.reason], ["stopped", "nothing-to-put-back"]);
+  assert.equal(w.asked.some((a) => a.includes(" upgrade ")), false);
+});
+
+test("a record another console wrote meanwhile: this one asks nothing", async () => {
+  const w = worldOf(["m1"]);
+  const record = { ...begin(["m1"]), phase: "machines" };
+  assert.deepEqual([await stepFleetUpgrade(record, w, async () => null), w.asked], [{ lost: true }, []]);
+});
