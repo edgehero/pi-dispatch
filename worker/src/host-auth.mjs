@@ -130,12 +130,13 @@ export function parseLoginRecord(raw, { host, session } = {}) {
  * cancel(session), stateOf(session), busy(), close() }`. `publish(key, json, ttlMs)` writes the record (a `SET ... PX`);
  * a publish that fails is one log line and never stops the session. The child is the worker's own CLI entry with the
  * worker's own environment and folder; its stderr is not read (it can name nothing but a closed code), its stdout is
- * read for frames alone, bounded at 64 KiB.
+ * read for frames alone, bounded at 64 KiB. `mcpChanged()` publishes this host's row, which says its MCP sign-ins: called before
+ * the record says one is done, since the page then tells the person to reload.
  */
 /** How long a stopping worker waits for a killed sign-in child to be reaped (issue #1293 PR 6c), the bound on that wait. */
 const CLOSE_REAP_MS = 2_000;
 
-export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
+export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath = process.execPath, spawn = nodeSpawn, publish = async () => {}, mcpChanged = async () => {}, now = Date.now, random = randomBytes, setTimer = setTimeout, clearTimer = clearTimeout, boundMs = HOST_LIMITS.loginBoundMs, keepMs = HOST_LIMITS.loginKeepMs, killGraceMs = 2000, platform = process.platform, killGroup = (pid, sig) => process.kill(-pid, sig), log = () => {} } = {}) {
 	let current = null;
 	// Set by `close()` (the worker stopping): no sign-in starts after it, since a child started then would outlive the worker
 	// (security review of #1293 PR 6b: a start waiting in its status read while the closers ran spawned after them).
@@ -165,7 +166,8 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		s.endedAt = Number(now());
 		clearTimer(s.timer);
 		log("host_login_ended", { session: s.id, connection: s.connection, state: s.state, code: outcome.t === "failed" ? outcome.code : null });
-		push(s);
+		if (s.site !== null && s.state === "done") void Promise.resolve().then(mcpChanged).catch(() => {}).then(() => push(s));
+		else push(s);
 		// A child that wrote its last frame exits on its own; one that does not, within the grace, is killed.
 		const later = setTimer(() => kill(s), killGraceMs);
 		later?.unref?.();
@@ -330,7 +332,7 @@ function windowOf(w) {
  * this host's); `seal` the host's opener (null: `no-seal-key`, since no answer could be opened). `mcp` is the host's
  * sign-ins to MCP servers (issue #1264, `mcp-auth-config.mjs`: `status`, `inspect`, `logout`), null without an overlay.
  */
-export function makeAuthOperations({ host, auth = null, mcp = null, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
+export function makeAuthOperations({ host, auth = null, mcp = null, mcpChanged = async () => {}, logins = null, seal = null, now = Date.now, callMs = HOST_LIMITS.authCallMs, boundMs = HOST_LIMITS.loginBoundMs } = {}) {
 	const provider = (row) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? row.provider : null);
 	const stateOf = (row) => (AUTH_STATES.includes(row.state) ? row.state : "unknown");
 	/** What a plan binds of a connection: which one, its provider and adapter, its owner; never a credential. */
@@ -486,6 +488,7 @@ export function makeAuthOperations({ host, auth = null, mcp = null, logins = nul
 				// The signal ends a vendor that does not answer, never the sign-out: this host forgets the sign-in first.
 				try { out = await bounded(mcp.logout(input.connection, { signal: AbortSignal.timeout(callMs) }), callMs + 1000); }
 				catch { return { state: "unknown", reason: "unavailable" }; }
+				await Promise.resolve().then(mcpChanged).catch(() => {});
 				return { state: "applied", reason: "ready", effects: ["sign-out"], plan: { ...got.plan, state: "disconnected", revoked: out.revoked === true } };
 			}
 			if (op === "auth-logout") {

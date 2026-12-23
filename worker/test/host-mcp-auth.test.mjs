@@ -31,7 +31,7 @@ function world({ servers = { notes: notes() }, vendor = makeVendor() } = {}) {
 	const root = tempDir("mcp-host-");
 	const overlay = join(root, "overlay");
 	mkdirSync(overlay);
-	const w = { root, vendor, write: (s) => writeFileSync(join(overlay, "mcp.json"), file(s)), spawned: [], published: [] };
+	const w = { root, vendor, write: (s) => writeFileSync(join(overlay, "mcp.json"), file(s)), spawned: [], published: [], order: [] };
 	w.write(servers);
 	w.config = { globalPiDir: overlay, settingsFile: join(root, "state", "settings.json"), authStoreDir: null, workerName: "mini2", jobsDir: join(root, "jobs"), sandboxDir: join(root, "sandbox") };
 	w.make = (config = w.config) => configuredMcpAuth({ config, now: () => at, fetch: vendor.fetch, load });
@@ -40,9 +40,9 @@ function world({ servers = { notes: notes() }, vendor = makeVendor() } = {}) {
 	w.logins = makeHostLogins({
 		host: "mini2", cliPath: "/opt/pd/cli.mjs", cwd: "/srv/pd", env: {}, execPath: "/usr/bin/node", now: () => at,
 		spawn: (bin, args) => { const c = new EventEmitter(); c.pid = 7; c.stdout = new EventEmitter(); c.stdin = { lines: [], write(line) { this.lines.push(line); return true; }, on() {} }; c.say = (frame) => c.stdout.emit("data", `${JSON.stringify(frame)}\n`); w.spawned.push({ args, child: c }); return c; },
-		publish: async (_key, value) => { w.published.push(value); }, setTimer: () => ({}), clearTimer: () => {}, killGroup: () => {},
+		publish: async (_key, value) => { w.published.push(value); w.order.push(JSON.parse(value).state); }, mcpChanged: async () => { w.order.push("row"); }, setTimer: () => ({}), clearTimer: () => {}, killGroup: () => {},
 	});
-	w.ops = makeAuthOperations({ host: "mini2", mcp: w.mcp, logins: w.logins, seal: hostSealOpener(w.seal), now: () => at });
+	w.ops = makeAuthOperations({ host: "mini2", mcp: w.mcp, mcpChanged: async () => { w.order.push("row"); throw new Error("Valkey is away"); }, logins: w.logins, seal: hostSealOpener(w.seal), now: () => at });
 	return w;
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -71,6 +71,11 @@ test("mcp-login: the preview names the vendor's exact site, and the session show
 	assert.equal(parseLoginRecord(JSON.stringify(bent), { host: "mini2", session: got.plan.session }), null, "a link that is not the record's own site");
 	assert.equal(loginFrameShape({ t: "link", url: `${VENDOR}/authorize` }), null, "and none at all for a subscription's sign-in");
 	assert.equal((await w.ops.plan("mcp-login", input)).reason, "login-busy");
+	// The page says "Reload to see it here" at the record's `done`, so the host's row is written before it.
+	w.order.length = 0;
+	child.say({ t: "done", connection: "notes", state: "connected" });
+	await flush();
+	assert.deepEqual(w.order, ["row", "done"]);
 });
 
 test("mcp-login: a server that names another vendor by the confirm is refused, not followed", async () => {
@@ -128,6 +133,7 @@ test("mcp-logout: ends the sign-in the person read about, renewed since or not, 
 	assert.deepEqual([got.plan.state, got.plan.revoked], ["disconnected", true]);
 	assert.equal((await w.ops.plan("mcp-logout", input)).state, "unchanged");
 	assert.equal(w.mcp.status()[0].state, "disconnected");
+	assert.deepEqual(w.order, ["row"], "the row is written, and one that cannot be changes nothing of the answer");
 });
 
 test("the registry row: what a host publishes, what is dropped from it, and an older worker's absence", async () => {

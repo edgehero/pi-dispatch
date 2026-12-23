@@ -5280,7 +5280,7 @@ export async function startWorker(
 			// frames published under `host:login:<host>:<session>`; the rest are this process's own subscription service, as
 			// the CLI's `auth` runs them. A host that configures no connection answers each `auth-unconfigured`.
 			const hostLogins = subscriptions || mcpAuth
-				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), log })
+				? makeHostLoginsFn({ host: config.workerName, cliPath: fileURLToPath(new URL("./cli.mjs", import.meta.url)), cwd: deployDir, env, publish: (key, value, ttlMs) => Promise.race([redis.set(key, value, "PX", ttlMs), new Promise((_, reject) => setTimeout(reject, 3_000, new Error("login publish did not answer")).unref?.())]), mcpChanged: () => registry.publish(), log })
 				: null;
 			if (hostLogins) extraClosers.push({ close: () => hostLogins.close() });
 			const authOps = makeAuthOperations({
@@ -5288,6 +5288,8 @@ export async function startWorker(
 				logins: hostLogins,
 				// Issue #1264: this host's sign-ins to MCP servers, in the same sessions.
 				mcp: mcpAuth,
+				// Its row is what a console reads them from, so it is written as one ends or starts, not at the next beat.
+				mcpChanged: () => registry.publish(),
 				seal: hostSeal,
 				now,
 				auth: subscriptions
