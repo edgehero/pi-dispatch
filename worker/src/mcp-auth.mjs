@@ -64,6 +64,7 @@ export function checkMcpSignInRow(row) {
 		if (client === null || provider === null || !credentialDropTokenAllowed(credential?.access) || !(credential.refresh === null || text(credential.refresh)) || !(credential.expires === null || instant(credential.expires)) || !(credential.lifetimeMs === null || instant(credential.lifetimeMs))) throw bad();
 	}
 	if ((row.state === "connected" || row.state === "refresh-uncertain") !== (credential !== null)) throw bad();
+	if (row.leftAtVendor !== undefined && row.leftAtVendor !== true) throw bad();
 }
 
 /** Whether a token should be renewed now: near its end, by its own life. One that names no end is never due. */
@@ -117,6 +118,8 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 	function stored(name) {
 		try { return store.read(name); } catch (error) { if (error?.code === "auth-store-invalid") return null; throw error; }
 	}
+	/** A row's next generation. With none to count from (a damaged file replaced, a folder put back) it starts at the clock, above any this server had: a running job takes only a higher one. */
+	const nextGeneration = (saved) => (saved === null ? now() : saved.generation + 1);
 	const empty = (server) => ({ version: 1, id: server.name, generation: 0, state: "disconnected", binding: mcpSignInBinding(server), url: server.url, signedInAt: null, lastRefreshAt: null, client: null, provider: null, credential: null });
 
 	/** A sign-in with nothing to renew it whose token no job could start with any more: its next job is refused, so it is said. */
@@ -277,7 +280,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		return store.transaction(name, async (saved, write) => {
 			// The entry as it is NOW: one edited while the browser was open is another server, and this grant is not its.
 			if (mcpSignInBinding(ownEntry(name)) !== binding) throw authError("mcp-auth-changed");
-			const row = { ...empty(server), generation: (saved?.generation ?? 0) + 1, state: "connected", signedInAt: at, lastRefreshAt: at, client, credential,
+			const row = { ...empty(server), generation: nextGeneration(saved), state: "connected", signedInAt: at, lastRefreshAt: at, client, credential,
 				provider: { issuer: String(found.issuer), tokenEndpoint: metadata.token_endpoint, revocationEndpoint: found.revocationEndpoint, authMethods: [...(metadata.token_endpoint_auth_methods_supported ?? [])], resource } };
 			// Held to what is read back, before it is written: a vendor's odd answer must not leave a file nobody can use or end.
 			try { checkMcpSignInRow(row); } catch { throw authError("mcp-auth-unsupported"); }
@@ -309,8 +312,9 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		}
 		let next;
 		try { next = credentialOf(tokens, { at: now(), previous: credential }); }
-		// The vendor renewed it into something no job can use: that is final, unlike an answer that never came.
-		catch (error) { return settle({ ...row, state: "reauth-required", generation: row.generation + 1, credential: null }, error); }
+		// The vendor renewed it into something no job can use: that is final, unlike an answer that never came. The access it gave
+		// is not kept, so a sign-out can only tell the person that it is still there.
+		catch (error) { return settle({ ...row, state: "reauth-required", generation: row.generation + 1, credential: null, leftAtVendor: true }, error); }
 		return settle({ ...row, state: "connected", generation: row.generation + 1, lastRefreshAt: now(), credential: next });
 	}
 
@@ -359,14 +363,14 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		catch (error) { if (error?.code !== "auth-store-invalid") throw error; damaged = ownEntry(name); }
 		const before = await store.transaction(name, async (saved, write) => {
 			// A damaged file says nothing that could be sent to the vendor: it is emptied, and what is left there is the person's to remove.
-			if (saved === null && damaged) await write(empty(damaged));
+			if (saved === null && damaged) await write({ ...empty(damaged), generation: nextGeneration(null) });
 			if (saved === null) return null;
-			await write({ ...saved, generation: saved.generation + 1, state: "disconnected", signedInAt: null, lastRefreshAt: null, client: null, provider: null, credential: null });
+			await write({ ...saved, generation: saved.generation + 1, state: "disconnected", signedInAt: null, lastRefreshAt: null, client: null, provider: null, credential: null, leftAtVendor: undefined });
 			return saved;
 		}, { signal, replaceInvalid: damaged !== null });
 		if (damaged && !before) return { server: name, state: "disconnected", revoked: false };
 		const endpoint = before?.provider?.revocationEndpoint ?? null;
-		if (!before?.credential) return { server: name, state: "disconnected", revoked: null };
+		if (!before?.credential) return { server: name, state: "disconnected", revoked: before?.leftAtVendor === true ? false : null };
 		if (endpoint === null) return { server: name, state: "disconnected", revoked: false };
 		let revoked = true;
 		const { client, credential, provider } = before;

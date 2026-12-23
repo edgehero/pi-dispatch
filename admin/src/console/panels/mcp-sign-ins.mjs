@@ -82,7 +82,7 @@ function item(view, row, now) {
     ...(tokenWords === null ? [] : [["Its token", tokenWords]]),
     ...(row.state === "left-over" ? [] : [["Given to jobs of", names(view, row.triggers)]]),
   ];
-  return html`<li class="msi" data-mcp-server="${row.server}" data-slot-here><div class="msi__h"><b class="code">${row.server}</b><span class="muted">${row.where}</span>${ui.badge(tone, word)}</div><p class="msi__s">${say(row.host, row, now, allowed(view))}${row.enabled === false && row.state !== "left-over" ? " The server is off in mcp.json, so no job gets it." : null}</p><dl class="sa-facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>${controls(view, row)}</li>`;
+  return html`<li class="msi" data-mcp-server="${row.server}" data-slot-here><div class="msi__h"><b class="code">${row.server}</b><span class="muted">${row.where}</span>${ui.badge(tone, word)}</div><p class="msi__s">${say(row.host, row, now, allowed(view) && blocked(view, row) === null)}${row.enabled === false && row.state !== "left-over" ? " The server is off in mcp.json, so no job gets it." : null}</p><dl class="sa-facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>${controls(view, row)}</li>`;
 }
 
 /** The list, or null where no server takes a sign-in and no host holds one. */

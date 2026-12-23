@@ -75,7 +75,7 @@ test("a job is handed the current access token of the server it names, renewed f
 	assert.equal(result.reason ?? null, null);
 	assert.deepEqual(w.calls[0], ["image", true], "the image is asked for the capability");
 	const [args] = w.ran;
-	assert.deepEqual(args.mcpGrants.map((g) => [g.server, g.token, g.generation]), [["notes", "access-token-2", 2]]);
+	assert.deepEqual(args.mcpGrants.map((g) => [g.server, g.token]), [["notes", "access-token-2"]]);
 	assert.deepEqual(mcpTokenEnv(args.mcpGrants), { PI_DISPATCH_MCP_TOKEN_NOTES: "access-token-2" });
 	assert.equal(typeof args.credentialRefresh.mcpCurrent, "function");
 	assert.equal(args.activityWatch.keepWallClock, true, "until the container's own run arms the renewal");

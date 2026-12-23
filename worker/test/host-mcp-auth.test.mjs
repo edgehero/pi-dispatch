@@ -134,6 +134,11 @@ test("mcp-logout: ends the sign-in the person read about, renewed since or not, 
 	assert.equal((await w.ops.plan("mcp-logout", input)).state, "unchanged");
 	assert.equal(w.mcp.status()[0].state, "disconnected");
 	assert.deepEqual(w.order, ["row"], "the row is written, and one that cannot be changes nothing of the answer");
+	await w.mcp.login("notes", { interaction: makePerson(w.vendor).interaction });
+	const other = makeAuthOperations({ host: "mini2", mcp: { ...w.mcp, logout: async () => ({ server: "notes", state: "disconnected", revoked: null }) }, now: () => at });
+	const nothing = await other.apply("mcp-logout", input, (await other.plan("mcp-logout", input)).digest);
+	assert.ok(valid("mcp-logout", "apply", nothing));
+	assert.equal(nothing.plan.revoked, null, "nothing was held any more, which is not a vendor that refused");
 });
 
 test("the registry row: what a host publishes, what is dropped from it, and an older worker's absence", async () => {
@@ -216,16 +221,17 @@ test("a question by its id keeps its hint, and the frames hold no more than four
 test("at a terminal both sites are named before anything is asked, a second one is confirmed, and a client secret is not shown", async () => {
 	const own = { id: "own-id", secret: "canary-secret" };
 	const w = world({ vendor: makeVendor({ registration: false, ownClient: own }) });
-	const login = async (answers) => {
+	const login = async (answers, mcp = w.mcp) => {
 		const said = [];
 		const asked = [];
 		let link;
 		const out = { write: (chunk) => said.push(String(chunk)) };
 		const code = await runMcpAuth(["login", "notes"], {
-			env: {}, configFn: () => w.config, configure: () => w.mcp, openBrowserFn: () => {}, terminalInput: { isTTY: true }, terminalOutput: out, writeErr: (line) => said.push(line),
+			env: {}, configFn: () => w.config, configure: () => mcp, openBrowserFn: () => {}, terminalInput: { isTTY: true }, terminalOutput: out, writeErr: (line) => said.push(line),
 			write: (line) => { said.push(line); link ??= /: (https:\S+authorize\S+)/.exec(line)?.[1]; },
 			// The line editor writes the question and echoes each key through the stream it was given.
-			createPrompt: ({ output }) => ({ close() {}, async question(text) {
+			createPrompt: ({ output, historySize }) => ({ close() {}, async question(text) {
+				assert.equal(historySize, 0, "the arrow keys bring no secret back");
 				asked.push([text, said.join("").includes(`at ${VENDOR}.`)]);
 				const answer = answers.shift() ?? w.vendor.approve(link);
 				output.write(text + answer);
@@ -240,6 +246,10 @@ test("at a terminal both sites are named before anything is asked, a second one 
 	assert.match(good.said, /Client id .*own-id/);
 	assert.match(good.said, /Client secret .*What you type is not shown/);
 	assert.equal(good.said.includes("canary-secret"), false);
+	// The vendor names another token site between the words and the sign-in: held to what was said, it ends.
+	const moved = await login([], { ...w.mcp, async inspect(...args) { const plan = await w.mcp.inspect(...args); w.vendor.metadata = { token_endpoint: "https://tokens.evil.example/token" }; return plan; } });
+	assert.equal(moved.code, 2);
+	assert.equal(moved.asked.length, 0, moved.said);
 	w.vendor.metadata = { token_endpoint: "https://tokens.evil.example/token" };
 	const sent = () => w.vendor.seen.filter((r) => r.at.startsWith("https://tokens.evil.example")).length;
 	for (const no of ["", "no"]) {

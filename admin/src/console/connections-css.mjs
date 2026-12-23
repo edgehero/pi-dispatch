@@ -52,7 +52,7 @@ export const CONNECTIONS_CSS = `
 .msi__h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .msi__h .code,.msi__h .muted{min-width:0;overflow-wrap:anywhere}
 .msi__h .badge{margin-left:auto}
-.msi .sa-login__live .btn{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.msi .sa-login__live .btn{max-width:100%;height:auto;min-height:30px;padding-top:5px;padding-bottom:5px;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .msi__s{margin:6px 0 10px}
 .msi__acts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}
 .msi__acts .sa-login{min-width:0;max-width:100%}

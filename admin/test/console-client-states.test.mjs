@@ -3194,6 +3194,13 @@ stateTest("issue #1264: a sign-in to an MCP server in its own box: the site in t
   await w.fetch.open(at).answer(200, running({ frames: [{ t: "link", url: "https://mcp.notion.com/authorize?x=1" }], ask: { n: 3, t: "ask", kind: "text", hint: "callback-url" } }));
   assert.equal(text(live.querySelector("a")), "Open the sign-in page at mcp.notion.com");
   assert.deepEqual(focused(), ["A", true], "the page to open comes before the address to paste");
+  const pasting = running({ frames: [{ t: "link", url: "https://mcp.notion.com/authorize?x=1" }], ask: { n: 3, t: "ask", kind: "text", hint: "callback-url" } });
+  w.type(live.querySelector("input"), "not an address");
+  w.submit(live.querySelector("form"));
+  await w.fetch.open("/api/host/login/answer").answer(409, { error: "paste-refused" });
+  await w.fetch.open(at).answer(200, pasting);
+  assert.match(text(live), /paste-refused/);
+  assert.deepEqual(focused(), ["INPUT", true], "a refused address is pasted again, the page needs no second opening");
   assert.match(text(live), /In a browser on mini1 itself nothing needs pasting: this page finishes by itself\./);
   assert.equal(text(live).includes("secret-client-canary"), false);
   live.querySelectorAll("button").find((b) => text(b) === "Cancel the sign-in").click();

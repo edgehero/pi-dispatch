@@ -9889,9 +9889,11 @@ validator rather than a second copy of it.
   `{ access, refresh, expires, lifetimeMs }`. A file that is not whole is refused, never half used (`checkMcpSignInRow`), which a
   sign-in asks of its own row before it writes; a sign-in replaces a damaged file and a sign-out empties it, each refusing one that
   others may read. `client` is dropped, or marked `refused` while a grant is still in use, once the vendor answers that it does not
-  take it. `revocationEndpoint` is null where its site is neither the one a person signs in at nor the one that gives the tokens.
+  take it. `leftAtVendor: true` is set where a renewal gave tokens no job can use: they are not kept, and the sign-out then says that
+  the access is still at the vendor. `revocationEndpoint` is null where its site is neither the one a person signs in at nor the one that gives the tokens.
 - **Writers**: a sign-in, a renewal (marked `refresh-uncertain` before the request leaves, settled after) and a sign-out, on the
-  host named in the entry alone. `generation` rises at each. **Readers**: `snapshot` (the access token, its end and its
+  host named in the entry alone. `generation` rises at each, and starts at the clock's milliseconds where there is no row to count
+  from, so a running job, which takes only a higher one, gets a sign-in that replaced a damaged file. **Readers**: `snapshot` (the access token, its end and its
   generation), `status` (what `mcpSignIns` and doctor say) and nothing else. `pi-dispatch backup` takes the folder as a secret.
 - **Location**: worker/src/mcp-auth.mjs, worker/src/mcp-auth-config.mjs, worker/src/private-store-boundary.mjs.
 

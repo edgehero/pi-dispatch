@@ -1176,10 +1176,10 @@ export const CONSOLE_SCRIPT = `"use strict";
         stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) live.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
         live.appendChild(stop);
       }
-      // A sign-in page to open comes before the address to paste after it; with neither, the box itself, so what it says is read.
+      // A sign-in page to open comes before the address to paste after it, but for an answer to give again; with neither, the box itself, so what it says is read.
       if (here && (state.ask || state.state !== "running")) {
         follow = false;
-        var next = opens || live.querySelector("[data-host-login-answer]") || live.querySelector("select") || live;
+        var next = (refusal ? null : opens) || live.querySelector("[data-host-login-answer]") || live.querySelector("select") || live;
         if (next === live) live.setAttribute("tabindex", "-1");
         if (typeof next.focus === "function") next.focus();
       }

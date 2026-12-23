@@ -55,8 +55,9 @@ export async function runMcpAuth(args, { env = process.env, write = (value) => p
 			},
 			async prompt(question) {
 				if (!terminalInput.isTTY) throw authError("auth-terminal-required");
-				// The line editor echoes what is typed through this stream, so a client secret is asked with it held shut.
-				prompt ??= createPrompt({ input: terminalInput, output: new Writable({ write(chunk, _encoding, done) { if (!hidden) terminalOutput.write(chunk); done(); } }), terminal: true });
+				// The line editor echoes what is typed through this stream, so a client secret is asked with it held shut, and
+				// nothing typed is kept for the arrow keys to bring back.
+				prompt ??= createPrompt({ input: terminalInput, output: new Writable({ write(chunk, _encoding, done) { if (!hidden) terminalOutput.write(chunk); done(); } }), terminal: true, historySize: 0 });
 				const options = question.signal ? { signal: question.signal } : {};
 				if (question.id !== "client-secret") return prompt.question(`${question.message}: `, options);
 				write(`${question.message}. What you type is not shown: `);

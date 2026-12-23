@@ -82,6 +82,9 @@ test("no button for a viewer, a read-only console, or a host that could not take
   const deaf = draw(rows, { hosts: [host([held("notion")], { hostRequests: null })] });
   assert.doesNotMatch(deaf, /data-action=/);
   assert.match(cardText(deaf), /takes no requests from the console, so this is done on the host/);
+  const away = (more) => { const hosts = [host([held("notion", "disconnected")], more)]; return cardText(draw(mcpSignInsOf({ servers: [server("notion")], hosts, triggers: [] }), { hosts })); };
+  assert.match(away({}), /sign in here/);
+  assert.doesNotMatch(away({ hostRequests: null }), /sign in here/, "no word of a button that is not there");
   const unsealed = draw(rows, { hosts: [host([held("notion")], { sealKeyId: null })] });
   assert.doesNotMatch(unsealed, /data-action="host-mcp-login"/);
   assert.match(unsealed, /data-action="host-mcp-logout"/, "a sign-out carries nothing to seal");

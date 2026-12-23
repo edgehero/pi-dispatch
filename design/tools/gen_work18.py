@@ -25,7 +25,7 @@ def mcp_sign_in_page():
     servers = wcard("MCP servers", '<ul class="msis">' + srv(
         "notion", "mcp.notion.com", "ok", "done", "Signed in", "mini1 is signed in and renews it by itself.",
         [("Kept on", "mini1"), ("Its token", "lasts 8h, renewed 2h ago"), ("Given to jobs of", auto("weekly report", "triage"))], btn("Sign in again", "", "rerun") + btn("Sign out", "ghost")) + srv(
-        "hubspot", "mcp.hubspot.com", "attention", "attention", "Sign in again", "The vendor ended the sign-in. Its jobs stop before they start, and cost nothing.",
+        "hubspot", "mcp.hubspot.com", "attention", "attention", "Sign in again", "The sign-in ended: the vendor ended it, or its token ran out with nothing to renew it. Its jobs stop before they start, and cost nothing.",
         [("Kept on", "mini1"), ("Given to jobs of", auto("sales digest"))], btn("Sign in", "primary", "plug") + btn("Sign out", "ghost")) + srv(
         "linear", "mcp.linear.app", "idle", "clock", "Not signed in", "Nobody is signed in. mini2 keeps this one: sign in here, and it does the rest. Until then its jobs stop before they start, and cost nothing.",
         [("Kept on", "mini2"), ("Given to jobs of", "no automation yet")], btn("Sign in", "primary", "plug")) + srv(

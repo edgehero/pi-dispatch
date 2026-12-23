@@ -74,9 +74,10 @@ test("a second sign-in at the same vendor uses the client the first one had", as
 	const s = setup(t);
 	await s.auth.login("notes", { interaction: makePerson(s.vendor).interaction });
 	assert.equal((await s.auth.inspect("notes")).client, "known");
+	const first = s.file().generation;
 	await s.auth.login("notes", { interaction: makePerson(s.vendor).interaction });
 	assert.equal(s.vendor.seen.filter((r) => r.at.endsWith("/register")).length, 1);
-	assert.equal(s.file().generation, 2);
+	assert.equal(s.file().generation, first + 1);
 });
 
 test("a token is renewed at 10 minutes before its end, or at half its life, and the refresh token rotates", async (t) => {
@@ -232,6 +233,21 @@ test("a sign-in is held to the preview the person confirmed", async (t) => {
 	assert.notEqual((await s.auth.inspect("notes")).expect, seen.expect);
 });
 
+test("a renewal that no job can use ends the sign-in, and a sign-out then says the access is still at the vendor", async (t) => {
+	const s = setup(t);
+	const person = () => ({ interaction: makePerson(s.vendor).interaction });
+	await s.auth.login("notes", person());
+	s.at += 55 * MINUTE;
+	s.vendor.fail = (at) => (at.endsWith("/token") ? new Response(JSON.stringify({ access_token: "access-token-9", refresh_token: "refresh-token-9", token_type: "Bearer", expires_in: 300 }), { status: 200, headers: { "content-type": "application/json" } }) : null);
+	assert.deepEqual(await s.auth.snapshot("notes"), { ok: false, reason: "mcp-auth-token-too-short", unavailable: false });
+	s.vendor.fail = null;
+	assert.equal(s.auth.status()[0].state, "reauth-required");
+	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: false });
+	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: null }, "said once");
+	await s.auth.login("notes", person());
+	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: true });
+});
+
 test("tokens no job can be kept on are refused at the sign-in", async (t) => {
 	const short = setup(t, { vendor: makeVendor({ lifetimeS: 300 }) });
 	await assert.rejects(short.auth.login("notes", { interaction: makePerson(short.vendor).interaction }), code("mcp-auth-token-too-short"));
@@ -318,10 +334,17 @@ test("a damaged file is replaced by a sign-in and emptied by a sign-out; one oth
 	const file = join(s.dir, "notes.json");
 	const person = () => ({ interaction: makePerson(s.vendor).interaction });
 	await s.auth.login("notes", person());
+	await s.auth.login("notes", person());
+	const before = s.file().generation;
+	s.at += MINUTE;
 	writeFileSync(file, "{");
 	assert.equal((await s.auth.login("notes", person())).state, "connected");
+	assert.ok(s.file().generation > before, "a job that runs takes only a higher generation, so the new sign-in reaches it");
+	const again = s.file().generation;
+	s.at += MINUTE;
 	writeFileSync(file, "{");
 	assert.deepEqual(await s.auth.logout("notes"), { server: "notes", state: "disconnected", revoked: false });
+	assert.ok(s.file().generation > again);
 	assert.equal(s.auth.status()[0].state, "disconnected");
 	await s.auth.login("notes", person());
 	chmodSync(file, 0o644);
