@@ -1976,7 +1976,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Private workspace and opener configuration reads never join /api/state or a viewer's shared load.
   const privateReads = Boolean((who?.role === "operator" || who?.live === true && who?.role === undefined) && ["sandboxes", "run", "host", "trigger-edit"].includes(name) && deps.sandboxes);
   if (privateReads) {
-    try { const hosts = deps.sandboxes.hosts(); data.sandboxHosts = hosts.config ?? null; data.sandboxHostsProblem = hosts.refusal ?? null; } catch { data.sandboxHosts = null; data.sandboxHostsProblem = "Terminal host configuration could not be read. Inspect its owner, permissions and format."; }
+    try { const hosts = deps.sandboxes.hosts(); data.sandboxHosts = hosts.config ?? null; data.sandboxHostsProblem = hosts.refusal ?? null; } catch { data.sandboxHosts = null; data.sandboxHostsProblem = "Inspect the sandbox hosts file’s owner, permissions and format."; }
+    // Issue #1360: the reader answers a file it cannot use in a sentence of its own ("could not be used (EACCES)", a link, too large).
+    // Whatever that says, no target is known, so the cards and the pill go by this mark and never by the words.
+    if (data.sandboxHosts === null) data.sandboxHostsUnread = true;
   }
     if ((["config", "trigger-add", "automation"].includes(name) || onTrigger) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
   // The by-id lookups' one question for this load (see above): the hub's, or this request's, read before any of them.

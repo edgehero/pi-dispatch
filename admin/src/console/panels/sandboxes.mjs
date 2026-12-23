@@ -23,7 +23,7 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { hrefOf } from "../addresses.mjs";
 import { quoteSandboxArg } from "@edgehero/pi-dispatch/sandbox-hosts";
 import { openerInstallFold, sandboxBrowserLink, sandboxCopy, sandboxDriverText, sandboxNativeLink } from "../sandbox-links.mjs";
-import { SHELLS_SHOWN, ageText, exactTimeHtml, hostLoadsOf, noticesShort, targetLink } from "./common.mjs";
+import { SHELLS_SHOWN, ageText, exactTimeHtml, hostLoadsOf, noticesShort, shellsShort, targetLink } from "./common.mjs";
 import { LOADED_WORDS, hostLoadsRow, hostPiFor, sandboxPreparedLine, sandboxRunLine } from "../../loaded-words.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { sandboxFreshRows } from "../../trigger-gets-view.mjs";
@@ -70,6 +70,9 @@ const refused = (body) => html`<p class="wf-say tone-attention" role="status">${
 const props = (pairs) => html`<dl class="wf-props">${pairs.map(([k, value]) => html`<div><dt>${k}</dt><dd><span>${value}</span></dd></div>`)}</dl>`;
 const lines = (items) => html`<ul class="wf-lines">${items.map(([k, value]) => html`<li><b>${k}</b>: ${value}</li>`)}</ul>`;
 const oneHref = (r, extra = {}) => `${hrefOf("sandboxes")}?${new URLSearchParams({ id: rowId(r), host: r.host, ...extra })}`;
+/** The terminal targets for a command, or that they could not be read, which is never drawn as none being set. */
+const targetsUnread = (v) => v.data?.sandboxHostsUnread === true;
+const targetsOf = (v) => ({ config: v.data?.sandboxHosts, unread: targetsUnread(v) });
 const hostHref = (name) => `/fleet/host?${new URLSearchParams({ name })}`;
 const runHref = (id) => `/run?${new URLSearchParams({ id })}`;
 
@@ -92,7 +95,7 @@ function requestState(v) {
   const made = ready && s.result ? { id: s.result.id, host: s.result.host ?? s.host } : null;
   const body = html`<span class="code">${s.result?.id ?? s.id}</span> on ${s.host ?? "its host"}. ${s.message ?? s.reason ?? (ready ? "No container has started. Open it from your terminal." : "Reload to read the worker's result.")}`;
   const act = made ? html`${sandboxNativeLink({ ...made, icon: "terminal" })}${ui.btn({ kind: "sm", href: oneHref(made), label: "Show it" })}` : ui.btn({ kind: "sm", href: `${hrefOf("sandboxes")}?${new URLSearchParams({ request: s.id, host: s.host ?? selected(v).host ?? "" })}`, label: "Refresh request" });
-  return html`${ui.banner({ status: ready ? "ok" : ["refused", "failed"].includes(s.state) ? "attention" : "running", title: ready ? "Your sandbox is ready" : `Sandbox request ${s.state}`, body, actions: act })}${made ? sandboxCopy({ ...made, config: v.data?.sandboxHosts, list: true }) : null}`;
+  return html`${ui.banner({ status: ready ? "ok" : ["refused", "failed"].includes(s.state) ? "attention" : "running", title: ready ? "Your sandbox is ready" : `Sandbox request ${s.state}`, body, actions: act })}${made ? sandboxCopy({ ...made, ...targetsOf(v), list: true }) : null}`;
 }
 
 /** Whose 127.0.0.1 the port is on, and how to reach it from the reader's own computer where that is another one. */
@@ -101,9 +104,17 @@ function portPlace(v, host, ports) {
   const target = hosts && Object.hasOwn(hosts, host) ? hosts[host].target : undefined;
   if (target === null) return html`${host} is this computer, as its terminal target says, so open <span class="code">http://127.0.0.1:${ports.host}</span> here.`;
   const away = html`That is ${host}’s own 127.0.0.1, not this browser’s, unless this browser runs on ${host}.`;
+  if (targetsUnread(v)) return html`${away} How to reach it from here is not known: the terminal targets could not be read.`;
   if (typeof target !== "string") return html`${away} ${host} has no terminal target yet, which its links need too. <a class="link" href="${hostHref(host)}">Set it</a>.`;
   const tunnel = ["ssh", "-N", "-L", `${ports.host}:127.0.0.1:${ports.host}`, "--", target].map(quoteSandboxArg).join(" ");
   return html`${away} To reach it from here, also run <span class="code">${tunnel}</span> on this computer and open <span class="code">http://127.0.0.1:${ports.host}</span>.`;
+}
+
+/** That a shell may be open on this workspace already, where the list of open shells cannot say: its host then refuses a second one. */
+function shellsNote(v, r) {
+  const data = report(v);
+  if (!data?.sessionsUnavailable && !(data?.sessionsMore > 0) && !(data?.sessionsUnreadable > 0)) return null;
+  return html`<li>Whether a shell is open on it already is not known: ${data.sessionsUnavailable ? "the open shells could not be read" : "the list of open shells is not whole"}. If one is, ${r.host} refuses this one.</li>`;
 }
 
 /** Publish a port: the field, and once a port is given its preview or why it is refused. */
@@ -115,7 +126,7 @@ function publishPort(v, r) {
   let said = null;
   if (out?.refusal) said = refused(out.refusal);
   else if (out) {
-    said = html`<div class="confirm"><p class="confirm__h">${ui.icon("globe")}Open ${rowId(r)} with port ${String(out.ports.container)} published</p><ul class="wf-lines"><li>Port ${String(out.ports.container)} of the shell answers on <b>127.0.0.1:${String(out.ports.host)} of ${r.host}</b>, and on none of its other addresses.</li><li>${portPlace(v, r.host, out.ports)}</li><li>If something on ${r.host} already uses ${String(out.ports.host)}, the terminal says so and opens nothing. The host checks its egress policy again too.</li>${r.prepared ? html`<li>It opens with the network it was prepared with: if the egress policy was on then, the host refuses the port.</li>` : null}<li>An opener from an earlier release refuses this link and opens no terminal. Install the opener of this release to use it.</li></ul><div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: rowId(r), host: r.host, publish: out.port, label: `Open with port ${out.ports.container}`, kind: ["sm", "primary"] })}<a class="link" href="${oneHref(r)}">Without a port</a></div>${sandboxCopy({ id: rowId(r), host: r.host, config: v.data?.sandboxHosts, publish: out.port, list: true })}</div>`;
+    said = html`<div class="confirm"><p class="confirm__h">${ui.icon("globe")}Open ${rowId(r)} with port ${String(out.ports.container)} published</p><ul class="wf-lines"><li>Port ${String(out.ports.container)} of the shell answers on <b>127.0.0.1:${String(out.ports.host)} of ${r.host}</b>, and on none of its other addresses.</li><li>${portPlace(v, r.host, out.ports)}</li><li>Start your server on 0.0.0.0 inside the shell. That is the container’s own address: one on the shell’s own 127.0.0.1 may not be reached.</li><li>If something on ${r.host} already uses ${String(out.ports.host)}, the terminal says so and opens nothing. The host checks its egress policy again too.</li>${shellsNote(v, r)}${r.prepared ? html`<li>It opens with the network it was prepared with: if the egress policy was on then, the host refuses the port.</li>` : null}<li>An opener from an earlier release refuses this link and opens no terminal. Install the opener of this release to use it.</li></ul><div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: rowId(r), host: r.host, publish: out.port, label: `Open with port ${out.ports.container}`, kind: ["sm", "primary"] })}<a class="link" href="${oneHref(r)}">Without a port</a></div>${sandboxCopy({ id: rowId(r), host: r.host, ...targetsOf(v), publish: out.port, list: true })}</div>`;
   }
   return { drawn: out !== null && !out.refusal, body: html`<h3 class="wf-h3">Publish a port</h3>${line(html`${SANDBOX_WORDS.port} It is bound to 127.0.0.1 of ${r.host} and never to its network, and only where ${r.host}’s egress policy is off.`)}${form}${said}` };
 }
@@ -128,10 +139,14 @@ function networkOf(v, r) {
   return h.settings.egress ? "a job’s allowlist, through the host’s egress proxy" : "open: the host’s egress policy is off";
 }
 
+/** Whether a run's record is of an attempt on another host than this workspace's: a run tried again has one record and can leave a workspace on each. */
+const otherHost = (record, r) => typeof record?.host === "string" && record.host !== r.host;
+
 /** The task a run was for, from its record, or that it is not known. */
-function taskOf(v) {
+function taskOf(v, r) {
   const record = v.data?.sandboxRun ?? null;
-  if (record !== null) return targetLink(record, v.env ?? null);
+  if (record !== null && otherHost(record, r)) return `not known: the run’s record is of its attempt on ${record.host}`;
+  if (record !== null) return html`${targetLink(record, v.env ?? null)}${typeof record.host === "string" ? null : ", from the run’s record, which names no host"}`;
   return v.data?.sandboxRunUnread === true ? "not known: the run’s record could not be read" : "not known: no record of the run is kept";
 }
 
@@ -139,18 +154,19 @@ function workspace(v, r) {
   const id = rowId(r), open = canOpen(r), gone = past(r, v.now);
   const clone = r.kind === "local" ? "its original host folder" : isForgeKind(r.kind) ? "its retained clone" : "the workspace recorded in its kept manifest";
   const pi = hostPiFor(hostLoadsRow(hostLoadsOf(v.data), r.host), r.image);
-  const loads = r.prepared ? sandboxPreparedLine(pi) : sandboxRunLine(v.data?.sandboxRun ?? null, id, { pi, unread: v.data?.sandboxRunUnread === true });
+  const loads = r.prepared ? sandboxPreparedLine(pi) : otherHost(v.data?.sandboxRun, r) ? [...sandboxPreparedLine(pi), ` What this workspace’s run loaded is not known: the run’s record is of its attempt on ${v.data.sandboxRun.host}.`]
+    : sandboxRunLine(v.data?.sandboxRun ?? null, id, { pi, unread: v.data?.sandboxRunUnread === true }).concat(v.data?.sandboxRun && typeof v.data.sandboxRun.host !== "string" ? [" The run’s record names no host."] : []);
   const port = open && !gone ? publishPort(v, r) : null;
   const facts = [
     r.prepared ? ["Whose", "prepared, without a run"] : ["Attempt", html`<a class="link code" href="${runHref(id)}">${id}</a>`],
-    ...(r.prepared ? [] : [["Task", taskOf(v)]]),
+    ...(r.prepared ? [] : [["Task", taskOf(v, r)]]),
     ["Host", `${r.host}, ${venueOf(r)}`], ["Kept until", until(r, v.now)],
     ["Image", r.image ? html`<span class="code">${r.image}</span>` : "as recorded in its kept manifest"], ["Network", networkOf(v, r)], ["Credentials", "none, on purpose"],
   ];
   // One solid button: Open in Terminal, or the one that opens with the port while that preview stands.
   const go = open && !gone ? goLink(v, r, port.drawn ? ["sm"] : ["sm", "primary"]) : null;
   const what = foldHtml("What is in the shell", html`${lines([["/workspace", html`${clone}.`], ["/job", "read only, with the retained job inputs."], ["pi and what it loads", wordsHtml(loads, { now: v.now ?? v.data?.now ?? null })], ["Processes", "none until you start them."]])}<p>${LOADED_WORDS.sandboxFoot}</p>`);
-  return html`${props(facts)}${open ? html`<div class="tk__acts">${go}${pinForm(v, r, gone ? ["sm", "primary"] : ["sm", "ghost"], "clock")}</div>${gone ? line("Its window has passed, so its host opens it only once it is pinned, and may remove it before that.") : null}` : line(SANDBOX_WORDS.venue)}${what}${open && !gone ? html`${sandboxCopy({ id, host: r.host, verb: shellOn(v, r) ? "attach" : "open", config: v.data?.sandboxHosts, list: true })}${port.body}` : null}`;
+  return html`${props(facts)}${open ? html`<div class="tk__acts">${go}${pinForm(v, r, gone ? ["sm", "primary"] : ["sm", "ghost"], "clock")}</div>${gone ? line("Its window has passed, so its host opens it only once it is pinned, and may remove it before that.") : null}` : line(SANDBOX_WORDS.venue)}${what}${open && !gone ? html`${sandboxCopy({ id, host: r.host, verb: shellOn(v, r) ? "attach" : "open", ...targetsOf(v), list: true })}${port.body}` : null}`;
 }
 
 export function sandboxOne(v) {
@@ -269,7 +285,7 @@ const NOTICE_WHY = Object.freeze({
 function shellItem(v, s) {
   const driver = sandboxDriverText(v, s);
   const end = acts(v) && !v.query?.gatewaySelect ? ui.actForm({ action: "sandbox-end", hidden: [["host", s.host], ["id", s.id], ["nonce", s.nonce], ["containerId", s.containerId]], label: "Preview End", kind: ["sm", "danger"] }) : null;
-  return html`<li>${ui.icon("terminal", { size: "sm" })}<span><b><span class="code">${s.id}</span> on ${s.host}</b><small>Opened by ${s.by ?? "the terminal operator"} on ${s.venue}. Open since ${Number.isFinite(s.since) ? exactTimeHtml(s.since) : "not published"}${Number.isFinite(s.since) && s.since <= v.now ? `, ${ageText(v.now - s.since)}` : null}.</small>${driver === null ? null : html`<small>${driver}</small>`}<div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach in Terminal" })}${sandboxBrowserLink(v, s)}${end}</div>${sandboxCopy({ id: s.id, host: s.host, verb: "attach", config: v.data?.sandboxHosts, list: true })}</span></li>`;
+  return html`<li>${ui.icon("terminal", { size: "sm" })}<span><b><span class="code">${s.id}</span> on ${s.host}</b><small>Opened by ${s.by ?? "the terminal operator"} on ${s.venue}. Open since ${Number.isFinite(s.since) ? exactTimeHtml(s.since) : "not published"}${Number.isFinite(s.since) && s.since <= v.now ? `, ${ageText(v.now - s.since)}` : null}.</small>${driver === null ? null : html`<small>${driver}</small>`}<div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach in Terminal" })}${sandboxBrowserLink(v, s)}${end}</div>${sandboxCopy({ id: s.id, host: s.host, verb: "attach", ...targetsOf(v), list: true })}</span></li>`;
 }
 
 export function sandboxOpen(v) {
@@ -278,6 +294,8 @@ export function sandboxOpen(v) {
   // Issue #844: no report is no shell list, so neither "0 shown" nor "no shell was registered" is said of it.
   if (!data) return notReady("Open now");
   const back = html`<a class="link" href="${hrefOf("sandboxes")}">Return to Sandboxes</a>`;
+  // Issue #1360: an enrollment that could not be read is not a gateway that is off.
+  if (choosing && v.data?.browserGateways?.problem) return wfCard({ title: "Open now", body: html`${attention(v.data.browserGateways.problem)}${line(html`Whether the browser gateway is enabled for ${v.query.host} is not known. ${back}.`, true)}` });
   if (choosing && !v.data?.browserGateways?.enabledHosts?.includes(v.query.host)) return wfCard({ title: "Open now", body: line(html`The browser gateway is not enabled for ${v.query.host}, so there is no shell to choose here. ${back}.`, true) });
   const here = (x) => !choosing || x.host === v.query.host;
   const sessions = (data.sessions ?? []).filter(here);
@@ -292,7 +310,7 @@ export function sandboxOpen(v) {
 /** How the opener reaches each host the console knows of: its SSH target, this computer, or that none is set. */
 function reach(v) {
   const config = v.data?.sandboxHosts?.hosts;
-  if (!config) return line("Not known: this console handed on no terminal targets.", true);
+  if (!config) return line(targetsUnread(v) ? "Not known: the terminal targets could not be read." : "Not known: this console handed on no terminal targets.", true);
   const names = [...new Set([...hostsOf(v).map((h) => h.name), ...Object.keys(config)])];
   if (names.length === 0) return line("No host is known here yet. A host's own page in Fleet sets its SSH target, deployment folder and paths.");
   return html`<ul class="wf-lines">${names.map((name) => {
@@ -309,7 +327,7 @@ export function sandboxHow(v) {
   const stands = gateway?.problem ? attention(gateway.problem) : line(enrolled.length ? html`${enrolled.length} ${enrolled.length === 1 ? "host is" : "hosts are"} enrolled: ${enrolled.join(", ")}.<span class="sandbox-opener"> Open in browser stands beside a registered shell in Open now.</span>` : unknown ? "Not known: whether a host is enrolled could not be read." : "No host is enrolled in this console. Ask the host operator to configure the optional gateway.");
   const way = (glyph, title, text) => html`<li>${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   const install = html`<p>Once, on your own computer. It trusts its own copy of the hosts’ settings, so download and install again after one changes; a link cannot change them.</p><p><a class="link" href="/api/sandbox-hosts" download="sandbox-hosts.json">Download opener hosts</a></p>${openerInstallFold()}`;
-  return wfCard({ title: "How it opens", body: html`<ul class="wf-next">${way("terminal", "In your own terminal", SANDBOX_WORDS.terminal)}${way("globe", "In the browser, through the gateway", SANDBOX_WORDS.gateway)}</ul>${stands}${v.data?.sandboxHostsProblem ? attention(html`<b>Terminal targets</b>: ${v.data.sandboxHostsProblem}`) : null}${v.readOnly ? line("This console is read-only, so browser attachment is unavailable.") : null}${foldHtml("Install the opener", install)}${foldHtml("How each host is reached", reach(v))}${foldHtml("The gateway", html`<p>${SANDBOX_WORDS.browser}</p><p>${SANDBOX_WORDS.browserStart}</p>`)}` });
+  return wfCard({ title: "How it opens", body: html`<ul class="wf-next">${way("terminal", "In your own terminal", SANDBOX_WORDS.terminal)}${way("globe", "In the browser, through the gateway", SANDBOX_WORDS.gateway)}</ul>${stands}${!gateway?.problem && shellsShort({ browserGateways: gateway }) === "unread" ? attention("Who drives or watches a shell in the browser could not be read.") : null}${v.data?.sandboxHostsProblem ? attention(html`<b>The terminal targets could not be read</b>: ${v.data.sandboxHostsProblem}`) : null}${v.readOnly ? line("This console is read-only, so browser attachment is unavailable.") : null}${foldHtml("Install the opener", install)}${foldHtml("How each host is reached", reach(v))}${foldHtml("The gateway", html`<p>${SANDBOX_WORDS.browser}</p><p>${SANDBOX_WORDS.browserStart}</p>`)}` });
 }
 
 export const SANDBOX_PANELS = Object.freeze([["p-wsb-one", sandboxOne], ["p-wsb-kept", sandboxKept], ["p-wsb-fresh", sandboxNew], ["p-wsb-open", sandboxOpen], ["p-wsb-how", sandboxHow]]);

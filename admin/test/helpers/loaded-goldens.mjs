@@ -119,7 +119,7 @@ export const LOADED_DRAW = Object.freeze({
   "sandbox-loaded-flow-stale.operator": () => sandboxPage({ query: FRESH_QUERY, hostLoads: freshHostLoads({ tier: "trigger", repo: "unknown", basis: SKILLS_DIR_BASIS }) }),
   "sandbox-loaded-mcp-lacks.operator": () => sandboxPage({ query: FRESH_QUERY, hostLoads: freshHostLoads({ tier: "overlay", repo: "unknown", mcp: [server("linear", false)] }), change: (report) => { report.mcp = ["linear", "docs"]; } }),
   "sandbox-loaded-unknown.operator": () => sandboxPage({ query: FRESH_QUERY, change: (report) => { report.hosts.push({ ...report.hosts[0], name: "mini2", rows: [] }); report.plan.host = "mini2"; report.selected.host = "mini2"; } }),
-  "sandbox-loaded-long-names.operator": () => sandboxPage({ query: "id=gh-9575&host=mini1", record: longNamesRecord(), hostLoads: longNamesHostLoads(), change: (report) => { report.hosts.push({ ...report.hosts[0], name: LONG_LOADED.host, rows: [] }); report.plan.host = LONG_LOADED.host; report.plan.image = LONG_LOADED.image; report.selected.host = LONG_LOADED.host; } }),
+  "sandbox-loaded-long-names.operator": () => sandboxPage({ query: "id=gh-9575&host=mini1", record: { ...longNamesRecord(), host: "mini1" }, hostLoads: longNamesHostLoads(), change: (report) => { report.hosts.push({ ...report.hosts[0], name: LONG_LOADED.host, rows: [] }); report.plan.host = LONG_LOADED.host; report.plan.image = LONG_LOADED.image; report.selected.host = LONG_LOADED.host; } }),
   "project-loads.operator": () => projectPage(billingRecords()),
   "project-loads.viewer": () => projectPage(billingRecords(), "viewer"),
   "project-loads-same.operator": () => projectPage(webRecords()),

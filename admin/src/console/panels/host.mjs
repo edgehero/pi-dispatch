@@ -359,7 +359,7 @@ export const hostSandboxes = card("Sandboxes left on the host", (h, v) => {
         !shell
           ? "This venue has no sandbox shell: pi-dispatch sandbox cannot reopen its runs."
           : typeof id === "string" && !id.startsWith("sha256:")
-            ? v.role === "operator" && !(until && until <= v.now) ? sandboxLinks({ id, host: h.name, config: v.data?.sandboxHosts }) : v.role === "operator" ? pinFirst(v, h.name, id) : viewerOpens(v)
+            ? v.role === "operator" && !(until && until <= v.now) ? sandboxLinks({ id, host: h.name, config: v.data?.sandboxHosts, unread: v.data?.sandboxHostsUnread === true }) : v.role === "operator" ? pinFirst(v, h.name, id) : viewerOpens(v)
             : "The published id is a digest; identify the run on this host.",
       ];
     }),

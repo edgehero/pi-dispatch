@@ -1,7 +1,17 @@
+import nodeFs from "node:fs";
+import { readSandboxGateways } from "../../src/sandbox-gateways.mjs";
+import { makeGatewayBroker } from "../../src/console/gateway-broker.mjs";
+import { readSandboxHosts } from "@edgehero/pi-dispatch/sandbox-hosts";
 import { flowBasisOf } from "@edgehero/pi-dispatch/host-loads";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 const HOUR = 3600000;
+/** A disk on which no file may be opened, under the real readers: what they answer, never a fake that throws (issue #1360). */
+const eacces = (code) => Object.assign(new Error(`${code}: permission denied`), { code });
+const LOCKED = { ...nodeFs, lstatSync: () => ({ isSymbolicLink: () => false }), openSync: () => { throw eacces("EACCES"); } };
+export const HOSTS_UNREAD = () => readSandboxHosts("/deployment/sandbox-hosts.json", { fs: LOCKED });
+/** The console's own view of the browser terminals over an enrollment nobody can open. */
+const gatewayUnread = () => makeGatewayBroker({ redis: {}, readRegistry: () => readSandboxGateways("/deployment/sandbox-gateways.json", { fs: LOCKED }), schedule: false }).view();
 export const SANDBOX_HOSTS_FIXTURE = { version: 1, hosts: {
   mini1: { target: "ops@mini1", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/node_modules/@edgehero/pi-dispatch/src/cli.mjs" },
   build3: { target: "pdjob@build3", deployment: "/home/pdjob/pi", nodePath: "/usr/bin/node", cliPath: "/home/pdjob/pi/node_modules/@edgehero/pi-dispatch/src/cli.mjs" },
@@ -29,10 +39,10 @@ async function draw({ role = "operator", readOnly = false, change = () => {}, un
   const parsed = parsePageQuery("sandboxes", query);
   if (parsed.refusal) throw new Error(parsed.refusal);
   const report = sandboxFixture(); change(report);
-  const deps = { now: () => NOW, fleet: { parkedCount: async () => 1, ...(record === null ? {} : { runById: async () => record }) }, sandboxes: { hosts: () => { if (hosts === null) throw new Error("EACCES"); return hosts; }, read: async () => { if (down) throw new Error("Valkey does not answer"); return unavailable ? null : report; } } };
+  const deps = { now: () => NOW, fleet: { parkedCount: async () => 1, ...(record === null ? {} : { runById: async () => record }) }, sandboxes: { hosts: () => hosts, read: async () => { if (down) throw new Error("Valkey does not answer"); if (unavailable) throw new Error("sandbox inventory unreadable"); return report; } } };
   // A Valkey that does not answer: the inventory read rejects, and so does the gateway's.
   if (down) deps.gatewayView = async () => { throw new Error("Valkey does not answer"); };
-  if (browser) deps.gatewayView = async () => browser === "unavailable" ? { enabledHosts: [], sessions: [], problem: "Browser-terminal information could not be read. Use the native terminal route." } : { enabledHosts: ["mini1"], sessions: report.sessions };
+  if (browser) deps.gatewayView = async () => browser === "unavailable" ? gatewayUnread() : { enabledHosts: ["mini1"], sessions: report.sessions };
   if (typeof browser === "function") deps.gatewayView = async () => browser(report);
   const data = await loadPageData("sandboxes", parsed.query, deps, { role, readOnly });
   return String((await renderPage("sandboxes", { data, query: parsed.query, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly })).html);
@@ -64,9 +74,12 @@ export const SANDBOX_DRAW = Object.freeze({
   "sandboxes-none-opened.operator": () => draw({ query: "" }),
   "sandboxes-same-id.operator": () => draw({ query: "id=gh-9575", change: (r) => { r.hosts[1].rows[0].id = "gh-9575"; } }),
   "sandboxes-not-kept.operator": () => draw({ query: "id=gh-0000&host=mini1" }),
-  "sandboxes-task.operator": () => draw({ query: "id=gh-ebd7&host=build3", record: { record: { jobId: "gh-ebd7", kind: "github", target: "acme/web#142" }, source: "local" } }),
+  "sandboxes-task.operator": () => draw({ query: "id=gh-ebd7&host=build3", record: { record: { jobId: "gh-ebd7", kind: "github", target: "acme/web#142", host: "build3" }, source: "local" } }),
   "sandboxes-prepared.operator": () => draw({ query: `id=sb-${"c".repeat(32)}&host=mini1` }),
-  "sandboxes-targets-unread.operator": () => draw({ hosts: null }),
+  "sandboxes-targets-unread.operator": () => draw({ hosts: HOSTS_UNREAD() }),
+  "sandboxes-port-targets-unread.operator": () => draw({ query: portQuery("3000"), change: egressOff, hosts: HOSTS_UNREAD() }),
+  "sandboxes-port-shells-unread.operator": () => draw({ query: portQuery("3000"), change: (r) => { egressOff(r); r.sessions = []; r.sessionsUnavailable = true; } }),
+  "sandboxes-record-elsewhere.operator": () => draw({ query: "id=gh-ebd7&host=build3", record: { record: { jobId: "gh-ebd7", kind: "github", target: "acme/web#142", host: "mini1" }, source: "mirror" } }),
   // Publish a port: its preview by whose 127.0.0.1 it is, and each reason it is refused.
   "sandboxes-port.operator": () => draw({ query: portQuery("8080:3000"), change: egressOff }),
   "sandboxes-port-here.operator": () => draw({ query: portQuery("3000"), change: egressOff, hosts: withTarget({ build3: { ...SANDBOX_HOSTS_FIXTURE.hosts.build3, target: null } }) }),
@@ -79,6 +92,7 @@ export const SANDBOX_DRAW = Object.freeze({
   // Who drives a shell in the browser and who watches it; and the page the gateway sends a person to, to choose a shell.
   "sandboxes-driven.operator": () => draw({ browser: (r) => ({ enabledHosts: ["mini1"], sessions: r.sessions, drivers: [{ ...r.sessions[0], by: "sam", watching: true, watchers: [{ name: "alex" }] }] }) }),
   "sandboxes-choose.operator": () => draw({ browser: true, query: "gatewaySelect=1&host=mini1" }),
+  "sandboxes-choose-unread.operator": () => draw({ browser: "unavailable", query: "gatewaySelect=1&host=mini1" }),
   "sandboxes-choose-off.operator": () => draw({ query: "gatewaySelect=1&host=mini1" }),
   "sandboxes-long-names.operator": () => draw({ query: portQuery("3000", "gh-" + "a".repeat(190), "mini1"), change: (r) => { r.selected.repo = "owner/" + "repository-with-a-long-name-".repeat(5); r.options[0].label = "trigger 3, a long trigger description that should wrap without hiding the action"; r.hosts[0].rows[0].id = "gh-" + "a".repeat(190); egressOff(r); r.hosts[1].name = "build-host-with-a-long-name-in-the-second-rack"; } }),
 });

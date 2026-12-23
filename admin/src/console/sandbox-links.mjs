@@ -3,6 +3,7 @@ import { buildSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
 import { sandboxCommand } from "@edgehero/pi-dispatch/sandbox-hosts";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
+import { shellsShort } from "./panels/common.mjs";
 
 /** Only already-registered shells on hand-enrolled hosts get a browser route; unopened workspaces never do. */
 export function sandboxBrowserLink(view, shell, { kind = null } = {}) {
@@ -33,12 +34,13 @@ const localArgv = (id, verb, publish) => ["pi-dispatch", "sandbox", id, ...(verb
  * A workspace's or a shell's command, folded below its Open in Terminal (issue #1293: buttons, not commands), without an
  * extra opener or install guide. The remote script sits in a fold of its own above it; in a list (`list`) only a PowerShell
  * host's, whose command alone cannot be read, and where no target is set the way to set one is named. `publish` is the port
- * of the link it stands under (issue #1360), so the command and the link open the same thing.
+ * of the link it stands under (issue #1360), so the command and the link open the same thing. `unread` says the targets
+ * could not be read, which is not that none is set.
  */
-export function sandboxCopy({ id, host, verb = "open", config = null, publish = null, list = false, lead = null } = {}) {
+export function sandboxCopy({ id, host, verb = "open", config = null, unread = false, publish = null, list = false, lead = null } = {}) {
   let command = null;
   if (config) { try { command = sandboxCommand(config, { verb, id, host, ...(publish === null ? {} : { publish }) }); } catch { /* The mapping needs repair; the host-local command remains selectable. */ } }
-  return html`<aside data-sandbox-command>${lead}${command?.remoteScript && (!list || config?.hosts?.[host]?.shell === "powershell") ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null}${ui.fallback([command?.argv ?? localArgv(id, verb, publish)], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.${list ? " Set its terminal target in Fleet for the remote command." : ""}` })}</aside>`;
+  return html`<aside data-sandbox-command>${lead}${command?.remoteScript && (!list || config?.hosts?.[host]?.shell === "powershell") ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null}${ui.fallback([command?.argv ?? localArgv(id, verb, publish)], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.${!list ? "" : unread ? " The terminal targets could not be read, so the remote command is not known." : " Set its terminal target in Fleet for the remote command."}` })}</aside>`;
 }
 
 /** The opener's link as a button, or null for an id, a host or a port no link can hold. */
@@ -51,9 +53,10 @@ const driverOf = (view, shell) => view.data?.browserGateways?.drivers?.find((s) 
 
 /** Who drives a shell in the browser and who watches; null where nobody does. Native registration.by names the opener; only the separately authenticated room identifies a browser driver. */
 export function sandboxDriverText(view, shell) {
-  const partial = Boolean(view.data?.browserGateways?.partial), driver = driverOf(view, shell);
-  if (driver === null) return partial ? html`Browser driver and watcher status could not be read.` : null;
-  return html`${driver.by} is driving in the browser${driver.watching ? ", and lets operators watch." : ". Watching is off."}${driver.watchers?.length ? html` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}${partial ? " Other browser status could not be read." : ""}`;
+  // Issue #1360: a list that is cut or holds a registration that does not parse was read, as the run page says of it.
+  const short = shellsShort({ browserGateways: view.data?.browserGateways }), driver = driverOf(view, shell);
+  if (driver === null) return short === null ? null : short === "unread" ? html`Browser driver and watcher status could not be read.` : html`Who drives it in the browser is not known: not every shell is in the gateway’s list.`;
+  return html`${driver.by} is driving in the browser${driver.watching ? ", and lets operators watch." : ". Watching is off."}${driver.watchers?.length ? html` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}${short === "unread" ? " Other browser status could not be read." : ""}`;
 }
 
 /** The same as a line of the run page's Workspace row. */
@@ -63,8 +66,8 @@ export function sandboxDriverLine(view, shell) {
 }
 
 /** Open in Terminal with its command folded below it, for a row of a list (the host page's kept workspaces). */
-export function sandboxLinks({ id, host, config = null } = {}) {
+export function sandboxLinks({ id, host, config = null, unread = false } = {}) {
   const link = sandboxNativeLink({ id, host });
   if (link === null) return html`<p class="card__sub">The sandbox id or host is not usable. Inspect this workspace on its host.</p>`;
-  return sandboxCopy({ id, host, config, list: true, lead: link });
+  return sandboxCopy({ id, host, config, unread, list: true, lead: link });
 }

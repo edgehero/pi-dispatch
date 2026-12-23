@@ -46,7 +46,7 @@ export function deployment(records = [], { logs = "folder", files = {}, triggers
   writeFileSync(paths.settingsFile, JSON.stringify({ maxTurns: 30 }));
   if (logs === "folder") for (const record of records) writeFileSync(join(paths.logsDir, `${record.jobId}.json`), JSON.stringify(record));
   for (const [file, state] of Object.entries(files)) {
-    const path = { triggers: paths.triggersPath, projects: paths.projectsFile, settings: paths.settingsFile }[file];
+    const path = { triggers: paths.triggersPath, projects: paths.projectsFile, settings: paths.settingsFile, hosts: join(dir, "sandbox-hosts.json") }[file];
     if (state === "absent") rmSync(path);
     if (state === "invalid") writeFileSync(path, "{ not json");
     if (state === "unreadable") chmodSync(path, 0o000);

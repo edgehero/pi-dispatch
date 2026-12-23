@@ -86,6 +86,10 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
     // The browser terminals, where the console's read of them threw.
     ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-wsb-how: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
+    // Issue #1360: the terminal targets, in a file that was half written, which the reader answers in words of its own.
+    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" } }), [/p-wsb-how: .*The terminal targets could not be read/], (d) => [d.sandboxHostsUnread, /could not be used/.test(d.sandboxHostsProblem)]],
+    // The same file on a host's own page, whose editor and commands an operator alone is drawn.
+    ["host", "name=build3", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] }), [/The terminal targets could not be read/], (d) => [d.sandboxHostsUnread]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.
     ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-hostrow: .*This host's run records could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
     // The waiting jobs, which the reader asks for in one pipeline.
@@ -248,7 +252,7 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/console/", import.meta.url));
  */
 const BY_HAND = (lacks) => `drawn from data put together by hand, which lacks ${lacks}: goes when this golden is drawn through the loader, which sets it`;
 const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
-  ...["sandboxes.operator", "panels/sandboxes-unavailable.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
+  ...["sandboxes.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
   ...["run-refused", "run-cancelled-before-start", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
   ...["run-loaded-running", "run-recovering", "run-workspace-recovery", "run-workspace-running"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),

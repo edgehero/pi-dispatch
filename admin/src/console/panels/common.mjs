@@ -765,11 +765,14 @@ const PAGE_UNREAD = Object.freeze({
     if ((d.sandboxRunUnread === true && pickedWorkspace(d)) || (unreached(hostLoadsOf(d)) && Boolean(d.sandboxes?.plan))) return true;
     // Reads that answer in words: the gateway's where its read failed (`pages.mjs`; a registry it refuses says
     // something else), and the report's where the deployment's configuration could not be read (`sandbox-data.mjs`;
-    // a triggers file that does not exist, or a host that published no settings, says something else),
-    // and the terminal targets' (issue #1360), which this page alone draws the refusal of.
-    return [d.browserGateways?.problem, d.sandboxes?.refusal, d.sandboxHostsProblem].some((words) => /could not be read/.test(String(words ?? "")));
+    // a triggers file that does not exist, or a host that published no settings, says something else).
+    // By a mark (issue #1360): the terminal targets, and who drives a shell in the browser, whose read answers with no words.
+    if (d.sandboxHostsUnread === true || shellsShort({ browserGateways: d.browserGateways }) === "unread") return true;
+    return [d.browserGateways?.problem, d.sandboxes?.refusal].some((words) => /could not be read/.test(String(words ?? "")));
   },
-  host: (d) => {
+  host: (d, operator) => {
+    // The terminal targets, which an operator's cards say could not be read (issue #1360).
+    if (operator && d.sandboxHostsUnread === true) return true;
     // The host panel's own rule, which it draws for a host with no row alone: there the run records are all that can
     // say when the host was last seen.
     if ((d.host === null || d.host === undefined) && hostHistoryUnread(d.hostHistory)) return true;
