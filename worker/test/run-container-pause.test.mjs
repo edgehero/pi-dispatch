@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createExitWriter } from "../../image/runner/src/exit-line.mjs";
-import { ANSWER_DIR, parseAnswerFile, WAITING_EVENT } from "../../image/runner/src/question-wait.mjs";
+import { ANSWER_DIR, ANSWERED_EVENT, parseAnswerFile, WAITING_EVENT } from "../../image/runner/src/question-wait.mjs";
 import { CONTAINER_ANSWER_DIR } from "../src/container-spec.mjs";
 import { makeLogSink, waitingLine } from "../src/run-history.mjs";
 import { containerEnvOf } from "./helpers/container-env.mjs";
@@ -32,7 +32,7 @@ function attempt({ over = {}, pausing = {}, bag = {}, kills = 0 } = {}) {
 	mkdirSync(join(jobDir, "session"), { recursive: true });
 	mkdirSync(join(jobDir, "ws"));
 	writeFileSync(join(jobDir, "session", "current.jsonl"), "");
-	const w = { did: [], logs: [], skipped: [], answerDir: `${jobDir}.answer` };
+	const w = { did: [], logs: [], skipped: [], answered: [], answerDir: `${jobDir}.answer` };
 	w.waits = new Promise((resolve) => (w.heard = resolve));
 	const spawnFn = (_cmd, args, opts) => {
 		const c = new EventEmitter();
@@ -58,7 +58,7 @@ function attempt({ over = {}, pausing = {}, bag = {}, kills = 0 } = {}) {
 	w.result = run({
 		job: JOB, prepared: { workspace: join(jobDir, "ws"), jobDir, live: { hostDir: join(jobDir, "session") } }, name: "pi-job-x1", signal: new AbortController().signal, jobId: "x1", exitAuth: true, binds: true,
 		pause: verb("pause"), unpause: verb("unpause"),
-		pausing: pausing === null ? null : { expiring: false, onWaiting: (line, box) => w.heard({ line, box }), skipped: (why) => w.skipped.push(why), ...pausing }, ...bag,
+		pausing: pausing === null ? null : { expiring: false, onAnswered: (wait) => w.answered.push(wait), onWaiting: (line, box) => w.heard({ line, box }), skipped: (why) => w.skipped.push(why), ...pausing }, ...bag,
 	});
 	w.result.catch(() => {});
 	w.started = Promise.race([started, w.result.then(() => {})]);
@@ -70,7 +70,7 @@ function attempt({ over = {}, pausing = {}, bag = {}, kills = 0 } = {}) {
 
 test("issue #1567: the two halves agree on the folder and on the line's event", () => {
 	assert.equal(CONTAINER_ANSWER_DIR, ANSWER_DIR);
-	assert.equal(WAITING_EVENT, "waiting");
+	assert.deepEqual([WAITING_EVENT, ANSWERED_EVENT], ["waiting", "answered"]);
 });
 
 test("issue #1567: a signed waiting line hands over one wait; the container is frozen, answered and thawed in that order, and its own exit is the run's", { skip }, async () => {
@@ -91,6 +91,11 @@ test("issue #1567: a signed waiting line hands over one wait; the container is f
 		return w.did.push("last");
 	} }), null);
 	assert.deepEqual(w.did, ["pause", "last", "unpause"]);
+	for (const key of [null, "d".repeat(64)]) createExitWriter({ jobId: "x1", exit: () => {}, key, write: (line) => w.say(line) }).writeAnswered(ANSWERED_EVENT, WAIT);
+	assert.deepEqual(w.answered, [], "what the job prints itself says nothing");
+	out.writeAnswered(ANSWERED_EVENT, WAIT);
+	out.writeAnswered(ANSWERED_EVENT, WAIT);
+	assert.deepEqual(w.answered, [WAIT], "said once");
 	out.writeExit({ code: 0, reason: "completed", turns: 6 });
 	w.child.emit("close", 0);
 	const result = await w.result;
@@ -126,10 +131,19 @@ test("issue #1567: a container that ends by itself while frozen ended on its que
 	const got = await later.waits;
 	await got.box.freeze();
 	await got.box.thaw({ waitedMs: 1, text: "x", settled: null });
+	later.writer().writeAnswered(ANSWERED_EVENT, WAIT);
 	later.child.emit("close", 137);
 	const settled = await later.result.then((r) => ({ code: r.code, askDigest: r.askDigest }), (error) => ({ reason: error.reason }));
 	assert.notEqual(settled.code, 0, "a crash after the answer is a crash");
 	assert.equal(settled.askDigest, undefined);
+	const between = attempt();
+	await between.started;
+	between.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);
+	const box2 = (await between.waits).box;
+	await box2.freeze();
+	assert.equal(await box2.thaw({ waitedMs: 1, text: "x", settled: null }), null);
+	between.child.emit("close", 137);
+	assert.deepEqual([(await between.result).code, (await between.result).askDigest], [0, FACTS.askDigest], "one that never said it read the answer did nothing with it");
 });
 
 test("issue #1567: a container that cannot be frozen, answered or thawed says so and runs nothing it was not told", { skip }, async () => {
@@ -146,6 +160,8 @@ test("issue #1567: a container that cannot be frozen, answered or thawed says so
 	assert.equal(last, 0, "nothing is marked as under way for an answer that never landed");
 	assert.equal(await box.thaw({ waitedMs: 1, text: "x", settled: null }), "thaw-failed");
 	assert.equal(w.did.filter((d) => d === "unpause").length, 2);
+	w.writer().writeAnswered(ANSWERED_EVENT, WAIT);
+	assert.equal(await box.thaw({ waitedMs: 1, text: "x", settled: null }), null, "a thaw nobody confirmed took, as the run says itself");
 	await box.kill();
 	await w.result;
 });

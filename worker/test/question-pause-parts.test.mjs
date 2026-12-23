@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ANSWER_FILE_MAX_BYTES, addRunCounts, keepJobDirYoung, makeAnswerDir, removeAnswerDir, withWhatIsLeft, writeAnswerFile } from "../src/question-pause-files.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "../src/question-pause-ends.mjs";
+import { PAUSE_TOTAL_MAX_MS } from "../src/question-pause-store.mjs";
 import { makePausedHolds } from "../src/question-pause-holds.mjs";
 import { makePauseAsk } from "../src/question-pause-run.mjs";
 import * as azure from "../src/merge-gate-azure-reads.mjs";
@@ -83,7 +84,7 @@ function pickup({ rules = { web: "give-back", stack: "keep" }, room = { admitted
 		lockHolds: [{ name: "web", fleet: fleet("web") }, { name: "stack", fleet: fleet("stack") }],
 		scopeHolds: [{ key: "web", limit: 1, leased: true, fleet: fleet("project") }, { key: "schedule" }],
 		endpointHolds: [{ id: "gpu", limit: 1, leased: true, fleet: fleet("gpu") }],
-		grants: true, leases: { project: true, endpoint: true }, room,
+		grants: true, leases: { project: true, endpoint: true }, limit: 1, room,
 	};
 	free["project:web"] = 0;
 	free["endpoint:gpu"] = 0;
@@ -93,10 +94,57 @@ function pickup({ rules = { web: "give-back", stack: "keep" }, room = { admitted
 		inFlight: slots("project"), scopeLease: { acquire: async () => (w.leases.project ? fleet("project") : null) },
 		endpointSlots: slots("endpoint"), endpointLease: { acquire: async () => (w.leases.endpoint ? fleet("gpu") : null) },
 		room: { pause: () => did.push("room:pause"), sleep: () => did.push("room:sleep"), wake: () => (did.push("room:wake"), w.room) },
+		scopesNow: () => (w.limit === null ? [] : [{ key: "web", limit: w.limit, leased: true }]), endpointLimit: () => w.slots ?? null,
 		slot: () => did.push("slot"), clocks: { hold: () => did.push("clocks:hold"), release: () => did.push("clocks:release") }, waiting: async () => 2, ...over,
 	});
 	return w;
 }
+test("issue #1567: what it takes again is what the files say now: a lower limit holds for it too, a limit that went asks for nothing, and an endpoint's slots are read again", async () => {
+	const w = pickup();
+	await w.holds.giveBack();
+	Object.assign(w, { limit: 3, slots: 4 });
+	w.did.length = 0;
+	await w.holds.take();
+	assert.deepEqual(w.did.filter((d) => d.startsWith("try")), ["try:project:web:3", "try:endpoint:gpu:4"]);
+	await w.holds.giveBack();
+	w.limit = null;
+	w.did.length = 0;
+	assert.deepEqual(await w.holds.take(), { ok: true });
+	assert.deepEqual(w.did.filter((d) => d.startsWith("try")), ["try:endpoint:gpu:4"]);
+});
+
+test("issue #1567: one that sleeps books no memory between two tries, and one whose container runs again is counted by its own hold", async () => {
+	const w = pickup();
+	w.holds.frozen();
+	await w.holds.giveBack();
+	w.holds.asleep();
+	await w.holds.take();
+	w.did.length = 0;
+	await w.holds.giveBack();
+	assert.deepEqual(w.did.filter((d) => d.startsWith("room")), ["room:pause", "room:sleep"], "the money had to wait, and there is no container");
+	await w.holds.take();
+	w.holds.running();
+	w.holds.running();
+	assert.equal(w.did.filter((d) => d === "clocks:release").length, 1, "its clocks go on once");
+	w.did.length = 0;
+	await w.holds.giveBack();
+	assert.deepEqual(w.did.filter((d) => d.startsWith("room")), ["room:pause"]);
+});
+
+test("issue #1567: nothing is asked for before what was given back has landed, since a late release would free what was just taken", async () => {
+	const w = pickup();
+	let land;
+	w.lockHolds[0].fleet = { release: () => new Promise((resolve) => (land = resolve)) };
+	const given = w.holds.giveBack();
+	w.did.length = 0;
+	const taking = w.holds.take();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(w.did.filter((d) => /^(lock|try)/.test(d)), []);
+	land();
+	await given;
+	assert.deepEqual(await taking, { ok: true });
+});
+
 const held = (w) => [w.lockHolds.map((h) => h.name), w.scopeHolds.map((h) => h.key), w.endpointHolds.map((h) => h.id)];
 
 test("issue #1567: a job that waits gives back its slot, its project's, its models' and the lock that only takes turns, and keeps what is shared and what is not its own to give", async () => {
@@ -130,7 +178,7 @@ test("issue #1567: two sandboxes and one slot: whatever is busy, everything take
 		await w.holds.giveBack();
 		block(w);
 		const before = { ...w.free };
-		assert.deepEqual(await w.holds.take(), { busy: what });
+		assert.deepEqual(await w.holds.take(), { busy: what, ...(w.room.hold ? { hold: w.room.hold } : {}) });
 		assert.deepEqual(held(w), [["stack"], ["schedule"], []], what);
 		assert.deepEqual(w.free, before, what);
 	}
@@ -142,17 +190,29 @@ test("issue #1567: two sandboxes and one slot: whatever is busy, everything take
 
 const RUN = "run-1";
 const RECORD = { id: "a".repeat(64), generation: 2, askedRunId: RUN, asker: { run: "digest" }, state: "answered", answer: { text: "go left", actor: { kind: "operator" } } };
+const claim = { goes: async () => true, undo: async () => true };
 function asking({ record = RECORD, over = {}, published = { question: { id: RECORD.id, generation: 2 }, closing: { question: { id: RECORD.id } } }, read } = {}) {
 	const did = [];
 	const ask = makePauseAsk({
 		job: { flow: "web" }, runId: RUN,
-		runtime: { store: { read: async () => read ?? { ok: true, record } }, mayWake: async () => (did.push("mayWake"), { ok: true }), wake: async () => async () => true, settles: async ({ taken }) => (did.push("settles"), { entries: [taken.id] }), told: (record) => ({ question: null, words: record.answer.text }) },
+		runtime: { store: { read: async () => read ?? { ok: true, record } }, mayWake: async () => (did.push("mayWake"), { ok: true }), wake: async () => claim, settles: async ({ taken }) => (did.push("settles"), { entries: [taken.id] }), told: (record) => ({ question: null, words: record.answer.text }) },
 		publish: async () => published, settle: async (c) => (did.push(`settle:${c.turns}`), { dollars: { settledMicros: 5 } }), reserve: async () => ({ ok: true }), unreserve: async () => {},
 		mayStart: async () => (did.push("mayStart"), { ok: true }), ...over,
 	});
 	return { ask, did };
 }
 const facts = { turns: 3, tokens: { total: 10 }, usage: null };
+
+test("issue #1567: how long a run may wait in all is one number: nothing else that waits, keeps or says so has one of its own", () => {
+	assert.equal(PAUSE_TOTAL_MAX_MS, 7 * 24 * 3_600_000);
+	const root = new URL("../../", import.meta.url);
+	const seen = [];
+	for (const dir of ["worker/src/", "admin/src/console/"]) for (const name of readdirSync(new URL(dir, root)).filter((file) => /pause/.test(file) && !/pause-windows?/.test(file) && file.endsWith(".mjs"))) {
+		const code = readFileSync(new URL(dir + name, root), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+		seen.push(...[...code.matchAll(/\b7 \*[^;\n]*|\b(?:7|seven) days\b|604_?800_?000/g)].map(([found]) => `${name}: ${found}`));
+	}
+	assert.deepEqual(seen, ["question-pause-store.mjs: 7 * 24 * 60 * MINUTE"]);
+});
 
 test("issue #1567: a wait begins with the question published and everything the run used settled, over both containers of a run that slept", async () => {
 	const { ask, did } = asking();
@@ -170,10 +230,12 @@ test("issue #1567: a sandbox waits for no question but its own: one that was not
 	assert.deepEqual([await asking({ read: { ok: false } }).ask.read("x"), await asking({ read: { ok: true, record: null } }).ask.read("x")], [null, undefined], "not read is not gone");
 });
 
-test("issue #1567: the run has the answer only while its record says so: given back, asked again, closed or unread, it goes nowhere", async () => {
-	const mine = { ...RECORD, state: "claimed", answer: { ...RECORD.answer, continuation: RUN } };
-	assert.equal(await asking({ record: mine }).ask.still(RECORD), true);
-	for (const read of [{ ok: false }, { ok: true, record: null }, { ok: true, record: RECORD }, { ok: true, record: { ...mine, generation: 3 } }, { ok: true, record: { ...mine, answer: { continuation: "gh-question-x" } } }]) assert.equal(await asking({ read }).ask.still(RECORD), false, JSON.stringify(read));
+test("issue #1567: a claim that was won is handed on whole, and who answered is told only then", async () => {
+	const told = [];
+	assert.equal(await asking({ over: { claimed: (record) => told.push(record.id) } }).ask.claim(RECORD), claim);
+	assert.deepEqual(told, [RECORD.id]);
+	const lost = makePauseAsk({ job: {}, runId: RUN, runtime: { wake: async () => null }, publish: null, settle: null, claimed: () => assert.fail("nobody won it") });
+	assert.equal(await lost.claim(RECORD), null);
 });
 
 test("issue #1567: a council's answer goes on under a dollar cap alone, and the automation is asked before the job's own limits", async () => {
@@ -224,8 +286,9 @@ test("issue #1567: a worker that died while a sandbox waited leaves the run ende
 	const did = [];
 	const store = { marked: async (q, id) => marks.get(`${q}:${id}`) ?? null, unmark: async (q, id) => void marks.delete(`${q}:${id}`), put: async (_id, view) => void did.push(["put", view.state, view.why]) };
 	let record = RECORD;
+	let refused = null;
 	const recorded = [];
-	const end = makeEndLostPause({ store, now: () => 0, questions: { read: async () => ({ ok: true, record }), wake: async (x) => void did.push(["undo", x.undo, x.runId]) }, recordRun: (x) => recorded.push(x) });
+	const end = makeEndLostPause({ store, now: () => 0, questions: { read: async () => ({ ok: true, record }), wake: async (x) => (did.push(["undo", x.undo, x.runId, x.others]), refused ? { refused } : { ok: true }) }, runtime: { reopenLost: async (r) => void did.push(["reopen", r.id]) }, recordRun: (x) => recorded.push(x) });
 	assert.equal(await end({ job: { ...job, data: { flow: "web" } }, queue: "q" }), false, "a job that could ask nothing is not looked for");
 	assert.equal(await end({ job, queue: "q" }), true);
 	assert.deepEqual(did, [["put", "closed", "stopped"]]);
@@ -240,7 +303,11 @@ test("issue #1567: a worker that died while a sandbox waited leaves the run ende
 	const { runIdOf } = await import("../src/recovery-queue.mjs");
 	again({ answer: { text: "x", continuation: runIdOf(job), startedAt: 9 } });
 	await end({ job, queue: "q" });
-	assert.deepEqual(did[0], ["undo", 9, runIdOf(job)]);
+	assert.deepEqual(did.slice(0, 2), [["undo", 9, runIdOf(job), true], ["put", "closed", "stopped"]]);
+	again({ answer: { text: "x", continuation: runIdOf(job), startedAt: 9 } });
+	refused = "question-started";
+	await end({ job, queue: "q" });
+	assert.deepEqual(did[1], ["reopen", RECORD.id], "it was going on with it, and whether it read it died with the worker: a person is asked again");
 	again({ answer: { text: "x", continuation: "fj-question-x-2", startedAt: 9 } });
 	await end({ job, queue: "q" });
 	assert.equal(did.some(([what]) => what === "undo"), false, "an answer the queued run took is that run's");

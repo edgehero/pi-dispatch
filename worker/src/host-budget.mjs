@@ -335,8 +335,7 @@ export function admit({ budget, ledger, holds, ask, shareOf = () => null }) {
 		const mine = sumOf(ledger.filter((e) => e.project === ask.project));
 		if (!withinShare(mine.memMiB + ask.memMiB, budget.memMiB, share) || !withinShare(mine.cpuCenti + ask.cpuCenti, budget.cpuCenti, share)) return { ok: false, why: "share" };
 	}
-	const rank = holds.findIndex((h) => h.id === ask.id);
-	const counted = [...ledger, ask, ...(rank === -1 ? holds : holds.slice(0, rank))];
+	const counted = countedWith(ledger, holds, ask);
 	const need = sumOf(counted);
 	const count = Number.isSafeInteger(budget.count) ? budget.count : null;
 	// A stable order explains the first blocked dimension without changing admission or ranked holds.
@@ -344,6 +343,17 @@ export function admit({ budget, ledger, holds, ask, shareOf = () => null }) {
 	if (!fits(need.cpuCenti, budget.cpuCenti)) return { ok: false, why: "cpu" };
 	if (!fits(counted.filter(runs).length, count)) return { ok: false, why: "count" };
 	return { ok: true };
+}
+
+/**
+ * What stands before `ask` and `ask` itself: what is in the ledger and every hold ranked above it. A paused sandbox whose answer is in line
+ * (issue #1567) is in both, with its memory here and its whole size there, and is counted once, as the hold that keeps its place.
+ */
+function countedWith(ledger, holds, ask) {
+	const rank = holds.findIndex((h) => h.id === ask.id);
+	const above = rank === -1 ? holds : holds.slice(0, rank);
+	const inLine = new Set(above.map((h) => h.id));
+	return [...ledger.filter((e) => e.paused !== true || !inLine.has(e.id)), ask, ...above];
 }
 
 /**
@@ -671,16 +681,18 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 		return unseeded.size === 0;
 	};
 	/**
-	 * Issue #1567: a job was refused for memory. Where the sandboxes that wait paused hold enough of it for the job to start, whoever
-	 * keeps them is asked for that much (`memoryWanted`), and the job finds it at its next try. Where they do not, nothing is asked: the
-	 * job would wait all the same, and a sandbox would have lost its place for nothing.
+	 * Issue #1567: a job was refused for memory, the host's or its project's share of it (`share`, in percent). Where the sandboxes that wait
+	 * paused hold enough of it for the job to start, whoever keeps them is asked for that much (`memoryWanted`; for a share, of that
+	 * project's alone), and the job finds it at its next try. Where they do not, nothing is asked: the job would wait all the same, and a
+	 * sandbox would have lost its place for nothing.
 	 */
-	const wantMemory = (holds, id, ask) => {
+	const wantMemory = (holds, ask, share = null) => {
 		if (!Number.isFinite(budget.memMiB)) return;
-		const rank = holds.findIndex((h) => h.id === id);
-		const over = sumOf([...ledger.values(), ask, ...(rank === -1 ? holds : holds.slice(0, rank))]).memMiB - budget.memMiB;
-		const paused = [...ledger.values()].filter((e) => e.paused === true);
-		if (over > 0 && sumOf(paused).memMiB >= over) memoryWanted({ memMiB: over });
+		const entries = [...ledger.values()];
+		const ofShare = share !== null;
+		const over = ofShare ? sumOf([...entries.filter((e) => e.project === ask.project), ask]).memMiB - Math.floor((share * budget.memMiB) / 100) : sumOf(countedWith(entries, holds, ask)).memMiB - budget.memMiB;
+		const paused = entries.filter((e) => e.paused === true && (!ofShare || e.project === ask.project));
+		if (over > 0 && sumOf(paused).memMiB >= over) memoryWanted({ memMiB: over, ...(ofShare ? { project: ask.project } : {}) });
 	};
 	const holdsNow = (limits) => rankHolds(waiters.values(), [...ledger.values()], rulesOf(limits).minJobsOf);
 
@@ -835,7 +847,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			}
 			// A share-stopped job is a waiter that holds nothing: the budget is not its obstacle.
 			waiters.set(id, { ...ask, lastAt: t, checkedAt: t, suspended: verdict.why === "share", state: typeof getState === "function" ? getState : was?.state ?? null });
-			if (verdict.why === "memory") wantMemory(holds, id, ask);
+			if (verdict.why === "memory") wantMemory(holds, ask);
+			if (verdict.why === "share") wantMemory(holds, ask, rules.shareOf(project));
 			return { admitted: false, why: verdict.why, rank: holds.findIndex((h) => h.id === id) };
 		},
 		/**
@@ -917,7 +930,8 @@ export function makeHostBudget({ settings, jobDefault = { memMiB: 4096, cpuCenti
 			const entries = [...ledger.values()];
 			const used = sumOf(entries);
 			const holds = holdsNow(limits);
-			const held = sumOf(holds);
+			// The memory of a paused sandbox in line is in what is used already (issue #1567).
+			const held = sumOf(holds.map((h) => (ledger.get(h.id)?.paused === true ? { ...h, memMiB: 0 } : h)));
 			return {
 				memMiB: budget.memMiB,
 				cpuCenti: budget.cpuCenti,

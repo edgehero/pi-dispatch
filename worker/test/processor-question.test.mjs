@@ -112,7 +112,7 @@ async function deployment({ policy = () => ({ ok: true }) } = {}) {
 		collectChain: async () => ({ enqueued: 0, refused: 0 }),
 		cleanup: async () => {},
 		parkedLabel: async (_job, on) => calls.push(["label", on]),
-		releaseParkedWindow: async () => calls.push(["release-window"]),
+		releaseParkedWindow: async (answeredBy) => calls.push(["release-window", answeredBy]),
 		takeHeldReplies: async () => (calls.push(["take-held"]), null),
 		comment: async (_job, text) => calls.push(["comment", text]),
 		recordTouch: async (event) => calls.push(["touch", event.cause, event.runId]),
@@ -254,6 +254,20 @@ test("a reply answers before any spend: completed / question-answered, no contai
 	const other = await runJob(fields, d.deps({ queueJobId: "gh-not-the-continuation" }));
 	assert.equal(other.reason, "question-superseded");
 	assert.equal(d.calls.some(([name]) => ["mint", "prepare", "container"].includes(name)), false);
+});
+
+test("issue #1567: a run that goes on with an answer and asks again frees the window of the reply it went on with, so that the next answer is no duplicate of it", { skip }, async () => {
+	const d = await deployment();
+	d.setExit({ reason: "awaiting-input", file: ownerAsk });
+	await runJob(review(d.repo), d.deps());
+	assert.deepEqual(d.calls.filter(([name]) => name === "release-window"), [["release-window", null]], "a first ask went on with nobody's reply");
+	d.clock.set(AT + 60_000);
+	const reply = { ...review(d.repo), flow: "fix", awaitInput: undefined, trigger: { event: "issue_comment", action: "created", deliveryId: "c-1", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: "@pi /approve" } } };
+	await runJob(reply, d.deps({ queuedAt: AT + 60_000, queueJobId: "gh-c-1" }));
+	d.calls.length = 0;
+	const { jobId, fields } = d.enqueued[0];
+	await runJob(fields, d.deps({ queueJobId: jobId }));
+	assert.deepEqual(d.calls.filter(([name]) => name === "release-window"), [["release-window", "gh-c-1"]]);
 });
 
 test("a reply made while its comment automation is off answers the open question and starts nothing beside it (issue #1359)", { skip }, async () => {
@@ -909,6 +923,13 @@ test("issue #1470: two people report: the second's run says so and the item hear
 	assert.deepEqual(w.calls, []);
 });
 
+test("issue #1567: the run queued for an answer that was lost ends with nothing to say: the question that opened again said why on the item", { skip }, async () => {
+	const { d, id } = await answeredAsk("a todo");
+	const { record } = await d.store.read(id);
+	const out = await runJob(reportOf(d, id), d.deps({ questionRuntime: { before: async () => ({ reopened: true, record }) } }));
+	assert.deepEqual([out.outcome, out.reason, out.budgetReserved, out.itemTold, comments(d.calls)], ["policy", "question-superseded", false, true, []]);
+});
+
 test("issue #1470: how long the conversation is kept reaches the To do, as the session store says it", { skip }, async () => {
 	const d = await deployment();
 	const out = await runJob(review(d.repo, { resume: true }), d.deps({ promoteSession: () => ({ promoted: true, keptUntil: AT + 3 * 86_400_000 }), prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: TODO_FILE }) }));
@@ -1029,7 +1050,7 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 	const pauses = makeQuestionPauseStore({ redis: await client(), now: w.clock.now });
 	const runId = `run-${randomBytes(4).toString("hex")}`;
 	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], after });
-	const holds = { frozen() {}, running() {}, giveBack: async () => {}, take: async () => ({ ok: true }), asleep: async () => {}, sharedKept: () => null, leave: async () => {} };
+	const holds = { frozen() {}, running() {}, giveBack: async () => {}, take: async () => ({ ok: true }), asleep() {}, sharing: () => false, sharedKept: () => null, gone: () => true, leave: async () => {} };
 	w.view = async () => pauses.read(w.id);
 	w.job = { ...review(w.repo), maxCostMicros: 2 * USD, trigger: { deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } }, ...jobOver };
 	const deps = w.deps({
@@ -1047,6 +1068,7 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 		runContainer: ({ job, token, prepared, pausing, waking = null }) => {
 			w.did.push(["start", job.maxCostMicros]);
 			w.tokens.push(token);
+			if (waking !== null) pausing.onAnswered(waking.wait);
 			if (waking !== null) return Promise.resolve({ aborted: false, exitAuth: "verified", ...w.after });
 			const text = questionFileText(asks);
 			writeFileSync(join(prepared.live.hostDir, "question.json"), text);
@@ -1054,8 +1076,10 @@ async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0,
 			if (!pausing) return Promise.resolve(facts);
 			return new Promise((resolve) => pausing.onWaiting({ wait: "a".repeat(32), facts }, {
 				freeze: async () => (w.did.push(["freeze", w.redis.month()]), true),
-				thaw: async ({ text: told, settled }) => {
+				thaw: async ({ text: told, settled, last }) => {
+					if (!(await last())) return "failed";
 					w.did.push(["thaw", w.redis.month()]);
+					pausing.onAnswered("a".repeat(32));
 					Object.assign(w, { told, settledTold: settled });
 					resolve({ aborted: false, exitAuth: "verified", ...w.after });
 					return null;

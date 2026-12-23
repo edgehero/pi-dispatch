@@ -411,9 +411,15 @@ export function createExitWriter({ key = null, jobId, write, exit, shape = (fiel
 		// Too long to be read whole, so its signature would not verify and the worker would never hear of the wait.
 		throw new Error("the waiting line does not fit");
 	}
+	/** Issue #1567: the line that says the answer to `wait` was read, signed as the others are and with nothing else on it. */
+	function writeAnswered(event, wait) {
+		if (written) throw new Error("the run has ended");
+		const body = exitLineJson({ event, jobId, wait });
+		write(`\n${key ? signExitLine(body, key) : body}\n`, { more: true });
+	}
 	function terminate(fields = {}) {
 		if (!written) writeExit({ code: EXIT_TERMINATED, reason: "terminated", ...fields });
 		exit(writtenCode);
 	}
-	return { writeExit, writeWaiting, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
+	return { writeExit, writeWaiting, writeAnswered, terminate, written: () => written, exitCode: () => writtenCode, note: (fields) => { noted = { ...noted, ...fields }; } };
 }

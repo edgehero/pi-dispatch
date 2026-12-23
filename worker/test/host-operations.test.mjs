@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EXIT_WORKER_RESTART } from "../src/exit-code.mjs";
 import { egressOps, makeHostOperations, managerOf, receiverOps } from "../src/host-operations.mjs";
+import { detachableJobs } from "../src/bullmq-internals.mjs";
 import { makeWorkerRestart } from "../src/worker-restart.mjs";
 import { changedKeys, makeRestartNeededWatch, readFileKeys } from "../src/restart-needed.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
@@ -178,6 +179,28 @@ test("a drained restart pauses only this process's consumers, waits for their jo
 	assert.deepEqual(r.events.slice(-2), ["stop", `exit:${EXIT_WORKER_RESTART}`]);
 	assert.equal(r.queue.paused, 0, "the shared queue is never paused");
 	assert.ok(!r.events.some((e) => e.endsWith(".pause")), "no consumer's own pause that waits either: it would end the consumer's connection");
+});
+
+test("issue #1567: a drained restart also waits for a run that waited paused and went on, which its queue's loop knows nothing of, and for none that still waits", async () => {
+	const worker = { processJob: (job) => job.work };
+	const slots = detachableJobs(worker);
+	let end;
+	for (const [id, work] of [["works", new Promise((resolve) => (end = resolve))], ["waits", new Promise(() => {})]]) {
+		void worker.processJob({ id, work }, "t");
+		slots.leave(id);
+	}
+	slots.waits("works", false);
+	let exitCode = null;
+	const restart = makeWorkerRestart({ supervisor: { stop() {} }, workers: () => [{ whenCurrentJobsFinished: async () => {} }], atRest: () => slots.rest(), stop: async () => {}, exit: (code) => (exitCode = code), startDelayMs: 0 });
+	restart.schedule({ mode: "drained", deadlineMs: 60_000 });
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+	await settled();
+	assert.equal(exitCode, null, "one works");
+	end();
+	await settled();
+	assert.equal(exitCode, EXIT_WORKER_RESTART);
+	// A run that waits and wakes after the restart was asked for is held back by the pickup's own `wakesHeld`, so this one stays at rest.
+	assert.equal(await Promise.race([slots.rest().then(() => "rests"), settled()]), "rests");
 });
 
 test("past its deadline a drained restart restarts anyway; a restart now does not wait at all", async () => {

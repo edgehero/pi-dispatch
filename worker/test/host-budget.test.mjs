@@ -1203,6 +1203,40 @@ test("issue #1567: a job refused for memory that waiting sandboxes hold asks for
 	assert.deepEqual(hopeless, [], "a sandbox loses its place for no job that would wait all the same");
 });
 
+test("issue #1567: a job its project's share stops asks that project's waiting sandboxes, and no other's, for what its share lacks", async () => {
+	const asked = async (projects, lacks = 1024) => {
+		const wanted = [];
+		const { b } = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x), limits: [{ scope: "project:a", hostShare: 50 }] });
+		await b.ready;
+		const size = { memMiB: 1024, cpuCenti: 100 };
+		for (const [i, project] of projects.entries()) {
+			const ticket = {};
+			assert.equal(b.gate({ id: `waits-${i}`, project, size, ticket }).admitted, true);
+			b.pause(`waits-${i}`, { ticket });
+		}
+		b.gate({ id: "runs", project: "a", size });
+		const got = b.gate({ id: "next", project: "a", size: { memMiB: lacks, cpuCenti: 100 } });
+		return [got.why ?? "admitted", wanted];
+	};
+	assert.deepEqual(await asked(["a"]), ["share", [{ memMiB: 1024, project: "a" }]], "the machine has room, and the share does not");
+	assert.deepEqual(await asked(["b"]), ["admitted", []], "another project's sandbox is no part of it");
+	assert.deepEqual(await asked(["a", "b"], 1536), ["share", []], "nor counted as if it could help");
+});
+
+test("issue #1567: an answered sandbox in line is in the count of what stands before a job once: its memory is there already", async () => {
+	const wanted = [];
+	const { b } = budgetWith({ count: 1, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x) });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 2048, cpuCenti: 100 }, ticket });
+	b.pause("waits", { ticket });
+	b.gate({ id: "runs", size: { memMiB: 1024, cpuCenti: 100 } });
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 2048, cpuCenti: 100 } }).why, "count");
+	assert.equal(b.gate({ id: "next", size: { memMiB: 1024, cpuCenti: 100 } }).why, "count", "there is memory for it");
+	assert.deepEqual(wanted, [], "so nothing is put to sleep for it");
+	assert.equal(b.snapshot().heldMemMiB ?? 0, 0, "and a page counts its memory once");
+});
+
 test("issue #1567: a paused container nobody could end counts whole", async () => {
 	const { b } = budgetWith({ count: 1 });
 	await b.ready;

@@ -40,7 +40,7 @@ const RECORD = { id: ID, generation: 1, mode: "fresh", cue: "owner-decision", op
  * `pause` is false), and the subscription admission refuses as it refused the console answer of issue #1501. `before` is
  * the question runtime's answer to the job.
  */
-function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [], pauses = undefined, answersPaused = async () => false } = {}) {
+function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [], pauses = undefined, reopenLost = undefined, answersPaused = async () => false } = {}) {
 	const ops = [];
 	const texts = [];
 	const records = [];
@@ -82,7 +82,7 @@ function harness({ data = ANSWER, before = async () => ({ answered: { record: RE
 			comment: async (_data, text) => (ops.push("comment"), texts.push(text)),
 			log: () => {},
 			subscriptionRuntime: { check: async () => (asked.push("subscription"), { ok: false, managed: true, reason: "auth-route-unbounded" }), inspectPolicy: async () => (asked.push("subscription"), { ok: true, managed: true, bindings: {}, classes: {} }) },
-			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }), answersPaused, store: { read: async () => ({ ok: true, record: RECORD }) } },
+			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }), answersPaused, ...(reopenLost ? { reopenLost } : {}), store: { read: async () => ({ ok: true, record: RECORD }) } },
 			...(pauses ? { questionPauses: { find: () => null, store: { standing: pauses } } } : {}),
 		},
 	});
@@ -239,6 +239,13 @@ test("issue #1567: the run queued for an answer waits while the sandbox may take
 	const result = await woken.run();
 	assert.deepEqual([result.outcome, result.reason, result.question], ["completed", "question-answered", { id: ID, generation: 1, role: "continue", mode: "fresh", cue: "owner-decision" }]);
 	assert.deepEqual([woken.ops, woken.asked, seen], [["record"], [], [[ID, 1]]], "it starts nothing and spends nothing");
+	const reopened = [];
+	const lost = harness({ data: CONTINUES, pauses: async () => "lost", reopenLost: async (record) => (reopened.push(record.id), { reopened: true }) });
+	const ended = await lost.run();
+	assert.deepEqual([ended.outcome, ended.reason, lost.ops, lost.asked, reopened], ["policy", "question-superseded", ["record"], [], [ID]], "a pause window holds no question back that has to open again");
+	const mute = harness({ data: CONTINUES, pauses: async () => "lost", reopenLost: async () => ({ error: "question-state-unavailable" }) });
+	await assert.rejects(mute.run(), /delay/i);
+	assert.deepEqual([mute.ops, mute.asked], [["delay"], []], "asked again until it is open");
 	const gone = harness({ data: CONTINUES, pauses: async () => "gone" });
 	await assert.rejects(gone.run(), /delay/i);
 	assert.deepEqual(gone.asked, ["pause"], "and one whose sandbox is gone goes on to the gates of a new run");

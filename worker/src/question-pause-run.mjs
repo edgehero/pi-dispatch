@@ -12,7 +12,7 @@ import { addRunCounts } from "./question-pause-files.mjs";
 import { setAnswerSaid } from "./question-set.mjs";
 import { settledForRun } from "./settled.mjs";
 
-export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, unreserve, settled = null, moved = async () => undefined, mayStart = async () => ({ ok: true }), claimed = () => {}, council = null, capped = () => false, neverStarted = () => false }) {
+export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, unreserve, settled = null, moved = async () => undefined, mayStart = async () => ({ ok: true }), claimed = () => {}, council = null, capped = () => false }) {
 	const byCouncil = (record) => (record.answer?.actor?.kind === "council" ? record.answer.actor.id : null);
 	return {
 		async begin(facts, { used = null } = {}) {
@@ -41,13 +41,9 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 		reserve,
 		unreserve,
 		async claim(record) {
-			const undo = await runtime.wake({ record, runId });
-			if (undo !== null) claimed(record);
-			return undo;
-		},
-		async still(record) {
-			const got = await runtime.store.read(record.id);
-			return got.ok === true && got.record?.state === "claimed" && got.record.generation === record.generation && got.record.answer?.continuation === runId;
+			const claim = await runtime.wake({ record, runId });
+			if (claim !== null) claimed(record);
+			return claim;
 		},
 		async tell(record, { waitedMs }) {
 			// So that a person who steers or ends this run is known to overrule the council that let it go on, as for the queued one.
@@ -59,6 +55,5 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 			const branch = await moved().catch(() => undefined);
 			return { text: answerToldText({ ...runtime.told(record), waitedMs, moved: branch ?? null, moveUnread: branch === undefined }), settled: list === null ? null : settledForRun(list, job.flow), moved: branch?.commits ?? null };
 		},
-		neverStarted,
 	};
 }

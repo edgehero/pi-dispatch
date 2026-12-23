@@ -2226,6 +2226,16 @@ function exitFacts(exitText, keyed) {
 	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
+/** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */
+export const answeredWait = (text, key) => {
+	try {
+		const { wait } = JSON.parse(authenticExitLines(text, key, { event: "answered" }).split("\n")[0]);
+		return /^[0-9a-f]{32}$/.test(wait) ? wait : null;
+	} catch {
+		return null;
+	}
+};
+
 /**
  * The first signed waiting line in `text` (issue #1567, image/runner/src/question-wait.mjs), `{ wait, facts }`, or null. The runner
  * writes on it what its exit line would have said had the run ended there, so its facts are read by the exit line's own parsers,

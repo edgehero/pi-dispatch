@@ -31,10 +31,11 @@ export function makeDefaultBranchLook({ forges }) {
 
 /**
  * `endLostPause({ job, queue })` for a job whose worker died: true where its sandbox was paused at that moment (`store.mark`). Its record is then
- * the run that ended on its question, with what it had used. An answer the dead worker had taken for a sandbox that never went on is
- * given back to the run queued for it, or, where that one has ended meanwhile, to the person, by the question sweep (issue #1470).
+ * the run that ended on its question, with what it had used. An answer the dead worker had taken for a sandbox that never went on goes back
+ * to the run queued for it, or, where that one has ended meanwhile, to the person, by the question sweep (issue #1470). One it was going on with
+ * goes to the person: whether the sandbox read it died with the worker, so no run may have it by itself.
  */
-export function makeEndLostPause({ store, questions, recordRun, now = () => Date.now(), log = () => {} }) {
+export function makeEndLostPause({ store, questions, runtime, recordRun, now = () => Date.now(), log = () => {} }) {
 	return async function endLostPause({ job, queue }) {
 		const left = job.data?.awaitInput === true ? await store.marked(queue, job.id) : null;
 		if (left === null) return false;
@@ -43,7 +44,8 @@ export function makeEndLostPause({ store, questions, recordRun, now = () => Date
 		const got = await questions.read(id);
 		const record = got.ok ? got.record : null;
 		if (record?.state === "claimed" && record.generation === generation && record.answer?.continuation === runId) {
-			await questions.wake({ id, generation, runId, undo: record.answer.startedAt, continuation: questionContinuationJobId(record) });
+			const back = await questions.wake({ id, generation, runId, undo: record.answer.startedAt, continuation: questionContinuationJobId(record), others: true });
+			if (back.refused === "question-started") await runtime.reopenLost(record);
 		}
 		const { startedAt = null, ...result } = left;
 		recordRun({

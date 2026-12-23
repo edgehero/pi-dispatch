@@ -592,7 +592,7 @@ test("issue #1166: the sweep never queues a continuation or reads a forge for a 
 test("issue #1567: a run that waits in resume mode asks as in fresh mode, so a reply without a conversation finds it, and its queued run stays away while the sandbox may take the answer", { skip }, async () => {
 	let standing = "live";
 	const asked = [];
-	const w = await world({ pauses: { standing: async (...args) => (asked.push(args), standing) } });
+	const w = await world({ pauses: { standing: async (...args) => (asked.push(args), standing), unwoke: async () => (standing = null) } });
 	const free = { ask: { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, withdraw: [] };
 	const opened = await w.runtime.afterRun({ job: asker(w.repo, { resume: true }), runId: "run-1", startedAt: AT - 1, handoff: free, parked: true, verified: true, waits: true });
 	const { record } = await w.store.read(opened.question.id);
@@ -616,7 +616,7 @@ test("issue #1567: a run that waits in resume mode asks as in fresh mode, so a r
 	standing = null;
 	// Issue #1567: the worker died after the paused run took the answer and before it went on. Nobody else gives it back while that host is down.
 	const taken = (await w.store.read(record.id)).record;
-	assert.equal(typeof (await w.runtime.wake({ record: taken, runId: "run-1" })), "function");
+	assert.notEqual(await w.runtime.wake({ record: taken, runId: "run-1" }), null);
 	for (const [now, expected] of [["live", { busy: true }], ["woken", true]]) {
 		standing = now;
 		assert.deepEqual(now === "live" ? await w.runtime.before(cont, {}) : (await w.runtime.before(cont, {})).woken, expected, "while it may go on, or did, the answer stays its own");
@@ -643,11 +643,12 @@ test("issue #1567: a run may wake under its own automation as it was, alone; an 
 	assert.deepEqual(await w.runtime.mayWake({ ...record, asker: {} }), { why: "changed" });
 	const bound = await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 1 });
 	const answered = bound.answered.record;
-	const undo = await w.runtime.wake({ record: answered, runId: "run-1" });
+	const { goes, undo } = await w.runtime.wake({ record: answered, runId: "run-1" });
 	assert.equal(await w.runtime.wake({ record: answered, runId: "run-1" }), null);
 	assert.deepEqual(w.runtime.told(answered).question.decision, "approved");
 	assert.equal(await undo(), true);
-	assert.equal(await undo(), false);
+	assert.equal(await undo(), true, "gone already, so there is nothing left to give back");
+	assert.equal(await goes("bull:q:run-1"), false, "and nothing may run with it now");
 	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
 	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed");
 });

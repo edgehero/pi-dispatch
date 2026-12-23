@@ -10,6 +10,7 @@ import { makeQuestionPauseStore, PAUSE_ASKS_MAX, PAUSE_KEEP_MS, PAUSE_LIVE_STATE
  */
 const HOUR = 3_600_000;
 const ID = "a".repeat(64);
+const WAIT = "1".repeat(32);
 const FACTS = { code: 0, turns: 3, tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, total: 15, cost: 0.1 }, usage: null, askDigest: "d" };
 
 function fakeRedis() {
@@ -20,6 +21,8 @@ function fakeRedis() {
 		get: async (key) => kept.get(key) ?? null,
 		mget: async (...keys) => keys.map((key) => kept.get(key) ?? null),
 		del: async (...keys) => keys.filter((key) => kept.delete(key)).length,
+		exists: async (key) => (kept.has(key) ? 1 : 0),
+		hget: async (key, field) => kept.get(key)?.[field] ?? null,
 		multi() {
 			const steps = [];
 			const chain = { set: (key, value) => (steps.push(() => kept.set(key, value)), chain), del: (key) => (steps.push(() => kept.delete(key)), chain), exec: async () => steps.map((run) => [null, run()]) };
@@ -31,7 +34,7 @@ function fakeRedis() {
 /** `plan(world)` runs at each poll, before the job looks: it answers, frees, aborts or moves what is busy. */
 function world({ hours = 1, plan = () => {}, over = {}, shared = null, containers = 1 } = {}) {
 	const did = [];
-	const w = { at: 1_000_000, did, record: { id: ID, generation: 1, state: "open" }, busy: null, budget: { ok: true }, may: { ok: true }, claims: true, thaw: null, freeze: true, shared, signal: new AbortController(), looks: 0 };
+	const w = { at: 1_000_000, did, record: { id: ID, generation: 1, state: "open" }, busy: null, budget: { ok: true }, may: { ok: true }, claims: true, reads: true, gone: true, thaw: null, freeze: true, shared, signal: new AbortController(), looks: 0 };
 	const step = (name, value) => (did.push(name), value);
 	const redis = fakeRedis();
 	const store = makeQuestionPauseStore({ redis, now: () => w.at });
@@ -42,6 +45,7 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 	let started = 0;
 	const start = ({ pausing, waking, used }) => {
 		started += 1;
+		w.read = (wait = WAIT) => pausing.onAnswered(wait);
 		step(waking === null ? "start" : `wake:${waking.text}:${waking.waitedMs}`);
 		if (used !== null) step(`used:${used.turns}`);
 		if (w.starting) return w.starting(started);
@@ -50,19 +54,25 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 				freeze: async () => step("freeze", w.freeze),
 				thaw: async ({ text, last }) => {
 					if ((w.thaw === null || w.thaw === "thaw-failed") && !(await last())) return "failed";
+					await w.slow?.();
 					step(`thaw:${text}`);
-					if (w.thaw === null) w.afterThaw(resolve, pausing, box);
+					if (w.thaw === null) {
+						if (w.reads) w.read(w.wait);
+						w.afterThaw(resolve, pausing, box);
+					}
 					return w.thaw;
 				},
 				kill: async ({ asleep = false } = {}) => {
 					step(asleep ? "sleep" : "kill");
+					w.dying?.();
 					resolve({ ...FACTS, asleep });
 				},
 			};
 			w.box = box;
 			w.end = resolve;
-			if (started < containers + 1 && waking === null) pausing.onWaiting({ wait: "1".repeat(32), facts: FACTS }, box);
-			else resolve({ ...FACTS, turns: 2, tokens: { ...FACTS.tokens, total: 9 }, exitReason: "done" });
+			if (started < containers + 1 && waking === null) return pausing.onWaiting({ wait: WAIT, facts: FACTS }, box);
+			if (waking !== null && w.reads) w.read(waking.wait);
+			resolve({ ...FACTS, turns: 2, tokens: { ...FACTS.tokens, total: 9 }, exitReason: "done" });
 		});
 	};
 	w.afterThaw = (resolve) => resolve({ ...FACTS, turns: 5, exitReason: "done" });
@@ -77,17 +87,17 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 		may: async () => step("may", w.may),
 		reserve: async () => step("reserve", w.budget),
 		unreserve: async ({ ran = false } = {}) => step(ran ? "unreserve:spent" : "unreserve"),
-		claim: async () => step("claim", w.claims ? async () => step("undo", true) : null),
-		still: async () => w.still ?? true,
+		claim: async () => step("claim", w.claims ? { goes: async () => step("goes", w.goes ?? true), undo: async () => step("undo", true) } : null),
 		tell: async (record, { waitedMs }) => ({ text: record.answer.text, settled: null, moved: 4, waitedMs }),
-		neverStarted: (result) => result?.neverStarted === true,
 	};
 	const holds = {
 		frozen: () => step("clocks:hold"),
 		running: () => step("clocks:release"),
 		giveBack: async () => step("give-back"),
 		take: async () => step("take", w.busy === null ? { ok: true } : { busy: w.busy }),
-		asleep: async () => step("memory:back"),
+		asleep: () => step("memory:back"),
+		sharing: () => w.shared !== null,
+		gone: () => w.gone,
 		sharedKept: () => (w.shared === null ? null : { name: w.shared, waiting: 2 }),
 		leave: async () => step("leave"),
 	};
@@ -107,7 +117,7 @@ test("issue #1567: a run that never asks is started once and answers as its cont
 test("issue #1567: an answer is met in order, and nothing runs before all of it is back: the automation, the holds, the money, the claim, the answer and the clocks", async () => {
 	const w = world({ plan: (at) => at.looks === 5 && at.answer() });
 	const result = await w.run();
-	assert.deepEqual(w.did, ["start", "clocks:hold", "freeze", "begin", "give-back", "may", "take", "reserve", "claim", "thaw:go left", "clocks:release"]);
+	assert.deepEqual(w.did, ["start", "clocks:hold", "freeze", "begin", "give-back", "may", "take", "reserve", "claim", "goes", "clocks:release", "thaw:go left"], "and its clocks run from the moment it is told to go on");
 	assert.deepEqual([result.turns, result.pauseClosed], [5, undefined], "the run that went on is the job's result, with its container's own counts");
 	assert.deepEqual([w.view().state, w.view().moved, w.board.size], ["woken", 4, 0]);
 	assert.equal(await w.store.standing(ID, 1), "woken", "the run queued for the answer finds that it was taken");
@@ -165,12 +175,12 @@ test("issue #1567: an answer whose slot, budget or automation is not to be had n
 	}
 });
 
-test("issue #1567: a thaw that fails gives the answer, the slots and the money back, and counts the money as spent only where it may have run", async () => {
-	for (const [thaw, money] of [["credential", "unreserve"], ["answer-unwritten", "unreserve"], ["thaw-failed", "unreserve:spent"]]) {
+test("issue #1567: a thaw that fails gives the answer, the slots and the money back, once the container is gone", async () => {
+	for (const thaw of ["credential", "answer-unwritten", "thaw-failed"]) {
 		const w = world({ plan: (at) => at.looks === 1 && at.answer() });
 		w.thaw = thaw;
 		const result = await w.run();
-		assert.deepEqual(w.did.slice(-5), ["undo", money, "give-back", "kill", "leave"]);
+		assert.deepEqual(w.did.slice(-5), ["kill", "undo", "unreserve", "give-back", "leave"], "and first the container ends");
 		assert.equal(result.pauseClosed, true);
 		assert.equal(w.view().why, thaw === "thaw-failed" ? "failed" : thaw);
 		assert.equal(await w.store.standing(ID, 1), null, "so the queued run may have the answer");
@@ -179,7 +189,7 @@ test("issue #1567: a thaw that fails gives the answer, the slots and the money b
 
 test("issue #1567: nothing runs where the answer went back to the queued run meanwhile, or where nobody could write that it is used", async () => {
 	for (const sleeps of [false, true]) {
-		for (const fault of [(w) => (w.still = false), (w) => (w.redis.multi = () => { throw new Error("gone"); })]) {
+		for (const fault of [(w) => (w.goes = false)]) {
 			const w = world({ plan: (at) => {
 				if (at.looks === 2 && sleeps) at.board.wanted({ memMiB: 1 });
 				if (at.looks !== 5) return;
@@ -191,6 +201,55 @@ test("issue #1567: nothing runs where the answer went back to the queued run mea
 			assert.equal(await w.store.standing(ID, 1), null, "and the queued run may have it");
 		}
 	}
+});
+
+test("issue #1567: once it is told to go on nothing of the wait ends it any more: its time, a press, the memory somebody needs or a stop, which is the run's own from there", async () => {
+	for (const late of [(w) => (w.at += 2 * HOUR), (w) => w.board.closeAll("disk"), (w) => w.signal.abort("shutdown")]) {
+		const w = world({ plan: (at) => at.looks === 1 && at.answer() });
+		let thawing;
+		w.slow = () => new Promise((resolve) => (thawing = resolve));
+		const run = w.run();
+		while (thawing === undefined) await new Promise(setImmediate);
+		late(w);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		thawing();
+		const result = await run;
+		assert.deepEqual([w.did.includes("kill"), w.did.includes("undo"), result.pauseClosed], [false, false, undefined], String(late));
+		assert.equal(await w.store.standing(ID, 1), "woken");
+	}
+	// Nobody could confirm its thaw, and its word that it read the answer came as it was being ended: no other run may have that answer.
+	const w = world({ plan: (at) => at.looks === 1 && at.answer() });
+	w.thaw = "thaw-failed";
+	const { run } = w;
+	w.dying = () => w.read();
+	const result = await run();
+	assert.deepEqual([w.did.includes("undo"), w.did.includes("unreserve:spent"), result.pauseClosed], [false, true, true]);
+});
+
+test("issue #1567: a container nobody can say is gone keeps its answer, its locks and its memory: an answer it may have read is another run's by no guess", async () => {
+	const w = world({ plan: (at) => at.looks === 1 && at.answer() });
+	Object.assign(w, { thaw: "thaw-failed", gone: false });
+	assert.equal((await w.run()).pauseClosed, true);
+	assert.deepEqual(w.did.slice(w.did.indexOf("kill")), ["kill", "unreserve:spent", "leave"]);
+	const slept = world({ plan: (at) => at.looks === 1 && at.board.wanted({ memMiB: 1 }) });
+	slept.gone = false;
+	await slept.run();
+	assert.equal(slept.view().why, "failed");
+	assert.equal(slept.did.includes("memory:back"), false, "nothing starts in memory it may still hold");
+});
+
+test("issue #1567: something shared is held for fifteen minutes over all the waits of a run, however often a question goes back to pi", async () => {
+	const w = world({ hours: 24, shared: "stack", plan: (at) => at.at - (at.from ??= at.at) >= 6 * 60_000 && at.record.state === "open" && at.answer("?") });
+	w.afterThaw = (_resolve, pausing, box) => {
+		w.from = undefined;
+		w.record = { ...w.record, generation: w.record.generation + 1, state: "open" };
+		pausing.onWaiting({ wait: (w.wait = String(w.record.generation).repeat(32).slice(0, 32)), facts: FACTS }, box);
+	};
+	const from = w.at;
+	await w.run();
+	assert.equal(count(w, "thaw:?"), 2);
+	assert.equal(w.view().why, "lock");
+	assert.ok(w.at - from >= SHARED_LOCK_WAIT_MS && w.at - from <= SHARED_LOCK_WAIT_MS + 5_000, String((w.at - from) / 60_000));
 });
 
 test("issue #1567: with the time over the sandbox is closed on its question, and Keep a day longer moves that, up to seven days in all", async () => {
@@ -264,18 +323,18 @@ test("issue #1567: memory somebody needs puts it to sleep, and its answer goes o
 		}
 	} });
 	const result = await w.run();
-	assert.deepEqual(w.did.slice(4), ["give-back", "sleep", "memory:back", "may", "take", "reserve", "claim", "clocks:release", `wake:go left:5000`, "used:3"]);
+	assert.deepEqual(w.did.slice(4), ["give-back", "sleep", "memory:back", "may", "take", "reserve", "claim", "goes", "clocks:release", `wake:go left:5000`, "used:3"]);
 	assert.deepEqual([result.turns, result.tokens.total, result.pauseClosed], [5, 24, undefined]);
 });
 
 test("issue #1567: a run that slept and whose new container never came gives the answer back, and ends on its question with what it had used", async () => {
-	for (const never of [() => Promise.reject(new Error("no container")), () => Promise.resolve({ neverStarted: true })]) {
+	for (const never of [() => Promise.reject(new Error("no container")), () => Promise.resolve({ code: 125 }), () => Promise.resolve({ code: 137, aborted: true, started: false })]) {
 		const w = world({ plan: (at) => (at.looks === 1 ? at.board.wanted({ memMiB: 1 }) : at.looks === 3 && at.answer()) });
 		const plain = w.run;
 		let n = 0;
 		Object.defineProperty(w, "starting", { get: () => (n++ === 0 ? undefined : never) });
 		const result = await plain();
-		assert.deepEqual(w.did.slice(-2), ["undo", "unreserve"]);
+		assert.deepEqual(w.did.slice(-4), ["undo", "unreserve", "give-back", "leave"]);
 		assert.deepEqual([result.pauseClosed, result.turns, result.askDigest], [true, 3, "d"], "a run that ran is not refunded or started over as one that never did");
 		assert.equal(await w.store.standing(ID, 1), null, "the queued run may take it");
 	}
@@ -297,6 +356,16 @@ test("issue #1567: the longest waiting sleeps first, only as many as are needed,
 	assert.deepEqual(asked, ["old", "middle"], "asked once, while it goes");
 });
 
+test("issue #1567: a project whose share is full asks its own sandboxes alone, however long another's has waited", () => {
+	const asked = [];
+	const board = makePauseBoard();
+	for (const [id, project, since] of [["a", "shop", 1], ["b", "web", 2], ["c", "web", 3]]) board.add(id, { since, memMiB: 100, project, yield: () => asked.push(id), close() {} });
+	board.wanted({ memMiB: 50, project: "web" });
+	assert.deepEqual(asked, ["b"]);
+	board.wanted({ memMiB: 50 });
+	assert.deepEqual(asked, ["b", "a"]);
+});
+
 test("issue #1567: a sandbox that holds something shared is closed for memory, never slept", async () => {
 	const w = world({ shared: "staging-stack", plan: (at) => at.looks === 2 && at.board.wanted({ memMiB: 1 }) });
 	await w.run();
@@ -307,7 +376,7 @@ test("issue #1567: a question back to pi wakes the same run, which waits again w
 	const w = world({ hours: 24, plan: (at) => (at.record = { ...at.record, state: "answered", answer: { text: "?" } }) });
 	w.afterThaw = (resolve, pausing, box) => {
 		w.record = { ...w.record, generation: w.record.generation + 1, state: "open" };
-		pausing.onWaiting({ wait: String(w.record.generation).repeat(32).slice(0, 32), facts: FACTS }, box);
+		pausing.onWaiting({ wait: (w.wait = String(w.record.generation).repeat(32).slice(0, 32)), facts: FACTS }, box);
 	};
 	const result = await w.run();
 	assert.equal(count(w, "thaw:?"), PAUSE_ASKS_MAX);

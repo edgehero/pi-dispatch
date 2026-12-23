@@ -16,14 +16,14 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 	return {
 		attach(worker, role) {
 			if (!CONSUMER_ROLES.includes(role) || entries.has(role)) throw new Error("invalid consumer role");
-			const entry = { role, worker, state: "starting", active: 0, left: 0, closing: stopping, lastFetchAt: null, lastSuccessAt: null, lastTakenAt: null, fetchMono: null, successMono: null };
+			const entry = { role, worker, state: "starting", active: 0, waiting: new Set(), closing: stopping, lastFetchAt: null, lastSuccessAt: null, lastTakenAt: null, fetchMono: null, successMono: null };
 			const success = () => { entry.lastSuccessAt = now(); entry.successMono = monotonic(); };
 			const observer = observeConsumer(worker, {
 				fetch: () => { entry.lastFetchAt = now(); entry.fetchMono = monotonic(); },
 				success,
 				taken: () => { entry.active++; entry.lastTakenAt = now(); success(); },
-				// Issue #1567: a job that left its slot was taken off the count then (`leftSlot`), and its end takes off nothing.
-				finished: () => { if (entry.left > 0) entry.left--; else entry.active--; },
+				// Issue #1567: a job that waits paused was taken off the count as it began to (`waits`), and its end takes off nothing.
+				finished: (jobId) => { if (!entry.waiting.delete(jobId)) entry.active--; },
 				connection: () => { if (observer.connection() === "ended") fail(entry, "connection-ended"); },
 			});
 			entry.observer = observer;
@@ -44,11 +44,16 @@ export function makeConsumerSupervisor({ onFatal = () => {}, now = Date.now, mon
 			entry.run = worker.run();
 			return worker;
 		},
-		/** Issue #1567: a job of `role` waits paused and holds no slot (`detachableJobs`), so it is no active one for a reader of this row. */
-		leftSlot(role) {
+		/** Issue #1567: whether the job `jobId` of `role` waits paused (`detachableJobs`), and so is no active one for a reader of this row, or works again. */
+		waits(role, jobId, waits) {
 			const entry = entries.get(role);
-			if (entry) { entry.active--; entry.left++; }
+			if (!entry || entry.waiting.has(jobId) === waits) return;
+			if (waits) entry.waiting.add(jobId);
+			else entry.waiting.delete(jobId);
+			entry.active += waits ? -1 : 1;
 		},
+		/** Whether this process takes no job any more. */
+		stopping: () => stopping,
 		stop() {
 			stopping = true;
 			for (const entry of entries.values()) {

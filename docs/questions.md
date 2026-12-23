@@ -52,35 +52,38 @@ and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-
 
 | Line | What it means | What a person can do |
 |---|---|---|
-| Paused | It waits, for the time the line says | Answer, or **Keep a day longer** |
-| Gave its turn | It is answered, and another job has the lock, the slot or the room it needs | Nothing: it goes on when it is its turn |
-| Holds a lock | It keeps something shared, for at most 15 minutes | Answer, or **Free it now** |
-| Asleep | Another job needed the memory, so its container is gone. Its files and its conversation are on that machine's disk | Answer, or **Keep a day longer** |
+| Paused | It waits, for the time the line says | Answer, **Keep a day longer** or **Free it now** |
+| Gave its turn | It is answered, and another job has the lock, the slot or the room it needs | **Keep a day longer** or **Free it now**. It goes on when it is its turn |
+| In line | It is answered, and pi-dispatch is paused (`pi-dispatch pause`) or its worker is about to restart | The same. It goes on once pi-dispatch is resumed. A restart closes it, and the answer starts a new run |
+| Holds a lock | It keeps something shared, for at most 15 minutes over all the questions of one run | Answer, or **Free it now** |
+| Asleep | Another job needed the memory, so its container is gone. Its files and its conversation are on that machine's disk | Answer, **Keep a day longer** or **Free it now** |
 | Time is over | The sandbox is closed, and the line says why. The question stays open | Answer: it starts a new run |
 | Working | It took the answer and goes on | Nothing |
 
-**Keep a day longer** adds 24 hours, up to 7 days in all. **Free it now** closes the sandbox and gives back its lock. Both are free, an
+**Keep a day longer** adds 24 hours, up to 7 days in all. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
 operator's, and never an agent's.
 
 **When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
 not changed; the locks, the slot and the room are free again; the money it may still spend is reserved; a fresh forge token is in
 place. The agent is told how long it waited and how many commits the default branch got meanwhile. One run is one job in the day's
 count, however often it waited, and its caps count over the whole of it. Where something it needs is taken, it waits its turn. Where
-something refuses it, the sandbox is closed and the answer starts a new run, as without the field.
+something refuses it, the sandbox is closed and the answer starts a new run, as without the field. If its worker dies in the moment it goes
+on, nobody can say whether it read your answer: the question opens again, and its item says so.
 
 **A question back to pi** (This is a question for pi) goes to the same sandbox: pi answers in the same conversation and asks again what
 is still open. It costs a model call, and one run takes 5 of them. After the fifth, an answer starts a new run.
 
 **A lock on something shared** (`run.locks`), such as a test stack, is kept, because a half finished change may stand there. After 15
-minutes the sandbox is closed, not put to sleep, and the lock is free. A lock that only makes jobs take turns is given back at once and
+minutes, counted over all the questions of one run, the sandbox is closed, not put to sleep, and the lock is free. A lock that only makes jobs take turns is given back at once and
 taken again before the run goes on: `"whilePaused": "give-back"` on an entry of `run.locks`, and every `run.repositoryLock`
 ([locks.md](locks.md#while-a-question-waits)).
 
-**Memory.** A sandbox that waits still counts in the machine's memory. When a job does not fit, the one that has waited longest is put to
-sleep. An answer starts a new container on the same files and the same conversation. Below 5% free on the disk of the job folders,
+**Memory.** A sandbox that waits still counts in the machine's memory. When a job does not fit the machine or its project's
+share of it, the one that has waited longest is put to sleep, for a share one of that project. An answer starts a new container on the same files and the same conversation. Below 5% free on the disk of the job folders,
 every waiting sandbox on that machine is closed.
 
-**A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one. So does a reboot.
+**A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one: nor does
+`pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. So does a reboot.
 The questions stay open.
 
 **It ends the run at its question, as without the field**, and the line says so, where the job image is older than this feature, on the

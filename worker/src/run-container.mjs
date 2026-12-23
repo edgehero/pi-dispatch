@@ -13,7 +13,7 @@ import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egre
 import { REATTACH_STEP_MS, detachStayed, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
-import { authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
+import { answeredWait, authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
 import { withCanaryPath } from "./package-canary.mjs";
 import { parsePackageCanary } from "./package-canary-record.mjs";
@@ -163,6 +163,8 @@ export function makeRunContainer({
 	// Issue #1104: how long after the abort the CLI child may stay before it is killed (`RUN_CLIENT_KILL_MS`), and the
 	// bound on each runtime step of the teardown after that kill. Seams so a test does not wait out the real bounds.
 	clientKillMs = RUN_CLIENT_KILL_MS,
+	// Issue #1567: how long a container whose thaw nobody confirmed has to say that it read its answer. It looks every quarter of a second.
+	answerReadMs = 5_000,
 	teardownStepMs = TEARDOWN_STEP_AFTER_KILL_MS,
 	// Issue #646: `({ runId, jobId, inboxDir, targetKey, ref, forge }) => relay`, the inbox relay's opener (inbox-relay.mjs
 	// `makeInboxRelay`, bound in start.mjs to the worker's Valkey client and host name). Null arms no job: a steer job is
@@ -1155,8 +1157,13 @@ export function makeRunContainer({
 		// Issue #1567: what the wait does to this container (question-pause.mjs decides when). `closing` is the signed line it is closed on:
 		// the container is then killed, and this attempt answers as the run that line describes, one that ended on its question.
 		let closing = null;
-		// The line a frozen container waits on: one that ends by itself meanwhile ended the same way, its question open.
+		// The line a container waits on, from its freeze until it says that it read its answer: one that ends before that ended the same way, its question open.
 		let frozenOn = null;
+		const readWaits = new Set();
+		const answerRead = async (wait) => {
+			for (const end = Date.now() + answerReadMs; !readWaits.has(wait) && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 100));
+			return readWaits.has(wait);
+		};
 		const boxOf = (line) => ({
 			// Everything that counts a silent container's time stops first, and a checkpoint in flight ends, since its own freeze
 			// would be undone by this one's thaw or undo it.
@@ -1185,10 +1192,11 @@ export function makeRunContainer({
 					return "answer-unwritten";
 				}
 				if (!(await last())) return "failed";
-				frozenOn = null;
 				let thawed = await unpause(name);
 				if (thawed?.ok !== true) thawed = await unpause(name);
-				if (thawed?.ok !== true) {
+				// Neither try may have been told of a thaw that took: a second one of a container that runs fails too. The container says it itself, by the
+				// line that it read its answer, which is there well inside this bound.
+				if (thawed?.ok !== true && !(await answerRead(line.wait))) {
 					log("question_thaw_failed", { container: name, reason: thawed?.reason ?? "unknown" });
 					return "thaw-failed";
 				}
@@ -1361,7 +1369,7 @@ export function makeRunContainer({
 			child.stdout?.on("data", (chunk) => {
 				if (chunk?.length > 0) sawOutput = true;
 			});
-			// Issue #1567: the signed line a wait begins with, handed over once per wait, whole lines only and off a bounded buffer. What does
+			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
 			// not carry this attempt's signature is a tool's own output and hands over nothing.
 			if (answerDir !== null) {
 				let held = "";
@@ -1376,6 +1384,13 @@ export function makeRunContainer({
 					const lines = held.slice(0, cut);
 					held = held.slice(cut + 1);
 					for (const text of lines.split("\n")) {
+						const read = text.includes('{"event":"answered"') ? answeredWait(text, exitKey) : null;
+						if (read !== null && !readWaits.has(read)) {
+							readWaits.add(read);
+							if (frozenOn?.wait === read) frozenOn = null;
+							log("question_answer_read", { container: name });
+							pausing.onAnswered?.(read);
+						}
 						const line = text.includes('{"event":"waiting"') ? waitingLine(text, exitKey) : null;
 						if (line === null || heard.has(line.wait)) continue;
 						heard.add(line.wait);

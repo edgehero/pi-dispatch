@@ -554,6 +554,8 @@ async function runJobInner(job, deps) {
 		// Issue #1470: a report's run takes its item's window, as a parked answer's does, and another job holds it: this one waits.
 		// Issue #1567: and so does the run queued for an answer while the sandbox that asked may still take it.
 		if (asked.busy === true) throw new ItemBusyHold();
+		// It was lost as it did, and nobody knows whether it read the answer: the question is open again, which its item heard, and nothing runs with it.
+		if (asked.reopened === true) return { outcome: "policy", reason: "question-superseded", itemTold: true, ...fact(asked.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		// It did take it: the run that asked goes on, so this one ends with nothing to say.
 		if (asked.woken === true) return { outcome: "completed", reason: "question-answered", ...fact(asked.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		if (asked.refused) {
@@ -3616,7 +3618,6 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
 			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
 			capped: () => Number.isSafeInteger(job.maxCostMicros),
-			neverStarted: (ran) => isNeverStartedExit(ran, neverStartedExits(job)),
 			mayStart: pausePlan.mayStart,
 			claimed: (record) => (answeredBy = record.answer?.decisionId ?? null),
 			settled: settledFor === null ? null : async (entries) => deps.settled.forRun({ item: settledItem, answered: entries }),
@@ -4139,8 +4140,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const questionFields = questionFacts ? { ...(questionFacts.question ? { question: questionFacts.question } : {}), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) } : {};
 				// Fresh mode: the window is released (as a park releases it), and the fixed comment saying how to answer is
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
+				// So is that of the reply a run queued for an answer went on with: kept, it would swallow the next answer for ten minutes (issue #1567).
 				if (freshAsked && !wasWaiting && questionFacts?.question) {
-					await Promise.resolve().then(releaseParkedWindow).catch(() => {});
+					await Promise.resolve().then(() => releaseParkedWindow(deps.questionTaken?.record.answer?.decisionId ?? null)).catch(() => {});
 					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet }));
 				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,

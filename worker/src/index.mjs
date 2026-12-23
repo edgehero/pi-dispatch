@@ -441,7 +441,7 @@ function waitDedupIdOf(job) {
 	return job.deduplicationId ? `${job.deduplicationId}#${Number.isInteger(index) ? index : "?"}` : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -2534,18 +2534,45 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				const moneyAtStart = moneyKey(dollarInputs, settings);
 				const holds = makePausedHolds({
 					jobId: job.id, rules: pauseRule.locks, lockHolds, scopeHolds, endpointHolds, lockStore, lockScore, inFlight, scopeLease, endpointSlots, endpointLease,
+					// The repository's and the project's slot as a pickup would take them now, by the limits as they are now.
+					scopesNow() {
+						const live = scopedLimits();
+						const ceiling = scope ? concurrencyFor(job.data, live) : null;
+						const row = projectRowFor(live, project);
+						return [
+							...(scope ? [{ key: scope, limit: ceiling, leased: Boolean(scopeLease) && job.data?.kind !== "local" && Number.isFinite(ceiling) }] : []),
+							...(row && Number.isSafeInteger(row.concurrent) ? [{ key: row.scope, limit: row.concurrent, leased: Boolean(scopeLease) }] : []),
+						];
+					},
+					endpointLimit(id) {
+						const own = id.startsWith("private:");
+						try {
+							const slots = ((own ? privateEndpoints : modelEndpoints)?.() ?? []).find((e) => e?.id === (own ? id.slice("private:".length) : id))?.slots;
+							return Number.isInteger(slots) ? slots : null;
+						} catch {
+							return null;
+						}
+					},
+					gone: () => !stopDidNotTake,
 					room: {
 						pause: () => hostBudget.pause(job.id, { ticket: budgetState.ticket }),
 						sleep: () => {
 							runningJobs.update?.(runningKey, { memMiB: 0 });
 							return hostBudget.sleep(job.id, { ticket: budgetState.ticket });
 						},
-						wake: () => hostBudget.wake({ id: job.id, ticket: budgetState.ticket, firstAt: Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
+						// Asked in the same step as the room itself, so that a worker that is about to restart counts no job that began after it looked.
+						wake: () => wakesHeld() ? { admitted: false, hold: "restart" } : hostBudget.wake({ id: job.id, ticket: budgetState.ticket, firstAt: Date.parse(startedAt), project, size, venue: job.data?.backend ?? null, name, getState: () => job.getState?.() }),
 					},
 					slot: () => leaveSlot(job.id),
 					waiting: (lock) => redis.zcard(lockQueueKey(lock)),
-					onPause: () => runningJobs.update?.(runningKey, { paused: true, cpuCenti: 0 }),
-					onRun: () => runningJobs.update?.(runningKey, { paused: false, memMiB: size.memMiB, cpuCenti: size.cpuCenti }),
+					onPause() {
+						runningJobs.update?.(runningKey, { paused: true, cpuCenti: 0 });
+						leftSlotWaits(job.id, true);
+					},
+					onRun() {
+						runningJobs.update?.(runningKey, { paused: false, memMiB: size.memMiB, cpuCenti: size.cpuCenti });
+						leftSlotWaits(job.id, false);
+					},
 					clocks: {
 						hold() {
 							frozenAt = now();
@@ -2575,9 +2602,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				let left = null;
 				return {
 					why: hostBudget && leaveSlot !== null ? null : "host",
-					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
+					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
 					async mayStart() {
 						const at = now();
+						if (wakesHeld()) return { wait: true, hold: "restart" };
+						// `pi-dispatch pause` stops what would start and spend, and this would: its answer waits in line, and the page says for what.
+						const fleet = await Promise.resolve().then(() => deps.questionPauses.fleetPaused(job.queueName ?? QUEUE)).catch(() => null);
+						if (fleet !== false) return { wait: true, ...(fleet === true ? { hold: "fleet" } : {}) };
 						if (triggersNewer() === true || pauseWindowsNewer() === true || pauseHolds(pauseHoldNow(judged, at), at)) return { wait: true };
 						const fresh = await Promise.resolve().then(getSettings).catch(() => null);
 						if (fresh === null || fresh.invalid) return { wait: true };
@@ -2771,7 +2802,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						return finishLive?.("unknown");
 					}).then(async (r) => {
 						// Issue #1567: put to sleep, so this container's end is not the job's: nothing of it is judged, kept or stopped yet.
-						if (r?.asleep === true) return r;
+						if (r?.asleep === true) {
+							if (r.lingering === true || r.clientKilled === true) stopDidNotTake = true;
+							if (r.clientKilled === true) killedClient = true;
+							return r;
+						}
 						// A bind-mounted sandbox may outlive its command even without an abort. Only the runtime's
 						// positive-gone sweep can free its folder, regardless of the terminal code it reported.
 						if (r?.lingering === true) stopDidNotTake = true;
@@ -3328,7 +3363,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// gate: it must not stand in a lock's line, whose wait limit would give the answer back, for a lock the woken run may itself hold.
 		if (job.data?.questionContinuation && deps?.questionPauses) {
 			const { id, generation } = job.data.questionContinuation;
-			const standing = await deps.questionPauses.store.standing(id, generation);
+			let standing = await deps.questionPauses.store.standing(id, generation);
+			// The run that was going on with it is over and never said it read it: its question opens again here, before a gate could hold that up.
+			if (standing === "lost") {
+				const lost = await deps.questionRuntime?.store.read(id).catch(() => null);
+				const opened = lost?.record?.generation === generation ? await deps.questionRuntime.reopenLost(lost.record).catch(() => null) : null;
+				if (opened?.reopened === true) return recordBeforePickup(job, { outcome: "policy", reason: "question-superseded", itemTold: true, question: { id, generation, role: "continue", mode: "fresh", ...(lost.record.cue ? { cue: lost.record.cue } : {}) }, exitCode: null, turns: null, tokens: null, budgetReserved: false });
+				if (lost?.ok !== true || opened !== null) standing = "unread";
+			}
 			if (standing === "live" || standing === "unread") {
 				deps?.log?.("question_answer_held", { jobId: job.id, delayMs: PAUSED_ANSWER_RECHECK_MS });
 				await deferTo(job, token, now() + PAUSED_ANSWER_RECHECK_MS, "item-busy");
@@ -3765,6 +3807,9 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			// recorded as the stop it was rather than refunded for a later attempt that this process's orphan cannot guard.
 			shuttingDown: () => shutdownRequested,
 			leaveSlot: (jobId) => slots.leave(jobId),
+			leftSlotWaits: (jobId, waits) => slots.waits(jobId, waits),
+			// Issue #1567: this process takes no job any more, since it restarts or stops, and an answer is no reason to begin one either.
+			wakesHeld: () => consumerSupervisor.stopping(),
 			// Issue #287: the name the cancel poll writes into its ack, so the operator's terminal can say
 			// WHICH host took the cancel. `name` is already the registry/client identity; "" for a
 			// deployment that never declared one, and the ack's reader prints it as such.
@@ -3872,7 +3917,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);
-		slots = detachableJobs(worker, { onLeave: () => consumerSupervisor.leftSlot(queueName === QUEUE ? "shared" : "host") });
+		slots = detachableJobs(worker, { onWaits: (jobId, waits) => consumerSupervisor.waits(queueName === QUEUE ? "shared" : "host", jobId, waits) });
 		detachable.push(slots);
 		workers.push(worker);
 		consumerSupervisor.attach(worker, queueName === QUEUE ? "shared" : "host");
@@ -3887,6 +3932,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 	// Issue #599, phase 2: the jobs this host runs now, for the registry beat's `jobs` thunk (start.mjs).
 	primary.runningJobs = runningJobs;
 	primary.consumerSupervisor = consumerSupervisor;
+	// Issue #1567: settles once no job that gave its slot back works any more: each has ended or waits paused. BullMQ's own wait knows none of them.
+	primary.leftJobsRest = () => Promise.all(detachable.map((slots) => slots.rest()));
 
 	let stopping;
 	const stop = () => stopping ??= (async () => {

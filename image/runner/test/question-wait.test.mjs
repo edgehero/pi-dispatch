@@ -7,7 +7,7 @@ import { parseRunnerEnv } from "../src/config.mjs";
 import { freshDispatcher } from "../src/env-proxy.mjs";
 import { createExitWriter, EXIT_LINE_LOADED_MAX_BYTES, exitLineMac } from "../src/exit-line.mjs";
 import { findOrphans } from "../src/recover.mjs";
-import { ANSWER_FILE_MAX_BYTES, answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, parseAnswerFile, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "../src/question-wait.mjs";
+import { ANSWER_FILE_MAX_BYTES, ANSWERED_EVENT, answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, parseAnswerFile, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "../src/question-wait.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /** Issue #1567 (INT-QUESTION-WAIT-CONTRACT): the runner's half of a question that waits inside its own call. */
@@ -65,7 +65,7 @@ test("issue #1567: the two settings: off when absent, exactly 1 to arm, and refu
 function waiter(over = {}) {
 	const w = { did: [], logs: [], found: null, timers: [] };
 	w.q = createQuestionWait({
-		announce: (id) => w.did.push(`announce:${id}`), read: () => w.found, onWait: () => w.did.push("hold"), onAnswer: ({ waitedMs }) => w.did.push(`release:${waitedMs}`),
+		announce: (id) => w.did.push(`announce:${id}`), read: () => w.found, said: (id) => w.did.push(`said:${id}`), onWait: () => w.did.push("hold"), onAnswer: ({ waitedMs }) => w.did.push(`release:${waitedMs}`),
 		newId: () => WAIT, log: (event, fields) => w.logs.push([event, fields.reason ?? fields.waitedMs ?? fields.code]), setTimer: (fn) => w.timers.push(fn), clearTimer: () => (w.timers = []), ...over,
 	});
 	w.look = () => w.timers.shift()();
@@ -82,8 +82,14 @@ test("issue #1567: a call that waits hands its question over once, holds the clo
 	w.found = { wait: WAIT, waitedMs: 7, text: "go left", settled: null };
 	w.look();
 	assert.deepEqual(await done, { text: "go left" });
-	assert.deepEqual(w.did.slice(2), ["release:7"]);
+	assert.deepEqual(w.did.slice(2), [`said:${WAIT}`, "release:7"], "that it read it is said before anything goes on with it");
 	assert.deepEqual([w.q.state.waits, w.q.state.waiting, w.timers.length], [1, false, 0]);
+	const mute = waiter({ said: () => { throw new Error("no line"); } });
+	const unsaid = mute.q.wait({ toolCallId: "c" });
+	mute.found = w.found;
+	mute.look();
+	await assert.rejects(unsaid, /no line/, "an answer nobody would know was used is not used");
+	assert.deepEqual(mute.did, [`announce:${WAIT}`, "hold"]);
 });
 
 test("issue #1567: a call that is not the one thing the run does, or whose question could not be handed over, ends the run as ever and says why", async () => {
@@ -147,8 +153,15 @@ test("issue #1567: the waiting line is signed with its event inside the signed b
 	out.writeWaiting(WAITING_EVENT, WAIT, { code: 0, reason: "awaiting-input" });
 	assert.ok(Buffer.byteLength(lines[1]) <= EXIT_LINE_LOADED_MAX_BYTES, "what it loaded gives way first");
 	assert.equal(JSON.parse(lines[1]).wait, WAIT);
+	lines.length = 0;
+	out.writeAnswered(ANSWERED_EVENT, WAIT);
+	const { auth: mac, ...said } = JSON.parse(lines[0]);
+	assert.deepEqual(said, { event: "answered", jobId: "j", wait: WAIT }, "and the line that it read its answer, with nothing of the answer on it");
+	assert.equal(mac, exitLineMac(key, lines[0].trim().replace(/,"auth":"[0-9a-f]+"/, "")));
+	assert.equal(out.written(), false);
 	out.writeExit({ code: 0 });
 	assert.throws(() => out.writeWaiting(WAITING_EVENT, WAIT, {}), /ended/);
+	assert.throws(() => out.writeAnswered(ANSWERED_EVENT, WAIT), /ended/);
 });
 
 test("issue #1567: after a wait the next request opens a new connection, under the same kind of dispatcher, and the old one is closed", () => {

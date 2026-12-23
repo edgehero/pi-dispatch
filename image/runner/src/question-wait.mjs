@@ -21,6 +21,10 @@
  * REJECTED: a counter for that id. A sandbox that slept goes on in a new container, whose first question would then carry the
  * number of the old container's first question, and its old answer would answer it.
  *
+ * THAT IT READ IT IS SAID TOO, on a second signed line, `{"event":"answered","wait":...}`, written once the answer is in hand and
+ * before anything is done with it, so before the next model call. From outside, a container that went on and one that died in the same moment look
+ * alike. The worker gives an answer to another run only where this line never came, so it is neither lost nor used twice.
+ *
  * WHEN IT DOES NOT WAIT. Freezing is only right while this call is the one thing the run is doing: a tool of the same message
  * would be frozen half way, and a model call in flight is neither settled nor refundable. Then the run ends as it always did,
  * and the exit line says why (`pauseSkipped`).
@@ -43,6 +47,8 @@ export const ANSWER_POLL_MS = 250;
 export const PAUSE_SKIPPED = Object.freeze(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"]);
 /** The event of the signed line a wait begins with. */
 export const WAITING_EVENT = "waiting";
+/** The event of the signed line that says its answer was read. */
+export const ANSWERED_EVENT = "answered";
 
 const WAIT_ID_RE = /^[0-9a-f]{32}$/;
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -124,13 +130,14 @@ export function onlyCallOfItsMessage(messages, toolCallId) {
  *   - `blockedBy(toolCallId)` is why this call cannot wait now (a member of PAUSE_SKIPPED), or null;
  *   - `announce(waitId)` hands the question over: the question file and the signed line. A throw means nothing was handed over,
  *     and the run ends as it always did;
+ *   - `said(waitId)` writes the line that says this wait's answer was read. A throw fails the call: nobody would know that the answer was used;
  *   - `onWait()` and `onAnswer({ waitedMs, settled })` hold and release what counts time or hands messages over.
  *
  * `wait` answers `{ text }`, or `{ skipped }` for a call that must end the run instead. An abort (a SIGTERM's own exit does not
  * pass here) rejects, as any tool's does. The timer is a real one on purpose: a run that waits has nothing else to keep the
  * process alive with.
  */
-export function createQuestionWait({ announce, blockedBy = () => null, read = () => readAnswerFile(), onWait = () => {}, onAnswer = () => {}, newId = () => randomBytes(16).toString("hex"), log = () => {}, pollMs = ANSWER_POLL_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createQuestionWait({ announce, blockedBy = () => null, read = () => readAnswerFile(), said = () => {}, onWait = () => {}, onAnswer = () => {}, newId = () => randomBytes(16).toString("hex"), log = () => {}, pollMs = ANSWER_POLL_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
 	const state = { waits: 0, skipped: null, waiting: false };
 	const skip = (why) => {
 		state.skipped = why;
@@ -170,6 +177,7 @@ export function createQuestionWait({ announce, blockedBy = () => null, read = ()
 				signal?.addEventListener?.("abort", onAbort, { once: true });
 				look();
 			});
+			said(id);
 			onAnswer({ waitedMs: answer.waitedMs, settled: answer.settled });
 			log("question_answered", { waitedMs: answer.waitedMs });
 			return { text: answer.text };

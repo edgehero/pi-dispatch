@@ -151,6 +151,8 @@ export const QUESTION_UNSAVED_COMMENT = "This run's conversation could not be sa
  * refusal says why in its own comment; this says that nothing was lost and what to do, since the item read that an answer came.
  */
 export const QUESTION_GIVEN_BACK_COMMENT = "The run that was to go on with this answer did not start, so the question is open again and can be answered again.";
+/** Issue #1567: the same where the paused run that asked was going on with the answer as its worker was lost: whether it read it is not known. */
+export const QUESTION_LOST_COMMENT = "The worker of the run that was to go on with this answer was lost as it did, so the question is open again and can be answered again. That run may have done a little work already, so look at the branch first.";
 export const TODO_GIVEN_BACK_COMMENT = "The run that was to go on with this report did not start, so the To do is open again. An operator can send the same report again, in the operator console or with `pi-dispatch chat` and the address of this page.";
 /**
  * Issue #1238: the park comment of an approval whose request offers named choices beside Approve and Decline. Like the

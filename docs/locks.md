@@ -88,7 +88,7 @@ restarts.
 ## While a question waits
 
 A run that [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer (`run.pauseHours`) keeps the locks of `run.locks`
-for at most 15 minutes. Then its sandbox is closed and the lock is free: something half finished may stand behind it, so nothing goes on
+for at most 15 minutes, over all its questions together. Then its sandbox is closed and the lock is free: something half finished may stand behind it, so nothing goes on
 there after another job had its turn.
 
 A lock that protects nothing shared and only makes jobs take turns can be given back at once. Write the entry as an object:

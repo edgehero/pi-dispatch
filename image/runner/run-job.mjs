@@ -98,7 +98,7 @@ import { assertSteerReady, createInbox } from "./src/inbox.mjs";
 import { createCostWarnings, readTimeLimit, steersQueued, TIME_LIMIT, TURN_LIMIT } from "./src/cost-warning.mjs";
 import { FRAME_FD, frameFdOpen, isolateStdin, openFrameReader } from "./src/steer-frames.mjs";
 import { findOrphans, RECOVERY_PROMPT, recoverSession } from "./src/recover.mjs";
-import { answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "./src/question-wait.mjs";
+import { ANSWERED_EVENT, answerSleptCall, assertPauseReady, createQuestionWait, onlyCallOfItsMessage, readAnswerFile, WAITING_EVENT, WAKE_PROMPT } from "./src/question-wait.mjs";
 import { NO_TURN_LIMIT, attachTurnBudget } from "./src/turn-budget.mjs";
 import { activityFileWriter, activitySettleMs, createActivityWatch, readActivityLimits } from "./src/activity.mjs";
 import { createCredentialRefresher, readCredentialRefreshWanted } from "./src/credential-refresh.mjs";
@@ -723,6 +723,7 @@ async function main() {
 					return meter.snapshot().unresolved > 0 ? "calls-in-flight" : null;
 				},
 				announce: (wait) => waitParts.announce(wait),
+				said: (wait) => exitWriter.writeAnswered(ANSWERED_EVENT, wait),
 				onWait: () => waitParts.hold(),
 				onAnswer: ({ waitedMs: ms, settled }) => {
 					waitedMs += ms;
@@ -1337,7 +1338,9 @@ async function main() {
 				await session.prompt(RECOVERY_PROMPT);
 			} else if (cfg.waking) {
 				// Issue #1567: this conversation slept inside await_human_input. The answer is that call's result.
-				answerSleptCall({ session, sessionManager, findOrphans, answer: readAnswerFile() });
+				const answer = readAnswerFile();
+				answerSleptCall({ session, sessionManager, findOrphans, answer });
+				exitWriter.writeAnswered(ANSWERED_EVENT, answer.wait);
 				inbox?.start();
 				await session.prompt(WAKE_PROMPT);
 			} else {

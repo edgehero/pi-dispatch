@@ -420,7 +420,7 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 - **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
   as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
   a receiver of an earlier release holds that file's jobs or keeps its last good file.
-- **The forge token and the keys stay in the container for as long as it waits** ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **The forge token and the keys stay in the container for as long as it waits**: up to 24 hours, and up to 7 days where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
 - **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
 - **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
   earlier release, stop the workers with this one: it closes them all.

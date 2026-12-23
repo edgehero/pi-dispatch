@@ -46,9 +46,9 @@ export function observeConsumer(worker, events) {
 	}
 	const process = worker.processFn;
 	if (typeof process === "function") worker.processFn = async function (...args) {
-		events.taken();
+		events.taken(args[0]?.id);
 		try { return await process.apply(this, args); }
-		finally { events.finished(); }
+		finally { events.finished(args[0]?.id); }
 	};
 	const clients = [worker.connection?._client, worker.blockingConnection?._client].filter(Boolean);
 	const listeners = [];
@@ -78,6 +78,9 @@ export const jobBeside = async (job, id) => job?.constructor?.fromId?.(job.queue
  * the next job must be fetched. `leave(jobId)` does it, true once for a job this worker is processing; `idle()` settles when every job
  * that left has ended, which `close()` no longer waits for by itself.
  *
+ * It works again without a slot, so the worker's own wait for what it runs (`whenCurrentJobsFinished`) knows nothing of it. `waits(jobId, waits)`
+ * says whether a job that left waits paused or works, and `rest()` settles once each of them has ended or waits.
+ *
  * worker.js `mainLoop` holds one promise per slot (`asyncFifoQueue.add(this.processJob(job, token, fetchNext))`) and fetches when one
  * settles, so a job leaves by settling that promise with nothing, as a job after which the queue was empty does. REJECTED: raising
  * `concurrency` while a job waits. The loop reads it only after a promise settles, so with every slot taken by jobs that wait nothing
@@ -86,19 +89,31 @@ export const jobBeside = async (job, id) => job?.constructor?.fromId?.(job.queue
  * Everything else of the job stays BullMQ's: its lock is renewed (`lockManager`), a cancel reaches it, and its end is moved and
  * announced as ever. Only its end must not bring the next job with it (`fetchNextCallback`), since no slot waits for one any more.
  */
-export function detachableJobs(worker, { onLeave = () => {} } = {}) {
+export function detachableJobs(worker, { onWaits = () => {} } = {}) {
 	const original = worker.processJob;
 	const live = new Map();
 	const left = new Set();
+	const working = new Set();
+	const gone = new Set();
+	let resting = [];
+	const works = (jobId, now) => {
+		if (now) working.add(jobId);
+		else working.delete(jobId);
+		if (working.size === 0) for (const settle of resting.splice(0)) settle();
+	};
 	if (typeof original === "function") worker.processJob = function (job, token, fetchNext = () => true) {
-		let gone = false;
+		let detached = false;
 		let settle;
 		const slot = new Promise((resolve) => (settle = resolve));
-		const real = Promise.resolve(original.call(this, job, token, () => !gone && fetchNext()));
+		const real = Promise.resolve(original.call(this, job, token, () => !detached && fetchNext()));
 		const leave = () => {
-			gone = true;
+			detached = true;
 			left.add(real);
-			void real.catch(() => {}).finally(() => left.delete(real));
+			void real.catch(() => {}).finally(() => {
+				left.delete(real);
+				gone.delete(job.id);
+				works(job.id, false);
+			});
 			settle(undefined);
 		};
 		live.set(job.id, leave);
@@ -110,10 +125,17 @@ export function detachableJobs(worker, { onLeave = () => {} } = {}) {
 			const leave = live.get(jobId);
 			if (leave === undefined) return false;
 			live.delete(jobId);
-			onLeave();
+			gone.add(jobId);
+			onWaits(jobId, true);
 			leave();
 			return true;
 		},
+		waits(jobId, waits) {
+			if (!gone.has(jobId) || working.has(jobId) !== waits) return;
+			works(jobId, !waits);
+			onWaits(jobId, waits);
+		},
+		rest: () => (working.size === 0 ? Promise.resolve() : new Promise((resolve) => resting.push(resolve))),
 		idle: async () => { while (left.size > 0) await Promise.allSettled([...left]); },
 	};
 }

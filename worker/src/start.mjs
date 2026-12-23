@@ -4130,7 +4130,7 @@ export async function startWorker(
 		now,
 		host: durableHost,
 		enqueueContinuation,
-		pauses: { standing: (...args) => pauseStore.standing(...args) },
+		pauses: { standing: (...args) => pauseStore.standing(...args), unwoke: (...args) => pauseStore.unwoke(...args) },
 		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
@@ -4151,7 +4151,7 @@ export async function startWorker(
 		extraClosers.push(pauseDisk);
 	} });
 	const defaultBranch = makeDefaultBranchLook({ forges: gateForges });
-	const questionPauses = { find: makeFindQuestionPause({ triggersPath: onceTriggersFile, log }), store: pauseStore, board: pauseBoard, tip: defaultBranch.tip, moved: defaultBranch.moved };
+	const questionPauses = { find: makeFindQuestionPause({ triggersPath: onceTriggersFile, log }), store: pauseStore, board: pauseBoard, fleetPaused: (name) => queueNamed(name).isPaused(), tip: defaultBranch.tip, moved: defaultBranch.moved };
 	// Every minute once there is a question to sweep, approval's lazy rule: armed by this worker's first publish, or at boot
 	// when the store already holds an open question (any worker's: expiry and the item reads are fleet-wide, and any
 	// worker may hold the claim). A host whose flows ask nothing constructs no timer. A tick with nothing due is two reads.
@@ -5384,7 +5384,7 @@ export async function startWorker(
 					const record = typeof raw === "string" ? parseDoctorRecord(raw) : null;
 					return record ? { at: record.at, byWorker: record.by?.worker === true } : null;
 				},
-				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], stop: () => worker.stop(), log }),
+				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log }),
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				// env-internal PI_SERVICE_MANAGED: the shipped units set it (systemd Environment=, launchd EnvironmentVariables,
 				// nssm AppEnvironmentExtra) to say a service manager runs this process and starts it again after exit 75; never a
@@ -5648,7 +5648,7 @@ export async function startWorker(
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
 		// enqueued recovery (no pointer, the cap, an enqueue that failed) answers false, and the caller runs today's path:
 		// the comment and the page, loudly, never a run that silently stops.
-		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, recordRun, now, log });
+		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, now, log });
 		const recoverStall = async (job) => {
 			if (!isRecoveryArmed(job?.data)) return false;
 			const runId = runIdOf(job);

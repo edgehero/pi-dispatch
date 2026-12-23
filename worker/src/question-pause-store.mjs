@@ -6,11 +6,17 @@
  * WHAT IT MAY HOLD. Closed words, times, the run's id, its host and the name of a lock: never a word of a question or an answer.
  */
 
+import { JOB_FIELD } from "./bullmq-internals.mjs";
+
 const MINUTE = 60_000;
 /** The longest a paused sandbox keeps something shared (`run.locks`): the owner's number. */
 export const SHARED_LOCK_WAIT_MS = 15 * MINUTE;
-/** What "Keep a day longer" adds, and the longest a run may wait in all, whatever is pressed: frozen memory and a job directory are held for it. */
+/** What "Keep a day longer" adds. */
 export const PAUSE_KEEP_MS = 24 * 60 * MINUTE;
+/**
+ * The longest a run may wait in all, whatever is pressed: frozen memory, a job directory and the keys in its container are held for it. This one
+ * number is the bound, for the wait, the button and its preview. The guides say it in words (questions, secrets, upgrading, console).
+ */
 export const PAUSE_TOTAL_MAX_MS = 7 * 24 * 60 * MINUTE;
 /** How often a person may ask pi something back about one run's questions while it waits. Each is a model call on a conversation that only grows, and after them an answer starts a new run. */
 export const PAUSE_ASKS_MAX = 5;
@@ -19,6 +25,8 @@ export const PAUSE_LIVE_TTL_MS = 60_000;
 /** How long how it ended is kept for the page, past the question's own life. */
 const PAUSE_ENDED_TTL_MS = 14 * 24 * 60 * MINUTE;
 const PAUSE_COMMAND_TTL_MS = 5 * MINUTE;
+/** What an answer in line waits for where that is no other job's turn: the whole fleet is paused (`pi-dispatch pause`), or its worker is about to restart. */
+export const PAUSE_HOLDS = Object.freeze(["fleet", "restart"]);
 
 /** A sandbox that waits: frozen; its answer in line for a slot, a lock or the room; keeping something shared; slept to disk; going on. */
 export const PAUSE_LIVE_STATES = Object.freeze(["paused", "turn", "lock", "asleep", "waking"]);
@@ -30,7 +38,16 @@ export const PAUSE_WHYS = Object.freeze(["time", "lock", "freed", "stopped", "me
 const PREFIX = "run:question:pause:";
 export const pauseKey = (id) => `${PREFIX}${id}`;
 export const pauseCommandKey = (id) => `${PREFIX}ask:${id}`;
+/**
+ * Which way the answer to `generation` went. `goes:<queue key of the job>` from right before anything may run with it, which the question's record
+ * writes in the step that says it is this run's still (`question-record.mjs` `wake`), and WOKEN from when the run said that it read it.
+ * Between the two nobody else may have it: a run that did read it and one that never did look the same from outside.
+ */
 export const wokenKey = (id, generation) => `${PREFIX}woken:${id}:${generation}`;
+export const WOKEN = "1";
+export const goesOf = (jobKey) => `goes:${jobKey}`;
+/** How long that word stands, past the question's own life. */
+export const WOKEN_TTL_MS = PAUSE_ENDED_TTL_MS;
 export const pausedRunKey = (queue, jobId) => `${PREFIX}run:${queue}:${jobId}`;
 /** Which question the run `runId` waits or waited on, for a page that knows the run alone: once answered, its question is in no list. */
 export const pauseOfRunKey = (runId) => `${PREFIX}of:${runId}`;
@@ -47,7 +64,7 @@ export function pauseViewOf(text) {
 	if (v === null || typeof v !== "object" || v.v !== 1 || !Number.isSafeInteger(v.generation) || ![...PAUSE_LIVE_STATES, ...PAUSE_ENDED_STATES].includes(v.state)) return null;
 	const at = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 	const lock = v.lock !== null && typeof v.lock === "object" && typeof v.lock.name === "string" ? { name: v.lock.name.slice(0, 200), waiting: at(v.lock.waiting) ?? 0 } : null;
-	return { generation: v.generation, state: v.state, live: PAUSE_LIVE_STATES.includes(v.state), runId: typeof v.runId === "string" ? v.runId : null, host: typeof v.host === "string" ? v.host : null, since: at(v.since), until: at(v.until), keep: v.keep === true, lock, why: PAUSE_WHYS.includes(v.why) ? v.why : null, moved: at(v.moved), at: at(v.at) };
+	return { generation: v.generation, state: v.state, live: PAUSE_LIVE_STATES.includes(v.state), runId: typeof v.runId === "string" ? v.runId : null, host: typeof v.host === "string" ? v.host : null, since: at(v.since), until: at(v.until), keep: v.keep === true, lock, hold: PAUSE_HOLDS.includes(v.hold) ? v.hold : null, why: PAUSE_WHYS.includes(v.why) ? v.why : null, moved: at(v.moved), at: at(v.at) };
 }
 
 /**
@@ -84,24 +101,46 @@ export function makeQuestionPauseStore({ redis, now = () => Date.now(), log = ()
 			return what;
 		}),
 		/**
-		 * The answer to `generation` goes to the run that asked, so the run queued for it has nothing to do, and a crash from here is a run's
-		 * own: one step, as the last thing before anything runs. False where it may not have been written, and then nothing may run.
+		 * The run that asked read the answer to `generation`: the run queued for it has nothing to do, and a crash from here is a run's own.
+		 * One step. False where it may not have been written, and whoever knows says it again.
 		 */
-		goesOn: (id, generation, queue, jobId) => quiet("goes-on", false, async () => (await redis.multi().set(wokenKey(id, generation), "1", "PX", PAUSE_ENDED_TTL_MS).del(pausedRunKey(queue, jobId)).exec()).every(([error]) => error === null)),
+		woke: (id, generation, queue, jobId) => quiet("woke", false, async () => (await redis.multi().set(wokenKey(id, generation), WOKEN, "PX", WOKEN_TTL_MS).del(pausedRunKey(queue, jobId)).exec()).every(([error]) => error === null)),
 		/**
-		 * What the run queued for an answer finds: `live` while the sandbox that asked may still take it, `woken` where it did, else null.
-		 * A store that does not answer is `unread`, and that run waits too, since it could not claim the answer either.
+		 * What the run queued for an answer finds, and the question sweep: `live` while the sandbox that asked may still take it or go on with
+		 * it, `woken` where it did, `lost` where the job that was about to is over and nobody knows whether it read it, else null, which
+		 * is one that never went on with it. A store that does not answer is `unread`, and that run waits too, since it could not claim the
+		 * answer either.
 		 */
 		standing: (id, generation) => quiet("standing", "unread", async () => {
 			const [woken, view] = await redis.mget(wokenKey(id, generation), pauseKey(id));
-			if (woken !== null) return "woken";
+			if (woken === WOKEN) return "woken";
+			if (woken !== null) {
+				const jobKey = woken.slice(goesOf("").length);
+				const [exists, over] = [await redis.exists(jobKey), await redis.hget(jobKey, JOB_FIELD.finished)];
+				return exists === 1 && over === null ? "live" : "lost";
+			}
 			const seen = view === null ? null : pauseViewOf(view);
 			return seen?.live === true && seen.generation === generation ? "live" : null;
 		}),
-		unwoke: (id, generation) => quiet("unwoke", false, async () => (await redis.del(wokenKey(id, generation), pauseKey(id)), true)),
+		/** The word that an answer went on is taken away, once its question is open again. */
+		unwoke: (id, generation) => quiet("unwoke", false, async () => (await redis.del(wokenKey(id, generation)), true)),
 		/** What a crash of this worker leaves of the job, for whoever finds it stalled: the closed run's result, and the answer to give back. */
 		mark: (queue, jobId, value) => quiet("mark", false, async () => (await redis.set(pausedRunKey(queue, jobId), JSON.stringify(value), "PX", PAUSE_ENDED_TTL_MS)) === "OK"),
 		unmark: (queue, jobId) => quiet("unmark", false, async () => (await redis.del(pausedRunKey(queue, jobId)), true)),
+		/**
+		 * How many of `jobIds`, the active jobs of `queue`, only wait in a paused sandbox: a restart closes those and need not wait for them. One that
+		 * goes on, or whose word that it waits is gone, is not among them, and a store that does not answer counts none.
+		 */
+		resting: (queue, jobIds) => quiet("resting", 0, async () => {
+			let resting = 0;
+			for (const jobId of jobIds) {
+				const text = await redis.get(pausedRunKey(queue, jobId));
+				const id = text === null ? null : JSON.parse(text)?.question?.id;
+				const view = QUESTION_ID.test(id ?? "") ? pauseViewOf(await redis.get(pauseKey(id))) : null;
+				if (view?.live === true && view.state !== "waking") resting += 1;
+			}
+			return resting;
+		}),
 		marked: async (queue, jobId) => {
 			const text = await redis.get(pausedRunKey(queue, jobId));
 			if (text === null) return null;

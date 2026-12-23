@@ -11027,15 +11027,15 @@ The sandbox of a run that asked a person waits, paused, for the answer (issue #1
   shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
 - **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
   reservation. It keeps its memory in the host budget, its files, its token and its secrets. Its idle limit, its stall limit and its time limit stand still.
-- **Locks.** One of `run.locks` is kept for at most 15 minutes, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
+- **Locks.** One of `run.locks` is kept for at most 15 minutes, over all the waits of one run, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
   (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
-- **Memory.** When a job is refused for memory, the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
+- **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
   a new container under what is left of every limit. One that keeps something shared is closed instead. Under 5% free on the disk of the job folders every one is closed.
 - **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token; the answer, taken once.
-  What is taken by others is waited for. What refuses closes the sandbox. The run is told how long it waited and what the default branch got.
-- **An answer is used once**: by the run that waited, or by the run queued for it. It is settled once, uses no round, and a wake is no second job in the day's count.
+  What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited and what the default branch got.
+- **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
 - **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
-  the question open, and an answer starts a new run. A worker never waits for one when it stops.
+  the question open, and an answer starts a new run. A worker never waits for one when it stops, and neither does a drained restart; both wait for a run that went on. A Valkey that does not answer delays no stop, cancel or limit.
 - **A question back to pi** goes to the same run, which answers and waits again, at most 5 times in a run.
 - **Where it cannot wait** (an older image, a venue that copies files or cannot freeze, no host budget, a credential nothing renews, an ask beside another call) the question ends the run as before, and the page says why.
 - **A person sees and decides.** The line under the question says its step and its time to every role. Keep a day longer (24 hours, 7 days in all) and Free it now are an operator's, never an agent's, free, previewed and audited.
@@ -11043,7 +11043,7 @@ The sandbox of a run that asked a person waits, paused, for the answer (issue #1
 - **Rationale**: 252 answers on the maintainer's deployment each started a run that cloned and read again what the one before it knew.
 - **Acceptance**: Given a flow with a secret that asked and was answered an hour later, the same run goes on, with no new clone, its processes alive and its limits unspent by the hour. Given a job in line for the slot, it starts while the question waits; given one that needs the memory, it
   starts once the sandbox sleeps. Given a test stack's lock, the next job starts within 16 minutes; given a turn-taking one, at once. Given the time is over, or its worker is killed at any step, the question is open or its answer queued, one run takes it, and what a wait holds of its cap is what the run used (a worker killed after the reserve and before the thaw leaves that reserve, as any crashed run does). Given an automation edited,
-  switched off or gone, nothing goes on in the sandbox (`worker/test/question-pause.test.mjs`, `question-pause-parts.test.mjs`, `question-pause-wiring.test.mjs`, `run-container-pause.test.mjs`, `processor-question.test.mjs`, `question-answer-pickup.test.mjs`, `image/runner/test/question-wait.test.mjs`,
+  switched off or gone, nothing goes on in the sandbox (`worker/test/question-pause.test.mjs`, `question-pause-parts.test.mjs`, `question-pause-wiring.test.mjs`, `question-pause-wakes.test.mjs`, `run-container-pause.test.mjs`, `processor-question.test.mjs`, `question-answer-pickup.test.mjs`, `image/runner/test/question-wait.test.mjs`,
   `admin/test/console-pause.test.mjs`, `.github/scripts/question-pause-smoke.mjs`).
 - **Traces to**: `DES-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `REQ-QUESTION-LIFECYCLE`, `REQ-AWAIT-INPUT`, `REQ-NAMED-LOCKS`, `REQ-HOST-BUDGET`, `REQ-SETTLED-ANSWERS`, `CONST-ISOLATION-CONTAINER-PER-JOB`
 

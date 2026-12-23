@@ -110,14 +110,21 @@ test("a loop restarted after local pause remains supervised", async () => {
 	assert.deepEqual(f.failures, [{ role: "shared", reason: "loop-ended" }]);
 });
 
-test("issue #1567: a job that left its slot is no active one, and its end takes off nothing more", async () => {
+test("issue #1567: a job that waits paused is no active one, its own end takes off nothing more, another's end its own, and one that works again counts again", async () => {
 	const f = fixture(), { w } = f.make();
-	const jobs = [w.processFn("waits", "t"), w.processFn("runs", "t")];
+	const jobs = ["waits", "runs"].map((id) => w.processFn({ id }, "t"));
 	assert.equal(f.snapshot()[0].active, 2);
-	f.supervisor.leftSlot("shared");
-	f.supervisor.leftSlot("nobody");
-	assert.equal(f.snapshot()[0].active, 1);
-	await Promise.all(jobs);
+	for (const [role, id] of [["shared", "waits"], ["shared", "waits"], ["nobody", "waits"]]) f.supervisor.waits(role, id, true);
+	assert.equal(f.snapshot()[0].active, 1, "said twice, it counts once");
+	f.supervisor.waits("shared", "waits", false);
+	assert.equal(f.snapshot()[0].active, 2, "it works again");
+	f.supervisor.waits("shared", "waits", true);
+	await jobs[1];
+	assert.equal(f.snapshot()[0].active, 0, "the job that ended took its own place off");
+	await jobs[0];
 	assert.equal(f.snapshot()[0].active, 0);
+	assert.equal(f.supervisor.stopping(), false);
+	f.supervisor.stop();
+	assert.equal(f.supervisor.stopping(), true);
 	await w.close();
 });

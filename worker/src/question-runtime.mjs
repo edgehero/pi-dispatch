@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -572,8 +572,49 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		return { ok: true, record: closed?.record ?? given.record, say: closed?.ok === true || given.already === true ? null : isTodo(given.record) ? TODO_GIVEN_BACK_COMMENT : given.record.returned.council === true ? COUNCIL_GIVEN_BACK_COMMENT : QUESTION_GIVEN_BACK_COMMENT };
 	};
 
+	/** Whether the run that asked `record`, and waited paused, has the answer to it now (issue #1567, `store.wake`). */
+	const askerHas = (record) => record?.state === "claimed" && record.answer?.continuation === record.askedRunId && Number.isSafeInteger(record.answer.startedAt);
+
+	/**
+	 * Issue #1567: what a paused sandbox left of `record`'s answer, for the run queued for it and for the sweep, so that every answer ends in a run
+	 * that read it or in a question that is open again. By `pauses.standing`: `{ woken }` where the run that asked read it; `{ busy }` while it may
+	 * still; `{ error }`; `{ back, record }` where it took the answer and never got as far as going on, so the queued run has it again; `{ reopened }`
+	 * where its job is over and nobody knows whether it read it: no run may have it then, so a person is asked again. `{}` for none of these.
+	 */
+	const settlePaused = async (record) => {
+		const { id, generation } = record;
+		const standing = await pauses.standing(id, generation);
+		if (standing === "woken") return { woken: true };
+		if (standing === "live") return { busy: true };
+		if (standing === "unread") return { error: "question-state-unavailable" };
+		const queued = questionContinuationJobId(record);
+		if (standing === "lost") return reopenLost(record, queued);
+		if (!askerHas(record)) return {};
+		const back = await store.wake({ id, generation, runId: record.askedRunId, undo: record.answer.startedAt, continuation: queued, others: true });
+		return back.ok === true ? { back: true, record: back.record } : back.error ? { error: back.error } : { busy: true };
+	};
+	/** The question of a run that was lost as it went on with the answer opens again, and its item hears it. Each step may have been done before. */
+	const reopenLost = async (record, queued = questionContinuationJobId(record)) => {
+		const { id, generation } = record;
+		if (askerHas(record)) {
+			const back = await store.wake({ id, generation, runId: record.askedRunId, undo: record.answer.startedAt, continuation: queued, keep: true });
+			if (back.error) return { error: back.error };
+		}
+		const given = await putBack({ id, jobId: queued, reason: "worker-abort" });
+		if (given.error) return { error: given.error };
+		if (given.ok) {
+			log("question_answer_lost", { id });
+			if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.record.returned?.council === true ? given.say : QUESTION_LOST_COMMENT)).catch(() => {});
+		}
+		// The word that it went on holds the queued run off until the question is open, and goes last.
+		await pauses.unwoke(id, generation);
+		return { reopened: true };
+	};
+
 	return {
 		store,
+		/** Issue #1567: `reopenLost` for the worker that finds a lost run's job (question-pause-ends.mjs). */
+		reopenLost,
 		/**
 		 * Issue #1567: whether this reply answers a question whose sandbox waits paused. It then starts no run of its own, so it needs no slot
 		 * and no memory, and must not ask for any: the sandbox it answers may hold the very memory it would wait for.
@@ -587,7 +628,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 
 		/**
 		 * At pickup. `{ pass: true }` for a job that answers nothing (it runs as it would have), `{ answered }`, `{ continuation }`,
-		 * `{ refused, record?, kept? }`, `{ busy: true }`, `{ woken: true }` (the paused run that asked took the answer itself, issue #1567), `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
+		 * `{ refused, record?, kept? }`, `{ busy: true }`, `{ woken: true }` (the paused run that asked took the answer itself, issue #1567), `{ reopened: true }` (it was lost as it did, so a person is asked again), `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
 		 * questions a forge comment can answer: one asked after it was written was not what it answered.
 		 */
 		async before(job, { queuedAt = null } = {}) {
@@ -598,16 +639,15 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			if (decided.rebind) return rebind(decided.rebind, decided.found);
 			// Issue #1567: the run that asked may still wait paused on this host or another, and then the answer is its own to take, or went to it.
 			if (pauses !== null && job.questionContinuation !== undefined && (decided.claim || decided.refused || decided.withdraw)) {
-				const standing = await pauses.standing(job.questionContinuation?.id, job.questionContinuation?.generation);
-				if (standing === "woken") return { woken: true, record: decided.record ?? decided.claim ?? decided.withdraw ?? null };
-				if (standing === "live") return { busy: true };
-				if (standing === "unread") return { error: "question-state-unavailable" };
-				// It took the answer and never went on: its worker died in between, or could not say so. Nothing ran, so this run has it again.
-				const { id, state, generation, askedRunId, answer } = decided.refused ? decided.record ?? {} : {};
-				if (state === "claimed" && generation === job.questionContinuation.generation && answer?.continuation === askedRunId && Number.isSafeInteger(answer.startedAt)) {
-					const back = await store.wake({ id, generation, runId: askedRunId, undo: answer.startedAt, continuation: typeof job.recoveryOf === "string" && job.recoveryOf !== "" ? job.recoveryOf : job.id });
-					return back.ok === true ? { busy: true } : back.error ? { error: back.error } : decided;
-				}
+				const record = decided.record ?? decided.claim ?? decided.withdraw ?? null;
+				const { id, generation } = job.questionContinuation ?? {};
+				// Of the ask this run was queued for alone: one asked again since is another's, and this run's own refusal says so.
+				const older = { woken: { woken: true }, lost: { woken: true }, live: { busy: true }, unread: { error: "question-state-unavailable" } };
+				const left = record?.id === id && record.generation === generation ? await settlePaused(record) : older[await pauses.standing(id, generation)] ?? {};
+				if (left.woken === true) return { woken: true, record };
+				if (left.reopened === true) return { reopened: true, record };
+				if (left.error !== undefined) return { error: left.error };
+				if (left.busy === true || left.back === true) return { busy: true };
 			}
 			if (decided.withdraw) {
 				const withdrawn = await store.withdraw({ id: decided.withdraw.id, cause: "policy", generation: decided.withdraw.generation });
@@ -771,15 +811,24 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			return policy.ok && policy.entry && asked !== undefined && askerRunDigest(policy.entry) === asked ? { ok: true } : { why: "changed" };
 		},
 
-		/** Issue #1567: the paused run `runId` takes the answer to its own question: the undo of that, or null where the queued run has it, or nobody could say. */
+		/**
+		 * Issue #1567: the paused run `runId` takes the answer to its own question: null where the queued run has it, or nobody could say, else
+		 * `{ goes, undo }`. `goes(job)` is the last word before anything runs with it, `job` the key of its queue job: false where it may not
+		 * have been written, and then nothing may run. `undo()` gives the answer back once nothing can run with it any more: false where the store did not answer.
+		 */
 		async wake({ record, runId }) {
 			const continuation = record.answer?.continuation;
-			const taken = await store.wake({ id: record.id, generation: record.generation, runId });
+			const at = { id: record.id, generation: record.generation, runId };
+			const taken = await store.wake(at);
 			if (taken.ok !== true) return null;
-			return async () => {
-				const back = await store.wake({ id: record.id, generation: record.generation, runId, undo: taken.record.answer.startedAt, continuation });
-				if (back.ok !== true) log("question_wake_kept", { code: back.error ?? back.refused ?? "unknown" });
-				return back.ok === true;
+			const { startedAt } = taken.record.answer;
+			return {
+				goes: async (job) => (await store.wake({ ...at, goes: { at: startedAt, job } })).ok === true,
+				async undo() {
+					const back = await store.wake({ ...at, undo: startedAt, continuation });
+					if (back.ok !== true) log("question_wake_kept", { code: back.error ?? back.refused ?? "unknown" });
+					return back.error === undefined;
+				},
 			};
 		},
 
@@ -856,6 +905,15 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				if (got.ok && !got.record && got.newer !== true) await store.forget(id);
 				if (!got.ok || !got.record) continue;
 				const record = got.record;
+				// Issue #1567: an answer the paused run that asked has, or had: the run queued for it asks this itself every few seconds, so here it is for one that is gone.
+				if (pauses !== null && askerHas(record)) {
+					const left = await settlePaused(record);
+					if (left.error !== undefined) counts.failures++;
+					if (left.reopened === true || left.back === true) counts.returned++;
+					// It read it, so there is nothing left to look at.
+					if (left.woken === true) await store.checked(id);
+					continue;
+				}
 				// Issue #1470: an answer taken by a run that ended and never gave it back, since the store did not answer then, or nobody
 				// was there to say it: judged by its job, in the store's own step, and never while that job waits or runs.
 				if (record.state === "answered" || record.state === "claimed") {
