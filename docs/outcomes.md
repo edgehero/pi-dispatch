@@ -48,27 +48,33 @@ open after 7 days stays `open`.
 ## What "stable" and "reverted" mean
 
 `stable` is 7 days after the merge with no revert seen and no failed check on the merge commit. A revert is a later commit on the
-default branch that names the merge commit in full. How a forge writes that depends on how you merge, so each way was measured
-before `stable` is said of it:
+default branch that names the merge commit in full. GitHub's Revert button names no commit when it takes a merge commit back, so
+there the merged pull request's own timeline is read as well: a pull request from a `revert-<number>-...` branch of the same
+repository, merged into the default branch afterwards, is that revert. How a forge writes a revert depends on how you merge, so
+each way was measured before `stable` is said of it:
 
 | Merged with | GitHub | Forgejo |
 |---|---|---|
 | Squash | `stable` | `unknown`: a revert merged by squash too loses the commit's name |
 | Rebase | `stable` | `unknown`: it does not look different from a squash |
 | Fast-forward | not offered | `stable` |
-| Merge commit | `unknown`: the Revert button names no commit | `stable` |
+| Merge commit | `stable` | `stable` |
 
 Where it reads `unknown`, a revert that does name the commit is still found, and failed checks are still said. GitLab and Azure
 DevOps runs are not followed yet.
 
-A repository on GitHub that writes the pull request's own text into a squash can lose the commit's name in the same way.
+A repository on GitHub that writes the pull request's own text into a squash can lose the commit's name in the same way: a revert
+made by hand and merged like that is not seen.
 
 ## Limits
 
 - **Somebody has to be able to read it.** The follower reads with the jobs' own credential. Where that may not read checks or
   commits, the field says so.
-- **A retried attempt's cost.** The history keeps one record a run, so what an attempt cost that was tried again under the same
-  id is only in the run's settled dollars, where a dollar limit counted them.
+- **A retried run has no known cost.** The history keeps one record a run, and a run that was tried again, or picked up after its
+  worker stalled, has the last attempt's cost on it alone. Its pull request is left out of the cost per merged pull request, and
+  the numbers say that a cost is not known.
+- **Another host's short history.** The runs of your other hosts are read from Valkey, which may reach back less far than the files
+  here. Where it begins after what you are shown, the numbers say that the run history is partial.
 - **Losing Valkey loses it.** The records are kept nowhere else. What is lost is said as a gap, never as fewer runs.
 
 ## Turning it off
