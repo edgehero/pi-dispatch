@@ -118,7 +118,7 @@ test("every verdict over the pending-answer scan, the Chat panel's own (parkedVe
 test("the form's fields are the parked-answer action's own, as the script and the planner read them; one solid button, the answer kind", () => {
   const out = draw("operator", row("gh-1"), { parkedChecks: { "gh-1": OK } });
   const fields = ACTIONS.find((a) => a.name === "parked-answer").fields;
-  assert.deepEqual([...fields], ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"]);
+  assert.deepEqual([...fields], ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"]);
   const [form] = forms(out);
   const names = [...form.matchAll(/\sname="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names.sort(), ["jobId", "text"], "an answer in words carries text and its run; a decision, a choice and a draft are other branches");

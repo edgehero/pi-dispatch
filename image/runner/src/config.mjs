@@ -111,6 +111,10 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1470: whether await_human_input also offers a To do (cue `action` with options `todo`), which only a worker
 		// that reads one writes beside PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for byte what they were.
 		requestTodo: parseRequestTodo(env, "PI_REQUEST_TODO", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Issue #1566: whether await_human_input also offers a set, several questions asked in one call and answered together,
+		// which only a worker that reads one writes beside PI_REQUEST_FIELDS. `false` keeps the tool's schema and words byte for
+		// byte what they were.
+		requestQuestions: parseRequestQuestions(env, "PI_REQUEST_QUESTIONS", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -367,6 +371,17 @@ function parseRequestTodo(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a To do, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a To do reads a question's request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_QUESTIONS: the worker's own per-job input (issue #1566), "1" or absent. A runner offers a set of
+// questions only then: a worker of an earlier release refuses a request with a key it does not know, so a set sent to it would
+// be one nobody sees. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestQuestions(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a set of questions, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads a set of questions reads a question's request fields too`);
 	return true;
 }
 

@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -20,11 +20,33 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * The six properties, types only, each bound in its description. `kind` is "question" or "approval". Issue #1356: a
  * question's `summary` joins them first when `summary` is offered (PI_REQUEST_SUMMARY); an approval's summary is its
  * tool's own required argument. Issue #1405: a detail's `images` when `images` is offered (PI_REQUEST_IMAGES). Issue #1470: a
- * question's `todo` when `todo` is offered (PI_REQUEST_TODO).
+ * question's `todo` when `todo` is offered (PI_REQUEST_TODO). Issue #1566: a set, `questions`, when `questions` is offered
+ * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once.
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, questions = false }) {
 	const approval = kind === "approval";
+	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
 	return {
+		...(questions === true && !approval
+			? {
+					questions: {
+						type: "array",
+						description: `With options free-text only, everything you ask in this call, 1 to ${REQUEST_QUESTIONS_MAX} questions a person answers together. Each has a key (lower case letters, digits and dashes, 24 at most), a name for its tab (${REQUEST_QUESTION_NAME_MAX} characters at most) and the question in one line (${REQUEST_QUESTION_LINE_MAX} at most); and where they help: text, what a person needs to know before they choose (${REQUEST_QUESTION_TEXT_MAX} at most); details, at most ${REQUEST_SET_DETAILS_MAX}, as the request's own but with a body of ${n(REQUEST_SET_DETAIL_BODY_MAX)} at most; choices, at most ${REQUEST_SET_CHOICES_MAX}, each a key, a label (${REQUEST_CHOICE_LABEL_MAX} at most), a note that tells it from the others (${REQUEST_NOTE_MAX} at most), why a person would take it (${REQUEST_CHOICE_WHY_MAX} at most), what you do next in effect (${REQUEST_EFFECT_MAX} at most) and how to go back in undo (${REQUEST_UNDO_MAX} at most); and suggested, the key of the choice you would take.`,
+						items: {
+							type: "object",
+							properties: {
+								key: text,
+								name: text,
+								question: text,
+								text,
+								details: { type: "array", items: { type: "object", properties: { title: text, body: text, ...shown } } },
+								choices: { type: "array", items: { type: "object", properties: { key: text, label: text, note: text, why: text, effect: text, undo: text } } },
+								suggested: text,
+							},
+						},
+					},
+				}
+			: {}),
 		...(summary === true && !approval
 			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
 			: {}),
@@ -77,6 +99,20 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 
 /** The words await_human_input adds when a question's summary is offered too (issue #1356). A test pins them, word for word. */
 export const REQUEST_SUMMARY_WORDS = "Say what you ask in a few sentences in summary, which a person reads first.";
+
+/**
+ * The words await_human_input adds when a set is offered (issue #1566): that everything is asked at once, since each question
+ * asked later is another run that waits for the same person. A test pins them, word for word.
+ */
+export const REQUEST_QUESTIONS_WORDS = [
+	"Before you ask, find everything in this task that needs a person, and ask it all in this one call: give questions, each",
+	"with its own choices where you know them, and a person answers them together before one next run starts. Never keep a",
+	"question for later, and never ask what the issue, the repository or an earlier answer already says. Leave question out:",
+	"it is written from the set. Say in suggested which choice you would take, and leave it out where the choice is the",
+	"person's alone. A person can answer any of them in their own words, or ask you something first: then ask what is still",
+	"open again under the same key, with what they asked answered in that question's text. In the comment you post, number the",
+	"questions as you list them here and name each choice's key, so one reply can answer them all.",
+].join(" ");
 
 /**
  * The words await_human_input adds when a To do is offered (issue #1470): when one is right, that pi never buys, books or

@@ -1,6 +1,7 @@
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { makeSandboxService, SANDBOX_END_TIMEOUT, SANDBOX_END_UNCONFIRMED } from "../src/sandbox-data.mjs";
 import { restoreLines } from "../src/console/backup-words.mjs";
+import { ANSWERS as SET_ANSWERS, ANSWER_TEXT as SET_ANSWER_TEXT, SET as QUESTION_SET } from "./helpers/question-set-goldens.mjs";
 import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
@@ -508,8 +509,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-fork": ["jobId", "entry", "position", "point", "provider", "model", "thinking", "message"],
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
-    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice"], "question-withdraw": ["questionId", "generation"],
+    rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers"], "question-withdraw": ["questionId", "generation"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
@@ -4507,6 +4508,8 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
     "gh-2f6a": plan("gh-2f6a", "Chosen: per-key (Per API key)", { ask: "Per API key, or per account? The issue mentions both.", said: { decision: null, label: "Per API key", words: null } }),
     "gh-7b21": plan("gh-7b21", "/approve", { ask: "Raise this task's limit from $5.00 to $8.00 to finish 14 flaky tests?", said: { decision: "approved", label: null, words: null, action: "budget-raise", raiseUsd: 8 }, runFields: { ...runFields, secretsProfile: "web-prod", maxCostUsd: "5.00" }, approval: { requestId: "7b".repeat(32), action: "budget-raise", decision: "approved", cap: 8 }, reserve: { slots: 1, dollarsMicros: 8_000_000, capMicros: 8_000_000, zeroRated: false } }),
   };
+  // Issue #1566: and of a set's answers, all three sent as one.
+  const setPlan = plan("gh-2f6a", SET_ANSWER_TEXT, { ask: QUESTION_SET.map((q, i) => `${i + 1}. ${q.question}`).join(" "), said: { decision: null, label: null, words: null, set: { asks: false, questions: 3 } } });
   // Issue #1240: and Decide now's, on the question a council votes on.
   const council = "c4".repeat(32);
   const take = { plan: { kind: "council-take-over", council, project: "web", jobId: `council-${council.slice(0, 40)}`, item: "github:acme/web#540", runId: "gh-5401", voting: true, overdue: false, voted: 2, capMicros: 300_000, minutes: 5 } };
@@ -4515,13 +4518,15 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const todoPlan = { id: "93".repeat(32), generation: 1, forge: "github", target: "acme/docs#93", askedRunId: "gh-5b3e" };
   const planTodoReport = async () => ({ ...todoAsk, plan: { kind: "question-answer", todo: true, ...todoPlan, queue: "pi-jobs", report: { outcome: "done", reference: "BX-2207", date: "2026-10-08", note: "21 minutes on the test." }, leftOut: [], steps: 3, ticked: 1, job: { trigger: { comment: { body: "Done.\nReference: BX-2207\nDate: 2026-10-08\nNote: 21 minutes on the test." } } }, runFields: { flow: "answer", model: "openrouter/qwen/qwen3-coder", maxCostUsd: "1.00" }, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } });
   const planTodoChange = async () => ({ plan: { kind: "todo-hold", change: "hold", ...todoPlan, holdKind: "ordered", until: Date.parse("2026-10-10T00:00:00Z"), note: "order BX-2207" } });
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId }) => plans[jobId], planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: {} } });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId, answers }) => (answers === undefined ? plans[jobId] : setPlan), planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: {} } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
   const ops = await c.cookieFor(token);
   const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html, report: (await c.act("todo-report", { questionId: todoPlan.id, generation: 1, outcome: "done" }, ops)).json().html, order: (await c.act("todo-hold", { questionId: todoPlan.id, generation: 1, hold: "ordered", day: "2026-10-10" }, ops)).json().html };
   assert.ok(drawn.report.includes("Report the To do on docs#93 as done") && drawn.report.includes("Report it for up to $1.00") && drawn.order.includes("Wait until Sat 10 Oct"), JSON.stringify([drawn.report, drawn.order]));
+  drawn.set = (await c.act("parked-answer", { jobId: "gh-2f6a", answers: SET_ANSWERS }, ops)).json().html;
+  assert.ok(drawn.set.includes("Answer all 3 questions on api#131") && drawn.set.includes("3. Start, in my own words: On 1 Feb, with a mail to customers first"), drawn.set);
   assert.ok(drawn.take.includes("Decide web#540 (gh-5401) yourself, as ops") && drawn.take.includes("data-waits"), drawn.take);
   assert.ok(drawn.choice.includes("Chosen: per-key (Per API key)") && drawn.choice.includes("Answer api#131: Per API key") && drawn.approval.includes("Approve web#415&#39;s raise to $8.00"), JSON.stringify(drawn));
   // Issue #1358: and New task's, over the card's own words, which its dialog opens under its form.
@@ -5849,7 +5854,7 @@ test("parked-answer on Valkey: the queued job is the plan's, by the session's to
     // A body naming its own author is refused by name (issue #737): `by` is the session's, never the body's.
     const claimed = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>`, by: "mallory" });
     assert.equal(claimed.status, 400);
-    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, draftRunId, draftDigest only; by is not one of them, so nothing was changed");
+    assert.equal(claimed.json().error, "parked-answer takes jobId, text, decision, choice, answers, draftRunId, draftDigest only; by is not one of them, so nothing was changed");
     const p = await c.act("parked-answer", { jobId, text: `${ANSWER}\n<b>bold</b>` });
     assert.equal(p.status, 200, p.text);
     const pj = p.json();

@@ -24,6 +24,10 @@
  * and never by an address: the console draws it from its own kept-file route, so nothing a model wrote is ever fetched.
  * Whether that file was kept and is an image is judged once it is, by the worker (`request-images.mjs`), never here.
  *
+ * A SET (issue #1566) is several questions asked in one call and answered together: `questions`, on a free-text question
+ * alone, sent only under PI_REQUEST_QUESTIONS. Its answer is one text, as a free-text question's is, so every store, forge
+ * comment and older reader takes it as it is, and `questionSetText` writes the question's own text from the set.
+ *
  * A TO DO (issue #1470) is a question for what only a person can do outside pi-dispatch. What it adds is one object, `todo`,
  * judged here like every field and sent only under PI_REQUEST_TODO. Its cost is two strings, an amount and a currency, and
  * the word that it is an estimate: never a number anything adds up.
@@ -108,6 +112,27 @@ export const REQUEST_TODO_REPORT_NAME_MAX = 40;
 /** What a To do's `effects` may say something of: the two things a person can report. */
 export const REQUEST_TODO_EFFECTS = Object.freeze(["done", "cannot"]);
 export const REQUEST_TODO_FOR_MAX = 60;
+
+/**
+ * A set (issue #1566): 1 to 5 questions a person answers together. Each has a name for its tab, the question in one line, a text
+ * and details of its own, and up to 4 choices beside a person's own words, which every question takes. A choice says one line
+ * about itself (`note`), why a person would take it (`why`), what pi does next (`effect`) and what to do if it is wrong
+ * (`undo`). `suggested` names the choice pi would take; a question without one is the person's alone to decide. The bounds are
+ * a step below a single question's, so five full questions and the rest of a request stay inside the question file and the
+ * record's private request (`QUESTION_REQUEST_MAX_BYTES`).
+ */
+export const REQUEST_QUESTIONS_MAX = 5;
+export const REQUEST_QUESTION_KEYS = Object.freeze(["key", "name", "question", "text", "details", "choices", "suggested"]);
+export const REQUEST_QUESTION_NAME_MAX = 20;
+export const REQUEST_QUESTION_LINE_MAX = 200;
+export const REQUEST_QUESTION_TEXT_MAX = 600;
+export const REQUEST_SET_DETAILS_MAX = 2;
+export const REQUEST_SET_DETAIL_BODY_MAX = 1500;
+export const REQUEST_SET_CHOICES_MAX = 4;
+export const REQUEST_SET_CHOICE_KEYS = Object.freeze(["key", "label", "note", "why", "effect", "undo"]);
+export const REQUEST_NOTE_MAX = 60;
+export const REQUEST_CHOICE_WHY_MAX = 280;
+export const REQUEST_UNDO_MAX = 140;
 
 /** The forges a ref is judged for: the worker's `FORGE_KINDS`, restated for the leaf's reason. */
 export const REQUEST_FORGE_KINDS = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
@@ -211,6 +236,66 @@ function todoProblems(todo, { wire = false } = {}) {
 			}
 		}
 	}
+	return out;
+}
+
+/** The problems with one list of details: how many, each one's title, body and images. `max` is a request's or a set question's. */
+function detailProblems(path, details, { max, bodyMax, keys }) {
+	if (!Array.isArray(details)) return [`${path} is a list.`];
+	const out = [];
+	if (details.length > max) out.push(`${path} holds at most ${max}.`);
+	details.slice(0, max).forEach((detail, i) => {
+		if (!isObject(detail) || unknownKeys(detail, keys)) return void out.push(`${path}[${i}] is ${shape(keys)}.`);
+		const title = textProblem(`${path}[${i}].title`, detail.title, { max: REQUEST_DETAIL_TITLE_MAX });
+		if (title) out.push(title);
+		const body = textProblem(`${path}[${i}].body`, detail.body, { max: bodyMax, body: true });
+		if (body) out.push(body);
+		if (detail.images !== undefined) out.push(...imageProblems(`${path}[${i}].images`, detail.images));
+	});
+	return out;
+}
+
+/** How many images a list of details names. */
+const imagesIn = (details) => (Array.isArray(details) ? details : []).reduce((n, detail) => n + (isObject(detail) && Array.isArray(detail.images) ? detail.images.length : 0), 0);
+
+/** The problems with a set's questions (issue #1566), as sentences, in order. `detailKeys` is what a detail of this runner may hold. */
+function setProblems(questions, detailKeys) {
+	if (!Array.isArray(questions)) return ["questions is a list."];
+	const out = [];
+	if (questions.length < 1 || questions.length > REQUEST_QUESTIONS_MAX) out.push(`questions holds 1 to ${REQUEST_QUESTIONS_MAX}.`);
+	const seen = [];
+	questions.slice(0, REQUEST_QUESTIONS_MAX).forEach((q, i) => {
+		const at = `questions[${i}]`;
+		if (!isObject(q) || unknownKeys(q, REQUEST_QUESTION_KEYS)) return void out.push(`${at} is ${shape(REQUEST_QUESTION_KEYS)}.`);
+		if (typeof q.key !== "string" || !REQUEST_CHOICE_KEY_RE.test(q.key)) out.push(`${at}.key is lower case letters, digits and dashes, starting with a letter, 24 at most.`);
+		else if (seen.includes(q.key)) out.push(`${at}.key repeats an earlier key.`);
+		else seen.push(q.key);
+		for (const [field, max, required, body] of [["name", REQUEST_QUESTION_NAME_MAX, true, false], ["question", REQUEST_QUESTION_LINE_MAX, true, false], ["text", REQUEST_QUESTION_TEXT_MAX, false, true]]) {
+			const problem = textProblem(`${at}.${field}`, q[field], { max, required, body });
+			if (problem) out.push(problem);
+		}
+		if (q.details !== undefined) out.push(...detailProblems(`${at}.details`, q.details, { max: REQUEST_SET_DETAILS_MAX, bodyMax: REQUEST_SET_DETAIL_BODY_MAX, keys: detailKeys }));
+		const keys = [];
+		if (q.choices !== undefined) {
+			if (!Array.isArray(q.choices)) out.push(`${at}.choices is a list.`);
+			else {
+				if (q.choices.length > REQUEST_SET_CHOICES_MAX) out.push(`${at}.choices holds at most ${REQUEST_SET_CHOICES_MAX}.`);
+				q.choices.slice(0, REQUEST_SET_CHOICES_MAX).forEach((choice, k) => {
+					const on = `${at}.choices[${k}]`;
+					if (!isObject(choice) || unknownKeys(choice, REQUEST_SET_CHOICE_KEYS)) return void out.push(`${on} is ${shape(REQUEST_SET_CHOICE_KEYS)}.`);
+					if (typeof choice.key !== "string" || !REQUEST_CHOICE_KEY_RE.test(choice.key)) out.push(`${on}.key is lower case letters, digits and dashes, starting with a letter, 24 at most.`);
+					else if (keys.includes(choice.key)) out.push(`${on}.key repeats an earlier key.`);
+					else keys.push(choice.key);
+					for (const [field, max, required] of [["label", REQUEST_CHOICE_LABEL_MAX, true], ["note", REQUEST_NOTE_MAX, false], ["why", REQUEST_CHOICE_WHY_MAX, false], ["effect", REQUEST_EFFECT_MAX, false], ["undo", REQUEST_UNDO_MAX, false]]) {
+						const problem = textProblem(`${on}.${field}`, choice[field], { max, required, trim: field === "label" });
+						if (problem) out.push(problem);
+					}
+				});
+			}
+		}
+		if (q.suggested !== undefined && (typeof q.suggested !== "string" || !keys.includes(q.suggested))) out.push(`${at}.suggested names no choice of this question.`);
+	});
+	if (questions.reduce((n, q) => n + imagesIn(q?.details), 0) > REQUEST_IMAGES_MAX) out.push(`questions show at most ${REQUEST_IMAGES_MAX} images in all.`);
 	return out;
 }
 
@@ -343,6 +428,13 @@ export function requestFieldProblems(args, ctx = {}) {
 		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true }));
 	}
 
+	// Issue #1566: a set, on a free-text question alone. Its details stand with the question each explains.
+	if (args.questions !== undefined) {
+		if (approval || options !== "free-text") out.push("questions comes with options free-text, and only with it.");
+		else out.push(...setProblems(args.questions, detailKeys));
+		if (args.details !== undefined) out.push("details go in each question of a set, not beside it.");
+	}
+
 	if (args.priority !== undefined && !REQUEST_PRIORITIES.includes(args.priority)) out.push(`priority is one of ${REQUEST_PRIORITIES.join(", ")}.`);
 
 	if (args.blocks !== undefined) {
@@ -398,21 +490,9 @@ export function requestFieldProblems(args, ctx = {}) {
 		}
 	}
 
-	if (args.details !== undefined) {
-		if (!Array.isArray(args.details)) out.push("details is a list.");
-		else {
-			if (args.details.length > REQUEST_DETAILS_MAX) out.push(`details holds at most ${REQUEST_DETAILS_MAX}.`);
-			args.details.slice(0, REQUEST_DETAILS_MAX).forEach((detail, i) => {
-				if (!isObject(detail) || unknownKeys(detail, detailKeys)) return void out.push(`details[${i}] is ${shape(detailKeys)}.`);
-				const title = textProblem(`details[${i}].title`, detail.title, { max: REQUEST_DETAIL_TITLE_MAX });
-				if (title) out.push(title);
-				const body = textProblem(`details[${i}].body`, detail.body, { max: REQUEST_DETAIL_BODY_MAX, body: true });
-				if (body) out.push(body);
-				if (detail.images !== undefined) out.push(...imageProblems(`details[${i}].images`, detail.images));
-			});
-			const images = args.details.reduce((n, detail) => n + (isObject(detail) && Array.isArray(detail.images) ? detail.images.length : 0), 0);
-			if (images > REQUEST_IMAGES_MAX) out.push(`details hold at most ${REQUEST_IMAGES_MAX} images in all.`);
-		}
+	if (args.details !== undefined && args.questions === undefined) {
+		out.push(...detailProblems("details", args.details, { max: REQUEST_DETAILS_MAX, bodyMax: REQUEST_DETAIL_BODY_MAX, keys: detailKeys }));
+		if (imagesIn(args.details) > REQUEST_IMAGES_MAX) out.push(`details hold at most ${REQUEST_IMAGES_MAX} images in all.`);
 	}
 
 	if (args.links !== undefined) {
@@ -450,6 +530,32 @@ function pickTodo(todo) {
 	return Object.keys(out).length > 0 ? out : null;
 }
 
+/** One list of details as sent, an empty image list left out. */
+const pickDetails = (details) => details.map((d) => ({ title: d.title, body: d.body, ...(Array.isArray(d.images) && d.images.length > 0 ? { images: d.images.map((image) => ({ file: image.file, caption: image.caption })) } : {}) }));
+
+/** A set's questions as the runner hands them over (issue #1566): the parts sent alone, an empty list as none. */
+function pickQuestions(questions) {
+	return questions.map((q) => ({
+		key: q.key,
+		name: q.name,
+		question: q.question,
+		...(q.text !== undefined ? { text: q.text } : {}),
+		...(Array.isArray(q.details) && q.details.length > 0 ? { details: pickDetails(q.details) } : {}),
+		...(Array.isArray(q.choices) && q.choices.length > 0 ? { choices: q.choices.map((c) => ({ ...Object.fromEntries(REQUEST_SET_CHOICE_KEYS.filter((key) => c[key] !== undefined).map((key) => [key, c[key]])), label: c.label.trim() })) } : {}),
+		...(q.suggested !== undefined ? { suggested: q.suggested } : {}),
+	}));
+}
+
+/**
+ * A set as one text (issue #1566): what the next run, a forge reader, an answer rule and a console of an earlier release read
+ * of it. Every question with its name, its choices by key and label, and the one pi suggests. The longest set the bounds let
+ * through is under 3,000 characters, inside the question's own bound of 4,000 (`worker/test/request-contract.test.mjs`).
+ */
+export function questionSetText(questions) {
+	const one = (q, i) => [`${i + 1}. ${q.name}: ${q.question}`, ...(q.choices ?? []).map((c) => `   ${c.key}: ${c.label}${c.key === q.suggested ? " (suggested)" : ""}`)].join("\n");
+	return [questions.length === 1 ? "One question, with its choices or in your own words." : `${questions.length} questions, answered together. Each takes a choice or your own words.`, ...questions.map(one)].join("\n\n");
+}
+
 /**
  * The request fields of a call, as the runner hands them over (the "wire form"), or null when the call sent none. Only
  * the fields sent appear, and an empty list counts as not sent. An approval keeps its `choices` (`{ key, label, effect? }`);
@@ -474,15 +580,16 @@ export function pickRequestFields(args, { kind } = {}) {
 		}
 	}
 	if (args.recommendation !== undefined) out.recommendation = { choice: args.recommendation.choice, sure: args.recommendation.sure, why: args.recommendation.why, ...(args.recommendation.change !== undefined ? { change: args.recommendation.change } : {}) };
-	if (Array.isArray(args.details) && args.details.length > 0) out.details = args.details.map((d) => ({ title: d.title, body: d.body, ...(Array.isArray(d.images) && d.images.length > 0 ? { images: d.images.map((image) => ({ file: image.file, caption: image.caption })) } : {}) }));
+	if (kind !== "approval" && Array.isArray(args.questions) && args.questions.length > 0) out.questions = pickQuestions(args.questions);
+	if (Array.isArray(args.details) && args.details.length > 0) out.details = pickDetails(args.details);
 	if (Array.isArray(args.links) && args.links.length > 0) out.links = args.links.map((l) => ({ label: l.label, url: l.url }));
 	return Object.keys(out).length > 0 ? out : null;
 }
 
 // Issue #1356: a question's wire form also carries `summary`, sent only by a runner whose worker wrote PI_REQUEST_SUMMARY,
 // since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
-// terms, only under PI_REQUEST_TODO.
-const WIRE_KEYS = Object.freeze({ question: ["summary", "todo", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "todo", "questions", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as
@@ -498,6 +605,7 @@ export function requestWireProblems(request, ctx = {}) {
 	// wrote; the stores' scripts would re-encode it as an object, too.
 	const empty = ["blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
 	if (Array.isArray(request.details)) request.details.forEach((detail, i) => { if (Array.isArray(detail?.images) && detail.images.length === 0) empty.push(`details[${i}].images`); });
+	if (Array.isArray(request.questions)) request.questions.forEach((q, i) => { for (const field of ["details", "choices"]) if (Array.isArray(q?.[field]) && q[field].length === 0) empty.push(`questions[${i}].${field}`); });
 	if (isObject(request.todo)) {
 		if (Object.keys(request.todo).length === 0) empty.push("todo");
 		if (Array.isArray(request.todo.steps) && request.todo.steps.length === 0) empty.push("todo.steps");
@@ -512,15 +620,24 @@ export function requestWireProblems(request, ctx = {}) {
 	return requestFieldProblems(merged, { ...ctx, kind, wire: true });
 }
 
+/** Every detail a request holds: its own, or in a set (issue #1566) each question's, in order. */
+export function requestDetailsOf(request) {
+	const own = Array.isArray(request?.details) ? request.details : [];
+	return [...own, ...(Array.isArray(request?.questions) ? request.questions : []).flatMap((q) => (Array.isArray(q?.details) ? q.details : []))];
+}
+
 /**
  * The run record's whole share of a request (INT-RUN-HISTORY-FILE-CONTRACT): its priority and how many blocks, choices,
  * details and links it carries, and, where it shows any, how many images (issue #1405: one held back is not shown, so not
- * counted, as a link held back is not). No text, no key, no name, no address.
+ * counted, as a link held back is not). A set (issue #1566) says how many `questions` it holds; what each of them holds is not
+ * counted, since a reader of an earlier release takes no record with more choices or details than one question may have. No
+ * text, no key, no name, no address.
  */
 export function requestCounts(request, { choices = 0 } = {}) {
 	const n = (list) => (Array.isArray(list) ? list.length : 0);
-	const images = (Array.isArray(request?.details) ? request.details : []).reduce((sum, detail) => sum + (Array.isArray(detail?.images) ? detail.images.filter((image) => image?.held === undefined).length : 0), 0);
-	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links), ...(images > 0 ? { images } : {}) };
+	const questions = n(request?.questions);
+	const images = requestDetailsOf(request).reduce((sum, detail) => sum + (Array.isArray(detail?.images) ? detail.images.filter((image) => image?.held === undefined).length : 0), 0);
+	return { priority: REQUEST_PRIORITIES.includes(request?.priority) ? request.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(request?.blocks), choices: Math.max(n(request?.choices), choices), details: n(request?.details), links: n(request?.links), ...(images > 0 ? { images } : {}), ...(questions > 0 ? { questions } : {}) };
 }
 
 /**

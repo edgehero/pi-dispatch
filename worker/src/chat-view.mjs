@@ -38,6 +38,7 @@
  * never a transcript), a read-only console, a run whose trigger did not arm steering, and an armed run whose inbox is
  * closed each have their own sentence (`editorAvailability`), so a missing box is never mistaken for a broken one.
  */
+import { parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
 import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
@@ -712,7 +713,8 @@ export function todoLines(todo) {
  * action for the run's job, previewed and confirmed on screen. A refusal is printed as the console sent it, and the
  * editor stays for another try. Resolves `{answered: true, result}` or `{detached: true}`. Issue #1470: an open To do takes its
  * own commands (`parseTodoInput`), each the console action it names; a tick, a hold or a release leaves it open and keeps the
- * view, with the To do as it then is, and a report resolves as an answer does.
+ * view, with the To do as it then is, and a report resolves as an answer does. Issue #1566: an open set takes commands too
+ * (`parseSetInput`), which gather an answer for each question here; only /send asks the console, for all of them as one answer.
  */
 export async function runReplyView({ client, info, who, question, pi, terminal, theme = chatTheme(), onScreen = () => {}, proc = process }) {
 	let finished = false;
@@ -734,6 +736,9 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	const todo = isTodo(info?.question) && info.question.state === "open" ? info.question : null;
 	// Its last report, where that report's run did not start: what `/again` sends.
 	let last = info?.todo?.returned ?? null;
+	// Issue #1566: an open set, answered one question at a time and sent as one; `given` is what was answered so far.
+	const set = info?.question?.state === "open" ? questionSetOf({ questions: info?.set }) : null;
+	let given = {};
 	const choiceKeys = Array.isArray(choosing?.choiceKeys) ? choosing.choiceKeys.filter((key) => typeof key === "string") : [];
 	const screen = makeChatScreen({ pi, terminal, theme, proc, onDetach: () => finish({ detached: true }), onSubmit: (text) => void submit(text) });
 	onScreen(screen);
@@ -759,6 +764,21 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					if (fresh?.todo) screen.addBlock("the To do now", todoLines({ ...fresh.todo, text: null }).trim());
 					return screen.setNotice(`${got.unchanged ? lines[0] ?? "Nothing was changed" : got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
 				}
+			}
+			else if (set) {
+				const typed = parseSetInput(text, set, given);
+				if (typed.refusal) {
+					keep();
+					return screen.setNotice(typed.refusal, "bad");
+				}
+				if (typed.given) {
+					given = typed.given;
+					screen.addBlock("your answers so far", setLines(set, given));
+					const left = set.filter((q) => given[q.key] === undefined).length;
+					return screen.setNotice(left === 0 ? "Every question has an answer: /send previews them all." : `${left} of ${set.length} still open.`, "accent");
+				}
+				// Judged by the console's planner, which refuses one that is still open by its name; nothing is sent before its preview.
+				got = await client.act(fresh ? "question-answer" : "parked-answer", { ...(fresh ? { questionId: fresh.id, generation: fresh.generation } : { jobId }), answers: typed.send }, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
 			}
 			// Issue #1165: a choice question takes `/choose <key>` alone: on its record in fresh mode, as the parked run's
 			// answer in resume mode, where the console sends the choice and its label as the reply.
@@ -800,10 +820,11 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	const approval = info?.run?.reason === "awaiting-approval" ? info.run.approval : null;
 	if (approval) screen.addBlock("approval gate", `${approval.action}\n${approval.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}`);
 	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) || "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
+	else if (set) screen.addBlock(set.length === 1 ? "the run asked" : `the run asked ${set.length} questions`, setLines(set, given));
 	else if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");
 	screen.setEditor(editorAvailability({ mode: "reply", who, info }));
-	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : todo ? `${TODO_COMMANDS.join(". ")}. Enter previews each; Ctrl+C leaves it as it is.` : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
+	screen.setNotice(screen.editorShown ? approval ? "Type /approve, /decline [reason], or a question (no approval). Enter previews it; Ctrl+C leaves without deciding." : todo ? `${TODO_COMMANDS.join(". ")}. Enter previews each; Ctrl+C leaves it as it is.` : set ? `${SET_COMMANDS.join(". ")}. Ctrl+C leaves without answering.` : choosing ? `Type /choose and one of the question's keys${choiceKeys.length > 0 ? ` (${choiceKeys.join(", ")})` : ""}: Enter previews it. Ctrl+C leaves without answering.` : fresh?.options === "approve-decline" ? "Type /approve or /decline [reason]: Enter previews it, and the answer starts a new run of the flow that asked. Ctrl+C leaves without deciding." : "Type the answer: Enter previews it, Shift+Enter starts a new line, Ctrl+C leaves without answering." : "Ctrl+C leaves.");
 	screen.start();
 	return result;
 }

@@ -13,12 +13,14 @@
 import { join } from "node:path";
 import { ARTIFACT_IMAGE_TYPES } from "./artifacts-record.mjs";
 import { readQuestionHandoff } from "./question-runtime.mjs";
+import { requestDetailsOf } from "./request-contract.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 
 /** Where the runner left the request it parked with: the session folder of the job, by whichever name its venue gave it. */
 export const requestHandoffDir = (prepared) => prepared?.session?.hostDir ?? prepared?.live?.hostDir ?? join(prepared?.jobDir ?? "", "session");
 
-const namesOf = (request) => (Array.isArray(request?.details) ? request.details : []).flatMap((detail) => (Array.isArray(detail?.images) ? detail.images : []).map((image) => image?.file)).filter((name) => typeof name === "string");
+// Issue #1566: a set's images stand in the details of its questions.
+const namesOf = (request) => requestDetailsOf(request).flatMap((detail) => (Array.isArray(detail?.images) ? detail.images : []).map((image) => image?.file)).filter((name) => typeof name === "string");
 
 /**
  * What the request of the attempt that ended with `result` names of its files: `{ names, every, why? }`. The question file
@@ -71,7 +73,8 @@ export function settleRequestImages(request, { kept = null, host = null } = {}) 
 		shown += 1;
 		return { file: image.file, caption: image.caption, size: file.size };
 	};
-	const out = { ...request, details: request.details.map((detail) => (Array.isArray(detail.images) ? { ...detail, images: detail.images.map(settle) } : detail)) };
+	const settled = (holder) => (Array.isArray(holder.details) ? { ...holder, details: holder.details.map((detail) => (Array.isArray(detail.images) ? { ...detail, images: detail.images.map(settle) } : detail)) } : holder);
+	const out = { ...settled(request), ...(Array.isArray(request.questions) ? { questions: request.questions.map(settled) } : {}) };
 	if (shown > 0 && typeof host === "string" && host !== "") out.imagesHost = host;
 	if (Object.keys(heldImages).length > 0) out.held = { secrets: 0, links: 0, ...(request.held ?? {}), images: heldImages };
 	return out;

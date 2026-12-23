@@ -38,7 +38,8 @@ import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract"
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
-import { askStands, makeQuestionStore, questionChoicesOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, makeQuestionStore, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
@@ -2366,6 +2367,9 @@ export function parkedAnswerRefusalOf({ jobId, data, triggersPath, approval = fa
  * now: the reply is `Chosen: <key> (<label>)`, the message the resumed conversation reads; or, since issue #1357, with
  * `text`, the person's own words. A choice is refused for any other run.
  *
+ * A run whose question is a set (issue #1566) is answered with `answers`, one for each question (`setAnswerOf`), judged against
+ * the set its record holds now and sent as one text; or with `text`, as any free-text question.
+ *
  * `from` is who answers: `"console"` (a token, `by` its name) or `"panel"` (the panel's `/dispatch chat`, issue #647
  * part 2, which has no token: `by` is then the reserved `PANEL_ANSWER_BY` whatever is passed, and the worker's trail says
  * the answer came from the panel). A console token NAMED `panel` is refused, so no token can sign as the panel.
@@ -2376,6 +2380,7 @@ export async function planParkedAnswer({
   jobId,
   text,
   choice = null,
+  answers = null,
   by,
   draftRunId = null,
   draftDigest = null,
@@ -2403,8 +2408,9 @@ export async function planParkedAnswer({
   if (from !== "panel" && who === PANEL_ANSWER_BY) return { refusal: `this console token is named "${PANEL_ANSWER_BY}", the name the /dispatch panel's answers are signed with, so the forge would say the panel answered; answer with a token of another name` };
   if (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) return { refusal: "a choice is named by one of the question's or the approval's keys; nothing was queued" };
   if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no decision or text; nothing was queued" };
-  // A choice's reply is built once its record is read (issue #1165); any other answer is bounded now, before any read.
-  let bounded = choice === null ? boundAnswerText(text) : null;
+  if (answers !== null && (choice !== null || String(text ?? "") !== "" || draftRunId !== null || draftDigest !== null)) return { refusal: SET_ALONE };
+  // A choice's reply is built once its record is read (issue #1165), and a set's (#1566); any other answer is bounded now, before any read.
+  let bounded = choice === null && answers === null ? boundAnswerText(text) : null;
   if (bounded?.refusal) return { refusal: bounded.refusal };
   if (typeof jobId !== "string" || !JOB_ID_RE.test(jobId)) return { refusal: "a run id is letters, digits and . _ : -, at most 200 characters" };
   if (typeof triggersPath !== "string" || triggersPath === "") return { refusal: "the triggers file is not known here (PI_TRIGGERS_FILE), so the reply cannot be built as the receiver builds it" };
@@ -2440,7 +2446,11 @@ export async function planParkedAnswer({
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       if (isTodo(current.record)) return { refusal: TODO_NO_ANSWER };
       choices = questionChoicesOf(current.record);
-      ask = current.record.text;
+      ask = askOf(current.record);
+      if (answers !== null) {
+        bounded = setAnswerFor(current.record, answers);
+        if (bounded.refusal) return { refusal: bounded.refusal };
+      }
     } else if (record.reason !== "awaiting-approval") {
       // An approval follows its own request, read below: a later run on its item does not decide it, and one that was
       // started over it is refused `approval-pending` (issue #1357).
@@ -2452,6 +2462,7 @@ export async function planParkedAnswer({
       const later = (Array.isArray(runs) ? runs : []).find((r) => r?.purpose !== "answer-draft" && key !== null && targetKeyOf(r?.kind, r?.target) === key && runAt(r) > at);
       if (later) return { refusal: `${jobId} was already answered: ${String(later.jobId ?? "a later run")} ran on ${String(record.target)} after it` };
     }
+    if (answers !== null && bounded === null) return { refusal: `${jobId} asked no set of questions, so it takes no answers to one; reload it and answer what it asks. Nothing was queued` };
     // Issue #1165: a choice question takes one of the choices its record lists now, sent as the key and its label, and
     // only a choice question takes one. Issue #1238: an approval's own choices are judged below, against its request.
     // Issue #1357: or, in place of a choice, the person's own words (the task page's Something else): the conversation goes
@@ -2549,6 +2560,19 @@ export async function planParkedAnswer({
   }
 }
 
+/** Issue #1566: a set's answers sent beside another kind of answer, which would leave open which of the two counts. */
+export const SET_ALONE = "the answers to a set of questions are sent alone, with no other choice, decision, text or draft; nothing was queued";
+
+/** What pi asked, for a preview to quote: the question's text, or a set's questions by number without their choices (issue #1566). */
+const askOf = (record) => questionSetOf(questionRequestOf(record))?.map((q, i, set) => (set.length === 1 ? q.question : `${i + 1}. ${q.question}`)).join(" ") ?? record.text;
+
+/** The answer to the set question `record` holds now (issue #1566), `{ text }` or `{ refusal }`. */
+function setAnswerFor(record, answers) {
+  const set = questionSetOf(questionRequestOf(record));
+  if (set === null) return { refusal: "this question is not a set, so it takes one answer: reload it and answer what it asks. Nothing was queued" };
+  return setAnswerOf(set, answers);
+}
+
 /** Issue #1470: a To do where an answer was sent: words are none of its settlements, so nothing is queued and it stays. */
  /** Issue #1462: a resident's To do is reported on its page, never answered as a question. */
 export const RESIDENT_TODO_NO_ANSWER = "this is a To do, which a person reports rather than answers: tick its steps, say that it is ordered, done, or that you cannot do it, on its always-on automation's page; nothing was sent";
@@ -2613,16 +2637,17 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
  * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
  * (`approve`, or `decline` with an optional reason in `text`), a `choice` one takes `decision: "choice"` and `choice`, a
  * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), and a `free-text` one
- * takes `text` alone; the text is bounded as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
+ * takes `text` alone, or `answers` where it is a set (issue #1566, `setAnswerOf`); the text is bounded as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
  * any spend (`questionAnswer: { id, generation }`, the comment body, `console.by`); it is queued without the semantic
  * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
  * reserve is the asking trigger's (the continuation's, `estimateReserve` over the record's asking job): the answer job
  * itself spends nothing.
  */
-export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
+  if (answers !== null && (decision !== null || choice !== null || String(text ?? "") !== "")) return { refusal: SET_ALONE };
   if (decision !== null && !["approve", "decline", "choice"].includes(decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
   if ((decision === "choice") !== (choice !== null) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice)))) return { refusal: "a choice is named by one of the question's keys, with the decision choice; nothing was queued" };
   if (choice !== null && String(text ?? "") !== "") return { refusal: "a choice is answered alone, with no text; nothing was queued" };
@@ -2634,6 +2659,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     const record = got.record;
     if (!record) return { refusal: "this question's record is gone (expired, or never written); nothing was queued" };
     // Issue #1166: a resident's question is answered on its record alone, with no job.
+    if (record.mode === "page" && answers !== null) return { refusal: "an always-on automation asks one question at a time, so it takes one answer; nothing was sent" };
     if (record.mode === "page") return planResidentAnswer(record, { who, generation, decision, choice, text, random });
     if (isTodo(record)) return { refusal: TODO_NO_ANSWER };
     if (record.mode !== "fresh") return { refusal: "this question continues a saved conversation; answer its parked run instead" };
@@ -2649,7 +2675,10 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (!decides && !chooses && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
     const chosen = chooses ? (questionChoicesOf(record) ?? []).find((c) => c.key === choice) ?? null : null;
     if (chooses && chosen === null) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
-    const body = chosen ? `/choose ${chosen.key}` : decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
+    // Issue #1566: a set's answers, judged against the questions this generation holds, as the one text the run reads.
+    const set = answers === null ? null : setAnswerFor(record, answers);
+    if (set?.refusal) return { refusal: set.refusal };
+    const body = set !== null ? set.text : chosen ? `/choose ${chosen.key}` : decision === "approve" ? "/approve" : decision === "decline" ? `/decline${String(text ?? "").trim() ? ` ${String(text).trim()}` : ""}` : String(text ?? "");
     const bounded = boundAnswerText(body);
     if (bounded.refusal) return { refusal: bounded.refusal };
     const deliveryId = consoleDeliveryId(random);
@@ -2663,7 +2692,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: record.text, plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: askOf(record), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -3252,6 +3281,9 @@ function oneLine(text) {
 function answerSaid(answer, kept) {
   const body = typeof answer.data.trigger?.comment?.body === "string" ? answer.data.trigger.comment.body : "";
   const chosen = /^Chosen: [a-z][a-z0-9-]{0,23} \((.+)\)$/su;
+  // Issue #1566: a set's answer is many lines, so what is said of it is how many questions it answered, or what it asks first.
+  const set = answer.what === "approval" ? null : setAnswerSaid(body);
+  if (set !== null) return { decision: null, label: null, words: null, set };
   if (answer.what === "answer") return { decision: null, label: chosen.exec(body)?.[1] ?? null, words: chosen.test(body) ? null : oneLine(body) };
   // Issue #1470: a To do's report, by what came of it. What was written with it is on its record, which an operator reads.
   if (answer.data.todoReport !== undefined) return { decision: null, label: answer.data.todoReport.outcome === "done" ? "Done" : "Cannot be done", words: null };

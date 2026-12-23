@@ -159,6 +159,7 @@
     "./request-contract": "./src/request-contract.mjs",
     "./question-record": "./src/question-record.mjs",
     "./question-todo": "./src/question-todo.mjs",
+    "./question-set": "./src/question-set.mjs",
     "./connection": "./src/connection.mjs",
     "./valkey-auth": "./src/valkey-auth.mjs",
     "./job-id": "./src/job-id.mjs",

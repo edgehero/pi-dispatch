@@ -4,11 +4,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
-import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, REFUSAL_COMMENTS, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, parkedComment, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, REFUSAL_COMMENTS, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
-import { exposedQuestion, makeQuestionStore, questionId } from "../src/question-record.mjs";
+import { exposedQuestion, makeQuestionStore, questionId, questionRequestOf } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
+import { setAnswerOf } from "../src/question-set.mjs";
+import { questionSetText } from "../src/request-contract.mjs";
 import { approvalActor } from "../src/approval-policy.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -566,6 +568,43 @@ test("issue #1470: a To do parks in either mode with its one comment: no label, 
 	}
 	assert.match(QUESTION_OPEN_TODO_COMMENT, /A reply here does not report it/);
 	assert.equal(questionOpenComment("todo"), QUESTION_OPEN_TODO_COMMENT);
+});
+
+const SET_QUESTIONS = [
+	{ key: "limit", name: "Limit", question: "Who does the limit count for?", choices: [{ key: "per-key", label: "Per API key", effect: "I count by key." }, { key: "per-account", label: "Per account" }], suggested: "per-key" },
+	{ key: "old-keys", name: "Old keys", question: "What happens to keys nobody used this year?", choices: [{ key: "keep", label: "Keep them" }, { key: "end", label: "End them" }] },
+	{ key: "start", name: "Start", question: "When may the limit start?" },
+];
+
+test("issue #1566: a set parks in either mode as one question: one record, one comment that says how to answer it whole, one answer that goes on with all of it", { skip }, async () => {
+	for (const resume of [true, false]) {
+		const d = await deployment();
+		const drafts = [];
+		const file = { ask: { key: "limit", cue: "decision", options: "free-text", question: questionSetText(SET_QUESTIONS), request: { priority: "high", questions: SET_QUESTIONS } }, withdraw: [] };
+		const container = async ({ prepared }) => { const text = questionFileText(file); writeFileSync(join((prepared.session ?? prepared.live).hostDir, "question.json"), text); return { code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) }; };
+		const prepare = async () => { const jobDir = tempDir("processor-set-"); mkdirSync(join(jobDir, "session"), { recursive: true }); const at = { key: "sess-1", hostDir: join(jobDir, "session"), resume: false }; return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, ...(resume ? { session: at } : { live: at }) }; };
+		const out = await runJob(review(d.repo, resume ? { resume: true } : {}), d.deps({ queueJobId: "gh-asked", answerDraftRuntime: { afterPark: async (args) => (drafts.push(args.options), null) }, prepareWorkspace: prepare, runContainer: container }));
+		assert.deepEqual([out.outcome, out.reason, out.question.generation], ["completed", resume ? "awaiting-input" : undefined, 1]);
+		assert.deepEqual(out.request, { priority: "high", blocks: 0, choices: 0, details: 0, links: 0, questions: 3 });
+		assert.deepEqual(comments(d.calls), [resume ? parkedComment({ type: "pull_request" }, { set: true }) : questionOpenComment("free-text", { set: true })]);
+		assert.deepEqual(drafts, resume ? ["choice"] : [], "a set takes no draft, as a choice question takes none");
+		const record = (await d.store.read(out.question.id)).record;
+		assert.equal(record.version, 1, "a console of an earlier release reads the record, with the set's whole text");
+		assert.equal(record.text, questionSetText(SET_QUESTIONS));
+		assert.deepEqual(questionRequestOf(record).questions, SET_QUESTIONS, "and this one reads its questions as they were kept");
+		if (resume) continue;
+		// The person's one answer binds as any free-text answer does, and the next run reads all of it.
+		const { text } = setAnswerOf(questionRequestOf(record).questions, [{ key: "limit", choice: "per-key" }, { key: "old-keys", choice: "keep" }, { key: "start", words: "After the release" }]);
+		d.clock.set(AT + 60_000);
+		const reply = { kind: "github", repo: d.repo, target: { type: "pull_request", number: 1360, title: "t", body: "b" }, flow: "fix", provider: "anthropic", model: "m", maxTurns: 20, trigger: { event: "issue_comment", action: "created", deliveryId: "c-1", sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: `@pi ${text}` } } };
+		const answered = await runJob(reply, d.deps({ queuedAt: AT + 60_000 }));
+		assert.equal(answered.reason, "question-answered");
+		assert.equal(d.enqueued.length, 1, "one answer, one run");
+		const { jobId, fields } = d.enqueued[0];
+		d.setExit({ reason: null, file: null });
+		await runJob(fields, d.deps({ queueJobId: jobId }));
+		assert.deepEqual([d.seen().questionInput.text, d.seen().trigger.comment.body], [questionSetText(SET_QUESTIONS), text]);
+	}
 });
 
 test("a comment whose automation is switched off starts nothing beside an open To do, and its reply says that the To do is still open (#1359, #1470)", { skip }, async () => {

@@ -70,7 +70,9 @@ import { shortRefOf } from "../roadmap-status.mjs";
 import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
+import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
@@ -866,7 +868,9 @@ export function needsItemsOf(need, view, projects) {
     const gate = approval || p.question?.options === "approve-decline";
     const decision = gate || p.question?.options === "choice";
     const fresh = !resident && p.question?.mode === "fresh";
-    const word = todo ? "To do" : !operator || approval ? null : decision || ["owner-decision", "decision"].includes(p.question?.cue) ? "Decision" : p.question?.options === "free-text" ? "Information needed" : null;
+    // Issue #1566: a set, asked and answered as one: its item says how many questions it holds and names them, and its form is on its task.
+    const set = approval || todo || resident ? null : questionSetOf(request);
+    const word = todo ? "To do" : set !== null ? setWord(set) : !operator || approval ? null : decision || ["owner-decision", "decision"].includes(p.question?.cue) ? "Decision" : p.question?.options === "free-text" ? "Information needed" : null;
     const labelOf = (key) => {
       if (gate && key === "approve") return "Approve";
       if (gate && key === "decline") return "Decline";
@@ -978,7 +982,7 @@ export function needsItemsOf(need, view, projects) {
       ...where,
       title: todo ? todoTitle : approval ? approvalTitle(p, check) : resident ? (operator && asksOn !== null ? own(view.data?.workTitles?.titles ?? null, asksOn.item) : null) ?? `${p.resident} resident asks` : cue,
       // An always-on automation's question is read on its page alone: its cue's words say it, pi-dispatch's own.
-      lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : said?.text ?? null), quote: !resident || words !== null,
+      lead: words ?? (resident ? `${cue}.` : approval ? said?.summary ?? null : set !== null ? (full ? setLead(set) : setAskText(set)) : said?.text ?? null), quote: !resident || words !== null,
       // Issue #1495: and whole, which its task's page draws (`needItemHtml`'s full size, within the panel's share: `wholeWithin`),
       // with whether the card's words are cut and where they are read whole; a card keeps the cut words.
       ...(words !== null ? { leadWhole: spoken.text, leadCut: residentWordsOf(spoken.text).cut, ...(/^[a-f0-9]{64}$/.test(p.question?.id ?? "") ? { wholeHref: residentQuestionHref(p.resident, p.question.id) } : {}) } : {}),

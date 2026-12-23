@@ -322,6 +322,7 @@ export const REQUEST_PARTS = Object.freeze([
   ["pi suggests", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
   ["Blocks", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
   ["Choices", "the agent", "each with what happens if you choose it; Approve and Decline are the gate's own", "operators; a viewer reads how many"],
+  ["A set of questions", "the agent", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
   ["Details and images", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
   ["Links", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
   ["Council", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
@@ -336,6 +337,7 @@ export const REQUEST_FIELDS = Object.freeze([
   ["priority", "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
   ["blocks", "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
   ["choices", "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate's own."],
+  ["questions", "a question alone, in words: 1 to 5, each with a name of 20, the question in 200, a text of 600, up to 2 details and up to 4 choices with note, why, effect and undo", "questions[0].suggested names no choice of this question."],
   ["recommendation", "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
   ["details", "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
   ["summary", "In short: plain text, up to 16,384 characters; an approval's is its ask", "summary is longer than 16,384 characters."],
@@ -348,6 +350,7 @@ export const REQUEST_GOES = Object.freeze([
   ["Priority", "yes", "yes", "yes", "no"],
   ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
   ["The suggestion", "yes", "that there is one", "the choice's key", "no"],
+  ["The questions of a set", "yes", "how many", "how many", "no"],
   ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
   ["In short", "yes", "no", "no", "pi posts it itself, as today"],
   ["A To do's steps, day and cost", "yes", "how many steps are done, and its day", "how many steps are done, and its day", "no"],
@@ -362,14 +365,14 @@ const asksNow = (view) => taskOf(view).requests.some((p) => answeringJobOf(p, vi
 /** `p-wt-parts`: how a request is written, and who reads it, folded. */
 export function taskParts(view) {
   if (!asksNow(view)) return html``;
-  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: "8 fields, their bounds, what a refusal says" })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
+  return wfCard(TASK_PAGE_WORDS.partsTitle, null, html`${foldHtml("Each part", tableHtml(["", "Part", "Who writes it", "What it holds", "Who reads it"], REQUEST_PARTS.map(([part, who, holds, reads], i) => [String(i + 1), html`<b>${part}</b>`, who, holds, reads])), { sub: "every part says who wrote it; only pi-dispatch's are facts" })}${foldHtml("What pi may send", html`<p>${codeOf("await_human_input")} and ${codeOf("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>${tableHtml(["Field", "Bounds", "What pi reads when it is wrong"], REQUEST_FIELDS.map(([field, bounds, says]) => [codeOf(field), bounds, says]))}<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p><p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>`, { sub: `${REQUEST_FIELDS.length} fields, their bounds, what a refusal says` })}${foldHtml("Where each part goes", html`${tableHtml(["Part", "Operators", "Viewers", "Agents and the state API", "The forge"], REQUEST_GOES)}<p>Every text is scrubbed with the run's own secret redactor and kept in the request's private state, never in the run record.</p>`, { sub: "operators, viewers, agents, the forge" })}`);
 }
 
 /**
  * The six steps of an answer, and who moves each on. A row whose words speak to the person who answers ends with the same
  * three for a viewer, who answers nothing: what it is called, what happens and who moves it on. These are a question's whose
- * run kept its conversation; `JOURNEY_OTHERS` are the rows that go another way for an approval, and for a question asked
- * without a conversation.
+ * run kept its conversation; `JOURNEY_OTHERS` are the rows that go another way for an approval, for a question asked
+ * without a conversation, and for a set of questions in either mode (issue #1566).
  */
 export const ANSWER_JOURNEY = Object.freeze([
   ["parked", "pi asks", "Its run ends, and holds no slot while it waits.", "pi-dispatch"],
@@ -394,6 +397,10 @@ export const JOURNEY_OTHERS = Object.freeze({
     4: ["done", "It is sent", "Your Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "You confirm it", "It is sent", "Their Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "An operator confirms it"],
     5: ["running", "A new run starts", "Of the flow that asked, with the question and your answer. Zero touch counts that it asked.", "pi-dispatch", "A new run starts", "Of the flow that asked, with the question and the answer. Zero touch counts that it asked.", "pi-dispatch"],
   }),
+  set: Object.freeze({
+    1: ["fleet", "Nobody looks first", "No council votes on a set of questions, and no rule drafts its answers.", "pi-dispatch"],
+    3: ["comment", "You answer", "Each question with a choice or your own words, all in one go, or a question back.", "You preview it", "A person answers", "Each question with a choice or their own words, all in one go, or a question back.", "An operator previews it"],
+  }),
 });
 
 /**
@@ -405,6 +412,8 @@ export function taskJourney(view) {
   const p = taskOf(view).requests.find((r) => !isTodo(r.question) && answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
   if (p === null) return html``;
   const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
-  const rows = ANSWER_JOURNEY.map((row, i) => others[i] ?? row);
+  // Issue #1566: a set of questions, in either mode, comes to a person with nobody before them.
+  const set = p.request?.questions !== undefined ? JOURNEY_OTHERS.set : {};
+  const rows = ANSWER_JOURNEY.map((row, i) => set[i] ?? others[i] ?? row);
   return wfCard(TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
 }

@@ -1819,6 +1819,7 @@ answer, and a box for your own words shows once you pick its row:
 - **A question with choices**: a row for each, with what it does, pi's suggestion marked and picked; and **Something
   else**, in your own words.
 - **A question in words**: an answer box.
+- **Several questions asked at once**: one at a time, each with its own choices ([below](#a-set-of-questions-on-its-task)).
 - **An approval**: **Approve** with the limit it gives the one run that goes on, **Decline** with a reason if you want to
   give one, each choice the request named, and **Ask a question back**. The last two and Decline approve nothing.
 - **A question asked without a conversation** ([questions](questions.md)): the same, each starting a new run of the flow
@@ -1869,6 +1870,31 @@ A viewer sees the same page without the title, pi's words, the choices and any b
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
+
+### A set of questions on its task
+
+A run that asked several questions in one call ([a set](questions.md#a-set-of-questions), issue #1566, the WorkQuestions card)
+is one item that needs you, called "3 questions" wherever it stands. Home and Needs you quote the first and name the others. Its
+**Answer**, and **Answer 3 questions** beside the board, open its task's page. There, in place of the one form:
+
+- **The questions stand across the top**, each with its name and what it was answered with, and **Submit** last with how many
+  have an answer. Press one to go to it, in any order.
+- **One question shows at a time**: what it asks, what you need to know, its images, and its details folded.
+- **Its choices are on the left**, each with one line that tells it from the others and pi's own marked "pi suggests". What the
+  picked one means is beside them: why, what pi does next, and what to do if it turns out wrong. Under them on a phone.
+- **Type your own** answers in your own words. Tick **This is a question for pi** to ask something first: pi answers it and asks
+  again what is still open, and what you answered already stands. That starts one more run, which the preview says.
+- **Use this answer** keeps the answer and goes to the next open question; Enter on a choice does the same. **Take pi's
+  suggestions** answers every question you have not answered with the choice pi suggests, and shows them all to check.
+- **Submit** lists every answer with **Change** beside it. **Send 3 answers** opens the preview with the whole text under the
+  form. One Confirm sends them as one answer, in one audit row, and starts one run.
+
+A question without a suggestion says **Yours to decide** and has nothing picked. A suggestion is picked as the page opens and
+counts only once you use it, so nothing is sent that you did not press. An update of the page waits while a set is half
+answered; reloading it drops the answers you had given. A set of one question has no tabs: its choices, and **Send answer**.
+
+A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
+reads how many questions wait and none of their words.
 
 ### A To do on its task
 

@@ -35,7 +35,8 @@ const stringsOf = (value) => (typeof value === "string" ? [value] : value !== nu
 let fixed = null;
 /** Every whole sentence the tables hold, and the reason catalog's, which a refusal nobody else explained is told in (refusal-net.mjs). Made once, on the first ask. */
 const fixedWords = () => (fixed ??= new Set([
-	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => tables.questionOpenComment(options, { unsaved: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
+	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => tables.questionOpenComment(options, { unsaved: true })),
+	...[false, true].map((unsaved) => tables.questionOpenComment("free-text", { unsaved, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
 	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
 ].map(wordsOf).filter((text) => text.includes(" "))));
 

@@ -699,8 +699,12 @@ test("What pi may send says the contract's own bounds and refusals", () => {
   assert.equal(REQUEST_PRIORITIES.join(", "), /one of (.*)\.$/.exec(says.priority)[1]);
   const todo = requestFieldProblems({ ...good, todo: { steps: Array.from({ length: 9 }, () => "x") } }, { kind: "question", options: "todo", forge: ctx.forge }).map((p) => (typeof p === "string" ? p : p.message ?? p.text));
   assert.ok(todo.includes(says.todo), `${says.todo} in ${JSON.stringify(todo)}`);
+  // Issue #1566: and a set's, with a table row in all three.
+  const set = requestFieldProblems({ ...good, questions: [{ key: "a", name: "A", question: "A?", suggested: "b" }] }, { kind: "question", options: "free-text", forge: ctx.forge });
+  assert.ok(set.includes(says.questions), `${says.questions} in ${JSON.stringify(set)}`);
+  assert.deepEqual([REQUEST_PARTS.some(([part]) => part === "A set of questions"), REQUEST_GOES.some(([part]) => part === "The questions of a set")], [true, true]);
   // Issue #1470: a To do is a part of its own in all three, and what a person reports of it.
-  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [14, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
+  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [15, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
   for (const row of REQUEST_GOES) assert.equal(row.length, 5);
   assert.equal(ANSWER_JOURNEY.length, 6);
 });

@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -59,6 +59,31 @@ function cut(text, max) {
 }
 
 /**
+ * A set's questions as the worker stores them (issue #1566), each text through `clean` and held to its bound. A name, a
+ * question or a label the scrub leaves empty shows its key, as a choice's label does (#1165): the key is what an answer names.
+ */
+function scrubQuestions(questions, { clean, details }) {
+	const line = (text, max) => clean(text, max).replace(/\s+/g, " ").trim();
+	return questions.map((q) => ({
+		key: q.key,
+		name: line(q.name, REQUEST_QUESTION_NAME_MAX) || q.key,
+		question: line(q.question, REQUEST_QUESTION_LINE_MAX) || q.key,
+		...(q.text !== undefined ? { text: clean(q.text, REQUEST_QUESTION_TEXT_MAX) } : {}),
+		...(Array.isArray(q.details) ? { details: details(q.details, REQUEST_SET_DETAIL_BODY_MAX) } : {}),
+		...(Array.isArray(q.choices)
+			? {
+					choices: q.choices.map((c) => ({
+						key: c.key,
+						label: questionChoiceLabel(clean(c.label, REQUEST_CHOICE_LABEL_MAX)) ?? c.key,
+						...Object.fromEntries([["note", REQUEST_NOTE_MAX], ["why", REQUEST_CHOICE_WHY_MAX], ["effect", REQUEST_EFFECT_MAX], ["undo", REQUEST_UNDO_MAX]].filter(([field]) => c[field] !== undefined).map(([field, max]) => [field, clean(c[field], max)]).filter(([, text]) => text.trim() !== "")),
+					})),
+				}
+			: {}),
+		...(q.suggested !== undefined ? { suggested: q.suggested } : {}),
+	}));
+}
+
+/**
  * A request's fields as the worker stores them: every text scrubbed (`scrubModelText`) and held to its
  * bound, each block with the `kind` its ref names on `forge`, and `held`, what the scrub replaced or held back
  * (`secrets`, the redactor's marks it added; `links` and `blocks`, entries held back because the redactor changed the
@@ -82,6 +107,18 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 	};
 	const out = {};
 	const held = { links: 0, blocks: 0, images: 0 };
+	/** A list of details, each text cleaned, an image whose name the cleaning changes held back. */
+	const details = (list, bodyMax) => list.map((d) => {
+		const images = [];
+		for (const image of Array.isArray(d.images) ? d.images : []) {
+			if (changed(image.file)) {
+				held.images += 1;
+				continue;
+			}
+			images.push({ file: image.file, caption: clean(image.caption, REQUEST_IMAGE_CAPTION_MAX) });
+		}
+		return { title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, bodyMax), ...(images.length > 0 ? { images } : {}) };
+	});
 	// Issue #1356: a question's summary, scrubbed as every text is and held to the approval summary's bound; one the scrub
 	// leaves empty is left out, as an approval's is (`scrubSummary`).
 	if (kind !== "approval" && typeof request.summary === "string") {
@@ -108,6 +145,7 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		};
 		if (Object.keys(todo).length > 0) out.todo = todo;
 	}
+	if (kind !== "approval" && Array.isArray(request.questions)) out.questions = scrubQuestions(request.questions, { clean, details });
 	if (request.priority !== undefined) out.priority = request.priority;
 	if (Array.isArray(request.blocks)) {
 		const blocks = [];
@@ -129,19 +167,7 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 		const r = request.recommendation;
 		out.recommendation = { choice: r.choice, sure: r.sure, why: clean(r.why, REQUEST_RECOMMENDATION_WHY_MAX), ...(r.change !== undefined ? { change: clean(r.change, REQUEST_RECOMMENDATION_CHANGE_MAX) } : {}) };
 	}
-	if (Array.isArray(request.details)) {
-		out.details = request.details.map((d) => {
-			const images = [];
-			for (const image of Array.isArray(d.images) ? d.images : []) {
-				if (changed(image.file)) {
-					held.images += 1;
-					continue;
-				}
-				images.push({ file: image.file, caption: clean(image.caption, REQUEST_IMAGE_CAPTION_MAX) });
-			}
-			return { title: clean(d.title, REQUEST_DETAIL_TITLE_MAX), body: clean(d.body, REQUEST_DETAIL_BODY_MAX), ...(images.length > 0 ? { images } : {}) };
-		});
-	}
+	if (Array.isArray(request.details)) out.details = details(request.details, REQUEST_DETAIL_BODY_MAX);
 	if (Array.isArray(request.links)) {
 		const links = [];
 		for (const link of request.links) {

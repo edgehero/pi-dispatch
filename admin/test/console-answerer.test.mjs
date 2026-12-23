@@ -232,5 +232,5 @@ test("every pass reason the worker records has words for a person, the choice qu
   const { ANSWER_REASONS } = await import("@edgehero/pi-dispatch/answerer");
   const { ANSWERER_PASS_WORDS } = await import("../src/console/panels/answerer.mjs");
   for (const reason of ANSWER_REASONS) assert.ok(Object.hasOwn(ANSWERER_PASS_WORDS, reason), reason);
-  assert.equal(ANSWERER_PASS_WORDS["choice-question"], "it asks a person to pick one of its named choices");
+  assert.equal(ANSWERER_PASS_WORDS["choice-question"], "it asks a person to choose");
 });

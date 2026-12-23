@@ -40,6 +40,7 @@ it. Then it calls `await_human_input` on its own, as the only tool call in its m
 | `options` | `free-text`; `approve-decline` when only `/approve` or `/decline [reason]` answers it; `choice` when one of the named choices in `choices` answers it; or `todo` for [a To do](#a-to-do). |
 | `choices` | With `options: "choice"` only: 2 to 4 choices, each `{ key, label }`. A key is lower case letters, digits and dashes, 24 at most, and no two are the same; a label is one line of at most 40 characters, the words a console button shows. A worker of this release offers the option; on an older worker's job the agent is not offered it. |
 | `question` | A private copy of the question, at most 4,000 characters. Required in fresh mode, where the next run knows only what it says, and for a To do. |
+| `questions` | Everything the run needs to know, as [a set](#a-set-of-questions) of 1 to 5 questions a person answers together. With `options: "free-text"` only, and then `question` is left out: it is written from the set. |
 | `questionCommentId` | The posted comment's id, when the forge returned one (see below). |
 
 The console never shows model text to a viewer: it shows the cue's fixed words. The private copy is kept in the
@@ -117,6 +118,55 @@ how many images there are. It goes with
 the run's other kept files, after `PI_ARTIFACTS_RETENTION_DAYS`; its caption and name stay. The fields are offered only
 where the worker also writes `PI_REQUEST_IMAGES`, which a worker of this release does wherever it writes
 `PI_REQUEST_FIELDS`.
+
+## A set of questions
+
+A run that needs three decisions used to ask one, wait, run again and ask the next. Since issue #1566 it asks them all in one
+call, with `options: "free-text"` and `questions`, in either mode. A person answers them together and one next run starts. The
+tool tells the agent to look for everything a person must decide before it asks, and to keep nothing for later.
+
+| Field of a question | What the agent writes | Bounds |
+|---|---|---|
+| `key` | The question's own name, which the answer carries back | lower case letters, digits and dashes, starting with a letter, 24 at most; no two the same |
+| `name` | What its tab says | one line, at most 20 characters |
+| `question` | The question itself | one line, at most 200 |
+| `text` | What a person needs to know before they choose | at most 600, line breaks allowed |
+| `details` | Longer explanations, as [a request's own](#a-request-that-explains-itself), with [images](#images-in-a-request) | up to 2; body at most 1,500 |
+| `choices` | What a person can pick: `key`, `label`, `note` (what tells it from the others), `why` (why a person would take it), `effect` (what pi does next) and `undo` (what to do if it turns out wrong) | up to 4, or none; `label` at most 40, `note` at most 60, `why` at most 280, `effect` at most 140, `undo` at most 140. All but `key` and `label` may be left out |
+| `suggested` | The key of the choice the agent would take. Left out, the question says that it is yours to decide | one of this question's choices |
+
+A set holds at most 4 images in all. `priority`, `blocks`, `links` and `summary` stand beside it as they do beside one
+question; `details` stand with the question each of them explains, never beside the set.
+
+**A suggestion is not an answer.** Every question takes one of its choices or a person's own words, and a question nobody
+answered is refused by name, whatever the agent suggested. Nothing is sent before every question has its answer.
+
+**The answer is one text**, the same from the console, the terminal and a comment, so it goes wherever an answer in words
+goes. The next run reads each question by number and name, and each choice by its label and key:
+
+```text
+My answers to all 3 questions:
+
+1. Limit: Per API key (per-key)
+2. At the limit: Refuse and say when (refuse)
+3. Start, in my own words: On 1 February, so billing can tell the customers first.
+```
+
+**A question back.** A person who needs to know something first asks it in place of an answer. That is sent with what is
+decided already and which questions are still open. The run answers it and asks those again under the same key, so what was
+decided stands. It costs one more run, which the preview says.
+
+**On the forge** the fixed comment says how one reply answers them all: each by its number, with one of its choices or in the
+person's own words. Such a reply is read by the agent, as any answer in words is; only the console and the terminal check that
+every question has an answer.
+
+**What a set does not do.** An [answer rule](answer-rules.md) drafts no answer to one and says `choice-question`, as for a
+choice question. A project's [council](council.md) does not vote on one, as on no question in words, so it comes to you. The
+[fleet chat](fleet-chat.md#answering-for-you) drafts no card for one and says where to answer it. An
+[always-on automation](#questions-a-resident-asks) asks one question at a time.
+
+A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
+image of this release, which offers it only then. The run record says how many questions a set held, and none of their words.
 
 ## A To do
 
@@ -283,6 +333,9 @@ Withdraw, which takes back an answer no worker has taken, has only those seconds
 question still stops the run it would start. Before 5.7.6 an answer met them too, and a deployment
 whose default model is on a subscription refused every console answer (`auth-route-unbounded`), so the question came back.
 
+[A set of questions](#a-set-of-questions) stands on its task's page one question at a time, its choices beside what the picked
+one means, and is sent once every one has an answer ([how it works](console.md#a-set-of-questions-on-its-task)).
+
 A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
 on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
 
@@ -296,7 +349,7 @@ say how many more are open and not shown, and count them.
 
 `pi-dispatch chat <run-id>` on the run that asked opens the reply view for an open fresh question; type the answer,
 `/approve` or `/decline [reason]`, or `/choose <key>` for a choice question, and Enter previews it ([chat.md](chat.md)). An
-open To do opens it in either mode, with [commands of its own](chat.md#a-to-do), also from the address of its issue or pull
+open To do opens it in either mode, with [commands of its own](chat.md#a-to-do), as [a set](chat.md#a-set-of-questions) has; a To do opens also from the address of its issue or pull
 request, where a newer run may have come since.
 
 Where a question shows ([console.md](console.md)):

@@ -21,14 +21,16 @@
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
+import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { questionSetForm } from "../question-set-part.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml } from "../needs-you.mjs";
+import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
 import { councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
@@ -104,7 +106,7 @@ const runLinkOf = (view, id) => (typeof id === "string" && RUN_ID_RE.test(id) &&
 /** How many of each part pi sent (the parked row's own counts), "2 blocks, 3 details", or null where the request held none. */
 export function requestCountsText(request) {
   if (request === null || typeof request !== "object") return null;
-  const said = [["blocks", "block"], ["choices", "choice"], ["details", "detail"], ["images", "image"], ["links", "link"]]
+  const said = [["questions", "question"], ["blocks", "block"], ["choices", "choice"], ["details", "detail"], ["images", "image"], ["links", "link"]]
     .filter(([key]) => Number.isSafeInteger(request[key]) && request[key] > 0)
     .map(([key, word]) => plural(request[key], word));
   return said.length === 0 ? null : said.join(", ");
@@ -169,8 +171,23 @@ function optionsOf(p, item, view, limits) {
 /** Who marked the recommended choice: pi, or its project's council in advise mode (#1240). */
 const suggestedBy = (item) => (item.asked.advised === true ? "the council advises" : "pi suggests");
 
+/**
+ * The form of a set of questions (issue #1566), or null for any other request: its own steps, each question's choices beside what
+ * the picked one means, and one Send. `drew.set` says that it is drawn, so its questions are said nowhere else. `base` is the answer's action, its hidden fields, the form's id and what stands behind Send.
+ */
+function setForm(p, item, view, { drew = {}, ...base }) {
+  const questions = questionSetOf(item.asked.text?.request);
+  if (questions === null) return null;
+  drew.set = true;
+  const { imagesHost } = item.asked.text.request;
+  const kept = own(view.data?.requestImages, p.jobId);
+  // Each question's images as this console draws them (#1405), from the files the run that asked kept.
+  const drawn = questions.map((q) => (Array.isArray(q.details) ? { ...q, details: requestDetailsOf({ details: q.details, imagesHost }, { run: p.jobId, kept }) } : q));
+  return questionSetForm(drawn, { ...base, run: p.jobId });
+}
+
 /** The answer form of a request the planner says can be answered here, with a draft's words in it where the person opened one. */
-function formOf(p, item, view, { id, draft = null }) {
+function formOf(p, item, view, { id, draft = null, drew }) {
   const approval = p.reason === "awaiting-approval";
   const limits = own(view.data?.parkedChecks, p.jobId);
   const hidden = [["jobId", p.jobId], ...(draft === null ? [] : [["draftRunId", draft.meta.draftRunId], ["draftDigest", draft.digest]])];
@@ -183,6 +200,9 @@ function formOf(p, item, view, { id, draft = null }) {
     form = ui.requestForm({ id, hidden, options: rows, suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.decide, after: REQUEST_WORDS.resume, words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why should pi change course?" }, { with: OWN_WORDS, label: REQUEST_WORDS.back, placeholder: "What do you want to know?" }] });
   } else {
     const after = html`Opens a preview first. pi goes on in ${code(p.jobId)} where it stopped.`;
+    // A set takes no draft (the answer rule passes it over), and its own form takes each question's answer.
+    const set = draft === null ? setForm(p, item, view, { action: "parked-answer", hidden, id, after, drew }) : null;
+    if (set !== null) return set;
     const unread = p.question?.options === "choice" && rows.length === 0 ? html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>` : null;
     form = rows.length > 0 && draft === null
       ? ui.requestForm({ id, hidden, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send, after, extra, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] })
@@ -193,7 +213,7 @@ function formOf(p, item, view, { id, draft = null }) {
 }
 
 /** A question asked without a saved conversation (#917), answered on its own record while that is open. */
-function freshForm(p, item, view, id) {
+function freshForm(p, item, view, id, drew) {
   const q = p.question;
   const hidden = [["questionId", q.id], ["generation", q.generation, "int"]];
   const base = { action: "question-answer", id, hidden, after: REQUEST_WORDS.fresh };
@@ -206,6 +226,8 @@ function freshForm(p, item, view, id) {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
     return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? "A new run of its flow starts with your yes." }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? "A new run of its flow starts with your no." }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
   }
+  const set = setForm(p, item, view, { ...base, drew });
+  if (set !== null) return set;
   return ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
 }
 
@@ -376,7 +398,7 @@ export function answersOf(requests, record, view) {
 // ---- the request ---------------------------------------------------------------------------------------------------------------------
 
 /** Its answer, or why there is none to give here: everything `needItemHtml` draws under the request's facts. */
-function waysOf(p, item, view, { id, at }) {
+function waysOf(p, item, view, { id, at, drew }) {
   if (!canAct(view)) {
     // A console that takes no changes still shows an operator what was drafted, with no way to send it from here.
     const drafted = p.reason === "awaiting-approval" || p.question?.mode === "fresh" ? null : offeredFor(p, view);
@@ -385,7 +407,7 @@ function waysOf(p, item, view, { id, at }) {
   const withdraw = withdrawQuestionHtml(p, view);
   if (p.question?.mode === "fresh") {
     if (p.question.state !== "open" || !ID_RE.test(p.question.id ?? "") || !Number.isSafeInteger(p.question.generation)) return html`<p class="ny__s">Its question's state could not be read, so it may be answered already. The next refresh tries again.</p>`;
-    return html`${freshForm(p, item, view, id)}${withdraw}`;
+    return html`${freshForm(p, item, view, id, drew)}${withdraw}`;
   }
   const verdict = parkedVerdictOf(p.pendingScan);
   if (verdict.mode !== "reply") return html`<p class="ny__s">${verdict.says}</p>${withdraw}`;
@@ -397,7 +419,7 @@ function waysOf(p, item, view, { id, at }) {
   const unread = check?.unreachable === undefined && check?.unread !== true ? null : html`<p class="ny__s">${REQUEST_WORDS.checkUnread}</p>`;
   const draft = p.reason === "awaiting-approval" ? null : offeredFor(p, view);
   if (draft !== null && view.query?.draft !== "open" && view.query?.draft !== "own") return html`${unread}${draftHtml(p, draft, view, at)}<p class="wf-sys__l">${REQUEST_WORDS.onlyYou}</p>${withdraw}`;
-  return html`${unread}${draft === null ? null : draftHtml(p, draft, view, at)}${formOf(p, item, view, { id, draft: draft !== null && view.query.draft === "open" ? draft : null })}${withdraw}`;
+  return html`${unread}${draft === null ? null : draftHtml(p, draft, view, at)}${formOf(p, item, view, { id, drew, draft: draft !== null && view.query.draft === "open" ? draft : null })}${withdraw}`;
 }
 
 /** What pi-dispatch itself knows of a request: who asked and when, what waits behind it, and what an answer holds. */
@@ -421,7 +443,8 @@ function checkedOf(p, view, facts) {
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
     ["Asked", html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
-    ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
+    // Issue #1566: a set asked again is another round for the person, so it says which one this is.
+    ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [p.request?.questions !== undefined ? ["Sets asked", `${count(p.question.askCount)} so far, this one the last: only what is still open should be in it`] : ["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
     ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
     // Issue #1470: an answer whose run was refused before it began is said where the question asks again. A To do says it above its steps.
     ...(returnedHtml(p.question, view.now) !== null && !isTodo(p.question) ? [["Answered before", returnedHtml(p.question, view.now)]] : []),
@@ -466,7 +489,12 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     shown.checked = checkedOf(p, view, facts);
     // Issue #1470: a To do's own form stands where a question's answer does, and what holds or put it back in the form's place.
     if (isTodo(p.question)) shown.ways = html`${todoWays(p, view, todoWordsOf(view, p.question.id), { id, address: at, stays, limits })}${withdrawQuestionHtml(p, view)}`;
-    else shown.ways = waysOf(p, item, view, { id, at });
+    else {
+      const drew = { set: false };
+      shown.ways = waysOf(p, item, view, { id, at, drew });
+      // Issue #1566: a set's questions stand in its form; where that is not drawn (it is answered elsewhere) they are quoted whole.
+      if (canAct(view) && questionSetOf(asked.text?.request) !== null) shown.lead = drew.set ? null : asked.text.text ?? null;
+    }
     const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
     const decided = draftOf(p, view);
     const jev = canAct(view) && decided !== null && decided.draft ? draftDecidedHtml(decided.row, decided.rule) : null;

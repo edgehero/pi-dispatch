@@ -387,7 +387,9 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// The runner's question file stays at 1: a runner offers `choice` only where its worker wrote PI_QUESTION_CHOICE,
 	// which a worker that reads it alone writes, so no older worker meets the option there. Issue #1238's `request` in an
 	// ask follows the same rule: a runner sends it only where its worker wrote PI_REQUEST_FIELDS, and issue #1470's cue, option
-	// and `todo` only under PI_REQUEST_TODO.
+	// and `todo` only under PI_REQUEST_TODO, and issue #1566's `questions` only under PI_REQUEST_QUESTIONS. That one needs no
+	// record version either: it stands in the record's private request beside a free-text question's whole text, and a reader of
+	// an earlier release takes no more of a request than the fields it knows.
 	assert.equal(QUESTION_FILE_VERSION, 1);
 });
 

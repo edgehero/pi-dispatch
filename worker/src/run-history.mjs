@@ -32,7 +32,7 @@ import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
 import { recordedWatchDecision } from "./watch-record.mjs";
 import { QUESTION_CUES, QUESTION_MODES, QUESTION_WITHDRAW_MAX } from "./question-contract.mjs";
-import { REQUEST_BLOCKS_MAX, REQUEST_DETAILS_MAX, REQUEST_IMAGES_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX } from "./request-contract.mjs";
+import { REQUEST_BLOCKS_MAX, REQUEST_DETAILS_MAX, REQUEST_IMAGES_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTIONS_MAX, REQUEST_QUESTION_CHOICES_MAX } from "./request-contract.mjs";
 // pi's provider key variables, the generated data-only table (issue #998: the one names a `run-secret` source may carry).
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
@@ -367,13 +367,14 @@ export function questionsWithdrawnOf(value) {
  * Issue #1238 (INT-RUN-HISTORY-FILE-CONTRACT): the record's whole share of the request a run parked with, REBUILT here:
  * its priority (a closed word) and how many blocks, choices, details and links it carried (integers within the request
  * contract's bounds), and how many images it shows where it shows any (issue #1405; a record without the field says
- * nothing of them, so a run of an older worker reads as it did). No text, no key, no name, no address: what the agent
+ * nothing of them, so a run of an older worker reads as it did), and how many questions a set asked together (issue #1566, on
+ * the same terms). No text, no key, no name, no address: what the agent
  * wrote stays in the request's private state. Null for a request without fields, and for anything outside the shape.
  */
 export function requestRecordOf(value) {
 	const count = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-	if (!value || typeof value !== "object" || !REQUEST_PRIORITIES.includes(value.priority) || !count(value.blocks, REQUEST_BLOCKS_MAX) || !count(value.choices, REQUEST_QUESTION_CHOICES_MAX) || !count(value.details, REQUEST_DETAILS_MAX) || !count(value.links, REQUEST_LINKS_MAX) || (value.images !== undefined && (!count(value.images, REQUEST_IMAGES_MAX) || value.images === 0))) return null;
-	return { priority: value.priority, blocks: value.blocks, choices: value.choices, details: value.details, links: value.links, ...(value.images !== undefined ? { images: value.images } : {}) };
+	if (!value || typeof value !== "object" || !REQUEST_PRIORITIES.includes(value.priority) || !count(value.blocks, REQUEST_BLOCKS_MAX) || !count(value.choices, REQUEST_QUESTION_CHOICES_MAX) || !count(value.details, REQUEST_DETAILS_MAX) || !count(value.links, REQUEST_LINKS_MAX) || (value.images !== undefined && (!count(value.images, REQUEST_IMAGES_MAX) || value.images === 0)) || (value.questions !== undefined && (!count(value.questions, REQUEST_QUESTIONS_MAX) || value.questions === 0))) return null;
+	return { priority: value.priority, blocks: value.blocks, choices: value.choices, details: value.details, links: value.links, ...(value.images !== undefined ? { images: value.images } : {}), ...(value.questions !== undefined ? { questions: value.questions } : {}) };
 }
 
 export function approvalRecordOf(value) {

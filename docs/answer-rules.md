@@ -9,7 +9,8 @@ reference passes as source-unavailable rather than guessing from a transcript or
 a skill that asked in a pull request review has no comment id to pass, and leaves it out. Answer rules follow
 resume-mode parks only; a question asked in fresh mode ([questions](questions.md)) starts no draft job. A choice
 question (`options: "choice"`) asks a person to pick one of its named choices, which no draft answers: its park passes
-as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and its
+as `choice-question` before anything is read or reserved, under a `classify` rule as under a `draft` one, and so does
+[a set of questions](questions.md#a-set-of-questions), whose every question a person decides. Its
 row in [Needs you](console.md#needs-you) says so. In a project with a [council](council.md) no draft starts for a question
 that council looks at.
 
