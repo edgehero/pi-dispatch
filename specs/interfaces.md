@@ -7040,7 +7040,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   rule for a queued job's data (`worker/src/job-data-version.mjs`: `JOB_DATA_VERSION` 3 since #800, 4 since #888,
   5 since #908, 6 since #911, 7 since #922, 8 since #918, 9 since #919, 10 since #932, 11 since #949, 12 since #1008,
   13 since #996, 14 since #1126 and, AMENDED 2026-12-13, 21 since #1309, for `followUp`, a job the worker queued by itself
-  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse), and 23 since #1358, for `newTask` and for the value
+  that an older one would run as a person's label job and never ask again (AMENDED 2026-12-23: 28 since #1568 for a `followUp` with `end` or with `of` above 3, which an older one would run as any follow-up or refuse; and since #1308 for the kind `outcome`, which an older one would take for a forge it has no credentials for), and 23 since #1358, for `newTask` and for the value
   `new-task` of `startedBy`, a task an older one would judge by the skill the person chose and not by its automation's, and 24 since its second part, for `taskDraft` and the
   kind `task-draft`, which an older one would run as a local job with none of a draft's bounds, 25 since its third, for `folderTask`, a task with no forge,
   which an older one would run in the person's own folder, and, AMENDED 2026-12-15, 26 since #1470, for `todoReport`, a person's report of a To do, which an older one would quote on the issue as an answer, and since #1456 for a limit at `"none"` (the value table below), one version for both; `JOB_DATA_FIELD_VERSIONS` names `packageCanary` at 2,
@@ -9088,6 +9088,25 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Writes** are Lua scripts: record (the decision, the set, its trim and expiry) and agreement (added to a decision
   that still exists, keeping its expiry). The console reads both and writes neither.
 
+## INT-RUN-OUTCOME
+
+**Worker → its later looks, the outcomes reader and the console**, issue #1308 (`REQ-RUN-OUTCOMES`). **LANDED** 2026-12-23 in `worker/src/outcome-record.mjs` (the contract), `worker/src/outcome-store.mjs` (the keys) and `worker/src/outcome-follow.mjs` (the looks).
+
+- **Keys**, all under `outcome:`:
+  - `outcome:run:<run id>`, the record, JSON, gone when the run's history is: `PI_LOG_RETENTION_DAYS` from the run's end, at most 92 days, and 92 where the history is kept for good.
+  - `outcome:index`, a sorted set of run ids by the run's end, at most `OUTCOME_MAX_RUNS` (30,000), the oldest cut first with its record.
+  - `outcome:epoch`, a hash: `since` (when following began), `newest` (the latest run end) and `horizon` (the latest end the count cut).
+  - `outcome:before:<run id>`, `{ at, read, tip, requests }`, the branch as the run's container started, 7 days at most. Written once, so a retry and a recovery keep the first one's.
+  - `outcome:due`, a sorted set of `{ step, subject }` by when each look is due, one a run.
+- **The record**, `v` 1, rebuilt whole by every writer and reader (`cleanOutcome`): `runId`, `repo` (`<forge>:<path>`, lower case), `kind` (`github`, `forgejo`), `branch` (`issue`, `schedule`, `pull-request`: which branch was read, never its name), `endedAt`, `before` and `head` (40 or 64 hex, or null), `change` (`none`, `pushed`, `unknown`), `pullRequest`,
+  `openedAt`, `checks` and `afterChecks` (`{ state, passed, failed, pending, at }`, `state` one of `passed`, `failed`, `pending`, `none`, `unreadable`), `checksEditable` (true, false, or null where not every changed file was read), `review` (`approve`, `reject`, `missing`, `none`), `delivery` (`open`, `merged`, `closed`, `moved`, `none`, `unknown`),
+  `mergedAt`, `mergeSeenAt`, `mergeCommit`, `mergedBy` (`grant`, `other`), `firstPass`, `after` (`watching`, `stable`, `reverted`, `checks-failed`, `unknown`), `revertedAt`, `requests` (0 to 24) and `looks` (at most 8, `{ step, at, read }`). Null is "not read yet". No field takes a string a repository wrote: no branch, check, title or message.
+- **A look** is a job of the shared queue, `{ kind: "outcome", outcome: { step, subject } }`, job data version 28, id `outcome-<32 hex of sha256(run id)>-<step>`, two attempts, kept in neither of the queue's histories. `step` is one of `OUTCOME_STEPS`: `look-0`, `checks-0`, `checks-1`, `checks-2`, `delivery-1d`, `delivery-7d`, `after-1d`, `after-7d`. It takes no
+  slot, reserves nothing and has no run record. A worker's sweep each minute (`OUTCOME_SWEEP_MS`) queues what is due, none of it while the queue is paused; a look keeps its place in `outcome:due`, an hour on (`OUTCOME_AGAIN_MS`), until it was taken, so a job lost with its worker is asked for again.
+- **Loss is named** (`OUTCOME_GAPS`): `outcomes-not-started`, `outcomes-index-lost`, `outcomes-missing`, `outcomes-trimmed`, `outcomes-newer`, `outcomes-unavailable`, and the instant from which the records cover. A record of a newer `v` is counted as such, never overwritten.
+- **The report** (`worker/src/outcomes.mjs`, `readOutcomes`): `{ version, state, windowDays, coverage, totals, groups, pulls, rows }`, `state` `ready`, `off`, `not-started` or `unavailable`; `OUTCOME_PARTIALS` names what else makes a number short; `outcomes30dOf` gives issue #1318's block. A row names its run, when it ended and its target, so it can be read by task and by week.
+- **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
+
 ## INT-WORK-RECORD
 
 - **Status**: **LANDED** (2026-12-12, issue #1309 part 1, the runs) in `worker/src/work-record.mjs`, written from
@@ -9171,7 +9190,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **The pull request look (AMENDED 2026-12-12, #1309)**: the record also holds `type` (`issue` or `pull_request`, its
   first run's), `project` (its first run's, `isProjectId`), `pr` `{ number, state: open|merged|closed, draft, head,
   baseHash, ours, closedAt, movedAt }` (`baseHash` the first 16 hex of the base branch's sha256, never its name;
-  `movedAt` when the pull request was found or its head last changed), `prs` (earlier numbers, at most 10), `checks` `{ state, unit, passed, failed, pending, names }`
+  `movedAt` when the pull request was found or its head last changed; AMENDED 2026-12-23, #1308: and `openedAt`, `mergedAt` (epoch ms), `mergeCommit` and `changedFiles`, each null where the forge did not say, absent on a record no look has written since), `prs` (earlier numbers, at most 10), `checks` `{ state, unit, passed, failed, pending, names }`
   (`unit` `check`, `pipeline` or `policy`; at most 20 names of at most 100 characters, operator-only), `review`
   (`approved`, `changes-requested`, `none`, `unknown`), `mergeable` (`clean`, `conflict`, `unknown`, null when not
   open), `itemState` (`open`, `closed`), `gate` `{ runId, outcome, reason, mode, at }` (the merge gate's latest decision,
@@ -19449,6 +19468,7 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     document and an agent's carry no `toolLog` key at all, and theirs is otherwise unchanged. `run.loaded` holds the names and
     versions of what the deployment staged and configured, the names of the tools those brought (held to a shape, `INT-RUN-HISTORY-FILE-CONTRACT`'s
     residual), closed words and counts.
+  - **`outcome` (NEW 2026-12-23, #1308)**, the same for an operator, a viewer and an agent (`admin/src/outcome-view.mjs`): null for a run nobody followed, `{ "unread": true }` where Valkey did not answer or the record does not read, `{ "newer": true }` for a newer release's, else the record of `INT-RUN-OUTCOME` without `v`, `runId`, `repo` and `kind`, which `run` says.
   - **Stability**: `version` is `RUN_API_VERSION` (1); keys are only ever added within it.
 - **The lanes (AMENDED 2026-12-12, #1309 part 2)**: `/api/state` gains `work`, `{ read, lanes }`, the same for every role
   (an agent's built by `workCountsOf` too, never the generic projection): `lanes` is `{ line, work, you, review, merge,
@@ -23753,3 +23773,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-23 (#1308, what became of a run's work) | **`INT-RUN-OUTCOME` NEW**: the keys under `outcome:`, the record, its look jobs and the report. **`INT-WORK-RECORD` AMENDED**: `pr` gains `openedAt`, `mergedAt`, `mergeCommit` and `changedFiles`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run` gains `outcome`. Job data version 28, not released yet, also covers the kind `outcome`. **UNCHANGED, checked**: `INT-RUN-HISTORY-FILE-CONTRACT` (a run's record is the same to the byte), `INT-MERGE-GATE-STATE` (read, its shape as it was), `INT-TOUCH-INDEX`. |

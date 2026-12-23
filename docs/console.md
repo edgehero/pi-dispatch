@@ -4146,7 +4146,8 @@ be read; a viewer's and an agent's copy have no such key. It also adds `todo`, t
 do](questions.md#a-to-do) the run asked, which is answered for as long as the To do is open, also once the run has left
 the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
 word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
-`outcome` `done` or `cannot`, for every role too. This is what
+`outcome` `done` or `cannot`, for every role too. `outcome`, beside `run`, is [what became of the run's work](outcomes.md)
+on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be

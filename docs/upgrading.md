@@ -1495,6 +1495,22 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 | Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
 | Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
 
+#### What became of a run's work (#1308)
+
+A worker now follows each of its GitHub and Forgejo runs for up to two weeks, reading only: its pull request, its checks, whether it was merged and whether that held ([outcomes](outcomes.md)). It is on without a setting and makes at most 24 requests a run to the forge, with the jobs' own account. `PI_OUTCOMES=0`
+turns it off for one worker. Runs from before the upgrade have no outcome.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `outcome:*` ([backup](backup.md)): a record a run, their index and the looks to come, as long as the run history and 92 days at most. It starts empty. |
+| Job data | A look is a job of its own kind at version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. |
+| Work records | No version moves. The pull request on a record gains when it was opened and merged, its merge commit and how many files it changed. Each followed pull request is read whole once after the upgrade, where it would have been answered from the forge's cache. |
+| Run records | UNCHANGED, checked. |
+| Settings | New `PI_OUTCOMES`, each worker's own. |
+| `/api/run` | Gains `outcome`. An earlier console never answers it. |
+| Mixed versions | A run that an older worker ran is not followed, and the numbers say so. An older worker that writes a work record leaves the four new fields out, and the next look reads them again. |
+| Rolling back | Nothing to undo. A look in line waits for an upgraded worker: with none left, remove the queue's jobs named `outcome`. The keys expire. |
+
 ### 5.8.1
 
 #### pi 1.11.0 (#1563)
