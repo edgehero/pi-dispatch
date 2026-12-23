@@ -7,8 +7,8 @@ export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing", "egress-lists-unheld", "egress-mount-stale", "egress-rules-refused", "egress-file-unwritable", "egress-reload-failed"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start", "write-egress-list", "reload-egress"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -71,7 +71,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "egress-lists"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -290,6 +290,8 @@ export function hostInputOf(op, input) {
 	if (op === "restore") return keys(input, ["backup", "jobs"]) && typeof input.backup === "string" && BACKUP_ID_RE.test(input.backup) && BACKUP_JOB_MODES.includes(input.jobs) ? { backup: input.backup, jobs: input.jobs } : null;
 	// Issue #1359 (row 11): work on other machines.
 	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhereInputOf(op, input);
+	// Issue #1416: names for one of everyone's egress lists, each once, already lowercase.
+	if (op === "egress-lists") return keys(input, ["list", "change", "names"]) && EGRESS_LISTS.includes(input.list) && ["add", "remove"].includes(input.change) && names(input.names, egressName, EGRESS_NAMES_MAX) && input.names.length > 0 ? { list: input.list, change: input.change, names: [...input.names] } : null;
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
 }
 
@@ -335,6 +337,10 @@ function hostPlanOk(op, plan) {
 	if (op === "upgrade") return upgradePlanOk(plan);
 	if (op === "backup" || op === "restore") return backupPlanOk(op, plan);
 	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewherePlanOk(op, plan);
+	if (op === "egress-lists") {
+		return keys(plan, ["list", "change", "names", "covered", "folded", "shut", "proxies"]) && EGRESS_LISTS.includes(plan.list) && ["add", "remove"].includes(plan.change) && [plan.names, plan.folded, plan.shut].every((list) => names(list, egressName, EGRESS_NAMES_MAX))
+			&& Array.isArray(plan.covered) && plan.covered.length <= EGRESS_NAMES_MAX && plan.covered.every((c) => keys(c, ["name", "by"]) && egressName(c.name) && egressName(c.by)) && names(plan.proxies, (bin) => bin === "docker" || bin === "podman", 2);
+	}
 	return false;
 }
 
@@ -471,6 +477,20 @@ export function backupPlanOk(op, p) {
 		&& Array.isArray(p.windows) && p.windows.length <= BACKUP_WINDOWS.length && new Set(p.windows.map((w) => w?.window)).size === p.windows.length && p.windows.every((w) => keys(w, ["window", "shortMicros"]) && BACKUP_WINDOWS.includes(w.window) && count(w.shortMicros))
 		&& Array.isArray(p.held) && p.held.length <= HOST_LIMITS.jobsListed && p.held.every(jobIdText) && count(p.heldMore) && count(p.newer) && names(p.notes, (n) => BACKUP_NOTES.includes(n), BACKUP_NOTES.length);
 }
+
+/**
+ * Issue #1416 (`INT-HOST-REQUESTS`): `egress-lists`, names added to or taken out of one of everyone's egress lists on this host,
+ * `{ list, change, names }`, at most `EGRESS_NAMES_MAX` names a request so that one Confirm is one read of the proxy
+ * (`egress-everyone.mjs`). Its plan answers the names that change something, the ones a wider entry `covered` with it, the entries
+ * a wider name takes the place of (`folded`), the allowed names a block keeps `shut`, and the runtimes whose proxy reads again.
+ * Reasons: `egress-lists-unheld` (a proxy that runs there is from before the blocklist), `egress-mount-stale` (it does not see the
+ * file the host wrote), `egress-rules-refused` (squid does not take the rules with the change), each with the file as it was;
+ * `egress-file-unwritable`, `partial` where the file may be left empty; and `egress-reload-failed`, written and not read yet.
+ * Effects: `write-egress-list` and `reload-egress`. The name's own rule is `egressNameProblem`, judged on the host.
+ */
+export const EGRESS_LISTS = Object.freeze(["allow", "block"]);
+export const EGRESS_NAMES_MAX = 32;
+const egressName = (v) => typeof v === "string" && v.length <= 254 && /^\.?[a-z0-9_](?:[a-z0-9_-]{0,62})(?:\.[a-z0-9_][a-z0-9_-]{0,62})*$/.test(v);
 
 /**
  * Issue #1359 (row 11, `INT-HOST-REQUESTS`): work on other machines. What a person asks from the console of a machine that

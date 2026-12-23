@@ -2,7 +2,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
-import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
+import { MERGE_POLICY_COMMENTS, EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { OBJECT_ALTERED } from "./git-hardening.mjs";
@@ -1947,6 +1947,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await comment(job, PRIVATE_ENDPOINT_COMMENTS["private-endpoint-proxy-outdated"]);
 			log("refused_private_endpoint_proxy_outdated", { proxy: egress.proxy ?? null });
 			return { outcome: "policy", reason: "private-endpoint-proxy-outdated", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
+		// Issue #1416: the proxy runs and does not hold this job's lists, or everyone's blocks. Never run as if it did.
+		if (egress?.listsUnheld) {
+			await comment(job, EGRESS_LISTS_COMMENTS["egress-lists-unenforced"]);
+			log("refused_egress_lists_unenforced", { proxy: egress.proxy ?? null, why: egress.listsUnheld });
+			return { outcome: "policy", reason: "egress-lists-unenforced", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 		if (egress.proxyMissing || egress.proxyStopped) {
 			const proxy = egress.proxyMissing ?? egress.proxyStopped;

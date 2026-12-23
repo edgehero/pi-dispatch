@@ -87,6 +87,26 @@ export function parsePutBack(raw) {
 }
 
 /**
+ * Issue #1416: what a machine says of each egress proxy in its row's `egressLists`: the proof's words (`egress-held.mjs`: `held`, or why
+ * not), and `unread` where the proxy did not answer.
+ */
+export const HELD_WORDS = Object.freeze(["held", "rules", "not-loaded", "blocklist", "unread"]);
+
+/** The registry's `egressLists`: `docker=held,podman=rules`, `off` with no policy, "" before the first answer. Fixed words only. */
+export function heldField(states, { armed }) {
+	if (!armed) return "off";
+	return [...states].map(([bin, word]) => `${bin}=${word}`).join(",");
+}
+
+/** `heldField` read back: `[{ runtime, word }]`, `[]` for a host with no policy, or null for one that did not say (an older worker's). */
+export function parseHeldField(text) {
+	if (text === "off") return [];
+	if (typeof text !== "string" || text === "") return null;
+	const rows = text.split(",").map((part) => part.split("="));
+	return rows.length <= 2 && rows.every(([bin, word, more]) => ["docker", "podman"].includes(bin) && HELD_WORDS.includes(word) && more === undefined) ? rows.map(([runtime, word]) => ({ runtime, word })) : null;
+}
+
+/**
  * Issue #1293 (PR 5): a row's `sealKey` and `sealKeyId` read back, `{ sealKey, sealKeyId }`: both null unless the key is
  * 32 raw bytes in base64url and the id is the first 16 hex of their SHA-256, so a reader never seals to a key whose
  * published id is another key's. Here rather than in `host-seal.mjs` to keep this module's graph free of the filesystem.
@@ -506,6 +526,9 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1155: through the allowlist, null where the row says nothing (a worker from before the fields included).
 				imageCaps: parseHostNames(row.imageCaps, "capability"),
 				credProviders: parseHostNames(row.credProviders, "provider"),
+				// Issue #1416: whether each runtime's egress proxy holds the lists and records what it refuses, `[]` for a host
+				// with no policy, null where it does not say (a worker from before the field, or one that has not asked yet).
+				egressLists: parseHeldField(row.egressLists),
 				// Issue #1193: what a resident's entry can pin this host's job image by, [] for none or a worker before it.
 				imageRepoDigests: parseRepoDigests(row.imageRepoDigests),
 				// Issue #1293: the host-request version its worker answers (null for none), and the names of the `.env` keys

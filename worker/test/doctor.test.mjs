@@ -163,7 +163,7 @@ function stripFlowLines(output) {
 // A container `up` or compose made in the folder doctor runs from carries the pinned squid and that folder's two files.
 const PROXY_KEY = 'docker inspect --format={"status":';
 const PINNED_SQUID = "ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029";
-const proxyAnswer = (health, status, { image = PINNED_SQUID, cwd = process.cwd(), conf = join(cwd, "deploy/egress-proxy.conf"), allowlist = join(cwd, "egress-allowlist.conf"), include = null, privateDir = null, grants = null, entrypoint = ["entrypoint.sh"], cmd = ["-f", "/etc/squid/squid.conf", "-NYC"], stderr } = {}) => ({
+const proxyAnswer = (health, status, { image = PINNED_SQUID, cwd = process.cwd(), conf = join(cwd, "deploy/egress-proxy.conf"), allowlist = join(cwd, "egress-allowlist.conf"), include = null, privateDir = null, grants = null, blocklist = null, entrypoint = ["entrypoint.sh"], cmd = ["-f", "/etc/squid/squid.conf", "-NYC"], stderr } = {}) => ({
 	code: 0,
 	output: `${JSON.stringify({
 		status,
@@ -179,6 +179,8 @@ const proxyAnswer = (health, status, { image = PINNED_SQUID, cwd = process.cwd()
 			// Issue #918: the private endpoints' folder and the grant folder, on a proxy made since.
 			...(privateDir ? [{ Type: "bind", Source: privateDir, Destination: "/etc/pi-dispatch/private" }] : []),
 			...(grants ? [{ Type: "bind", Source: grants, Destination: "/etc/pi-dispatch/grants" }] : []),
+			// Issue #1416: the blocklist, on a proxy made since.
+			...(blocklist ? [{ Type: "bind", Source: blocklist, Destination: "/etc/pi-dispatch/blocklist.conf" }] : []),
 			{ Type: "volume", Source: "/var/lib/docker/volumes/a1/_data", Destination: "/var/log/squid" },
 			{ Type: "volume", Source: "/var/lib/docker/volumes/b2/_data", Destination: "/var/spool/squid" },
 		],
@@ -3882,7 +3884,7 @@ test("doctor --fix: a missing .env is delegated to init's create-only scaffolds,
 	const code = await runDoctor(
 		{ PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", GITHUB_AUTH_SOURCE: "pat", GITHUB_PAT: "ghp_fixture" },
 		// The proxy's mounts are this folder's (issue #480): init now scaffolds the files it mounts, so doctor compares them.
-		{ out, cwd, spawn: fakeSpawn({ ...green, [PROXY_KEY]: proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local") }) }), probeValkey: async () => true, nodeVersion: "22.19.0", fix: true, promptFn },
+		{ out, cwd, spawn: fakeSpawn({ ...green, [PROXY_KEY]: proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local"), blocklist: join(cwd, "egress-blocklist.conf") }) }), probeValkey: async () => true, nodeVersion: "22.19.0", fix: true, promptFn },
 	);
 	assert.equal(prompts.length, 0, "scaffold delegation is silent -- init is create-only by contract and can overwrite nothing");
 	assert.ok(existsSync(join(cwd, ".env")), "init created the .env");
@@ -3911,7 +3913,7 @@ test("doctor --fix: accepting the overlay auth.json offer deletes the file and c
 		out,
 		cwd,
 		// This folder's mounts (issue #480): the --fix pass runs init here, which scaffolds the files the proxy mounts.
-		spawn: fakeSpawn({ ...green, [PROXY_KEY]: proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local") }) }),
+		spawn: fakeSpawn({ ...green, [PROXY_KEY]: proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local"), blocklist: join(cwd, "egress-blocklist.conf") }) }),
 		probeValkey: async () => true,
 		nodeVersion: "22.19.0",
 		fix: true,
@@ -4753,12 +4755,12 @@ test("doctor: no declared endpoint is no new line and no new container, and rule
 	assert.equal(empty.text, before.text, "an empty declaration prints what no file prints");
 	for (const run of [before, empty]) {
 		assert.doesNotMatch(run.text, /Model endpoint/);
-		assert.ok(!run.calls.some((c) => c.args[0] === "exec" || c.args.some((a) => String(a).includes("egress-probe-endpoint-"))), "no exec and no endpoint probe");
+		assert.ok(!run.calls.some((c) => (c.args[0] === "exec" && !String(c.args.at(-1)).includes(EGRESS_LISTS_READ)) || c.args.some((a) => String(a).includes("egress-probe-endpoint-"))), "no exec and no endpoint probe");
 	}
 	const old = await doctorEndpoints({ rules: PRE_503_RULES });
 	assert.match(old.text, /⚠ model endpoints are declared, but deploy\/egress-proxy\.conf predates #503/);
 	assert.doesNotMatch(old.text, /Model endpoint/, "the refresh line is the whole story there");
-	assert.ok(!old.calls.some((c) => c.args[0] === "exec" || c.args.some((a) => String(a).includes("egress-probe-endpoint-"))));
+	assert.ok(!old.calls.some((c) => (c.args[0] === "exec" && !String(c.args.at(-1)).includes(EGRESS_LISTS_READ)) || c.args.some((a) => String(a).includes("egress-probe-endpoint-"))));
 });
 
 test("doctor: an overlay model on a loopback baseUrl is ⚠, named with its provider, whatever is declared (#503)", async () => {
@@ -9928,7 +9930,7 @@ const MIXED_PIN = {
 test("a deployment that blesses local and podman prints exactly what it printed before issue #433 (#433)", async () => {
 	for (const [scenario, want] of Object.entries(MIXED_PIN)) {
 		const got = await mixedPinRun(scenario);
-		assert.equal(withoutConsumerHealth(got.text), withDiskSpacePin(want.text), `${scenario}: the mixed deployment's output moved`);
+		assert.equal(withoutEgressLists(withoutConsumerHealth(got.text)), withDiskSpacePin(want.text), `${scenario}: the mixed deployment's output moved`);
 		assert.equal(got.code, want.code, `${scenario}: exit code`);
 		// Round 1 (D1): with local listed, a podman store without the image gets no `--fix` pull, even when every offer
 		// would be accepted; the output above already shows no offer, and nothing was run either.
@@ -11857,7 +11859,7 @@ const DOCKER_CANARY_PIN = {
 			"docker info --format={{json .}}",
 			"docker network disconnect -f pi-dispatch-egress-doctor-4242 pi-dispatch-egress-proxy",
 			"docker network rm pi-dispatch-egress-doctor-4242",
-			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
+			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
 			"docker network create --internal pi-dispatch-egress-doctor-7",
 			"docker network connect pi-dispatch-egress-doctor-7 pi-dispatch-egress-proxy",
 			"docker run --rm --name pi-dispatch-egress-probe-provider-7 --label pi.dispatch.helper=egress-probe --pull=never --network=pi-dispatch-egress-doctor-7 -e HTTPS_PROXY=http://pi-dispatch-egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 --entrypoint node pi-job:latest -e <egressCanaryScript(provider)>",
@@ -11945,7 +11947,7 @@ const DOCKER_CANARY_PIN = {
 			"docker info --format={{json .}}",
 			"docker network disconnect -f pi-dispatch-egress-doctor-4242 pi-dispatch-egress-proxy",
 			"docker network rm pi-dispatch-egress-doctor-4242",
-			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
+			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
 			"docker network create --internal pi-dispatch-egress-doctor-7",
 			"docker network connect pi-dispatch-egress-doctor-7 pi-dispatch-egress-proxy",
 			"docker run --rm --name pi-dispatch-egress-probe-provider-7 --label pi.dispatch.helper=egress-probe --pull=never --network=pi-dispatch-egress-doctor-7 -e HTTPS_PROXY=http://pi-dispatch-egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 --entrypoint node pi-job:latest -e <egressCanaryScript(provider)>",
@@ -12031,7 +12033,7 @@ const DOCKER_CANARY_PIN = {
 			"docker info --format={{json .}}",
 			"docker network disconnect -f pi-dispatch-egress-doctor-4242 pi-dispatch-egress-proxy",
 			"docker network rm pi-dispatch-egress-doctor-4242",
-			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
+			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
 			"docker network create --internal pi-dispatch-egress-doctor-7",
 			"docker network connect pi-dispatch-egress-doctor-7 pi-dispatch-egress-proxy",
 			"docker run --rm --name pi-dispatch-egress-probe-provider-7 --label pi.dispatch.helper=egress-probe --pull=never --network=pi-dispatch-egress-doctor-7 -e HTTPS_PROXY=http://pi-dispatch-egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 --entrypoint node pi-job:latest -e <egressCanaryScript(provider)>",
@@ -12126,7 +12128,7 @@ const DOCKER_CANARY_PIN = {
 			"docker info --format={{json .}}",
 			"docker network disconnect -f pi-dispatch-egress-doctor-4242 pi-dispatch-egress-proxy",
 			"docker network rm pi-dispatch-egress-doctor-4242",
-			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
+			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
 			"docker network create --internal pi-dispatch-egress-doctor-7",
 			"docker network connect pi-dispatch-egress-doctor-7 pi-dispatch-egress-proxy",
 			"docker run --rm --name pi-dispatch-egress-probe-provider-7 --label pi.dispatch.helper=egress-probe --pull=never --network=pi-dispatch-egress-doctor-7 -e HTTPS_PROXY=http://pi-dispatch-egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 --entrypoint node pi-job:latest -e <egressCanaryScript(provider)>",
@@ -12221,7 +12223,7 @@ const DOCKER_CANARY_PIN = {
 			"docker info --format={{json .}}",
 			"docker network disconnect -f pi-dispatch-egress-doctor-4242 pi-dispatch-egress-proxy",
 			"docker network rm pi-dispatch-egress-doctor-4242",
-			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
+			'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy',
 			"docker network create --internal pi-dispatch-egress-doctor-7",
 			"docker network connect pi-dispatch-egress-doctor-7 pi-dispatch-egress-proxy",
 			"docker run --rm --name pi-dispatch-egress-probe-provider-7 --label pi.dispatch.helper=egress-probe --pull=never --network=pi-dispatch-egress-doctor-7 -e HTTPS_PROXY=http://pi-dispatch-egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 --entrypoint node pi-job:latest -e <egressCanaryScript(provider)>",
@@ -12302,10 +12304,13 @@ const DOCKER_CANARY_PIN = {
 test("docker's egress canary prints and spawns exactly what it did before it was parameterised on the venue (#431)", async (t) => {
 	for (const [scenario, want] of Object.entries(DOCKER_CANARY_PIN)) {
 		const got = await dockerCanaryPinRun(scenario, t);
-		assert.deepEqual(got.collection, want.collection, `${scenario}: the collection's spawns moved`);
-		assert.equal(withoutConsumerHealth(got.text), withDiskSpacePin(want.text), `${scenario}: the output moved`);
+		assert.deepEqual(got.collection.filter((line) => !line.includes(EGRESS_LISTS_READ)), want.collection, `${scenario}: the collection's spawns moved`);
+		// Issue #1416 adds one read of the running proxy: whether it holds the egress lists.
+		const lists = got.collection.filter((line) => line.includes(EGRESS_LISTS_READ)).length;
+		assert.ok(lists <= 1);
+		assert.equal(withoutEgressLists(withoutConsumerHealth(got.text)), withDiskSpacePin(want.text), `${scenario}: the output moved`);
 		// #921 adds one final capability inspection; these older images declare no display, so no probe follows.
-		assert.deepEqual([got.code, got.total], [want.code, want.total + 1], `${scenario}: exit code and spawn count`);
+		assert.deepEqual([got.code, got.total], [want.code, want.total + 1 + lists], `${scenario}: exit code and spawn count`);
 		// JSON has no `undefined`, so the capture wrote a signal-less kill as null.
 		if ("kills" in want) assert.deepEqual([got.killsBeforeBound, got.kills?.map((k) => k ?? null) ?? null], [want.killsBeforeBound, want.kills], `${scenario}: the probe's bound and its kill`);
 	}
@@ -14993,7 +14998,7 @@ test("doctor: the private include inside the running proxy against the render, a
 	const run918 = async ({ inside = { code: 0, output: renderPrivateInclude([BENCH]) }, helper = { code: 0, output: "ERR\n" }, declared = true } = {}) => {
 		const cwd = folder918(INCLUDE_918_RULES);
 		if (declared) writeFileSync(join(cwd, "private-endpoints.json"), JSON.stringify({ version: 1, endpoints: [BENCH] }));
-		const answer = proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local") });
+		const answer = proxyAnswer("healthy", "running", { cwd, include: join(cwd, "model-endpoints.conf"), privateDir: join(cwd, "egress-private"), grants: join(cwd, "egress-grants", "local"), blocklist: join(cwd, "egress-blocklist.conf") });
 		const c = capture();
 		await runDoctor(ghEnv({ PI_EGRESS: "1" }), { ...ghDeps(c.out, egressPlan({ [PROXY_KEY]: answer, [CAT]: inside, [HELPER]: helper, "gh auth status": { code: 0, output: ghStatusOutput } })), cwd, lookupAddresses: async () => [] });
 		return c.text();
@@ -15044,6 +15049,9 @@ test("doctor --live fails a declared display that cannot start, and plain doctor
 	}
 });
 
+// Issue #1416: the runs pinned from before the egress lists, without the line and the one read that they added (egress-lists-doctor.test.mjs).
+const EGRESS_LISTS_READ = "== pi-dispatch lists ==";
+const withoutEgressLists = (text) => text.replace(/^⚠ (?:podman: )?Egress lists: .*\n {4}→ .*\n/gm, "");
 // Older venue output pins exclude only #924's separately tested health diagnosis and readiness qualification.
 function withoutConsumerHealth(text) {
 	return text.replace(/^[⚠✓✗] [^\n]*(?:Queue consumer|no worker on this host reports)[^\n]*\n(?:    → (?:check the worker service|start this host's worker)[^\n]*\n)?/gm, "")

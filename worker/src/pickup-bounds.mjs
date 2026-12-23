@@ -104,7 +104,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 	row("model-allowed", "models", "host", { refuses: ["model-unknown", "model-not-allowed"] }),
 	row("envelope", "money", "envelope", { refuses: ["envelope-mismatch", "portfolio-no-envelope"] }),
 	row("model-key", "models", "host", { refuses: ["provider-unconfigured"] }),
-	row("egress", "where", "host", { holds: ["netns-keeper"], refuses: ["private-endpoint-proxy-outdated", "egress-proxy-missing", "egress-proxy-stopped"] }),
+	row("egress", "where", "host", { holds: ["netns-keeper"], refuses: ["private-endpoint-proxy-outdated", "egress-lists-unenforced", "egress-proxy-missing", "egress-proxy-stopped"] }),
 	row("secrets", "where", "triggers", { holds: ["bundle-profile"], refuses: ["secret-profile-unknown", "secret-profile-ambiguous", "secret-unresolved", "secret-name-reserved", "secret-bundle-trigger-changed", "secret-bundle-resume", "secret-bundle-profile-unknown", "secret-bundle-profile-ambiguous", "secret-file-name-conflict", "secret-file-name-invalid", "secret-file-endpoint-conflict", "secret-files-unusable"] }),
 	row("branch-protection", "where", "forge", { refuses: ["unprotected-branch", "branch-protection-unreadable"] }),
 	// ── Money, narrowest job count first, then every dollar window in one reservation ─────────────────────────────────

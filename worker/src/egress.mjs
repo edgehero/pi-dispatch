@@ -213,7 +213,10 @@ export function egressEnv({ proxy = DEFAULT_EGRESS_PROXY, armed }) {
 // (measured on Docker Engine 29.8.1: a create that failed its mount stayed `created`, ExitCode 127).
 export const STOPPED_PROXY_STATES = new Set(["paused", "exited", "dead", "created"]);
 
-export function makeEgressPreflight({ proxy = DEFAULT_EGRESS_PROXY, armed = false, spawnFn = spawn, bin = "docker" } = {}) {
+// Issue #1416: `listsNeeded(job)` says whether any list has to hold for the job (its own, or a block of everyone's), and `held`
+// asks the running proxy (egress-held.mjs). `{ ok: true, listsUnheld: why }` where it does not hold them: free and determinate, so
+// the processor refuses. A job with no list on a host that blocks nothing asks nothing, as before.
+export function makeEgressPreflight({ proxy = DEFAULT_EGRESS_PROXY, armed = false, spawnFn = spawn, bin = "docker", listsNeeded = () => false, held = null } = {}) {
 	// Issue #354: `bin` is the venue's CLI, for both probes, so the proxy is looked for where the job will run.
 	return async function egressPreflight(job = null) {
 		if (!armed) return { ok: true };
@@ -243,6 +246,11 @@ export function makeEgressPreflight({ proxy = DEFAULT_EGRESS_PROXY, armed = fals
 					if (!Array.isArray(mounts)) return { unavailable: proxy, state: "unreported" };
 					const missing = [PRIVATE_DIR_TARGET, GRANTS_TARGET].filter((target) => !mounts.some((m) => m?.Destination === target));
 					if (missing.length > 0) return { ok: true, proxy, privateMissing: missing };
+				}
+				if (held !== null && listsNeeded(job)) {
+					const answer = await held({ spawnFn, bin, proxy });
+					if (answer.unread) return { unavailable: proxy, state: "unreported" };
+					if (answer.held !== true) return { ok: true, proxy, listsUnheld: answer.why };
 				}
 				return { ok: true, proxy };
 			}

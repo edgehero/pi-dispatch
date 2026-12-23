@@ -15,7 +15,7 @@ export const SETUP_REASONS = Object.freeze([
 	// Its trigger, and the services that read it.
 	"trigger-skew", "merge-policy-invalid", "merge-policy-unavailable", "merge-policy-changed",
 	"private-endpoint-withdrawn", "private-endpoint-unknown", "private-endpoint-proxy-outdated",
-	"private-endpoint-venue-unsupported", "wait-skew", "wait-unreadable", "wait-profile-unknown",
+	"private-endpoint-venue-unsupported", "egress-lists-unenforced", "wait-skew", "wait-unreadable", "wait-profile-unknown",
 	"wait-after-beyond-max", "wait-unanswerable", "lock-invalid", "approval-config-invalid",
 	"approval-without-session", "approval-shadowed", "approval-policy-unavailable", "await-input-shadowed",
 	"await-input-without-session", "report-progress-shadowed", "exclude-tool-not-loaded", "steer-inbox-missing",

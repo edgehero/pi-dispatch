@@ -80,6 +80,7 @@ import { checkSlotKey, endpointSlotKey, hash16, makeClaimSweeper, makeFleetLease
 import { lockClaimRows, makeLockStore } from "./named-locks.mjs";
 import { MAX_SLOTS, loadModelEndpoints, modelEndpointsPath, readOverlayModels } from "./model-endpoints.mjs";
 import { sweepSecretFiles } from "./secret-files.mjs";
+import { makeEgressWiring } from "./egress-wiring.mjs";
 import { grantsDirOf, runWithInput, sweepGrants } from "./endpoint-grants.mjs";
 import { endpointsOverlap, loadPrivateEndpoints, privateEndpointsPath, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths } from "./private-endpoints.mjs";
 import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
@@ -3225,6 +3226,8 @@ export async function startWorker(
 	// Issue #354: built only while `local` is blessed, since it IS local's (`docker image inspect`). Without `local` the
 	// boot read below asks the default venue's own preflight instead, the one its jobs will be gated on.
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
+	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
+	const egressLists = makeEgressWiring({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
 	// run a different job than the one configured), plus what only this venue reads: the cached `podman info` the boot
@@ -3239,6 +3242,8 @@ export async function startWorker(
 				egressProxy: config.egressProxy,
 				// Issue #918: this runtime's grant folder in the deployment folder (the worker's working directory).
 				grantsDir: grantsDirOf(process.cwd(), "podman"),
+				jobEgress: egressLists.jobEgress,
+				listsNeeded: egressLists.listsNeeded,
 				openJobLog,
 				...(openLiveTranscript ? { openLiveTranscript } : {}),
 				...(openInboxRelay ? { openInboxRelay } : {}),
@@ -3316,7 +3321,9 @@ export async function startWorker(
 		jobsDir: config.jobsDir,
 		engine: config.openshell.engine,
 		gateway: config.openshell.gateway,
-		readAllowlist: readEgressAllowlist,
+		// Issue #1416: with the job's own hosts, and the blocks this venue has to leave out of its policy.
+		readAllowlist: egressLists.allowlist,
+		readBlocklist: egressLists.blocklist,
 		readEndpoints: readOpenshellEndpoints,
 		hostEnv: env,
 		openJobLog,
@@ -3619,6 +3626,8 @@ export async function startWorker(
 			if (typeof snap?.seeded !== "boolean") return "";
 			return snap.seeded ? "listed" : `unlisted:${(snap.unseeded ?? []).join(",")}`;
 		},
+		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
+		egressLists: () => egressLists.field(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
 		// gateway word, for the console's and the panel's Venues view (`hostBackendsField`: names and fixed words only).
 		// A value, not a thunk: every part is boot configuration or the boot's gateway read, none changes without a restart.
@@ -3771,7 +3780,7 @@ export async function startWorker(
 					// cannot disagree about which proxy is meant. Nothing is memoised here either -- an operator who
 					// starts the proxy mid-day must not stay refused, and one who stops it must not stay admitted.
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
-					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress }),
+					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held }),
 					runContainer: makeRunContainerFn({
 						image: config.jobImage,
 						hostEnv: env,
@@ -3779,6 +3788,7 @@ export async function startWorker(
 						egressProxy: config.egressProxy,
 						// Issue #918: the Docker proxy's grant folder in the deployment folder (the worker's working directory).
 						grantsDir: grantsDirOf(process.cwd(), "docker"),
+						jobEgress: egressLists.jobEgress,
 						openJobLog,
 						openLiveTranscript, // issues #643 and #644: null when PI_LIVE_TRANSCRIPTS=0 and PI_RUN_PROGRESS=0 (and no Valkey client, #646)
 						openInboxRelay, // issue #646: the steer inbox relay, null without a Valkey client
@@ -3867,7 +3877,7 @@ export async function startWorker(
 	// not when it receives it, and so does the test harness at teardown. A refactor that COPIES it there --
 	// a spread, a freeze, a snapshot inside `createWorker` -- un-registers the watchers in SILENCE and puts
 	// issue #295 back. Append only: two tests pin `[0]` as the runtime queue and `[1]` as the registry.
-	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue])];
+	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue]), egressLists.start()];
 	// Archive reads are independent of paid jobs; a failed subscription must not delay worker boot. Issue #1096: nor may it
 	// end them for good. It is tried again on a bounded backoff for as long as the worker runs (keep-serving.mjs), each try
 	// with a reader of its own, since a failed one closes its reader; one closer stops the retries or closes what held.
@@ -4857,7 +4867,7 @@ export async function startWorker(
 			checkFailoverCandidate: (job, { models, endpoints }) => {
 				const egress = failoverEgressRequired(job, { egress: config.egress, defaultBackend: config.backends[0] });
 				return checkFailoverCandidate(job, {
-					models, endpoints, egress, allowlist: egress ? readEgressAllowlist() : [],
+					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
 							const checked = await subscriptions.auth.check(candidate.provider);
@@ -5051,7 +5061,7 @@ export async function startWorker(
 				gitlabUrl: config.gitlab?.apiUrl ?? null,
 				// The credentials the job is set up to spend with (`reservedJobNames`, which the console's preview asks too).
 				reserved: (job) => reservedJobNames(job, { readModels: () => readOverlayModels(config.globalPiDir), defaultProvider: config.provider, allowedModels: config.allowedModels, everyProvider: piProviders(), candidatesOf: providerKeyCandidates }),
-				allowlist: readEgressAllowlist,
+				allowlist: egressLists.allowlist,
 				endpoints: () => modelEndpoints.current,
 			}),
 			// #227. What PI_BACKENDS blessed, so a trigger naming an unblessed venue refuses pre-spend. The
@@ -5374,6 +5384,8 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
+				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir) }),
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this

@@ -493,6 +493,7 @@ const FILE_READERS = {
 	makeMergeGate: { not: "the merge gate (issue #834), a step after a run that reads its trigger's grant when it runs and admits no job" },
 	makeWorkflowRuntime: { not: "a workflow dispatcher's steps (issue #789), which its own configuration digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
 	makeDispatcherRuntime: { not: "a dispatcher's decisions (issue #1097), which its own config digest and the file read at pickup refuse when it changed; no trigger queues one as its job in line" },
+	makeEgressWiring: { not: "the hosts an automation allows, read for as long as its job runs, which refuses no job: the refusal of a proxy that does not hold them is the host's" },
 	makeCheckRetainSandbox: { not: "whether a finished run's sandbox is kept, after its run" },
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },

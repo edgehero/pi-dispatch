@@ -95,6 +95,8 @@
     "./model-endpoints": "./src/model-endpoints.mjs",
     "./private-endpoints": "./src/private-endpoints.mjs",
     "./egress-allowlist": "./src/egress-allowlist.mjs",
+    "./egress-names": "./src/egress-names.mjs",
+    "./egress-refusals": "./src/egress-refusals.mjs",
     "./egress": "./src/egress.mjs",
     "./openshell-policy": "./src/openshell-policy.mjs",
     "./model-catalog": "./src/model-catalog.mjs",

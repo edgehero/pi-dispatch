@@ -63,7 +63,7 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
-import { PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
@@ -164,6 +164,8 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "pi-packages", kind: "file", at: fileOf("PI_PACKAGES_FILE", "pi-packages.json") },
 	{ id: "global-pi", kind: "dir", at: setOnly("PI_GLOBAL_PI_DIR") },
 	{ id: "egress-allowlist", kind: "file", at: ({ cwd }) => join(cwd, "egress-allowlist.conf") },
+	// Issue #1416: what every job is refused, whatever list allows it.
+	{ id: "egress-blocklist", kind: "file", at: ({ cwd }) => join(cwd, BLOCKLIST_NAME) },
 	{ id: "model-endpoints", kind: "file", at: fileOf("PI_MODEL_ENDPOINTS_FILE", "model-endpoints.json") },
 	// Rendered from the two files above, but the egress proxy mounts them and squid does not start without them, so a
 	// restore into a clean folder that left them out would need an `egress render` before doctor is green again.

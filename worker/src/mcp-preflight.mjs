@@ -182,7 +182,7 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 			// without the list no server outside a declared endpoint can be judged reachable.
 			const readList = () => {
 				try {
-					return allowlist();
+					return allowlist(job);
 				} catch (error) {
 					if (MCP_TRANSIENT_READ_CODES.has(error?.code)) throw Object.assign(new Error("transient"), { transient: error.code });
 					throw Object.assign(new Error("unreadable"), { unreadable: error?.code ?? "unreadable" });

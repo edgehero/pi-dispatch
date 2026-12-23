@@ -112,16 +112,37 @@ function ruleKey(prefix, host, port) {
 }
 
 /**
- * `networkPolicyFor({ allowlist, endpoints, kind, repo, binaries, onSkipped })` -> `{ network_policies }` or
+ * Whether the blocks (issue #1416) leave an allowed entry's names as they are: `keep` those that no block touches, and
+ * `split` when a block names part of a wildcard. OpenShell has no rule that takes a name out of a wildcard, so that entry
+ * cannot be written without opening a host somebody blocked.
+ */
+function withoutBlocked(hosts, blocklist) {
+	const keep = [];
+	for (const host of hosts) {
+		if (!host.startsWith("*.")) {
+			if (allowlistEntryFor(blocklist, host) === null) keep.push(host);
+			continue;
+		}
+		const under = host.slice(1); // `.a.b`, every name below `a.b`
+		if (blocklist.some((block) => block.startsWith(".") && (block === under || under.endsWith(block)))) continue;
+		if (blocklist.some((block) => block.endsWith(under))) return { split: true };
+		keep.push(host);
+	}
+	return { keep };
+}
+
+/**
+ * `networkPolicyFor({ allowlist, blocklist, endpoints, kind, repo, binaries, onSkipped })` -> `{ network_policies }` or
  * `{ refused, entry? }`.
  *
- *   allowlist  the parsed `egress-allowlist.conf` entries (`parseAllowlist`)
+ *   allowlist  the parsed `egress-allowlist.conf` entries (`parseAllowlist`), and the job's own (issue #1416)
+ *   blocklist  everyone's blocked entries and the job's project's; one wins over every allow and every endpoint, as on squid
  *   endpoints  the job's `model-endpoints.json` entries (`{ host, port }`)
  *   kind, repo the job's forge and repository, for GitHub's push rule
  *   binaries   the image's `dev.pi-dispatch.net-binaries` paths, after the runner's node, which is always first
  *   onSkipped  told of every allowlist line and label entry left out, for the log
  */
-export function networkPolicyFor({ allowlist = [], endpoints = [], kind = null, repo = null, binaries = [], onSkipped = () => {} } = {}) {
+export function networkPolicyFor({ allowlist = [], blocklist = [], endpoints = [], kind = null, repo = null, binaries = [], onSkipped = () => {} } = {}) {
 	// The runner's node first, then the image's declared paths that are absolute and glob-free; an entry that is not is
 	// skipped and named (a glob would widen the rule), never a refusal of every job for a label typo.
 	const declared = (Array.isArray(binaries) ? binaries : []).map((b) => String(b).trim()).filter((b) => b !== "");
@@ -135,7 +156,7 @@ export function networkPolicyFor({ allowlist = [], endpoints = [], kind = null, 
 	// The forge's web host, when the allowlist admits it: the git transport with the push rule, never `access: full`.
 	const gitHost = kind ? forgeGitHost(kind) : null;
 	let gitRules = null;
-	if (gitHost !== null && allowlistEntryFor(allowlist, gitHost) !== null) {
+	if (gitHost !== null && allowlistEntryFor(allowlist, gitHost) !== null && allowlistEntryFor(blocklist, gitHost) === null) {
 		const r = forgeGitRules(repo);
 		if (r.refused) return r;
 		gitRules = r.rules;
@@ -146,7 +167,9 @@ export function networkPolicyFor({ allowlist = [], endpoints = [], kind = null, 
 		const r = hostsOfEntry(entry);
 		if (r.refused) return r;
 		if (r.skipped) onSkipped({ entry: r.skipped });
-		for (const host of r.hosts) {
+		const { keep, split } = withoutBlocked(r.hosts, blocklist);
+		if (split) return refusal("block-inside-wildcard", { entry });
+		for (const host of keep) {
 			if (host === gitHost) continue; // its own rule above, narrower than `full`
 			add(ruleKey("allow", host, 443), { host, port: 443, protocol: "rest", access: "full" });
 		}
@@ -157,6 +180,7 @@ export function networkPolicyFor({ allowlist = [], endpoints = [], kind = null, 
 		const port = Number(ep?.port);
 		if (!HOST_RE.test(host) || !Number.isSafeInteger(port) || port < 1 || port > 65535) return refusal("endpoint-not-a-host-port", { entry: `${ep?.host}:${ep?.port}` });
 		if (host === "localhost" || labels(host).length === 0) return refusal("endpoint-loopback", { entry: host });
+		if (allowlistEntryFor(blocklist, host) !== null) continue;
 		add(ruleKey("endpoint", host, port), { host, port, protocol: "rest", access: "full" });
 	}
 	return { network_policies: policies };

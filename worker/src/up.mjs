@@ -62,7 +62,7 @@ import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service
 import { operatorCount, readTokensFile } from "./console-tokens.mjs";
 import { consoleTokensPathFor, installedConsoleUnitPath } from "./service.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, judgeProxyConfCopy, packageCopyName, readPackagedGrantHelper, readPackagedProxyConf, replaceProxyConfCopy } from "./egress-conf-copy.mjs";
-import { EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, BLOCKLIST_TARGET, EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift, REFUSAL_LOG_TMPFS, rulesReadBlocklist } from "./egress-proxy-state.mjs";
 import { endpointsDeclaredIn, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { DEFAULT_VALKEY_PORT, PROXY_RULES_PATH, proxyConfCopyPath, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, QUADLET_FILES, STACK_KEYS, applyStack, decideValkey, describeRollBack, passwdNameFrom, readSubuidRanges, rollBackWrites, valkeySharedOn, VALKEY_SHARED_KEY, readValkeyKeys, valkeyTarget, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, describeAction, foreignContainerRefusal, foreignContainers, lingerNote, planStack, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal } from "./podman-stack.mjs";
@@ -127,7 +127,7 @@ const DOCKER_STEP_TIMEOUT_MS = 30_000;
 const OWNER_CHECK_WAIT_MS = 20_000;
 
 // deploy/docker-compose.yml's `egress` profile, reproduced as one docker run (REQ-EGRESS-ALLOWLIST):
-// same digest-pinned image, same three mounts, same host entry, same explicit container name, same restart
+// same digest-pinned image, same mounts, same host entry, same explicit container name, same restart
 // policy, on the same upstream network. Written out here for the same reason VALKEY_RUN_ARGS is -- an operator who runs
 // `up` and one who runs compose must end up with the same component, and two ways of starting one thing
 // is two places for it to drift.
@@ -162,6 +162,9 @@ export const EGRESS_RUN_ARGS = [
 	"./deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z",
 	"-v",
 	"./egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z",
+	// Issue #1416: the blocklist beside it, which the rules read; `init` scaffolds it with no entry.
+	"-v",
+	`./${BLOCKLIST_NAME}:${BLOCKLIST_TARGET}:ro,z`,
 	// Issue #503: the declared model endpoints' rules, which the rules `include`. `init` scaffolds the file, and squid
 	// will not start without it. `egress render` rewrites it in place and prints the reload.
 	"-v",
@@ -173,6 +176,9 @@ export const EGRESS_RUN_ARGS = [
 	`./${PRIVATE_DIR_NAME}:${PRIVATE_DIR_TARGET}:ro,z`,
 	"-v",
 	`./${GRANTS_DIR_NAME}/local:${GRANTS_TARGET}:ro,z`,
+	// Issue #1416: what the proxy refused, in memory, capped, in this container only.
+	"--tmpfs",
+	REFUSAL_LOG_TMPFS,
 	// How the proxy reaches a model server on this host (issue #503): on Docker Engine the name does not exist without
 	// it, and host-gateway is the bridge gateway. Docker Desktop resolves the name already and host-gateway there is the
 	// same host address, so it is on both, as in the compose file. The PROXY only: no job gets it.
@@ -1042,7 +1048,9 @@ export async function runUp(argv = [], deps = {}) {
 		const rulesInclude = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs);
 		// Issue #918: the private endpoints' include, which needs two more mounts, under the same rule.
 		const rulesPrivate = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs, rulesIncludePrivate);
-		const judged = state ? shippedProxyDrift(state, { cwd, platform, realpath: (p) => (typeof fs.realpathSync === "function" ? fs.realpathSync(p) : p), rulesInclude, rulesIncludePrivate: rulesPrivate }) : { drift: [], unknown: null };
+		// Issue #1416: the blocklist and the refusal log's tmpfs, the same way.
+		const rulesBlock = rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), fs, rulesReadBlocklist);
+		const judged = state ? shippedProxyDrift(state, { cwd, platform, realpath: (p) => (typeof fs.realpathSync === "function" ? fs.realpathSync(p) : p), rulesInclude, rulesIncludePrivate: rulesPrivate, rulesReadBlocklist: rulesBlock }) : { drift: [], unknown: null };
 		// Endpoints declared under rules that predate #503: not drift (a replace would cut tunnels and change nothing), the
 		// rules refresh's to fix, said in the one line up, doctor and egress render share.
 		if (!rulesInclude && endpointsDeclaredIn({ env, cwd, fs, platform })) {
@@ -2070,6 +2078,7 @@ async function proxyConfRefreshStep({ fs, cwd, out, prompt, summary, readPackage
 	// Each included file the new rules bring, with the mounts it needs.
 	const needs = [
 		...(rulesIncludeEndpoints(judged.packaged) && !rulesFileIncludes(path, fs) ? [{ file: MODEL_ENDPOINTS_INCLUDE_NAME, targets: [MODEL_ENDPOINTS_TARGET] }] : []),
+		...(rulesReadBlocklist(judged.packaged) && !rulesFileIncludes(path, fs, rulesReadBlocklist) ? [{ file: BLOCKLIST_NAME, targets: [BLOCKLIST_TARGET] }] : []),
 		...(rulesIncludePrivate(judged.packaged) && !rulesFileIncludes(path, fs, rulesIncludePrivate) ? [{ file: `${PRIVATE_DIR_NAME}/private-endpoints.conf`, targets: [PRIVATE_DIR_TARGET, GRANTS_TARGET] }] : []),
 	];
 	if (coupled && needs.length > 0) {

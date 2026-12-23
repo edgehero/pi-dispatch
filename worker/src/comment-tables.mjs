@@ -236,6 +236,14 @@ export const PRIVATE_ENDPOINT_COMMENTS = Object.freeze({
 	"private-endpoint-venue-unsupported": "Refused: this job's trigger grants it a private endpoint, and the venue it runs on cannot carry one yet. Run it on the local or podman venue. Not run.",
 });
 
+/**
+ * The public comment of a job whose egress lists the proxy on its host does not hold (issue #1416): a host its project or everyone
+ * blocks would be open there. Fixed text, no host: which hosts a deployment blocks is the operator's.
+ */
+export const EGRESS_LISTS_COMMENTS = Object.freeze({
+	"egress-lists-unenforced": "Refused: hosts are allowed or blocked for this job, and the egress proxy on this worker host does not hold those lists, so a blocked host would be open to it. Run `pi-dispatch up` (on rootless Podman, `pi-dispatch service install --force`) on the worker, then re-run the job. Not run.",
+});
+
 /** The public comments of the bundle refusals (issue #704). Fixed text: no bundle id, profile, variable or path. */
 export const BUNDLE_COMMENTS = Object.freeze({
 	"secret-bundle-trigger-changed": "Refused: this job's project has a secret bundle, and the trigger that queued this job is no longer in the triggers file as it was, so whether it opted out of the bundle is unknown. Re-run it from the current trigger. Not run.",

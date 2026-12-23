@@ -218,6 +218,8 @@ const KEY_FAMILIES = new Map([
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
+	// Issue #1416: what the egress proxies refused, a display of seven days.
+	["egress:refused:*", [["worker/src/egress-refusals.mjs", 'REFUSAL_KEY_PREFIX = "egress:refused:"']]],
 	["resident:budget-days:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_DAYS_PREFIX = "resident:budget-days:"']]],
 	["resident:budget:*", [["worker/src/resident-state.mjs", 'RESIDENT_BUDGET_PREFIX = "resident:budget:"']]],
 	["resident:lease:*", [["worker/src/resident-lease.mjs", 'RESIDENT_LEASE_PREFIX = "resident:lease:"']]],

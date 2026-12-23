@@ -70,6 +70,7 @@ function harness({ plan = {}, listening = true, answers = [], files = {}, doctor
 	// Issue #503: `init` scaffolds the model endpoints' include beside the allowlist, and this harness fakes init, so a
 	// folder that holds the allowlist holds the include too unless a test says otherwise (`includeFile: false`).
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/model-endpoints.conf` in files)) files = { ...files, [`${cwd}/model-endpoints.conf`]: "# generated\n" };
+	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/egress-blocklist.conf` in files)) files = { ...files, [`${cwd}/egress-blocklist.conf`]: "# none\n" };
 	// Issue #918: and the private endpoints' folder (its include and the grant helper) and both grant folders, each folder
 	// a key under it (this fs has no folders of its own: a path some stored file sits under is one).
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !Object.keys(files).some((k) => k.startsWith(`${cwd}/egress-private/`))) {
@@ -1001,7 +1002,7 @@ test("defaultPrompt: non-TTY stdin declines immediately without readline (the ev
 const EGRESS_ENV = { PI_PROVIDER: "anthropic", PI_EGRESS: "1" };
 // Issue #453: the shipped proxy's state is one inspect, status, image and mounts (`egress-proxy-state.mjs`). A container
 // made by `up` or compose in THIS folder carries the pinned image and the two files below.
-const PROXY_INSPECT = 'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy';
+const PROXY_INSPECT = 'docker inspect --format={"status":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"image":{{json .Config.Image}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}},"mounts":{{json .Mounts}},"tmpfs":{{json .HostConfig.Tmpfs}},"networks":{{json .NetworkSettings.Networks}}} pi-dispatch-egress-proxy';
 const PINNED_SQUID = "ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029";
 // The pinned image's own entrypoint and command and its two anonymous volumes (its registry config, 2026-09-27).
 const SQUID_ENTRYPOINT = ["entrypoint.sh"];
@@ -1032,9 +1033,11 @@ const EGRESS_RUN = [
 	"--network", "pi-dispatch-egress-out",
 	"-v", "./deploy/egress-proxy.conf:/etc/squid/squid.conf:ro,z",
 	"-v", "./egress-allowlist.conf:/etc/pi-dispatch/allowlist.conf:ro,z",
+	"-v", "./egress-blocklist.conf:/etc/pi-dispatch/blocklist.conf:ro,z",
 	"-v", "./model-endpoints.conf:/etc/pi-dispatch/model-endpoints.conf:ro,z",
 	"-v", "./egress-private:/etc/pi-dispatch/private:ro,z",
 	"-v", "./egress-grants/local:/etc/pi-dispatch/grants:ro,z",
+	"--tmpfs", "/var/log/pi-egress:rw,size=8m,mode=1777",
 	"--add-host", "host.docker.internal:host-gateway",
 	"ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029",
 ];
@@ -3438,10 +3441,11 @@ const PRIVATE_MOUNTS = [
 ];
 
 test("up on docker: no proxy is started without the private folder's files, a grant folder, or a helper squid's user can run (#918)", async () => {
-	const without = (drop) => Object.fromEntries(Object.entries({ ...PROXY_FILES, "/deploy/model-endpoints.conf": "# generated\n", "/deploy/egress-private/private-endpoints.conf": "# generated\n", "/deploy/egress-private/endpoint-grant": readPackagedGrantHelper(), "/deploy/egress-grants/local/.keep": "" }).filter(([k]) => !k.startsWith(drop)));
+	const without = (drop) => Object.fromEntries(Object.entries({ ...PROXY_FILES, "/deploy/egress-blocklist.conf": "# none\n", "/deploy/model-endpoints.conf": "# generated\n", "/deploy/egress-private/private-endpoints.conf": "# generated\n", "/deploy/egress-private/endpoint-grant": readPackagedGrantHelper(), "/deploy/egress-grants/local/.keep": "" }).filter(([k]) => !k.startsWith(drop)));
 	for (const [drop, said] of [
 		["/deploy/egress-private/private-endpoints.conf", /✗ the egress policy is on but egress-private\/private-endpoints\.conf is not here, so no proxy is started without it/],
 		["/deploy/egress-grants/local", /✗ the egress policy is on but egress-grants\/local\/ is not here, so no proxy is started without it/],
+		["/deploy/egress-blocklist.conf", /✗ the egress policy is on but egress-blocklist\.conf is not here, so no proxy is started without it/],
 	]) {
 		const h = harness({ env: EGRESS_ENV, plan: { ...green, [PROXY_INSPECT]: 1 }, listening: true, files: without(drop), includeFile: false, argv: ["--yes"] });
 		assert.equal(await h.run(), 0);

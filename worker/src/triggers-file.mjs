@@ -1191,6 +1191,22 @@ function makeLiveTriggerEntry({ triggersPath, fs = nodeFs } = {}) {
 	};
 }
 
+/**
+ * `(job) => { ok, allow }`: the hosts the job's automation allows in the LIVE triggers file (`run.egress.allow`, issue #1416), for
+ * as long as the job runs. `ok: false` where the file could not be read as one (none, broken mid-edit, a newer pi-dispatch's): the
+ * caller then keeps what the job has rather than cut its hosts, and a job that starts has none. An entry that is gone or no longer
+ * the job's allows nothing. Never throws.
+ */
+export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
+	const entriesOf = makeLiveEntries({ triggersPath, fs });
+	return function triggerEgress(job) {
+		const entries = entriesOf();
+		if (entries === null) return { ok: false, allow: [] };
+		const allow = job?.trigger === null || typeof job?.trigger !== "object" ? undefined : rawEntryOfJob(entries, job)?.run?.egress?.allow;
+		return { ok: true, allow: (Array.isArray(allow) ? allow : []).map((host) => String(host).toLowerCase()) };
+	};
+}
+
 /** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */
 function makeLiveEntries({ triggersPath, fs = nodeFs } = {}) {
 	let cache = null; // { mtimeMs, size, entries }

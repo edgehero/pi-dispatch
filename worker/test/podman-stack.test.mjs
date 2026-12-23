@@ -83,7 +83,7 @@ test("templates: the proxy runs the compose file's digest, under the name the wo
 	assert.equal(composeNet, "pi-dispatch-egress-out");
 	assert.match(template("pi-dispatch-egress-out.network"), new RegExp(`^NetworkName=${composeNet}$`, "m"));
 	// The SELinux label matches compose's choice: shared `z`, since a host running both mounts the same allowlist twice.
-	assert.equal([...proxy.matchAll(/^Volume=.*:ro,z$/gm)].length, 5, "every config mount carries :ro,z (5 since #918's two folders)");
+	assert.equal([...proxy.matchAll(/^Volume=.*:ro,z$/gm)].length, 6, "every config mount carries :ro,z (6 since #1416 adds the blocklist)");
 	// The same three destinations as the compose service's mounts (issue #503: squid will not start without the include,
 	// so every way of starting the proxy mounts it).
 	const composeProxy = compose.slice(compose.indexOf("  egress-proxy:"), compose.indexOf("\nnetworks:"));
@@ -241,6 +241,7 @@ test("planStack: the proxy mounts an ACCOUNT-OWNED copy of the rules and the dep
 	assert.match(proxy, new RegExp(`^Volume=${ALLOWLIST}:/etc/pi-dispatch/allowlist.conf:ro,z$`, "m"));
 	// Issue #503: the deployment folder's own include, mounted directly as the allowlist is (never a copy: the render
 	// writes that file in place, and the reload reads the mounted inode).
+	assert.match(proxy, new RegExp(`^Volume=${ALLOWLIST.replace("egress-allowlist.conf", "egress-blocklist.conf")}:/etc/pi-dispatch/blocklist.conf:ro,z$`, "m"));
 	assert.match(proxy, new RegExp(`^Volume=${ALLOWLIST.replace("egress-allowlist.conf", "model-endpoints.conf")}:/etc/pi-dispatch/model-endpoints.conf:ro,z$`, "m"));
 	// Issue #918: the deployment folder's private endpoints' folder and THIS runtime's grant folder, mounted directly too.
 	assert.match(proxy, new RegExp(`^Volume=${ALLOWLIST.replace("egress-allowlist.conf", "egress-private")}:/etc/pi-dispatch/private:ro,z$`, "m"));
@@ -323,6 +324,7 @@ function svc({ argv = ["install"], files = {}, plan = {}, listening = false, lis
 	// Issue #503: `init` writes the model endpoints' include beside the allowlist, so a folder holding the one holds the
 	// other unless a test says otherwise.
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/model-endpoints.conf` in files)) files = { ...files, [`${cwd}/model-endpoints.conf`]: "# generated\n" };
+	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !(`${cwd}/egress-blocklist.conf` in files)) files = { ...files, [`${cwd}/egress-blocklist.conf`]: "# none\n" };
 	// Issue #918: and the private endpoints' folder (its include and the grant helper, 0755 as init writes it) and both
 	// grant folders, each folder a key under it (this fs has no folders of its own: a path a stored file sits under is one).
 	if (includeFile && `${cwd}/egress-allowlist.conf` in files && !Object.keys(files).some((k) => k.startsWith(`${cwd}/egress-private/`))) {
@@ -1947,10 +1949,12 @@ test("readStackKeys refuses an odd openshell key line only where an openshell ve
 });
 
 test("service install on podman refuses a folder without the private endpoints' folder, its grant folder, or a helper squid can run (#918)", async () => {
-	const base = { [ENV_PATH]: PODMAN_ENV, [ALLOWLIST]: "x\n", [`${DEPLOY_AT}/model-endpoints.conf`]: "# generated\n", [`${DEPLOY_AT}/egress-private/private-endpoints.conf`]: "# generated\n", [`${DEPLOY_AT}/egress-private/endpoint-grant`]: readPackagedGrantHelper(), [`${DEPLOY_AT}/egress-grants/podman/.keep`]: "" };
+	const base = { [ENV_PATH]: PODMAN_ENV, [ALLOWLIST]: "x\n", [`${DEPLOY_AT}/egress-blocklist.conf`]: "# none\n", [`${DEPLOY_AT}/model-endpoints.conf`]: "# generated\n", [`${DEPLOY_AT}/egress-private/private-endpoints.conf`]: "# generated\n", [`${DEPLOY_AT}/egress-private/endpoint-grant`]: readPackagedGrantHelper(), [`${DEPLOY_AT}/egress-grants/podman/.keep`]: "" };
 	for (const [drop, said] of [
 		[`${DEPLOY_AT}/egress-private/private-endpoints.conf`, /egress-private\/private-endpoints\.conf is not here: the proxy unit mounts it, and squid will not start as it should without it\. Run `pi-dispatch init`/],
 		[`${DEPLOY_AT}/egress-grants/podman/.keep`, /egress-grants\/podman\/ is not here: the proxy unit mounts it/],
+		// Issue #1416: the blocklist the rules read.
+		[`${DEPLOY_AT}/egress-blocklist.conf`, /egress-blocklist\.conf is not here: the proxy unit mounts it, and squid will not start as it should without it\. Run `pi-dispatch init`/],
 	]) {
 		const files = { ...base };
 		delete files[drop];
@@ -1966,7 +1970,7 @@ test("service install on podman refuses a folder without the private endpoints' 
 
 test("proxyFolderProblem: the helper is the package's copy and, on POSIX, runnable by every user; the folders are folders, not links, that squid's user can enter; on Windows no mode is judged (#918)", () => {
 	const helper = readPackagedGrantHelper();
-	const files = (over = {}) => ({ "/d/egress-allowlist.conf": "x", "/d/deploy/egress-proxy.conf": "c", "/d/model-endpoints.conf": "#", "/d/egress-private/private-endpoints.conf": "#", "/d/egress-private/endpoint-grant": helper, "/d/egress-grants/local/.keep": "", ...over });
+	const files = (over = {}) => ({ "/d/egress-allowlist.conf": "x", "/d/egress-blocklist.conf": "#", "/d/deploy/egress-proxy.conf": "c", "/d/model-endpoints.conf": "#", "/d/egress-private/private-endpoints.conf": "#", "/d/egress-private/endpoint-grant": helper, "/d/egress-grants/local/.keep": "", ...over });
 	const fsOf = (store, { modes = {}, links = [] } = {}) => ({
 		existsSync: (p) => Object.hasOwn(store, p) || Object.keys(store).some((k) => k.startsWith(`${p}/`)),
 		readFileSync: (p) => {

@@ -74,6 +74,9 @@
  *   triggers-restore  here; and this host's own file put back after a copy. Each `host-elsewhere.mjs`'s plan and apply; the
  *                     log is read whatever else runs, as doctor is.
  *
+ *   egress-lists      (issue #1416) names added to or taken out of everyone's allowlist or blocklist in this deployment folder,
+ *                     and the running egress proxies told to read them, once (`egress-everyone.mjs`).
+ *
  * The two that change the host's services take the deployment's setup lock (`setup-lock.mjs`), so they and the console's
  * own setup child never act at once.
  */
@@ -157,6 +160,9 @@ export function makeHostOperations({
 	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
+	// Issue #1416: everyone's egress lists on this host, `{ plan(input), apply(input, expected) }` (`egress-everyone.mjs`), which
+	// takes the setup lock itself. Null where this worker changes none (`unsupported`).
+	everyoneLists = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -472,6 +478,7 @@ export function makeHostOperations({
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			// Issue #1359 (row 11): a Start now and a copy of the triggers file, each its module's plan.
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
+			if (op === "egress-lists") return everyoneLists ? everyoneLists.plan(input) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
@@ -489,6 +496,7 @@ export function makeHostOperations({
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
+			if (op === "egress-lists") return everyoneLists ? everyoneLists.apply(input, expected) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOCAL_ADDRESSES, parseModelEndpoints } from "../src/model-endpoints.mjs";
 import {
@@ -211,14 +211,67 @@ test("the shipped helper answers the residents' questions: the marker at that ad
 	);
 });
 
-test("the shipped helper answers ERR for malformed input, a symlink, a folder, and past its 16-line read", () => {
+test("the shipped helper answers ERR for malformed input, a symlink, a folder, and a file it cannot read whole", () => {
 	const dir = tmp();
 	writeFileSync(join(dir, "10.0.0.3"), "network n\ndev-board\n");
 	symlinkSync(join(dir, "10.0.0.3"), join(dir, "10.0.0.4"));
 	mkdirSync(join(dir, "10.0.0.5"));
-	writeFileSync(join(dir, "10.0.0.6"), `${Array.from({ length: 16 }, (_, i) => `x${i}`).join("\n")}\ndev-board\n`);
+	// Issue #1416: past 40,000 characters, empty, or cut off before its last newline, a file answers nothing, not even what it does say.
+	writeFileSync(join(dir, "10.0.0.6"), `network n\ndev-board\n${"x".repeat(40_000)}\n`);
 	const lines = ["../10.0.0.3 dev-board", "10.0.0.3 DEV-BOARD", "10.0.0.3 dev-board extra", "", "%2e%2e dev-board", "10.0.0.4 dev-board", "10.0.0.5 dev-board", "10.0.0.6 dev-board", "10.0.0.3/x dev-board", "10.0.0.3 dev-board"];
 	assert.deepEqual(runHelper(dir, `${lines.join("\n")}\n`), ["ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "ERR", "OK"]);
+});
+
+// Issue #1416: a job's own lists. The rules ask "is this host clear at this address" before any allow, and "is it the job's own" last.
+const JOB_LISTS = "network pi-job-a-net\ndev-board\njob lists\nhost files.example.com\nhost .mirror.example\nblock ads.example.com\nblock .tracker.example\n";
+
+test("the shipped helper answers a job's lists: a block refuses its host, an allow opens its own, case aside, at that address only (#1416)", () => {
+	const dir = tmp();
+	writeFileSync(join(dir, "192.168.148.2"), JOB_LISTS);
+	const ask = (rows) => assert.deepEqual(runHelper(dir, `${rows.map(([q]) => q).join("\n")}\n`), rows.map(([, a]) => a), JSON.stringify(rows));
+	ask([
+		["192.168.148.2 api.github.com pass", "OK"],
+		["192.168.148.2 ads.example.com pass", "ERR"],
+		["192.168.148.2 ADS.Example.com pass", "ERR"],
+		["192.168.148.2 x.ads.example.com pass", "OK"],
+		["192.168.148.2 tracker.example pass", "ERR"],
+		["192.168.148.2 a.b.tracker.example pass", "ERR"],
+		["192.168.148.2 nottracker.example pass", "OK"],
+		["192.168.148.2 ads.example.com. pass", "ERR"],
+		["192.168.148.2 files.example.com. jobhost", "ERR"],
+		["192.168.148.2 files.example.com jobhost", "OK"],
+		["192.168.148.2 FILES.example.com jobhost", "OK"],
+		["192.168.148.2 x.files.example.com jobhost", "ERR"],
+		["192.168.148.2 a.mirror.example jobhost", "OK"],
+		["192.168.148.2 ads.example.com jobhost", "ERR"],
+		["192.168.148.2 api.github.com jobhost", "ERR"],
+		["192.168.148.2 dev-board", "OK"],
+		// A job's allow is never a resident's, and the marker is no endpoint.
+		["192.168.148.2 files.example.com host", "ERR"],
+		["192.168.148.2 0.0.0.0 resident", "ERR"],
+		["192.168.148.2 job", "ERR"],
+		["192.168.148.2 lists", "ERR"],
+		["192.168.148.2 job lists", "ERR"],
+	]);
+	// Another job: no file, so clear, and nothing of its own.
+	ask([["192.168.155.2 ads.example.com pass", "OK"], ["192.168.155.2 files.example.com jobhost", "ERR"]]);
+	// A pattern in a request is a letter, never a match.
+	ask([["192.168.148.2 * jobhost", "ERR"], ["192.168.148.2 files.example.co? jobhost", "ERR"], ["192.168.148.2 [f]iles.example.com jobhost", "ERR"]]);
+});
+
+test("the shipped helper calls no host clear where a file is there and cannot be read whole, so a block never lapses (#1416)", { skip: process.getuid?.() === 0 }, () => {
+	const dir = tmp();
+	const bad = { "10.0.0.1": "", "10.0.0.2": JOB_LISTS.slice(0, -1), "10.0.0.3": `${JOB_LISTS}${"x".repeat(40_000)}\n`, "10.0.0.4": JOB_LISTS };
+	for (const [name, text] of Object.entries(bad)) writeFileSync(join(dir, name), text);
+	chmodSync(join(dir, "10.0.0.4"), 0o000);
+	symlinkSync(join(dir, "nowhere"), join(dir, "10.0.0.5"));
+	mkdirSync(join(dir, "10.0.0.6"));
+	for (const addr of ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6"]) {
+		assert.deepEqual(runHelper(dir, `${addr} api.github.com pass\n${addr} files.example.com jobhost\n`), ["ERR", "ERR"], addr);
+	}
+	// A grant without lists, a job's or a resident's: clear, as before there were lists.
+	writeFileSync(join(dir, "10.0.0.7"), "network n\ndev-board\n");
+	assert.deepEqual(runHelper(dir, "10.0.0.7 api.github.com pass\n10.0.0.7 dev-board\n"), ["OK", "OK"]);
 });
 
 // ── where the folders lie ──────────────────────────────────────────────────────────────────────────────

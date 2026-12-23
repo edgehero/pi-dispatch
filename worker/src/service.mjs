@@ -63,9 +63,10 @@ import { operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.
 import { looseSetupAdvice, resolveSetupWorkerEntry, setupCachePath } from "./setup-host-entry.mjs";
 import { cliDeploymentEnv, deploymentServiceEnv } from "./service-env.mjs";
 import * as nodeFs from "node:fs";
+import { REFUSAL_LOG_TMPFS } from "./egress-proxy-state.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { VALKEY_HEALTH_SCRIPT, VALKEY_IMAGE, VALKEY_PASSWORD_KEY, VALKEY_START_SCRIPT, dollarsDoubled, newValkeyPassword, valkeyPasswordDecision } from "./valkey-auth.mjs";
-import { ALL_QUADLET_FILES, ALLOWLIST_PLACEHOLDER, GRANTS_PLACEHOLDER, MODEL_ENDPOINTS_PLACEHOLDER, PRIVATE_DIR_PLACEHOLDER, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, PROXY_CONF_PLACEHOLDER, QUADLET_FILES, applyStack, decideValkey, describeAction, passwdNameFrom, readSubuidRanges, readValkeyKeys, valkeySharedOn, VALKEY_SHARED_KEY, describeRollBack, journalWrite, rollBackWrites, foreignContainerRefusal, foreignContainers, lingerNote, planStack, proxyConfCopyPath, proxyRestartWarning, quadletDir, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal, valkeyEnvPath, valkeyPasswordRestartWarning, workerUnitDeps } from "./podman-stack.mjs";
+import { ALL_QUADLET_FILES, ALLOWLIST_PLACEHOLDER, BLOCKLIST_PLACEHOLDER, GRANTS_PLACEHOLDER, MODEL_ENDPOINTS_PLACEHOLDER, PRIVATE_DIR_PLACEHOLDER, proxyFolderProblem, NETNS_KEEPER, NETNS_KEEPER_FORMAT, judgeNetnsKeeper, keeperUnderRunningProxyHint, managerEnvRefusal, PROXY_CONF_PLACEHOLDER, QUADLET_FILES, applyStack, decideValkey, describeAction, passwdNameFrom, readSubuidRanges, readValkeyKeys, valkeySharedOn, VALKEY_SHARED_KEY, describeRollBack, journalWrite, rollBackWrites, foreignContainerRefusal, foreignContainers, lingerNote, planStack, proxyConfCopyPath, proxyRestartWarning, quadletDir, readLinger, readStackKeys, stackComponents, unknownContainerRefusal, userBusRefusal, valkeyEnvPath, valkeyPasswordRestartWarning, workerUnitDeps } from "./podman-stack.mjs";
 
 /** This command's default fs seam: its own calls, and every call the `.env` writer makes (`ENV_WRITER_FS`, issue #522). */
 // Issue #918: lstatSync too, so the proxy folder check (`proxyFolderProblem`) sees a symlinked private endpoint folder.
@@ -329,9 +330,11 @@ export const TEMPLATE_PINS = {
 	"pi-dispatch-egress-proxy.container": [
 		`Volume=${PROXY_CONF_PLACEHOLDER}:/etc/squid/squid.conf:ro,z`, // → the account-owned COPY of the package's egress-proxy.conf (~/.config/pi-dispatch/egress-proxy.conf, podman-stack.mjs proxyConfCopyPath), because `z` cannot relabel a root-owned package file (measured)
 		`Volume=${ALLOWLIST_PLACEHOLDER}:/etc/pi-dispatch/allowlist.conf:ro,z`, // → <deployDir>/egress-allowlist.conf, the list `init` scaffolds
+		`Volume=${BLOCKLIST_PLACEHOLDER}:/etc/pi-dispatch/blocklist.conf:ro,z`, // → <deployDir>/egress-blocklist.conf, which `init` scaffolds with no entry (issue #1416)
 		`Volume=${MODEL_ENDPOINTS_PLACEHOLDER}:/etc/pi-dispatch/model-endpoints.conf:ro,z`, // → <deployDir>/model-endpoints.conf, the include `init` scaffolds and `egress render` rewrites in place (issue #503)
 		`Volume=${PRIVATE_DIR_PLACEHOLDER}:/etc/pi-dispatch/private:ro,z`, // → <deployDir>/egress-private, the private endpoints' rendered rules and their grant helper (issue #918)
 		`Volume=${GRANTS_PLACEHOLDER}:/etc/pi-dispatch/grants:ro,z`, // → <deployDir>/egress-grants/podman, this runtime's grants, which the worker writes (issue #918)
+		`Tmpfs=${REFUSAL_LOG_TMPFS}`, // what the proxy refused, in memory and capped, read by the worker through `podman exec` (issue #1416)
 		"ContainerName=pi-dispatch-egress-proxy",
 		"Network=pi-dispatch-egress-out.network",
 		"WantedBy=default.target",

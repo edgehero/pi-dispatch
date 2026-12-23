@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultWorkerName, loadConfig, sanitizeWorkerName, WORKER_NAME_RE } from "../src/config.mjs";
-import { HOST_BEAT_MS, HOST_NAMES_MAX, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parsePutBack, parseHostNames, putBackField, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
+import { HOST_BEAT_MS, HOST_NAMES_MAX, heldField, heldProviders, HOST_SET, HOST_SKEW_CLAIM_MS, HOST_TTL_MS, hostKey, hostNamesField, liveHostNamesOf, makeHostRegistry, parseHeldField, parsePutBack, parseHostNames, putBackField, readLiveHosts, UNREAD_HOSTS_MAX, hostErrorsShown } from "../src/host-registry.mjs";
 import { replyErrorCode } from "../src/connection.mjs";
 
 // A fake Valkey: a Map of hashes plus one set, recording every call so the ORDER and the SHAPE of what
@@ -886,4 +886,15 @@ test("issue #1359 row 11: a row's putBack is the pair a Put back takes, read on 
 	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
 	await old.hset(hostKey("old"), "putBack", `${before}:${copy}\n`);
 	assert.equal((await readLiveHosts(old, { now: () => NOW })).hosts[0].putBack, null);
+});
+
+test("a row says what each egress proxy holds in fixed words, and a reader takes no other (#1416)", async () => {
+	const redis = fakeRedis();
+	const states = [["docker", "held"], ["podman", "blocklist"]];
+	const reg = makeHostRegistry({ redis, name: "mini1", now: () => NOW });
+	await reg.start({ version: "1.7.0", egressLists: heldField(states, { armed: true }) });
+	assert.deepEqual((await readLiveHosts(redis, { now: () => NOW })).hosts[0].egressLists, [{ runtime: "docker", word: "held" }, { runtime: "podman", word: "blocklist" }]);
+	assert.deepEqual(parseHeldField(heldField(states, { armed: false })), [], "no policy");
+	for (const odd of [undefined, null, "", "docker", "docker=yes", "docker=held=x", "runc=held", "docker=held,podman=held,docker=held"]) assert.equal(parseHeldField(odd), null, String(odd));
+	await reg.close();
 });

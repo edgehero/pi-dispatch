@@ -492,6 +492,16 @@ it mounts neither the private endpoints' folder nor this runtime's grant folder.
 What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which
 replaces the proxy, then run the job again.
 
+### egress-lists-unenforced
+
+The job has hosts of its own to allow or to block (its project's `egress` in `projects.json`, its automation's
+`run.egress`), or this host's `egress-blocklist.conf` blocks some for everyone, and the egress proxy here does not hold
+those lists: it was started before pi-dispatch had them, its rules file was edited, it has not read the rules it mounts,
+or it still sees an older copy of the blocklist. A blocked host would be open to the job. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), then run
+the job again. `pi-dispatch doctor` says which of the four it is.
+
 ### private-endpoint-venue-unsupported
 
 The job's trigger grants a private endpoint, and the venue it runs on writes its own network policy, which does not

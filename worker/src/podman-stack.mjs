@@ -28,7 +28,7 @@ import { dirname, join } from "node:path";
 import { openshellSetupOf, venuesOf } from "./backends.mjs";
 import { DEFAULT_EGRESS_PROXY, egressProxyName } from "./egress.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
-import { GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME } from "./egress-proxy-state.mjs";
 import { readPackagedGrantHelper } from "./egress-conf-copy.mjs";
 import { VALKEY_PASSWORD_KEY, valkeyEnvFileText } from "./valkey-auth.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileSystemdHazard, envFileValueLines, invisibleCharacter, quotedRegions, readEnvAssignments } from "./env-file.mjs";
@@ -96,6 +96,8 @@ export const ALL_QUADLET_FILES = Object.freeze(Object.values(QUADLET_FILES));
 /** The three placeholders the proxy's template carries, and what each becomes (TEMPLATE_PINS in service.mjs pins them). */
 export const PROXY_CONF_PLACEHOLDER = "/opt/pi-dispatch/deploy/egress-proxy.conf";
 export const ALLOWLIST_PLACEHOLDER = "/opt/pi-dispatch/egress-allowlist.conf";
+/** Issue #1416: the blocklist, the deployment folder's own file mounted directly, as the allowlist is. */
+export const BLOCKLIST_PLACEHOLDER = `/opt/pi-dispatch/${BLOCKLIST_NAME}`;
 /**
  * The declared model endpoints' rules (issue #503): the deployment folder's own `model-endpoints.conf`, mounted
  * directly as the allowlist is, never copied like the rules are. `pi-dispatch egress render` rewrites that file in
@@ -122,7 +124,7 @@ export const GRANTS_PLACEHOLDER = "/opt/pi-dispatch/egress-grants/podman";
 const PRIVATE_INCLUDE_PATH = `${PRIVATE_DIR_NAME}/${PRIVATE_INCLUDE_NAME}`;
 const GRANT_HELPER_PATH = `${PRIVATE_DIR_NAME}/${GRANT_HELPER_NAME}`;
 export const PROXY_RULES_PATH = "deploy/egress-proxy.conf";
-export const PROXY_FOLDER_FILES = Object.freeze(["egress-allowlist.conf", PROXY_RULES_PATH, MODEL_ENDPOINTS_INCLUDE_NAME, PRIVATE_INCLUDE_PATH, GRANT_HELPER_PATH]);
+export const PROXY_FOLDER_FILES = Object.freeze(["egress-allowlist.conf", PROXY_RULES_PATH, MODEL_ENDPOINTS_INCLUDE_NAME, PRIVATE_INCLUDE_PATH, GRANT_HELPER_PATH, BLOCKLIST_NAME]);
 const PROXY_FOLDER_DIRS = Object.freeze({ docker: [`${GRANTS_DIR_NAME}/local`], podman: [`${GRANTS_DIR_NAME}/podman`] });
 
 /**
@@ -143,7 +145,7 @@ const PROXY_FOLDER_DIRS = Object.freeze({ docker: [`${GRANTS_DIR_NAME}/local`], 
 export function proxyFolderProblem(fs, cwd, { runtime = "docker", skip = [], platform = process.platform, readPackagedHelper = readPackagedGrantHelper } = {}) {
 	const files = PROXY_FOLDER_FILES.filter((f) => !skip.includes(f) && (runtime === "docker" || f !== PROXY_RULES_PATH));
 	// What each path is to the proxy, for the sentence that names it: an include its rules read, or something it mounts.
-	const why = (f) => (f === MODEL_ENDPOINTS_INCLUDE_NAME || f === PRIVATE_INCLUDE_PATH ? "the proxy's rules include it" : "the proxy mounts it");
+	const why = (f) => (f === MODEL_ENDPOINTS_INCLUDE_NAME || f === PRIVATE_INCLUDE_PATH || f === BLOCKLIST_NAME ? "the proxy's rules include it" : "the proxy mounts it");
 	const posix = platform !== "win32";
 	const isLink = (path) => {
 		if (typeof fs.lstatSync !== "function") return false;
@@ -818,11 +820,12 @@ export function planStack({ components, templatesDir, deployDir, home, fs, readT
 	if (components.keeper) picked.push(QUADLET_FILES.keeperNetwork, QUADLET_FILES.keeper);
 	const conf = proxyConfCopyPath(home);
 	const allowlist = join(deployDir, "egress-allowlist.conf");
+	const blocklist = join(deployDir, BLOCKLIST_NAME);
 	const endpointsInclude = join(deployDir, MODEL_ENDPOINTS_INCLUDE_NAME);
 	const privateDir = join(deployDir, PRIVATE_DIR_NAME);
 	const grantsDir = join(deployDir, GRANTS_DIR_NAME, "podman");
 	if (components.proxy) {
-		for (const p of [conf, allowlist, endpointsInclude, privateDir, grantsDir]) {
+		for (const p of [conf, allowlist, blocklist, endpointsInclude, privateDir, grantsDir]) {
 			if (UNSAFE_VOLUME_PATH.test(p)) {
 				return { error: `the egress proxy's Quadlet unit would mount ${JSON.stringify(p)}, and a Quadlet Volume= cannot carry a colon, whitespace, %, $, a quote, a backslash or a control byte in a path (each is split or expanded on the way to podman run). Move the deployment folder, or start the proxy by hand (docs/podman.md)` };
 			}
@@ -835,6 +838,7 @@ export function planStack({ components, templatesDir, deployDir, home, fs, readT
 			text = text
 				.replace(`Volume=${PROXY_CONF_PLACEHOLDER}:`, () => `Volume=${conf}:`)
 				.replace(`Volume=${ALLOWLIST_PLACEHOLDER}:`, () => `Volume=${allowlist}:`)
+				.replace(`Volume=${BLOCKLIST_PLACEHOLDER}:`, () => `Volume=${blocklist}:`)
 				.replace(`Volume=${MODEL_ENDPOINTS_PLACEHOLDER}:`, () => `Volume=${endpointsInclude}:`)
 				.replace(`Volume=${PRIVATE_DIR_PLACEHOLDER}:`, () => `Volume=${privateDir}:`)
 				.replace(`Volume=${GRANTS_PLACEHOLDER}:`, () => `Volume=${grantsDir}:`);

@@ -37,7 +37,7 @@
 
 import {
 	MERGE_POLICY_COMMENTS,
-	PRIVATE_ENDPOINT_COMMENTS,
+	EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS,
 	MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS,	BUNDLE_COMMENTS,
 	LOCK_COMMENTS,
 	QUESTION_COMMENTS,
@@ -75,6 +75,7 @@ const ROWS = [
 	["private-endpoint-unknown", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-unknown"], "Declare the endpoint in this worker's private-endpoints.json and run `pi-dispatch egress render`, or take the id out of the trigger."],
 	["private-endpoint-proxy-outdated", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-proxy-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["private-endpoint-venue-unsupported", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-venue-unsupported"], "Run the trigger on the local or podman venue."],
+	["egress-lists-unenforced", EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["job-image-merge-policy-unsupported", "Refused: the job image cannot honor the trigger's merge permission. Nothing was spent.", REBUILD],
 	["job-image-merge-review-unsupported", "Refused: the job image cannot record a merge review's verdict. Nothing was spent.", REBUILD],
 	["watch-unavailable", "The worker could not resolve the watch reference safely. No investigation started.", "Check watch runtime configuration and worker availability."],

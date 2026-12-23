@@ -83,6 +83,7 @@ import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./outp
 import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_TARGET, endpointsOverlap, loadPrivateEndpoints, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths, renderPrivateInclude } from "./private-endpoints.mjs";
 import { KEYLESS_API_KEY, KEYLESS_HOW, MODEL_ENDPOINTS_FILE_NAME, MODEL_ENDPOINTS_INCLUDE_NAME, MODEL_ENDPOINT_ID_RE, OVERLAY_LINK_FIX, OVERLAY_NOT_A_FILE_FIX, RENAMED_PROVIDERS, baseUrlTarget, endpointsAt, keylessVerdict, loadModelEndpoints, providerRenameHint, readOverlayModels, renderEndpointsInclude, unreportedUsageModels } from "./model-endpoints.mjs";
 import { declaredEndpointsIn, declaredPrivateEndpointsIn, endpointsDeclaredIn, endpointsFileSetting, reloadCommand, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
+import { egressListsCheck } from "./egress-lists-doctor.mjs";
 import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./private-endpoints-doctor.mjs";
 import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
@@ -104,7 +105,7 @@ import { resolveBackendName } from "./backend-registry.mjs";
 import { deploymentVenueEnv, sharedShellIgnored } from "./deployment-venue.mjs";
 import { readDeploymentEnv, resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
 import { imageRefProblem, jobImageFix, pullOffered } from "./image-ref.mjs";
-import { PROXY_STATE_FORMAT, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift } from "./egress-proxy-state.mjs";
+import { BLOCKLIST_NAME, PROXY_STATE_FORMAT, parseProxyState, rulesIncludeEndpoints, rulesIncludePrivate, rulesReadBlocklist, shippedProxyDrift } from "./egress-proxy-state.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, PACKAGE_VERSION, judgeProxyConfCopy, packageCopyName, readPackagedProxyConf } from "./egress-conf-copy.mjs";
 import { ABSENT, ASSERTED, BACKENDS, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OBSERVATION_FIX, OBSERVATIONS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_ROOTFUL_WIDENING_KEYS, PODMAN_SERVICE_LOCAL, PROPERTY_NAMES, RUNTIME_ADDS_NO_MOUNTS, HOST_ROUTE_LAN, HOST_ROUTE_REFUTED, HOST_ROUTE_WORKS, backendRefusals, declarationOf, floorShortfall, hostRouteFor, isProxyLocalHost, openshellSetupOf, parseBackendFloor, parseBackendList, unarmedFloor, unobservedFloor, venuesOf } from "./backends.mjs";
 import { PODMAN_BOOT_REFUSING_CAUSES, PODMAN_FIRST_START_TIMEOUT_MS, PODMAN_INFO_TIMEOUT_MS, PODMAN_JOB_USER_FIX, decidePodmanJobUser, makePodmanInfoReader, podmanPausable, observePodman, observeRootlessNetns, podmanConfFix, podmanConfWidening, resolvePodmanImageUser } from "./backend-podman.mjs";
@@ -9014,6 +9015,12 @@ function proxyConfCopyCheck({ path, name, seams, skip = () => false, refresh }) 
 	};
 }
 
+/** Issue #1416: doctor's bounded runner as the egress lists' proof takes one. */
+const listsRun = (spawn) => async (bin, args) => {
+	const answer = await runCmdCapture(spawn, bin, args, { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
+	return { code: answer.code, stdout: answer.output };
+};
+
 /**
  * REQ-EGRESS-ALLOWLIST. What the shipped egress policy actually is on this host, read back from docker
  * rather than assumed from the compose file that was supposed to create it.
@@ -9154,7 +9161,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	// endpoints' include (issue #503) is one of them: a directory there parses as NO rules with no warning (measured on
 	// Docker Desktop), and `egress render` refuses to write it.
 	if (!custom) {
-		for (const f of ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME]) {
+		for (const f of ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME, BLOCKLIST_NAME]) {
 			if (proxyFileIsDirectory(join(seams.cwd, f))) {
 				checks.push({ ok: false, label: `${f} in this folder is a directory, not a file`, fix: `the egress proxy mounts it where squid reads a file, so it cannot start from this folder: remove the directory, then \`pi-dispatch init\` writes the file (create-only)` });
 			}
@@ -9163,7 +9170,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	// Issue #503's governing rule: what the third mount and the include file cost is decided by whether the rules this
 	// proxy runs (the folder's deploy/egress-proxy.conf) include the file. `includeNeeds` is a seam for tests.
 	// Issue #918: and whether they include the private endpoints' file, which needs the private folder and the grant folder.
-	const { includeNeeds = ({ env: e, cwd, platform }) => ({ rulesInclude: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }), rulesIncludePrivate: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesIncludePrivate), endpointsDeclared: endpointsDeclaredIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform }) }) } = seams;
+	const { includeNeeds = ({ env: e, cwd, platform }) => ({ rulesInclude: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }), rulesIncludePrivate: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesIncludePrivate), rulesReadBlocklist: rulesFileIncludes(join(cwd, "deploy/egress-proxy.conf"), { readFileSync }, rulesReadBlocklist), endpointsDeclared: endpointsDeclaredIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform }) }) } = seams;
 	const needs = !custom && inFolder ? includeNeeds({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform }) : { rulesInclude: false, rulesIncludePrivate: false, endpointsDeclared: false };
 	if (!custom && inFolder) {
 		// MISSING in a deployment folder: ✗ when the rules include it, since squid then refuses to start (measured); ⚠
@@ -9175,12 +9182,21 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 					: { ok: false, warn: true, label: `${MODEL_ENDPOINTS_INCLUDE_NAME} is not in this folder`, fix: "the proxy's rules here predate #503 and run without it, but the next rules refresh includes it and the proxy will not start without it then: `pi-dispatch init` writes it (create-only)" },
 			);
 		}
+		// Issue #1416: the blocklist, by the same rule. Under rules from before it nothing is blocked and nothing the proxy
+		// refuses is recorded, and that is said below with the rules' own difference from the package's.
+		if (!proxyFilesExist(join(seams.cwd, BLOCKLIST_NAME))) {
+			checks.push(
+				needs.rulesReadBlocklist === true
+					? { ok: false, label: `${BLOCKLIST_NAME} is not in this folder`, fix: `its rules read it, and a proxy without it blocks nobody: \`pi-dispatch init\` writes it (create-only), then \`pi-dispatch up\` recreates the proxy with it` }
+					: { ok: false, warn: true, label: `${BLOCKLIST_NAME} is not in this folder`, fix: "the proxy's rules here predate #1416 and run without it, but the next rules refresh reads it, and a proxy without it blocks nobody: `pi-dispatch init` writes it (create-only)" },
+			);
+		}
 		// Issue #918: the private endpoints' folder (their include and the grant helper squid runs as its own user) and the
 		// Docker proxy's grant folder, by the rule `up` and `service install` use (`proxyFolderProblem`): ✗ when the rules
 		// include the private include, since squid then will not start without it; ⚠ otherwise, since the next rules
 		// refresh brings it. A helper squid cannot run is ✗ either way: a request to a private endpoint makes squid
 		// respawn it in a loop (DES-PRIVATE-ENDPOINT-GRANTS).
-		const { privateFolderProblem = (cwd) => proxyFolderProblem({ existsSync, statSync, lstatSync, readFileSync }, cwd, { runtime: "docker", skip: ["egress-allowlist.conf", "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME], platform: seams.platform ?? process.platform }) } = seams;
+		const { privateFolderProblem = (cwd) => proxyFolderProblem({ existsSync, statSync, lstatSync, readFileSync }, cwd, { runtime: "docker", skip: ["egress-allowlist.conf", BLOCKLIST_NAME, "deploy/egress-proxy.conf", MODEL_ENDPOINTS_INCLUDE_NAME], platform: seams.platform ?? process.platform }) } = seams;
 		const privateProblem = privateFolderProblem(seams.cwd);
 		if (privateProblem) {
 			const said = `${privateProblem.name} ${privateProblem.missing ? `is not in this folder` : privateProblem.brief}`;
@@ -9215,7 +9231,7 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 		const addresses = hostAddresses();
 		checks.push(...endpointRouteChecks({ runtime: runtime && addresses ? { ...runtime, hostAddresses: addresses } : runtime, endpoints, prefix: "", proof: "The endpoint probes below are the proof, once the proxy runs and the job image is here." }));
 	}
-	const judged = !custom && parsed ? shippedProxyDrift(parsed, { cwd: seams.cwd, platform: seams.platform ?? process.platform, realpath: (p) => realpathSync(p), compareMounts: inFolder, rulesInclude: needs.rulesInclude, rulesIncludePrivate: needs.rulesIncludePrivate === true }) : { drift: [], unknown: null };
+	const judged = !custom && parsed ? shippedProxyDrift(parsed, { cwd: seams.cwd, platform: seams.platform ?? process.platform, realpath: (p) => realpathSync(p), compareMounts: inFolder, rulesInclude: needs.rulesInclude, rulesIncludePrivate: needs.rulesIncludePrivate === true, rulesReadBlocklist: needs.rulesReadBlocklist === true }) : { drift: [], unknown: null };
 	// What `up` does with it, told the way `up` decides it (PR #456's final check): a proxy stale by its image, entrypoint
 	// or command is offered for replacement whatever its mounts; one stale on its mounts alone is not while one of its own
 	// two mounts is unknown, so the fix names the commands rather than an offer that `up` would not make.
@@ -9327,6 +9343,8 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 		const helper = await runCmdCapture(spawn, "docker", ["exec", "-i", "--user", "proxy", proxy, GRANT_HELPER_TARGET], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS, input: "0.0.0.0 pi-dispatch-doctor-check\n" });
 		checks.push(grantHelperCheck({ answer: helper, bin: "docker", proxy }));
 	}
+	// Issue #1416: whether the lists hold there and refusals are recorded, by the worker's own proof.
+	checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "docker", proxy, dir: seams.cwd, custom, readFileSync, run: listsRun(spawn) }));
 	if (seams.setupReadOnly) {
 		checks.push({ ok: false, warn: true, label: "Egress canary: not run by browser setup", fix: "run pi-dispatch doctor in the deployment terminal for the container probe" });
 		return checks;
@@ -12762,6 +12780,9 @@ export async function podmanChecks(env, seams, { jobImage, jobImageNote = "" }) 
 		const keeperNetwork = await netnsKeeperNetworkCheck(spawn);
 		if (keeperNetwork) checks.push(keeperNetwork);
 	}
+
+	// Issue #1416: the lists, as on Docker above.
+	if (armed && proxyRunning && seams.cwd) checks.push(await (seams.egressLists ?? egressListsCheck)({ bin: "podman", proxy, dir: seams.cwd, prefix: "podman: ", custom: proxy !== DEFAULT_EGRESS_PROXY, run: listsRun(spawn) }));
 
 	// Issue #918, part 3: the private endpoints the canary probes on this venue (under account rules that include them),
 	// and its grant operations in this deployment's Podman grant folder.

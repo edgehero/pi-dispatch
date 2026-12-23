@@ -268,9 +268,9 @@ try {
 	mounts = JSON.parse(await inspect(proxy, "{{json .Mounts}}"));
 } catch {}
 // Each of the proxy's sources (the third, the model endpoints' include, since issue #503; the private endpoints' folder and
-// the grant folder since issue #918); the receiver's triggers.json carries the same option but is not started here.
+// the grant folder since issue #918; the blocklist since issue #1416); the receiver's triggers.json carries the same option but is not started here.
 const composeSources = [];
-for (const destination of ["/etc/squid/squid.conf", "/etc/pi-dispatch/allowlist.conf", "/etc/pi-dispatch/model-endpoints.conf", "/etc/pi-dispatch/private", "/etc/pi-dispatch/grants"]) {
+for (const destination of ["/etc/squid/squid.conf", "/etc/pi-dispatch/allowlist.conf", "/etc/pi-dispatch/blocklist.conf", "/etc/pi-dispatch/model-endpoints.conf", "/etc/pi-dispatch/private", "/etc/pi-dispatch/grants"]) {
 	const source = mounts.find((m) => m.Destination === destination)?.Source;
 	composeSources.push({ source: source ?? `no ${destination} mount`, label: source ? await labelOf(source) : "" });
 }

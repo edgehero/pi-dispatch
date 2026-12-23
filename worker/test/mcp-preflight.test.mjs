@@ -326,3 +326,9 @@ test("file secret references reach stdio env and args as paths, never HTTP crede
 	assert.equal(read({ mcp: ["local"] }).refused, "mcp-secret-unmapped");
 	assert.equal(check({ read: () => servers, reserved: () => new Set(["KEY"]) })({ ...granted, mcp: ["local"] }).refused, "mcp-secret-reserved");
 });
+
+test("the host check reads the lists of the job it is for (#1416)", () => {
+	const allowlist = (own) => (own?.id === "with" ? ["mcp.example.com"] : []);
+	assert.notEqual(check({ allowlist })({ ...job(["docs"]), id: "with" }).refused, "mcp-egress-unreachable");
+	assert.equal(check({ allowlist })({ ...job(["docs"]), id: "without" }).refused, "mcp-egress-unreachable");
+});
