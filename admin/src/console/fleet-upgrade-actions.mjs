@@ -154,7 +154,7 @@ const end = change("fleet-upgrade-end", async (r, _host, ctx) => {
   return {
     before: async () => { for (const queue of back) if (!(await svc.resumeQueue(queue))) return false; return true; },
     next: (record) => ({ ...record, state: "ended", reason: null }),
-    summary: ["End the fleet upgrade here and resume the queues", left.length > 0 ? `${left.join(", ")} may still run an older release. A machine that does leaves what only ${r.to} can read, and doctor says the releases differ.` : "Every machine was done.", `${plural(back.length, "queue")} ${back.length === 1 ? "runs" : "run"} again: jobs that waited start and spend.`],
+    summary: ["End the fleet upgrade here and resume the queues", left.length > 0 ? `${left.join(", ")} may still run an older release. A machine that does leaves what only ${r.to} can read, and doctor says the releases differ.` : "Every machine was done.", back.length === 0 ? "It holds no queue paused." : `${plural(back.length, "queue")} ${back.length === 1 ? "runs" : "run"} again: jobs that waited start and spend.`],
   };
 });
 const STORES = Object.freeze({ triggers: "the triggers file", settings: "the settings file", pauseWindows: "the pause windows file", projects: "the projects file" });

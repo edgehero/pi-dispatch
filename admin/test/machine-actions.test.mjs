@@ -47,6 +47,8 @@ test("each apply carries the Confirm made at that moment for that machine, and n
 test("a preview says what is cut, moved, left and not undone", async () => {
   const said = async (name) => (await act(name).preview(BODIES[name], world().ctx)).summary.join("\n");
   assert.match(await said("host-rename"), /1 automation in its triggers file names mini1/);
+  assert.match(await said("host-retire"), /If this is cut short, run pi-dispatch machine finish/);
+  assert.match(await said("host-rename"), /If this is cut short, its worker goes on[^]*service restart/);
   assert.match(await said("host-retire"), /waits up to 30 minutes for the 1 job it runs\. Past that nothing is ended[^]*2 jobs in line for it go to the shared queue[^]*egress proxy \(Docker\), its metrics timer[^]*never touches Valkey[^]*cannot be taken back/);
   assert.match(await said("host-image-pull"), /Jobs there run acme\/job:1, an image of your own, and go on running it/);
   assert.match(await said("host-proxy-rules"), /3 lines new, 1 line gone\. Your own 2 lines are kept[^]*cuts the 1 job that runs there now: gh-1/);

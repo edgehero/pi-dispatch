@@ -146,6 +146,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
       `Runs it did before keep the name ${host}: the files they kept can then only be opened on that machine.`,
       ...(plan.receiver === "restart" ? ["Its receiver starts again too."] : plan.receiver === "not-ours" ? ["Its receiver is not this deployment's service, so start it again yourself: until then it answers under the old name."] : []),
       ...(plan.console ? ["Restart the console on that machine yourself afterwards: it knows its own name only from its start."] : []),
+      "If this is cut short, its worker goes on with it when it starts again: pi-dispatch service restart, in its deployment folder.",
       audited(name),
     ];
   }
@@ -159,6 +160,7 @@ export function machineLines(name, host, plan, now = Date.now()) {
       `Then it stops and removes its worker's service${plan.proxies.length > 0 ? `, its egress proxy (${proxiesText(plan.proxies)})` : ""}${plan.timer ? ", its metrics timer" : ""}, its queue and what else in Valkey carries its name.`,
       `It leaves its deployment folder, images, logs and run records${plan.receiver ? ", and its receiver, which goes on taking webhooks" : ""}${plan.console ? `${plan.receiver ? "," : ", and"} its console` : ""}. It never touches Valkey itself.`,
       "This cannot be taken back. To use the machine again, install the service there again.",
+      "If this is cut short, run pi-dispatch machine finish in its deployment folder.",
       audited(name),
     ];
   }
