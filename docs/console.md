@@ -3860,14 +3860,20 @@ settings** remain ordinary GET forms. Writes require JavaScript for Preview and 
 port 3000 of the shell on port 8080 of the host. **Preview the port** opens nothing: it says where the port will answer, and
 offers **Open with port 3000** and the same command to copy. The port is always bound to `127.0.0.1` of the host that keeps
 the workspace, never to its network. That is that host's own `127.0.0.1`, not your browser's: where the host is reached by
-SSH, the preview gives the `ssh -N -L` command that brings the port to your computer.
+SSH, the preview gives the `ssh -N -L` command that brings the port to your computer. Start your server on `0.0.0.0` inside
+the shell, which is the container's own address: one that listens on the shell's own `127.0.0.1` is
+[not reached](sandbox.md#publishing-a-port).
 
 The page draws no link with a port, and says why, when what you typed is not a port, when a shell is open on the workspace
 already (a port is published only when a shell starts), and when the host's egress policy is on or the host has published no
 current settings. The policy is on by default, and a shell then joins a network that publishes nothing
 ([Publishing a port](sandbox.md#publishing-a-port)). The console cannot see whether something on the host already uses the
 port, or which network a prepared workspace was prepared with: the host checks both, and your terminal says so and opens
-nothing.
+nothing. Where the open shells could not be read, the preview says that one may be open already.
+
+A `sandbox-hosts.json` that cannot be used is said as that: **How it opens** gives the reason, no host is called "not set",
+and the page is Not live until it can be read. A run tried again on another host has one record, of one attempt: a workspace
+its other attempt left says that its task and what its run loaded are not known.
 
 Set each host's terminal target on its Fleet host page: an SSH host or `user@host` (use an SSH config alias for a port),
 the worker account's absolute Node and CLI paths, the absolute deployment directory, and POSIX or PowerShell. The console stores this file at `PI_SANDBOX_HOSTS_FILE` or `<deployment>/sandbox-hosts.json`. The desktop opener uses its own private copy. Leave the

@@ -2933,7 +2933,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
-  live where the terminal targets' own read failed, which the page now says beside how a sandbox opens.
+  live where the terminal targets' own read failed or the browser terminals' did not answer, by a mark of the read and never by its words.
 
 - **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
   WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
@@ -12254,14 +12254,22 @@ What a person answered on a task stays settled for its later runs and reviews (i
   - **Each side refuses by itself.** The opener's link may carry `publish`, on the open verb alone, in the one way it is
     written; the opener reads it again and refuses anything else, and an opener from before it refuses the longer link and
     opens no terminal. The host's CLI reads it again, asks its own egress policy again and refuses a port something already
-    listens on at its `127.0.0.1` before it pins or starts anything (`publish-port-in-use`).
+    listens on at its `127.0.0.1` before it creates a network or a container (`publish-port-in-use`); a `--pin` given with it
+    is written first and stays, and a link never pins.
+  - **What the preview shall also say**: that a server must listen on `0.0.0.0` inside the shell, the container's own address,
+    while the port stays on `127.0.0.1` of the host; and, where the open shells could not be read or their list is not whole, that
+    one may be open on the workspace already, which its host then refuses.
+  - **Not read is never "not set".** A terminal-targets file that cannot be used, in whatever words the reader answers, shall
+    be said where a target is needed and shall make the pill Not live; so shall the browser terminals' read, and an enrollment
+    that could not be read is not a gateway that is off. A run's record speaks for the host its attempt ran on: a workspace of the
+    same id on another host says its task and what its run loaded are not known.
   - The paused sandboxes of #1567 are not here: their place is a panel of their own after Open now, since nobody can open a shell
     in one.
   - **Acceptance**: `admin/test/console-sandboxes.test.mjs` (what is a port; each refusal and that no link or command on the
     page carries one; the preview's link and its command; an address of one id on one host; Pin and End naming the exact
     object; every panel empty for a viewer and an agent), `worker/test/opener.test.mjs` (the link's one form, a smuggled
     argument, a second port, a port on attach, and a released opener's own pattern refusing it), `worker/test/sandbox.test.mjs`
-    and `sandbox-cli.test.mjs` (the policy, a port in use, nothing pinned or started), and
+    and `sandbox-cli.test.mjs` (the policy, a port in use, nothing created), and
     `.github/scripts/console-sandboxes-browser.mjs` (typed, previewed and refused in a real browser, with nothing asked of a
     host).
 
@@ -16016,3 +16024,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
+| 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |

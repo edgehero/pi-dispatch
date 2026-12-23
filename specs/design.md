@@ -20142,7 +20142,10 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     THE LIVE DATA'S KEY (`dataQueryOf`): it chooses what is said of a workspace that is read already. The page the browser
     gateway sends a person to draws its shells first and wide (`SANDBOX_CHOOSE_LAYOUT`). Departures from the card: Host for the
     card's machine; the kept list names no task, since a host publishes none, and the opened workspace takes it from its run's
-    record. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
+    record. NOT READ IS A MARK, NOT A SENTENCE
+    (`sandboxHostsUnread`, and `shellsShort` for the browser terminals): the readers answer a file they cannot use in words of
+    their own, and a rule that looked for "could not be read" in them left the pill Live over a target called "not set". A
+    fixture answers through the real reader for the same reason. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
     Valkey reads, for a word the record holds.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
@@ -23676,9 +23679,13 @@ file is the last problem, after every one the card orders. No golden draws it: t
   - **The console decides on what the host published, and not known is a no** (`admin/src/sandbox-port.mjs`): a link that the
     host would refuse is not drawn, and the reason stands where the port was typed. It cannot see whether a port is taken, or the
     policy a prepared workspace was prepared under, and says that the host checks them.
-  - **The host asks whether the port is taken** by listening on `127.0.0.1` at it for a moment (`hostPortInUse`), before a pin or a
-    container; only "address in use" is a yes, and any other failure leaves the answer to the runtime. Measured on macOS: a
+  - **The host asks whether the port is taken** by listening on `127.0.0.1` at it for a moment (`hostPortInUse`), before a network or
+    a container and after a `--pin`, which stays. REJECTED: asking before the pin, which stands above the look for a running
+    shell, so a running shell's own published port would read as a port in use. Only "address in use" is a yes, and any other failure leaves the answer to the runtime. Measured on macOS: a
     listener on `127.0.0.1` is seen, one on every address is not, since macOS lets both stand. Not measured on Linux.
+  - **A server on the shell's own loopback is not reached** (measured on docker 27.4.0: an empty reply, where one on `0.0.0.0`
+    answered; not measured on podman), so the preview and the docs say to start it on `0.0.0.0` inside the shell. The bind on the
+    host does not change.
   - REJECTED: the port as a preview the server writes down, since the preview then needs a record of what is only a link; a
     link that opens at once from the field, which leaves no place to say whose `127.0.0.1` it is; publishing on a shell that is
     open, which no runtime can do; a switch that turns the egress policy off for one shell, which would be a way round it from a
@@ -28249,3 +28256,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
+| 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |

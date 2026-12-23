@@ -213,10 +213,15 @@ publish refusal even when the sandbox is already running or its job user cannot 
 does not take, because pinning happens just before the shell opens. Drop the flag, or set `PI_EGRESS=0`,
 and those speak for themselves again.
 
-**A host port that is taken is said, and nothing opens.** Before it pins or starts anything, the command asks whether
-something on this host already listens on `127.0.0.1` at that port, and refuses naming the port and how to give another. It
-asks that one address: a server that listens on every address of the host may leave `127.0.0.1` free (it does on macOS), and
+**A host port that is taken is said, and nothing opens.** Before it creates a network or a container, the command asks
+whether something on this host already listens on `127.0.0.1` at that port, and refuses naming the port and how to give another. With
+`--pin` the workspace is pinned first and stays pinned: only the shell is refused. It asks that one address: a server that listens on every address of the host may leave `127.0.0.1` free (it does on macOS), and
 then docker or podman decides.
+
+**Start your server on `0.0.0.0` inside the shell.** Several dev servers listen on the shell's own `127.0.0.1` unless told
+otherwise, and a published port does not reach a server that listens there alone: measured on docker 27.4.0, the connection
+opens and answers nothing. `0.0.0.0` is the container's own address, inside it. It opens nothing on the host's network: the
+port stays bound to `127.0.0.1` of the host.
 
 **From the console** an operator types the port on a kept workspace's card under **Runs > Sandboxes** and sees what it would
 do before there is a link ([Opening a sandbox](console.md#opening-a-sandbox)). The console draws that link only where the host
