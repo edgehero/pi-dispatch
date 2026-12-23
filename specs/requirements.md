@@ -73,7 +73,7 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   image an automation, switched off or on, a resident, a kept sandbox, a job in line, an open question, a task or
   `PI_JOB_IMAGE` names; one a container uses, a stopped one too; and the newest version before the one in use of each family. Nothing is
   forced. Where the images, the names or the containers could not all be read, no image goes: a file or folder that is missing,
-  does not read or is half read is not read. The one exception is a triggers file the worker started without. An image that
+  does not read or is half read is not read, the triggers file too. A deployment that has none removes no image, and doctor says so. An image that
   another deployment on the same Docker names or has on its list stays too.
 - **When** (decided by the owner, 2026-12-23): below `PI_DISK_LOW_PERCENT` (15) or `PI_DISK_LOW_GB` (30) free, whichever is less, worked
   out for each disk in bytes, at once and at every `PI_SWEEP_INTERVAL_HOURS`, 0 included; the images also on the timed
@@ -83,8 +83,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 - **The hold** (decided by the owner, 2026-12-23): below `PI_DISK_CRITICAL_PERCENT` (5) or `PI_DISK_CRITICAL_GB` (10) free, whichever is
   less, worked out for each disk in bytes, this worker alone takes no new job from any queue it serves. What runs goes on,
   cleaning goes on and no queue is paused. It takes jobs again by itself a quarter above that limit, at least 2 GB above it, and
-  never above the clean-up mark. It outlives a restart, and ends too where the image that measured Docker's disk is gone.
-  The owner gets at most one notice a day for one disk, which names it. A person's pause and a shutdown are
+  never above the clean-up mark. Its limit is itself always under that mark, whatever the settings ask, and doctor says where it was
+  brought down. It outlives a restart. It ends only on a reading that shows room, or once that runtime never answered for a
+  day; a Docker with no image left to measure its disk with ends nothing, and doctor says what to do.
+  The owner gets at most one notice a day for one disk, which names it, for a disk that fills during a hold too. A person's pause and a shutdown are
   apart from it, and neither ends the other. `status`, doctor, the console and its state say which disk, how much is free and
   that nothing starts.
 - **No room at all** is 1% or 2 GB free, whichever is less, and never above the hold's limit, so no job starts while a lost job
@@ -97,6 +99,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
 - **Statement (#1422, NEW 2026-12-23)**: a job that failed because its machine's Docker did not answer, or its disk had no
   room, shall go back in line once, by itself, when that machine is well, and its item shall say that the machine
   stopped it and not the task.
+- **A signal is no proof by itself**: a person's kill, a timeout, a cancel and a kill for memory end a container with 137 or 143 too.
+  It counts only where the runtime itself does not answer at that moment.
 - **Acceptance**: once, whatever happens after it; only a job that is run again after an infrastructure failure at all
   (`CONST-RETRY-INFRA-ONLY`), after its own tries, or in place of the next one where nobody saw its container end; **only with proof that its container was cut short by the machine, or never
   started**; only when that container is gone from the machine that ran it; under the run slot its lost attempt holds, never a
@@ -106,7 +110,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   to an id that can come back.
 - **The job has not ended while it waits**: its record says what it waits for (`hostWait`), and nothing that a job's end does is
   done: no lifecycle `ended`, no final edit, no folder task or follow-up closed, no receipt. All of it is done once, when the job
-  is given up on. That is after a day, also while Docker stays down.
+  is given up on. That is after a day, also while Docker stays down, and by any other worker where the job's own machine does not come back, exactly once
+  between them.
+- **Its item is being worked while it waits**: a dated start, drive, a follow-up, a repeating start and an approval treat such a job as one in
+  line, until a person cancels it.
 - **A person may cancel it** with `pi-dispatch cancel` or in the console; it then never runs once more.
 - **And**: a job this queue calls failed whose container still runs on this machine has that container stopped, unless this
   worker itself saw the stall and waits for its processor.
@@ -16042,3 +16049,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`REQ-DISK-KEEPS-ITSELF-FREE` NEW** and **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` NEW**: what a machine measures, removes and never removes, the hold on new jobs and its end, and the one run a job gets back that its machine lost. **UNCHANGED, checked**: `REQ-CONSUMER-LIVENESS` (a held consumer reads `paused`, never dead). |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED** by the owner's decision of 23 December: a machine cleans up below 15% or 30 GB free and holds new jobs below 5% or 10 GB, whichever is less, for each disk in bytes. This CHANGES the issue's own line 45 ("back above the low-water mark, jobs start again"): they start again a quarter above the hold's limit, at least 2 GB, never above the clean-up mark. Also NEW: one notice a day for a disk, 15 minutes of rest after a cleaning, only a full disk that holds the thing, missing is not empty, and another deployment's images. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: no second run without proof, the job has not ended while it waits, and a person may cancel it. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`REQ-DISK-KEEPS-ITSELF-FREE` AMENDED**: a missing triggers file is always not read; the hold's limit is always under the clean-up mark; a hold ends only on a reading that shows room or after a day without an answer; a second disk has its own notice. **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` AMENDED**: a signal counts only where the runtime does not answer at that moment, a waiting job counts as live for whatever would start its item again, and any worker ends one whose day is over. |

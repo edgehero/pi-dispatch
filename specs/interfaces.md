@@ -18248,17 +18248,18 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Contract (#1422, NEW 2026-12-23)**, all of one machine and in the `host:*` family. Percentages, bytes and closed words;
   never a path.
 - **`host:disk:<host>`** (JSON, 15 minutes, at most 16 KiB, `parseDiskRecord`): `{ v: 1, at, settings: { low, critical,
-  lowGb, criticalGb, cacheHours }, state, hold, volumes, usage, images, last }`. `state`: `ok`, `low`, `cleaning`, `nothing-left`, `not-read`,
+  lowGb, criticalGb, cacheHours }, state, hold, volumes, usage, imagesUnread, images, last }`. `state`: `ok`, `low`, `cleaning`, `nothing-left`, `not-read`,
   `off`. `hold`: null or `{ cause: "disk", scope: "host", reason: "disk-critical", since, volumes }`. `volumes`: `{ id, read, free,
-  total }` of `jobs`, `sandboxes`, `logs`, `artifacts`, `checkpoints`, `docker`, `podman`. `usage`: `{ id, bytes, removable }` of
+  total, unmeasured? }` (`unmeasured`: Docker answers and has no image to read its disk with) of `jobs`, `sandboxes`, `logs`, `artifacts`, `checkpoints`, `docker`, `podman`. `usage`: `{ id, bytes, removable }` of
   `build-cache`, `sandboxes`, `job-images`, `run-files`, `valkey`, `docker-other`, null for one not read. `images`:
-  `{ remove: [{ name, why }], more, kept }`, at most 32 named, `kept` counted by reason. A reader drops what it does not know.
-- **`host:disk-held:<host>`** (JSON, 2 days, `parseDiskHeld`): `{ since, volumes, noticed }`, the hold that outlives its worker (`since`
-  null where there is none) and, by disk, when its notice was sent.
+  `{ remove: [{ name, why }], more, kept }`, at most 32 named, `kept` counted by reason; null with `imagesUnread`, the part that did not
+  read, where no image goes. A reader drops what it does not know.
+- **`host:disk-held:<host>`** (JSON, 2 days, `parseDiskHeld`): `{ since, volumes, noticed, silent? }`, the hold that outlives its worker (`since`
+  null where there is none) and, by disk, when its notice was sent and since when a runtime did not answer.
 - **`host:retry:<host>`** (hash, 35 days, at most 200): the jobs that wait for this machine, `<job>` to `{ v: 1, host, queue, id, born,
   attemptsMade, at, began, cause, container, venue, slotKept, reason, proven, going?, cancelled? }`, `cause`
   `runtime-not-answering` or `disk-full`, `<job>` the queue, the id and the time it was made (`<queue>:<id>:<ms>`).
-  **`host:retried:<job>`** (35 days) is the claim, written with it. **`host:retry-slot:<job>`** (35 days) the attempt
+  **`host:retry-hosts`** (set, 35 days) names the machines with such a list. **`host:retried:<job>`** (35 days) is the claim, written with it. **`host:retry-slot:<job>`** (35 days) the attempt
   that carries the lost one's run slot. **`host:ran:<job>`** (2 days) `{ host, slot, at }`. **`host:fault:<host>`** (15
   minutes) `{ at, part }`, `part` a venue or `disk`.
 - **The run record's `hostWait`** (`INT-RUN-HISTORY-FILE-CONTRACT`), one of the two causes, after `lacks`: CONDITIONAL, only on a
@@ -23880,3 +23881,4 @@ is said before a run draws it.
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`INT-RUN-OUTCOME` AMENDED**: how `after` is read, with GitHub's timeline beside the full SHA for a merge commit, which stays the first rule; a late look adds only its requests; what makes a cost or a history partial. The record's fields and version are UNCHANGED. |
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`INT-HOST-DISK` NEW**: the machine's disk record, the jobs that wait for their machine, the image record, `status`' `diskHolds` and the notice. **`INT-HOST-REQUESTS` AMENDED**: `disk-clean` and `image-adopt`. |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`INT-HOST-DISK` AMENDED**: the two GB settings, `host:disk-held:<host>`, keys of one job and its proof, the cause named `runtime-not-answering`, the volume a deployment says its images on, the console's `hold`, and a notice that names its disk. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `hostWait`. **`INT-WORKSPACE-CHECKPOINT-STORE` AMENDED**: what a checkpoint leaves free follows the hold's limit in bytes. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`INT-HOST-DISK` AMENDED**: `host:retry-hosts`, `unmeasured` of a volume, `imagesUnread` of the disk record and `silent` of the held row, all additive; an earlier record without them reads as before. |

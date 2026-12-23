@@ -3715,8 +3715,10 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   less. A share alone asks a 460 GB disk for 69 and 23 GB, far more than a job needs, and a 2 TB one for 300. A hold ends at the
   greatest of a quarter and 2 GB above its limit, but never above the clean-up mark, where a cleaning stops: beyond it nothing
   would bring the disk. **On a disk under 20 GB** that mark, 15%, is the end and is less than 2 GB above the start: 0.5 and 1.5 GB of a
-  10 GB disk. Where cleaning is off, or its mark is not above the hold's, the end is at most halfway from the limit to the whole
-  disk, so that it is above the start and can be reached.
+  10 GB disk. Where cleaning is off, the end is at most halfway from the limit to the whole
+  disk, so that it is above the start and can be reached. **The hold is under the clean-up mark, by one rule**: a limit that comes out
+  at or above that mark begins at four fifths of it (4 TB with `PI_DISK_CRITICAL_GB=0` asks for 200 GB and gets 24). Otherwise a
+  machine holds its jobs where it cleans nothing, for ever.
 - **Measured before it was built** (docker 27.5 in the lab, the classic and the containerd image store; docker 27.4 for the read
   times): a helper container's `df` reads Docker's own disk in 0.2 s, in a virtual machine too, where no
   read of this host does; `docker system df` takes 1.4 to 4.9 s over 192 images and 51 GB, so the split is read once an
@@ -3733,10 +3735,12 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   not be mounted) and a kept run without a manifest. A daemon that does not answer removes nothing.
 - **Two deployments on one Docker** know nothing of each other's files and queues. Each says on that Docker which images it names
   and which it has on its list, as labels of an empty volume (`pi-dispatch-images-*`, `exchange` in `disk-docker.mjs`), and reads the
-  others' before each image goes. *Rejected*: Valkey, which two deployments need not share, and a file, since they may run as
+  others' before each image goes. It says so again within half a minute after its triggers, its projects or its image list (which a pull
+  writes) changes, and otherwise once an hour. *Rejected*: Valkey, which two deployments need not share, and a file, since they may run as
   two users. The volume holds no data, and is written again only when what it says changed.
 - **Docker's disk is measured with any image it has** where the job image is gone, after a `docker system prune -a` say. With none left
-  it is `unmeasured`: that ends Docker's part of a hold, since a Docker with no image has just been emptied.
+  it is `unmeasured`, which starts no hold and ends none: an emptied Docker may still be full of volumes. The record says so, and doctor
+  asks for the job image to be pulled. A runtime that never answered for a day (`silent` in the held row) holds nothing: no job starts there.
 - **The hold is at the consumer** (`consumer-supervision.mjs` `hold`), measured: BullMQ's `pause(true)` lets a fetch that already
   waits take one more job, and waits for the running jobs before a resume works; `queue.pause()` is every machine's. Each
   fetch asks a gate instead, so a hold takes no job and its end wakes the fetch. It is published as `hold: { cause, scope, reason,
@@ -3754,7 +3758,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **Known limits**: an image pulled by hand is not marked, so it stays until a person ticks it. Podman's images and cache are not
   cleaned: its removal rules could not be measured. A disk that other files fill below the limit holds jobs too, and says so.
   An image two deployments both pulled goes for neither, and a deployment that is gone holds its images until its volume is
-  removed by hand. One of an earlier release, or one whose list is up to an hour old, is not heard. A Docker with no image that
+  removed by hand. One of an earlier release, or one whose Docker did not take its new list yet, is not heard. A Docker with no image that
   has a `df` starts no hold.
 - **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
 
@@ -3767,18 +3771,24 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   asked is the venue's own; a venue whose runtime cannot say what became of a container (OpenShell) gives nothing back.
 - **The fault is the reason to look; the proof decides** (measured with `kill -9` of dockerd 27.5: the client exits 125 whatever its
   container does, the container goes on, and may finish and push). Proof is one of: no container was started; its client
-  saw it end by a signal (137, 143); or, once the runtime answers, it is found running and is removed, or the runtime's events say that
+  saw it end by a signal (137, 143) while the runtime does not answer, asked then and three seconds later, never by an earlier fault,
+  since a person's kill, a timeout and a kill for memory look the same; the worker's own stop of a Podman container that still ran
+  (`cutShort`), since Podman says nothing of one that is gone; or, once the runtime answers, it is found running and is removed, or the runtime's events say that
   it died by one. A container that ended while the daemon was away leaves no such event, and its job ends as
   `host-cut-unproven`. It is asked at the first answer, not after the 30 seconds, since a running one could finish and events age.
 - **Asked before the record** (`deps.hostWait` in the processor): the last attempt's record is written once, and what is final in it is
   read by a dozen steps. So the answer is known first, `isFinalOutcome` says no for such an attempt, and `endWaited` runs all of
   those steps when the job is given up on. An earlier attempt whose container outlived its client (`container-detached`) is asked
-  too, and where the machine is the cause the queue's own retry is called off (`job.discard()`): it would run the task again a minute
+  too. That is the fault itself, whether or not Docker answers again: the worker first asks it for up to ten seconds, and a quick restart is over by
+  then. The queue's own retry is called off (`job.discard()`): it would run the task again a minute
   later, beside or after a container that finished it. Whoever asks the queue whether such a job is over reads `waiting` (`jobStateNow`).
 - **Exactly once** is one script: the claim (35 days) and the row on the list, or neither. The job goes back by `retry("failed")` of the
   same job, after Docker answered for 30 seconds and its container is proven gone; a person's own retry, a removal or a later
   attempt in between leaves nothing to do. A crash between the retry and the row's removal finds the job no longer failed. Every key
   is of the queue, the id and the time the job was made, so a new job under an old id has none of them.
+- **Live, in one place** (`jobIsLive` and `lostJobsOf` in `host-lost.mjs`): BullMQ calls a waiting job failed, so every read that asks whether an item is
+  being worked asks these too. `host:retry-hosts` names the machines with such a list. By it any worker ends a row whose day is over by five minutes, through the same
+  compare-and-replace as its own machine, so one of them does.
 - **A cancel** marks the row; the turn that would run the job reads it first, and marks the row `going` before it does, so
   a cancel either stops the run or is told that it comes too late.
 - **Not paid twice**: the run slot of an attempt whose container had started stays counted, and the next attempt
@@ -3790,7 +3800,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   arrive as a stall; the attempt's own record then says the reason.
 - **Rejected**: more attempts for every job, which pays again for a task that fails by itself; a new job under a new id, which
   loses the question, the todo and the run's record that name the old one.
-- **Not covered**: a job whose machine never comes back is not moved to another. Where the claim cannot be written, the job
+- **Not covered**: a job whose machine never comes back is not moved to another; it ends after its day. Where the claim cannot be written, the job
   fails as before.
 
 ## DES-GH-APP-MANIFEST-SETUP
@@ -28289,3 +28299,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` NEW** and **`DES-HOST-FAULT-IS-NOT-THE-TASKS` NEW**, with what the lab measured of Docker, BullMQ and a full disk. **`DES-RETENTION-SWEEPS-ON-A-TIMER` AMENDED**: the images on its tick, and what a low disk removes beside it. |
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: the marks in bytes of each disk with what happens on a small one, a plan before each image, missing is unread, two deployments on one Docker, measuring without the job image, the rest after a cleaning, and a hold that outlives its worker. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: proof before a second run, the question before the record, keys of one job, and a person's cancel. |
+| 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
