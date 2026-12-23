@@ -13318,6 +13318,9 @@ What a person answered is kept on the task, handed to its runs as data, and held
 
 ## DES-PRIVATE-ENDPOINT-GRANTS
 
+- **AMENDED 2026-12-23 (#1416)**: the grant file now also carries a job's own allowed and blocked hosts, for any job that has some, and
+  the helper is asked about every request, not an endpoint's alone (`DES-EGRESS-LISTS-IN-THE-GRANT`). What an endpoint's grant
+  opens, and to whom, is UNCHANGED.
 - **AMENDED 2026-11-30 (#1147): a running job's grant follows its proxy.** A job's grant was written once, at the
   proxy's address on the job's network when the network was built, and a proxy recreated while the job ran left the
   network without it and the grant naming an address the proxy may no longer hold. `watchJobEgress`
@@ -13401,7 +13404,7 @@ What a person answered is kept on the task, handed to its runs as data, and held
   to a listed name, the binding is by the declared spelling, and a listed name that resolves to the device would
   reach it ungranted.
 - **The helper's type** is `external_acl_type pi_grant ttl=0 negative_ttl=0 cache=0 children-startup=0 children-max=8
-  queue-size=64 %>la`, defined once, before any ACL names it, and only when something is declared. Read in squid
+  queue-size=1024 %>la` (64 before #1416), defined once, before any ACL names it, and only when something is declared. Read in squid
   6.13's source (`src/external_acl.cc`, `src/helper.cc`, tag `SQUID_6_13`, 2026-11-16):
   - with `ttl=0`, `negative_ttl=0` and `cache=0`, `maybeCacheable` is false, so no answer is ever stored; a grant
     written or removed holds for the next request, and the "queue full, using stale result" fallback has nothing
@@ -13489,6 +13492,33 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Residuals**: a grant removed does not cut a tunnel already open; processes on the worker host can reach the
   proxy's address on a job network, so they can use that job's grant while it lives; a network attached to the proxy
   by hand is cleared of a stale grant only when pi-dispatch next attaches to that subnet.
+
+## DES-EGRESS-LISTS-IN-THE-GRANT
+
+- **Decision** (issue #1416, 2026-12-23): a job's own allowed and blocked hosts travel in the grant file that names its address, and
+  squid's one shared configuration never changes for a job. Everyone's blocklist is a second file beside the allowlist.
+- **Why the grant file**: it is the one thing that already tells one job from another at the proxy (`DES-PRIVATE-ENDPOINT-GRANTS`), it
+  changes by a rename without a reload, and it goes with the job. A `reconfigure` for a list of one job would fail 2 to 3 % of every
+  other job's new connections (below).
+- **Why "is it clear?"**: the block question is asked as `pass`, whose OK means clear. A helper that is broken, busy or cannot read
+  the file then refuses. Asked as "is it blocked?", each of those would have opened a blocked host.
+- **Why a helper with no regular expression**: it is asked for every request now. The helper of before, asked so, cost 1.9 to 2.0
+  ms of CPU a question; this one 24 to 137 microseconds.
+- **Why the worker proves it**: a proxy that was made before the blocklist runs, answers and blocks nothing. So before a job that needs
+  a list is paid for, the worker reads the rules, the log and the blocklist's digest inside the proxy (`egress-held.mjs`).
+- **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
+  Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
+  `squid -k rotate` lost none and refused 752 allowed requests on Docker.
+- **Measured** 2026-12-22 and 23, squid 6.13 (the pinned image), Docker on macOS arm64 (OrbStack) and rootless Podman 6.2.1 nested in it,
+  200 requests a second, median / p99 in ms through the proxy: Docker 0.9 / 8.8 before, 0.9 / 8.7 now; Podman 2.4 / 16.9 before, 3.0 /
+  21.0 now. A burst of 200 at `queue-size=64` refused 51 to 63 of 100 allowed requests; at 1024 none in 48 bursts of up to 1,000. A
+  changed grant held from the next request; a tunnel that was open stayed open. Nine reconfigures under load failed 31 (Docker) and 17
+  (Podman) of 1,000 new connections and cut no tunnel. One read of the log took 77 ms on Docker and 321 ms on Podman, so it is skipped
+  while no job has run since the last one, bounded at eight seconds and never run twice at once.
+- **Not measured**: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8 (`OQ-062`). `podman-conformance` measures the
+  order of the lists and the log on the versions CI has.
+- **Rejected**: a squid per job (its memory, and a second place for the policy); cutting open tunnels on a block (squid closes them all
+  or none); a list in job data (a change would not reach what runs, and what waits would carry yesterday's list).
 
 ## DES-REPLICA-INDEX-REACHES-THE-BRANCH
 
@@ -28198,3 +28228,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`DES-EGRESS-LISTS-IN-THE-GRANT` NEW**: the lists of a job in its grant file, the question asked so that a broken helper refuses, the proof before spend, the log on a tmpfs, the measurements and what was not measured. **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**: what else its file holds, and `queue-size` 1024. **UNCHANGED, checked**: `DES-OPENSHELL-VENUE` (its policy gains the added hosts and loses the blocked ones; a block inside a wildcard cannot be written there and refuses as before, `openshell-egress-untranslatable`), `DES-STORE-VERSION-WHEN-NEEDED`. |

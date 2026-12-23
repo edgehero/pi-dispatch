@@ -3072,9 +3072,18 @@ adversarial passes did.
     the fence's stop and waits at most 2 s for its revocations, so the bound is 27 s, still inside the 30 s (2026-11-30).
     The renew and the fence run on their own 5-second timer and never wait for a resident's step, so the 27 s hold
     whatever a step does (tested with a settlement and a status write that never answer; not measured on a runtime).
-  - **The grant helper's load.** Unmeasured. The residents' static lines make the helper answer on every request of
-    every job too, not only a private endpoint's: one more question per request, answered from a file read with no
-    fork (`ttl=0`, `children-max=8`). What that costs a busy proxy is not known.
+  - **The grant helper's load.** MEASURED 2026-12-22 and 23 (#1416) on Docker on macOS arm64 and rootless Podman 6.2.1 nested in
+    it, for the helper that is asked on every request (`DES-EGRESS-LISTS-IN-THE-GRANT` has the method and what was
+    rejected). Median / p99 through the proxy at 200 requests a second: Docker 0.9 / 8.8 ms before and 0.9 / 8.7 now, Podman 2.4 /
+    16.9 before and 3.0 / 21.0 now. CPU a question: 351 to 371 microseconds before, 24 to 137 now. `queue-size=64` refused 51 to 63
+    of 100 allowed requests of a burst of 200; at 1024 none in 48 bursts of up to 1,000. A read of the refusal log: 77 ms on
+    Docker, 321 ms on Podman. STILL OPEN, not measured: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8
+    (`podman-conformance` checks the order of the lists and the log there, not the time), and what OpenShell refuses.
+  - **The refusal log and two workers.** Two workers on one host that share a proxy each take the lines the other has not read
+    yet, and count the other's jobs' refusals without a host. A secret a job cuts into pieces under eight characters, or changes in
+    a way of its own, is not found in a refused name, which only an operator reads. A proxy that is attached again to a running
+    job's network has everyone's lists alone until the worker has written that job's file at the new address: a project's
+    block does not hold in that moment.
   - **The rule order and squid's syntax.** Measured (the pinned proxy image, Docker 27.5 in a dind): `squid -k parse`
     exits 0 on the include with nothing declared and with endpoints declared; from a resident's network only a CONNECT
     to 443 of its own hosts passes, in any letter case; a CONNECT to another allowlisted host or an unlisted one, a
@@ -3093,7 +3102,9 @@ adversarial passes did.
   - **A helper error or timeout reads as "not a resident".** The residents' lines deny only when the helper says the
     request came from a resident's network; a helper that errors, is overloaded or does not answer in time answers no,
     so a resident's request then falls to the allowlist a job gets (any allowlisted host on 443, and plain port 80).
-    It fails open to the job allowlist and is bounded by it.
+    It fails open to the job allowlist and is bounded by it. NARROWED 2026-12-23 (#1416): every request is asked first whether
+    it is clear, and no answer refuses it, so a helper that is down or overloaded refuses a resident's request too; what is left is
+    a helper that answers the first question and not the second.
   - **The reload gap.** The worker reads the include file the proxy mounts, not what squid has loaded: between
     `pi-dispatch egress render` and squid's reload the file holds the residents' lines while squid still runs the old
     include, and a resident started in that gap has a job's reach until the reload. The docs say to reload right after
@@ -3265,6 +3276,11 @@ adversarial passes did.
     request has no audit row, and a host's result names no person;
   - **swap a host's published seal key** and read every secret value the console seals to that host until the row is
     refreshed: a value sealed for one request, host, key and operation, but to the writer's key.
+
+  AMENDED 2026-12-23 (#1416): `egress-lists` is built, so a writer of Valkey can also ask a host that has not opted out to add names to
+  or take them off everyone's two lists: a host opened to every job there, or a block taken away. Names alone, each judged by the
+  host's own rule, no port and no private address. What was refused is a count of its own making as easily, so no list is ever written
+  from it without a person's Confirm.
 
   Neither reaches the setup child, a model, or a key the registry classes `local` or `never`.
 - **What would close it**: requests signed with a console key the hosts pin. An Ed25519 key made when the console is set
@@ -3544,3 +3560,4 @@ adversarial passes did.
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`OQ-062` AMENDED**, still OPEN: the grant helper's load measured on Docker and rootless Podman, with what was not; two workers beside one proxy, a secret in small pieces, and the moment after a re-attach added; a helper that does not answer refuses now. **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can ask a host to open or close a host of everyone's (`egress-lists`). |

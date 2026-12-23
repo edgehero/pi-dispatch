@@ -2070,6 +2070,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-CONSOLE-SECURITY
 
+- **AMENDED 2026-12-23 (#1416)**: a host the egress proxy refused is text a job chose. It is shown to an operator alone, after
+  the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, four numbers rebuilt
+  field by field, and no snapshot holds a host. Which hosts a project or an automation allows or blocks reaches an agent as
+  two counts, and no tool call may carry an `egress` key or a near miss of it, at any depth.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
   this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
   (no agent token, tool, fleet chat card or kept page), and the machine judges each by its own gates, not the console's. A
@@ -5844,6 +5848,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-23 (#1416): the egress lists.** Three actions, a person's alone (no agent token, tool, fleet chat card or kept
+  page): `egress-allow` and `egress-block` (fields `level`, `project`, `index`, `pageDigest`, `names`, `host`) and
+  `egress-remove` (the same and `list`). `level` is `everyone`, `project` or `automation`; an automation has no block list. A
+  project's and an automation's lists are one write of projects.json or triggers.json, the automation's held to the entry the
+  page drew. Everyone's are asked of each live host that has a policy (`egress-lists`, `INT-HOST-REQUESTS`): the preview plans
+  on every one, names each that cannot take it and what stays open there, and the Confirm applies the plans that were made.
+  Each preview says that an open connection stays open until it ends; everyone's says that a few new connections may fail for
+  a moment; a project's and an automation's name each host whose proxy does not hold lists yet. A name that is refused is
+  never said back. The change of a member of a project that has lists (`project-edit`, `project-delete`) moves what its jobs
+  reach, so it says so and is a person's too, refused to a tool.
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
   keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
@@ -10062,6 +10076,34 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-EGRESS-ALLOWLIST
 
+- **AMENDED 2026-12-23 (#1416): what the proxy refused is recorded, and a person allows or blocks a host at three levels.**
+  The Statement is UNCHANGED, and so is what a job reaches where no new list is written.
+  - **Three levels, one union, and a block wins.** Everyone's hosts are `egress-allowlist.conf` and, NEW,
+    `egress-blocklist.conf` in each host's deployment folder; a project's are `egress: { allow, block }` in projects.json;
+    an automation's are `run.egress: { allow }` in triggers.json. A job reaches the union of the allows, less every
+    block. An automation cannot block. At most 32 allows and 32 blocks a project and 32 allows an automation, each a bare
+    host name or, with a leading dot, a domain and all under it: no address, port, path, scheme or `*`, and no name of this
+    machine (`egressNameProblem`). A list opens port 443, and 80 for plain HTTP, and nothing else.
+  - **A project's and an automation's lists are theirs alone.** They travel in the job's own grant file, which the proxy
+    reads for each request, so another automation's job never has them, and a change reaches a job that runs within 30
+    seconds. **A connection that is open stays open until it ends**: nothing cuts it, and every page and guide that offers a
+    block says so in one sentence.
+  - **A block holds or the job does not run.** Before anything is spent, a job that has a list, and every job once
+    everyone's list blocks a host, needs a proxy that is proved to hold the lists (`egress-held.mjs`: the rules, the refusal
+    log, the digest of the blocklist it sees). One that does not refuses the job (`egress-lists-unenforced`); one that did
+    not answer is retried as infrastructure. A worker beside a proxy from before this release opens nothing it did not
+    open, records nothing and says so.
+  - **Refusals are recorded.** Each host's worker reads its proxies' refusal log every ten seconds while jobs run, ties a
+    line to the one job that had that address, takes every secret of every job that had it out of the host name BEFORE the
+    name is stored or logged, and counts it by host, project, automation and reason for seven days
+    (`INT-EGRESS-REFUSALS-KEY`). A reason is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port` and
+    `proxy`; only `unlisted` has an Allow, since no list opens a port.
+  - **Hosts are an operator's to read.** A viewer, `/api/state`, an agent's token and a tool get four numbers.
+  - **A person changes a list, always.** `egress-allow`, `egress-block` and `egress-remove` are person-only
+    (`REQ-OPERATOR-CONSOLE-ACTIONS`). pi-dispatch proposes a host that three runs of one automation were refused at, and
+    does nothing with it.
+  - **Not recorded, said**: on `openshell` and `openshell-bind`, whose policy is the venue's own and whose refusals this
+    release does not read; where `PI_EGRESS=0`; and beside a proxy from before this release.
 - **AMENDED 2026-11-30 (#1152): a resident whose grant does not hold is taken off through the detach gate, and said.**
   A resident's 30-second check (`DES-RESIDENT-SUPERVISOR`, "Egress") that cannot write its grant again shall remove it
   and take the proxy off the resident's network through the detach gate, as every detach in the worker is, so a rootless
@@ -15946,3 +15988,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
 | 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
+| 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: three levels of lists, a block that wins, refusals recorded with secrets taken out, who reads them, and a job whose lists do not hold refused before it spends. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: three person-only actions, and a member change of a project with lists. **`REQ-CONSOLE-SECURITY` AMENDED**: hosts for operators, counts for everyone else. **UNCHANGED, checked**: `REQ-PRIVATE-ENDPOINTS` (its rules stand before the job's own hosts; a block of the host shuts a granted endpoint too, as a block shuts everything), `REQ-RESIDENT-SERVICES` (a resident has no project list and no automation list; everyone's block holds for it). |
