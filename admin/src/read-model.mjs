@@ -6017,6 +6017,17 @@ export function createFleetReader(
     const images = requestRecordOf(record?.request)?.images ?? 0;
     return images === 0 ? null : { images, host: typeof record.host === "string" ? record.host : null };
   };
+  // The same of the run's LATEST attempt. Each attempt writes a record on the host it ran on, and that host's own is read before
+  // the fleet's mirror (`readRunById`), so the host of the first attempt holds one that knows nothing of a request the second
+  // made elsewhere. So a record of this host is held beside the mirror's, and the later attempt's counts. A mirror that gives no
+  // record leaves this host's as it is: a fleet of one host opens what it kept with its Valkey away.
+  const latestAsksOf = async (jobId, record, within = null) => {
+    if (typeof record?.jobId !== "string" || typeof jobId !== "string" || !RUN_ID_RE.test(jobId) || !redis) return requestAsksOf(record);
+    if (typeof record.host === "string" && record.host !== selfHostOf()) return requestAsksOf(record);
+    const mirrored = await readMirroredRecord(redis, sanitizeJobId(jobId), { timeoutMs: typeof within === "function" ? within(RUN_MIRROR_READ_MS) : RUN_MIRROR_READ_MS, tellUnread: true });
+    const later = mirrored !== UNREAD_RECORD && mirrored !== UNREADABLE_RECORD && (mirrored?.attempt ?? 1) > (record.attempt ?? 1);
+    return requestAsksOf(later ? mirrored : record);
+  };
   // Whether the manifest host `at` keeps leaves open which of its files a request named, although `asks` says one did: null,
   // or why. Its own marks are an account of the attempt that ran there. They settle it for a record of that same host. A
   // record of another host's attempt shows images this one may hold a copy of, and nothing says which, so all of it is an
@@ -6063,7 +6074,7 @@ export function createFleetReader(
     const where = only === null ? {} : { host: only };
     try {
       const self = selfHostOf();
-      const asks = recordUnread ? { unread: true } : requestAsksOf(record);
+      const asks = recordUnread ? { unread: true } : await latestAsksOf(jobId, record, within);
       const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
       if (dir === null) return { state: "unreadable", counts, ...where };
       if (only !== null && only !== self) return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, only, within, asks);
@@ -6123,7 +6134,7 @@ export function createFleetReader(
         over.then(() => { if (recordTurns.get(historyHost) === over) recordTurns.delete(historyHost); });
         run = await turn;
       }
-      return run?.record ? requestAsksOf(run.record) : run?.missing === true ? null : { unread: true };
+      return run?.record ? await latestAsksOf(jobId, run.record) : run?.missing === true ? null : { unread: true };
     } catch {
       return { unread: true };
     }

@@ -70,12 +70,17 @@ const IMAGES = { priority: "high", blocks: 0, choices: 2, details: 1, links: 0, 
 const closers = [];
 after(async () => { for (const close of closers) await close(); });
 
-/** `record`: the run's record in the fleet's mirror, `null` where no host has one any more, `"unreadable"` where the mirror does not answer. */
-async function world(record) {
+/**
+ * `record`: the run's record in the fleet's mirror, `null` where no host has one any more, `"unreadable"` where the mirror does not
+ * answer. `own`: the record mini1 keeps of the attempt it ran, none unless given.
+ */
+async function world(record, own = null) {
   const root = tempDir("pi-kept-hosts-");
   const [here, there] = [join(root, "mini1"), join(root, "mini2")];
   keepRun(here, RUN, [["same.txt", HERE["same.txt"]], ["one.txt", HERE["one.txt"]], ["shot.png", HERE["shot.png"], { type: "image/png" }]]);
   keepRun(there, RUN, [["same.txt", THERE["same.txt"]], ["two.txt", THERE["two.txt"]], ["shot.png", THERE["shot.png"], ASKED]]);
+  mkdirSync(join(root, "logs"));
+  if (own !== null) writeFileSync(join(root, "logs", `${RUN}.json`), JSON.stringify(own));
   keepPages(here, "triage", [["report.html", PAGES.mini1]]);
   keepPages(there, "triage", [["report.html", PAGES.mini2]]);
   const redis = bus(async (key) => {
@@ -233,6 +238,33 @@ test("marks of one attempt are no account of another's request: with the record 
     assert.deepEqual(await w.get(`/api/artifact?${query}`, "viewer"), { status: 403, text: ARTIFACT_DOUBT_REFUSALS.images }, host);
     assert.equal((await w.get(`/api/artifact?${query}`, "operator")).status, 200, host);
   }
+});
+
+test("on the host of the first attempt, whose own record knows no request, the later attempt's record still decides", { timeout: 30_000 }, async () => {
+  const first = { ...RECORD, attempt: 1, host: "mini1", outcome: "failed" };
+  const later = { ...RECORD, request: IMAGES };
+  const seen = async (mirror, own, role = "viewer") => {
+    const w = await world(mirror, own);
+    const out = [];
+    for (const named of ["&host=mini1", ""]) {
+      const query = `id=${RUN}&name=shot.png${named}`;
+      const entry = (await w.draw("artifact", query, role)).data.artifactEntry;
+      const got = await w.get(`/api/artifact?${query}`, role);
+      out.push([entry.state, entry.requestDoubt, got.status]);
+      if (got.status === 403) assert.equal(got.text, ARTIFACT_DOUBT_REFUSALS.images);
+    }
+    assert.deepEqual(out[0], out[1], "a link that names this host and one that names none");
+    return out[0];
+  };
+  assert.deepEqual(await seen(later, first), ["operators", "images", 403]);
+  assert.deepEqual(await seen(later, first, "operator"), ["kept", "images", 200]);
+  const w = await world(later, first);
+  assert.equal((await w.pin({ id: RUN, name: "shot.png", host: "mini1" })).status, 409, "a pin shows a file to every viewer");
+  const run = await w.draw("run", `id=${RUN}`, "viewer");
+  assert.ok(!run.page.includes("shot.png") && !run.page.includes("one.txt"), "nor does the run's page name one");
+  // Only a LATER attempt has a say, and a mirror that says nothing takes no file from a fleet of one host.
+  assert.deepEqual(await seen({ ...later, attempt: 1 }, { ...first, attempt: 2 }), ["kept", undefined, 200]);
+  for (const mirror of [null, "unreadable", first]) assert.deepEqual(await seen(mirror, first), ["kept", undefined, 200], JSON.stringify(mirror));
 });
 
 test("a request's image is asked of the host the request names, though this one keeps a file of that name", { timeout: 30_000 }, async () => {

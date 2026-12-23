@@ -9913,10 +9913,13 @@ validator rather than a second copy of it.
   THAT host's file: its manifest is read, its file drawn, framed, downloaded and pinned, and a name it does not hold is not
   kept, whatever this console's store holds. A link that names none finds the file as before: this console's store, then the
   host its run's record, or its resident's entry, names. What is drawn says the host that answered, and the links on it name that host.
-  WHOSE THE FILE IS goes by that host's marks and by the run's record. The record is of one attempt on one host, and says
+  WHOSE THE FILE IS goes by that host's marks and by the run's record. Every attempt writes its own record on its own host, so
+  one of this console's host is held beside the mirror's and the later `attempt` counts; a mirror that gives none leaves
+  this host's. The record is of one attempt on one host, and says
   only how many images its request shows. So where it shows any and its host is not the one that answered, or that host's
   manifest marks no file, nothing says which file is one, and each is an operator's there (`requestDoubt: "images"`). Where a
-  record is kept and could not be read, or the host that may hold it did not say, the same (`"record"`). Where no host has
+  record is kept and could not be read, or the host that may hold it did not say, the same (`"record"`). Asked for it are this
+  console's host, the mirror and the host the link names, and no other. Where none of them has
   one any more the marks, written with the files, decide alone. The file route asks this before it reads a byte, for everyone but an operator
   (`requestAsks`); a refusal is `403` in a fixed sentence that says which doubt it is, and such a file is offered for no pin. The list
   above knows no record: a file it names to a viewer can be one that Open then refuses.
@@ -23827,3 +23830,4 @@ is said before a run draws it.
 | 2026-12-23 (#1271, the review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: `cut` is `false`, `"older"` or `"any"` where it was a boolean, since past a bound on names the newest file could be missing and the page said the oldest; `NAMES_MAX` 100000 (was 20000), and NEW `LOOK_MS`, 2.5 seconds. The reader refuses any other word. Nothing else of the answer changes, and no key, record, store or version. |
 | 2026-12-23 (#1271, the second review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: the request holds `asOf`, its reader's clock, and the answer `ahead`; a file whose time is more than a minute past that clock stands last; the list answers within 4.5 seconds with what it read, and a disk call that never returns is remembered and gone past; `cut` is `"any"` where no run's folder was read. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, NEW bullet "Two hosts, one run": a link that names a host is about that host's file alone, and whose it is goes by that host's marks and the run's record both. `requestImages` and a resident's pages follow the host named. The manifest, the run record, a pin, the manifest and chunk requests and every version are UNCHANGED. |
 | 2026-12-23 (#1360, a port from the console) | **`INT-SANDBOX-CONTRACT` AMENDED**, "Adds exactly": the refusal `publish-port-in-use`. **`INT-SANDBOX-OPENER-CONTRACT` AMENDED**: the link's one optional field `publish`, its form and what an earlier opener does with it. The flags, the egress refusal, the manifest and the registrations are UNCHANGED, checked. |
+| 2026-12-23 (#1271, a first attempt's record) | **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, "Two hosts, one run": on the host of a run's first attempt its own record was the only one read, so a later attempt elsewhere whose request shows images put none of the first one's files in doubt. The later attempt's record counts now, and the text names the three places a record is asked for. No key, record, store or version. |
