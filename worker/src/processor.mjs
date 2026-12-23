@@ -3489,6 +3489,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (noted.ok !== true) throw new InfraRetry("the start of the run that takes this answer could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			questionStartedAt = noted.at;
 		}
+		// Issue #1308: the run's outcome begins here, the last free moment before its container. Never awaited, and it never throws.
+		deps.noteOutcomeStart?.();
 		// Issue #1508: the issue's working marker goes on here, as its container starts, after every free gate, the reserve and
 		// the pickup's lock and scope waits, so a job refused or deferred before this point never puts it on. Before
 		// `containerAsked`, which must stand right before the container is asked for: the write never throws, but the collects

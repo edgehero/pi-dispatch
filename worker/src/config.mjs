@@ -501,6 +501,17 @@ export function runProgressEnabled(env) {
 }
 
 /**
+ * Does this worker follow what became of its own forge runs' work (issue #1308, `REQ-RUN-OUTCOMES`)? Read by each worker for
+ * its own runs. ON by default. Strict, for `runProgressEnabled`'s reason.
+ */
+export function outcomesEnabled(env) {
+	const raw = env.PI_OUTCOMES;
+	if (raw === undefined || raw === "" || raw === "1") return true;
+	if (raw === "0") return false;
+	throw configError(`invalid PI_OUTCOMES: ${JSON.stringify(raw)} (want "0" to stop following what became of this worker's runs, or leave it unset to follow them)`);
+}
+
+/**
  * Does this process write the job lifecycle feed (issue #1136, `INT-JOB-LIFECYCLE-FEED`)? The worker and the receiver
  * each read it for their own lines, so a host turns the feed off by setting it for both. ON by default. Strict, for
  * `runProgressEnabled`'s reason: any value but unset, empty, "1" or "0" refuses to boot.
@@ -670,6 +681,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		liveTranscripts: liveTranscriptsEnabled(env), // issue #643: the live transcript stream, ON unless PI_LIVE_TRANSCRIPTS=0
 		runProgress: runProgressEnabled(env), // issue #644: run progress (key, record field, status comment), ON unless PI_RUN_PROGRESS=0
 		lifecycleReceipts: receiptMirrorEnabled(env),
+		outcomes: outcomesEnabled(env), // issue #1308: what became of each forge run's work, ON unless PI_OUTCOMES=0
 		lifecycleFeed: lifecycleFeedEnabled(env), // issue #1136: the job lifecycle feed in the logs folder, ON unless PI_LIFECYCLE_FEED=0
 		hostRequests: hostRequestsEnabled(env), // issue #1293: answer the console's host requests, ON unless PI_HOST_REQUESTS=0
 		logRetentionDays,

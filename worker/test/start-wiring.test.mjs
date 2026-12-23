@@ -9573,3 +9573,60 @@ test("issue #1358: a booted worker takes a folder's task by its own roots and pr
 		},
 	});
 });
+
+test("#1308: a booted worker follows what became of every forge run whose outcome is final, however it ended, and the run's record is the same with it and without", { skip }, async () => {
+	if (!process.env.VALKEY_TEST_URL) return;
+	const { outcomeBeforeKey, outcomeKey } = await import("../src/outcome-store.mjs");
+	const at = new Date().toISOString();
+	const id = (name) => `outcome-${process.pid}-${name}`;
+	const runs = [
+		["completed", { result: { outcome: "completed", exitCode: 0, turns: 1, tokens: null, budgetReserved: true } }],
+		["policy", { result: { outcome: "policy", reason: "agent-refused", exitCode: 2, turns: 1, tokens: null, budgetReserved: true } }],
+		["failed", { error: new Error("boom") }],
+		["refused", { result: { outcome: "policy", reason: "budget-exhausted", exitCode: null, turns: null, tokens: null, budgetReserved: false } }],
+	];
+	// A forge on this machine that knows nothing: each read is a 404, and the record is kept all the same.
+	const { createServer } = await import("node:http");
+	const asked = [];
+	const server = createServer((req, res) => { asked.push(req.method); res.writeHead(404, { "content-type": "application/json" }); res.end("{}"); });
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const token = process.env.FORGEJO_TOKEN;
+	process.env.FORGEJO_TOKEN = "fj-tok";
+	const boot = async (env, body) => {
+		const records = [];
+		await runStart({
+			env: { FORGEJO_URL: `http://127.0.0.1:${server.address().port}`, FORGEJO_TOKEN: "fj-tok", FORGEJO_WEBHOOK_SECRET: "y", ...env }, makeRecordWriter: () => (record) => records.push(record),
+			whileRunning: async ({ captured }) => {
+				for (const [name, ended] of runs) {
+					const job = { id: id(name), name: "forgejo", data: { kind: "forgejo", repo: "acme/web", target: { type: "issue", number: 5 }, trigger: { matched: { type: "label", index: 0 } } }, opts: { attempts: 1 }, attemptsMade: 0 };
+					if (name !== "refused") await captured.deps.outcomes.noteStart(job);
+					captured.recordRun({ job, ...ended, startedAt: at, endedAt: at });
+				}
+				await body(captured.redis);
+			},
+		});
+		return JSON.stringify(records);
+	};
+	const kept = async (redis, name) => { for (let i = 0; i < 80; i += 1) { const raw = await redis.get(outcomeKey(id(name))); if (raw !== null) return JSON.parse(raw); await new Promise((r) => setTimeout(r, 25)); } return null; };
+	try {
+		const off = await boot({ PI_OUTCOMES: "0" }, async (redis) => {
+			await new Promise((r) => setTimeout(r, 200));
+			assert.deepEqual(await redis.mget(...runs.map(([name]) => outcomeKey(id(name)))), [null, null, null, null]);
+		});
+		const on = await boot({}, async (redis) => {
+			try {
+				for (const name of ["completed", "policy", "failed"]) assert.deepEqual([name, (await kept(redis, name))?.repo], [name, "forgejo:acme/web"]);
+				assert.equal(await redis.get(outcomeKey(id("refused"))), null, "one that never started did nothing to follow");
+			} finally {
+				for (const [name] of runs) await redis.del(outcomeKey(id(name)), outcomeBeforeKey(id(name)));
+				await redis.zrem("outcome:index", ...runs.map(([name]) => id(name)));
+				for (const member of await redis.zrange("outcome:due", 0, -1)) if (member.includes(`outcome-${process.pid}-`)) await redis.zrem("outcome:due", member);
+			}
+		});
+		assert.equal(on, off, "byte for byte");
+		assert.ok(asked.every((method) => method === "GET"));
+	} finally {
+		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
+		server.close();
+	}
+});

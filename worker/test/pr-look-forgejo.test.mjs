@@ -71,7 +71,7 @@ test("Forgejo measured: a pull request is found open first, then as it ended, an
 	const listed = call("open pull requests").answer;
 	const n = listed.find((p) => p.head.ref === "pi/issue-1");
 	const found = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("page=2") ? [] : open.request(m, path)), repo, branch: "pi/issue-1" });
-	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2 });
+	assert.deepEqual(found, { number: n.number, state: "open", draft: false, head: n.head.sha, base: "main", authorId: 2, openedAt: null, mergedAt: null, mergeCommit: null, changedFiles: null }, "this lab kept neither its opening time nor its count of files");
 	for (const [label, branch, state] of [["find merged by base and head", "pi/issue-5", "merged"], ["find closed by base and head", "pi/issue-4", "closed"], ["find by base and head, none", "pi/issue-6", null]]) {
 		const ended = lab("repo default branch", label);
 		const got = await forgejo.findWorkPullRequest({ request: async (m, path) => (path.includes("/pulls?state=open") ? [] : ended.request(m, path)), repo, branch });
@@ -245,4 +245,7 @@ test("issue #1357: a look on Forgejo reads the issue's own title, and the pull r
 	const record = { ...emptyWorkRecord("forgejo:labowner/work-look-lab#1", 0), type: "issue" };
 	const looked = await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read }, at: 1_000 });
 	assert.deepEqual([looked.title, looked.openedBy], ["Exports sorted", "lee"]);
+	// Issue #1308: a search that could not see every open pull request leaves the look as one that found none.
+	const unsure = await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read: { ...read, findWorkPullRequest: async () => ({ ambiguous: true }) } }, at: 1_000 });
+	assert.deepEqual(unsure.facts, looked.facts);
 });

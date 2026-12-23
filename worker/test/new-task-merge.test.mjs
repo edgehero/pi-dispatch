@@ -66,7 +66,7 @@ const record = { jobId: "job-1", outcome: "completed", endedAt: new Date(NOW - 6
 for (const kind of ["github", "forgejo"]) {
 	test(`${kind}: the gate merges a task as its automation is, and never one with an option of the person's own`, async () => {
 		const plain = forge(kind);
-		assert.deepEqual(await plain.gate.afterRun({ job: await taskJob(kind), record }), { queued: true, pin: "push" });
+		assert.deepEqual(await plain.gate.afterRun({ job: await taskJob(kind), record }), { queued: true, pin: "push", head: "c".repeat(40) });
 		assert.deepEqual(await plain.gate.check(plain.queued[0].subject), { outcome: "merged", reason: null });
 		assert.deepEqual(plain.merges, [5], "so the same gate is what the next one is refused by");
 

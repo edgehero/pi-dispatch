@@ -25,6 +25,7 @@ import { JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.m
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
+import { outcomeStepJobId } from "./outcome-record.mjs";
 
 // The close words in every forge's spelling, derived from the one table (never re-typed here): a
 // matched PR action in this set marks a close job for the semantic-key discriminant below.
@@ -120,6 +121,18 @@ export const dispatcherDecisionJobId = (eventId) => `dispatcher-decision-${event
 export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, jobId }) {
 	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
 	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
+ * One look at what became of a run's work (issue #1308, outcome-follow.mjs), put here when it is due. Its id is the run's and
+ * the step's (`outcomeStepJobId`, which refuses a step it does not know), so a look asked for twice is one job. It keeps no completed or failed job: there are up to
+ * eight for every run, and the queue's own history is what stops a redelivered webhook from being run again.
+ */
+export async function enqueueOutcomeJob(queue, step, subject) {
+	if (subject === null || typeof subject !== "object") throw new Error("invalid outcome step");
+	const jobId = outcomeStepJobId(subject.runId, step);
+	await queue.add("outcome", stampJobData({ kind: "outcome", outcome: { step, subject } }), { jobId, attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true });
 	return jobId;
 }
 

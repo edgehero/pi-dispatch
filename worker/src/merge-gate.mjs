@@ -185,7 +185,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			// gate's first look instead, which shadow accepts and merge mode never merges on.
 			const tip = await pushedTipOf(subject);
 			await enqueue("check-0", tip === null ? { ...subject, pin: "first-look" } : { ...subject, head: tip, pin: "push" }, { delayMs: 0 });
-			return { queued: true, pin: tip === null ? "first-look" : "push" };
+			// Issue #1308: the tip goes back to the caller, so the run's outcome record does not read the branch again.
+			return { queued: true, pin: tip === null ? "first-look" : "push", head: tip };
 		} catch (error) {
 			log("merge_gate_enqueue_failed", { code: error?.code ?? null });
 			return { queued: false, why: "unavailable" };

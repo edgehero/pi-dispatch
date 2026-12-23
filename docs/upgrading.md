@@ -221,6 +221,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, a look at [what became of a run's work](outcomes.md) | Its job is queued at job data version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. The runs an older worker ran are not followed | Finish the window; the numbers say which runs were not followed |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -1527,6 +1528,22 @@ write, which it has for its jobs. These are the forges' documented calls, and no
 | Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
 | Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
 | Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
+
+#### What became of a run's work (#1308)
+
+A worker now follows each of its GitHub and Forgejo runs for up to two weeks, reading only: its pull request, its checks, whether it was merged and whether that held ([outcomes](outcomes.md)). It is on without a setting and makes at most 24 requests a run to the forge, with the jobs' own account. `PI_OUTCOMES=0`
+turns it off for one worker. Runs from before the upgrade have no outcome.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `outcome:*` ([backup](backup.md)): a record a run, their index and the looks to come, as long as the run history and 92 days at most. It starts empty. |
+| Job data | A look is a job of its own kind at version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. |
+| Work records | No version moves. The pull request on a record gains when it was opened and merged, its merge commit and how many files it changed. Each followed pull request is read whole once after the upgrade, where it would have been answered from the forge's cache. |
+| Run records | UNCHANGED, checked. |
+| Settings | New `PI_OUTCOMES`, each worker's own. |
+| `/api/run` | Gains `outcome`. An earlier console never answers it. |
+| Mixed versions | A run that an older worker ran is not followed, and the numbers say so. An older worker that writes a work record leaves the four new fields out, and the next look reads them again. |
+| Rolling back | Nothing to undo. A look in line waits for an upgraded worker: with none left, remove the queue's jobs named `outcome`. The keys expire. |
 
 ### 5.8.1
 
