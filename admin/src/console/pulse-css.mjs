@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "82fcc3d8c8355a6772f690f7a8dc5e365755477da7585552f9ce415e5ac65474";
+export const PULSE_CSS_SHA256 = "88b6b39e555f93880c288b8d289ed719052ae34899e65ec5711c2efc9fbf4073";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -359,6 +359,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .banner__t { font-size: 15px; font-weight: 700; color: var(--ink); }
 .banner__s { font-size: 13px; color: var(--ink-muted); }
 .banner__s b { color: var(--ink); font-weight: 600; }
+.banner__s .code { white-space: normal; overflow-wrap: anywhere; }  /* an id of 35 characters on a phone */
 .banner__act { display: flex; gap: 6px; align-items: center; }
 .banner--sm { padding: 10px 14px; border-radius: var(--radius-md); }
 .banner--sm .tile { width: 28px; height: 28px; border-radius: 9px; }
@@ -626,7 +627,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 /* cards */
 .wf-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
 .wf-card__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.wf-card__h h2 { font-size: 16px; line-height: 22px; font-weight: 750; }
+.wf-card__h h2 { min-width: 0; font-size: 16px; line-height: 22px; font-weight: 750; overflow-wrap: anywhere; }  /* a title that is an id has no space to break at */
 .wf-card__h:not(:has(.wf-card__sub, .wf-card__end)) { flex-wrap: nowrap; }  /* a head of a title and its ? alone: a long title wraps inside itself and keeps its ? beside it */
 .wf-card__h:not(:has(.wf-card__sub, .wf-card__end)) > h2 { min-width: 0; }
 .wf-card__sub { color: var(--ink-muted); font-size: 13px; }
@@ -1864,6 +1865,7 @@ input.cst-n { width: 76px; }
 .wr-foot > :first-child { flex: 1 1 260px; min-width: 0; }
 .wf-lines { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-lines li { min-width: 0; overflow-wrap: anywhere; }
+.wf-lines .code { white-space: normal; overflow-wrap: anywhere; }  /* a command in a line wraps where its card ends */
 /* a kept page: its strip, and the sealed frame, which the console never draws into */
 .kp { gap: 10px; }
 .kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }

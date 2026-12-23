@@ -111,21 +111,68 @@ def spendviews_page():
 
 
 # ---------------------------------------------------------------- WorkSandboxes
+SANDBOX_LEAD = "A shell on what a run left behind, or on a fresh clone: a job&#39;s image and isolation, no credentials and no agent."
+
+
 def sandboxes_page():
-    kept = wcard("Kept workspaces", wt([("Attempt", False), ("Task", False), ("Machine", False), ("Kept until", False), ("", False)], [
-        [code("gh-4c2e"), "web#516 Sort exports by date", "mini1, local", "18:00", btn("Open in Terminal", "", "terminal")],
-        [code("gh-91c3"), "api#157 Bump the SDK pin", "mini1, local", "tomorrow 09:00 · pinned", btn("Open in Terminal", "", "terminal")],
-        [code("gh-e9a0"), "billing#260 Round refunds", "build3, podman", "never started", ""]]) +
-        '<p class="wf-sys__l">Each shows its image, read-only inputs, machine and deadline when opened. Pin keeps it; End removes it, both after a preview.</p>', id_="p-wsb-kept")
-    fresh = wcard("A fresh one, without an attempt", f"""{props([("Repository", "acme/web at main"), ("Machine", "mini1, local"), ("Image", code("pi-job 5.6.1"))])}
-  <div class="tk__acts">{btn("Prepare", "primary")}<span class="muted">Starts nothing until you open it.</span></div>""", id_="p-wsb-fresh")
-    how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "the opener types the command and waits for Enter; the link carries no command or secret"),
-                                              ("globe", "In the browser, through the gateway", "after a fresh sign-in; one driver, up to 3 people watching (#754)")])}
-  <div class="tk__acts">{btn("Open in the browser", "primary", "globe")}{btn("Open in Terminal", "", "terminal")}</div>
-  {fold("Or type it yourself", code("pi-dispatch sandbox gh-4c2e"), sub="")}""", id_="p-wsb-how")
-    open_ = wcard("Open now", nexts([("terminal", "gh-91c3 on mini1", "ops, driving, 12m · sam watching")]), id_="p-wsb-open")
-    inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
-             f'<div class="wf-cols"><div class="wf-stack">{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>')
+    # A row's id opens the workspace above the list; what a shell gets and Publish a port stand there, once, never in each row.
+    row = lambda id_, kind, host, until, *b: [sm("box"), f'<span class="wt__t"><b><a class="sk-name code" href="#">{id_}</a></b><small>{kind}</small></span>', host, until, acts(*b)]
+    kept = wcard("Kept workspaces", wt([("", False), ("Workspace", False), ("Machine", False), ("Kept until", False), ("", False)], [
+        row("gh-4c2e", "a run&#39;s", "mini1, local", "18:00, 6h left", btn("Open in Terminal", "", "terminal")),
+        row("gh-91c3", "a run&#39;s", "mini1, local", "pinned, tomorrow 09:00", btn("Attach in Terminal", "", "terminal")),
+        row("sb-7d20", "prepared, without a run", "build3, podman", "past its window: pin it to open it", btn("Preview pin", "")),
+        row("gh-e9a0", "a run&#39;s", "build3, openshell", "tomorrow 11:30", '<span class="muted">Its venue has no sandbox shell.</span>')]) +
+        note("A name opens what is in it, its command to copy, its pin and Publish a port.") + note("Published: mini1 just now, build3 1m ago."), sub="what each machine still keeps", id_="p-wsb-kept")
+    port = f"""<h3 class="wf-h3">Publish a port</h3>
+  {note("To reach a server you start in the shell. It is bound to 127.0.0.1 of mini1, never to its network.")}
+  <div class="wf-fields"><div class="field"><label>Port</label><input class="input input--code" value="8080:3000"><p class="field__hint">3000, or 8080:3000 for port 3000 of the shell on mini1&#39;s 8080.</p></div></div>
+  <div class="tk__acts">{btn("Preview the port", "")}</div>
+  <div class="confirm"><p class="confirm__h">{ic("globe")}Open gh-4c2e with port 3000 published</p><ul class="wf-lines"><li>Port 3000 of the shell answers on <b>127.0.0.1:8080 of mini1</b>, and nowhere else.</li>
+  <li>That is not this browser&#39;s 127.0.0.1. To reach it from here, also run {code("ssh -N -L 8080:127.0.0.1:8080 -- ops@mini1")} and open 127.0.0.1:8080.</li>
+  <li>If something on mini1 already uses 8080, the terminal says so and opens nothing.</li><li>An opener from an earlier release refuses this link and opens no terminal: install it again.</li></ul>
+  <div class="tk__acts">{btn("Open with port 3000", "primary", "terminal")}<a class="link" href="#">Without a port</a></div></div>"""
+    one = wcard("gh-4c2e on mini1", f"""{props([("Attempt", '<a class="link code" href="#">gh-4c2e</a>'), ("Task", '<a class="link" href="#">web#516</a>'), ("Kept until", "18:00, 6h left"), ("Image", code("pi-job:5.8.1")), ("Network", "open: mini1&#39;s egress policy is off"), ("Credentials", "none, on purpose")])}
+  <div class="tk__acts">{btn("Open in Terminal", "", "terminal")}{btn("Preview pin", "ghost", "clock")}</div>
+  {fold("What is in the shell", """<ul class="wf-lines"><li><b>/workspace</b>: its retained clone.</li><li><b>/job</b>: read only, with the retained job inputs.</li><li><b>pi and what it loads</b>: pi 1.11.0 in the image, and only the workspace&#39;s own .pi/.</li><li><b>Processes</b>: none until you start them.</li></ul>""")}
+  {fold("Or on the host", code("pi-dispatch sandbox gh-4c2e"))}
+  {port}""", sub="the image, workspace and isolation the run kept", end='<a class="link" href="#">Close</a>', id_="p-wsb-one")
+    fld = lambda label, ctl, hint="": f'<div class="field"><label>{label}</label>{ctl}{f"""<p class="field__hint">{hint}</p>""" if hint else ""}</div>'
+    pick = lambda t: f'<select class="select"><option>{t}</option></select>'
+    fresh = wcard("A fresh one, without an attempt", f"""<div class="wf-fields">{fld("Repository", '<input class="input" value="acme/web">')}{fld("As the jobs of", pick("Fix on request, comment, github, flow fix"), "Its image, size and network come with it.")}
+  {fld("Start from", '<input class="input input--code" value="pr:42">', "HEAD, a branch, a tag, a full commit SHA, or pr:42 for a pull request.")}{fld("Machine", pick("mini1, local"))}{fld("Keep it", pick("As long as mini1 keeps a workspace"), "Or as long as it keeps a pinned one.")}</div>
+  <div class="tk__acts">{btn("Review settings", "")}</div>
+  {props([("Image", code("pi-job:5.8.1")), ("Size", "4096 MiB, 2 CPU"), ("Network", "a job&#39;s allowlist, through the egress proxy"), ("Kept", "24 hours, on mini1")])}
+  {fold("What pi can load in the shell", """<ul class="wf-lines"><li>pi 1.11.0 in the image, and only the repository&#39;s own .pi/.</li><li>A job of Fix on request would also load its overlay, packages and 1 MCP server.</li></ul>""")}
+  <div class="tk__acts">{btn("Preview preparation", "primary", "plus")}<span class="muted">Clones on mini1. Starts no container, no model and no shell, and costs nothing.</span></div>""", sub="a fresh clone, with an automation&#39;s image and a job&#39;s isolation", id_="p-wsb-fresh")
+    shell = lambda id_, who, line, *b: f'<li>{sm("terminal")}<span><b><span class="code">{id_}</span> on {who}</b><small>{line}</small>{acts(*b)}</span></li>'
+    open_ = wcard("Open now", '<ul class="wf-next">' +
+        shell("gh-91c3", "mini1", "opened by ops 12m ago · sam is driving in the browser, and lets operators watch: ann", btn("Attach in Terminal", "", "terminal"), btn("Watch", "", "eye"), btn("Preview End", "danger")) +
+        shell("gh-7b02", "build3", "opened by ops 2h ago", btn("Attach in Terminal", "", "terminal"), btn("Preview End", "danger")) + "</ul>" +
+        note("One shell at a time on a workspace. End closes this exact shell and keeps the workspace."), sub="2 open", id_="p-wsb-open")
+    how = wcard("How it opens", f"""{nexts([("terminal", "In your own terminal", "The opener types the command and waits for Enter. The link carries no command and no secret."),
+                                              ("globe", "In the browser, through the gateway", "For a shell that is already open, on an enrolled machine. A fresh sign-in; one driver, who can let up to 3 operators watch. In a window wider than 760 pixels.")])}
+  {fold("Install the opener", f'<p>Once, on your own computer: no machine can do it for you.</p>{code("pi-dispatch opener install --config sandbox-hosts.json")}<p><a class="link" href="#">Download the machines&#39; settings</a>. The opener trusts its own copy of them, so download and install again after a change.</p>')}
+  {fold("How each machine is reached", '<ul class="wf-lines"><li><b>mini1</b>: ops@mini1. <a class="link" href="#">Change it</a></li><li><b>build3</b>: not set, so its links open nothing yet. <a class="link" href="#">Set it</a></li></ul>')}
+  {fold("The gateway", "<p>1 machine is enrolled: mini1. Enrolling is done by hand on the machine: it needs its own HTTPS address, and it adds an address this console takes a sign-in from, so no browser can switch it on.</p>")}""", id_="p-wsb-how")
+    confirm = lambda g, t, lines, b, cls="": f'<div class="confirm{cls}"><p class="confirm__h">{ic(g)}{t}</p><ul class="wf-lines">{"".join(f"<li>{x}</li>" for x in lines)}</ul><div class="tk__acts">{btn("Cancel", "ghost")}{b}</div></div>'
+    pin = confirm("clock", "Pin gh-4c2e on mini1", ["Kept for mini1&#39;s pin window, 7 days from now", "A workspace that changed since this was drawn is refused", "No container starts"], btn("Pin workspace", "primary"))
+    end = confirm("cancel", "End the shell for gh-91c3 on mini1", ["The terminal that opened this exact shell is asked to close it", "Another shell that took its place is not ended", "The workspace stays kept"], btn("End this shell", "danger"), " confirm--danger")
+    states = wcard("Around a sandbox", f'<div class="wf-cols"><div class="wf-stack">{pin}</div><div class="wf-stack">{end}</div></div>' + '<div class="stts">' + "".join(state_tile(m, a, t) for m, a, t in [
+        ("fix", "A port while egress is on", "Refused with the reason: a shell on the policy&#39;s own network publishes nothing. No link with the port is drawn. Not known counts as on."),
+        ("fix", "Not a port", "An address, a range, a protocol or a number over 65535 is refused where it was typed, by the opener again, and by the machine itself."),
+        ("fix", "A shell is open on it already", "A port is published when a shell starts. End that one first; the workspace stays."),
+        ("fix", "A list that is old", "The machine published nothing lately. Its rows stay, and it is said they may be out of date."),
+        ("fix", "A list that cannot be read", "The machine is named, never drawn as empty."),
+        ("fix", "A list cut short", "At least how many more it keeps, and that the machine lists them all."),
+        (None, "No machine published", "Said as that: a machine publishes while its worker runs."),
+        ("fix", "Shells that could not be read", "No count, and never none open. What was left after a shell is named with its machine."),
+        (None, "A preparation", "Asked for, being prepared, ready, refused with why, failed, or not known: at the top, with its own link."),
+        (None, "On a phone", "The buttons that open a terminal go; the command stays, to copy."),
+        (None, "A read-only console", "The same facts, links and commands. No Pin, End or Prepare."),
+        (None, "As a viewer or an agent", "No tab and no page: nothing here is theirs to read."),
+    ]) + "</div>")
+    inner = (head("Sandboxes", SANDBOX_LEAD, end=btn("New sandbox", "")) + subtabs(RUNS_TABS_W, "Sandboxes", "Runs views") +
+             f'<div class="wf-cols"><div class="wf-stack">{one}{kept}{fresh}</div><div class="wf-stack">{open_}{how}</div></div>' + states)
     return wshell("Runs", ["System", "Runs", "Sandboxes"], inner)
 
 
@@ -299,11 +346,21 @@ README4 = {
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
                          "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
                          "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", P4),
-    "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, a fresh one, shells open now and how one opens.",
-                        "- **Kept workspaces**: attempt, task, machine, until when; Open in Terminal, Pin, End, each after a preview.\n- **A fresh one** without an attempt.\n- **Open now**: who drives, who watches.\n- **How it opens**: the opener in your own terminal, or the gateway in the browser after a fresh sign-in (#754).",
-                        ["p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
+    "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, one of them opened, a fresh one, shells open now and how one opens.",
+                        "- **Kept workspaces**: each with whose it is, its machine and until when; Open in Terminal, or Preview pin where its window has passed. A venue without a sandbox shell says so.\n"
+                        "- **One workspace**, opened from its row: its attempt, task, image, network, what is in the shell, Pin and the command.\n"
+                        "- **Publish a port**: one number, or host:shell, with its preview before the link. It is bound to 127.0.0.1 of that machine, and the page says whose 127.0.0.1 that is and how to reach it from here.\n"
+                        "- **A port is refused** while the machine's egress policy is on or not known, for anything that is not a port, and while a shell is open on the workspace.\n"
+                        "- **A fresh one** without an attempt: the repository, the automation whose jobs it is like, a ref, the machine and how long; Review settings says the image, size, network and what pi can load; Preparing starts nothing.\n"
+                        "- **Open now**: who opened each shell and when, who drives and watches it in the browser, Attach, Open in browser or Watch, and End.\n"
+                        "- **How it opens**: the opener in your own terminal with its install, how each machine is reached, and the gateway after a fresh sign-in (#754).\n"
+                        "- **Pin and End** each show a preview first: the machine's pin window, and that End closes this exact shell and keeps the workspace.\n"
+                        "- **What a machine published**: old, unreadable, cut short or nothing at all, each said as that and never as an empty list.\n"
+                        "- **The paused sandboxes of #1567** are not here: they get a card of their own under Open now when that is built, apart from the kept workspaces, since a person cannot open a shell in one.",
+                        ["p-wsb-one", "p-wsb-kept", "p-wsb-fresh", "p-wsb-open", "p-wsb-how"],
                         "Kept workspaces and their deadlines, preparation, the opener links, the gateway's attachments (#771, #754, #792).",
-                        "It keeps SandboxesScreen whole, as a Runs view for operators.", P4),
+                        "A shell is asked for from a run or from nothing, so the list is what a person starts from, and each workspace has one place with all that can be done with it. A port is a number the opener and the machine each check again: a link from another page can show the preview and open nothing.",
+                        "**Built by #1360, part of #1352**, at `/runs/sandboxes`, for operators. The console says Host where the card says Machine. A kept workspace names no task in the list, since a machine publishes none: the opened one takes it from its run's record."),
     "WorkLists": rd("Projects > Lists: lists that span projects, the chosen list's lanes, what changed and who may move its items.",
                     "- **Lists**: each with its projects and Now limit; Add a list after a preview.\n- **The chosen list**: Now, Next, Later, Not planned; items by project and reference only; drag or Move, each with Undo.\n- **What changed**, and **who may move its items**: its projects' jobs and always-on automations (#1346).",
                     ["p-wl-lists", "p-wl-board", "p-wl-changed", "p-wl-who"],
@@ -333,7 +390,7 @@ CARDS4 = [
     ("WorkKeptPages", 1000, 1440, "Kept pages: every file a run or an always-on automation kept, on every machine", "Kept pages", keptlist_page),
     ("WorkKeptPage", 1500, 1440, "A kept page open: its sealed frame, a button's ask, pinning, kept files", "decisions.html", keptpage_page),
     ("WorkSpendViews", 1100, 1440, "Spend: Budget split, Capacity, Breakdown", "Budget split", spendviews_page),
-    ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),
+    ("WorkSandboxes", 1500, 1440, "Sandboxes: kept workspaces, one opened with a port, a fresh one, how it opens", "Sandboxes", sandboxes_page),
     ("WorkLists", 1000, 1440, "Lists that span projects", "Lists", lists_page),
     ("WorkRoadmapRun", 1100, 1440, "An update of a roadmap: what it read, each change, the checks, its states", "An update of api's roadmap", roadmaprun_page),
     ("WorkTimeline", 900, 1440, "Every project on one timeline, to a goal", "Timeline", timeline_page),
