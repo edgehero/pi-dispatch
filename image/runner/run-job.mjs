@@ -49,6 +49,7 @@ import { createFleetChatCommand, FLEET_CHAT_COMMAND, FLEET_CHAT_ENV, FLEET_CHAT_
 import { createDeskCommand } from "./src/desk.mjs";
 import { assertOutsideResidentMounts, createKeylessRefusals, createResidentBackstop, hideSessionModelChoice, readResidentMode, residentExitFields, RESIDENT_KEYLESS_ENV, RESIDENT_SEGMENT_BACKSTOP } from "./src/resident.mjs";
 import { readMergePolicy } from "./src/merge-policy.mjs";
+import { readSettled } from "./src/settled.mjs";
 import { createMergeVerdict, readMergeReview } from "./src/merge-verdict.mjs";
 import {
 	capExitMessage,
@@ -693,8 +694,9 @@ async function main() {
 	// Issue #1238: `requestForge` (PI_REQUEST_FIELDS) offers the request fields on both tools, judged against that forge.
 	// Issue #1356: `requestSummary` (PI_REQUEST_SUMMARY) offers a question's summary beside them. Issue #1405: `requestImages`
 	// (PI_REQUEST_IMAGES) offers images in the details of both. Issue #1470: `requestTodo` (PI_REQUEST_TODO) offers a To do.
-	// Issue #1566: `requestQuestions` (PI_REQUEST_QUESTIONS) offers a set of questions.
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true }) : null;
+	// Issue #1566: `requestQuestions` (PI_REQUEST_QUESTIONS) offers a set of questions. Issue #1568: `requestSettled`
+	// (PI_REQUEST_SETTLED) refuses a question a person settled on this item already.
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, questions: cfg.requestQuestions === true, settled: cfg.requestSettled === true ? readSettled() : null }) : null;
 	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the

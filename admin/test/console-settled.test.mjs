@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { makeWorkStore } from "../../worker/src/work-record.mjs";
+import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
+import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./helpers/settled-goldens.mjs";
+import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
+import { drawTask, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
+
+// What is settled on a task (issue #1568, REQ-SETTLED-ANSWERS, the WorkQuestions card): who reads which part of it on the task's
+// page, what its button posts, and what a person reads of a question that is asked again.
+
+const part = (page, id) => { const at = page.indexOf(`<section id="${id}"`); assert.ok(at >= 0, `the page has ${id}`); return page.slice(at, page.indexOf("</section>", at)); };
+const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+const settledOf = async (state) => part(await SETTLED_DRAW[state](), "p-wt-settled");
+const withSettled = (got) => (s) => taskFleet(s, { over: { settledAnswers: { read: async (item) => { assert.equal(item, SETTLED_ITEM); return got; } } } });
+
+test("an operator reads each question with its answer and when it was given, the newest first and a set's in its own order, with a button for each", async () => {
+  const html = await settledOf("task-settled.operator");
+  assert.match(text(html), /^What is settled 4 answers Later runs and reviews of this task work by these answers\./);
+  const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
+  assert.deepEqual(rows.map((r) => /<b>([^]*?)<\/b>/.exec(r)[1]), ["Per API key (per-key)", "Refuse and say when (refuse)", "On 1 Feb, with a mail to customers first", "Replace it. An empty table says nothing."]);
+  assert.deepEqual(rows.map((r) => [/data-action="([^"]+)"/.exec(r)[1], /name="item" value="([^"]+)"/.exec(r)[1], /name="id" value="([^"]+)"/.exec(r)[1]]), [SETTLED[1], SETTLED[2], SETTLED[3], SETTLED[0]].map((e) => ["settled-drop", SETTLED_ITEM, e.id]));
+  const many = await settledOf("task-settled-long.operator");
+  assert.match(text(many), /11 answers/);
+  assert.equal((many.split("<details")[0].match(/<li>/g) ?? []).length, 1, "the newest is long, and its whole answer is folded under it");
+  assert.match(many, new RegExp(`W{279}…</b>[^]*The whole answer[^]*W{900}`));
+  assert.match(many, /Earlier answers<\/b><span>3<\/span>/);
+});
+
+test("a viewer reads how many and no word of them, a read-only console has no button, and one that could not be read says so", async () => {
+  const words = SETTLED.flatMap((e) => [e.question, e.answer]);
+  const viewer = await settledOf("task-settled.viewer");
+  assert.equal(text(viewer), `What is settled 4 answers ${TASK_PAGE_WORDS.settledViewer}`);
+  const readOnly = await settledOf("task-settled-read-only.operator");
+  assert.ok(words.every((w) => text(readOnly).includes(w)));
+  assert.doesNotMatch(readOnly, /data-action/);
+  assert.match(text(await settledOf("task-settled-unread.operator")), /could not be read/);
+  // Nothing settled, nothing drawn; and so on a deployment whose fleet does not read it.
+  for (const fleet of [withSettled({ settled: [] }), undefined]) assert.doesNotMatch(await drawTask(SETTLED_ITEM, { fleet }), /What is settled/);
+  for (const [who, holds] of [[{ role: "operator" }, true], [{ role: "viewer" }, false], [{ live: true }, true]]) {
+    const { data } = await taskData(SETTLED_ITEM, { fleet: withSettled({ settled: SETTLED }), ...who });
+    assert.equal(data.settled.count, 4);
+    assert.equal("answers" in data.settled, holds, JSON.stringify(who));
+  }
+  const agent = await taskData(SETTLED_ITEM, { fleet: withSettled({ settled: SETTLED }), role: "agent" });
+  assert.equal(agent.data.settled, undefined);
+  assert.equal(agentReadProjection({ settled: { count: 1, answers: SETTLED } }).settled, undefined, "nor out of a copy that held them");
+});
+
+test("a person's words and pi's are escaped wherever they stand", async () => {
+  const hostile = "<img src=x onerror=1>\"'";
+  const page = await drawTask(SETTLED_ITEM, { fleet: withSettled({ settled: [{ ...SETTLED[0], question: hostile, answer: hostile }, { ...SETTLED[1], answer: `${hostile}${"z".repeat(400)}` }] }) });
+  assert.doesNotMatch(page, /<img src=x/);
+  assert.ok(!(await drawSet([{ ...SET[0], changed: hostile }, SET[2]])).includes("<img src=x"));
+});
+
+test("a question asked again says what changed since, first of its facts and beside the question of a set, and a viewer reads neither", async () => {
+  const again = part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wt-ask");
+  assert.match(again, /<dl class="ny__f"><div><dt>What changed<\/dt><dd>sam wrote on the issue[^<]*<span class="ny__who">· the agent<\/span>/);
+  assert.match(part(await SETTLED_DRAW["task-set-changed.operator"](), "p-wt-ask"), /What does the export limit count\?<\/h3>[^]*<b>What changed<\/b> sam wrote on the issue[^]*data-set-q="start"/);
+  assert.doesNotMatch(await SETTLED_DRAW["task-asked-again.viewer"](), /sam wrote on the issue/);
+});
+
+test("Submit says that the answers stay settled, and a set of one question has no such step", async () => {
+  assert.match(text(part(await QUESTION_SET_DRAW["task-set.operator"](), "p-wt-ask")), /Check your answers .*What stays settled Later runs and reviews of this task get these answers and can't ask them again\. .*Send 3 answers/);
+  assert.doesNotMatch(await QUESTION_SET_DRAW["task-set-one.operator"](), /What stays settled/);
+});
+
+const url = process.env.VALKEY_TEST_URL;
+test("on Valkey: the console's own read model reads what a worker kept, and takes one off", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
+  const { makeRedisClient } = await import("../../worker/src/connection.mjs");
+  const { createFleetReader } = await import("../src/read-model.mjs");
+  const redis = makeRedisClient(url);
+  redis.on("error", () => {});
+  const reader = (client) => createFleetReader({ valkeyUrl: "redis://unused", logsDir: "/nonexistent-pd-1568" }, { makeQueueFn: () => ({ name: "pi-jobs", async close() {} }), parseConnectionFn: () => ({}), redisFn: () => client, readOnly: true });
+  const item = `github:acme/settled-${randomBytes(4).toString("hex")}#1`;
+  try {
+    const store = makeWorkStore({ redis });
+    assert.equal((await store.settle(item, SETTLED)).settled.length, 4);
+    const fleet = reader(redis);
+    assert.deepEqual((await fleet.settledAnswers.read(item)).settled, SETTLED);
+    assert.equal((await fleet.settledAnswers.drop(item, SETTLED[1].id)).dropped.id, SETTLED[1].id);
+    assert.equal((await store.settledOn(item)).settled.length, 3);
+    const down = reader({ get: async () => { throw new Error("down"); }, on() {}, disconnect() {} });
+    assert.deepEqual([await down.settledAnswers.read(item), (await down.settledAnswers.drop(item, SETTLED[0].id)).error], [{ unread: true }, "valkey"]);
+  } finally {
+    await redis.del(`work:s:${item}`);
+    await redis.quit();
+  }
+});

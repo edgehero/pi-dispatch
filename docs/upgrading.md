@@ -1428,6 +1428,23 @@ Release numbers come from the git tags.
 | Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
 | Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
 
+#### What a person answered stays settled (#1568)
+
+A later run of the same issue or pull request can no longer ask what a person answered, unless it says what changed
+([questions](questions.md#what-is-settled)). A skill that asks the same question under the same key on every run is refused once it was
+answered, except an approve or decline on a pull request. Let such a skill read `settled` in `/job/event.json` first, or say in `changed` what
+is new.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. |
+| `run:question:q:*` | No version moves. A question's private request may gain `changed`, on the question or on one of a set. An earlier release reads the record and does not show the line. |
+| Job input | `/job/event.json` gains `settled` where something is settled on the item, for a review too, and the prompt of a flow's run a section that quotes it. Both are byte for byte what they were where nothing is. |
+| Job environment | New `PI_REQUEST_SETTLED`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and asks as it did; a worker of an earlier release writes none, and a new image then refuses nothing. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
+| Audit log | One new action, `settled-drop`. |
+| Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
+
 ### 5.8.1
 
 #### pi 1.11.0 (#1563)

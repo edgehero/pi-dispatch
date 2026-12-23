@@ -12,6 +12,8 @@ import { continuationFields, makeQuestionRuntime, questionContinuationJobId } fr
 import { setAnswerOf } from "../src/question-set.mjs";
 import { questionSetText } from "../src/request-contract.mjs";
 import { approvalActor } from "../src/approval-policy.mjs";
+import { makeSettled } from "../src/settled.mjs";
+import { makeWorkStore } from "../src/work-record.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
@@ -865,4 +867,58 @@ test("issue #1470: how long the conversation is kept reaches the To do, as the s
 	const d = await deployment();
 	const out = await runJob(review(d.repo, { resume: true }), d.deps({ promoteSession: () => ({ promoted: true, keptUntil: AT + 3 * 86_400_000 }), prepareWorkspace: resumePrepare(), runContainer: resumeContainer({ file: TODO_FILE }) }));
 	assert.equal((await d.store.read(out.question.id)).record.sessionUntil, AT + 3 * 86_400_000);
+});
+
+test("issue #1568: the run that takes an answer finds its question settled, in either mode, and so does every later run of the item, of any flow", { skip }, async () => {
+	for (const resume of [false, true]) {
+		const d = await deployment();
+		const settled = makeSettled({ store: makeWorkStore({ redis: await client(), now: d.clock.now, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` }) });
+		const read = [];
+		const preparing = (session) => async (_job, _token, { settledFor }) => {
+			const jobDir = tempDir("processor-settled-");
+			mkdirSync(join(jobDir, "session"), { recursive: true });
+			const at = { key: "sess-1", hostDir: join(jobDir, "session"), resume: false, ...session };
+			read.push(await settledFor(at));
+			return { workspace: join(jobDir, "workspace"), jobDir, ...(resume ? { session: at } : { live: at }) };
+		};
+		const container = (file) => async ({ prepared }) => {
+			const text = file === null ? null : questionFileText(file);
+			if (text !== null) writeFileSync(join((prepared.session ?? prepared.live).hostDir, "question.json"), text);
+			return { code: 0, aborted: false, exitAuth: "verified", exitReason: text === null ? null : "awaiting-input", session: { resumed: text === null }, ...(text === null ? {} : { askDigest: askDigestOf(text) }) };
+		};
+		const asked = await runJob(review(d.repo, { resume }), d.deps({ settled, queueJobId: "gh-asked", prepareWorkspace: preparing(), runContainer: container(textAsk) }));
+		assert.deepEqual(read.pop(), { settled: [], own: null }, "nothing is settled when it asks");
+		d.clock.set(AT + 60_000);
+		const reply = review(d.repo, { resume, flow: resume ? "review" : "fix", trigger: { event: "issue_comment", action: "created", deliveryId: "c-1", sender: { id: 42 }, matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi the archive one" } } });
+		let replied = d.deps({ settled, queueJobId: "gh-reply", queuedAt: AT + 60_000, prepareWorkspace: preparing({ resume: true, parkedSource: { runId: "gh-asked", at: AT } }), runContainer: container(null) });
+		if (!resume) {
+			assert.equal((await runJob(reply, replied)).reason, "question-answered");
+			assert.equal(read.length, 0, "an answer prepares nothing, so it settles nothing yet");
+			replied = d.deps({ settled, queueJobId: d.enqueued[0].jobId, prepareWorkspace: preparing(), runContainer: container(null) });
+		}
+		await runJob(resume ? reply : d.enqueued[0].fields, replied);
+		const { id } = asked.question;
+		const entry = { id: `${id.slice(0, 16)}-1`, flow: "review", key: "bucket", question: "Which bucket should the export use?", answer: "the archive one", at: AT + 60_000, by: "forge" };
+		assert.deepEqual(read.pop(), { settled: [entry], own: { id, generation: 1 } }, `resume ${resume}: the run that goes on with it`);
+		// A person's label a week later, another flow: a new run that knows nothing else.
+		d.clock.set(AT + 7 * 86_400_000);
+		await runJob(review(d.repo, { flow: "build" }), d.deps({ settled, queueJobId: "gh-later", prepareWorkspace: preparing(), runContainer: container(null) }));
+		assert.deepEqual(read.pop(), { settled: [entry], own: null });
+		// A question that cannot be read settles nothing and stops nothing.
+		const deaf = makeQuestionRuntime({ store: { ...d.store, openOnItem: async () => { throw new Error("down"); } }, now: d.clock.now, host: "host-1", checkPolicy: () => ({ ok: true }), enqueueContinuation: async () => ({}) });
+		assert.deepEqual(await deaf.settles({ job: reply, session: { resume: true, parkedSource: { runId: "gh-asked" } } }), { own: null, entries: [] });
+		// A comment that goes on with a To do's saved conversation reports nothing, so it settles nothing.
+		assert.deepEqual(await d.runtime.settles({ job: reply, session: { resume: true, parkedSource: { runId: "gh-asked", todo: true } } }), { own: null, entries: [] });
+	}
+});
+
+test("issue #1568: a local job, an answer's draft and a job on no item read nothing of an item's settled answers", { skip }, async () => {
+	const d = await deployment();
+	const options = [];
+	const prepareWorkspace = async (_job, _token, given) => { options.push(given); return { workspace: "/w", jobDir: tempDir("processor-settled-"), live: { hostDir: tempDir("processor-settled-") } }; };
+	const settled = { forRun: async () => { throw new Error("nothing to read"); } };
+	for (const job of [review(d.repo, { target: null }), { ...review(d.repo), kind: "local", folder: "/srv/app" }]) await runJob(job, d.deps({ settled, prepareWorkspace })).catch(() => {});
+	await runJob(review(d.repo), d.deps({ prepareWorkspace }));
+	assert.ok(options.length >= 2);
+	for (const given of options) assert.equal("settledFor" in given, false);
 });

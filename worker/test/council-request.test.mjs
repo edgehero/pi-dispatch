@@ -77,6 +77,7 @@ test("the request goes in whole or no council is asked: a field nobody here hand
 	assert.equal(requestReadable(councilRequestOf("approval", approval({ request: { choices: [{ key: "smaller", label: "Smaller", image: "x.png" }] } }))), false);
 	assert.equal(requestReadable(councilRequestOf("approval", approval())), true);
 	assert.equal(requestReadable({ ...view, ask: "  " }), false);
+	assert.equal(requestReadable({ ...view, fields: { ...view.fields, changed: "A second team shares the key." } }), false, "issue #1568: what a person settled, a person changes");
 	const padded = (n) => ({ ...view, fields: { summary: "x".repeat(n) } });
 	const room = COUNCIL_REQUEST_MAX_BYTES - bytes(requestForCouncil(padded(1))) + 1;
 	assert.equal(requestReadable(padded(room)), true, "exactly the bound fits");

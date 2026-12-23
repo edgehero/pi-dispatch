@@ -688,7 +688,7 @@ const PAGE_UNREAD = Object.freeze({
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   tasks: (d, operator) => lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
-  task: (d, operator) => draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || (operator && d.requestTexts?.unreachable === true),
+  task: (d, operator) => draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || d.settled?.unread === true || (operator && d.requestTexts?.unreachable === true),
   // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
   // became of the task its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),

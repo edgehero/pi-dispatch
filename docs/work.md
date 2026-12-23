@@ -46,6 +46,14 @@ them. A name of any other shape, as Azure DevOps' mail addresses are, is not kep
 **An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
 token or `dispatch_work`, not the fleet chat, and not a log line. An item without one is shown by its reference.
 
+**What is settled on it** (issue #1568), the answers people gave to the questions its runs asked, is kept beside the record too, in a
+key of its own (`work:s:<item>`): each question's first line, the answer, when it was given, and whether it came from the console or the
+terminal, from the pi panel or from the forge. It names no person. The worker writes it as it prepares the run that takes an answer,
+at most 25 a task and 48 KB in all, and lets it go 35 days after the last run that read it. The item's own runs and reviews get
+it ([questions](questions.md#what-is-settled)). An operator signed in to the console reads the words on the task's page, a viewer reads how
+many, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of it. What was settled on a job's own pull request
+moves to its issue once the look has joined the two.
+
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a
 refusal is an answer to someone's request on that item. A merge review is listed on the item whose change it reviewed.
 Runs on no item are not listed: a cron run on a repository (until the look finds its pull request), a roadmap's own

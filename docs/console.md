@@ -1890,6 +1890,17 @@ answered; reloading it drops the answers you had given. A set of one question ha
 A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
 reads how many questions wait and none of their words.
 
+### What is settled on a task
+
+Under what a task needs or does now, its page lists every answer that [stands](questions.md#what-is-settled) on it, the newest first (issue
+#1568): what was asked, when it was answered, and the answer. Later runs and reviews of the task work by them, and pi cannot ask one of them
+again unless it says what changed since. Such a question comes with **What changed** as the first of its facts, or under its question in a
+set. More than eight answers, and an answer over 280 characters, are folded.
+
+**Let pi ask again** takes one answer off the list. It opens a preview, costs nothing and starts nothing: the next run may ask the
+question, and a run that works now keeps the answers it started with. There is no undo; your next answer settles it again. A viewer
+reads how many answers stand, and none of their words. A read-only console shows the list without the button.
+
 ### A To do on its task
 
 A [To do](questions.md#a-to-do) is something only a person can do outside pi-dispatch, such as buying a battery (issue #1470). On
@@ -3296,6 +3307,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task, the board, Needs you, Home | Try once more, Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-again` and `follow-up-resume` cost money and say how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |

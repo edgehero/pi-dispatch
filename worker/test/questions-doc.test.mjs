@@ -5,7 +5,9 @@ import { queueKey } from "../src/bullmq-internals.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { questionContinuationJobId } from "../src/question-runtime.mjs";
 import { hostQueueName } from "../src/queue.mjs";
-import { REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
+import { WORK_KEPT_MS } from "../src/retention.mjs";
+import { SETTLED_MAX, SETTLED_MAX_BYTES, settledEntries, settledForRun } from "../src/settled.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
 import { parseSetInput, SET_COMMANDS, setAnswerOf } from "../src/question-set.mjs";
 import { parseTodoInput, TODO_COMMANDS, TODO_HOLD_MAX_MS } from "../src/question-todo.mjs";
 import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
@@ -153,6 +155,7 @@ test("issue #1566: a set's fields and bounds on the page are the contract's, and
 		details: [`up to ${REQUEST_SET_DETAILS_MAX}`, `at most ${REQUEST_SET_DETAIL_BODY_MAX.toLocaleString("en-US")}`],
 		choices: [`up to ${REQUEST_SET_CHOICES_MAX}`, ...REQUEST_SET_CHOICE_KEYS.map((key) => `\`${key}\``), ...[["label", REQUEST_CHOICE_LABEL_MAX], ["note", REQUEST_NOTE_MAX], ["why", REQUEST_CHOICE_WHY_MAX], ["effect", REQUEST_EFFECT_MAX], ["undo", REQUEST_UNDO_MAX]].map(([key, max]) => `\`${key}\` at most ${max}`)],
 		suggested: ["one of this question's choices"],
+		changed: [`at most ${REQUEST_CHANGED_MAX}`],
 	};
 	for (const [field, text] of rows) for (const part of says[field]) assert.ok(text.includes(part), `${field}: ${part}`);
 	assert.match(page, new RegExp(`a set\\]\\(#a-set-of-questions\\) of 1 to ${REQUEST_QUESTIONS_MAX} questions`));
@@ -165,6 +168,14 @@ test("issue #1566: a set's fields and bounds on the page are the contract's, and
 		{ key: "start", name: "Start", question: "When?" },
 	];
 	assert.equal(setAnswerOf(set, [{ key: "limit", choice: "per-key" }, { key: "at-limit", choice: "refuse" }, { key: "start", words: "On 1 February, so billing can tell the customers first." }]).text, shown);
+});
+
+test("issue #1568: the bounds of what is settled on the page are the ones the worker and the contract hold, and its example is what a run reads", () => {
+	const section = page.slice(page.indexOf("## What is settled"), page.indexOf("## A To do")).replace(/\s+/g, " ");
+	for (const said of [`one line of at most ${REQUEST_CHANGED_MAX} characters`, `at most ${SETTLED_MAX} a task and ${SETTLED_MAX_BYTES / 1024} KB in all`, `kept for ${WORK_KEPT_MS / 86_400_000} days`]) assert.ok(section.includes(said), said);
+	const shown = JSON.parse(`{${/```json\n([\s\S]*?)\n```/.exec(page.slice(page.indexOf("## What is settled")))[1]}}`);
+	const entries = settledEntries({ id: "ab".repeat(32), generation: 1, flow: "fix", key: "limit", options: "choice", text: "What does the export limit count?" }, { choice: { key: "per-key", label: "Per API key" }, at: Date.parse("2026-12-22T10:00:00Z"), by: "forge" });
+	assert.deepEqual(shown, { settled: settledForRun(entries, "fix") });
 });
 
 test("issue #1566: the commands of a set on the chat page and on its screen are the ones it takes, each typed as the page shows it", () => {

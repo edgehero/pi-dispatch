@@ -11654,6 +11654,36 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `INT-QUESTION-STATE-CONTRACT`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`.
 
+## DES-SETTLED-ANSWERS
+
+What a person answered is kept on the task, handed to its runs as data, and held in the runner's one asking tool (issue #1568, 2026-12-23,
+`REQ-SETTLED-ANSWERS`).
+
+- **Decision**: one list an item, in a key of its own beside the work record; written by the worker as it prepares the run that takes an answer;
+  read into the event file and the prompt of every later run and review; and enforced in one place, `await_human_input`, which refuses before it parks.
+- **Why a list on the item and not the question's record.** The record is one question of one flow and key with its last answer alone. The next run has another
+  flow, another key, or asks as part of a set, and would have to search every record of the item, of which a closed one leaves 32 days after. The list is what
+  a run needs, once, bounded.
+- **Why written at prepare.** An answer's own job may end on a host that never runs the next one, a reply in resume mode is an answer only once it is known
+  which saved conversation it goes on with, and an answer whose run never starts is given back. Written there, the run that takes the answer, which is the first
+  that could ask again, finds it.
+- **Why the runner refuses, and not the worker.** A refusal the agent reads in the same turn costs one tool call: it goes on with the answer. Refused by the worker after the
+  run ended, the run has stopped with its work undone and a second one is needed to say so. A worker that finds such a question all the same shows it to the person.
+- **Why the same question is a key or a line.** Both are text that a test can hold. A model that judges whether two questions ask the same is a paid call on every ask,
+  and its wrong yes keeps a real question from a person without anyone seeing it. A question in other words under another key therefore still comes through: that is the
+  side to be wrong on.
+- **Why there is a way past it that nobody checks.** A task's facts do change, and a rule with no way past it makes an agent guess or work around it with a new key. `changed`
+  costs the agent a claim a person reads first, which a wrong one does not survive twice.
+- **Why an approve on a pull request does not settle.** It is about the change as it stood that day. Kept, it would answer for commits its owner never saw, as a
+  stale review does where a forge does not dismiss it. The cost is that such a question is asked again on each push, as it was; it stays one question under its key.
+- **Rejected**: the answers in `AGENTS.md` or a comment on the issue (a person's words on a forge others read, and a commit for each answer); a standing answer
+  (`REQ-PARKED-ANSWERER`) made of each answer by itself (it holds for a whole project, which only a person says); the whole conversation handed to every later run
+  (its cost grows with the task, and what was decided stands somewhere in it); a cap on how often a run may ask (it stops the question that has to be asked).
+- **Residuals**: a review that does not read its event file may still reject a change for following an answer; a skill that writes its question on the forge without
+  the tool is held by nothing; an agent may take another key and other words; an answer an earlier release's worker took is not in the list.
+- **Traces to**: `REQ-SETTLED-ANSWERS`, `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-WORK-RECORD-LOOK`,
+  `CONST-ISSUE-TEXT-IS-DATA`
+
 ## DES-SESSION-KEY-IS-DERIVED-NOT-INDEXED
 
 - **Decision**: Which transcript a job resumes is **computed from the job**, never looked up. A forge job
@@ -28082,3 +28112,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`DES-ROADMAPS` AMENDED**, the bullet "Every roadmap's timeline is the server's": the library's bundle holds the run timeline alone; the roadmap chart's mount, the timeline-arrows add-on and the chart's stylesheet (`roadmap-css.mjs`) are gone, and timeline-arrows stays a pinned devDependency that nothing imports until it is uninstalled. The bullet of 2026-12-08 that names timeline-arrows stands as its record. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (no rule of bundle.css moves; the contrast check reads the bundle's roadmap rules where it read the old sheet's), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-22 | **`DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED** for independent retention, terminal refusals and confirmed retries. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, NEW dated bullet "Everything a run asks is one question": one record and one text answer for several questions, what was rejected (a record a question, a set as named choices, a suggestion sent for a question nobody opened, a cap on rounds) and what is left. **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet: one form of the one answer action, a suggestion told from an answer by a box of its own, the board leading to the task. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: why a set takes no version. **UNCHANGED, checked**: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` (a set's commands are a To do's kind). |
+| 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |

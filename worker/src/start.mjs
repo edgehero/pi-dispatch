@@ -182,6 +182,7 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
+import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
@@ -2333,6 +2334,8 @@ export async function startWorker(
 	let followUps = null;
 	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
 	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
+	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
+	const settledAnswers = makeSettled({ store: workStore, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2683,6 +2686,8 @@ export async function startWorker(
 		mint: (repo, kind = "github") => readTokenFor(repo, kind, "the merge review"),
 		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
 		ownOptions: ownOptionsOn,
+		// Issue #1568: what people settled on the item whose change it reviews.
+		settledOn: (item) => settledAnswers.forReview(item),
 		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
 		onReview: reviewNote,
 		redact: publishRedactor(secretValuesIn(env)),
@@ -4940,6 +4945,8 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			// Issue #1568: what people settled on an item, for its later runs.
+			settled: settledAnswers,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
 			workingLabel,

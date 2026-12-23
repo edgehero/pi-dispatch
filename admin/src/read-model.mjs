@@ -6715,6 +6715,16 @@ export function createFleetReader(
       stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
       resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
     },
+    // Issue #1568: what people settled on a task, and one answer taken off it so pi may ask again: `{ settled }` or `{ unread }`, and
+    // `{ dropped }` (null for one that is not there any more) or `{ error }`. A reader of its own, off the `work` service above, for
+    // `workTitles`' reason: a person's words, which only a page that asked for them may hold.
+    settledAnswers: {
+      async read(item) {
+        const got = await withTimeout(makeWorkStore({ redis }).settledOn(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : got;
+      },
+      drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+    },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
     // read (`triggerDetailOf`), whose runs are the ones the page lists; `whole` whether that history reaches back the 30 days.
     async followUpTotals(detail, { whole = false, timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) {

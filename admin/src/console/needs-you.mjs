@@ -346,8 +346,8 @@ function leadHtml(item, { whole = false, compact = false } = {}) {
 export const byAgent = (words) => html`${words} <span class="ny__who">· the agent</span>`;
 
 /**
- * Why you, then the gate, pi suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) the two
- * the agent wrote say so.
+ * What changed since a person settled it (issue #1568), first, since it is why the question is back; then Why you, the gate, pi
+ * suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) those the agent wrote say so.
  */
 function factsHtml(item, { full = false, now = null } = {}) {
   const pis = (words) => (full ? byAgent(words) : words);
@@ -356,7 +356,7 @@ function factsHtml(item, { full = false, now = null } = {}) {
   const its = author === null ? pis : (words) => (full ? html`${words} <span class="ny__who">· ${author}</span>` : words);
   // Issue #1470: a To do has its steps, its day and its cost outside in place of a suggestion.
   const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: its, author }) : [];
-  const facts = [...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
+  const facts = [...(item.changed ? [["What changed", pis(item.changed)]] : []), ...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
   return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
