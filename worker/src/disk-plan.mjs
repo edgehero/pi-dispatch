@@ -35,9 +35,9 @@ export function namedImages({ jobImage, triggers = [], residents = {}, sandboxes
 
 /**
  * `images` the machine's listing, `record` the ids that may go, `named` the ids something names (`[{ id, by }]`), `used`
- * the ids a container uses. Answers `{ remove, keep }`: `remove` without a name first and then superseded, each oldest first.
+ * the ids a container uses, `others` the ids another deployment on this daemon names or pulled. Answers `{ remove, keep }`: `remove` without a name first and then superseded, each oldest first.
  */
-export function planImages({ images, record, named, used }) {
+export function planImages({ images, record, named, used, others = new Set() }) {
 	const by = new Map(named.map((n) => [n.id, n.by]));
 	const rows = images.map((image) => ({ ...image, mark: record[image.id] ?? null }));
 	const families = new Map();
@@ -57,6 +57,7 @@ export function planImages({ images, record, named, used }) {
 		if (by.has(row.id)) return "named";
 		if (used.has(row.id)) return "in-use";
 		if (row.mark === null) return "not-marked";
+		if (others.has(row.id)) return "other-deployment";
 		const known = row.mark.by === "adopted" ? (t) => row.mark.tags.includes(t) : (t) => isOfficialRef(t) || LOCAL_OFFICIAL_TAG.test(t);
 		if (!row.tags.every(known)) return "other-name";
 		if (!(row.created > 0)) return "undated";
@@ -78,9 +79,9 @@ export function planImages({ images, record, named, used }) {
 /**
  * The plan from what this machine and deployment say now, or `{ unread: <what> }`: with one part not read, no image goes,
  * since the part not read may be the one that names it. `readers`: `record()`, `references()` (the parts of
- * `namedImages`, or null), and `docker` (disk-docker.mjs).
+ * `namedImages`, or null), `docker` (disk-docker.mjs), and `deployment`, `{ by, list }`: who this one is on that daemon.
  */
-export async function readImagePlan({ docker, record, references }) {
+export async function readImagePlan({ docker, record, references, deployment }) {
 	const marks = record();
 	if (!marks.ok) return { unread: "image-record", why: marks.reason };
 	const images = await docker.images();
@@ -94,15 +95,19 @@ export async function readImagePlan({ docker, record, references }) {
 		if (id === null) return { unread: "docker" };
 		if (typeof id === "string" && !named.some((n) => n.id === id)) named.push({ id, by });
 	}
+	const present = new Set(images.map((i) => i.id));
+	const others = await docker.exchange({ ...deployment, named: named.map((n) => n.id), recorded: Object.keys(marks.images).filter((id) => present.has(id)) });
+	if (others === null) return { unread: "deployments" };
 	const used = await docker.usedImages();
 	if (used === null) return { unread: "docker" };
-	return { ...planImages({ images, record: marks.images, named, used }), present: new Set(images.map((i) => i.id)), marks: marks.images };
+	return { ...planImages({ images, record: marks.images, named, used, others }), present, marks: marks.images };
 }
 
 const NAMED_WORDS = Object.freeze({ default: "PI_JOB_IMAGE names it", trigger: "an automation names it", resident: "a resident names it", sandbox: "a kept sandbox was run on it", queued: "a job in line names it", question: "an open question's run names it", task: "a task that waits names it" });
 const KEPT_WORDS = Object.freeze({
 	"not-marked": "pi-dispatch did not pull it and nobody ticked it", "other-name": "it has a name pi-dispatch does not know", "in-use": "a container uses it",
 	newer: "it is newer than the one in use", previous: "it is the version before", undated: "it does not say when it was made",
+	"other-deployment": "another pi-dispatch on this Docker names it or pulled it",
 });
 /** Why an image stays, in words. */
 export const keptWords = (row) => (row.reason === "named" ? NAMED_WORDS[row.by?.what] ?? "it is named" : KEPT_WORDS[row.reason] ?? "it is kept");

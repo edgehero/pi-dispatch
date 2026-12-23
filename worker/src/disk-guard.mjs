@@ -4,14 +4,22 @@
  * room again.
  *
  *   PI_DISK_LOW_PERCENT       15  below this much free it cleans up at once, in the order `disk-plan.mjs` names; 0 never does
+ *   PI_DISK_LOW_GB            30  the same in GB, where that is less; 0 is the percentage alone
  *   PI_DISK_CRITICAL_PERCENT   5  below this much free this worker alone takes no new job; 0 never holds one
+ *   PI_DISK_CRITICAL_GB       10  the same in GB, where that is less; 0 is the percentage alone
  *   PI_BUILD_CACHE_KEEP_HOURS 72  build cache used within it stays
+ *
+ * Each disk has its own marks, in bytes (`diskMarks`), and each kind of thing goes only for the disk that holds it.
  *
  * THE LOW MARK WORKS AT `PI_SWEEP_INTERVAL_HOURS=0` TOO. That key says how often the retention sweeps run again while the
  * worker is up, by age; this answers a disk that fills, and has its own way off.
  *
  * NOT READ IS NOT FULL AND NOT EMPTY. A disk that does not answer changes nothing: it starts no cleaning, holds no job, and
- * ends no hold either. A hold ends on every disk that caused it being read above the low mark.
+ * ends no hold either. A hold ends when every disk that caused it was read with room again (`again`). One case ends it with
+ * no reading: a Docker that answers and has no image left to measure with has just lost all its images, which is room.
+ *
+ * A HOLD OUTLIVES ITS WORKER (`host:disk-held:<host>`), or a restart between the two marks would start jobs on a disk that has
+ * no room yet. The same row says when each disk was last told of: at most once a day, however often it comes and goes.
  *
  * THE HOLD is the worker's own (`consumer-supervision.mjs` `hold`), never `queue.pause()`, which is every machine's, and
  * never a person's pause. Its record, `host:disk:<host>`, names the cause and the scope in words a wider rule can take
@@ -19,46 +27,73 @@
  */
 import { lstat, opendir } from "node:fs/promises";
 import { join } from "node:path";
-import { DISK_USES, DISK_VOLUMES } from "./disk-marks.mjs";
+import { DISK_USES, DISK_VOLUMES, diskMarks } from "./disk-marks.mjs";
 import { DISK_STEPS, imageName } from "./disk-plan.mjs";
 import { readDiskSpace } from "./disk-space.mjs";
 
 export const DISK_TICK_MS = 5 * 60_000;
 /** While a disk is low, or jobs are held. */
 export const DISK_TICK_LOW_MS = 60_000;
-/** After a cleaning that found nothing to remove, the next one: the disk is read every minute all the same. */
-export const DISK_IDLE_CLEAN_MS = 15 * 60_000;
+/** The rest after every cleaning, before the disk's own next one: the disk is read every minute all the same. */
+export const DISK_REST_MS = 15 * 60_000;
+export const DISK_NOTICE_EVERY_MS = 24 * 3_600_000;
 export const DISK_USAGE_EVERY_MS = 60 * 60_000;
 export const DISK_TTL_S = 15 * 60;
 export const DISK_HOLD = "disk";
 export const DISK_HOLD_REASON = "disk-critical";
 export const diskKey = (host) => `host:disk:${host}`;
+/** The hold and the notices, which outlive the record above: a worker that is down for an hour comes back held. */
+export const diskHeldKey = (host) => `host:disk-held:${host}`;
+export const DISK_HELD_TTL_S = 2 * 86_400;
 export const DISK_RECORD_VERSION = 1;
 export const DISK_RECORD_MAX_BYTES = 16 * 1024;
 export const DISK_STATES = Object.freeze(["ok", "low", "cleaning", "nothing-left", "not-read", "off"]);
 /** The images a record names; the rest is a number. */
 export const DISK_IMAGES_SAID = 32;
 const PATH_READ_MS = 5_000;
-const IMAGES_A_TURN = 3;
 const REST_MIN_MS = 1_000;
 const REST_MAX_MS = 30_000;
 const START_WAIT_MS = 20_000;
 const SANDBOX_PASSES = 10;
 const SANDBOX_PASS_REST_MS = 10_000;
 const WALK_BUDGET_MS = 10_000;
+const VALKEY_MS = 2_000;
+/** A look goes on after this long though a cleaning still runs, or a folder that hangs would keep a hold for ever. */
+const CLEAN_WAIT_MS = 10 * 60_000;
 
 const within = (promise, ms) => {
 	let timer;
 	return Promise.race([Promise.resolve(promise).catch(() => null), new Promise((resolve) => { timer = setTimeout(resolve, ms, null); })]).finally(() => clearTimeout(timer));
 };
 
-/** Whether `v` was read and has less than `percent` free. */
-export const below = (v, percent) => v.read && percent > 0 && (v.total === null || v.free * 100 < v.total * percent);
-/** The free space at which a hold ends: the low mark, or a little above the critical one where there is no low mark. */
-export const resumePercent = ({ low, critical }) => (low > critical ? low : Math.min(100, critical + 5));
+/**
+ * A read that never comes back holds one of the process's few file threads, so a place whose last read is still out is not
+ * asked again: it answers `null`, not read.
+ */
+function once() {
+	const out = new Set();
+	return (key, read, ms) => {
+		if (out.has(key)) return Promise.resolve(null);
+		out.add(key);
+		const reading = Promise.resolve().then(read).finally(() => out.delete(key));
+		return within(reading, ms);
+	};
+}
+const readFolder = once(), readTree = once();
+
+/** Whether `v` was read and has less than its `mark` free (`clean`, `hold` or `full`, `diskMarks`). */
+export function below(v, mark, settings) {
+	if (!v?.read) return false;
+	// A daemon with no room does not say how large its disk is: below every mark that is on.
+	if (v.total === null) return mark === "full" || settings[mark === "clean" ? "low" : "critical"] > 0;
+	return v.free < diskMarks(v.total, settings)[mark];
+}
+/** Whether a disk that caused a hold has room again. */
+const hasRoom = (v, settings) => v?.read === true && v.total !== null && v.free >= diskMarks(v.total, settings).again;
 
 /** The bytes on disk of a folder's whole tree, links not followed, or null where it could not all be read by `until`. */
-export async function treeBytes(path, { until = performance.now() + WALK_BUDGET_MS, clock = () => performance.now() } = {}) {
+export const treeBytes = (path, { until = performance.now() + WALK_BUDGET_MS, clock = () => performance.now() } = {}) => readTree(path, () => walk(path, until, clock), Math.max(1, until - clock()) + 1_000);
+async function walk(path, until, clock) {
 	let bytes = 0;
 	const todo = [path];
 	while (todo.length > 0) {
@@ -80,16 +115,21 @@ export async function treeBytes(path, { until = performance.now() + WALK_BUDGET_
 	return bytes;
 }
 
-/** Every disk's free space: `[{ id, read, free, total }]`, `free` and `total` in bytes (`total` null for a daemon with no room). */
+/**
+ * Every disk's free space: `[{ id, read, free, total, device, unmeasured? }]`, `free` and `total` in bytes (`total` null for a
+ * daemon with no room), `device` the disk's number on this machine, `unmeasured` a daemon with no image to measure with.
+ */
 export async function readVolumes({ paths, docker, readPath = readDiskSpace, pathReadMs = PATH_READ_MS }) {
+	const none = { read: false, free: null, total: null, device: null };
 	const one = async ({ id, path }) => {
-		const got = await within(Promise.resolve().then(() => readPath(path)), pathReadMs);
-		return got && typeof got.totalBytes === "bigint" ? { id, read: true, free: Number(got.availableBytes), total: Number(got.totalBytes) } : { id, read: false, free: null, total: null };
+		const got = await readFolder(path, () => readPath(path), pathReadMs);
+		return got && typeof got.totalBytes === "bigint" ? { id, read: true, free: Number(got.availableBytes), total: Number(got.totalBytes), device: got.device ?? null } : { id, ...none };
 	};
 	const theirs = async () => {
 		const got = await Promise.resolve().then(() => docker.free()).catch(() => null);
-		if (got === null) return { id: "docker", read: false, free: null, total: null };
-		return got.full ? { id: "docker", read: true, free: 0, total: null } : { id: "docker", read: true, free: got.availableBytes, total: got.totalBytes };
+		if (got === null) return { id: "docker", ...none };
+		if (got.unmeasured) return { id: "docker", ...none, unmeasured: true };
+		return { id: "docker", read: true, free: got.full ? 0 : got.availableBytes, total: got.full ? null : got.totalBytes, device: null };
 	};
 	return Promise.all([...paths.map(one), ...(docker ? [theirs()] : [])]);
 }
@@ -116,7 +156,10 @@ export function makeDiskGuard({
 	supervisor = () => null,
 	activity = null,
 	publish = async () => {},
-	readPrevious = async () => null,
+	// The row that outlives this worker: `{ since, volumes, noticed }` or null where there is none; a throw is "not read yet".
+	readHeld = async () => null,
+	writeHeld = async () => {},
+	// `({ since, volumes })`, one of the `volumes` a disk.
 	notice = () => {},
 	// After each look, with whether anything of Docker answered: the lost jobs wait for it (host-outage.mjs).
 	afterLook = () => {},
@@ -129,42 +172,85 @@ export function makeDiskGuard({
 }) {
 	const { low, critical, cacheHours } = settings;
 	let volumes = [], state = "not-read", timer = null, stopped = false;
-	let since = null, noticed = false;
+	let since = null;
 	const heldBy = new Set();
-	let cleaning = null, idleUntil = 0, last = null, usage = null, usageAt = -Infinity, images = null, ticking = null;
+	// When each disk was last told of; the previous worker's hold until the first look judged it; whether its row was read.
+	const noticed = new Map();
+	let before = null, recalled = false, unsaid = false;
+	let cleaning = null, restUntil = 0, last = null, usage = null, usageAt = -Infinity, images = null, ticking = null;
 
-	const isLow = () => volumes.some((v) => below(v, low));
-	/** A disk of the machine itself: a kept sandbox or a run's files give no room to Docker's own disk where that is a VM's. */
-	const machineLow = () => volumes.some((v) => v.id !== "docker" && below(v, low));
+	const isLow = (...ids) => volumes.some((v) => (ids.length === 0 || ids.includes(v.id)) && below(v, "clean", settings));
+
+	/** What the worker before this one left: its hold, and what a person was told. Asked again where Valkey did not say. */
+	async function recall() {
+		if (recalled) return;
+		const got = await within(Promise.resolve().then(readHeld).then((row) => ({ row })), VALKEY_MS);
+		if (got === null) return;
+		recalled = true;
+		for (const [id, at] of Object.entries(got.row?.noticed ?? {})) if (!(noticed.get(id) >= at)) noticed.set(id, at);
+		if (got.row?.since && critical > 0) before = { since: got.row.since, volumes: got.row.volumes };
+	}
+	async function keepHeld() {
+		// Written while it holds, so that the row stays, and once more after it ends.
+		if (since === null && !unsaid) return;
+		const said = await within(Promise.resolve().then(() => writeHeld({ since, volumes: [...heldBy], noticed: Object.fromEntries(noticed) })).then(() => true), VALKEY_MS);
+		if (said) unsaid = false;
+	}
+	// Docker's own disk has no number here; on a machine it shares, it has the very size of a folder's.
+	let dockerTotal = null;
+	const sizeOf = (v) => (v.id === "docker" ? v.total ?? dockerTotal : v.total);
+	const sameDisk = (a, b) => a.id === b.id || (a.device !== null && a.device === b.device) || ((a.id === "docker") !== (b.id === "docker") && sizeOf(a) !== null && sizeOf(a) === sizeOf(b));
+	/** One notice a disk a day: by the disk, whichever of its folders was read first. */
+	function tellOf(full) {
+		const at = now(), fresh = [];
+		for (const v of full) {
+			const all = volumes.filter((o) => sameDisk(v, o));
+			const told = all.some((o) => at - (noticed.get(o.id) ?? -Infinity) < DISK_NOTICE_EVERY_MS);
+			if (!told) fresh.push(v.id);
+			if (!told) for (const o of all) noticed.set(o.id, at);
+		}
+		if (fresh.length > 0) try { notice({ since, volumes: fresh }); } catch { /* a notice never decides anything */ }
+	}
+	function begin(at, ids, told) {
+		since = at;
+		unsaid = true;
+		supervisor()?.hold(DISK_HOLD);
+		// Issue #1567: "closes sleeping sandboxes" belongs here, once such sandboxes exist: a hold begins at this one place.
+		log("disk_hold", { reason: DISK_HOLD_REASON, volumes: ids, ...(told ? {} : { resumed: true }) });
+	}
 
 	/** Read every disk (`own`: the machine's own alone), and take or end the hold on what it says. */
 	async function look({ own = false } = {}) {
 		const read = await readVolumes({ paths, docker: own ? null : docker, readPath });
 		volumes = own ? [...read, ...volumes.filter((v) => v.id === "docker")] : read;
+		dockerTotal = volumes.find((v) => v.id === "docker")?.total ?? dockerTotal;
 		if (stopped) return volumes;
 		if (!own) try { afterLook({ volumes }); } catch { /* its own */ }
-		const full = volumes.filter((v) => below(v, critical));
+		if (before !== null && !own) {
+			// Taken over until each disk that caused it has room: a restart ends no hold, and is no second notice.
+			const still = volumes.filter((v) => before.volumes.includes(v.id) && !v.unmeasured && !hasRoom(v, settings));
+			for (const v of still) heldBy.add(v.id);
+			if (still.length > 0 && since === null) begin(before.since, still.map((v) => v.id), false);
+			else if (still.length > 0) since = Math.min(since, before.since);
+			else unsaid = true;
+			before = null;
+		}
+		const full = volumes.filter((v) => below(v, "hold", settings));
 		for (const v of full) heldBy.add(v.id);
 		if (full.length > 0) {
 			if (since === null) {
-				since = now();
-				supervisor()?.hold(DISK_HOLD);
-				// Issue #1567: "closes sleeping sandboxes" belongs here, once such sandboxes exist: a hold begins at this one place.
-				log("disk_hold", { reason: DISK_HOLD_REASON, volumes: full.map((v) => v.id) });
-				if (!noticed) {
-					noticed = true;
-					try { notice({ since, volumes: full.map((v) => v.id) }); } catch { /* a notice never decides anything */ }
-				}
+				begin(now(), full.map((v) => v.id), true);
+				tellOf(full);
 			}
 		} else if (since !== null) {
 			for (const id of [...heldBy]) {
 				const v = volumes.find((row) => row.id === id);
-				if (v?.read && !below(v, resumePercent(settings))) heldBy.delete(id);
+				if (v?.unmeasured || hasRoom(v, settings)) heldBy.delete(id);
 			}
 			if (heldBy.size === 0) {
 				log("disk_hold_ended", { ms: now() - since });
 				since = null;
-				noticed = false;
+				unsaid = true;
 				supervisor()?.release(DISK_HOLD);
 			}
 		}
@@ -193,24 +279,24 @@ export function makeDiskGuard({
 		const tried = new Set();
 		for (;;) {
 			if (stopped || (await enough("images"))) return;
-			// PLANNED AGAIN before every few: a name, a container or a tick that came since holds its image.
+			// PLANNED AGAIN before each: a name, a container or a tick that came since holds its image.
 			const plan = await readPlan();
 			if (plan.unread) { log("disk_clean_skipped", { step: "images", reason: `${plan.unread}-unread` }); return; }
 			images = { remove: plan.remove, keep: plan.keep };
 			const gone = Object.keys(plan.marks).filter((id) => !plan.present.has(id));
 			if (gone.length > 0) forget(gone);
-			const turn = plan.remove.filter((r) => !tried.has(r.id) && (only === null || only.images.has(r.id))).slice(0, IMAGES_A_TURN);
-			if (turn.length === 0) return;
-			for (const row of turn) {
-				if (stopped) return;
-				tried.add(row.id);
-				const from = clock();
-				const outcome = await docker.remove(row);
-				if (outcome === "removed") tally.images += 1;
-				log("disk_image", { image: row.id.slice(7, 19), family: row.family, release: row.release, outcome });
-				if (outcome === "full" || outcome === "unread") return;
-				await pace(clock() - from);
+			const row = plan.remove.find((r) => !tried.has(r.id) && (only === null || only.images.has(r.id)));
+			if (row === undefined || stopped) return;
+			tried.add(row.id);
+			const from = clock();
+			const outcome = await docker.remove(row);
+			if (outcome === "removed") {
+				tally.images += 1;
+				images = { ...images, remove: images.remove.filter((r) => r.id !== row.id) };
 			}
+			log("disk_image", { image: row.id.slice(7, 19), family: row.family, release: row.release, outcome });
+			if (outcome === "full" || outcome === "unread") return;
+			await pace(clock() - from);
 		}
 	}
 
@@ -219,10 +305,12 @@ export function makeDiskGuard({
 	 * person's own Clean up). `steps` limits it, `only` to exactly what a person's preview named.
 	 */
 	const roomAgain = async (step) => {
-		const own = step === "sandboxes" || step === "run-files";
-		await look({ own });
-		return own ? !machineLow() : !isLow();
+		// Only a full disk that holds the thing counts: taking it from another gives the full one nothing.
+		const at = step === "sandboxes" ? ["sandboxes"] : step === "run-files" ? ["artifacts"] : ["docker"];
+		await look({ own: !at.includes("docker") });
+		return !isLow(...at);
 	};
+	const shownState = () => (low === 0 && critical === 0 ? "off" : isLow() ? (restUntil > now() ? "nothing-left" : "low") : volumes.every((v) => !v.read) ? "not-read" : "ok");
 	function clean({ why, enough: asked = roomAgain, steps = DISK_STEPS, only = null }) {
 		cleaning ??= (async () => {
 			const enough = async (step) => {
@@ -245,9 +333,15 @@ export function makeDiskGuard({
 			const did = tally.sandboxes + tally.images + tally.cacheBytes > 0;
 			if (did || why !== "low") last = { at, why, ...tally };
 			if (did || why === "person") log("disk_cleaned", { why, ...tally });
-			idleUntil = did ? 0 : now() + DISK_IDLE_CLEAN_MS;
-			usageAt = -Infinity;
-		})().finally(() => { cleaning = null; });
+			// A timed sweep that found nothing holds no cleaning back: it takes images alone, whatever the disk says.
+			if (did || why !== "sweep") restUntil = now() + DISK_REST_MS;
+			// `docker system df` reads for seconds: again only where something went.
+			if (did) usageAt = -Infinity;
+		})().finally(async () => {
+			cleaning = null;
+			state = shownState();
+			await say();
+		});
 		return cleaning;
 	}
 
@@ -259,20 +353,27 @@ export function makeDiskGuard({
 			kept[why] = (kept[why] ?? 0) + 1;
 		}
 		const remove = (images?.remove ?? []).map((row) => ({ name: imageName(row), why: row.why }));
-		return { v: DISK_RECORD_VERSION, at: now(), settings: { low, critical, cacheHours }, state, hold, volumes, usage, images: images === null ? null : { remove: remove.slice(0, DISK_IMAGES_SAID), more: Math.max(0, remove.length - DISK_IMAGES_SAID), kept }, last };
+		return { v: DISK_RECORD_VERSION, at: now(), settings: { low, critical, lowGb: settings.lowGb, criticalGb: settings.criticalGb, cacheHours }, state, hold, volumes: volumes.map(({ id, read, free, total }) => ({ id, read, free, total })), usage, images: images === null ? null : { remove: remove.slice(0, DISK_IMAGES_SAID), more: Math.max(0, remove.length - DISK_IMAGES_SAID), kept }, last };
 	}
 	async function say() {
 		try { await publish(record()); } catch { /* shown, never decided on */ }
 	}
 
 	async function tickOnce() {
+		await recall();
 		await look();
 		if (stopped) return;
-		if (isLow() && cleaning === null && now() >= idleUntil) await clean({ why: "low" });
+		if (isLow() && cleaning === null && now() >= restUntil) {
+			let wait;
+			await Promise.race([clean({ why: "low" }), new Promise((resolve) => { wait = setTimeoutFn(resolve, CLEAN_WAIT_MS); wait?.unref?.(); })]);
+			clearTimeoutFn(wait);
+			if (stopped) return;
+			// Read once more: what it says now is what is shown and what ends a hold.
+			await look();
+		}
 		if (stopped) return;
-		// Read once more after a cleaning: what it says now is what is shown and what ends a hold.
-		if (last !== null && usageAt === -Infinity) await look();
-		if (cleaning === null) state = low === 0 && critical === 0 ? "off" : isLow() ? (idleUntil > now() ? "nothing-left" : "low") : volumes.every((v) => !v.read) ? "not-read" : "ok";
+		await keepHeld();
+		if (cleaning === null) state = shownState();
 		if (clock() - usageAt >= DISK_USAGE_EVERY_MS) {
 			usageAt = clock();
 			const plan = docker && readPlan ? await readPlan().catch(() => ({ unread: "docker" })) : null;
@@ -291,12 +392,9 @@ export function makeDiskGuard({
 		/** The first look, before the worker takes a job: a machine that starts full starts held. Never cleans, never throws. */
 		async first() {
 			try {
-				const before = await within(readPrevious(), 2_000);
-				if (before?.hold?.since) noticed = true;
+				await recall();
 				await look();
-				// A restart is no second notice, and no new start of the hold.
-				if (since !== null && before?.hold?.since) since = Math.min(since, before.hold.since);
-				else if (since === null) noticed = false;
+				await keepHeld();
 			} catch { /* the next look says it */ }
 		},
 		/** The worker exists: a hold the first look took is put on it. Synchronous, before its loop's first fetch. */
@@ -319,8 +417,8 @@ export function makeDiskGuard({
 		},
 		running: () => cleaning !== null,
 		held: () => since !== null,
-		/** Whether a disk has no room at all, by the last look: less than 1% free. */
-		full: () => volumes.some((v) => below(v, 1)),
+		/** Whether a disk has no room at all, by the last look: less than 1% or 2 GB free, and never above the hold's mark. */
+		full: () => volumes.some((v) => below(v, "full", settings)),
 		record,
 		async close() {
 			stopped = true;
@@ -339,14 +437,22 @@ export function parseDiskRecord(raw) {
 	if (typeof raw !== "string" || raw.length > DISK_RECORD_MAX_BYTES) return null;
 	let v;
 	try { v = JSON.parse(raw); } catch { return null; }
-	if (!object(v) || v.v !== DISK_RECORD_VERSION || !count(v.at) || !DISK_STATES.includes(v.state) || !object(v.settings) || !["low", "critical", "cacheHours"].every((k) => count(v.settings[k]))) return null;
+	if (!object(v) || v.v !== DISK_RECORD_VERSION || !count(v.at) || !DISK_STATES.includes(v.state) || !object(v.settings) || !["low", "critical", "lowGb", "criticalGb", "cacheHours"].every((k) => count(v.settings[k]))) return null;
 	const volumes = (Array.isArray(v.volumes) ? v.volumes : []).filter((r) => DISK_VOLUMES.includes(r?.id) && typeof r.read === "boolean" && (!r.read || (count(r.free) && (r.total === null || count(r.total))))).map((r) => ({ id: r.id, read: r.read, free: r.read ? r.free : null, total: r.read ? r.total : null }));
 	const usage = Array.isArray(v.usage) ? v.usage.filter((r) => DISK_USES.includes(r?.id) && (r.bytes === null || count(r.bytes)) && (r.removable === null || count(r.removable))).map((r) => ({ id: r.id, bytes: r.bytes, removable: r.removable })) : null;
 	const hold = object(v.hold) && v.hold.cause === DISK_HOLD && v.hold.scope === "host" && count(v.hold.since) ? { cause: DISK_HOLD, scope: "host", reason: DISK_HOLD_REASON, since: v.hold.since, volumes: (Array.isArray(v.hold.volumes) ? v.hold.volumes : []).filter((id) => DISK_VOLUMES.includes(id)) } : null;
 	const kept = {};
 	for (const [k, n] of Object.entries(object(v.images?.kept) ? v.images.kept : {})) if (/^[a-z-]{1,32}$/.test(k) && count(n)) kept[k] = n;
 	const last = object(v.last) && count(v.last.at) && ["low", "sweep", "person"].includes(v.last.why) && ["sandboxes", "images", "cacheBytes"].every((k) => count(v.last[k])) ? { at: v.last.at, why: v.last.why, sandboxes: v.last.sandboxes, images: v.last.images, cacheBytes: v.last.cacheBytes } : null;
-	return { at: v.at, settings: { low: v.settings.low, critical: v.settings.critical, cacheHours: v.settings.cacheHours }, state: v.state, hold, volumes, usage, images: object(v.images) && Array.isArray(v.images.remove) && count(v.images.more) ? { remove: v.images.remove.slice(0, DISK_IMAGES_SAID).filter((r) => IMAGE_NAME_RE.test(r?.name ?? "") && ["dangling", "superseded"].includes(r.why)).map((r) => ({ name: r.name, why: r.why })), more: v.images.more, kept } : null, last };
+	return { at: v.at, settings: { low: v.settings.low, critical: v.settings.critical, lowGb: v.settings.lowGb, criticalGb: v.settings.criticalGb, cacheHours: v.settings.cacheHours }, state: v.state, hold, volumes, usage, images: object(v.images) && Array.isArray(v.images.remove) && count(v.images.more) ? { remove: v.images.remove.slice(0, DISK_IMAGES_SAID).filter((r) => IMAGE_NAME_RE.test(r?.name ?? "") && ["dangling", "superseded"].includes(r.why)).map((r) => ({ name: r.name, why: r.why })), more: v.images.more, kept } : null, last };
+}
+
+/** The row a hold outlives its worker by, through its closed shape, or null. */
+export function parseDiskHeld(raw) {
+	let v;
+	try { v = JSON.parse(raw); } catch { return null; }
+	if (!object(v) || !(v.since === null || count(v.since)) || !Array.isArray(v.volumes) || !object(v.noticed)) return null;
+	return { since: v.since, volumes: v.volumes.filter((id) => DISK_VOLUMES.includes(id)), noticed: Object.fromEntries(Object.entries(v.noticed).filter(([id, at]) => DISK_VOLUMES.includes(id) && count(at))) };
 }
 
 const gb = (n) => (n >= 1e10 ? `${Math.round(n / 1e9)} GB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);

@@ -6,12 +6,17 @@
  * shows it is a container's root filesystem, whose `df` answers for the disk the image layers are on (measured on both
  * image stores: 614400 KiB total and 610 MB free inside and out). So the free space is read by a small container of the job
  * image, with no network, no mount, no capability and no pull; about 0.2 s. A daemon with no room left cannot start it and
- * says so ("no space left on device", measured), which is an answer: nothing is free.
+ * says so ("no space left on device", measured), which is an answer: nothing is free. Where the job image is gone, any other
+ * image that has a `df` will do, and a daemon with none at all says so: `unmeasured`, which a hold does not wait for.
+ *
+ * ANOTHER DEPLOYMENT ON THIS DAEMON is not in this one's files or queues. So each says on the daemon itself which images it
+ * names and which it pulled, as labels of a volume that holds nothing (`exchange`), and none removes what another said.
  *
  * REMOVAL IS NEVER FORCED. Measured on both stores: by its id, an image with two names or one a container uses, stopped
  * included, is refused; by a name, only that name goes while there is another, and the last one is refused where a container
  * uses the image. Those refusals are the last guard, after the plan's own.
  */
+import { randomBytes } from "node:crypto";
 import { spawn as nodeSpawn } from "node:child_process";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
 import { FAMILY_LABEL, IMAGE_ID_RE, RELEASE_LABEL, recordPulled } from "./image-record.mjs";
@@ -24,6 +29,17 @@ export const CACHE_PRUNE_TIMEOUT_MS = 300_000;
 const OUTPUT_MAX = 8 * 1024 * 1024;
 const ID_ARGS_MAX = 500;
 const NO_SPACE = /no space left on device/i;
+const NO_IMAGE = /Unable to find image|No such image/i;
+/** How many other images are tried for a `df` where the job image is gone. */
+const MEASURE_WITH_MAX = 4;
+/** One volume a deployment: who says it, which image list it shares with other workers of its folder, and the two lists. */
+const CLAIM = Object.freeze({ by: "dev.pi-dispatch.deployment", list: "dev.pi-dispatch.image-list", named: "dev.pi-dispatch.images-named", recorded: "dev.pi-dispatch.images-recorded" });
+const CLAIM_VOLUME = "pi-dispatch-images-";
+const idList = (text) => {
+	if (typeof text !== "string") return null;
+	const ids = text.split(",").filter(Boolean).map((h) => `sha256:${h}`);
+	return ids.every((id) => IMAGE_ID_RE.test(id)) ? ids : null;
+};
 
 /** One bounded run of the CLI: `{ code, stdout, stderr, ended }`, `ended` `close`, `timeout`, `error` or `overflow`. */
 export function makeDockerExec({ spawn = nodeSpawn, bin = "docker", env = undefined } = {}) {
@@ -59,12 +75,37 @@ export function sizeBytes(text) {
 }
 
 /** Whether every line a listing complained with is about a thing that is no longer there: it went between two calls. */
-const onlyVanished = (stderr) => stderr.split("\n").map((l) => l.trim()).filter((l) => l !== "" && l !== "[]").every((l) => /No such (image|container|object)/i.test(l));
+const onlyVanished = (stderr) => stderr.split("\n").map((l) => l.trim()).filter((l) => l !== "" && l !== "[]").every((l) => /No such (image|container|object|volume)/i.test(l));
 const lines = (text) => text.split("\n").filter((l) => l.trim() !== "");
 const jsonLines = (text) => lines(text).map((l) => JSON.parse(l));
 
 export function makeDiskDocker({ exec = makeDockerExec(), image, helperName = `pi-dispatch-disk-${process.pid}`, now = () => Date.now() }) {
-	let helperLeft = false;
+	let helperLeft = false, freeing = null, measureWith = image;
+	/** `df` in one image: the reading, `{ full }`, null, or `"other"` where this image cannot be run for it. */
+	const df = async (ref) => {
+		if (helperLeft) helperLeft = (await exec(["rm", "-f", helperName])).ended !== "close";
+		const got = await exec(["run", "--rm", "--pull=never", "--name", helperName, "--label", `${HELPER_LABEL_KEY}=disk`, "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534", "--memory", "64m", "--pids-limit", "32", "--entrypoint", "df", ref, "-kP", "/"]);
+		if (got.ended !== "close" || got.code !== 0) helperLeft = true;
+		if (got.ended !== "close") return null;
+		if (got.code !== 0) return NO_SPACE.test(got.stderr) ? { full: true } : NO_IMAGE.test(got.stderr) ? "gone" : /executable file not found|no such file or directory|exec format error/i.test(got.stderr) ? "other" : null;
+		const m = /^\S+\s+(\d+)\s+\d+\s+(-?\d+)\s+\d+%\s+\/\s*$/m.exec(got.stdout);
+		return m && Number(m[1]) > 0 ? { totalBytes: Number(m[1]) * 1024, availableBytes: Math.max(0, Number(m[2])) * 1024 } : null;
+	};
+	const measure = async () => {
+		for (const ref of new Set([image, measureWith])) {
+			const got = await df(ref);
+			if (typeof got !== "string") return got;
+		}
+		const ls = await exec(["image", "ls", "-q", "--no-trunc"], { timeoutMs: DISK_USAGE_TIMEOUT_MS });
+		if (ls.ended !== "close" || ls.code !== 0) return null;
+		for (const ref of [...new Set(lines(ls.stdout).map((l) => l.trim()))].slice(0, MEASURE_WITH_MAX)) {
+			const got = await df(ref);
+			if (typeof got === "string") continue;
+			if (got !== null) measureWith = ref;
+			return got;
+		}
+		return { unmeasured: true };
+	};
 	const inspectMany = async (kind, ids, format) => {
 		const rows = [];
 		for (let i = 0; i < ids.length; i += ID_ARGS_MAX) {
@@ -80,15 +121,44 @@ export function makeDiskDocker({ exec = makeDockerExec(), image, helperName = `p
 			const got = await exec(["version", "--format", "{{.Server.Version}}"], { timeoutMs: DISK_READ_TIMEOUT_MS });
 			return got.ended === "close" && got.code === 0 && got.stdout.trim() !== "";
 		},
-		/** `{ totalBytes, availableBytes }` of the disk Docker writes to, `{ full: true }` where it has no room to say, or null. */
-		async free() {
-			if (helperLeft) helperLeft = (await exec(["rm", "-f", helperName])).ended !== "close";
-			const got = await exec(["run", "--rm", "--pull=never", "--name", helperName, "--label", `${HELPER_LABEL_KEY}=disk`, "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534", "--memory", "64m", "--pids-limit", "32", "--entrypoint", "df", image, "-kP", "/"]);
-			if (got.ended !== "close" || got.code !== 0) helperLeft = true;
-			if (got.ended === "close" && got.code !== 0) return NO_SPACE.test(got.stderr) ? { full: true } : null;
-			const m = /^\S+\s+(\d+)\s+\d+\s+(-?\d+)\s+\d+%\s+\/\s*$/m.exec(got.stdout);
-			if (got.ended !== "close" || !m || Number(m[1]) <= 0) return null;
-			return { totalBytes: Number(m[1]) * 1024, availableBytes: Math.max(0, Number(m[2])) * 1024 };
+		/**
+		 * `{ totalBytes, availableBytes }` of the disk Docker writes to, `{ full: true }` where it has no room to say,
+		 * `{ unmeasured: true }` where it has no image to measure with, or null. One reading at a time: the helper has one name.
+		 */
+		free: () => (freeing ??= measure().finally(() => { freeing = null; })),
+		/**
+		 * Say on the daemon which images this deployment names and has on its list, and read what the others say: the ids none of
+		 * them lets go, a Set, or null where that is not known. Written only where it changed, the new volume before the old one
+		 * goes, so another that reads meanwhile sees one of the two. A list is one for all workers of a folder: what another
+		 * worker of the same folder has on it is this one's own.
+		 */
+		async exchange({ by, list, named, recorded }) {
+			const ls = await exec(["volume", "ls", "-q", "--filter", `label=${CLAIM.by}`]);
+			if (ls.ended !== "close" || ls.code !== 0) return null;
+			const names = lines(ls.stdout).map((l) => l.trim());
+			const got = names.length === 0 ? { ended: "close", code: 0, stdout: "" } : await exec(["volume", "inspect", "--format", '{"name":{{json .Name}},"labels":{{json .Labels}}}', ...names]);
+			// One that went meanwhile was replaced by a newer one, which is not in this listing: asked again the next time.
+			if (got.ended !== "close" || got.code !== 0) return null;
+			const others = new Set(), own = [];
+			try {
+				for (const { name, labels } of jsonLines(got.stdout)) {
+					const theirs = [idList(labels[CLAIM.named]), idList(labels[CLAIM.recorded])];
+					if (labels[CLAIM.by] === by) { own.push({ name, labels }); continue; }
+					if (theirs.includes(null)) return null;
+					for (const id of [...theirs[0], ...(labels[CLAIM.list] === list ? [] : theirs[1])]) others.add(id);
+				}
+			} catch { return null; }
+			const csv = (ids) => [...new Set(ids)].map((id) => id.slice(7)).sort().join(",");
+			const mine = { [CLAIM.by]: by, [CLAIM.list]: list, [CLAIM.named]: csv(named), [CLAIM.recorded]: csv(recorded) };
+			const same = own.find((v) => Object.entries(mine).every(([k, value]) => v.labels[k] === value));
+			if (!same) {
+				const made = await exec(["volume", "create", ...Object.entries(mine).flatMap(([k, v]) => ["--label", `${k}=${v}`]), `${CLAIM_VOLUME}${by}-${randomBytes(4).toString("hex")}`]);
+				// Not written, on a full disk say: what was said before stands, and is tried again.
+				if (made.ended !== "close" || made.code !== 0) return others;
+			}
+			const old = own.filter((v) => v !== same && v.name.startsWith(CLAIM_VOLUME)).map((v) => v.name);
+			if (old.length > 0) await exec(["volume", "rm", ...old]);
+			return others;
 		},
 		/**
 		 * What Docker's own data takes: `{ images, imagesUsed, containers, volumes, cache, cacheOld, valkey }`, bytes, or null.

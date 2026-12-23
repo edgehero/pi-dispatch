@@ -1,10 +1,10 @@
 // Issue #1422: what the planner is told of the deployment. A source that did not read whole must stop every removal, since
 // "nobody names this image" is only true where everybody was asked.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isRunOf, keptRuns, makeDiskKeeping, QUEUED_READ_MAX, readReferences, readUsageNow, SANDBOX_YOUNG_MS, sandboxHoldsNow } from "../src/disk-keeping.mjs";
+import { deploymentOf, isRunOf, keptRuns, makeDiskKeeping, QUEUED_READ_MAX, readReferences, readUsageNow, SANDBOX_YOUNG_MS, sandboxHoldsNow } from "../src/disk-keeping.mjs";
 import { namedImages } from "../src/disk-plan.mjs";
 import { makeFolderTasks } from "../src/folder-tasks.mjs";
 import { makeNewTasks } from "../src/new-task.mjs";
@@ -28,7 +28,7 @@ function site({ manifests = {} } = {}) {
 	}
 	return { dir, sandboxDir, triggersPath };
 }
-const base = (s, over = {}) => ({ jobImage: "job:1", triggersPath: s.triggersPath, sandboxDir: s.sandboxDir, queues: [queueOf([])], questions: questions(), ...over });
+const base = (s, over = {}) => ({ jobImage: "job:1", triggersPath: s.triggersPath, startedWithoutTriggers: true, sandboxDir: s.sandboxDir, queues: [queueOf([])], questions: questions(), ...over });
 
 test("every source that names an image is read: automations switched off too, residents, kept runs, jobs in line, lost jobs and open questions", async () => {
 	const s = site({ manifests: { "gh-1": { jobId: "gh-1", image: "job:kept", createdAt: OLD } } });
@@ -48,7 +48,7 @@ test("every source that names an image is read: automations switched off too, re
 	assert.deepEqual(got.sandboxes, [{ jobId: "gh-1", image: "job:kept" }]);
 	assert.deepEqual(got.queued.map((q) => q.image), ["job:queued", undefined, "job:lost"]);
 	assert.deepEqual(got.questions, [{ id: "q1", image: "job:question" }]);
-	assert.deepEqual((await readReferences(base(site()))).triggers, [], "no file at all is no automation");
+	assert.deepEqual((await readReferences(base(site()))).triggers, [], "a worker that started without the file has no automation");
 });
 test("the two task stores answer in the shapes the reader expects", async () => {
 	// The real stores over a hash: a shape read wrong here would stop every removal, or miss an image.
@@ -78,6 +78,18 @@ test("a source that does not read whole says which, and nothing else", async () 
 	for (const rows of [async () => [{ item: "t1", id: "t1", task: null, ask: null }], async () => { throw new Error("down"); }]) for (const store of ["folderTasks", "newTasks"]) assert.deepEqual(await readReferences(base(t, { [store]: { rows } })), { unread: "tasks" }, store);
 	const eio = { readdirSync: () => { throw Object.assign(new Error("io"), { code: "EIO" }); }, readFileSync: () => { throw Object.assign(new Error("no"), { code: "ENOENT" }); } };
 	assert.deepEqual(await readReferences(base(t, { fs: eio })), { unread: "sandboxes" });
+	// Missing is not empty: the disk it is on may not be mounted.
+	assert.deepEqual(await readReferences(base(site(), { startedWithoutTriggers: false })), { unread: "triggers" });
+	assert.deepEqual(await readReferences(base(t, { sandboxDir: join(t.dir, "none") })), { unread: "sandboxes" });
+	for (const half of ["", '{"jobId":"a","ima', "[]", null]) {
+		const u = site({ manifests: { a: {} } });
+		if (half === null) rmSync(join(u.sandboxDir, "a", SANDBOX_MANIFEST));
+		else writeFileSync(join(u.sandboxDir, "a", SANDBOX_MANIFEST), half);
+		assert.deepEqual(await readReferences(base(u)), { unread: "sandboxes" }, String(half));
+	}
+	const u = site();
+	writeFileSync(join(u.sandboxDir, ".DS_Store"), "x");
+	assert.deepEqual((await readReferences(base(u))).sandboxes, [], "a file is no kept run");
 });
 test("a kept run stays while a question of its run is open, and while it is young", async () => {
 	const open = questions([{ id: "q1", askedRunId: "gh-2", runs: ["gh-1", "gh-2"] }]);
@@ -106,12 +118,12 @@ test("the split says what may go, and says null where it did not read", async ()
 	for (const use of ["build-cache", "job-images", "docker-other"]) assert.deepEqual([none[use].bytes, none[use].removable === 0 ? null : none[use].removable], [null, null], use);
 	assert.equal(none.sandboxes.removable, null);
 	assert.deepEqual(Object.keys(await read({ docker: null, plan: null })), ["sandboxes", "run-files"], "no Docker venue, no Docker rows");
-	assert.equal(keptRuns(join(s.dir, "none")).length, 0);
+	assert.equal(keptRuns(join(s.dir, "none")), null);
 });
 test("a survey names exactly what a clean up would take, and what it could not read", async () => {
 	const s = site({ manifests: { a: { jobId: "a", createdAt: OLD }, b: { jobId: "b", createdAt: OLD, keepUntil: "2027-01-01T00:00:00Z" } } });
 	const make = (store, exec) => makeDiskKeeping({
-		config: { workerName: "mini1", diskLowPercent: 15, diskCriticalPercent: 5, buildCacheKeepHours: 72, backends: exec ? ["local"] : ["podman"], jobImage: "job:1", sandboxDir: s.sandboxDir, sandboxRetentionHours: 24, defaultBackend: "local" },
+		config: { workerName: "mini1", diskLowPercent: 15, diskCriticalPercent: 5, diskLowGb: 30, diskCriticalGb: 10, buildCacheKeepHours: 72, backends: exec ? ["local"] : ["podman"], jobImage: "job:1", sandboxDir: s.sandboxDir, sandboxRetentionHours: 24, defaultBackend: "local" },
 		redis: { hgetall: async () => ({}) }, deployDir: s.dir, triggersPath: s.triggersPath, queues: [], queueOf: () => null, questions: store, backends: { containerGone: async () => null, containerName: () => "x" },
 		reapSandboxes: async () => ({}), reapRunFiles: async () => {}, supervisor: () => null, notice: () => {}, tell: () => {}, giveUp: () => {}, afterRetry: () => {}, log: () => {}, now: () => AT, ...(exec ? { exec } : {}),
 	});
@@ -119,4 +131,29 @@ test("a survey names exactly what a clean up would take, and what it could not r
 	assert.deepEqual([got.sandboxes, got.images, got.unread], [["a"], [], []]);
 	const blind = await make(questions([], { openIds: async () => ({ refused: "x" }) }), async () => ({ code: null, stdout: "", stderr: "", ended: "error" })).survey();
 	assert.deepEqual([blind.sandboxes, blind.images, blind.unread], [null, null, ["docker", "questions"]]);
+});
+
+test("a triggers file that goes after the worker started with it is a file that is missing", async () => {
+	const s = site();
+	const daemon = async (args) => ({ code: 0, stderr: "", ended: "close", stdout: args[0] === "image" && args[1] === "inspect" ? "sha256:" + "1".repeat(64) : "" });
+	const make = () => makeDiskKeeping({
+		config: { workerName: "mini1", diskLowPercent: 15, diskCriticalPercent: 5, diskLowGb: 30, diskCriticalGb: 10, buildCacheKeepHours: 72, backends: ["local"], jobImage: "job:1", sandboxDir: s.sandboxDir, sandboxRetentionHours: 24, defaultBackend: "local" },
+		redis: { hgetall: async () => ({}) }, deployDir: s.dir, triggersPath: s.triggersPath, queues: [], queueOf: () => null, questions: questions(), backends: { containerGone: async () => null, containerName: () => "x" },
+		reapSandboxes: async () => ({}), reapRunFiles: async () => {}, supervisor: () => null, notice: () => {}, tell: () => {}, giveUp: () => {}, afterRetry: () => {}, log: () => {}, now: () => AT, exec: daemon,
+	});
+	const without = make();
+	assert.deepEqual((await without.survey()).unread, []);
+	writeFileSync(s.triggersPath, JSON.stringify({ version: 1, triggers: [] }));
+	const having = make();
+	for (const k of [without, having]) assert.deepEqual((await k.survey()).unread, []);
+	rmSync(s.triggersPath);
+	for (const k of [without, having]) assert.deepEqual((await k.survey()).unread, ["triggers"]);
+});
+
+test("a deployment is its folder, and its workers share one image list", () => {
+	const a = tempDir("pi-disk-deploy-"), b = tempDir("pi-disk-deploy-");
+	assert.deepEqual(deploymentOf(a, ""), deploymentOf(a, ""));
+	assert.notEqual(deploymentOf(a, "").list, deploymentOf(b, "").list);
+	assert.equal(deploymentOf(a, "x").list, deploymentOf(a, "y").list);
+	assert.notEqual(deploymentOf(a, "x").by, deploymentOf(a, "y").by);
 });

@@ -12,7 +12,7 @@ import { SESSION_KEY_PATTERN } from "./session-key.mjs";
 import { DEFAULT_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, backendRefusals, parseBackendFloor, parseBackendList } from "./backends.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
 import { MINTED_TOKEN_VARS, RECEIVER_ONLY_VARS } from "./forges.mjs";
-import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_PERCENT, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
+import { BUILD_CACHE_KEEP_HOURS, BUILD_CACHE_KEEP_MAX_HOURS, DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX } from "./disk-marks.mjs";
 import { SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS } from "./retention-sweep.mjs";
 import { ARTIFACTS_RETENTION_DAYS_DEFAULT, RUN_MIRROR_MAX_RUNS_DEFAULT, RUN_MIRROR_MAX_RUNS_MAX, RUN_MIRROR_MAX_RUNS_MIN } from "./retention.mjs";
 import { DOCTOR_INTERVAL_HOURS, DOCTOR_INTERVAL_MAX_HOURS } from "./doctor-spawner.mjs";
@@ -704,9 +704,12 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// The ceiling is enforced because setInterval clamps a delay past 2^31-1 ms to 1ms (see
 		// SWEEP_INTERVAL_MAX_HOURS); a hot loop over the filesystem is a worse failure than a slow sweep.
 		sweepIntervalHours: nonNegativeInt(env, "PI_SWEEP_INTERVAL_HOURS", SWEEP_INTERVAL_HOURS, SWEEP_INTERVAL_MAX_HOURS),
-		// Issue #1422: the machine's own disk (disk-guard.mjs). Each mark is off at 0; neither waits for the sweep above.
+		// Issue #1422: the machine's own disk (disk-guard.mjs). Each mark is off at 0%, and its GB, 0 for none, stand where they
+		// are less; neither waits for the sweep above.
 		diskLowPercent: nonNegativeInt(env, "PI_DISK_LOW_PERCENT", DISK_LOW_PERCENT, DISK_PERCENT_MAX),
+		diskLowGb: nonNegativeInt(env, "PI_DISK_LOW_GB", DISK_LOW_GB, DISK_GB_MAX),
 		diskCriticalPercent: nonNegativeInt(env, "PI_DISK_CRITICAL_PERCENT", DISK_CRITICAL_PERCENT, DISK_PERCENT_MAX),
+		diskCriticalGb: nonNegativeInt(env, "PI_DISK_CRITICAL_GB", DISK_CRITICAL_GB, DISK_GB_MAX),
 		buildCacheKeepHours: boundedInt(env, "PI_BUILD_CACHE_KEEP_HOURS", BUILD_CACHE_KEEP_HOURS, 1, `an integer 1-${BUILD_CACHE_KEEP_MAX_HOURS}`, BUILD_CACHE_KEEP_MAX_HOURS),
 		// Issue #712: how often the worker runs `pi-dispatch doctor --publish` as a child (the first run shortly after boot).
 		// 0 = never, and start.mjs then constructs nothing; capped for the sweep's reason (setInterval's clamp).

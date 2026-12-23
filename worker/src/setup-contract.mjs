@@ -361,7 +361,7 @@ function hostPlanOk(op, plan) {
 export const DISK_OPERATIONS = Object.freeze(["disk-clean", "image-adopt"]);
 export const DISK_LIMITS = Object.freeze({ idsMax: 32, imagesListed: 64, tagsListed: 5, keptListed: 32 });
 /** What a plan could not read. */
-export const DISK_UNREAD = Object.freeze(["image-record", "docker", "triggers", "sandboxes", "queue", "questions", "tasks", "references"]);
+export const DISK_UNREAD = Object.freeze(["image-record", "docker", "deployments", "triggers", "sandboxes", "queue", "questions", "tasks", "references"]);
 const imageId = (v) => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v);
 const imageWord = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._+/:@-]{0,254}$/.test(v);
 const imageRow = (v, more = []) => keys(v, ["id", "tags", "family", ...more]) && imageId(v.id) && names(v.tags, imageWord, DISK_LIMITS.tagsListed) && orNull(imageWord)(v.family);

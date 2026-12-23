@@ -56,20 +56,25 @@ test("every place that names an image is one of the sources, once each", () => {
 });
 
 test("with any part of it not read there is no plan, so no image goes", async () => {
-	const good = { images: async () => [image(1, 1, ["pi-job:5.0.0"]), image(2, 2, ["pi-job:latest"]), image(3, 1.5, ["pi-job:5.0.1"])], usedImages: async () => new Set(), resolve: async (ref) => (ref === "pi-job:latest" ? id(2) : { absent: true }) };
+	const good = { images: async () => [image(1, 1, ["pi-job:5.0.0"]), image(2, 2, ["pi-job:latest"]), image(3, 1.5, ["pi-job:5.0.1"])], usedImages: async () => new Set(), resolve: async (ref) => (ref === "pi-job:latest" ? id(2) : { absent: true }), exchange: async (mine) => (said.push(mine), new Set()) };
+	const said = [], deployment = { by: "a", list: "l" };
 	const record = () => ({ ok: true, images: { [id(1)]: pulled(), [id(2)]: pulled(), [id(3)]: pulled() } });
 	const references = async () => ({ jobImage: "pi-job:latest", triggers: [{ id: "t", run: { image: "gone:1" } }] });
-	const whole = await readImagePlan({ docker: good, record, references });
+	const whole = await readImagePlan({ docker: good, record, references, deployment });
 	assert.deepEqual(whole.remove.map((r) => r.id), [id(1)]);
+	assert.deepEqual(said, [{ by: "a", list: "l", named: [id(2)], recorded: [id(1), id(2), id(3)] }]);
+	const shared = await readImagePlan({ docker: { ...good, exchange: async () => new Set([id(1)]) }, record, references, deployment });
+	assert.deepEqual([shared.remove, shared.keep.find((k) => k.id === id(1)).reason], [[], "other-deployment"]);
 	for (const [what, over] of [
 		["docker", { docker: { ...good, images: async () => null } }],
 		["docker", { docker: { ...good, usedImages: async () => null } }],
 		["docker", { docker: { ...good, resolve: async () => null } }],
+		["deployments", { docker: { ...good, exchange: async () => null } }],
 		["triggers", { references: async () => ({ unread: "triggers" }) }],
 		["references", { references: async () => null }],
 		["image-record", { record: () => ({ ok: false, reason: "newer" }) }],
 	]) {
-		const got = await readImagePlan({ docker: good, record, references, ...over });
+		const got = await readImagePlan({ docker: good, record, references, deployment, ...over });
 		assert.equal(got.unread, what);
 		assert.equal(got.remove, undefined);
 	}

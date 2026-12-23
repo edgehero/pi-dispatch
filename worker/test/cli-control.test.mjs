@@ -366,7 +366,7 @@ test("status reports a failed owned consumer beside a fresh heartbeat without ch
 test("status names a machine that takes no job because of its disk, and says so when that was not read (#1422)", { skip: needsDeps }, async () => {
 	const at = 1_800_000_000_000;
 	const volumes = [{ id: "docker", read: true, free: 1, total: 100 }];
-	const record = (hold) => JSON.stringify({ v: 1, at, settings: { low: 15, critical: 5, cacheHours: 72 }, state: hold ? "nothing-left" : "ok", hold, volumes, usage: null, images: null, last: null });
+	const record = (hold) => JSON.stringify({ v: 1, at, settings: { low: 15, critical: 5, lowGb: 30, criticalGb: 10, cacheHours: 72 }, state: hold ? "nothing-left" : "ok", hold, volumes, usage: null, images: null, last: null });
 	const run = async (mget) => {
 		let output = "";
 		const asked = [];
@@ -387,7 +387,7 @@ test("status names a machine that takes no job because of its disk, and says so 
 	};
 	const hold = { cause: "disk", scope: "host", reason: "disk-critical", since: at - 60_000, volumes: ["docker"] };
 	const held = await run(async (keys) => keys.map((k) => record(k.endsWith("mini1") ? hold : null)));
-	assert.deepEqual(held.diskHolds, [{ host: "mini1", reason: "disk-critical", since: new Date(at - 60_000).toISOString(), volumes: ["docker"] }]);
+	assert.deepEqual(held.diskHolds, [{ host: "mini1", reason: "disk-critical", since: new Date(at - 60_000).toISOString(), volumes: ["docker"], text: "Docker's own disk has 1% free" }]);
 	assert.equal(held.pausedState, false, "no queue is paused for it");
 	assert.equal("diskHolds" in (await run(async (keys) => keys.map(() => null))), false, "a fleet with room says nothing new");
 	assert.equal((await run(async () => { throw new Error("down"); })).diskHolds, null, "not read is never none");

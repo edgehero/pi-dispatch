@@ -1042,12 +1042,14 @@ test("PI_DOCTOR_INTERVAL_HOURS: 24 by default, 0 is off, a week is the ceiling, 
 	}
 });
 
-test("the disk's three numbers: 15, 5 and 72 by default, 0 turns a mark off, and nothing else reads (issue #1422)", () => {
+test("the disk's numbers: 15% or 30 GB, 5% or 10 GB and 72 hours by default, 0 turns a mark off, and nothing else reads (issue #1422)", () => {
 	const of = (env) => { const c = loadConfig(env); return [c.diskLowPercent, c.diskCriticalPercent, c.buildCacheKeepHours]; };
 	assert.deepEqual(of({}), [15, 5, 72]);
+	const gb = (env) => { const c = loadConfig(env); return [c.diskLowGb, c.diskCriticalGb]; };
+	assert.deepEqual([gb({}), gb({ PI_DISK_LOW_GB: "0", PI_DISK_CRITICAL_GB: "4" })], [[30, 10], [0, 4]]);
 	assert.deepEqual(of({ PI_DISK_LOW_PERCENT: "0", PI_DISK_CRITICAL_PERCENT: "0", PI_BUILD_CACHE_KEEP_HOURS: "1" }), [0, 0, 1]);
 	assert.deepEqual(of({ PI_DISK_LOW_PERCENT: "", PI_DISK_CRITICAL_PERCENT: "50", PI_BUILD_CACHE_KEEP_HOURS: "8760" }), [15, 50, 8760]);
-	for (const [key, bad] of [["PI_DISK_LOW_PERCENT", ["51", "-1", "5%", "1.5"]], ["PI_DISK_CRITICAL_PERCENT", ["51", "-1", "x"]], ["PI_BUILD_CACHE_KEEP_HOURS", ["0", "8761", "3d"]]]) {
+	for (const [key, bad] of [["PI_DISK_LOW_PERCENT", ["51", "-1", "5%", "1.5"]], ["PI_DISK_CRITICAL_PERCENT", ["51", "-1", "x"]], ["PI_DISK_LOW_GB", ["-1", "1.5", "30GB", "100001"]], ["PI_DISK_CRITICAL_GB", ["-1", "x"]], ["PI_BUILD_CACHE_KEEP_HOURS", ["0", "8761", "3d"]]]) {
 		for (const value of bad) assert.throws(() => loadConfig({ [key]: value }), new RegExp(key), `refused: ${key}=${value}`);
 	}
 });

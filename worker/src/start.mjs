@@ -66,6 +66,7 @@ import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDra
 import { consoleDraftOf } from "./console-answer.mjs";
 import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
+import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
 import { jobStateNow } from "./host-lost.mjs";
@@ -2200,7 +2201,7 @@ export async function startWorker(
 	// big to walk in 20 s is skipped (`timeout`) and the run goes on, with its exit checkpoint as the fallback; 60 s of
 	// freeze per checkpoint would be long enough for a provider to drop the stream the agent is waiting on.
 	const forkStore = config.sessionsDir ? createForkStore({ dir: join(config.sessionsDir, ".fork-sources"), now, hostName: durableHost, hostQueue }) : null;
-	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 } }) : null;
+	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 }, minFree: (total) => checkpointFloor(total, { critical: config.diskCriticalPercent, criticalGb: config.diskCriticalGb }) }) : null;
 	const runCheckpointer =
 		workspaceCheckpointer && typeof runCheckpointModule?.makeRunCheckpointer === "function"
 			? runCheckpointModule.makeRunCheckpointer({ forkStore, checkpointer: workspaceCheckpointer, redis, hostName: durableHost, hostQueue, now, log })
@@ -4697,7 +4698,8 @@ export async function startWorker(
 		reapSandboxes: (options) => reapSandboxes(options),
 		reapRunFiles: async (options) => { await reapArtifacts(options); await reapResidentPages(options); },
 		supervisor: () => madeWorker?.consumerSupervisor,
-		notice: () => onFailure?.({ jobId: "host-disk", outcome: "failed", reason: DISK_HOLD_REASON }),
+		// The hook's words are tokens alone (on-failure.mjs), so the disk is named in the first.
+		notice: ({ volumes }) => { for (const id of volumes) onFailure?.({ jobId: `host-disk-${id}`, outcome: "failed", reason: DISK_HOLD_REASON }); },
 		tell: (job) => comment({ ...job.data, id: job.id }, HOST_FAULT_COMMENT),
 		giveUp: (job, _entry, why) => failLost(job, why),
 		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),

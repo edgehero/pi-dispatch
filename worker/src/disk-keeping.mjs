@@ -4,12 +4,15 @@
  *
  * WHAT A PLAN NEEDS TO KNOW, each read whole or not at all: the triggers file (every entry and resident, one switched off
  * included), the manifests of every kept sandbox, the jobs in line on this machine's queues and the ones that wait for it
- * to be well, the open questions, and the tasks that are not over. One that does not read means that no image goes.
+ * to be well, the open questions, and the tasks that are not over. One that is missing, does not read or is half read means
+ * that no image goes: a folder that is not there may be a disk that is not mounted. The one exception is a triggers file
+ * this worker started without. What another deployment on the same Docker names is asked of that Docker (`exchange`).
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { makeCutShort, makeDiskDocker, makeDockerExec } from "./disk-docker.mjs";
-import { DISK_TTL_S, diskKey, makeDiskGuard, parseDiskRecord, treeBytes } from "./disk-guard.mjs";
+import { DISK_HELD_TTL_S, DISK_TTL_S, diskHeldKey, diskKey, makeDiskGuard, parseDiskHeld, treeBytes } from "./disk-guard.mjs";
 import { readImagePlan } from "./disk-plan.mjs";
 import { hostRetryKey, parseLost } from "./host-lost.mjs";
 import { makeHostOutage } from "./host-outage.mjs";
@@ -26,21 +29,27 @@ export const SANDBOX_YOUNG_MS = 10 * 60_000;
 const USAGE_BUDGET_MS = 10_000;
 /** How often the jobs this machine lost are looked at. */
 const LOST_TURN_MS = 30_000;
+const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** The kept runs of `sandboxDir`: `[{ name, manifest, bytes? }]`, or null where one could not be read for a moment. */
+/**
+ * The kept runs of `sandboxDir`: `[{ name, manifest, whole }]`, `whole` false for one whose manifest is missing or does not
+ * read; null where the folder, which the worker makes as it starts, is not there or could not be read for a moment.
+ */
 export function keptRuns(sandboxDir, { fs = nodeFs } = {}) {
 	let names;
 	try {
 		names = fs.readdirSync(sandboxDir);
-	} catch (error) {
-		return error?.code === "ENOENT" ? [] : null;
+	} catch {
+		return null;
 	}
 	const out = [];
 	for (const name of names) {
 		if (isSandboxTombstone(name)) continue;
 		const read = readRetained(fs, join(sandboxDir, name));
 		if (read.transient) return null;
-		out.push({ name, manifest: read.manifest ?? null });
+		const manifest = object(read.manifest) ? read.manifest : null;
+		if (manifest === null) try { if (!fs.lstatSync(join(sandboxDir, name)).isDirectory()) continue; } catch (error) { if (error?.code === "ENOENT") continue; return null; }
+		out.push({ name, manifest, whole: manifest !== null });
 	}
 	return out;
 }
@@ -73,15 +82,15 @@ export async function sandboxHoldsNow({ questions, now }) {
 }
 
 /** What names an image now (`namedImages`' parts), or `{ unread }` with the part that did not read. */
-export async function readReferences({ jobImage, triggersPath, sandboxDir, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
+export async function readReferences({ jobImage, triggersPath, startedWithoutTriggers = false, sandboxDir, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
 	let doc = { triggers: [], residents: {} };
 	if (triggersPath) {
 		let text = null;
-		try { text = fs.readFileSync(triggersPath, "utf8"); } catch (error) { if (error?.code !== "ENOENT") return { unread: "triggers" }; }
+		try { text = fs.readFileSync(triggersPath, "utf8"); } catch (error) { if (error?.code !== "ENOENT" || !startedWithoutTriggers) return { unread: "triggers" }; }
 		if (text !== null) try { doc = parseTriggersDocument(text, triggersPath); } catch { return { unread: "triggers" }; }
 	}
 	const kept = sandboxDir ? keptRuns(sandboxDir, { fs }) : [];
-	if (kept === null) return { unread: "sandboxes" };
+	if (kept === null || kept.some((r) => !r.whole)) return { unread: "sandboxes" };
 	const queued = [];
 	try {
 		for (const queue of queues) {
@@ -143,22 +152,37 @@ export async function readUsageNow({ plan, docker, cacheHours, sandboxDir, reten
 	];
 }
 
+/**
+ * Who this worker is among the deployments on one Docker: `list` for its folder, whose image list its workers share, and
+ * `by` for itself. By the folder's path and file number, never by the machine's name, which a laptop changes by itself.
+ */
+export function deploymentOf(dir, worker, { fs = nodeFs } = {}) {
+	const digest = (...parts) => createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 16);
+	const list = digest(fs.realpathSync(dir), String(fs.statSync(dir).ino));
+	return { list, by: digest(list, worker) };
+}
+
 export function makeDiskKeeping({
 	config, redis, deployDir, triggersPath, queues, queueOf, questions, folderTasks = null, newTasks = null, backends, containerGone = backends.containerGone, podmanRoot = null, dockerEnv,
 	reapSandboxes, reapRunFiles, supervisor, activity, notice, tell, giveUp, afterRetry, log, now = () => Date.now(),
 	// Seams, for the lab and the tests: the CLI runner (its daemon's address with it) and the guard's own.
-	exec = makeDockerExec({ env: dockerEnv }), execPodman = makeDockerExec({ bin: "podman" }), guardSeams = {},
+	exec = makeDockerExec({ env: dockerEnv }), execPodman = makeDockerExec({ bin: "podman" }), guardSeams = {}, fs = nodeFs,
 }) {
 	const host = config.workerName;
-	const settings = { low: config.diskLowPercent, critical: config.diskCriticalPercent, cacheHours: config.buildCacheKeepHours };
+	const settings = { low: config.diskLowPercent, critical: config.diskCriticalPercent, lowGb: config.diskLowGb, criticalGb: config.diskCriticalGb, cacheHours: config.buildCacheKeepHours };
 	const docker = config.backends.includes("local") ? makeDiskDocker({ exec, image: config.jobImage, now }) : null;
 	const lostJobs = async () => {
 		const rows = Object.values(await redis.hgetall(hostRetryKey(host))).map(parseLost).filter(Boolean);
 		return (await Promise.all(rows.map((r) => queueOf(r.queue).getJob(r.id)))).filter(Boolean);
 	};
 	const record = () => readImageRecord(deployDir);
-	const references = () => readReferences({ jobImage: config.jobImage, triggersPath, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
-	const readPlan = docker ? () => readImagePlan({ docker, record, references }) : null;
+	// Until the first time it is there: one that went since is a file that is missing.
+	let withoutTriggers = Boolean(triggersPath) && !fs.existsSync(triggersPath);
+	const references = () => {
+		withoutTriggers &&= !fs.existsSync(triggersPath);
+		return readReferences({ jobImage: config.jobImage, triggersPath, startedWithoutTriggers: withoutTriggers, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
+	};
+	const readPlan = docker ? () => readImagePlan({ docker, record, references, deployment: deploymentOf(deployDir, config.workerNameDeclared ? host : "", { fs }) }) : null;
 	const holds = () => sandboxHoldsNow({ questions, now });
 	const goneOf = (name, venue, options) => containerGone(name, { backend: venue }, options);
 	const outage = makeHostOutage({
@@ -176,14 +200,15 @@ export function makeDiskKeeping({
 	const guard = makeDiskGuard({
 		settings, docker, readPlan, log, now, activity, supervisor, notice, reapSandboxes, reapRunFiles,
 		paths: [
-			{ id: "jobs", path: config.jobsDir }, { id: "sandboxes", path: config.sandboxDir }, { id: "logs", path: config.logsDir }, { id: "artifacts", path: config.artifactsDir },
+			{ id: "jobs", path: config.jobsDir }, { id: "sandboxes", path: config.sandboxDir }, { id: "logs", path: config.logsDir }, { id: "artifacts", path: config.artifactsDir }, { id: "checkpoints", path: config.checkpointsDir },
 			...(podmanRoot ? [{ id: "podman", path: podmanRoot }] : []),
 		].filter((p) => typeof p.path === "string" && p.path !== ""),
 		sandboxHolds: holds,
 		forget: (gone) => { forgetImages({ dir: deployDir, gone }); },
 		readUsage: ({ plan }) => readUsageNow({ plan, docker, cacheHours: settings.cacheHours, sandboxDir: config.sandboxDir, retentionHours: config.sandboxRetentionHours, runDirs: [config.logsDir, config.artifactsDir].filter(Boolean), holds }),
 		publish: (row) => redis.set(diskKey(host), JSON.stringify(row), "EX", DISK_TTL_S),
-		readPrevious: async () => parseDiskRecord(await redis.get(diskKey(host))),
+		readHeld: async () => parseDiskHeld(await redis.get(diskHeldKey(host))),
+		writeHeld: (row) => redis.set(diskHeldKey(host), JSON.stringify(row), "EX", DISK_HELD_TTL_S),
 		afterLook: () => void outage.look(),
 		...guardSeams,
 	});

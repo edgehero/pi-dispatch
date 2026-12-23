@@ -30,7 +30,78 @@ test("Docker's disk is read by a helper that has no network, no mount and pulls 
 test("a daemon with no room says so; every other failure is not read", async () => {
 	// The daemon's own words, from the lab (docker 27.5.1).
 	assert.deepEqual(await docker([["run", no("docker: Error response from daemon: write /var/lib/docker/overlay2/6dd8-init/.tmp-link2933493178: no space left on device.\nSee 'docker run --help'.", 125)], ["rm", ok()]]).d.free(), { full: true });
-	for (const answer of [no("docker: Error response from daemon: No such image: pi-job:latest", 125), no("Cannot connect to the Docker daemon", 1), silent, ok("nonsense"), ok(DF.replace("614400", "0"))]) assert.equal(await docker([["run", answer], ["rm", ok()]]).d.free(), null);
+	for (const answer of [no("Cannot connect to the Docker daemon", 1), silent, ok("nonsense"), ok(DF.replace("614400", "0"))]) assert.equal(await docker([["run", answer], ["rm", ok()]]).d.free(), null);
+});
+
+test("without the job image any other image that has a df measures the disk, and a daemon with none says so", async () => {
+	const GONE = no("Unable to find image 'pi-job:latest' locally\ndocker: Error response from daemon: No such image: pi-job:latest.", 125);
+	const NO_DF = no('docker: Error response from daemon: failed to create task: exec: "df": executable file not found in $PATH: unknown.', 127);
+	const by = { "pi-job:latest": GONE, [id(1)]: NO_DF, [id(2)]: ok(DF) };
+	const run = (args) => by[args[args.indexOf("--entrypoint") + 2]] ?? GONE;
+	const { d, calls } = docker([["run", run], ["rm", ok()], ["image ls", () => ok(Object.keys(by).slice(1).join("\n"))]]);
+	assert.deepEqual(await d.free(), { totalBytes: 614400 * 1024, availableBytes: 609960 * 1024 });
+	const before = calls.length;
+	await d.free();
+	assert.equal(calls.slice(before).filter((c) => c.startsWith("run")).length, 2, "the one that measured is asked next");
+	delete by[id(2)];
+	assert.deepEqual(await d.free(), { unmeasured: true });
+	delete by[id(1)];
+	assert.deepEqual(await d.free(), { unmeasured: true });
+	assert.equal(await docker([["run", GONE], ["rm", ok()], ["image ls", silent]]).d.free(), null, "a daemon that stopped answering is not read");
+});
+
+test("two looks at once are one reading: the helper has one name", async () => {
+	const { d, calls } = docker([["run", ok(DF)]]);
+	const [a, b] = await Promise.all([d.free(), d.free()]);
+	assert.deepEqual([a, calls.length], [b, 1]);
+});
+
+/** Volumes as a daemon keeps them, for `exchange`. */
+function volumes(over = {}) {
+	const kept = new Map();
+	const answer = async (args) => {
+		const line = args.join(" ");
+		for (const [start, got] of Object.entries(over)) if (line.startsWith(start) && got()) return got();
+		if (line.startsWith("volume ls")) return ok([...kept].filter(([, l]) => l["dev.pi-dispatch.deployment"]).map(([n]) => n).join("\n"));
+		if (line.startsWith("volume inspect")) return args.slice(4).every((n) => kept.has(n)) ? ok(args.slice(4).map((name) => JSON.stringify({ name, labels: kept.get(name) })).join("\n")) : no("Error response from daemon: get x: no such volume");
+		if (line.startsWith("volume create")) { kept.set(args.at(-1), Object.fromEntries(args.flatMap((a, i) => (args[i - 1] === "--label" ? [[a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]] : [])))); return ok(); }
+		if (line.startsWith("volume rm")) { for (const n of args.slice(2)) kept.delete(n); return ok(); }
+		throw new Error(line);
+	};
+	return { kept, as: (by, list = by) => { const d = makeDiskDocker({ image: "x", exec: answer }); return (named, recorded = []) => d.exchange({ by, list, named, recorded }); } };
+}
+test("deployments on one daemon say which images they name and pulled, and read each other's", async () => {
+	const v = volumes(), a = v.as("aaaa"), b = v.as("bbbb"), sibling = v.as("cccc", "aaaa");
+	assert.deepEqual([...(await a([id(1)], [id(1), id(2)]))], []);
+	assert.deepEqual([...(await b([id(3)], [id(4)]))].sort(), [id(1), id(2)]);
+	assert.deepEqual([...(await a([id(1)], [id(1), id(2)]))].sort(), [id(3), id(4)]);
+	assert.equal(v.kept.size, 2);
+	const names = [...v.kept.keys()];
+	await b([id(3)], [id(4)]);
+	assert.deepEqual([...v.kept.keys()], names, "nothing changed, nothing written");
+	await b([id(5)], []);
+	assert.deepEqual([[...(await a([id(1)], []))], v.kept.size], [[id(5)], 2], "one volume each");
+	// Two workers of one folder have one image list: only what each names holds for the other.
+	await a([id(1)], [id(1), id(2)]);
+	assert.deepEqual([...(await sibling([id(6)], [id(2)]))].sort(), [id(1), id(5)]);
+});
+test("what another deployment says that does not read is not known, and a full disk still hears the others", async () => {
+	const v = volumes(), a = v.as("aaaa");
+	await v.as("bbbb")([id(3)]);
+	const [[name, labels]] = v.kept;
+	v.kept.set(name, { ...labels, "dev.pi-dispatch.images-named": "sha512:zz" });
+	assert.equal(await a([id(1)]), null);
+	v.kept.set(name, { "dev.pi-dispatch.deployment": "x" });
+	assert.equal(await a([id(1)]), null, "one that says only that it is there");
+	v.kept.set(name, labels);
+	for (const [start, got] of [["volume ls", silent], ["volume inspect", no("no such volume")]]) {
+		const w = volumes({ [start]: () => got });
+		w.kept.set(name, labels);
+		assert.equal(await w.as("aaaa")([id(1)]), null, start);
+	}
+	const full = volumes({ "volume create": () => no("no space left on device") });
+	full.kept.set(name, labels);
+	assert.deepEqual([...(await full.as("aaaa")([id(1)]))], [id(3)]);
 });
 
 test("a helper that may be left over is removed by its own name before the next one", async () => {
