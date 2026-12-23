@@ -238,6 +238,12 @@ test("#1308 read from the stores: this host's files and the other host's mirror 
 	writeFileSync(join(big, "big.json"), JSON.stringify({ ...recordOf(RUNS[0]), jobId: "big", pad: "x".repeat(300 * 1024) }));
 	assert.deepEqual((await read({ logsDir: big })).totals.reasons, ["run-history-partial"], "a record too large to read may be a run of a pull request shown");
 	assert.deepEqual((await read({}, { mirrorSince: NOW - 5 * DAY })).totals.reasons, ["run-history-partial"], "this host's files reach back further than the other host's mirror");
+	// One host alone, its mirror younger than its files: every run is in the files, so nothing is missing.
+	const mine = RECORDS.map((r) => ({ ...r, host: "alpha" }));
+	const late = { mirrored: mine.filter((r) => Date.parse(r.endedAt) > NOW - 10 * DAY), mirrorSince: NOW - 10 * DAY };
+	for (const localHost of ["alpha", null]) assert.deepEqual((await read({ logsDir: alphaFiles(mine), localHost }, late)).totals, HAND, `this host is ${localHost}`);
+	const second = { ...late, mirrored: [...late.mirrored, { ...REVIEW, jobId: "other", host: "beta", target: `${W}#99`, endedAt: new Date(NOW - DAY).toISOString() }] };
+	assert.deepEqual((await read({ logsDir: alphaFiles(mine) }, second)).totals.reasons, ["run-history-partial"], "another host is named, and its older runs are in no source");
 	const alone = await readOutcomes({ redis: storesOf({ mirrored: [] }), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW });
 	assert.deepEqual([alone.totals.pullRequests, alone.totals.reasons.includes("run-records-missing")], [12, true], "the other host's outcomes are there; what its runs cost is not");
 });

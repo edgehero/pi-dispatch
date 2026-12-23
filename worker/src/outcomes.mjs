@@ -211,7 +211,7 @@ function numbersOf(rows, pulls) {
 /**
  * The report, from what was read. PURE: `nowMs` is the clock, `coverage.fromMs` the instant every source reaches back to and
  * `coverage.touchFromMs` the touch index's own, and `coverage.mirrorFromMs` where the other hosts' runs begin when that is
- * later than was asked for (absent when it is not). `filters` holds any of the dimensions (`project` as the Zero touch report
+ * later than was asked for (absent when it is not, or when no other host is named). `filters` holds any of the dimensions (`project` as the Zero touch report
  * reads it, `~` for runs of no project). `{ version, windowDays, coverage, totals, groups, pulls, rows }`; `totals.partial` is
  * whether any number in it may be short, for the window or for the reasons it names.
  */
@@ -310,9 +310,12 @@ export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, 
 	const historyFrom = Math.min(local?.fromMs ?? Infinity, mirror?.fromMs ?? Infinity);
 	if (historyFrom === Infinity) reasons.push("run-history-unavailable");
 	else if (runs.coverage.skipped > 0 || runs.coverage.newerSkipped > 0 || runs.mirrorState.startsWith("unreachable")) reasons.push("run-history-partial");
+	// This host's runs are whole in its own files, so a young mirror hides nothing unless another host is named.
+	const own = localHost === null ? runs.coverage.localHosts : [localHost];
+	const others = local === null || [...runs.coverage.localHosts, ...(mirror?.hosts ?? [])].some((host) => !own.includes(host));
 	const report = computeOutcomes({
 		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters,
-		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
+		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated && others ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
 	});
 	return { ...report, state: "ready" };
 }
