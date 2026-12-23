@@ -22694,6 +22694,43 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   place of `jobId`) answer that as `{ error: "host-earlier" }` for a resident's request, since a request they built is
   one every host of this release takes, and the console says "that host runs an earlier version". A run's request and
   its answers are byte for byte what they were.
+- **The list (AMENDED 2026-12-23, #1271)**: what this host keeps, newest first, a page of entries at a time, for the
+  console's Kept pages. It is the one request with no subject, since it asks which subjects there are:
+  ```
+  { "id": "<32 lowercase hex>", "op": "list", "limit": <1..100>, "after"?: { "at": "<ISO time>", "run" | "resident": "<whose>", "name": "<name>" }, "operator"?: true }
+  ```
+  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": <bool>, "unread": <int> } }`. An entry is
+    `{ "run" | "resident", "name", "size", "type", "at", "until" }`: whose file it is, its name, its size and type as the
+    manifest says them, `at` when it was kept (a run's `createdAt`, a resident's file's `changedAt`) and `until` its
+    `keepUntil`, null where none is set. A resident's file that its resident no longer holds also says `"left": true`; one
+    a run's request named says `"request": true`. Never a digest, so a list alone asks for no chunk, and never a path, a
+    folder's name, a drop count, or a word on a file the asker may not see. `more` says entries past this page exist, `cut`
+    that the host stopped at a bound below, so what it lists may not be all it keeps, and `unread` counts the folders whose
+    manifest it could not take. No store at all is an empty list: that host kept nothing.
+  - **Order and paging**: `at` newest first, then whose (`resident:<name>` before `run:<id>`, by the letters), then the
+    name. `after` is the last entry a reader holds, and the page starts at the first entry behind it, so a file kept
+    meanwhile moves no page and one that went skips nothing. Stateless as the rest: each page reads the store again.
+  - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 20000 names of the store looked at (`NAMES_MAX`),
+    the 2000 newest folders by their own time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of
+    manifests in all (`BYTES_MAX`), each manifest within its own 256 KiB. One list at a time a host
+    (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the next is `host-busy`, so a list never holds every slot a
+    download needs. A page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
+  - **How the host reads it**: it names every folder itself, from its own store. A run's folder is one whose name
+    `ARTIFACT_RUN_DIR_RE` takes, a resident's one under `.residents/` that `residentPagesDirOf` takes, so a folder being
+    written or removed (`.tmp-`, `.reap-`), a folder change and anything else are passed by. Each is held to the rules
+    above: a plain folder and no link, its manifest opened without following one, bounded, rebuilt, and naming the very
+    folder it lies in (a run whose `jobId` names another folder is counted `unread`, as is a link). It opens nothing under
+    `files/`: whether the bytes are still there is asked when a person opens one.
+  - **Who may ask**: a host has no roles, so the console keeps them. `operator: true`, which this release's console sends
+    for an operator's page alone, adds the files a request named (#1405). Without it such a file is left out whole and
+    nothing in the answer says that one was. The console's page is a viewer's too and never an agent token's.
+  - **The reader** (`readHostArtifactsList`) rebuilds every entry (`keptEntryOf`): exactly the keys above, whose and name in
+    their charsets, a known type, times as ISO times. A page longer than it asked for, out of order, with an entry not
+    behind `after`, or with a `request` entry it did not ask for as an operator is `artifacts-unreadable` whole, so no
+    part of an answer that breaks a rule is drawn. Whose host an entry is comes from the host asked and never from the
+    answer, and a file opened from the list is asked of that host by the rules above.
+  - **An earlier worker** knows no `list` and answers `invalid-request`, which the reader says as `host-earlier`; one from
+    before the channel does not answer (`host-unavailable`).
 - **Producer**: the worker (`serveArtifacts`, `worker/src/artifacts-channel.mjs`), started by `start.mjs` beside the
   history service, on the channel of its name (`PI_WORKER_NAME`, else the name the worker gives itself) and reading
   `PI_ARTIFACTS_DIR`. Boot never waits for it: a subscription that fails or takes over five seconds logs
@@ -22704,8 +22741,9 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   an attempt after a failure holds, with `failedAttempts` and `waitedSeconds`, counts only. Before, a subscription that
   failed at boot was never tried again, and the host answered no artifacts request until it restarted. Shutdown ends a
   pending wait and closes a subscription that held, once. **Consumer**: the console
-  (`readHostArtifactsManifest`, `openHostArtifactTransfer`, exported as `@edgehero/pi-dispatch/artifacts-channel`), for
-  the run page's artifacts card and its file route (`admin/src/read-model.mjs`, `admin/src/console/artifact-api.mjs`).
+  (`readHostArtifactsManifest`, `openHostArtifactTransfer`, `readHostArtifactsList`, exported as
+  `@edgehero/pi-dispatch/artifacts-channel`), for the run page's artifacts card, Runs > Kept pages and the file route
+  (`admin/src/read-model.mjs`, `admin/src/console/artifact-api.mjs`).
 - **Transport**: pub/sub on the deployment's existing authenticated Valkey connection: no key, nothing retained, no job
   queued, no listener on the host's network. Requests on `artifacts:request:<host>` (`<host>` in the worker name
   charset, `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`), replies on `artifacts:reply:<nonce>`.
@@ -22754,8 +22792,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   `artifacts-unreadable` unless the request also holds `"operator": true`, which this release's console sends only for an
   operator and only for a marked file: an earlier host knows no such key and answers `invalid-request`, and never holds such
   a file but after a rollback, when it refuses that manifest too. Every other request is byte for byte what it was.
-- **Never crosses it**: a path, a folder listing, a name the manifest does not list, the run record, or anything but a
-  run's rebuilt manifest and the bytes of a file it lists. No file passes whole: no key holds a byte of one and no
+- **Never crosses it**: a path, a folder's name, a name the manifest does not list, the run record, or anything but a
+  rebuilt manifest, the bytes of a file it lists and, since #1271, the entries of the list above. No file passes whole: no key holds a byte of one and no
   message more than one chunk.
 - **Trust**: any client of the deployment's Valkey can ask a host for a kept file and can subscribe to any reply
   channel, exactly as with the history channel and the transcript streams; the nonce keeps replies apart, it does not
@@ -22770,10 +22808,12 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   the real collector wrote, larger than two chunks and empty; offsets; names; the request's shape; a link at the run's
   folder, `files/`, the manifest and the file; digest, size and kind drift; another job's manifest; the fifth request;
   `close`; each rule of both readers; one round trip through a real Valkey under `VALKEY_TEST_URL`),
+  `worker/test/artifacts-list.test.mjs` (the list: its order and pages, each bound, marked files for each asker, links and
+  manifests that name another folder, each rule of its reader, and the release before it answering `host-earlier`),
   `worker/test/start-wiring.test.mjs` (served from boot under the worker's name from `PI_ARTIFACTS_DIR`, closed by
   the shutdown), `worker/test/backup-doc.test.mjs` (both prefixes are channels, never keys).
-- **Location**: worker/src/artifacts-channel.mjs -> serveArtifacts, readHostArtifactsManifest,
-  openHostArtifactTransfer, ARTIFACTS_* constants.
+- **Location**: worker/src/artifacts-channel.mjs -> serveArtifacts, listKeptFiles, readHostArtifactsList,
+  readHostArtifactsManifest, openHostArtifactTransfer, keptOrder, ARTIFACTS_* constants.
 
 ## INT-MODEL-POOL-CHECK-JOB
 
@@ -23753,3 +23793,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-23 (#1271, the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**: NEW bullet "The list", `op: "list"`: what a host keeps, newest first, a page of entries behind the last one held; its bounds, its order, that the host names every folder itself, that a file a request named is left out whole unless an operator asks, and that an earlier worker reads as `host-earlier`. "Never crosses it" says entries cross and a folder's name does not. The manifest and chunk requests are byte for byte what they were; no key, record, store or version changes. |
