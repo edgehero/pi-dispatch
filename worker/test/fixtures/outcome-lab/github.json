@@ -1,0 +1,749 @@
+{
+ "forge": "github.com",
+ "measured": "2026-12-23",
+ "repository": "edgehero/roadmap-lab-web, a private scratch repository: pull requests 20 to 33, made, merged and taken back in the lab; its default branch ends as it began",
+ "maker": "the repository owner with a personal token; the jobs App token production mints reads the same routes",
+ "note": "Issue #1308: the outcome follower's reads as the real routes answered, each trimmed to the fields the readers read. `merges` is each merge, how it was taken back, and whether any commit on the default branch then names the merge commit after `This reverts commit`. GitHub's own Revert of a merge made as a merge commit writes `Revert \"<title>\"` and no commit id at all (pull requests 20 and 29), however the revert is merged. The squash default of the repository is COMMIT_MESSAGES; one that writes the pull request's text instead was not measured.",
+ "merges": [
+  {
+   "pr": 20,
+   "style": "merge",
+   "mergeCommit": "bfa4424d17b1c544cd23df0c074ea005db1359da",
+   "revertPr": 23,
+   "revertedBy": "github",
+   "revertMergedBy": "merge",
+   "namesTheMergeCommit": false
+  },
+  {
+   "pr": 21,
+   "style": "squash",
+   "mergeCommit": "0a4fca5f4530a53b833e03becdaf374699431672",
+   "revertPr": 24,
+   "revertedBy": "github",
+   "revertMergedBy": "squash",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 22,
+   "style": "rebase",
+   "mergeCommit": "ad48b21094ac8ec71ddc237515d809136c3fc6f0",
+   "revertPr": 25,
+   "revertedBy": "github",
+   "revertMergedBy": "squash",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 26,
+   "style": "squash",
+   "mergeCommit": "787cdff0bef6572777b47f474f1e59d4842184f0",
+   "revertPr": 30,
+   "revertedBy": "git revert",
+   "revertMergedBy": "rebase",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 27,
+   "style": "merge",
+   "mergeCommit": "9f9d1bf5df3df629ecd9dd48909461638cf76eb0",
+   "revertPr": 31,
+   "revertedBy": "git revert -m 1",
+   "revertMergedBy": "squash",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 28,
+   "style": "rebase",
+   "mergeCommit": "36fb493b8bd04f3a9a0638221046968641b317cb",
+   "revertPr": 32,
+   "revertedBy": "git revert",
+   "revertMergedBy": "merge",
+   "namesTheMergeCommit": true
+  },
+  {
+   "pr": 29,
+   "style": "merge",
+   "mergeCommit": "455e1c88bac932f5a8e529895e9bffb7489850ce",
+   "revertPr": 33,
+   "revertedBy": "github",
+   "revertMergedBy": "rebase",
+   "namesTheMergeCommit": false
+  }
+ ],
+ "calls": [
+  {
+   "label": "tip-present",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/branches/outcome-a",
+   "status": 200,
+   "answer": {
+    "commit": {
+     "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50"
+    }
+   }
+  },
+  {
+   "label": "tip-absent",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/branches/pi/issue-9999",
+   "status": 404,
+   "answer": {
+    "message": "Branch not found"
+   }
+  },
+  {
+   "label": "open-pr",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/20",
+   "status": 200,
+   "answer": {
+    "number": 20,
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "created_at": "2026-12-23T14:28:46Z",
+    "merged_at": null,
+    "closed_at": null,
+    "merge_commit_sha": "f468e6781f3fe5b102bcd294f3af5fdacb89eb81",
+    "changed_files": 2,
+    "mergeable": true,
+    "mergeable_state": "clean",
+    "user": {
+     "id": 6673123
+    },
+    "head": {
+     "ref": "outcome-a",
+     "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "list-open",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls?head=edgehero:outcome-a&state=all&per_page=10",
+   "status": 200,
+   "answer": [
+    {
+     "number": 20,
+     "state": "open",
+     "draft": false,
+     "created_at": "2026-12-23T14:28:46Z",
+     "merged_at": null,
+     "closed_at": null,
+     "merge_commit_sha": "f468e6781f3fe5b102bcd294f3af5fdacb89eb81",
+     "user": {
+      "id": 6673123
+     },
+     "head": {
+      "ref": "outcome-a",
+      "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50",
+      "repo": {
+       "full_name": "edgehero/roadmap-lab-web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ]
+  },
+  {
+   "label": "files",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/20/files?per_page=100",
+   "status": 200,
+   "answer": [
+    {
+     "filename": ".github/workflows/notes-check.yml",
+     "status": "added"
+    },
+    {
+     "filename": "notes/a.md",
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "label": "files-paged",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/20/files?per_page=1",
+   "status": 200,
+   "link": true,
+   "answer": [
+    {
+     "filename": ".github/workflows/notes-check.yml",
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "label": "merged-merge-at-once",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/20",
+   "status": 200,
+   "answer": {
+    "number": 20,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:28:46Z",
+    "merged_at": "2026-12-23T14:29:11Z",
+    "closed_at": "2026-12-23T14:29:11Z",
+    "merge_commit_sha": "bfa4424d17b1c544cd23df0c074ea005db1359da",
+    "changed_files": 2,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "user": {
+     "id": 6673123
+    },
+    "merged_by": {
+     "id": 6673123
+    },
+    "head": {
+     "ref": "outcome-a",
+     "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-squash-at-once",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/21",
+   "status": 200,
+   "answer": {
+    "number": 21,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:28:51Z",
+    "merged_at": "2026-12-23T14:29:14Z",
+    "closed_at": "2026-12-23T14:29:15Z",
+    "merge_commit_sha": "0a4fca5f4530a53b833e03becdaf374699431672",
+    "changed_files": 1,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "user": {
+     "id": 6673123
+    },
+    "merged_by": {
+     "id": 6673123
+    },
+    "head": {
+     "ref": "outcome-b",
+     "sha": "2fe9cbbe8b085ad702cd0d75568cb2a7fef64444",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "merged-rebase-at-once",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/22",
+   "status": 200,
+   "answer": {
+    "number": 22,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "created_at": "2026-12-23T14:28:56Z",
+    "merged_at": "2026-12-23T14:29:18Z",
+    "closed_at": "2026-12-23T14:29:18Z",
+    "merge_commit_sha": "ad48b21094ac8ec71ddc237515d809136c3fc6f0",
+    "changed_files": 1,
+    "mergeable": null,
+    "mergeable_state": "unknown",
+    "user": {
+     "id": 6673123
+    },
+    "merged_by": {
+     "id": 6673123
+    },
+    "head": {
+     "ref": "outcome-c",
+     "sha": "1637fc87de3ef17a6f9ce64442b709240b4684d5",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "checks-merge-A-at-once",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/commits/bfa4424d17b1c544cd23df0c074ea005db1359da/check-runs",
+   "status": 200,
+   "answer": {
+    "total_count": 1,
+    "check_runs": [
+     {
+      "name": "notes",
+      "status": "queued",
+      "conclusion": null
+     }
+    ]
+   }
+  },
+  {
+   "label": "checks-merge-A",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/commits/bfa4424d17b1c544cd23df0c074ea005db1359da/check-runs",
+   "status": 200,
+   "answer": {
+    "total_count": 1,
+    "check_runs": [
+     {
+      "name": "notes",
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   }
+  },
+  {
+   "label": "status-merge-A",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/commits/bfa4424d17b1c544cd23df0c074ea005db1359da/status",
+   "status": 200,
+   "answer": {
+    "state": "pending",
+    "total_count": 0,
+    "statuses": []
+   }
+  },
+  {
+   "label": "commits-since-all",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/commits?sha=main&since=2026-12-23T14:28:11Z&per_page=100",
+   "status": 200,
+   "answer": [
+    {
+     "sha": "978b35bce4add73b0c7cff36e72a22f65613bf5d",
+     "parents": [
+      {
+       "sha": "a3e93b8237cb64bd0245598b1bfd5d0b2a1cc8bf"
+      },
+      {
+       "sha": "0e09304a7300d46d0eed983c367a734d45e4783e"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request #23 from edgehero/revert-20-outcome-a\n\nRevert \"Add the first note\"",
+      "committer": {
+       "date": "2026-12-23T14:31:51Z"
+      }
+     }
+    },
+    {
+     "sha": "a3e93b8237cb64bd0245598b1bfd5d0b2a1cc8bf",
+     "parents": [
+      {
+       "sha": "a491ca82f7ad540a575044428d58c4288692bca2"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add note g\"",
+      "committer": {
+       "date": "2026-12-23T14:31:20Z"
+      }
+     }
+    },
+    {
+     "sha": "a491ca82f7ad540a575044428d58c4288692bca2",
+     "parents": [
+      {
+       "sha": "38936b516988482d9bd9f0bf20b550a934a9994e"
+      },
+      {
+       "sha": "fec2317b9789355e0b7381716d5003a218ed7021"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request #32 from edgehero/undo-f\n\nTake note f back",
+      "committer": {
+       "date": "2026-12-23T14:31:15Z"
+      }
+     }
+    },
+    {
+     "sha": "fec2317b9789355e0b7381716d5003a218ed7021",
+     "parents": [
+      {
+       "sha": "ca254ca3629859d56a28d9d3a182b7c3a3be75ce"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add note f\"\n\nThis reverts commit 02ad2a7a59ba7ca70cdba9135e927bc2ecf3f0e9.",
+      "committer": {
+       "date": "2026-12-23T14:31:10Z"
+      }
+     }
+    },
+    {
+     "sha": "ca254ca3629859d56a28d9d3a182b7c3a3be75ce",
+     "parents": [
+      {
+       "sha": "38936b516988482d9bd9f0bf20b550a934a9994e"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Extend note f\"\n\nThis reverts commit 36fb493b8bd04f3a9a0638221046968641b317cb.",
+      "committer": {
+       "date": "2026-12-23T14:31:10Z"
+      }
+     }
+    },
+    {
+     "sha": "38936b516988482d9bd9f0bf20b550a934a9994e",
+     "parents": [
+      {
+       "sha": "5466d93eb750d5ae8471e128c75be07160335899"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Merge pull request #27 from edgehero/outcome-e\" (#31)\n\nThis reverts commit 9f9d1bf5df3df629ecd9dd48909461638cf76eb0, reversing\nchanges made to 787cdff0bef6572777b47f474f1e59d4842184f0.",
+      "committer": {
+       "date": "2026-12-23T14:31:08Z"
+      }
+     }
+    },
+    {
+     "sha": "5466d93eb750d5ae8471e128c75be07160335899",
+     "parents": [
+      {
+       "sha": "455e1c88bac932f5a8e529895e9bffb7489850ce"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add note d (#26)\"\n\nThis reverts commit 787cdff0bef6572777b47f474f1e59d4842184f0.",
+      "committer": {
+       "date": "2026-12-23T14:31:00Z"
+      }
+     }
+    },
+    {
+     "sha": "455e1c88bac932f5a8e529895e9bffb7489850ce",
+     "parents": [
+      {
+       "sha": "36fb493b8bd04f3a9a0638221046968641b317cb"
+      },
+      {
+       "sha": "78b19a45a21d67124c6916faf6622bb63e0368ed"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request #29 from edgehero/outcome-g\n\nAdd note g",
+      "committer": {
+       "date": "2026-12-23T14:30:29Z"
+      }
+     }
+    },
+    {
+     "sha": "78b19a45a21d67124c6916faf6622bb63e0368ed",
+     "parents": [
+      {
+       "sha": "137d40cd7d4c307b4ddd88f0e7aa0f6d709b49e4"
+      }
+     ],
+     "commit": {
+      "message": "Extend note g",
+      "committer": {
+       "date": "2026-12-23T14:30:23Z"
+      }
+     }
+    },
+    {
+     "sha": "137d40cd7d4c307b4ddd88f0e7aa0f6d709b49e4",
+     "parents": [
+      {
+       "sha": "36fb493b8bd04f3a9a0638221046968641b317cb"
+      }
+     ],
+     "commit": {
+      "message": "Add note g",
+      "committer": {
+       "date": "2026-12-23T14:30:23Z"
+      }
+     }
+    },
+    {
+     "sha": "36fb493b8bd04f3a9a0638221046968641b317cb",
+     "parents": [
+      {
+       "sha": "02ad2a7a59ba7ca70cdba9135e927bc2ecf3f0e9"
+      }
+     ],
+     "commit": {
+      "message": "Extend note f",
+      "committer": {
+       "date": "2026-12-23T14:30:20Z"
+      }
+     }
+    },
+    {
+     "sha": "02ad2a7a59ba7ca70cdba9135e927bc2ecf3f0e9",
+     "parents": [
+      {
+       "sha": "9f9d1bf5df3df629ecd9dd48909461638cf76eb0"
+      }
+     ],
+     "commit": {
+      "message": "Add note f",
+      "committer": {
+       "date": "2026-12-23T14:30:20Z"
+      }
+     }
+    },
+    {
+     "sha": "9f9d1bf5df3df629ecd9dd48909461638cf76eb0",
+     "parents": [
+      {
+       "sha": "787cdff0bef6572777b47f474f1e59d4842184f0"
+      },
+      {
+       "sha": "762e0dffa59b82a47937cf723bd02d1ad809fd5f"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request #27 from edgehero/outcome-e\n\nAdd note e",
+      "committer": {
+       "date": "2026-12-23T14:30:12Z"
+      }
+     }
+    },
+    {
+     "sha": "762e0dffa59b82a47937cf723bd02d1ad809fd5f",
+     "parents": [
+      {
+       "sha": "4f9d57e72e211aa253dba5b8a6cb315005736617"
+      }
+     ],
+     "commit": {
+      "message": "Extend note e",
+      "committer": {
+       "date": "2026-12-23T14:30:07Z"
+      }
+     }
+    },
+    {
+     "sha": "4f9d57e72e211aa253dba5b8a6cb315005736617",
+     "parents": [
+      {
+       "sha": "787cdff0bef6572777b47f474f1e59d4842184f0"
+      }
+     ],
+     "commit": {
+      "message": "Add note e",
+      "committer": {
+       "date": "2026-12-23T14:30:07Z"
+      }
+     }
+    },
+    {
+     "sha": "787cdff0bef6572777b47f474f1e59d4842184f0",
+     "parents": [
+      {
+       "sha": "dba4fce7aae4e04bc15da11a3dc19c5c3c5629d8"
+      }
+     ],
+     "commit": {
+      "message": "Add note d (#26)\n\n* Add note d\n\n* Extend note d",
+      "committer": {
+       "date": "2026-12-23T14:30:04Z"
+      }
+     }
+    },
+    {
+     "sha": "dba4fce7aae4e04bc15da11a3dc19c5c3c5629d8",
+     "parents": [
+      {
+       "sha": "bb1b3b42e39063a7d10cf5c850ffb0c85a068319"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add the third note\" (#25)\n\n* Revert \"Extend the third note\"\n\nThis reverts commit ad48b21094ac8ec71ddc237515d809136c3fc6f0.\n\n* Revert \"Add the third note\"\n\nThis reverts commit 6abe97bb59e01ef0cb6fd2cd315ec5a0474bd1c1.",
+      "committer": {
+       "date": "2026-12-23T14:29:53Z"
+      }
+     }
+    },
+    {
+     "sha": "bb1b3b42e39063a7d10cf5c850ffb0c85a068319",
+     "parents": [
+      {
+       "sha": "ad48b21094ac8ec71ddc237515d809136c3fc6f0"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add the second note (#21)\" (#24)\n\nThis reverts commit 0a4fca5f4530a53b833e03becdaf374699431672.",
+      "committer": {
+       "date": "2026-12-23T14:29:50Z"
+      }
+     }
+    },
+    {
+     "sha": "0e09304a7300d46d0eed983c367a734d45e4783e",
+     "parents": [
+      {
+       "sha": "ad48b21094ac8ec71ddc237515d809136c3fc6f0"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add the first note\"",
+      "committer": {
+       "date": "2026-12-23T14:29:21Z"
+      }
+     }
+    },
+    {
+     "sha": "ad48b21094ac8ec71ddc237515d809136c3fc6f0",
+     "parents": [
+      {
+       "sha": "6abe97bb59e01ef0cb6fd2cd315ec5a0474bd1c1"
+      }
+     ],
+     "commit": {
+      "message": "Extend the third note",
+      "committer": {
+       "date": "2026-12-23T14:29:17Z"
+      }
+     }
+    },
+    {
+     "sha": "6abe97bb59e01ef0cb6fd2cd315ec5a0474bd1c1",
+     "parents": [
+      {
+       "sha": "0a4fca5f4530a53b833e03becdaf374699431672"
+      }
+     ],
+     "commit": {
+      "message": "Add the third note",
+      "committer": {
+       "date": "2026-12-23T14:29:17Z"
+      }
+     }
+    },
+    {
+     "sha": "0a4fca5f4530a53b833e03becdaf374699431672",
+     "parents": [
+      {
+       "sha": "bfa4424d17b1c544cd23df0c074ea005db1359da"
+      }
+     ],
+     "commit": {
+      "message": "Add the second note (#21)\n\n* Add the second note\n\n* Extend the second note",
+      "committer": {
+       "date": "2026-12-23T14:29:14Z"
+      }
+     }
+    },
+    {
+     "sha": "bfa4424d17b1c544cd23df0c074ea005db1359da",
+     "parents": [
+      {
+       "sha": "f839e0f004f0c4a332de741822657bab7cb3e52f"
+      },
+      {
+       "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50"
+      }
+     ],
+     "commit": {
+      "message": "Merge pull request #20 from edgehero/outcome-a\n\nAdd the first note",
+      "committer": {
+       "date": "2026-12-23T14:29:11Z"
+      }
+     }
+    },
+    {
+     "sha": "bdfaf684874870b4f6878c9b039ba955427d8d50",
+     "parents": [
+      {
+       "sha": "9a47615d6c0db92e985b719b3f530c6e86bb6ed4"
+      }
+     ],
+     "commit": {
+      "message": "Extend the first note",
+      "committer": {
+       "date": "2026-12-23T14:28:43Z"
+      }
+     }
+    },
+    {
+     "sha": "9a47615d6c0db92e985b719b3f530c6e86bb6ed4",
+     "parents": [
+      {
+       "sha": "f839e0f004f0c4a332de741822657bab7cb3e52f"
+      }
+     ],
+     "commit": {
+      "message": "Add the first note and its check",
+      "committer": {
+       "date": "2026-12-23T14:28:43Z"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "label": "revert-commits-A",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/23/commits",
+   "status": 200,
+   "answer": [
+    {
+     "sha": "0e09304a7300d46d0eed983c367a734d45e4783e",
+     "parents": [
+      {
+       "sha": "ad48b21094ac8ec71ddc237515d809136c3fc6f0"
+      }
+     ],
+     "commit": {
+      "message": "Revert \"Add the first note\"",
+      "committer": {
+       "date": "2026-12-23T14:29:21Z"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "label": "timeline-A",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/20/timeline",
+   "status": 200,
+   "answer": [
+    {
+     "event": "cross-referenced",
+     "source": {
+      "issue": {
+       "number": 23,
+       "title": "Revert \"Add the first note\"",
+       "body": "Reverts edgehero/roadmap-lab-web#20",
+       "pull_request": {
+        "merged_at": "2026-12-23T14:31:52Z"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -140,7 +140,7 @@ function harness({ entries = [LABEL], reads = {}, review = null, now = Date.pars
 
 test("a run of an automation with its own review and no grant is queued for its looks, marked stage", async () => {
 	const h = harness();
-	assert.deepEqual(await h.gate.afterRun({ job: labelJob, record: record() }), { queued: true, pin: "push" });
+	assert.deepEqual(await h.gate.afterRun({ job: labelJob, record: record() }), { queued: true, pin: "push", head: "c".repeat(40) });
 	assert.equal(h.queued[0].step, "check-0");
 	assert.equal(h.queued[0].subject.stage, true);
 	assert.equal(h.queued[0].subject.head, SHA);

@@ -335,7 +335,7 @@ const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse
 /**
  * The newest pull request whose head is `branch` on the run's own repository, open, closed or merged (the gate's
  * `findJobPullRequest` lists open ones only, so a pull request merged before the look would never be found), as `{ number,
- * state, draft, head, base, authorId }`, `state` open, closed or merged; an open one before any closed. Null when none.
+ * state, draft, head, base, authorId, openedAt, mergedAt, mergeCommit, changedFiles }`, `state` open, closed or merged; an open one before any closed. Null when none.
  */
 export async function findWorkPullRequest({ request, repo, branch }) {
 	const [owner, name] = split(repo);
@@ -350,12 +350,23 @@ export async function findWorkPullRequest({ request, repo, branch }) {
 	if (own.length === 0) return null;
 	own.sort((a, b) => (a.state === "open") - (b.state === "open") || a.number - b.number);
 	const pr = own[own.length - 1];
-	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged_at ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null };
+	return { number: pr.number, state: pr.state === "open" ? "open" : pr.merged_at ? "merged" : "closed", draft: pr.draft === true, head: pr.head.sha, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, ...lifeOf(pr) };
+}
+
+/**
+ * When a pull request was opened and merged and the commit that merged it (issue #1308), times in milliseconds: `{ openedAt,
+ * mergedAt, mergeCommit, changedFiles }`, each null where the answer has none. The commit only of a MERGED one: GitHub's
+ * `merge_commit_sha` of an open pull request is its trial merge, a commit that is on no branch (measured 2026-12-23,
+ * worker/test/fixtures/outcome-lab/github.json). Right for a merge commit, a squash and a rebase alike, whose last commit it is.
+ */
+function lifeOf(pr) {
+	const merged = pr.merged === true || (typeof pr.merged_at === "string" && pr.merged_at !== "");
+	return { openedAt: timeOf(pr.created_at), mergedAt: merged ? timeOf(pr.merged_at) : null, mergeCommit: merged && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null };
 }
 
 /**
  * One pull request as the look keeps it: `{ etag, number, state, draft, head, branch, base, authorId, headRepo, mergeable,
- * closedAt, title, openedBy }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * closedAt, title, openedBy, openedAt, mergedAt, mergeCommit, changedFiles }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
  * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
  * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
  * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
@@ -375,7 +386,7 @@ export async function lookPullRequestOf({ request, repo, number, etag = null }) 
 	if (!Number.isSafeInteger(pr?.number) || !SHA.test(pr?.head?.sha ?? "")) return null;
 	const state = pr.state === "open" ? "open" : pr.merged === true || pr.merged_at ? "merged" : "closed";
 	const mergeable = state !== "open" ? null : pr.mergeable === false || pr.mergeable_state === "dirty" ? "conflict" : pr.mergeable === true ? "clean" : "unknown";
-	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login) };
+	return { etag: etagOf(res.headers), number: pr.number, state, draft: pr.draft === true, head: pr.head.sha, branch: typeof pr.head.ref === "string" ? pr.head.ref : null, base: pr.base?.ref ?? null, authorId: Number.isSafeInteger(pr.user?.id) ? pr.user.id : null, headRepo: typeof pr.head?.repo?.full_name === "string" ? pr.head.repo.full_name.toLowerCase() : null, mergeable, closedAt: state === "open" ? null : timeOf(pr.merged_at) ?? timeOf(pr.closed_at), title: typeof pr.title === "string" ? pr.title : null, openedBy: workLoginOf(pr.user?.login), ...lifeOf(pr) };
 }
 
 /**
@@ -485,4 +496,53 @@ export async function itemStateOf({ request, repo, number, etag = null }) {
 	}
 	const state = res?.data?.state === "closed" ? "closed" : res?.data?.state === "open" ? "open" : null;
 	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null, title: typeof res.data.title === "string" ? res.data.title : null, openedBy: workLoginOf(res.data.user?.login) };
+}
+
+/*
+ * Issue #1308, the reads only the outcome follower makes (outcome-follow.mjs, INT-RUN-OUTCOME). Measured against github.com on
+ * 2026-12-23 (worker/test/fixtures/outcome-lab/github.json). What they answer is matched in memory and dropped: no path and
+ * no message is ever kept.
+ */
+
+/**
+ * The paths a pull request changes, one page of up to 100: `{ paths, whole }`, a renamed file by both its names, `whole` false
+ * when GitHub's `Link` says there is another page. Null when unread.
+ */
+export async function pullRequestPathsOf({ request, repo, number }) {
+	const [owner, name] = split(repo);
+	let res;
+	try {
+		res = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { owner, repo: name, pull_number: number, per_page: 100, ...bounded() });
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	if (!Array.isArray(res?.data)) return null;
+	return { paths: pathsOf(res.data), whole: !/rel="next"/.test(res.headers?.link ?? "") };
+}
+
+/** The names in a forge's file list, a rename's old one with it. Shared with Forgejo's read. */
+export const pathsOf = (files) => files.flatMap((f) => [f?.filename, f?.previous_filename]).filter((p) => typeof p === "string" && p !== "");
+
+/**
+ * One page of the default branch's commits since `since` (milliseconds), newest first: `[{ sha, parents, message, at }]`, or
+ * null when unread. `parents` is how many the commit has, which tells a merge commit from a squash or a rebase. A rebased
+ * commit is dated a second BEFORE its merge (measured), so a caller asks from a little earlier.
+ */
+export async function defaultBranchCommitsOf({ request, repo, since }) {
+	const [owner, name] = split(repo);
+	let data;
+	try {
+		({ data } = await request("GET /repos/{owner}/{repo}/commits", { owner, repo: name, since: new Date(since).toISOString(), per_page: 100, ...bounded() }));
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	return commitsOf(data);
+}
+
+/** A forge's commit list as the match reads it. Shared with Forgejo's read. */
+export function commitsOf(data) {
+	if (!Array.isArray(data)) return null;
+	return data.filter((c) => SHA.test(c?.sha ?? "")).map((c) => ({ sha: c.sha, parents: Array.isArray(c.parents) ? c.parents.length : null, message: typeof c.commit?.message === "string" ? c.commit.message : "", at: timeOf(c.commit?.committer?.date) }));
 }

@@ -25,7 +25,13 @@ export function validateFork(value) {
 
 export function forkBranch(job) {
 	const fork = validateFork(job.fork);
-	return `${issueBranch(job.target.number)}-fork-${fork.id}`;
+	return forkBranchOf(job.target.number, fork.id);
+}
+
+/** A fork's branch from the issue's number and the fork's own id alone (issue #1308): what a look that holds no job has. */
+export function forkBranchOf(number, id) {
+	if (!KEY.test(id ?? "")) throw new TypeError("a fork's id is 32 hex characters");
+	return `${issueBranch(number)}-fork-${id}`;
 }
 
 /** Fixed harness instructions precede operator text, which remains fenced user data. */

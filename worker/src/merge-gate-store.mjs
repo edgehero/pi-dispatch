@@ -113,6 +113,10 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 		async decisionOf(runId) {
 			return readMergeGateDecision(redis, runId, { prefix });
 		},
+		/** Whether a decision of the trigger `key` merged pull request `number` (issue #1308: who merged a run's work). A Valkey error throws. */
+		async mergedBy(key, number) {
+			return (await readMergeGateJournal(redis, key, { prefix })).decisions.some((d) => d.outcome === "merged" && d.pullRequest === number);
+		},
 		async agreement({ runId, person, at }) {
 			if (!RUN_ID_RE.test(runId) || !["merged", "closed", "open", "moved"].includes(person)) throw new TypeError("merge gate agreement out of range");
 			return (await redis.eval(AGREE, 1, runKey(runId, prefix), person, at)) === 1;
