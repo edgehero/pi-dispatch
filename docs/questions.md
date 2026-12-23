@@ -292,6 +292,9 @@ for operators.
 **It becomes urgent by itself.** From one day before the day it is needed by, a To do is High wherever requests are
 ordered, whatever the agent called it, unless it called it Blocking.
 
+**A review can leave one too.** Where a review finds [a test only a person can do](follow-ups.md#a-test-nobody-ran), pi-dispatch asks for it on the task in the
+same way (issue #1573), also where the automation itself may ask nothing. It stands while the automation still has its review.
+
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) asks for one on a
 page of version 2 (issue #1462), reported on its page and read from its inbox with no run; a run on a folder asks nothing.

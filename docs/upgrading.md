@@ -1496,6 +1496,19 @@ a setting:
 | Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
 | Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
 
+#### A review says whose a missing test is (#1573)
+
+A review that finds a test missing may now say that only a person can do it. The task then asks you with a To do, where the review's rejection sent nothing back before. See
+[a test nobody ran](follow-ups.md#a-test-nobody-ran).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | NEW capability `reviewMissingTest`. Rebuild derived images on the new base. An image without it names no such test and nothing changes. |
+| Job input | `/job/merge-review.json` is version 4 on an image that declares it. |
+| Work records | No version moves. A verdict gains `missing`, `yours` and `asked`, counts and a yes or no; `work:fd:<item>` gains `missing` and `yours`, the keys and lines of such tests, for operators. An earlier console says of a review that found only a person's test that it named no finding. |
+| `run:question:q:*` | No version moves. The private `asker` of such a To do gains `review`. A worker of an earlier release withdraws it (`question-policy-changed`) where the automation may ask no question itself, so upgrade every worker first. |
+| Rolling back | Report or withdraw the open To dos a review left. Nothing else to undo. |
+
 #### A task gets rounds, and then asks once how it should end (#1568)
 
 Three things change without a setting:

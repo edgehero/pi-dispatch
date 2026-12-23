@@ -69,5 +69,8 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, log \}\);/);
 	assert.match(start, /\n\t\tsettledOn: \(item\) => settledAnswers\.forReview\(item\),\n/);
 	assert.match(start, /\n\t\t\tsettled: settledAnswers,\n/);
+	// Issue #1573: a person's test is asked through the question runtime, and the sweep that expires a question runs once it stands.
+	assert.match(start, /\n\t\tonYours: \(seen\) => askReviewTodo\(seen\),\n/);
+	assert.match(start, /const stands = await questionRuntime\.askForReview\(options\);\n\t\t\tif \(stands\) startQuestionSweep\(\);/);
 	assert.match(start, /\n\t\t\t\tmergeReview,\n/, "handed to the preparer");
 });

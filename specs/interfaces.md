@@ -2050,6 +2050,10 @@ refactor apart.
   `{"version":3,"head":...,"lines":<1 to 20>}`. Each finding then also holds `holds`: `"1"` to the number of lines, `breaks`, `security`, `safety` or `outside`. The tool refuses `reject` where no finding but `outside`
   is there and `approve` where one is, and writes `{"v":3,...}` with the same keys. The worker judges both again (`reviewJudgedOf`), and reads version 3 only where it asked for it, then version 2 never. The
   findings that hold are the verdict's findings; `outside` go to `makeFoundIssues`. An image without it is handed version 2 and no `doneMeans`.
+  **AMENDED 2026-12-23 (#1573):** to an image that declares `reviewMissingTest` beside `reviewFindings` the worker writes `{"version":4,"head":...,"lines":<0 to 20>}`,
+  0 where the task has no finish line or the image does not declare `reviewFinishLine`. A finding may then hold `test`, `pipeline` or `person`, never beside `holds: "outside"`, and
+  `holds` stands only where `lines` is above 0. The tool refuses `approve` beside a finding with `test`, and writes `{"v":4,...}`. The worker judges it again (`reviewTestedOf`): one with
+  `person` leaves the verdict's findings, its count and its signature and becomes `yours`; the keys with `pipeline` become `missing`. An image without it is handed version 2 or 3.
 
 - **Reviewed draft flow (#772)**: Staged answer input additionally holds `flow: {name, revision, text}` from `.pi/skills/<rule.flow>/SKILL.md` in the freshly prepared default-branch workspace. Its revision must equal baseSha; text is at most 16 KiB, valid UTF-8, with no symlink parents/file or forbidden controls. The full reviewed text enters the fixed prompt, but no script, extension, context file or package can execute. Staged input is bounded at 300000 bytes including the scoped standing corpus; the private captured reference record is separately bounded at 16 KiB.
 
@@ -3920,7 +3924,9 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
     read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
     key off its shape and an eleventh finding); `reviewFinishLine` (issue #1568), NOT a gate: the baked runner reads version 3 and its `merge_verdict` takes `holds`. On an image without it the worker
-    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `reviewMissingTest` (issue #1573), NOT a gate: the baked runner reads version 4 and its
+    `merge_verdict` takes `test`. On an image without it the worker writes version 2 or 3. Its evidence refuses offline a word that is neither, an approval beside such a finding and one
+    beside `outside`, and records one of each) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -9366,7 +9372,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   at }`), never its signature. A shown copy (`workShown`) and an agent's (`agentWorkRecord`) keep the same fields but the signature.
   - **What it found** stands beside the record, `work:fd:<item>` (`workFindingsKey`): `{ v: 1, reviews: [{ runId, head, pr, at,
     findings }] }`, the newest `WORK_FINDINGS_REVIEWS_KEPT` (3) reviews that found something, each finding a key and one line as
-    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. A review that judged by the finish line (AMENDED 2026-12-23, #1568) also has `holds`, by key what each holds the change back for: a line's number, `breaks`, `security` or `safety`; an earlier reader passes over it. The record's one residual of an agent's text lives here, so the record keeps
+    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. A review that judged by the finish line (AMENDED 2026-12-23, #1568) also has `holds`, by key what each holds the change back for: a line's number, `breaks`, `security` or `safety`; an earlier reader passes over it. One that names tests nobody ran (AMENDED 2026-12-23, #1573) also has `missing`, the keys of its findings that the pipeline can test, and `yours`, `[{ key, line }]`, what only a person can test; the verdict entry and the lane facts' `verdict` hold how many of each, and `asked`, whether a To do asks for them. The record's one residual of an agent's text lives here, so the record keeps
     holding none: an operator's run page and board read it (`findingsOf`, `findingsMany`), and the live load of a group an operator
     watches, whose viewers' views draw none of it; so does a follow-up of the cause `review` before it starts, which reads the
     record again for the verdict it carries (`INT-CONTAINER-JOB-INPUTS`). A viewer's page, the fleet chat (which reads a page as its
@@ -21255,7 +21261,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   - **Job data**: `todoReport` beside `questionAnswer`, at version 26. The comment on the item is `todoTrailComment`'s fixed words
     with the token's name and whether it was done; `QUESTION_OPEN_TODO_COMMENT` is posted when one opens, in both modes.
 - **The trigger that asked, by its identity (AMENDED 2026-12-15, #1470)**: the PRIVATE `asker`, `{ flow, matched?: { index, type?, action?,
-  label?, phrase? }, run?, unsaved?, askedRunId }`, says what the asking job matched, in the words `isForgeTriggerOf` reads
+  label?, phrase? }, run?, unsaved?, review?, askedRunId }`, says what the asking job matched, in the words `isForgeTriggerOf` reads
   (`worker/src/trigger-identity.mjs`), and counts only where its `askedRunId` is the record's. Every check of an open, an answered and a
   claimed record finds its entry with `askerEntryOf`: the only entry that matches where it stands at `triggerIndex`, edited or not;
   where more than one matches, or the only one stands elsewhere, one whose whole `run` is the one the question was asked under
@@ -21272,6 +21278,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `turnLimitOf` keeps it, since a person started this run, also where an agent started the one that asked (`agentStart` is taken
   out); a follow-up's continuation never holds it, and has the follow-up's own cap. A record whose `continueJob` holds the word is
   version 3 (`QUESTION_LIFTED_VERSION`): an older build would start the run with it, under no job data version.
+  A To do a review left (AMENDED 2026-12-23, #1573; `askForReview`, key `review-test`) has `asker.review: true`: its entry is held by its review still being
+  there (`reviewOfEntry`) and not by its `awaitInput`, and the public question says `review: true`.
   An automation that is switched off (#1359) is found, judged and read as the file has it (`entriesAsWritten`, inside
   `askerEntryOf`, for every caller): its questions and To dos stay open, are held, come back on their day and take their answer or
   report, and the run that goes on has that entry's fields. One it no longer asks under, off or on, is withdrawn.
@@ -23801,3 +23809,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
 | 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |
+| 2026-12-23 (#1573, a missing test as a closed word) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 4 and `merge_verdict`'s `test`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `reviewMissingTest`, not a gate. **`INT-WORK-RECORD` AMENDED**: a verdict's `missing`, `yours` and `asked`, and the same words beside the record. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `asker.review` and the public `review`. No version of a stored record moves. |

@@ -120,8 +120,11 @@ export function workFindingsOf(raw) {
 		const findings = reviewFindingsOf(r?.findings);
 		if (findings === null || typeof r.runId !== "string" || !RUN_ID_RE.test(r.runId) || !SHA_RE.test(r.head ?? "") || !Number.isSafeInteger(r.at)) return [];
 		// Issue #1568: what each holds the change back for, by key, of a review that judged by the task's finish line.
-		const holds = r.holds !== null && typeof r.holds === "object" ? Object.fromEntries(findings.flatMap((f) => (Object.hasOwn(r.holds, f.key) && HOLDS_RE.test(r.holds[f.key]) ? [[f.key, r.holds[f.key]]] : []))) : {};
-		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}) }];
+		const holds = r.holds !== null && typeof r.holds === "object" ? Object.fromEntries([...findings, ...(reviewFindingsOf(r.yours) ?? [])].flatMap((f) => (Object.hasOwn(r.holds, f.key) && HOLDS_RE.test(r.holds[f.key]) ? [[f.key, r.holds[f.key]]] : []))) : {};
+		// Issue #1573: which of them are tests the pipeline can run, by key, and beside them what only a person can test.
+		const missing = Array.isArray(r.missing) ? findings.map((f) => f.key).filter((key) => r.missing.includes(key)) : [];
+		const yours = reviewFindingsOf(r.yours) ?? [];
+		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) }];
 	});
 }
 
@@ -857,7 +860,12 @@ const endFacts = (record) => {
 	return end === null ? {} : { end };
 };
 /** A verdict entry as the lane facts carry it: no signature, no run of its own, nothing an agent wrote. */
-const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, by: v?.by ?? null, at: v?.at ?? null });
+const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, ...testCounts(v), by: v?.by ?? null, at: v?.at ?? null });
+/**
+ * What a verdict says of tests nobody ran (issue #1573), closed words alone, or nothing: `missing` how many of its findings are one the
+ * pipeline can run, `yours` how many only a person can do, and `asked` whether that person was asked with a To do.
+ */
+const testCounts = (v) => ({ ...(Number.isSafeInteger(v?.missing) && v.missing > 0 && { missing: v.missing }), ...(Number.isSafeInteger(v?.yours) && v.yours > 0 && { yours: v.yours, asked: v.asked === true }) });
 
 /**
  * `target` with `source`'s runs folded in: a run `target` does not list is added whole, with its spend; the total is
@@ -884,7 +892,7 @@ function genOfRaw(raw) {
 }
 
 /**
- * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds? }]`, for a review that asks whether its change was
+ * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds?, missing?, yours? }]`, for a review that asks whether its change was
  * judged already (issue #1568, merge-review.mjs `sameChange`). `findings` only where they are known whole. Empty where nothing answered.
  */
 export function makeReviewedBefore({ store }) {
@@ -895,7 +903,10 @@ export function makeReviewedBefore({ store }) {
 		return (got.record.verdicts ?? []).toReversed().map((v) => {
 			const own = (kept.findings?.[target] ?? []).find((r) => r.runId === v.runId && r.head === v.head);
 			const findings = v.count === 0 ? [] : own !== undefined && own.findings.length === v.count ? own.findings : undefined;
-			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }) };
+			// Issue #1573: a verdict that names a person's tests without their words is one whose words are gone: it is asked again.
+			const yours = own?.yours ?? [];
+			if ((v.yours ?? 0) !== yours.length) return { head: v.head, verdict: v.verdict };
+			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }), ...(own?.missing !== undefined && { missing: own.missing }), ...(yours.length > 0 && { yours }) };
 		});
 	};
 }
@@ -1008,14 +1019,16 @@ export function reviewedItemOf(subject, pullRequest) {
  * Of a review that judged by the task's finish line (issue #1568, `judged`) it keeps what each finding holds the change back for.
  */
 export function makeWorkReviewNote({ store, log = () => {} }) {
-	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at, judged = null }) => {
+	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at, judged = null, tests = null }) => {
 		try {
 			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !SHA_RE.test(head ?? "") || !Number.isSafeInteger(at) || ![null, "approve", "reject"].includes(verdict)) return;
 			const target = (await store.aliasOf(item)) ?? item;
 			const own = typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null;
-			if (Array.isArray(findings) && findings.length > 0 && own !== null) {
-				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}) });
+			const missing = tests?.missing ?? [];
+			const yours = tests?.yours ?? [];
+			if (Array.isArray(findings) && findings.length + yours.length > 0 && own !== null) {
+				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}), ...(missing.length > 0 ? { missing } : {}), ...(yours.length > 0 ? { yours } : {}) });
 				if (answer !== "ok") log("work_review_skipped", { reason: `findings-${answer?.error ?? "error"}` });
 			}
 			const entry = {
@@ -1028,6 +1041,9 @@ export function makeWorkReviewNote({ store, log = () => {} }) {
 				// Null: the image was not asked for findings (an older image), which is no rejection with findings.
 				count: Array.isArray(findings) ? findings.length : null,
 				sig: Array.isArray(findings) && findings.length > 0 ? reviewSignature(findings.map((f) => f.key)) : null,
+				// Issue #1573: how many of those are tests the pipeline can run, how many more only a person can do, and whether a To do asks for them.
+				...(missing.length > 0 && { missing: missing.length }),
+				...(yours.length > 0 && { yours: yours.length, asked: tests.asked === true }),
 				at,
 				by: subject.stage === true ? "automation" : "grant",
 			};

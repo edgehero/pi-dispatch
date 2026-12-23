@@ -120,6 +120,9 @@ export const needViewerText = (item) => (typeof item.said === "string" ? `${item
 /** What an operator reads on a console that takes no change, in place of an item's choices (the card's read-only row). */
 export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are made on one that takes changes.";
 
+/** Who asked, where a run did: pi, or the review of what it made, which left a To do for a test only a person can do (issue #1573). */
+export const askerWord = (p) => (p?.question?.review === true ? "the review" : "pi");
+
 /** Beside Answer where the planner's check of whether this console can take the answer could not be read. */
 export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be read; the next refresh checks again.";
 

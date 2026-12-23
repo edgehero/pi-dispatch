@@ -272,6 +272,18 @@ export const REVIEWED_FINDINGS = Object.freeze({ byItem: { [gh("web", 722)]: [{ 
 const REVIEW_TRIGGERS = Object.freeze({ triggers: [{ type: "cron", id: "nightly-tidy", folder: "/srv/site", index: 0 }, { type: "label", any: ["pi:frontend"], forge: "github", index: 1, review: { flow: "review", maxCostUsd: "0.30" } }, { type: "comment", phrase: "@pi", forge: "github", index: 2 }] });
 export const reviewedSnapshot = () => tasksSnapshot({ list: REVIEWED, running: [active("gh-b2c7", "acme/web#722", "web", ago(4 * MIN), { followUp: { cause: "review", try: 1, of: 3, checks: 0, findings: 3 } })], waiting: [], parked: [], over: { triggers: REVIEW_TRIGGERS } });
 
+/**
+ * Issue #1573: tests nobody ran, on tasks that stand in review: one the pipeline can run whose automation has its follow-ups off, one in
+ * shadow, one on a forge whose follow-ups are not sent yet, and one only a person can do that no To do could be left for.
+ */
+export const TESTS_MISSING = Object.freeze([
+  facts(gh("web", 731), "web", { pr: pr(831, { movedAt: ago(40 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 640_000, verdict: verdictFact(731, "reject", 1, { missing: 1 }), last: { runId: "gh-f731", flow: "frontend-fix", triggerIndex: 3, cause: "start", outcome: "completed", reason: "completed", final: true } }),
+  facts(gh("web", 732), "web", { pr: pr(832, { movedAt: ago(41 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 760_000, verdict: verdictFact(732, "reject", 2, { missing: 1 }), followUp: { word: "would", why: "shadow", cause: "review", try: 1, of: 3, ran: 0 } }),
+  facts(gh("web", 733), "web", { pr: pr(833, { movedAt: ago(42 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 710_000, verdict: verdictFact(733, "reject", 1, { missing: 1, yours: 1, asked: false }), followUp: { word: "would", why: "forge-not-measured", cause: "review", try: 1, of: 3, ran: 0 } }),
+  facts(gh("web", 734), "web", { pr: pr(834, { movedAt: ago(43 * MIN) }), checks: checks("passed", 9, 0, 0), review: "none", mergeable: "clean", spentMicros: 520_000, verdict: verdictFact(734, "reject", 0, { yours: 1, asked: false }) }),
+]);
+const TESTS_TRIGGERS = Object.freeze({ triggers: [...REVIEW_TRIGGERS.triggers, { type: "label", any: ["pi:quiet"], forge: "github", index: 3, review: { flow: "review" }, followUp: { mode: "off" } }] });
+
 const open520 = `open=${encodeURIComponent(gh("web", 520))}`;
 const needy = () => tasksSnapshot({ list: NEEDY, running: [], waiting: [], parked: [] });
 
@@ -348,6 +360,8 @@ export const TASKS_DRAW = Object.freeze({
   // Issue #1310: what a second agent found, on the cards, as an operator reads it and as a viewer does.
   "tasks-review-found.operator": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: REVIEWED_TITLES }), findings: REVIEWED_FINDINGS }); },
   "tasks-review-found.viewer": async () => { const s = await reviewedSnapshot(); return drawTasks({ snapshot: s, role: "viewer", findings: REVIEWED_FINDINGS }); },
+  // Issue #1573: a test nobody ran, where nothing goes back to pi for it, and one that only a person can do.
+  "tasks-review-tests.operator": async () => { const s = await tasksSnapshot({ list: TESTS_MISSING, running: [], waiting: [], parked: [], over: { triggers: TESTS_TRIGGERS } }); return drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: Object.fromEntries(TESTS_MISSING.map((f) => [f.item, "Empty state when an export is empty"])) }) }); },
   "tasks-unread.viewer": async () => { const s = await tasksSnapshot({ over: { work: { read: "unreadable", lanes: null, items: [] } } }); return drawTasks({ snapshot: s, role: "viewer" }); },
 });
 export const TASKS_PANEL_STATES = Object.freeze(Object.keys(TASKS_DRAW));

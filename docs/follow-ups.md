@@ -32,6 +32,22 @@ many findings and at which commit, and each finding's key and line below that, m
 signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task asks a
 person how it should end. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.
 
+### A test nobody ran
+
+A review may find that a test is missing. On a job image that declares `reviewMissingTest`, it says beside that finding whose the test is
+(issue #1573):
+
+- **A test the pipeline can run** goes back to pi like every other finding, as a round. It never comes to a person by itself. The page says
+  that a test is missing.
+- **A test only a person can do**, such as printing a label on a real printer, becomes a [To do](questions.md#a-to-do) on the task, once nothing
+  else of the review is left for pi. One To do holds all of them, one step a test, in the review's words. Your report starts the automation's next run, which reads
+  what you saw. The verdict stays a rejection, so the merge is yours, also under a merge grant.
+
+**Where nothing goes back**, the pull request waits for a person, and the task says why: its follow-ups are off, they are in shadow, or they are not sent on
+that forge yet. A run of a schedule has no issue to leave a To do on, so its page says that a test is left for a person.
+
+An older image names no such test, and its reviews are what they were.
+
 ## Writing one
 
 ```json

@@ -30,7 +30,7 @@ import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
+import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
 import { councilBeside, councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
@@ -475,7 +475,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
   const shown = {
     ...item,
     title: operator && typeof facts.title === "string" ? facts.title : approval ? item.title : null,
-    by: operator ? html`pi asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
+    by: operator ? html`${askerWord(p)} asked in ${code(p.jobId)}${facts.who ?? null}` : item.by,
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
     counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),

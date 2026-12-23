@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { agentWorkRecord, workShown, workVerdicts } from "../src/work-view.mjs";
-import { findingsFor, foundBody, rejectionWent, reviewOfAutomation, verdictOf } from "../src/console/review-part.mjs";
+import { findingsFor, foundBody, rejectionShort, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictOf } from "../src/console/review-part.mjs";
 import { reviewNotOffered } from "../src/console/panels/automation-edit.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 
@@ -127,4 +127,44 @@ test("issue #1568: a finding of a review by Done means says what it holds the ch
   assert.deepEqual(says({ late: "2", worse: "breaks", leak: "security", burns: "safety" }), [["late", "Not true yet: line 2 of Done means"], ["worse", "It breaks something that works today"], ["leak", "It affects security"], ["burns", "It affects safety"], ["constructor", null]]);
   assert.deepEqual(says(null).map(([, w]) => w), [null, null, null, null, null]);
   assert.doesNotMatch(String(foundBody(read({ late: "2" }), v, false)), /Done means|late/, "a viewer reads none of it");
+});
+
+test("issue #1573: a verdict says whose a missing test is, as counts for every role, and its words to an operator alone", () => {
+  const [shown] = workVerdicts([verdict({ missing: 1, yours: 2, asked: true, evil: "x" })]);
+  assert.deepEqual([shown.missing, shown.yours, shown.asked, shown.evil], [1, 2, true, undefined]);
+  assert.deepEqual(["missing", "yours", "asked"].filter((k) => k in workVerdicts([verdict({ missing: 0, yours: "2", asked: true })])[0]), [], "nothing that is no count");
+  assert.deepEqual(testsSaid({ count: 1, missing: 1 }), ["a test the pipeline can run is missing"]);
+  assert.deepEqual(testsSaid({ count: 0, yours: 1, asked: true }), ["a test is only a person's to do, asked with a To do"]);
+  assert.deepEqual(testsSaid({ count: 0, yours: 2, asked: false }), ["2 tests are only a person's to do, and no To do could be left for it"]);
+  assert.deepEqual(testsSaid({ count: 2, missing: 2, yours: 1, asked: false }), ["2 tests the pipeline can run are missing", "a test is only a person's to do, asked once the rest is done"]);
+  assert.deepEqual(testsSaid({ count: 3 }), []);
+  const kept = { reviews: [{ runId: "gh-a19e", head: SHA, findings: [{ key: "no-test", line: "No test holds it" }], missing: ["no-test"], yours: [{ key: "print", line: "Print it <b>once</b>" }] }] };
+  const text = String(foundBody(kept, verdict(), true));
+  assert.match(text, /<code>no-test<\/code><span>No test holds it<\/span><small>A test the pipeline can run is missing<\/small>/);
+  assert.match(text, /What only a person can test<\/h3><ul class="fnd"><li><code>print<\/code><span>Print it &lt;b&gt;once&lt;\/b&gt;<\/span><\/li>/);
+  assert.doesNotMatch(String(foundBody(kept, verdict(), false)), /print|no-test/i, "a viewer reads none of it");
+});
+
+test("issue #1573: a rejection that goes nowhere says why, by what the follow-ups do there, and one that goes back or came to a person says nothing", () => {
+  const v = verdict();
+  const off = { followUp: { mode: "off" } };
+  for (const [f, row, said] of [
+    [null, off, "its follow-ups are off, so nothing goes back to pi"],
+    [null, null, "nothing went back to pi"],
+    [{ word: null }, null, "nothing went back to pi"],
+    [{ word: "would", why: "shadow", cause: "review" }, null, "its follow-ups are in shadow, so nothing goes back to pi"],
+    [{ word: "would", why: "forge-not-measured", cause: "review" }, null, "follow-ups are not sent on this forge yet, so nothing goes back to pi"],
+    [{ word: "unable", why: "draft" }, null, "no follow-up can go"],
+    [{ word: "held", cause: "review" }, off, null],
+    [{ word: "stopped", why: "follow-up-cap", cause: "review" }, off, null],
+  ]) assert.equal(rejectionStays(v, f, row), said, JSON.stringify(f));
+  assert.equal(rejectionStays(verdict({ verdict: "approve", count: 0 }), null), null);
+  assert.equal(rejectionStays(verdict({ count: 0, yours: 1 }), null), null, "what is left is a person's: its To do says it");
+  assert.equal(rejectionStays(verdict({ count: null }), null), null, "an older image's names nothing to fix, which its own words say");
+  // A card's few words: what it was rejected for and why it stays, and nothing where a follow-up says it.
+  assert.deepEqual(rejectionShort(verdict({ count: 1, missing: 1 }), null, off), ["rejected: a missing test", "its follow-ups are off"]);
+  assert.deepEqual(rejectionShort(verdict({ count: 3, missing: 1 }), { word: "would", why: "shadow" }), ["rejected: 3 findings, 1 a missing test", "its follow-ups are in shadow"]);
+  assert.deepEqual(rejectionShort(verdict({ count: 0, yours: 1, asked: false }), null), ["a test is left to a person, and no To do asks for it"]);
+  assert.deepEqual(rejectionShort(verdict(), { word: "held", cause: "review" }), []);
+  assert.deepEqual(rejectionShort(verdict({ verdict: "approve" }), null), []);
 });

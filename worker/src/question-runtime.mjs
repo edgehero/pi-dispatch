@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -48,6 +48,7 @@ import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText 
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { questionSetText } from "./request-contract.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
+import { reviewOfEntry } from "./review-stage.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
 import { settledEntries } from "./settled.mjs";
 import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
@@ -111,6 +112,9 @@ const startedBy = (job, entry) => runFieldsOf(job) === runFieldsOf(withTriggerNo
  * then no trigger with a merge grant, which no job carries. REJECTED: the first match at the asker's place, which is where a
  * replacement stands; and the nearest in fields, since a guess here is a guess about money.
  *
+ * ONE A REVIEW ASKED (`asker.review`, issue #1573) is its trigger's while that trigger has a review, whether or not its runs ask
+ * questions themselves, and in whichever way.
+ *
  * ITS PLACE ALONE ONLY FOR A RECORD THAT DOES NOT SAY WHO ASKED (no `asker`: an earlier release's), by the digest, the rule it
  * was asked under, and by its job's own fields where that job says what it matched. For any other that would hand the question to whatever
  * stands there now. So a rule whose label or phrase was taken off where it stands asks no more, and its questions are withdrawn.
@@ -131,7 +135,7 @@ export function askerEntryOf(record, loaded) {
 		const asked = { kind: record.kind, flow: asker?.flow ?? laneFlowOf(job), target: record.target, trigger: { matched } };
 		// The trigger's own way of asking, which a question whose conversation could not be saved no longer shows in its mode.
 		const mode = job ? askModeOf(job) : record.mode;
-		const found = entries.flatMap((entry, index) => (entryAskMode(entry) === mode && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
+		const found = entries.flatMap((entry, index) => ((asker?.review === true ? reviewOfEntry(entry) !== undefined : entryAskMode(entry) === mode) && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
 		if (found.length === 1 && found[0].index === at) return found[0];
 		const proven = found.filter(({ entry }) => same(entry));
 		if (found.length > 0) return proven.find(({ index }) => index === at) ?? proven[0] ?? null;
@@ -710,6 +714,28 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				else if (done.error) log("question_withdraw_failed", { code: done.error });
 			}
 			return out;
+		},
+
+		/**
+		 * The To do a review leaves for a test only a person can do (issue #1573, review-todo.mjs): `job` the automation's own job on the
+		 * item, `runId` the run whose change was reviewed, `entry` its automation as the file has it, `ask` the To do. Whether it stands:
+		 * opened now, or open still from a review before. The comment is the one it opens with, and none is posted while it stands.
+		 */
+		async askForReview({ job, runId, entry, ask, at = now() }) {
+			const { matched } = job.trigger;
+			const published = await store.publish({
+				...questionItemOf(job),
+				...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
+				...(job.azure !== undefined ? { azure: job.azure } : {}),
+				flow: job.flow, ...ask, mode: "fresh", runId, at, triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: askModeOf(job) }),
+				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), review: true }, continueJob: job,
+			});
+			if (!published.ok) {
+				log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
+				return false;
+			}
+			if (published.role === "opened" || published.role === "reopened") await Promise.resolve(comment(itemJob(published.record), REVIEW_TODO_COMMENT)).catch(() => {});
+			return true;
 		},
 
 		/**

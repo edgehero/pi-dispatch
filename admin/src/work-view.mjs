@@ -100,6 +100,9 @@ export function workVerdicts(verdicts) {
     verdict: word(v.verdict, ["approve", "reject"]),
     reason: WORD_RE.test(v.reason ?? "") ? v.reason : null,
     count: int(v.count),
+    // Issue #1573: how many of them are a test the pipeline can run, how many more only a person can do, and whether a To do asked for those.
+    ...(int(v.missing) > 0 && { missing: v.missing }),
+    ...(int(v.yours) > 0 && { yours: v.yours, asked: v.asked === true }),
     by: word(v.by, ["grant", "automation"]),
     at: int(v.at),
   }));

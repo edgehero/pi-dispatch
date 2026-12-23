@@ -2076,7 +2076,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         if (reads.includes("workCards")) deps.fleet.noteNeeds?.(data.snapshot);
         // Issue #1310: what a review found on the cards that say it found something, a second agent's words: an operator's alone.
         if (reads.includes("workCards") && findingsLoad(who) && typeof deps.work?.findingsMany === "function") {
-          const found = Object.values(data.snapshot?.work?.cards ?? {}).flat().filter((c) => Number.isSafeInteger(c?.verdict?.count) && c.verdict.count > 0).map((c) => c.item);
+          const found = Object.values(data.snapshot?.work?.cards ?? {}).flat().filter((c) => c?.verdict?.count > 0 || c?.verdict?.yours > 0).map((c) => c.item);
           if (found.length > 0) data.boardFindings = await askedOr(() => deps.work.findingsMany(found), { unread: true });
         }
       } catch (err) {
@@ -3193,7 +3193,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const findingsRead = async () => {
     if (name !== "run" || !findingsLoad(who) || typeof deps.work?.findingsOf !== "function") return;
     const item = data.work?.record?.item;
-    if (typeof item !== "string" || !(data.work.record.verdicts ?? []).some((v) => Number.isSafeInteger(v?.count) && v.count > 0)) return;
+    if (typeof item !== "string" || !(data.work.record.verdicts ?? []).some((v) => v?.count > 0 || v?.yours > 0)) return;
     data.workFindings = await askedOr(() => deps.work.findingsOf(item), { unread: true });
   };
   const liveWorkRead = async () => {

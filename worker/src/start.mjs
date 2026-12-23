@@ -184,6 +184,7 @@ import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
 import { makeFinishLines } from "./finish-line.mjs";
 import { makeFoundIssues } from "./found-issues.mjs";
+import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
@@ -2698,6 +2699,7 @@ export async function startWorker(
 	// the host: the review's container gets none.
 	// Issue #1568: a review that judged by the task's finish line notes what it made of each line, and what it found beside them
 	// becomes issues, opened with the identity that opens a person's new tasks (`makeItemNow`, asked for when one is there).
+	let askReviewTodo = async () => false;
 	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	mergeReview = makeMergeReview({
@@ -2720,6 +2722,8 @@ export async function startWorker(
 		},
 		reviewedBefore: makeReviewedBefore({ store: workStore }),
 		onJudged: (seen) => foundIssues.after(seen),
+		// Issue #1573: a test only a person can do, asked as a To do on the task once nothing goes back to pi.
+		onYours: (seen) => askReviewTodo(seen),
 		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
 		onReview: reviewNote,
 		redact: publishRedactor(secretValuesIn(env)),
@@ -4157,6 +4161,18 @@ export async function startWorker(
 		if (out?.question) startQuestionSweep();
 		return out;
 	};
+	// Issue #1573: what a review asks of a person on the task whose change it judged.
+	askReviewTodo = makeReviewTodo({
+		entriesNow: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers),
+		readItem: (job) => readItemNow(job),
+		projectIdOf: gitlabProjectIdOf,
+		publish: async (options) => {
+			const stands = await questionRuntime.askForReview(options);
+			if (stands) startQuestionSweep();
+			return stands;
+		},
+		log,
+	});
 	// Issue #1470: and by the first answer this worker takes or goes on with, since the sweep is what gives one back whose run ended
 	// with nobody to say so; at boot by anything its checks still hold, an answer taken before a restart among them.
 	const questionBefore = questionRuntime.before;

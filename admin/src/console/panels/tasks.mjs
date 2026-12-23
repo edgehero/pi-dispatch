@@ -28,7 +28,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { findingsCount, findingsHtml, reviewOfAutomation } from "../review-part.mjs";
+import { findingsCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
@@ -206,13 +206,18 @@ export function currentVerdict(card) {
   return Number.isSafeInteger(card.pr.movedAt) && Number.isSafeInteger(v.at) && v.at < card.pr.movedAt ? null : v;
 }
 
-/** The review its automation has, its grant's or its own, from the row of the task's last run; null for none or not known. */
-function reviewSetFor(card, view) {
+/** The row of the automation a task's last run was, or null for none or not known. */
+export function automationRowFor(card, view) {
   const index = card?.last?.triggerIndex;
   if (!Number.isSafeInteger(index)) return null;
-  const row = (Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((t) => t?.index === index) ?? null;
-  return reviewOfAutomation(row);
+  return (Array.isArray(view.data?.snapshot?.triggers?.triggers) ? view.data.snapshot.triggers.triggers : []).find((t) => t?.index === index) ?? null;
 }
+
+/** The review its automation has, its grant's or its own, from the row of the task's last run; null for none or not known. */
+export const reviewSetFor = (card, view) => reviewOfAutomation(automationRowFor(card, view));
+
+/** What a rejection left a task with that no lane says (issue #1573), clauses for every role. Empty where its lane or a follow-up says it. */
+export const rejectionSaid = (card, view) => rejectionShort(currentVerdict(card), card.followUp, automationRowFor(card, view));
 
 /**
  * What a card's review found, folded, as the WorkBoard card draws it: an operator's alone, a key and one line each, from the board's
@@ -220,12 +225,13 @@ function reviewSetFor(card, view) {
  */
 export function reviewFold(card, view, { title, open = false }) {
   const v = card?.verdict;
-  if (!operatorOf(view) || !Number.isSafeInteger(v?.count) || v.count === 0) return null;
+  const n = (v?.count ?? 0) + (v?.yours ?? 0);
+  if (!operatorOf(view) || n === 0) return null;
   const read = view.data?.boardFindings;
   const reviews = read?.byItem?.[card.item] ?? [];
   const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
-  const body = kept !== null ? findingsHtml(kept.findings, kept.holds) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
-  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(v.count)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
+  const body = kept !== null ? keptFindings(kept) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
+  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(n)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
 /** Where a task's open pull request stands, as a card says it: an operator's names the pull request first. */
@@ -238,7 +244,8 @@ function reviewLine(card, view) {
   const second = v === null
     ? card.checks?.state === "passed" && card.pr?.draft !== true && card.pr?.ours === true && reviewSetFor(card, view) !== null ? "its review is next" : null
     : v.verdict === "reject" && v.count === null ? "the reviewer rejected it and named no finding: its job image is from before them" : null;
-  const said = card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, second === null ? reviewWords(card) : null, second];
+  const rejected = rejectionSaid(card, view);
+  const said = rejected.length > 0 && card.review === "none" ? [checks, ...rejected] : card.pr?.draft === true ? ["a draft", checks] : card.checks?.state === "pending" ? [checks] : [checks, second === null ? reviewWords(card) : null, second];
   const words = [people, ...said].filter((w) => w !== null && w !== undefined);
   if (words.length === 0) words.push("not looked at yet");
   return operatorOf(view) ? [...(pr === null ? [] : [pr.label]), ...words].join(" · ") : words.join(", ");

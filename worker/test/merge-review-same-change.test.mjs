@@ -92,6 +92,19 @@ test("a rejection stands for the same change with what it found, and says nothin
 	assert.equal((await lost.prepare(head, r.base)).outcome, undefined, "its findings are gone, so it is asked again");
 });
 
+test("issue #1573: so does one that only a person's test holds back, which is still theirs", async () => {
+	const r = repo();
+	r.git("merge", "-q", "--no-edit", "main");
+	const head = r.git("rev-parse", "HEAD");
+	const yours = [{ key: "button", line: "Press the button." }];
+	const verdicts = [VERDICT(r, { verdict: "reject", yours: 1, asked: true })];
+	const stored = approved(r, { verdict: "reject" });
+	const h = reviewOf({ dir: r.dir, verdicts, kept: [{ runId: "v1", head: r.was, findings: [], yours }], stored });
+	assert.equal((await h.prepare(head, r.base)).reason, "merge-review-same-change");
+	assert.deepEqual(h.noted.map((n) => [n.verdict, n.findings, n.tests]), [["reject", [], { missing: [], yours, asked: false }]]);
+	assert.equal((await reviewOf({ dir: r.dir, verdicts, stored }).prepare(head, r.base)).outcome, undefined, "the words of the test are gone, so it is asked again");
+});
+
 test("anything else is reviewed: a hand on the merge, one file more, another list, another review, a verdict from before, a head that is gone, an old git", async () => {
 	const r = repo();
 	r.git("merge", "-q", "--no-edit", "main");
