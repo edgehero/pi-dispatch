@@ -1811,6 +1811,8 @@ first run ended, while the lanes could not be read and after the task left the b
 no task, so they have none. Its head names the title and who opened it (an operator's, and for now GitHub's and Forgejo's:
 [work](work.md)), the project, the reference and how long pi has been on it, with **Open on GitHub** (or its forge) and, while its run takes a message, **Message pi**.
 
+**Where it is** stands first, in [five steps](#where-a-task-is).
+
 **Needs you** is [the Needs you item](#the-needs-you-item) in full: the ask, quoted, with the run that asked; In short;
 why it came to you; the gate and what it allows, for an approval; what pi suggests and what would change its mind; what it
 blocks; what the run spent of its limit. Each part pi wrote ends with "the agent". Under it one form holds every way to
@@ -1859,9 +1861,9 @@ forge says which run takes it.
 **The rest of the page.** Its other states are lines at the top, each only while it holds: its issue closed while pi
 works (with Cancel the attempt) or before it started, that a council settled what pi asked without asking you (while the run that goes on by it works), where its follow-ups stand
 ([below](#a-task-whose-follow-ups-stopped)), checks that failed or a pull request that no longer merges while it waits, and what
-could not be read, which is never drawn as nothing. While pi works it shows the
+could not be read, which is never drawn as nothing. While pi works, **Where it is** names the
 step it is on ("Step 3 of 5: Change
-the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
+the code") and a card has the whole list, done, now and next; while it waits, it says what it waits for, with Start now or Cancel. **Story** is
 what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it, and what a council settled by itself and a person's no to that. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
 waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
 goes, and the six steps an answer travels, as they are for this request.
@@ -1870,6 +1872,28 @@ A viewer sees the same page without the title, pi's words, the choices and any b
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
+
+### Where a task is
+
+The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card). One of them is where it stands now.
+
+| Step | What happens there | When it is dashed |
+|---|---|---|
+| Build | pi changes the code. Each time it goes back here is one [round](follow-ups.md#what-counts-as-a-round) | never |
+| Test | the checks of the repository, on the newest commit | the repository has none |
+| Review | a second agent reads the change and judges it by [Done means](#when-a-task-is-done) | its automation has no review |
+| You | only what a person must decide: a protected file, an approval, how the task should end | nothing is yours to decide |
+| Merge | you merge on the forge, or its [merge grant](merge-grant.md) does | it was closed, or it has no pull request |
+
+- A failed check, a rejected review and a pull request that does not merge send the task back to Build, never to you, while it has rounds left.
+- A question stands at the step it came from, and uses no round. A [test only a person can do](follow-ups.md#a-test-nobody-ran) stands at Review.
+- What pi-dispatch could not read says **not known**. A step that was not looked at is never drawn as done.
+
+One sentence under the steps says what the task waits for or why it came back, with what it cost so far and the task's limit where it has one: "It came back
+once. The reviewer found 3 things, and pi went back for them in round 1 of 3." **Why it came back** lists the rounds, each with what it cost. An operator reads
+there what each review found, where that is still kept. A viewer reads the same steps, counts and amounts, and no finding.
+
+What it needs from you stands right under this card. The board keeps its lanes. A task [on a folder](#on-a-folder) has no steps, since it has no pull request.
 
 ### A set of questions on its task
 

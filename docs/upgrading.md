@@ -1520,6 +1520,9 @@ Three things change without a setting:
 - **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
   the worker's host, and a verdict from this release or later.
 
+A task's page also starts with **Where it is**: Build, Test, Review, You and Merge, and why it came back ([where a task is](console.md#where-a-task-is)). It takes the place of the card about
+its lane, and of the line Following up. It reads the work records there are, so it needs no upgrade of a worker and it is right for tasks from before the upgrade.
+
 Close this task closes a pull request and an issue with the jobs' own account, on GitHub and Forgejo: a GitHub App needs Issues and Pull requests, read and
 write, which it has for its jobs. These are the forges' documented calls, and no lab of ours has made them.
 

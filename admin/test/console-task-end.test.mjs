@@ -81,7 +81,7 @@ test("a viewer reads the rounds and that a person decides, and a console that ta
 test("after it nobody is asked: a round to come, one that left something, ready as it is, closing and refused each say so", async () => {
   const asked = await END_DRAW["task-end-asked.operator"]();
   assert.match(text(panel(asked, "p-wt-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it\. If something else is pushed first, or an hour passes, it asks again how it ends\. Stop following/);
-  assert.match(text(panel(asked, "p-wt-ask")), /In line Goes back to pi for its last round in a few minutes/);
+  assert.match(text(panel(asked, "p-wtc-chain")), /Build now: in line .*Goes back to pi for its last round in a few minutes/);
   const left = await askOf("task-end-left.operator");
   assert.match(text(left), /Yours to finish.*Its last round is over: 3 findings are left on PR #823\..*merge it on its forge, or Close this task Spent/);
   assert.deepEqual([...left.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["task-end"], "one button, a close, and no question");
@@ -90,14 +90,14 @@ test("after it nobody is asked: a round to come, one that left something, ready 
   assert.ok(text(viewer).includes("Its last round is over: 3 findings are left.") && !viewer.includes("data-action"));
   const merge = await END_DRAW["task-end-merge.operator"]();
   assert.match(text(panel(merge, "p-wt-states")), /A person ended this task It merges as it is\. What its last review left became issues of their own\./);
-  assert.match(text(panel(merge, "p-wt-ask")), /Ready to merge PR #823 · to merge as it is · 9 of 9 checks passed · 4m Merge on GitHub/);
+  assert.match(text(panel(merge, "p-wtc-chain")), /You done: merge it as it is Merge waits for you: yours, on GitHub .*Merge on GitHub/);
   assert.match(text(panel(merge, "p-wt-done")), /Done means .*Exports of an expired key count too: api#179 \./, "the issues, though nobody wrote a line");
   const close = await END_DRAW["task-end-close.operator"]();
-  assert.match(text(panel(close, "p-wt-ask")), /In line pi-dispatch closes its pull request and its issue in a few minutes/);
+  assert.match(text(panel(close, "p-wtc-chain")), /You now: being closed Merge not needed: not merged pi-dispatch closes its pull request and its issue in a few minutes/);
   assert.match(text(await askOf("task-end-refused.operator")), /GitHub did not close it \(403\): close it there, or ask again\. Why you a person ended this task with a close, and the forge refused it/);
   // A question that waits is answered first: it may change what is left.
   const running = await endTask({ followUp: { end: { choice: "last", at: NOW, sent: true }, word: "held", why: "in-flight", try: 2 } });
-  assert.match(text(panel(running, "p-wt-states")), /it goes back to pi in the same session, the last round/);
+  assert.match(text(panel(running, "p-wtc-chain")), /Build now: its last round/);
 });
 
 test("a round by a finish line of one's own sets the lines first, over the ones its page was drawn with, and asks for the round", async () => {

@@ -1,0 +1,175 @@
+/**
+ * Where a task is, on its own page (issue #1568, the WorkChain card's `p-wtc-chain`): the five steps, one sentence that says why it came
+ * back or what it waits for, with what it cost, and the rounds folded. It stands first, in place of the line about its lane; a request it
+ * has stands right under it.
+ *
+ * `task-chain.mjs` judges the steps; this gathers what it asks for from the board's card, the task's record and the snapshot, and draws the
+ * answer. A viewer and an agent's page read the same steps, counts and amounts, and no finding.
+ */
+import { FOLLOW_UP_TRIES } from "@edgehero/pi-dispatch/follow-up";
+import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { followUpDoingText, followUpSpentText, isAsked } from "../../follow-up-words.mjs";
+import { CHAIN_NAMES, cameBackText, taskChain, wentWrongText } from "../../task-chain.mjs";
+import { FORGE_LABELS } from "../../words.mjs";
+import { html } from "../html.mjs";
+import * as ui from "../kit.mjs";
+import { foldHtml } from "../needs-you.mjs";
+import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
+import { cardQuestions, raisedKindOf } from "../task-board.mjs";
+import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
+import { ageText, clockHtml, moneyHtml, plural } from "./common.mjs";
+import { hrefTo } from "./overview.mjs";
+import { TASK_WORDS, activeRow, automationRowFor, currentVerdict, doingWords, endedHtml, itemParts, mergeActs, progressOf, pullRequestOf, stepLead, stepWords, taskStepOf, waitLine } from "./tasks.mjs";
+
+export const CHAIN_WORDS = Object.freeze({
+  title: "Where it is",
+  why: "Why it came back",
+  yours: "It waits for you.",
+  theirs: "It waits for a person.",
+  noRound: "It uses no round.",
+  stays: "The reviewer said no, and it stays here.",
+});
+
+/** What each step is, behind the ? of the card's head (`p-wtc-words`). */
+export const CHAIN_HELP = Object.freeze({
+  what: CHAIN_WORDS.title,
+  body: "Build: pi changes the code, and each time it goes back here is a round. Test: the repository's checks on the newest commit. Review: a second agent judges the change by Done means. You: only what a person must decide. Merge: you merge on the forge, or its merge grant does. A dashed step is not needed.",
+  docs: "docs/console.md#where-a-task-is",
+});
+
+/** Each state's glyph, its tone and what a screen reader hears before its words. */
+const DRAWN = Object.freeze({ done: ["done", "ok", "done"], now: ["running", "running", "now"], you: ["parked", "parked", "waits for you"], back: ["rerun", "attention", "sent it back"], later: ["", "idle", "later"], skip: ["", "idle", "not needed"] });
+
+/** The five steps as the card draws them. */
+export function chainHtml(steps, { now, viewer = false, label = CHAIN_WORDS.title } = {}) {
+  return html`<ol class="tc" aria-label="${label}">${steps.map(({ step, state, text, since = null, when = null }) => {
+    const [glyph, tone, word] = DRAWN[state];
+    const age = Number.isSafeInteger(since) && Number.isFinite(now) && now >= since ? `, ${ageText(now - since)}` : "";
+    return html`<li class="tc__s tc__s--${state} tone-${tone}"${state === "now" || state === "you" ? html` aria-current="step"` : null}><span class="tc__m">${glyph === "" ? null : ui.icon(glyph, { size: "sm" })}</span><b>${CHAIN_NAMES[step]}</b><span class="sr">${state === "you" && viewer ? "waits for a person" : word}:</span><small>${text}${age}${Number.isSafeInteger(when) ? html`, ${clockHtml(when, now)}` : null}</small></li>`;
+  })}</ol>`;
+}
+
+/** A review of the pull request's newest commit that runs or waits: its job names no task, and its id ends with the commit it reads. */
+function reviewingOf(s, pr) {
+  const head = typeof pr?.head === "string" ? pr.head.slice(0, 12) : null;
+  if (head === null) return null;
+  const mine = (row) => new RegExp(`^merge-review-[0-9a-f]{32}-${head}$`).test(row?.jobId ?? "");
+  const run = (Array.isArray(s?.active) ? s.active : []).find(mine) ?? null;
+  if (run !== null) return { running: true, since: Number.isSafeInteger(run.startedAt) ? run.startedAt : Date.parse(run.startedAt ?? "") || null };
+  const wait = (Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []).find(mine) ?? null;
+  return wait === null ? null : { running: false, since: Number.isSafeInteger(wait.queuedAt) ? wait.queuedAt : null };
+}
+
+/** What its open requests are, for the step they came from: a question first, for one that asks two things. */
+function askOf(requests, card, view) {
+  const open = requests.filter((p) => typeof p.answering !== "string" && todoHeld(p.question, view.now) === null);
+  const asked = cardQuestions(card).length;
+  if (open.length === 0) return asked === 0 ? null : { kind: "question", n: asked };
+  const approvals = open.filter((p) => p.reason === "awaiting-approval");
+  const todos = open.filter((p) => isTodo(p.question));
+  const questions = open.filter((p) => !approvals.includes(p) && !todos.includes(p));
+  if (questions.length > 0 || asked > 0) return { kind: "question", n: asked + questions.reduce((sum, p) => sum + Math.max(1, p.request?.questions ?? 0), 0) };
+  if (approvals.length > 0) return { kind: "approval", n: approvals.length };
+  return { kind: todos.every((p) => p.question?.review === true) ? "review" : "todo", n: todos.length };
+}
+
+/** The round a task is in or about to start: the running job's own, or the one its follow-ups hold. */
+function roundOf(card, view) {
+  const running = card.lane === "work" ? activeRow(view, card.jobs[0])?.followUp ?? null : null;
+  if (running !== null) return { cause: running.cause ?? null, found: (running.cause === "review" ? running.findings : running.checks) ?? null, n: running.try ?? null, of: running.of ?? null, last: running.end === true || typeof running.end === "string", ahead: false };
+  const f = card.followUp;
+  if (f === null || f === undefined) return null;
+  const found = f.cause === "review" ? card.verdict?.count ?? null : f.cause === "checks" ? card.checks?.failed ?? null : null;
+  if (card.lane === "line" && f.word === "held") return { cause: f.cause, found, n: f.try ?? null, of: f.of ?? null, last: f.end?.sent === true, ahead: f.why !== "in-flight" };
+  if (card.lane === "line" && isAsked(f)) return { cause: f.cause, found, n: null, of: null, ahead: true };
+  return null;
+}
+
+/** What `taskChain` takes of a task (`taskOf`'s parts), or null for one that has no such steps: a folder's, or one nothing is known of. */
+export function chainInput({ s, item, card, record, requests }, view) {
+  if (localShort(item) !== null || (card === null && !(Array.isArray(record?.runs) && record.runs.length > 0))) return null;
+  // On no lane while it asks: a request the lanes were not read with.
+  const at = card ?? { item, type: record.type, lane: requests.length > 0 ? "you" : null, jobs: [], waits: [], asks: [], pr: record.pr, checks: record.checks, mergeable: record.mergeable, verdict: (record.verdicts ?? []).at(-1) ?? null, gate: record.gate, followUp: record.followUps, last: record.runs[0] };
+  const pr = at.pr ?? null;
+  const row = automationRowFor(at, view);
+  const p = at.lane === "work" ? progressOf(view, at.jobs[0]) : null;
+  const step = taskStepOf(p, view.role === "operator");
+  const ask = at.lane === "you" ? askOf(requests, card, view) : null;
+  return {
+    lane: at.lane, ask, need: at.lane === "you" && ask === null && at.asks.length === 0 ? raisedKindOf(at) : null,
+    working: step?.at ? stepWords(step) : null, since: at.since ?? null,
+    held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0, queued: at.waits.length > 0,
+    reviewing: reviewingOf(s, record?.pr ?? pr), round: at.lane === null ? null : roundOf(at, view), rounds: record?.rounds ?? [],
+    runs: at.runs ?? (Array.isArray(record?.runs) ? record.runs.length : null), pr, checks: at.checks ?? null, verdict: pr?.state === "open" ? currentVerdict(at) : at.verdict ?? null,
+    forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null, grant: row?.mergeGrant?.mode === "merge",
+    reviews: row === null ? null : reviewOfAutomation(row) !== null, end: at.followUp?.word === "stopped" ? at.followUp.end ?? null : null, itemState: at.itemState ?? record?.itemState ?? null,
+    of: at.followUp?.of ?? (row === null ? null : row.followUp?.maxTries ?? FOLLOW_UP_TRIES), viewer: view.role !== "operator", forge: FORGE_LABELS[itemParts(item)?.kind] ?? "its forge",
+  };
+}
+
+/** What the sentence under the steps says where no round does: whom it waits for, what for, or that a rejection goes nowhere. */
+function standsText(task, t, steps, view) {
+  const { card } = task;
+  const operator = view.role === "operator";
+  if (card === null) return null;
+  const row = automationRowFor(card, view);
+  const stays = card.lane === "review" ? rejectionStays(currentVerdict(card), card.followUp, row) : null;
+  if (stays !== null) return { lead: CHAIN_WORDS.stays, text: `${capitalised([...testsSaid(currentVerdict(card)), stays].join("; "))}.` };
+  if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict).join("; "))}.` };
+  if (card.lane === "line") {
+    const wait = waitLine(card, view);
+    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+    return { lead: wait.text, text: null, more };
+  }
+  if (card.lane === "work") {
+    const p = progressOf(view, card.jobs[0]);
+    const step = taskStepOf(p, operator);
+    const lead = step?.name ? stepLead(step) : operator ? doingWords(p, step) : null;
+    return lead === null || lead === "Working" ? null : { lead, text: null };
+  }
+  if (card.lane === "done") return { lead: endedHtml(card, view, true), text: null };
+  const stands = steps.find((x) => x.state === "you");
+  if (card.lane !== "you" || stands === undefined) return card.lane === "merge" && card.followUp?.end?.choice === "merge" ? { lead: capitalised(TASK_WORDS.asItIs), text: null } : null;
+  const floor = stands.step === "you" && t.need === "merge-left" && t.gate?.reason === "floor";
+  return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: floor ? `A change to a protected file needs a person. ${CHAIN_WORDS.noRound}` : t.ask !== null ? CHAIN_WORDS.noRound : null };
+}
+const capitalised = (text) => (text === "" ? "" : `${text.charAt(0).toUpperCase()}${text.slice(1)}`);
+
+/** The rounds it had, oldest first, what each went back for and what it cost; under a review's, an operator reads what that review found. */
+function roundsFold(rounds, kept) {
+  if (rounds.length === 0) return null;
+  const foundOf = (r) => (r.cause !== "review" ? null : [...kept].reverse().find((k) => k.at <= r.at && k.findings.length === r.n) ?? null);
+  const rows = rounds.map((r, i) => {
+    const found = foundOf(r);
+    return html`<li><time>Round ${String(i + 1)}</time><span><b>${wentWrongText(r)}.</b>${found === null ? null : ` ${found.findings.map((f) => f.line).join(" ")}`}${Number.isSafeInteger(r.micros) && r.micros > 0 ? html` ${moneyHtml(r.micros)}` : null}</span></li>`;
+  });
+  return foldHtml(CHAIN_WORDS.why, html`<ol class="wq-rounds">${rows}</ol>`, { sub: plural(rounds.length, "round") });
+}
+
+/**
+ * `p-wtc-chain`: the card, or nothing for a task that has no such steps. `task` is the page's own (`taskOf`), so the two cannot differ.
+ * `asksEnd` where the request under it draws the rounds itself; `acts` what a person can do with a run that waits or works.
+ */
+export function chainCard(task, view, wfCard, { asksEnd = false, acts = null } = {}) {
+  const t = chainInput(task, view);
+  if (t === null) return null;
+  const { card, record, item } = task;
+  const steps = taskChain(t);
+  const back = t.lane === null || t.lane === "done" ? null : cameBackText(t);
+  const stands = standsText(task, t, steps, view);
+  // What it waits for in line, whom it waits for, and a rejection that goes nowhere come before why it came back.
+  const first = asksEnd || (stands !== null && (["you", "line"].includes(t.lane) || stands.lead === CHAIN_WORDS.stays));
+  const said = back !== null && !first ? back : stands;
+  const doing = t.lane === "work" && t.round !== null && back === null ? { lead: `${followUpDoingText({ cause: t.round.cause, checks: t.round.found, findings: t.round.found })}.`, text: null } : null;
+  const why = doing ?? said;
+  // Beside what it waits for: how often it came back, and why where the wait is not for that itself.
+  const also = why === stands && back !== null && t.lane === "line" && t.round?.ahead !== true && t.end === null ? { lead: back.lead, text: t.round === null ? back.text : null } : null;
+  const micros = record?.spentMicros ?? card?.spentMicros ?? null;
+  const spent = !(micros > 0) ? null : `${followUpSpentText({ limit: card?.followUp?.limit }, micros)}${Number.isSafeInteger(card?.followUp?.limit) || t.lane === null || t.lane === "done" ? "" : " so far"}.`;
+  const kept = view.role === "operator" ? view.data?.boardFindings?.byItem?.[item] ?? [] : [];
+  const pr = card === null ? null : pullRequestOf(card, view);
+  // What holds it goes on from the sentence, with its own full stop between (`waitMoreHtml`).
+  const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
+  return wfCard(CHAIN_WORDS.title, view.role === "operator" && pr !== null ? pr.label : null, html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${why === null && spent === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why?.more ? html`${why.more}.` : null}${why?.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}${spent === null ? null : ` ${spent}`}</p>`}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : acts}`, CHAIN_HELP);
+}

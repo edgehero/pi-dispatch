@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "f09b9b6a875fd56156eb4a8589ab0a5c38195bd017abdbadd056004151983de6";
+export const PULSE_CSS_SHA256 = "7a6ae95aa9351ae26e2fbc387469c54acfc0b460b17536dfd9cc48b6c83f4271";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1716,4 +1716,23 @@ input.cst-n { width: 76px; }
 .wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
 @media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+/* Where a task is (issue #1568): Build, Test, Review, You, Merge. On a phone they stand under each other. */
+.tc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 6px 0 0; padding: 0; list-style: none; }
+.tc__s { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 42px 12px 0 0; }
+.tc__s:not(:last-child)::before { content: ""; position: absolute; top: 15px; left: 40px; right: 8px; height: 2px; background: var(--line); }
+.tc__m { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tone-tint); color: var(--tone-ink); }
+.tc__s b { font-size: 15px; line-height: 21px; }
+.tc__s small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tc__s--now .tc__m, .tc__s--you .tc__m { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tone); }
+.tc__s--now small, .tc__s--you small, .tc__s--back small { color: var(--ink); font-weight: 600; }
+.tc__s--later .tc__m { background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-strong); }
+.tc__s--skip .tc__m { background: var(--surface); border: 2px dashed var(--line-strong); }
+.tc__s--later b, .tc__s--skip b { color: var(--ink-muted); }
+.tc-why { margin: 18px 0 12px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.tc-why b { color: var(--ink); }
+@media (max-width: 760px) {
+  .tc { grid-template-columns: minmax(0, 1fr); }
+  .tc__s { grid-template-columns: 76px minmax(0, 1fr); gap: 0 8px; align-items: baseline; min-height: 48px; padding: 5px 0 12px 46px; }
+  .tc__s:not(:last-child)::before { top: 38px; bottom: 6px; left: 15px; right: auto; width: 2px; height: auto; }
+}
 `;

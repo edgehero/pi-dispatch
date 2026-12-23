@@ -215,7 +215,7 @@ import { requestOfRun } from "./panels/request.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
-import { taskAsk, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
+import { taskAsk, taskChainCard, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -424,7 +424,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
-  task: [["p-wt-head", taskHeadEnd], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
+  task: [["p-wt-head", taskHeadEnd], ["p-wtc-chain", taskChainCard], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
   "task-new": [["p-wn-pi", taskDraftPanel], ["p-wn-next", newTaskNext]],
@@ -562,7 +562,7 @@ const PAGE_LAYOUT = Object.freeze({
   "projects-lists": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wl-board", "p-wl-lists"] }, { cls: "wf-stack", items: ["p-wl-changed", "p-wl-who"] }] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-board", "p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
-  task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
+  task: ["p-wtc-chain", "p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
   // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others, what never takes effect
@@ -3052,6 +3052,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
     ]);
     data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+    // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
+    // here where its newest review found nothing any more.
+    if (name === "task" && findingsLoad(who) && data.boardFindings === undefined && typeof deps.work?.findingsMany === "function" && (work?.record?.rounds ?? []).some((r) => r?.cause === "review")) data.boardFindings = await askedOr(() => deps.work.findingsMany([open]), { unread: true });
   };
   // Issue #1470: a To do whose report a worker took is in no list any more, and its task's story still says who ordered it and who
   // reported it: the record of the last run that asked a person, where that is one and no To do of it is open. A viewer's load reads

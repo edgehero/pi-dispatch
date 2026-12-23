@@ -30,7 +30,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkZeroTouch: "Planned by #1314: zero touch in the one layout; its ledger arrives when it is built.",
   WorkLocks: "Built on today's pages by #1394 (Fleet's Locks tab, /fleet/locks, its panels the card's p-wlk ids; the lock on a waiting run; One at a time with on a trigger's page); the one-layout card and its ledger arrive with the shell (#1356).",
   WorkDecisions: "Planned by #1573, in the one layout of #1352: the decisions a goal waits for and the three kinds of Needs you; its parts move into WorkHome, WorkNeedsYou and WorkRoadmap, whose ledgers take them.",
-  WorkChain: "Planned by #1568, in the one layout of #1352: where a task is and why it came back; it replaces the lane's line of WorkTask, whose ledger takes it.",
   WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkAuditLog: "Planned by #1382, in the one layout of #1352: one audit log for people and always-on automations; its ledger arrives when it is built.",
   WorkApproveChange: "Planned by #1571, in the one layout of #1352: a change to a protected file, approved and applied; its ledger arrives when it is built.",

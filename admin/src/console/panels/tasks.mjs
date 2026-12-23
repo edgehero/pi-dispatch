@@ -311,6 +311,8 @@ export function doingWords(p, step) {
 
 /** `step 3 of 5`, and for a viewer the declared step's name after it. */
 export const stepWords = (step) => (step.at === null ? `${count(step.of)} ${step.word}s, none reported yet` : `${step.word} ${count(step.at)} of ${count(step.of)}`);
+/** "Step 3 of 5: Change the code" (#1355): the declared step's own name, for every role; a phase's name is pi's word. Null where none is known. */
+export const stepLead = (step) => (step === null || step.at === null ? null : `${step.word === "step" ? "Step" : "Phase"} ${stepWords(step).replace(/^\S+ /, "")}${step.name === null ? "" : `: ${step.name}`}`);
 
 /** The bar of a running card: how far through its steps the run is, or which of its rounds a follow-up is. */
 function stepBar({ at, of, words }) {

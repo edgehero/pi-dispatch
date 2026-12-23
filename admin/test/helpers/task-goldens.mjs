@@ -61,7 +61,7 @@ const TITLES = Object.freeze({
   [gh("api", 157)]: "Page the export list",
 });
 
-const active = (jobId, target, project, startedAt, over = {}) => ({ jobId, queue: "pi-jobs", startedAt, host: "mini1", project, kind: "github", target, progress: null, ...over });
+export const active = (jobId, target, project, startedAt, over = {}) => ({ jobId, queue: "pi-jobs", startedAt, host: "mini1", project, kind: "github", target, progress: null, ...over });
 const CARD_ACTIVE = Object.freeze([
   active("gh-b3d7", "acme/billing#261", "billing", ago(41 * MIN)),
   active("gh-8d14", "acme/web#520", "web", ago(14 * MIN), { steer: true, steerOpen: true, inbox: [] }),

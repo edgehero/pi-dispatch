@@ -14,7 +14,7 @@
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
-import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
+import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -31,9 +31,10 @@ import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-p
 import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
+import { chainCard } from "./task-chain.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
 import { workBody } from "./run.mjs";
-import { FIX_MARK, NO_MARK, RAISED_WORDS, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, mergeActs, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepWords, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
+import { FIX_MARK, NO_MARK, RAISED_WORDS, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, waitActs, waitLine } from "./tasks.mjs";
 
 /** The page's own words, the WorkTask card's, for the ledger and the tests. */
 export const TASK_PAGE_WORDS = Object.freeze({
@@ -212,8 +213,6 @@ function followUpTiles(view, card, record, needsFollow) {
   const chosen = f.end ? endChoiceText(f.end.choice) : null;
   if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.`, acts: open ? stopAct(view) : null })];
   const why = followUpWhyText(f);
-  const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
-  if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, ${followUpNthText(f)}${Number.isSafeInteger(f.limit) ? ", within the task's limit" : ""}.` })];
   if (f.word === "stopped") {
     if (needsFollow) return [];
     if (chosen !== null && !followUpEndLeft(f)) return [tile({ title: "A person ended this task", text: why })];
@@ -260,7 +259,24 @@ function whoAsked(view, p) {
   return said === "" ? null : `, ${said}`;
 }
 
-/** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what happens on it now. */
+/** What a person can do with a task in line, under its steps: its run's own buttons, or Start now where they may skip what it waits on. */
+function lineActs(view, card, requests) {
+  if (card?.lane !== "line" || requests.length > 0) return null;
+  const at = boardView(view);
+  const acts = actsOf(card, at);
+  return acts.length === 0 ? waitActs(waitLine(card, at), at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`;
+}
+
+/** `p-wtc-chain`: where it is, in five steps, first on the page (issue #1568). A task on a folder has none: its own card says where it stands. */
+export function taskChainCard(view) {
+  const task = taskOf(view);
+  if (task.s === null) return html``;
+  const { card, requests } = task;
+  const asksEnd = card?.lane === "you" && requests.length === 0 && raisedKindOf(card) === "task-end" && !cardQuestions(card).length;
+  return chainCard(task, view, wfCard, { asksEnd, acts: lineActs(view, card, requests) }) ?? html``;
+}
+
+/** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what the steps above do not say of a run at work or in line. */
 export function taskAsk(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
   const operator = operatorOf(view);
@@ -293,9 +309,8 @@ export function taskAsk(view) {
   }
   const at = boardView(view);
   const lane = HOME_LANES[card.lane];
-  // A task that ended says when in its own line; its age beside it would be a second time for one thing.
-  const time = card.lane === "done" ? null : laneTime(card, at);
-  const line = (text, tail = null) => html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${tail}${time === null ? null : ` · ${time}`}</span></p>`;
+  const time = laneTime(card, at);
+  const line = (text) => html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${time === null ? null : ` · ${time}`}</span></p>`;
   if (card.lane === "you") {
     const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
     const need = needOf(card, at, items);
@@ -309,25 +324,32 @@ export function taskAsk(view) {
     if (asked.length > 1) return wfCard(TASK_PAGE_WORDS.needs, plural(asked.length, "request"), asked.map(drawn));
     return wfCard(TASK_PAGE_WORDS.needs, RAISED_WORDS[need.item.kind]?.[operator ? 0 : 1] ?? null, drawn(need.item, 0));
   }
+  if (localShort(item) !== null) return folderLine(card, lane, at);
   if (card.lane === "work") {
     const p = progressOf(view, card.jobs[0]);
     const step = taskStepOf(p, operator);
     const back = followUpOf(card, at);
-    // "Step 3 of 5: Change the code" (#1355): the declared step's own name, for every role; a phase's name is pi's word.
-    const named = step === null || step.at === null ? null : `${step.word === "step" ? "Step" : "Phase"} ${stepWords(step).replace(/^\S+ /, "")}${step.name === null ? "" : `: ${step.name}`}`;
-    const lead = back !== null ? back.text : named ?? (operator ? doingWords(p, step) : "Working");
-    const note = operator ? (named !== null ? step.note ?? (typeof p?.note === "string" && p.note !== "" && p.note !== step.name ? p.note : null) : null) : null;
+    const note = operator ? (step !== null && step.at !== null ? step.note ?? (typeof p?.note === "string" && p.note !== "" && p.note !== step.name ? p.note : null) : null) : null;
     const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.cancel }).slice(-1);
     const cancel = closedWhileWorking(card) === null ? acts : [];
-    return wfCard(lane.name, back === null ? null : back.tries, html`${line(lead)}${note === null ? null : html`<p class="wf-say"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> <span>${note}</span></p>`}${stepsPart(step, card.project)}${cancel.length === 0 ? null : html`<div class="tk__acts" data-slot-here>${cancel}</div>`}`);
+    if (note === null && step === null && cancel.length === 0) return html``;
+    return wfCard(lane.name, back === null ? null : back.tries, html`${note === null ? null : html`<p class="wf-say"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> <span>${note}</span></p>`}${stepsPart(step, card.project)}${cancel.length === 0 ? null : html`<div class="tk__acts" data-slot-here>${cancel}</div>`}`);
   }
-  if (card.lane === "line") {
-    const wait = waitLine(card, at);
-    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
-    const acts = actsOf(card, at);
-    return wfCard(lane.name, null, html`${line(wait.text)}${more}${acts.length === 0 ? waitActs(wait, at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`}`);
-  }
-  return wfCard(lane.name, null, html`${line(card.lane === "done" ? endedHtml(card, at, true) : sayOf(card, at).text)}${card.lane === "merge" ? mergeActs(card, at) : null}`);
+  // In line, in review, ready to merge or ended: the steps say all of it.
+  return html``;
+}
+
+/** A folder's task has no steps, so its lane is said in one line, with how long, and what a person can do. */
+function folderLine(card, lane, at) {
+  const operator = operatorOf(at);
+  const time = card.lane === "done" ? null : laneTime(card, at);
+  const wait = card.lane === "line" ? waitLine(card, at) : null;
+  const p = card.lane === "work" ? progressOf(at, card.jobs[0]) : null;
+  const step = p === null ? null : taskStepOf(p, operator);
+  const text = card.lane === "done" ? endedHtml(card, at, true) : wait !== null ? wait.text : card.lane === "work" ? stepLead(step) ?? (operator ? doingWords(p, step) : "Working") : sayOf(card, at).text;
+  const more = wait === null || wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(at.data?.snapshot, at.role, at.now), href: (name, query) => hrefTo(at, name, query), operator, drop: (l) => l.page === "run" });
+  const acts = card.lane === "work" ? actsOf(card, at, { cancel: TASK_PAGE_WORDS.cancel }).slice(-1) : wait === null ? [] : actsOf(card, at);
+  return wfCard(lane.name, null, html`<p class="wf-now tone-${lane.tone}">${ui.icon(lane.icon, { size: "sm" })}<span><b>${text}</b>${time === null ? null : ` · ${time}`}</span></p>${more}${step === null ? null : stepsPart(step, card.project)}${acts.length > 0 ? html`<div class="tk__acts" data-slot-here>${acts}</div>` : wait === null ? null : waitActs(wait, at)}`);
 }
 
 // ---- what is settled on it (issue #1568, the WorkQuestions card's `p-wq-settled`) -------------------------------------------------------

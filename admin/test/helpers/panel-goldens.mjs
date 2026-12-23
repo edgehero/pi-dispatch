@@ -58,6 +58,7 @@ import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
+import { CHAIN_DRAW } from "./chain-goldens.mjs";
 import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
@@ -1917,6 +1918,7 @@ const DRAW = {
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
   ...FINISH_DRAW,
   ...END_DRAW,
+  ...CHAIN_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });

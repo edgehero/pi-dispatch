@@ -396,6 +396,7 @@ test("all three are a person's alone: no tool has them, no page a job wrote and 
 // ---- the task's page, the card and Needs you -----------------------------------------------------------------------------------
 
 const statesOf = (page) => { const from = page.indexOf('id="p-wt-states"'); return page.slice(from, page.indexOf('id="p-wt-ask"', from)); };
+const chainOf = (page) => { const from = page.indexOf('id="p-wtc-chain"'); return page.slice(from, page.indexOf('id="p-wt-states"', from)); };
 const askOf = (page) => { const from = page.indexOf('id="p-wt-ask"'); const to = page.indexOf('id="p-wt-', from + 20); return page.slice(from, to < 0 ? undefined : to); };
 const ACTS = /data-action="(task-end|follow-up-(?:stop|resume))"/g;
 const actsIn = (markup) => [...markup.matchAll(ACTS)].map((m) => m[1]);
@@ -422,8 +423,10 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   assert.deepEqual(actsIn(asked), ["follow-up-stop"]);
   assert.match(textOf(statesOf(asked)), /One more follow-up asked for .*The next look at its pull request sends it, unless something else is pushed first or an hour passes\./);
   // Asked for by a release before issue #1568, which wrote down no end: it goes once more, and says no more than that.
-  assert.match(textOf(askOf(asked)), /In line Goes back to pi once more, as a person asked, in a few minutes/);
-  assert.match(textOf(statesOf(await TASK_DRAW["task-follow-held.operator"]())), /Following up Its checks failed: it goes back to pi in the same session, round 2 of 3, within the task's limit\./);
+  assert.match(textOf(chainOf(asked)), /Goes back to pi once more, as a person asked, in a few minutes\. \$1\.86 of its \$6\.00 limit\./);
+  const held = await TASK_DRAW["task-follow-held.operator"]();
+  assert.match(textOf(chainOf(held)), /Build now: round 2 of 3 Test sent it back: 2 of 9 failed .*Goes back to pi for 2 failed checks on PR #802\. It came back twice\. \$0\.40 of its \$6\.00 limit\./);
+  assert.doesNotMatch(textOf(statesOf(held)), /Following up/, "the steps say it, once");
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
   assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
   assert.equal(textOf(shadow).split("one would go back to pi now").length, 2, "said once");
@@ -477,7 +480,7 @@ test("one a person asked for past the rounds is never counted among them, runnin
   const said = textOf(askOf(await followedTask(704, { followUp: full })));
   assert.ok(said.includes("At the most runs a task gets") && said.includes("It had the most runs one task ever gets, so no round is offered.") && said.includes("Merge it now") && !said.includes("One last round"), said);
   const now = textOf(await followedTask(704, { followUp: { word: "held", why: "in-flight", cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 4 } }));
-  assert.ok(now.includes("it goes back to pi in the same session, once more, as a person asked, within the task's limit."), now.slice(0, 900));
+  assert.match(now, /Build now: one more round/, "no round of its own");
   assert.doesNotMatch(now, /4 of 3/);
 });
 

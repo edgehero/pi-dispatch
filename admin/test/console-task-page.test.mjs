@@ -416,15 +416,16 @@ test("the banner after Confirm drops its Withdraw once the worker has the answer
 
 test("Step 3 of 5 by the skill's own name, with the list and where it came from, for a viewer too; a phase's name is pi's word and an operator's alone", async () => {
   for (const role of ["operator", "viewer"]) {
-    const ask = section(await drawTask(gh("web", 520), { role }), "p-wt-ask");
-    assert.match(ask, /<b>Step 3 of 5: Change the code<\/b>/, role);
+    const page = await drawTask(gh("web", 520), { role });
+    assert.match(section(page, "p-wtc-chain"), /<b>Step 3 of 5: Change the code\.<\/b>/, role);
+    const ask = section(page, "p-wt-ask");
     assert.match(ask, /declares in its SKILL\.md, at 9c1e2f4\./, role);
     for (const name of ["Read the issue and the code", "Reproduce it in a browser", "Run the browser tests", "Open the pull request"]) assert.ok(ask.includes(name), `${role}: ${name}`);
     assert.equal((ask.match(/, not reached/g) ?? []).length, 2);
   }
   const phases = { phase: "migrate the schema", at: { done: 2, total: 4 }, note: "three of ten tables" };
   const fleet = (s) => { const f = taskFleet(s); return { ...f, progressOfRuns: async (ids) => Object.fromEntries(Object.entries(await f.progressOfRuns(ids)).map(([id, p]) => [id, { ...p, steps: null, declared: null, phases: [{ name: "plan" }, { name: phases.phase }], phase: phases.phase, note: phases.note }])) }; };
-  const viewer = section(await drawTask(gh("web", 520), { fleet, role: "viewer" }), "p-wt-ask");
+  const viewer = await drawTask(gh("web", 520), { fleet, role: "viewer" });
   for (const word of [phases.phase, phases.note]) assert.ok(!viewer.includes(word), word);
 });
 
