@@ -219,6 +219,32 @@ A cron trigger whose folder is on another machine is **unserved** here: this wor
 install a scheduler for it, and boots and drains everything else. Before, a single missing folder
 refused the whole worker, taking every unrelated trigger down with it.
 
+## Rename or retire a machine
+
+Both are asked in the console and done by the machine's own worker (issue #1361). Only a signed-in person can ask. Both are refused on the
+machine that holds Valkey, and while something still belongs to the machine: a job in line or a lost job that waits for it, an
+always-on automation, a kept sandbox, a run that can recover, a signed-in plan, or a question or approval that waits there. The
+refusal names each with what settles it.
+
+**A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name.
+Automations that name the machine in a triggers file are counted in the preview and not changed: give them the new name yourself. Runs it
+did before keep the old name, and the files they kept can then only be opened on that machine.
+
+**A retirement** lets the worker finish its jobs, moves the ones in line to the shared queue if you say so, and removes the worker's
+service, its egress proxy, its metrics timer and its queue. It never ends a job: past your deadline it is called off. It leaves the
+receiver, the console, the deployment folder, images and logs. It never touches Valkey. It cannot be taken back.
+
+**If either stops half way** (a power cut), the worker goes on by itself at its next start. If its worker is gone already, run this in
+the deployment folder on that machine:
+
+```bash
+pi-dispatch machine finish
+```
+
+**A machine that is gone** cannot be asked. Once its worker has not reported for 90 seconds, the console retires its name without it. The runs
+it had begun are given up and named: look at what they did before you start them again. Do not do this for a machine that is only
+switched off, since it comes back under its old name.
+
 ## Two bounds that used to multiply
 
 `PI_CONCURRENCY` bounds a **machine**, and it still does. A worker that drains two queues runs two BullMQ

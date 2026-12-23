@@ -498,6 +498,8 @@ abstains. **The remaining two it cannot reach at all** (they are not container p
 `UNVERIFIED_BY_THIS_HARNESS` names each one and what it would take. Print it beside your findings; nothing prints
 it for you.
 
+**One venue alone:** `pi-dispatch doctor --live --venue=podman` runs the live checks of that venue and no other, and refuses a venue this machine does not have.
+
 **The `local` backend's read-back is `pi-dispatch doctor --live`.** It starts short-lived containers from the job
 builder (no environment, fixture folders, a constant script in place of the entrypoint): one it reads isolation,
 mountSet, nonRoot and localFolders off, a refused absent image for imagePinning, two runs under one name for

@@ -85,6 +85,13 @@ receiver's restart and its own drained restart. Its Undo installs the exact vers
 the console upgrades no host whose worker is older than Upgrade: the commands below are the way there, and for a host
 the console cannot reach.
 
+**All machines in one go** (issue #1361): the console can do the order below for the whole fleet, one machine at a time, after one
+Confirm. It pauses every queue, waits for the running jobs, and gives each machine its job image, its packages, its
+restarts and a doctor run. The machine the console runs on goes last. It stops by itself when a step fails or doctor finds something new, and the
+queues stay paused until you go on or end it. Four things stay yours, and it names each: `service install --force` on Podman, a
+console on another machine, a receiver that is not this deployment's service, and Windows. A machine can go back to the
+release it had until something new was written that release cannot read. **Back up first.**
+
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
 2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job. Parked, held and recovering runs may
@@ -1503,6 +1510,18 @@ Release numbers come from the git tags.
 | Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
 | Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |
 | Rolling back | Nothing to undo. A job that waited for its machine stays failed: retry it by hand. |
+
+#### What a machine can be asked to do, and the fleet upgrade (#1361)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Host requests | Eight new operations: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check`, `metrics-timer`. An older worker answers that it does not know them, and the console says to upgrade it. |
+| Valkey keys | NEW: `fleet:upgrade` and `fleet:upgrade:lease` (the fleet upgrade), and `host:retired:<host>`, 30 days ([backup](backup.md)). An earlier release does not read them. |
+| `.pi-dispatch-machine.json`, `.pi-dispatch-fleet-upgrade.json` | NEW, in the deployment folder, only while a rename, a retirement or a fleet upgrade is open. |
+| Audit log | Fourteen new action names: `host-rename`, `host-retire`, `host-retire-gone`, `host-image-pull`, `host-proxy-reload`, `host-proxy-rules`, `host-log-read`, `host-venue-check`, `host-metrics-timer`, `fleet-upgrade-start`, `fleet-upgrade-stop`, `fleet-upgrade-go-on`, `fleet-upgrade-end`, `fleet-upgrade-back`. |
+| Job data, triggers file, `.env` | UNCHANGED, checked. A rename writes `PI_WORKER_NAME` in that machine's `.env`. |
+| Mixed versions | A fleet upgrade takes workers from 5.6.2 on. One from before this release gets its job image after its own upgrade, while the queues are paused. |
+| Rolling back | Finish or end an open rename, retirement or fleet upgrade first. An older worker does not read the journal, and an older console does not go on with the upgrade: the queues would stay paused until `pi-dispatch resume`. |
 
 #### Machine labels, and a job placed by its venue (#1321)
 

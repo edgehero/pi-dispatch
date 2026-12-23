@@ -3294,7 +3294,24 @@ adversarial passes did.
   host's own rule, no port and no private address. What was refused is a count of its own making as easily, so no list is ever written
   from it without a person's Confirm.
 
-  Neither reaches the setup child, a model, or a key the registry classes `local` or `never`.
+  AMENDED 2026-12-23 (#1361): eight operations of a machine about itself are built. Their apply carries what a person's Confirm makes, which is no
+  signature: a writer of Valkey can write it. What it gains with each, on a host that has not opted out:
+  - `rename`: another name for a machine nothing is bound to, never one in use, never on Valkey's machine. Work that names the old one
+    then waits or is refused. It can already empty any queue itself.
+  - `retire`: the worker's service, proxy, timer and queue of a machine gone, never Valkey's machine, never with a job ended, and its folder left. This is the
+    most one request can do. A person installs the service again on that machine.
+  - `image-pull`: an official image of a published release, not older than the machine's own but for one it had. Disk and a different, genuine image;
+    never a name of its choosing.
+  - `proxy-reload`: nothing. `proxy-rules`: the running jobs' connections cut, and the rules of the installed release, never its own.
+  - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names.
+  - `venue-check`: a small container started and removed, one at a time.
+  - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
+
+  The fleet upgrade's record (`fleet:upgrade`) starts nothing by itself: a console drives only what its own file names. A writer can stop one, or
+  make a console think a step is done. Each request it could ask, it could ask directly.
+  Retiring a machine that is gone is no request: a console does it, after a person's Confirm. Valkey's own listen address is no request either.
+
+  Neither reaches the setup child, a model, or a key the registry classes `local` or `never`, but for the name a `rename` writes.
 - **What would close it**: requests signed with a console key the hosts pin. An Ed25519 key made when the console is set
   up, its public half written into each host's own `.env` by that host's `up` or by `INT-CONSOLE-SETUP-HOST`'s child,
   never through the queue; a host refuses an unsigned request, one signed by another key, and a replayed id. And a seal
@@ -3574,3 +3591,4 @@ adversarial passes did.
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`OQ-062` AMENDED**, still OPEN: the grant helper's load measured on Docker and rootless Podman, with what was not; two workers beside one proxy, a secret in small pieces, and the moment after a re-attach added; a helper that does not answer refuses now. **`OQ-063` AMENDED**, still OPEN: a writer of Valkey can ask a host to open or close a host of everyone's (`egress-lists`). |
 | 2026-12-23 (#1321, machine labels) | **`OQ-032` AMENDED** (it stays CLOSED): a venue and labels are placed by the same rule and abstentions, a mixed fleet leaves the venue out, the upgrade order, and the jobs a worker makes itself, placed by the same function with the queue kept on their claim, which closes the same gap for a secret or wait profile. |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`OQ-063` AMENDED**, still OPEN: what a writer of Valkey gains with each of the eight new operations, and that the fleet upgrade's record starts nothing. |

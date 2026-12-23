@@ -27370,6 +27370,49 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **Traces to**: `REQ-BACKUP-RESTORE`, `INT-BACKUP-MANIFEST`, `REQ-DURABLE-RUN-HISTORY`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-RUN-BUDGET-LEDGER`, `CONST-BUDGET-BEFORE-TOKENS`, `INT-HOST-REQUESTS`, `INT-ENV-REGISTRY`
 
+## DES-MACHINE-LEAVES-NOTHING-UNREAD
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `worker/src/machine-names.mjs`, `machine-journal.mjs`, `machine-rename.mjs`,
+  `machine-retire.mjs`, `machine-here.mjs`, `machine-wiring.mjs`.
+- **The decision**: a machine's name is where its queue and its work are found, so a rename or a retirement ends in one of two states
+  whatever stops it: the machine has one name, and no queue stands that nobody reads.
+- **What carries a name is one table** (`NAME_KEYS`, `NAME_QUEUES`, `NAME_FILES`, `NAME_VALUES`), each entry with what becomes of it: moved, removed, holds the
+  change, expires by itself, kept. A test reads every key and queue the code builds from a name and fails for one that is not in
+  the table, so a new key cannot be forgotten.
+- **A rename has one commit point, the write of `.env`.** The journal goes down before it. Before it, nothing has changed. After it, the
+  worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
+  is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
+  it is empty.
+- **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
+  keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
+  ended. Each step may run twice.
+- **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
+  service uninstall` takes Valkey's Quadlet with the worker's.
+- **What does not move**: run records, and automations that name the machine in a triggers file. The preview counts the latter.
+- **REJECTED**: a machine under two names for a while (each reader would need to know both); a retirement that cancels jobs itself (a
+  person cancels them first, each with its own record); retiring a machine that has a live row without asking it.
+- **Lost with a machine that went away**: the runs it had begun. A crashed job is never run again by itself (`DES-HOST-FAULT-IS-NOT-THE-TASKS`), so
+  they are given up and named.
+
+## DES-FLEET-UPGRADE-ONE-AT-A-TIME
+
+- **Status**: **LANDED 2026-12-23 (#1361)**: `admin/src/fleet-upgrade.mjs`, `admin/src/console/fleet-upgrade-actions.mjs`.
+- **The decision**: the order of `docs/upgrading.md` as one plan over the machines, driven by the console, each step the same host request a person can ask
+  of that machine alone. It adds no second way to upgrade a machine.
+- **Each step looks before it asks**, and what is about to be asked is written down first. So a console that restarts, or dies between the two, asks
+  nothing twice, and a step a person did by hand counts. What changed is told by the machine's own row and results, never by comparing
+  two machines' clocks.
+- **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
+- **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
+  safe only because the queues are paused and nothing runs.
+- **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, a console on another machine, a receiver that is not this
+  deployment's service, Windows (its worker refuses `upgrade`, so the preview does).
+- **Going back** is that machine's own Undo with its image first, and refused by what the stores hold: the old worker's own row said which versions it reads.
+- **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing.
+- **The runs refused as `trigger-skew` or `wait-skew` meanwhile** are listed since the upgrade began; each has its own Run again with its reserve, never one
+  button for all.
+- **REJECTED**: a driver on a worker (each one restarts in its turn); going on past a doctor that fails anew.
+
 ## DES-PICKUP-ORDER-AS-DATA
 
 - **Status**: **LANDED 2026-12-15 (#1325, part 3 as logic)**: `worker/src/pickup-bounds.mjs` (the list and
@@ -28360,3 +28403,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: the marks in bytes of each disk with what happens on a small one, a plan before each image, missing is unread, two deployments on one Docker, measuring without the job image, the rest after a cleaning, and a hold that outlives its worker. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: proof before a second run, the question before the record, keys of one job, and a person's cancel. |
 | 2026-12-23 (#1422, after the second look of both reviews) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` AMENDED**: one rule keeps the hold under the clean-up mark, `unmeasured` ends no hold, and what a deployment uses is said again as its files change. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` AMENDED**: a signal is proof only while the runtime does not answer, a container that outlived its client is the fault itself (closes about ten seconds in which the queue retried without proof), Podman's own stop is proof, and one shared question says whether a waiting job is live. |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
+| 2026-12-23 (#1361, what a machine can be asked to do) | **`DES-MACHINE-LEAVES-NOTHING-UNREAD` NEW** and **`DES-FLEET-UPGRADE-ONE-AT-A-TIME` NEW**. **UNCHANGED, checked**: `DES-BROWSER-MANAGED-DEPLOYMENT` (the requests stay one closed list on one queue a machine). |
