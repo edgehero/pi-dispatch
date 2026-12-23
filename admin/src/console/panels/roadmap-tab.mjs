@@ -717,6 +717,7 @@ const DRIVE_START_WORDS = Object.freeze({
   busy: "not started: it is being worked",
   "now-full": "not started: Now already holds as many items being worked as its limit",
   claimed: "not started: it was started once since it entered Now",
+  "machine-away": "not started: the machine it was placed on is not running, and it goes once that one is back",
   unrecorded: "not started: the audit file could not be written",
   unread: "not started: the forge or Valkey could not be read",
   refused: "not started",

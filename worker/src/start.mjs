@@ -230,7 +230,7 @@ import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewN
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
-import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
+import { makeMergeReview, makeReviewStart } from "./merge-review.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { makeRoadmapRequests } from "./council-roadmap.mjs";
@@ -241,7 +241,8 @@ import { isTaskDraft } from "./task-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
-import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck, taskQueueOf } from "./new-task-taker.mjs";
+import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
+import { makeOwnPlacement, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
@@ -2241,6 +2242,10 @@ export async function startWorker(
 		if (found.incomplete || found.names.length > 64) throw Object.assign(new Error("the host queues could not be listed"), { code: "queues-unread" });
 		return [runtimeQueue, ...found.names.map(queueNamed)];
 	};
+	// Issue #1321: where a job this worker starts by itself goes (job-placement.mjs), and whether a queue it may go on is paused: the
+	// shared queue's pause holds every such start, and a machine's own holds what is placed on it.
+	const ownPlacement = makeOwnPlacement({ readFleet: () => readLiveHosts(redis, { now, prune: false }), now });
+	const ownQueuePaused = async (queue) => (await runtimeQueue.isPaused()) === true || (queue !== undefined && (await queueNamed(queue).isPaused()) === true);
 	const enqueueRecovery = makeRecoveryEnqueuerFn({ redis, queues: recoveryQueues, hostQueueName, now, log });
 	// Issue #686 part 3, review round 1 (#714): on the openshell-bind venue a lost attempt's job dir is a sandbox's bind,
 	// and that sandbox may still be writing it, so the salvage first has the venue end it and confirm it gone. Resolved at
@@ -2835,12 +2840,15 @@ export async function startWorker(
 			}),
 		}),
 	};
+	const reviewStart = makeReviewStart({ store: mergeGateStore, placement: ownPlacement, onShared: async (jobId) => Boolean(await runtimeQueue.getJob(jobId)), enqueue: (queue, reference, opts) => enqueueMergeReviewJob(queueNamed(queue), reference, opts) });
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
 		enqueue: (step, subject, { delayMs }) => enqueueMergeGateJob(runtimeQueue, step, subject, { delayMs, jobId: mergeGateJobId(subject.runId, step) }),
 		// Issue #1310: an automation's own review is queued under its head's key, so a head is reviewed once whichever run pushed it.
-		enqueueReview: (reference) => enqueueMergeReviewJob(runtimeQueue, reference, { jobId: reviewJobIdOf(reference) }),
+		// Issue #1321: on the queue its venue and labels lead to, kept before the add.
+		enqueueReview: reviewStart.ask,
+		reviewAway: reviewStart.away,
 		// Issue #1228: the boot switch of this worker, or the stop every worker reads; a read that fails throws, and each reader fails closed.
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
@@ -2874,14 +2882,15 @@ export async function startWorker(
 		readItem: (item) => readItemNow(item),
 		asked: makeItemAsked({ questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } }),
 		busy: makeItemBusy({ queues: everyJobQueue }),
-		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
-		jobState: async (jobId) => {
-			const job = await runtimeQueue.getJob(jobId);
+		queuePaused: ownQueuePaused,
+		placement: ownPlacement,
+		jobState: async (jobId, queue) => {
+			const job = await queueNamed(queue).getJob(jobId);
 			return job ? { state: await job.getState(), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
 		},
-		// The shared queue, where every label job goes, and no semantic window: a follow-up neither swallows a person's later
-		// request nor is swallowed by an earlier one. Its id, made from its claim, is the guard against a second.
-		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		// The queue on its claim, and no semantic window: a follow-up neither swallows a person's later request nor is swallowed by
+		// an earlier one. Its id, made from its claim, is the guard against a second.
+		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
 		comment: (item, text) => comment(item, text),
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
@@ -3032,10 +3041,11 @@ export async function startWorker(
 	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
-	// The issues being worked: a queued or running job for one on this host's queues, and an open question parked on
-	// one (its run ended and waits for a person). Drive never starts what is already being worked.
+	// The issues being worked: a queued or running job for one on any queue of the deployment (a label's job may be on a machine's
+	// own, issue #1321), and an open question parked on one (its run ended and waits for a person). Drive never starts what is
+	// already being worked.
 	const busyRefs = async () => {
-		const queues = cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue];
+		const queues = await everyJobQueue();
 		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
 		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
 		const open = await questionStore.openIds(200);
@@ -3070,9 +3080,10 @@ export async function startWorker(
 		projectIdOf: gitlabProjectIdOf,
 		// No semantic window: a drive job neither swallows a person's later label job nor is swallowed by an earlier one;
 		// the claim's delivery id is the guard against a second.
-		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
+		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
 		busyRefs,
-		queuePaused: async () => (await runtimeQueue.isPaused()) === true,
+		queuePaused: ownQueuePaused,
+		placement: ownPlacement,
 		audit: makeRoadmapAudit({ logsDir: config.logsDir }),
 		note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text),
 		now,

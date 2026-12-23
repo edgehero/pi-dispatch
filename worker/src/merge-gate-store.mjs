@@ -5,6 +5,7 @@
  *   merge-gate:run:<run id>        one JSON decision per run, its person's verdict added later (`agreement`);
  *   merge-gate:trigger:<key>       the trigger's runs, a sorted set by decision time, the newest `MERGE_GATE_JOURNAL_MAX`;
  *   merge-gate:review:<run id>     the review verdict for the head it was asked about (the grant's `review`);
+ *   merge-gate:placed:<job id>     the queue a review's job was put on (issue #1321), written once, before the job is added;
  * `<key>` is `cron:<id>` or `rule:<row>`. All expire `MERGE_GATE_KEPT_MS` after their last write, so a trigger that
  * stops running leaves nothing behind.
  */
@@ -28,6 +29,9 @@ export const stopKey = (prefix = MERGE_GATE_PREFIX) => `${prefix}:stop`;
  * the same review whichever run asks; and, under `<that>:missed`, the mark of a head whose review never ran (`markReviewMissed`).
  */
 export const reviewKey = (runId, prefix = MERGE_GATE_PREFIX) => `${prefix}:review:${runId}`;
+
+/** The queue a review's job is on: `pi-jobs` or a machine's own (issue #1321, merge-review.mjs `makeReviewStart`). */
+export const placedKey = (jobId, prefix = MERGE_GATE_PREFIX) => `${prefix}:placed:${jobId}`;
 
 // A merged decision is final (issue #834): no later write replaces it, so a step replayed after the merge, or a second
 // look racing the first, can never turn "merged" into "left". Returns 0 when it kept a merged decision.
@@ -93,6 +97,18 @@ export function makeMergeGateStore({ redis, prefix = MERGE_GATE_PREFIX }) {
 			let review;
 			try { review = JSON.parse(raw); } catch { return null; }
 			return review !== null && typeof review === "object" && review.v === 1 && /^[0-9a-f]{40}$/.test(review.head ?? "") && [null, "approve", "reject"].includes(review.verdict) ? review : null;
+		},
+		/** The queue a review's job was put on, or null for one never asked. A Valkey error throws. */
+		async placedOf(jobId) {
+			return RUN_ID_RE.test(jobId) ? redis.get(placedKey(jobId, prefix)) : null;
+		},
+		/** Say which queue a review's job goes on, once: the first to say it wins, and every asker gets what stands. */
+		async place({ jobId, queue }) {
+			if (!RUN_ID_RE.test(jobId) || typeof queue !== "string" || queue === "") throw new TypeError("merge gate review queue out of range");
+			await redis.set(placedKey(jobId, prefix), queue, "PX", MERGE_GATE_KEPT_MS, "NX");
+			const placed = await redis.get(placedKey(jobId, prefix));
+			if (typeof placed !== "string" || placed === "") throw new Error("the review's queue was not kept");
+			return placed;
 		},
 		/** The stop, `{ by, at }`, or null. A Valkey error throws, so a reader fails closed by its own rule. */
 		async stopOf() {

@@ -1377,9 +1377,13 @@ What happens to a job:
 Its run page says what a job asked for. A label you add to a trigger also holds for the jobs already in line. One you take
 off does not: they keep the labels they were queued with.
 
-Three kinds of job are not placed, though the check before spending holds for them: a [follow-up](follow-ups.md), a roadmap
-drive's start, and a merge grant's review. Any machine may take one, and a machine that lacks the label refuses it. With such
-an automation, give the label to every machine, or run it on one.
+The jobs a worker starts by itself follow the same rule: a [follow-up](follow-ups.md), a roadmap drive's start and a review. The
+machine is chosen once. If it is gone by the time the job should run, the job waits for it and its page says so. It is never
+sent to a second machine, which could run and pay for it twice. When a machine is gone for good:
+
+- A follow-up that waits on it holds back the next one. Cancel its waiting job on the run's page. The task then asks how it
+  should end, and a round you ask for there goes to a machine that runs.
+- A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
 
 ## Thinking level
 

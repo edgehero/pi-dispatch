@@ -158,6 +158,7 @@ whoever enqueues it. Everything else stays on the shared queue and any host can 
 | A forge delivery producing a forge job | the shared queue | its workspace is a fresh clone, so any host can build it |
 | A forge delivery binding a secret or wait profile | a host that declares that profile | the resolver or check script is on one machine's disk |
 | A forge delivery naming a venue or labels (`run.backend`, `run.requires`) | a host that runs the venue and holds the labels | only that machine can run it ([which machine runs it](triggers.md#which-machine-runs-it)) |
+| A follow-up, a roadmap drive's start or a review | where a delivery of the same trigger goes, chosen once | a second machine could run and pay for the same job again |
 
 For both `pi-dispatch run` forms, which host queue is "this host's" follows the deployment: `PI_WORKER_NAME` comes from your shell, or else from the deployment `.env` in the folder you run the command from. The command refuses when the shell and the `.env` disagree, or when the `.env` cannot be read and the shell does not set it.
 

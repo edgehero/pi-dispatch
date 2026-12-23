@@ -60,6 +60,7 @@ const HELD_UNTIL = Object.freeze({
   paused: "once dispatch is resumed",
   unread: "once the forge answers",
   busy: "in a few minutes",
+  "machine-away": "once the machine it was placed on runs again",
 });
 
 /** Where a red pull request goes next while a follow-up waits: `Goes back to pi for 2 failed checks on PR #167, once ...`. */

@@ -43,6 +43,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const reviews = [];
 	const written = new Map();
 	const steps = [];
+	const placed = new Map();
 	const minted = [];
 	const materialized = [];
 	const remotes = [];
@@ -53,6 +54,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 		store: {
 			setReview: async (r) => (reviews.push(r), settled === null && !written.has(r.runId) && (written.set(r.runId, r.review), true)),
 			reviewOf: async (key) => settled ?? written.get(key) ?? null,
+			placedOf: async (jobId) => placed.get(jobId) ?? null,
 			markReviewMissed: async (m) => (reviews.push({ runId: `${m.key}:missed`, review: m.review }), settled === null ? markReviewMissedOn(written)(m) : 0),
 		},
 		stopped: typeof stopped === "function" ? stopped : () => stopped,
@@ -63,7 +65,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 		remoteUrlFor: (repo, kind) => (remotes.push(kind), remote),
 		materialize: async (args) => (materialized.push(args), { written: ["pi/skills/review/SKILL.md"] }),
 	});
-	return { runtime, reviews, steps, minted, materialized, remotes };
+	return { runtime, reviews, steps, placed, minted, materialized, remotes };
 }
 
 const reference = (head, base) => ({ subject: { ...gateSubjectOf(job, record), head }, head, base, pullRequest: 5 });

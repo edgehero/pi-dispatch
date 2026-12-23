@@ -420,6 +420,9 @@ machines and by the venue it names. On more than one machine:
   only once every live worker runs this release. Until then its jobs go where they went.
 - **After the upgrade**, a trigger with `run.backend` no longer runs or fails by which worker is free, and doctor on a machine
   without that venue no longer fails for it while another one runs it. You change nothing.
+- **Follow-ups, roadmap drive starts and reviews go to the right machine too**, once every live worker runs this release. This
+  also closes an older gap: a follow-up or a drive start of a trigger with a [secret or wait profile](multi-host.md) went to
+  any machine, and one without the profile refused it.
 - **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
@@ -1436,9 +1439,11 @@ Release numbers come from the git tags.
 | Job data | A job of a trigger with `run.requires` carries the labels and is version 28: a worker of an earlier release holds it (`newer-release`) instead of running it anywhere. Every other job is byte for byte what it was. |
 | `settings.json` | Two new optional keys, `hostLabels` and `hostDescription`, each machine's own. No version moves: an earlier worker ignores them, and an earlier console or panel keeps them when it writes. |
 | `host:h:<name>` | `caps` gains `b:<venue>` and `l:<label>`, which an earlier reader skips, and `description` is new. The row is rewritten every 15 seconds. |
-| Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included. An earlier release reads the record without it. |
-| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. An earlier receiver places a job by neither. |
-| Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. |
+| Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included, and `lacks`, the labels a machine that refused the job did not hold. An earlier release reads the record without them. |
+| `work:*`, `roadmap:<p>:drive:claims` | A follow-up's entry and a drive claim gain `queue` where the job is on a machine's own queue. Without one they are what they were. |
+| `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
+| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. |
+| Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
 
 #### A set of questions (#1566)
 

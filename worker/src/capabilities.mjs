@@ -213,6 +213,9 @@ function isFresh(host, freshMs) {
 /** Whether a row's tokens say which venues its host blesses: every worker since #1321 blesses, and publishes, at least one. */
 const saysVenues = (caps) => [...caps].some((t) => t.startsWith(`${CAP_VENUE}:`));
 
+/** Whether every live host says which venues it runs, which each worker does since issue #1321: no live one is of a release before it. */
+export const liveHostsSayVenues = (hosts, { freshMs = ROUTE_FRESH_MS } = {}) => (Array.isArray(hosts) ? hosts : []).filter((h) => isFresh(h, freshMs)).every((h) => saysVenues(parseCaps(h?.caps)));
+
 /**
  * One host against a job's needs (issue #1321): `{ serves, lacks, unknown }`. `serves` is true when it holds every
  * need, false when it certainly lacks one (`lacks` names them), and null when the only needs it does not show are

@@ -263,6 +263,7 @@ while one waits, and why none goes once a person has it. A stopped one counts in
 | `held` | What it waits for |
 |---|---|
 | `in-flight` | the follow-up that was sent waits in line or runs |
+| `machine-away` | the follow-up was placed on [a machine of its own](triggers.md#which-machine-runs-it) that is not running. It goes once that machine is back, and never to another one, which could run it twice |
 | `checks-pending` | a check beside the failed one still runs |
 | `asked` | a question or an approval on the issue or the pull request is not answered yet |
 | `on-hold` | a [To do](questions.md#a-to-do) on the issue or the pull request is not reported yet, held until a day or not |

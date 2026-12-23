@@ -86,10 +86,11 @@ export function conflictComment({ tip, verdict, waits = null, sent = false }) {
  * `readItem({ kind, repo, target })` the issue as it is now, `{ state, title, body }`; `asked({ kind, repo, number, pullRequest })`
  * whether a question or approval is open on either, and which way it waits (`makeItemAsked`); `busy(items, { except })` whether a job of any of those items waits or
  * runs, but the one of the id `except`;
- * `queuePaused()`; `jobState(jobId)` the queue's word for a job, with when it ended, or null for one it does not hold;
- * `enqueue(kind, fields)`; `comment(target, text)`. Every one of them may throw, which starts nothing.
+ * `queuePaused(queue)`; `jobState(jobId, queue)` the queue's word for a job, with when it ended, or null for one it does not hold;
+ * `enqueue(kind, fields, queue)`; `comment(target, text)`. Every one of them may throw, which starts nothing. `placement` where a
+ * job goes and whether its machine is gone (`makeOwnPlacement`, issue #1321); `queue` is a claim's own, absent for the shared one.
  */
-export function makeFollowUps({ store, entries, optedOut = () => false, deploymentCap = () => null, forges, authorCanWrite, readItem, asked, busy, queuePaused = async () => false, jobState, enqueue, comment = async () => {}, acts = undefined, now = Date.now, log = () => {}, readTimeoutMs = FOLLOW_UP_READ_TIMEOUT_MS }) {
+export function makeFollowUps({ store, entries, optedOut = () => false, deploymentCap = () => null, forges, authorCanWrite, readItem, asked, busy, queuePaused = async () => false, jobState, enqueue, placement = { place: async () => ({}), away: async () => false }, comment = async () => {}, acts = undefined, now = Date.now, log = () => {}, readTimeoutMs = FOLLOW_UP_READ_TIMEOUT_MS }) {
 	const bounded = (promise) => {
 		let timer;
 		return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("follow-up reads timed out"), { code: "timeout" })), readTimeoutMs); })]).finally(() => clearTimeout(timer));
@@ -146,14 +147,14 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		});
 	}
 
-	/** Whether the last follow-up sent still waits or runs: `{ live: true }`, `{ live: false }`, or `{ unqueued: entry }`. */
+	/** Whether the last follow-up sent still waits or runs: `{ live: true }`, `{ live: false }`, or `{ unqueued: entry }`; `away` where its machine is gone. */
 	async function lastSentOf(record, at) {
 		const last = followUpsOf(record).sent.at(-1);
 		if (last === undefined) return { live: false };
 		if ((record.runs ?? []).some((r) => r.runId === last.jobId && r.final === true)) return { live: false };
-		const state = await jobState(last.jobId);
-		if (state === null) return last.queued === true ? { live: false } : { unqueued: last };
-		if (LIVE_STATES.has(state.state)) return { live: true };
+		const state = await jobState(last.jobId, last.queue);
+		if (state === null) return last.queued === true ? { live: false } : { unqueued: last, away: await placement.away(last.queue) };
+		if (LIVE_STATES.has(state.state)) return { live: true, away: await placement.away(last.queue) };
 		return { live: at - (state.finishedOn ?? last.at) < ENDED_LAG_MS };
 	}
 
@@ -259,11 +260,11 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 	/** The issue and its pull request, as the queue's jobs name them. */
 	const itemsOf = ({ kind, item, repo, record }) => new Set([item, ...(record?.pr ? [workItemOf(kind, repo, { type: "pull_request", number: record.pr.number })] : [])]);
 	/** What holds a start that is otherwise due: a person asked, a job of the item, or the paused queue. Null for nothing. */
-	async function heldBy({ kind, item, number, record, repo }) {
+	async function heldBy({ kind, item, number, record, repo, queue }) {
 		const waits = await asked({ kind, repo, number, pullRequest: record.pr.number });
 		if (waits) return waits === "on-hold" ? "on-hold" : "asked";
 		if (await busy(itemsOf({ kind, item, repo, record }))) return "busy";
-		if (await queuePaused()) return "paused";
+		if (await queuePaused(queue)) return "paused";
 		return null;
 	}
 
@@ -313,7 +314,10 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		return { ...verdict, word: "unable", why };
 	};
 
-	async function claimAndQueue({ kind, item, number, record, made, policy, found, verdict, entry, got, at }) {
+	/** The id of the next follow-up of the item's pull request `pr`, by how many `f` holds for it. */
+	const nextJobId = (kind, item, f, pr) => forgeDeliveryJobId(kind, followUpDeliveryId(item, pr, f.sent.filter((s) => s.pr === pr).length + 1));
+
+	async function claimAndQueue({ kind, item, number, record, made, policy, found, verdict, entry, placed, got, at }) {
 		let mine = entry;
 		let written = record;
 		// How many checks or findings it went back for, which is what a page says of the round once they are gone.
@@ -326,7 +330,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 				// Judged once more on the record as it is now: another worker's claim, a run that ended or Stop following since.
 				const again = judgeFollowUp(current, policy, { at });
 				if (again?.word !== "send" || again.sig !== verdict.sig) return null;
-				mine = { sig: verdict.sig, cause: verdict.cause, pr: current.pr.number, head: got.followUp.head, try: again.try, ...(size > 0 && { n: size }), jobId: forgeDeliveryJobId(kind, followUpDeliveryId(item, current.pr.number, f.sent.filter((s) => s.pr === current.pr.number).length + 1)), at, queued: false, ...(again.again === true && { again: true }), ...(again.end !== undefined && { end: again.end }) };
+				mine = { sig: verdict.sig, cause: verdict.cause, pr: current.pr.number, head: got.followUp.head, try: again.try, ...(size > 0 && { n: size }), jobId: nextJobId(kind, item, f, current.pr.number), ...placed, at, queued: false, ...(again.again === true && { again: true }), ...(again.end !== undefined && { end: again.end }) };
 				sent = [...f.sent, mine];
 				return { ...f, sent, again: null, stopped: null, ...(again.end !== undefined && { end: { ...f.end, jobId: mine.jobId } }), state: stateOf(held(again, "in-flight"), at, f.state) };
 			});
@@ -335,7 +339,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }) };
 		// The entry's place among those sent for its pull request, which no entry ever leaves (`FOLLOW_UPS_KEPT`), gives the id back.
 		const deliveryId = followUpDeliveryId(item, mine.pr, sent.filter((s) => s.pr === mine.pr).findIndex((s) => s.jobId === mine.jobId) + 1);
-		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }));
+		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }), mine.queue);
 		log("follow_up_queued", { forge: kind, jobId: mine.jobId, cause: mine.cause, try: mine.try });
 		return write(item, written, (f) => ({ ...f, sent: f.sent.map((s) => (s.jobId === mine.jobId ? { ...s, queued: true } : s)), state: stateOf({ ...held(verdict, "in-flight"), try: mine.try }, at, f.state) }));
 	}
@@ -387,6 +391,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			} catch { why = "unread"; }
 			if (why !== null) return settle(item, record, held(verdict, why), at);
 		}
+		// Its machine is gone, and that machine's queue may hold the job: it goes once the machine is back, and never to another.
+		if (sent.away === true && (verdict?.why === "in-flight" || verdict?.word === "send")) return settle(item, record, held(verdict, "machine-away"), at);
 		if (verdict === null || verdict.word !== "send") {
 			const written = await settle(item, record, verdict, at);
 			// Said where a person has to come; shadow says `would-stop` and stays silent.
@@ -395,8 +401,10 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		}
 		let waits;
 		let got = null;
+		let placed = {};
 		try {
-			waits = await bounded(heldBy({ kind, item, number, record, repo: f.made.repo }));
+			if (entry === null) placed = await bounded(placement.place(nextJobId(kind, item, f, record.pr.number), driveRunFields(found.entry.run, found.entry.on, f.made.repo)));
+			waits = await bounded(heldBy({ kind, item, number, record, repo: f.made.repo, queue: (entry ?? placed).queue }));
 			if (waits === null) got = await bounded(readAgain({ kind, forge, number, record, made: f.made, sig: verdict.sig, cause: verdict.cause, on: found.entry.on, at }));
 		} catch (error) {
 			log("follow_up_held", { forge: kind, why: "unread", ...(Number.isSafeInteger(error?.status) ? { status: error.status } : {}) });
@@ -414,7 +422,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		}
 		if (verdict.cause === "conflict") record = await sayConflict({ kind, item, record, made: f.made, verdict, waits: null, at });
 		try {
-			return await claimAndQueue({ kind, item, number, record, made: f.made, policy, found, verdict, entry, got, at });
+			return await claimAndQueue({ kind, item, number, record, made: f.made, policy, found, verdict, entry, placed, got, at });
 		} catch (error) {
 			log("follow_up_unqueued", { forge: kind, code: typeof error?.code === "string" ? error.code : "error" });
 			return (await store.read(item)).record ?? record;

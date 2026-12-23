@@ -90,7 +90,7 @@ export function workShown(record) {
  * the pull request, the run whose head it read and the review's own run, its kind and when. Never the signature, nor a key or a line:
  * what the reviewer wrote is read apart, by an operator's page alone (`findingsOf`).
  */
-export const VERDICT_REASON_WORDS = Object.freeze({ "no-verdict": "it ended without calling its verdict", "not-completed": "it stopped before it gave a verdict", "timed-out": "it never came back within 6 hours", refused: "it was refused before it ran", stopped: "merging was stopped", "grant-changed": "the automation changed before it ran" });
+export const VERDICT_REASON_WORDS = Object.freeze({ "no-verdict": "it ended without calling its verdict", "not-completed": "it stopped before it gave a verdict", "timed-out": "it never came back within 6 hours", "machine-away": "the machine it was placed on was not running, 6 hours later", refused: "it was refused before it ran", stopped: "merging was stopped", "grant-changed": "the automation changed before it ran" });
 export function workVerdicts(verdicts) {
   return (Array.isArray(verdicts) ? verdicts : []).slice(-6).filter((v) => v !== null && typeof v === "object").map((v) => ({
     head: /^[0-9a-f]{40}$/.test(v.head ?? "") ? v.head : null,

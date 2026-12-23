@@ -73,7 +73,7 @@ export const FOLLOW_UP_STOP_WORDS = Object.freeze({
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
 /** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
-export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "checks-pending", "asked", "on-hold", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
+export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "machine-away", "checks-pending", "asked", "on-hold", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
 export const FOLLOW_UP_UNABLE = Object.freeze(["draft", "push-unread", "author-not-writer", "author-unread", "labels-changed", "too-many-checks"]);
 /** The reasons a queued follow-up ends with at pickup, beside the four: its mode is off now, or nothing is left to fix. */
 export const FOLLOW_UP_OFF_REASON = "follow-up-off";
@@ -331,7 +331,8 @@ export function followUpUntold(record, causes) {
  * job's own, nothing wrong, follow-ups off), else `{ word, why, cause, sig, try, of }`, `word` one of:
  *
  *   send         a follow-up goes now, once everything is read again (follow-up-start.mjs)
- *   held         it waits: checks still run (`checks-pending`), or a queued one has not ended (`in-flight`)
+ *   held         it waits: checks still run (`checks-pending`), or a queued one has not ended (`in-flight`, or `machine-away` where the engine finds
+ *                its machine gone)
  *   would        shadow: it would go now
  *   would-stop   shadow: a person would get it, `why` one of `FOLLOW_UP_STOPS`
  *   stopped      a person has it: `why` one of `FOLLOW_UP_STOPS`, or `person` after Stop following

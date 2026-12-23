@@ -9052,12 +9052,17 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     (`push` with `head` the branch's tip read when the run's record was written, or `first-look`), and a decision's
     `facts.pin` says which; `facts.stop` is `set`, `clear` or `unknown`.
   - `merge-gate:review:<run id>`: the review's verdict, JSON, 35 days: `v` 1, `head`, `verdict` (`approve`, `reject` or
-    null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped` or `timed-out`), `at`, and, AMENDED 2026-12-23 (#1568), beside a verdict `base`, the merge base it was judged over,
+    null), `reason` (null, `no-verdict`, `not-completed`, `refused`, `grant-changed`, `stopped`, `timed-out` or, AMENDED 2026-12-23 (#1321), `machine-away`: the deadline passed and the machine it was placed on is gone), `at`, and, AMENDED 2026-12-23 (#1568), beside a verdict `base`, the merge base it was judged over,
     and `by`, the sha256 of the settled answers and the lines it was handed (`reviewedBy`).
     The first write for a run wins (`SET NX`), so a later settle never changes a verdict the gate may have read, and
     only the write that won queues `check-review`; only a completed run's verdict counts. A Valkey error reading it
     throws, so the step retries, never reads as no review. A decision's `facts.review` is `none` (no
     review in the grant), `requested` (asked, waiting), `approve`, `reject` or `missing`.
+  - `merge-gate:placed:<review job id>` (NEW 2026-12-23, #1321, `REQ-MACHINE-LABELS`): the name of the queue that review's job is
+    added to, `pi-jobs` or a host's own, 35 days. Written with `SET NX` before the job is added, for every review, and read by
+    every asker, so one id is on one queue whatever the fleet is. A host's own is chosen only where the shared queue does not
+    hold the id already. A review found missed whose next ask (the id of one miss more) has this key ends
+    `merge-review-not-needed` at its pickup.
 - **The review job**: `{ kind: "merge-review", mergeReview: { subject, head, base, pullRequest }, dataVersion: 17 }`,
   id `merge-review-<32 hex of sha256(run id)>-<first 12 of head>`, one attempt. Resolved at pickup into a local job
   (`purpose: "merge-review"`) carrying the same `mergeReview`. It ends `merge-review-invalid` when malformed (nothing
@@ -9275,8 +9280,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     the match that finds its trigger in the live file (`isForgeTriggerOf`); null where the last label or issue run's trigger
     follows nothing. A queued follow-up is judged by the match in its own job data.
   - `pushed`: `{ head, runId, at }`, the tip of the item's branch as the last run on the item ended, null where it could not be read.
-  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, n?, jobId, at, queued, passed?,
-    again?, end?, unrun? }`: `n` how many checks or findings it went back for and `end` how a person ended the task where it is its last round (AMENDED 2026-12-23, #1568), `queued` once the queue has the job, `passed` written as its container starts, which then starts only
+  - `sent`: the follow-ups claimed, oldest first, at most 20, each `{ sig, cause, pr, head, try, n?, jobId, queue?, at, queued, passed?,
+    again?, end?, unrun? }`: `queue` the host's own queue its job goes on, absent for the shared one (AMENDED 2026-12-23, #1321), `n` how many checks or findings it went back for and `end` how a person ended the task where it is its last round (AMENDED 2026-12-23, #1568), `queued` once the queue has the job, `passed` written as its container starts, which then starts only
     once it is written, `again` for one a person asked for, `unrun` for one refused at a pickup: unless it also
     `passed` it uses no round and is no repeat, and it counts to the 20. Only the last entry's job starts; an earlier one
     ends at its pickup. The job's id is `forgeDeliveryJobId` of `follow-up-<32 hex>`, over the item, its pull request and the
@@ -9286,7 +9291,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `stopped`: `{ why, pr, at }`, the last of the four stops, which outlives `state`.
   - `state`: what the last look decided, `{ word, why, cause, sig, try, of, at }` or null, `at` when it began to say so; `word`
     `held` (it waits: `FOLLOW_UP_HELD`, `checks-pending`, `in-flight`, `asked`, `busy`, `paused`, `unread`, `moved`,
-    `pull-request-changed`, `item-closed`, and, AMENDED 2026-12-15 (#1470), `on-hold`: its To do is not reported yet, held until a day or not), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
+    `pull-request-changed`, `item-closed`, `machine-away` (AMENDED 2026-12-23, #1321: the machine it was placed on is gone), and, AMENDED 2026-12-15 (#1470), `on-hold`: its To do is not reported yet, held until a day or not), `would` and `would-stop` (shadow, `forge-not-measured` or the stop as the why), `stopped` (one of
     `FOLLOW_UP_STOPS`, `person`, or, AMENDED 2026-12-23 (#1568), `ended` once a person said how the task ends) or `unable` (`FOLLOW_UP_UNABLE`: `draft`, `push-unread`, `author-unread`,
     `author-not-writer`, `labels-changed`, `too-many-checks`).
   - `end` (NEW 2026-12-23, #1568, `REQ-TASK-ROUNDS`): `{ choice, at, pr, head }`, how a person said the task ends, `choice` one of `TASK_ENDS`, written once by the console with `again` beside it for a round. `jobId` once that round is claimed;
@@ -14760,8 +14765,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   it was open, `next-in-now` once it closed, read whole and in the done read. GitHub keeps the closed blocker in `blockedBy`,
   and the starter's read of it alone answers `{ closed: true }`. No job was started and no model called
   (`worker/test/fixtures/roadmap-lab/github-blocked-by.json`, `live`).
-- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q }` (the delivery id, and
-  whether its job was queued), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
+- **The claim and the audit row**: `roadmap:<p>:drive:claims`, a hash of reference to `{ d, q, queue? }` (the delivery id,
+  whether its job was queued and, AMENDED 2026-12-23 (#1321), the host's own queue it goes on, absent for the shared one), set (HSETNX) before the job is queued; `roadmap:<p>:drive:seq` numbers the claims. The
   store's write releases a claim in its compare and set's script as the item leaves Now (the placed hash loses it), and
   the collector releases any left by a write of an earlier release. Then the audit row `drive-start` (`{ at, project,
   ref, deliveryId, roadmap, trigger }`); a row that cannot be written removes a new claim and starts nothing. A job that
@@ -14780,7 +14785,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   spend; otherwise the run is refused `roadmap-drive-off`. Then, as any job on an item, it ends `item-closed` when its
   issue closed since it was queued (2026-12-13, #1309, `DES-ITEM-CLOSED-AT-PICKUP`).
 - **The journal row**: `roadmap:<p>:drive` rows gain `start` (`started`, `off`, `stopped`, `paused`, `no-trigger`,
-  `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `unrecorded`, `unread`) and `startedJob`.
+  `not-open`, `not-in-now`, `not-a-persons`, `busy`, `now-full`, `claimed`, `machine-away`, `unrecorded`, `unread`) and `startedJob`.
+  What is being worked is read on every queue of the deployment (AMENDED 2026-12-23, #1321); one it cannot list is `unread`.
 ## INT-PRIORITIES-PLAN-CONTRACT
 
 **agent → worker (the operator's session tool, issue #504 part C; a portfolio job's `/outbox/priorities.json`, issue
@@ -23800,4 +23806,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
-| 2026-12-23 (#1321, machine labels) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `b:` and `l:` in `caps`, what a mixed fleet does with a venue, NEW `description` and the content rule's one exception. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.requires`, under version 24, job data version 28 (both not yet released). **`INT-HOST-REQUESTS` AMENDED**: `overlay-set` and `overlay-unset` take `hostLabels` and `hostDescription`, a person's keys. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the two keys, no settings version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `needs`, and the reason `host-requirement-unmet`. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (a container is told neither the labels nor the description). |
+| 2026-12-23 (#1321, machine labels) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `b:` and `l:` in `caps`, what a mixed fleet does with a venue, NEW `description` and the content rule's one exception. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: NEW `run.requires`, under version 24, job data version 28 (both not yet released). **`INT-HOST-REQUESTS` AMENDED**: `overlay-set` and `overlay-unset` take `hostLabels` and `hostDescription`, a person's keys. **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the two keys, no settings version. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: NEW conditional `needs` and `lacks`, and the reason `host-requirement-unmet`. **`INT-MERGE-GATE-STATE` AMENDED**: NEW key `merge-gate:placed:<job id>` and the reason `machine-away`. **`INT-WORK-RECORD` AMENDED**: `queue` on an entry of `followUps.sent`, and `machine-away`. **The drive's claim** gains `queue`, its journal `machine-away`. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (a container is told neither the labels nor the description). |
