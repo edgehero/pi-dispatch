@@ -15,6 +15,7 @@
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
 import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
+import { CHANGE_WORDS, changesDone } from "../protected-change-part.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -278,6 +279,13 @@ export function taskChainCard(view) {
 
 /** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what the steps above do not say of a run at work or in line. */
 export function taskAsk(view) {
+  const { card, record } = taskOf(view);
+  const pr = card?.pr ?? record?.pr ?? null;
+  const done = changesDone(view.data?.protectedChanges ?? null, view, { over: pr?.state === "merged" || pr?.state === "closed" });
+  return done === null ? askCard(view) : html`<div class="wf-stack">${askCard(view)}${wfCard(CHANGE_WORDS.approved, null, done)}</div>`;
+}
+
+function askCard(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
   const operator = operatorOf(view);
   if (s === null) return wfCard(TASK_PAGE_WORDS.now, null, html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);

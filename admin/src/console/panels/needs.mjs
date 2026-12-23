@@ -36,6 +36,8 @@ import { answererNotes, draftHref, draftLine } from "./answerer.mjs";
 import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, askHref, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingOf, waitingTail } from "./overview.mjs";
 import { QUESTION_EXPIRY_DAYS, expiryFromText, questionStateText, verdictOf } from "./parked.mjs";
+import { CHANGE_WORDS } from "../protected-change-part.mjs";
+import { isProtectedChange } from "../../protected-change-view.mjs";
 import { TODO_WORDS, todoBackText, todoReportedText, todoReturnedHtml } from "../todo-part.mjs";
 
 /** How many rows a page of the list draws, and so how many requests one load reads the words and the checks of. */
@@ -168,7 +170,7 @@ function saysOf(it, view) {
   const flagged = it.flagged === true ? NEED_FLAGGED : null;
   const unjudged = canAct(view) && check?.unreachable === true ? NEED_CHECK_UNREAD : null;
   // Approve and Decline are the row's own; a choice the run named beside them is on its task.
-  if (it.kind === "approval") return { says: it.title, notes: [words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
+  if (it.kind === "approval") return { says: it.title, notes: [isProtectedChange(it.request) ? word : null, words, flagged, it.beside ?? null, unread, stuck, unjudged, it.named > 0 && stuck === null ? NEEDS_WORDS_OF_PAGE.named : null] };
   // Issue #1470: a To do's own line says how far it is and by when, under what it asks; on the day it waited for it says that first.
   if (isTodo(it.request?.question)) {
     const todo = it.todoOf?.words ?? null;
@@ -213,10 +215,13 @@ function actsOf(it, view, solid) {
     const fresh = it.request.question?.mode === "fresh";
     if (it.kind === "approval") {
       if (endsOf(check) !== null) return approvalEndForm(endsOf(check));
+      // Issue #1571: a change to a protected file is approved under its lines, on its task.
+      const see = !isProtectedChange(it.request) || at === null ? null : ui.btn({ href: at, kind: solid ? ["sm", "answer"] : ["sm"], icon: "eye", label: CHANGE_WORDS.see });
+      if (see !== null && check?.ok !== true) return see;
       if (check?.ok !== true) return open;
       const raise = it.request.approval?.action === "budget-raise" ? it.limits?.raiseMicros ?? null : null;
       const decide = (decision, btn) => html`<form class="act" data-action="parked-answer" autocomplete="off"><input type="hidden" name="jobId" value="${it.request.jobId}"><input type="hidden" name="decision" value="${decision}">${btn}</form>`;
-      return html`${decide("approve", ui.btn({ type: "submit", kind: ["sm"], icon: raise === null ? "done" : "spend", label: raise === null ? "Approve" : `Approve ${usd2(raise)}` }))}${decide("decline", ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Decline" }))}`;
+      return html`${see ?? decide("approve", ui.btn({ type: "submit", kind: ["sm"], icon: raise === null ? "done" : "spend", label: raise === null ? "Approve" : `Approve ${usd2(raise)}` }))}${decide("decline", ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Decline" }))}`;
     }
     // A fresh question is answered on its record, so one whose record was not read can only be looked at.
     if (typeof check?.refusal === "string" || (fresh ? it.request.question.state !== "open" : verdictOf(it.request).mode !== "reply")) return open;

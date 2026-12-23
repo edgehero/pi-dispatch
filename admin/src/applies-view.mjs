@@ -486,7 +486,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   // ── Who must agree ──
   {
     const gates = run.gates ?? [];
-    add("gates", ["approval"], "Gates", gates.length === 0 ? "none before a run" : `none before a run; ${gates.includes("budget-raise") ? `a raise of one run's limit asks a person${run.gateBudgetRaiseUsd !== undefined ? `, up to $${run.gateBudgetRaiseUsd}` : ""}` : `${listed(gates)} ${gates.length === 1 ? "asks" : "ask"} a person`}`, "clear", here);
+    add("gates", ["approval"], "Gates", gates.length === 0 ? "none before a run" : `none before a run; ${gates.includes("budget-raise") ? `a raise of one run's limit asks a person${run.gateBudgetRaiseUsd !== undefined ? `, up to $${run.gateBudgetRaiseUsd}` : ""}` : `${listed(gates)} ${gates.length === 1 ? "asks" : "ask"} a person`}${gates.includes("protected-change") ? "; a change to a protected file goes on the branch once a person approved its lines" : ""}`, "clear", here);
     add("questions", ["question"], "Questions", run.awaitInput === true ? "it may stop to ask, and a person answers" : "it does not stop to ask", "clear", here);
   }
 

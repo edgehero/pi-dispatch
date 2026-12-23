@@ -56,6 +56,7 @@ import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
+import { CHANGE_DRAW, CHANGE_PLAN, TAKE_BACK_PLAN } from "./protected-change-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
@@ -1221,6 +1222,12 @@ function followUpWorld(entry, projects, fleet = {}) {
   nodeFs.writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 3, projects }, null, 2)}\n`);
   return actionWorld({ paths, fileForms: createFileFormActions({ paths, now: () => NOW }), fleet: { snapshot: async () => ({ recordsWhole: true, recordDetails: new Map(), triggers: RM.readTriggers({ triggersPath: paths.triggersPath }) }), followUpTotals: async () => SHADOW_TOTALS, ...fleet } });
 }
+/** The preview of approving a protected change or of taking one back, over a plan of the planner's own shape. */
+async function changeAnswer(action, plan) {
+  const planned = async () => ({ plan });
+  const body = action === "change-approve" ? { requestId: plan.requestId, digest: plan.digest } : { kind: plan.forge, repo: plan.repo, branch: plan.branch, requestId: plan.requestId, commit: plan.commit };
+  return answerHtml(await actionWorld({ rm: { planChangeApprove: planned, planChangeTakeBack: planned } }).preview(action, body), 200, action);
+}
 /** A starters preview over the goldens' world (`kind`), as the slot shows its answer. */
 async function starterAnswer(op, body, { kind = "start", status = 200 } = {}) {
   const world = await startersWorld(kind);
@@ -1918,6 +1925,10 @@ const DRAW = {
   "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  // Issue #1571: a change to a protected file on its task and in Needs you, and the preview of approving it and of taking it back.
+  ...CHANGE_DRAW,
+  "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["div", "Approve and apply"] }),
+  "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
   ...FINISH_DRAW,
   ...END_DRAW,
   ...CHAIN_DRAW,

@@ -207,7 +207,7 @@ import { fromNewerRelease } from "../newer-release.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
 import { HOME_RUNS_ZOOMS, HOME_WORK_MAX, homeActivity, homeFlow, homeGreeting, homeNext, homePins, homeResidentIds, homeRuns, homeSuggest, homeWeek, homeWork, homeYou } from "./panels/home.mjs";
-import { projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
+import { itemParts, projectBoard, taskPanel, tasksBoard, tasksHeadline, tasksTools } from "./panels/tasks.mjs";
 import { homeComposer, newTaskDialog, newTaskNext, newTaskUnder } from "./panels/new-task.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
@@ -691,7 +691,8 @@ const PAGE_PARAMS = Object.freeze({
   tasks: ["view", "project", "who", "all", "open", "do"],
   // The task, whether its draft fills the answer (`open`) or the person writes their own (`own`), whether what pi changed is shown, and
   // (issue #1470) what a person pressed of a To do on the way here, on the board too: the choice its form opens with (`TODO_DO`).
-  task: ["item", "draft", "change", "do"],
+  // Issue #1571: `lines` all, for every line of a proposed change.
+  task: ["item", "draft", "change", "do", "lines"],
   // Issue #1358: what the form is for, or the ask whose outcome the page shows. `options`: the automation the person's options were
   // set for, which they did not pick.
   "task-new": ["project", "repository", "folder", "automation", "options", "goal", "ask", "draft", "plan", "tasks"],
@@ -1182,9 +1183,11 @@ export function parsePageQuery(name, searchParams) {
       if (draft !== null && draft !== "open" && draft !== "own") return { refusal: "draft must be one of open, own" };
       const change = one("change");
       if (change !== null && change !== "1") return { refusal: "change must be 1, or left out" };
+      const lines = one("lines");
+      if (lines !== null && lines !== "all") return { refusal: "lines must be all, or left out" };
       const act = todoDoOf(one("do"));
       if (act?.refusal) return act;
-      return { query: Object.freeze({ item, ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }), ...act }) };
+      return { query: Object.freeze({ item, ...(lines === null ? {} : { lines }), ...(draft === null ? {} : { draft }), ...(change === null ? {} : { change: true }), ...act }) };
     }
     case "task-new": {
       // Issue #1358: a project id, a member as projects.json spells one, a trigger's row as its page numbers it, the goal tab
@@ -1703,7 +1706,8 @@ export const findingsLoad = imagesLoad;
  * hold them. Why one was held back stays, counted by its closed word (`held.images`).
  */
 function withoutImages(texts) {
-  return Object.fromEntries(Object.entries(texts).map(([id, value]) => {
+  // Issue #1571: nor the lines of a change to a protected file, which are for a person's eyes on their own page.
+  return Object.fromEntries(Object.entries(texts).map(([id, { change: _c, ...value } = {}]) => {
     if (!Array.isArray(value?.request?.details) && !Array.isArray(value?.request?.questions)) return [id, value];
     const { imagesHost: _h, ...request } = value.request;
     const heldOf = (images) => images.filter((image) => image?.held !== undefined).length;
@@ -3062,6 +3066,11 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.task = { item: open, work, run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
     // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
     // here where its newest review found nothing any more.
+    // Issue #1571: what became of the changes to protected files a person approved on it, an operator's.
+    if (name === "task" && imagesLoad(who) && typeof deps.fleet?.changesOn === "function") {
+      const at = itemParts(open);
+      if (at !== null && Number.isSafeInteger(at.number)) data.protectedChanges = await askedOr(() => deps.fleet.changesOn({ kind: at.kind, repo: at.repo, number: at.number }), { unreachable: true });
+    }
     if (name === "task" && findingsLoad(who) && data.boardFindings === undefined && typeof deps.work?.findingsMany === "function" && (work?.record?.rounds ?? []).some((r) => r?.cause === "review")) data.boardFindings = await askedOr(() => deps.work.findingsMany([open]), { unread: true });
   };
   // Issue #1470: a To do whose report a worker took is in no list any more, and its task's story still says who ordered it and who

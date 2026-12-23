@@ -2517,6 +2517,8 @@ export async function planParkedAnswer({
       // What the worker will take these words for, by its own reading of a reply (issue #1357): the preview and the reserve
       // say the decision, not the box it was typed in.
       approvalDecision = approvalReply(bounded.text, { phrase: data.trigger?.matched?.phrase, choices: current.request.request?.choices ?? null }).decision;
+      // Issue #1571: a change to a protected file is approved under its own lines, by `change-approve` alone, whatever surface asks.
+      if (current.request.change !== undefined && approvalDecision === "approved") return { refusal: "a change to a protected file is approved on its task's page, under its lines (approval-change-console); nothing was queued" };
     }
     // Issue #647: an answer already queued or running has no record yet, so the later-run check above cannot see it.
     const pending = await readPendingAnswer({ queues: fleet.names.map((n) => fleet.queueOf(n)), kind: record.kind, target: record.target, runId: jobId, budget: pendingBudget, timeoutMs });

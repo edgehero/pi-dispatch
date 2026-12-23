@@ -41,6 +41,7 @@ import { projectViewForAgent, sharedProjectReads } from "./project-view.mjs";
 import { APPLIES_NOTICE } from "./applies-view.mjs";
 import { heldForAgent, hostsForAgent } from "./tool-reads.mjs";
 import { hrefOf, timelineAddressOf } from "./console/addresses.mjs";
+import { isProtectedChange } from "./protected-change-view.mjs";
 import { waitingSinceOf } from "./work-view.mjs";
 import { agentWorkflowsStopped } from "./dispatchers-view.mjs";
 
@@ -398,6 +399,8 @@ export async function answerTargetForChat(input, d, who) {
     const got = read !== null && typeof read === "object" && Object.hasOwn(read, q.id) ? labelled(read[q.id]) : [];
     return got.length > 0 ? got : Array.isArray(q.choiceKeys) ? labelled(q.choiceKeys.map((key) => ({ key }))) : [];
   };
+  // Issue #1571: its lines are an operator's own to read, and what they say to it follows from them.
+  if (isProtectedChange(row)) return { refusal: `this is a change to a protected file, which a person looks at and answers on its page alone (${page}), so no answer was drafted` };
   // Issue #1470: a To do is reported or held, never answered, and in either mode on its record.
   if (isTodo(q)) {
     if (q.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this To do is not open, or its record could not be read, so nothing was drafted" };

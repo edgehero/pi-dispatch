@@ -32,7 +32,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkDecisions: "Planned by #1573, in the one layout of #1352: the decisions a goal waits for and the three kinds of Needs you; its parts move into WorkHome, WorkNeedsYou and WorkRoadmap, whose ledgers take them.",
   WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkAuditLog: "Planned by #1382, in the one layout of #1352: one audit log for people and always-on automations; its ledger arrives when it is built.",
-  WorkApproveChange: "Planned by #1571, in the one layout of #1352: a change to a protected file, approved and applied; its ledger arrives when it is built.",
   WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
   WorkKnowledge: "Planned by #1317: project knowledge in the one layout; its ledger arrives when it is built.",

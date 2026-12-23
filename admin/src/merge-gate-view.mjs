@@ -90,7 +90,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
   merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "The forge's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", waiting: "Asked once a head with no checks stays the same for a second look", none: "None in this grant" },
-  branch: { ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
+  branch: { "last-push": "Wants the last push approved by somebody else, and the merge identity pushed the change a person approved here: approve and merge it on the forge", ready: "Requires a review, dismisses stale approvals, and requires checks", "no-review": "Requires no approving review", "stale-kept": "Keeps approvals after a push", "no-checks": "Requires no checks", "jobs-can-merge": "The jobs' account may merge or push there", "creator-votes": "Counts the creator's own vote, so the jobs could approve their own work", unknown: "Not readable from its protection rules", "code-owners": "Requires a code owner's review, which the merge identity cannot give" },
 });
 
 /** The condition rows of a decision, in the gate's order: `[label, word, ok]`, ok true, false or null for not reached. */
@@ -98,7 +98,7 @@ export function mergeGateRows(decision) {
   const f = decision?.facts ?? {};
   const word = (field, value) => MERGE_GATE_FACT_WORDS[field]?.[value] ?? (value === undefined ? "Not reached" : "Unknown");
   const files = f.files;
-  const filesWord = files === undefined ? "Not reached" : files.state === "read" ? `${files.files} files, ${files.lines} lines, all inside its paths`
+  const filesWord = files === undefined ? "Not reached" : files.state === "read" ? `${files.files} files, ${files.lines} lines, all inside its paths${files.approved > 0 ? `, or as a person approved (${files.approved})` : ""}`
     : files.state === "off-paths" ? `${files.off} of ${files.files} files outside its paths`
     : files.state === "floor" ? `On the floor: ${files.floor}` : files.state === "unknown" ? "The gate could not check it" : MERGE_GATE_REASON_WORDS[files.state] ?? "Unknown";
   return [

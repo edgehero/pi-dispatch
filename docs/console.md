@@ -1873,6 +1873,23 @@ wait, how many blocks, choices, details, images and links it carries, that a dra
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
 
+### A change to a protected file on its task
+
+Where pi proposes a change to a file it may not push ([changes to protected files](merge-grant.md#changes-to-protected-files)), its task's page asks
+**Approve a change**. Under pi's question stand three facts the worker worked out itself: what changes, what it can reach, and how it
+is undone. Below them every line, as it will be on the branch. A change of more than 12 lines opens with **Show all lines**, and
+**Approve and apply** comes after them, so nobody approves a line that was not drawn.
+
+- **Approve and apply** previews one commit, its files and the commit it goes on, and takes your Confirm.
+- **Ask for something else** sends your words back to pi. Nothing is applied.
+- **Decline** takes a reason if you want to give one.
+
+If the branch moved in the meantime, nothing was applied and the page says so above the new lines. If the merge identity could not push
+it, the page gives you the patch. Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
+
+Needs you lists it with **See the change**; it has no Approve there, since the lines are not. A viewer and an agent see that a change waits
+and for how long, and neither its files nor its lines. A read-only console shows an operator the lines and no buttons.
+
 ### Where a task is
 
 The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card). One of them is where it stands now.

@@ -434,6 +434,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // A To do (issue #1470): reported, ticked, held until a day, and released.
     "todo-report": "todo-report", "todo-tick": "todo-tick", "todo-hold": "todo-hold", "todo-release": "todo-release",
     "approval-end": "approval-end",
+    "change-approve": "change-approve", "change-take-back": "change-take-back",
     "council-take-over": "council-take-over", "council-decide-on": "council-decide-on", "council-decide-off": "council-decide-off",
     "answer-withdraw": "answer-withdraw",
     steer: "steer",
@@ -518,6 +519,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], "question-withdraw": ["questionId", "generation"],
+    "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
@@ -562,7 +564,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1241: a council let decide, and put back in shadow.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
-  assert.equal(ACTIONS.length, 195 + SETUP_ACTION_NAMES.length);
+  // Issue #1571: a change to a protected file, approved and taken back.
+  assert.equal(ACTIONS.length, 197 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -857,6 +860,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["todo-release", { payload: { plan: { id, generation: 2, target: "acme/ops#16" } } }, twice(U.todoReleased), null, "Ask again now", "The To do on ops#16 asks again"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Withdraw the question", "Withdrew the question on web#1360 (gh-ask)"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/ops#16", askedRunId: "gh-ups", cue: "action" } } }, twice(U.todoWithdrawn), null, "Withdraw the To do", "Withdrew the To do on ops#16 (gh-ups)"],
+    ["change-approve", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, ["Take it back, until #184 merges", "Take it back, on its task's page, until #184 merges"], null, "Approve and apply", "Approved for #184: a worker puts it on the branch now, and its task shows the commit"],
+    ["change-take-back", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, twice("Ask pi to propose it again."), null, "Take it back", "Asked for: a worker takes it back from #184 now, and its task shows the commit"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
     ["council-decide-on", { payload: { kept: { project: "api", writes: true } } }, ["Back to shadow, at once and without a Confirm", "Put it back in shadow"], { action: "council-decide-off", body: { project: "api" } }, "Let the council decide", "api's council decides"],
     ["council-decide-off", { payload: { kept: { project: "api", writes: true } } }, twice("Let it decide again on the project's page, once it meets the bar"), null, "Back to shadow", "api's council is back in shadow: every request comes to you"],
@@ -4050,6 +4055,55 @@ test("issue #1462: a resident's To do's report is a free Confirm labelled Send t
 // Issue #1175: an answer or a withdrawal this console wrote drops the fleet reader's question reads before the redraw it
 // asks for, so Overview, Needs you, Needs a look and Parked count the question as its record now stands; a refused write
 // drops nothing, and no other action touches the question store.
+// Issue #1571: a change to a protected file is approved and taken back by a person alone, under a preview that says what is written and by whom.
+test("issue #1571: Approve and apply and Take it back preview what a worker will do, send it once under the person's name, and are no viewer's, no tool's and no read-only console's", async () => {
+  const { paths } = deployment();
+  const requestId = "7b".repeat(32);
+  const digest = "d1".repeat(32);
+  const commit = "7c2e9b4".padEnd(40, "0");
+  const calls = [];
+  const approve = { kind: "change-approve", requestId, digest, jobId: "gh-b7d2", forge: "github", repo: "acme/api", pr: 184, head: "4be1c07".padEnd(40, "0"), added: 9, removed: 0, paths: [".github/workflows/test.yml"], queue: "pi-jobs", nonce: "0123456789abcdef01234567" };
+  const back = { ...approve, kind: "change-take-back", commit, branch: "pi/issue-183", by: "ops" };
+  let sent = { ok: true, jobId: "x" };
+  let planned = { plan: approve };
+  const rm = { ...RM, planChangeApprove: async (o) => (calls.push(["plan", o.requestId, o.digest, o.triggersPath]), planned), planChangeTakeBack: async (o) => (calls.push(["back", o.kind, o.repo, o.branch, o.requestId, o.commit]), { plan: back }), sendChangeStep: async (p, o) => (calls.push(["send", p, o.by]), sent) };
+  const c = await start({ paths, a: { rm, fleet: { snapshot: async () => ({}), forgetQuestions: () => {}, forgetLanes: () => {} } } });
+  const body = { requestId, digest };
+  const preview = (await c.act("change-approve", body)).json();
+  assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Approve and apply", false]);
+  for (const said of ["Add these 9 lines to #184: .github/workflows/test.yml", "on top of 4be1c07, the commit you looked at", "approved by alice", "The merge identity makes it.", "It merges nothing. At the merge, these lines count as seen by you", "Undo: <b>Take it back, until #184 merges</b>"]) assert.ok(preview.html.includes(said), said);
+  assert.deepEqual(calls.splice(0), [["plan", requestId, digest, paths.triggersPath]], "a preview sends nothing");
+  const done = await c.confirm("change-approve", preview.ticket);
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(calls.splice(0), [["send", approve, "alice"]], "exactly the plan that was previewed, under the session's own name");
+  assert.ok(done.text.includes("Approved for #184"), done.text);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["change-approve", "gh-b7d2"]);
+  assert.ok(JSON.stringify(row).includes("alice"));
+  assert.notEqual((await c.confirm("change-approve", preview.ticket)).status, 200, "one ticket, one approval");
+  assert.deepEqual(calls.splice(0), []);
+  const where = { kind: "github", repo: "acme/api", branch: "pi/issue-183", requestId, commit };
+  const undo = (await c.act("change-take-back", where)).json();
+  for (const said of ["Take commit 7c2e9b4 back from #184", "nothing is pushed over", "No undo: Ask pi to propose it again."]) assert.ok(undo.html.includes(said), said);
+  assert.equal((await c.confirm("change-take-back", undo.ticket)).status, 200);
+  assert.deepEqual(calls.splice(0), [["back", ...Object.values(where)], ["send", back, "alice"]]);
+  // Not known to have been queued is said as it is, and never as nothing changed.
+  sent = { invalid: "the approval may or may not have been queued", partial: true };
+  const lost = await c.confirm("change-approve", (await c.act("change-approve", body)).json().ticket);
+  assert.ok(lost.status !== 200 && !/nothing (?:was )?changed/i.test(lost.text), lost.text);
+  planned = { refusal: "this is not the change the page showed" };
+  assert.deepEqual([(await c.act("change-approve", body)).status, (await c.act("change-approve", {})).status, (await c.act("change-approve", { ...body, by: "ops" })).status], [400, 400, 400]);
+  calls.length = 0;
+  const ro = await start({ paths, a: { rm }, readOnly: true });
+  for (const [action, fields] of [["change-approve", body], ["change-take-back", where]]) {
+    for (const token of [AGENT_TOKEN, VIEW_TOKEN]) assert.equal((await c.act(action, fields, await c.cookieFor(token))).status, 403, "a person's alone");
+    assert.equal((await ro.act(action, fields)).status, 403);
+    assert.deepEqual([actionAgentPolicy(action).mode, [...actionAgentPolicy(action).tools]], ["person", []], "no tool, and no card of the fleet chat's");
+    assert.ok((await import("../src/console/actions.mjs")).PAGE_UNASKABLE.includes(action), "and no page a job wrote asks for one");
+  }
+  assert.deepEqual(calls, [], "refused before anything is read");
+});
+
 // Issue #1357: the one way on from an approval its trigger left behind. A person's alone, free, audited under their name, and
 // judged again at the confirm: never an answer, and never offered where the request can still be decided.
 test("issue #1357: End this request previews what it does, asks nothing of the queue, is audited with the person's name and says in its banner what ended; no other role, tool or read-only console has it", async () => {
@@ -4203,7 +4257,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "automation-delete", "council-decide-on", "council-decide-off"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "automation-delete", "council-decide-on", "council-decide-off"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -4348,7 +4402,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {

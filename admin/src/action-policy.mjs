@@ -208,6 +208,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1357: an approval whose trigger changed, which nothing can decide any more. Ending it grants nothing, and it is
   // still a person's to say that an answer is not waited for; not the fleet chat's card either.
   "approval-end": rule("person", "Only a person ends an approval request that its trigger left behind; no tool can."),
+  // Issue #1571: the lines of a protected file, and the one way they reach a branch. Reading them and saying yes is what a person is asked for.
+  "change-approve": rule("person", "Only a person approves a change to a protected file, under its lines at the console; no tool, no agent and no council can."),
+  "change-take-back": rule("person", "Only a person takes back a change a person approved; no tool can."),
   "answer-withdraw": rule("person", "Only a person takes back an answer a person gave; no tool can."),
   // Issue #1240: Decide now. It frees a request for the person who decides it and spends nothing, and it is still theirs to say
   // that they will not wait for the votes; an agent may stop the job as any other (`cancel-active`).

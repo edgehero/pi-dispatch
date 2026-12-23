@@ -855,8 +855,14 @@ test("issue #1357: an approval whose trigger changed is planned and ended by a p
     assert.match((await plan()).refusal, follows);
     // The run that would do the work again was refused over the request, and its record is the newer one on the item: the
     // request still waits, so it is still answered here, as the worker would take it.
-    const approve = () => planParkedAnswer({ url: URL12, logsDir, jobId, text: "/approve", by: "alice", triggersPath, runsFn: async () => [{ jobId: "gh-refused", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: "2026-12-13T10:30:00.000Z" }], now });
+    const approve = (text = "/approve") => planParkedAnswer({ url: URL12, logsDir, jobId, text, by: "alice", triggersPath, runsFn: async () => [{ jobId: "gh-refused", kind: "github", target: "org/repo#7", outcome: "policy", reason: "approval-pending", endedAt: "2026-12-13T10:30:00.000Z" }], now });
     assert.ok((await approve()).plan, "a later run refused over it is no answer");
+    // Issue #1571: a request that holds a change to a protected file is approved under its lines alone, whatever surface asks; words and a decline still go.
+    const kept = await v.redis.get(`run:approval:request:${requestId}`);
+    await v.redis.set(`run:approval:request:${requestId}`, JSON.stringify({ ...JSON.parse(kept), change: JSON.stringify({ v: 1, step: "ask", files: [] }) }));
+    assert.match((await approve()).refusal, /approved on its task's page, under its lines \(approval-change-console\); nothing was queued/);
+    assert.ok((await approve("/decline not this way")).plan, "a decline goes as any other");
+    await v.redis.set(`run:approval:request:${requestId}`, kept);
     write({ gateBudgetRaiseUsd: 20 });
     assert.equal((await approve()).refusal, APPROVAL_POLICY_MOVED);
     const got = await plan();

@@ -132,7 +132,7 @@ import { itemClosedExempt } from "@edgehero/pi-dispatch/item-closed";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { askerEntryOf, isTriggersJob, makeParkedApprovalJudge, makePickupFileGates } from "@edgehero/pi-dispatch/pickup-file-gates";
 import { APPROVAL_END_PREFIX } from "@edgehero/pi-dispatch/approval-runtime";
-import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
+import { APPROVAL_DUE_KEY, APPROVAL_OPEN_SINCE, approvalCarried, approvalChoicesOf, makeApprovalStore } from "@edgehero/pi-dispatch/approval-state";
 import { expectRefusal } from "@edgehero/pi-dispatch/file-expect";
 import { modelFrom, providerFrom, jobImageFrom, allowedModelsFrom, githubServedByServe, githubTriggerTransports, maxTurnsFrom } from "@edgehero/pi-dispatch/config";
 import { parseSandboxes, parseBudgetFrom, parseCpuReserve } from "@edgehero/pi-dispatch/host-telemetry";
@@ -1421,6 +1421,7 @@ export { writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
  */
 import { nextRunOf, ANSWER_WITHDRAW_REFUSALS, ADD_NOT_SENT_WHY, APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_ANSWER, RUN_LOST_ANSWER, askingRunOf, addNeverLeft, approvalStandingOf, dropDeadQueue, boundedClient, boundedText, connectedQueue, CONFIRM_READ_TIMEOUT_MS, enqueueUnconfirmed, enqueueUnread, heldClearedAnswer, heldRefused, heldRemovalUnanswered, parkedAnswerRefusalOf, planAnswerWithdraw, questionEndUnread, questionRunLost, refusedByValkey, rerunRefusalOf, RERUN_BAD_ID, within } from "./job-actions.mjs";
 import { fileCaseOfError } from "./file-case.mjs";
+import { changeShown, readChangesOn } from "./protected-change-view.mjs";
 import { mirrorUnread } from "./mirror-words.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
@@ -1428,6 +1429,7 @@ export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
 export { enqueueTaskDraft } from "./task-draft-data.mjs";
 export { clearModelCooldown, planCooldownClear, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
 export { alreadyQueuedLine, dispatchRunAlready, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
+export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
 export { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 
 /**
@@ -7861,6 +7863,10 @@ export function createFleetReader(
         return { unreachable: true };
       }
     },
+    /** Issue #1571: what became of the changes to protected files on one forge item (`readChangesOn`): an operator's read. Never throws. */
+    async changesOn(item) {
+      return withTimeout(readChangesOn(redis, item), FLEET_READ_TIMEOUT_MS, { unreachable: true });
+    },
     /**
      * Issue #1357: when the approval requests `ids` names end by themselves, `{ ends }`, request id to the request's own
      * `expiresAt` in millis, or null for one asked with no deadline; a request gone or unreadable is left out, and
@@ -7928,7 +7934,7 @@ export function createFleetReader(
           if (!Array.isArray(got) || got.some((read) => typeof read?.error === "string")) throw new Error("unread");
           got.forEach((read, i) => {
             const r = read?.ok ? read.request : null;
-            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}), expiresAt: Number.isSafeInteger(r.expiresAt) ? r.expiresAt : null } : null;
+            const value = r ? { ...(typeof r.summary === "string" ? { summary: r.summary } : {}), ...(r.request && typeof r.request === "object" ? { request: r.request } : {}), ...(changeShown(r) === null ? {} : { change: changeShown(r) }), expiresAt: Number.isSafeInteger(r.expiresAt) ? r.expiresAt : null } : null;
             requestTextsKept.set(wantA[i], { at: t, value });
             if (value !== null) texts[wantA[i]] = value;
           });
@@ -10582,7 +10588,7 @@ export function questionViewOf(record, asked = null) {
 
 /**
  * How the approval requests `ids` stand (issue #1357): `{ standings }`, id to `{ state, at, person, released?, lost? }`, `at` when it was
- * decided or ended, `person` true where a person ended it (`APPROVAL_END_PREFIX`), `released` that its answer's job was gone then, and `lost` true where the job that took its
+ * decided or ended, `carried` true for a change to protected files the worker carries on by itself (issue #1571), `person` true where a person ended it (`APPROVAL_END_PREFIX`), `released` that its answer's job was gone then, and `lost` true where the job that took its
  * decision is gone, so that it waits for a person again, or `{ unreachable }` where the store did not answer for one of them. A request gone, or that this release cannot read, is left out. States and times, no word
  * of a request. Never throws.
  *
@@ -10600,7 +10606,7 @@ export async function readApprovalStandings({ redis, ids: asked, timeoutMs = FLE
     const got = await withTimeout(Promise.all(ids.map(one)), timeoutMs, null);
     if (got === null || got.some((read) => read?.error !== undefined || read?.taken?.error !== undefined)) return { unreachable: "the approval requests could not be read" };
     const at = (r) => [r.endedAt, r.decision?.at].find(Number.isSafeInteger) ?? null;
-    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
+    return { standings: new Map(got.flatMap((read, i) => (read?.ok && read.request ? [[ids[i], { state: read.request.state, at: at(read.request), person: read.request.state === "finished" && String(read.request.jobId ?? "").startsWith(APPROVAL_END_PREFIX), ...(approvalCarried(read.request) ? { carried: true } : {}), ...(Number.isSafeInteger(read.request.endedAt) ? { released: true } : {}), ...(read.taken.gone === true ? { lost: true } : {}) }]] : []))), open: got.flatMap((read, i) => (read?.ok && read.request && (read.request.state === "pending" || read.taken?.gone === true) ? [openApprovalOf(ids[i], read.request)] : [])), more: listed.more };
   } catch {
     return { unreachable: "the approval requests could not be read" };
   }
@@ -10744,7 +10750,8 @@ export function readParkedRuns({ runs, now = Date.now(), sessionsDir = null, fs 
       const requestId = r.reason === "awaiting-approval" ? approvalRecordOf(r.approval)?.requestId ?? null : null;
       const standing = approvals?.standings instanceof Map && requestId !== null ? approvals.standings.get(requestId) ?? null : null;
       if (standing?.state === "pending" || standing?.lost === true) answered = false;
-      else if (standing?.state === "finished") answered = true;
+      // Issue #1571: an approved change is put on its branch and waits for its checks, with no job and nobody to ask.
+      else if (standing?.state === "finished" || standing?.carried === true) answered = true;
       else if (answered && requestId !== null && approvals?.unreachable) answered = null;
     }
     if (answered === true && unansweredOnly) continue;

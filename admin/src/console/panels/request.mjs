@@ -24,6 +24,8 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionSetForm } from "../question-set-part.mjs";
+import { CHANGE_WORDS, changeWays } from "../protected-change-part.mjs";
+import { isProtectedChange } from "../../protected-change-view.mjs";
 import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
@@ -409,6 +411,8 @@ export function answersOf(requests, record, view) {
 
 /** Its answer, or why there is none to give here: everything `needItemHtml` draws under the request's facts. */
 function waysOf(p, item, view, { id, at, drew }) {
+  // Issue #1571: its lines stand here on a read-only console too, which draws no way to act on them.
+  if (isProtectedChange(p) && endsOf(own(view.data?.parkedChecks, p.jobId)) === null) return changeWays(p, own(view.data?.requestTexts?.texts, p.approval?.requestId)?.change ?? null, view, { id, at, check: own(view.data?.parkedChecks, p.jobId) });
   if (!canAct(view)) {
     // A console that takes no changes still shows an operator what was drafted, with no way to send it from here.
     const drafted = p.reason === "awaiting-approval" || p.question?.mode === "fresh" ? null : offeredFor(p, view);
@@ -474,6 +478,7 @@ function checkedOf(p, view, facts) {
  */
 export function requestFull(p, view, { id, at, stays = false, facts = {}, top = true } = {}) {
   const operator = operatorOf(view);
+  const guarded = isProtectedChange(p);
   const answered = answeringJobOf(p, view) !== null;
   if (answered && !operator) return answeredHtml(p, view);
   const [item] = needsItemsOf({ questions: [p], failedRows: [], failingHosts: [], waits: [], residents: [], roadmaps: [] }, view, new Map(typeof p.project === "string" ? [[p.jobId, p.project]] : []));
@@ -487,11 +492,12 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),
     ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council && !(p.request?.questions > 0) ? { why: NEED_WHY["question-fresh"] } : {}),
-    detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
+    ...(guarded ? { word: CHANGE_WORDS.kind, todo: null } : {}),
+    detail: operator && !guarded && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };
   if (operator) {
     const asked = item.asked;
-    shown.gate = approval ? html`${code(p.approval?.action ?? "not recorded")}${p.approval?.action === "budget-raise" ? html`: ${Number.isSafeInteger(limits?.raiseMicros) ? html`${moneyHtml(limits.raiseMicros)} for the one run that goes on, the most its automation allows; ` : null}the worker enforces it` : ": advisory, the worker does not enforce it"}` : null;
+    shown.gate = guarded ? null : approval ? html`${code(p.approval?.action ?? "not recorded")}${p.approval?.action === "budget-raise" ? html`: ${Number.isSafeInteger(limits?.raiseMicros) ? html`${moneyHtml(limits.raiseMicros)} for the one run that goes on, the most its automation allows; ` : null}the worker enforces it` : ": advisory, the worker does not enforce it"}` : null;
     shown.suggest = item.suggest === null || item.suggest === undefined ? null : asked.change === null ? item.suggest : html`${item.suggestLead}${stop(asked.why)} It would change its mind if ${stop(asked.change)}`;
     const cap = Number.isSafeInteger(limits?.limitMicros) ? html` of its ${moneyHtml(limits.limitMicros)} limit` : null;
     shown.spent = !Number.isSafeInteger(facts.spentMicros) ? null : html`${moneyHtml(facts.spentMicros, { spent: true })}${cap}; ${approval ? "each answer starts one more run, with a limit of its own" : "it holds no slot while it waits"}`;
@@ -506,7 +512,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
       // Issue #1566: a set's questions stand in its form; where that is not drawn (it is answered elsewhere) they are quoted whole.
       if (canAct(view) && questionSetOf(asked.text?.request) !== null) shown.lead = drew.set ? null : asked.text.text ?? null;
     }
-    const cannot = approval ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
+    const cannot = approval && !guarded ? [foldHtml(REQUEST_WORDS.cannotTitle, html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>`, { sub: "pi-dispatch" })] : [];
     const decided = draftOf(p, view);
     const jev = canAct(view) && decided !== null && decided.draft ? draftDecidedHtml(decided.row, decided.rule) : null;
     // Issue #1240: each member's vote and why, and the way to the council's own page. A console that takes no change draws no vote,
@@ -515,7 +521,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     const votes = !canAct(view) ? null : councilFold(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf, now: view.now });
     const unread = council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
     if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wco-votes`}">Their reasons</a>`;
-    shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true && !isTodo(p.question) ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
+    shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true && !guarded && !isTodo(p.question) ? [foldHtml(REQUEST_WORDS.terminal, html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`)] : [])] };
   }
   // Once answered, the question stays to be read and what was answered stands under it, in place of the ways to.
   if (answered) Object.assign(shown, { answered: true, why: null, gate: null, suggest: null, todo: null, todoOf: null, blocks: null, spent: null, more: null, checked: null, folds: null, readOnly: false, ways: answeredHtml(p, view) });

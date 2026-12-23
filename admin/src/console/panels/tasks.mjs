@@ -849,7 +849,7 @@ function laneHint(lane, { own = 0, total }) {
 }
 
 /** Each cause as the subject of a sentence. */
-const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started", council: "The run the project's council let go on" });
+const CAUSE_SUBJECTS = Object.freeze({ start: "The first run", answer: "The run after an answer", expiry: "The run after an approval's deadline", comment: "The run a comment started", "sent-back": "The run its change was sent back to", "follow-up": "A follow-up", review: "A merge review", drive: "The run the roadmap's drive started", council: "The run the project's council let go on" });
 
 /** The requests on `item` that wait and that a council was asked about. */
 const councilRequests = (view, item) => (typeof item === "string" ? requestsOf(view.data.snapshot, item) : []).filter((p) => p.council);

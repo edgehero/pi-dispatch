@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "7a6ae95aa9351ae26e2fbc387469c54acfc0b460b17536dfd9cc48b6c83f4271";
+export const PULSE_CSS_SHA256 = "aaa5ae410be39fd16a38d4b6ee4fdc133e1184253f8a6e15a580b3961d743cc6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -399,6 +399,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .diff__b { padding: 8px 0; }
 .diff__b > span { display: block; padding: 0 14px 0 34px; white-space: pre; position: relative; }
 .diff--text .diff__b > span { padding: 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }  /* an answer or a message, not a file: it wraps, so a person reads all of what they send */
+.diff--read .diff__b > span { white-space: pre-wrap; overflow-wrap: anywhere; }  /* lines a person approves: none runs out of sight, and the marks beside them stay */
 .diff__b > span::before { position: absolute; left: 14px; color: var(--ink-faint); }
 .diff__b .d-ctx { color: var(--ink-muted); }
 .diff__b .d-del { background: var(--failed-tint); color: var(--ink); }
@@ -1696,6 +1697,12 @@ input.cst-n { width: 76px; }
 .wq-why--wide { margin: 0 0 4px; gap: 8px; }
 .wq-why ul { display: grid; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }  /* what reviews found beside a task's finish line */
 .wq-why li { min-width: 0; }
+/* a change to a protected file: what changes, what it can reach, how it is undone */
+.wac-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
+.wac-facts > div { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
+.wac-facts dt { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
+.wac-facts dd { display: grid; gap: 2px; margin: 0; font-size: 15px; line-height: 21px; }
+.wac-facts small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-why + .wf-sys__l { margin-top: 12px; }
 .wf-fold__b > .act > .field:has(> .textarea) + .btn { margin-top: 10px; }
 /* The rounds a task had before it asks how it ends (issue #1568), and what is left now. */
