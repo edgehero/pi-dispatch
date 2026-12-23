@@ -1427,12 +1427,12 @@ Upgrade every worker, console, receiver and the job image before you press it.
 | Stored state | What changes and how to move it |
 |---|---|
 | Projects file | A council's `mode` may be `decide`, which makes the file version 5 (the console writes both; by hand, write `"version": 5` too). A worker or console of 5.8.1 refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Any other file keeps its version. |
-| Job data | NEW `byCouncil` on the run that goes on by what a council settled, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
+| Job data | NEW `byCouncil` on the run that goes on by what a council settled, and `councilWord` on a person's bare word about it, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
 | Valkey keys | NEW under `council:*` ([backup.md](backup.md)), only where a council decides: its switch, kept 365 days, what was settled on an item, 35 days, and what a project's councils settled in the last 24 hours. |
 | Shadow records | They start again. How often a council agreed with you counts for one set of rules, and this release has others: each member first says what a request is, the words of a question count up to 300 characters where it was 600, and a request that is not in English, or that leans on its issue as a whole, has no kind. |
 | Cap of a council | Asking each member what a request is costs a little more, and the check before the start counts it. With two or three large models the default of $0.30 is then too little and no council starts, in shadow and in advise mode as well: the Council card, `pi-dispatch status` and doctor name the amount ([what it costs](council.md#what-it-costs)). |
 | Questions and approvals | One may now say that a `council` decided it, and the run that went on says `startedBy: "council"`. A worker or console of 5.7.0 to 5.8.1 reads both, and does not say that no person was asked. A question whose run did not start is a person's again, and its record says that the council's answer was put back. |
-| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
+| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-word-late`: such a word that was read after something else was asked there; it starts no run either. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
 | Events from a bot | A job keeps `trigger.sender.bot: true` where GitHub says that the sender's account is a bot's, or GitLab gave it the name of one, and a follow-up's `followUp` says whether a person started the run it goes back to. A council settles nothing a person did not start. A receiver or poller of 5.8.1 sends no such mark, and says nothing of its version: upgrade both before a council decides. One of 5.8.1 also drops a reply that says no within ten minutes of another comment on the issue. |
 | Lifecycle feed | NEW events `settled` and `switched` ([lifecycle-feed.md](lifecycle-feed.md)). A console of 5.8.1 leaves them out. |
 | Zero touch | NEW reason `council-settled` for the end of an approval's wait. It is no touch. A console of 5.8.1 reads that event as missing and says its numbers are partial. |
@@ -1508,9 +1508,11 @@ A review that finds a test missing may now say that only a person can do it. The
 |---|---|
 | Job image | NEW capability `reviewMissingTest`. Rebuild derived images on the new base. An image without it names no such test and nothing changes. |
 | Job input | `/job/merge-review.json` is version 4 on an image that declares it. |
-| Work records | No version moves. A verdict gains `missing`, `yours` and `asked`, counts and a yes or no; `work:fd:<item>` gains `missing` and `yours`, the keys and lines of such tests, for operators. An earlier console says of a review that found only a person's test that it named no finding. |
+| Work records | No version moves. A verdict gains `missing`, `yours`, `asked` and `unasked`, counts, a yes or no and a closed word; `work:fd:<item>` gains `missing` and `yours`, the keys and lines of such tests, for operators. An earlier console says of a review that found only a person's test that it named no finding. |
 | `run:question:q:*` | No version moves. The private `asker` of such a To do gains `review`. A worker of an earlier release withdraws it (`question-policy-changed`) where the automation may ask no question itself, so upgrade every worker first. |
-| Rolling back | Report or withdraw the open To dos a review left. Nothing else to undo. |
+| Valkey keys | NEW `work:pt:<item>` ([backup](backup.md)), beside the work record: the tests only a person can do and their reports, 35 days after the last that read it. It starts empty. |
+| Merge grants | NEW reason `test-open`: a merge grant leaves a change to a person while such a test is open. A worker of an earlier release does not look, so upgrade every worker first. |
+| Rolling back | Report or withdraw the open To dos a review left, and look at the merge grants: an earlier release may merge a change whose test is still open. |
 
 #### A task gets rounds, and then asks once how it should end (#1568)
 
