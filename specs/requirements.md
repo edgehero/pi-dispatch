@@ -845,8 +845,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   A file's host is the host that answered, whatever its answer says. The list shall name each host it is short of: one that did
   not answer, was busy, runs a release from before the list, could not read its store or was not asked, one not running whose
   late runs kept files, and that the registry itself was not read. Nothing of it is stored. A file a run's request named (#1405)
-  is asked for and listed for an operator alone, a host that sends one unasked not being believed. No digest and no path is in
-  it. Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`.
+  is asked for and listed for an operator alone, a host that sends one unasked not being believed. A list made without such
+  files, a viewer's or an operator's fleet chat's, says so in one fixed sentence and never that nothing is kept, in the same
+  words whether there are any or not. Where a host stopped at a bound the list says which files can be missing: the oldest, or
+  any where it did not look at every folder. A file it lists opens whether or not its run's record is still kept, under the
+  same rule, by the mark in the file's own manifest. No digest and no path is in it.
+  Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`.
 - **AMENDED 2026-12-03 (#1192), a kept page inside the console**: a run's text file and a resident's page shall open
   inside the console (`/runs/kept`), the console's header around a frame the console never draws into, filled from
   `/api/artifact/frame`; an image shall be drawn whole there and any other file shall stay a download. Where the
@@ -2931,11 +2935,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   with its runs and its questions, every question of one set counted (#1566); it says grouping that is off, history that has not
   started, counts held back until actions are settled, a read in part ("at least") and one that failed apart from each other,
   and never as no question. It is read when the page is opened and kept by a live update. A viewer reads that it is for
-  operators and holds nothing of a group.
+  operators, with a link to Zero touch for the rates, and holds nothing of a group.
   **Runs > Kept pages** (`/runs/kept-pages`, the WorkKeptPages card, `p-wkl-list` and `p-wkl-hosts`) shall list every file the
   hosts keep (`REQ-FORGE-JOB-ARTIFACTS`), newest first and 50 to a page: whose it is, its host, its size, when it was kept, until
   when, and Open. Each host that was to be read is named with what came of it, and "nothing is kept" is said only where every
-  host was read whole. An operator and a viewer read it; an agent token is refused the page, by the page, its read and
+  host was read whole and every file asked for, so never to a viewer. An operator and a viewer read it; an
+  agent token is refused the page, by the page, its read and
   `dispatch_page`. **A kept page** (`/runs/kept`, the WorkKeptPage card) has four panels: the page (`p-wkp-page`), what a button
   on it may send (`p-wkp-ask`), its facts with Pin or Unpin, Download, what is kept with it and, folded, the two settings and the
   frame (`p-wkp-side`), and every state around it (`p-wkp-states`). The frame, its policies and the ask's shapes are unchanged. A
@@ -15951,4 +15956,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, the review of System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": Scheduled next names every pause that is on, a pause of everything first, and always the next start; it said one pause alone, so a longer one of a single repository hid a pause of everything. No pause and no start are said only of the week and the schedules looked at, and overdue schedules are counted. System has its card's line under its title. **`REQ-ZERO-TOUCH-RATE`: UNCHANGED, checked** (the rate says what it moved from again, and a project has its colour). |
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": a pause window over everything opens the state's sentence with its end and what it holds, after a person's own pause of the queues or no worker online where those hold; it said Running. Windows not read are said there, and Running is not. **UNCHANGED, checked**: `REQ-SCOPED-PAUSE-WINDOWS`. |
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Runs, the kept pages and a kept page from their cards", and clause (b), its (b3), (b4) and (b5) rewritten: the panels are the cards', every column stands at every width, More filters is a fold that works without a script, and the counts gain awaiting approval. Every filter, query key, sentence and link is as it was. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, NEW bullet "a list of what every host keeps". **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the frame, its policies, the ask's shapes, what a viewer and an agent may open), `REQ-OPERATOR-CONSOLE-ACTIONS` (pin and unpin keep their previews), `REQ-ZERO-TOUCH-RATE` (the groups are its own, each question of a set counted). |
+| 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, its bullet "a list of what every host keeps": a list made without the files a request named never says that nothing is kept, a viewer's and an operator's fleet chat's alike; a host that stopped at a bound says which files can be missing; a listed file opens when its run's record is gone, by the mark in its own manifest. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a viewer's Runs page leads to Zero touch for the rates, which are not on it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (who may open which file: the manifest's mark, as the file's route has it). |
 | 2026-12-23 (#1586, #1587, pause windows) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, Scope and Acceptance: a window over everything defers a dispatcher's decision and a workflow's step, which asked as a job with no scope and so were under none; and a window is on while its zone's clock shows a time inside it, also on the night that clock changes, where its end was up to an hour out. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a deferred decision holds and spends nothing), `REQ-DISPATCHERS` (a decision's and a step's own checks come before and after it as they did). |

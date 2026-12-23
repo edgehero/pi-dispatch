@@ -3079,7 +3079,8 @@ So a list can be short of a host, and it says so. **Where they are** has a line 
 | The line says | What to do |
 |---|---|
 | read | Nothing. |
-| It keeps more than it looks through at once | Its oldest files may be missing. A host looks through the names of 20,000 folders and the files of the newest 2,000; `PI_ARTIFACTS_RETENTION_DAYS` on that host keeps fewer. |
+| It keeps more than it reads at once | Its oldest files may be missing. A host looks at the time of every folder, up to 100,000 of them, and reads what the newest 2,000 keep, by the folder's own time. `PI_ARTIFACTS_RETENTION_DAYS` on that host keeps fewer. |
+| It keeps more folders than it looks at in one go | Any of its files may be missing, the newest too: it has more than 100,000 folders, or looking at them took longer than 2.5 seconds. Lower `PI_ARTIFACTS_RETENTION_DAYS` on that host. A run's own page still shows its files. |
 | folders of it could not be read | Check `PI_ARTIFACTS_DIR` on that host and its permissions. |
 | did not answer in time, or was busy | Reload. |
 | runs an earlier release | Upgrade that worker. A run's own page still shows its files. |
@@ -3088,11 +3089,15 @@ So a list can be short of a host, and it says so. **Where they are** has a line 
 | is not running now | Runs of late kept files there. Start its worker, then reload. |
 
 When the list of running hosts itself could not be read, the page says that a host may be missing without its name. "Nothing
-is kept" is said only when every host was read whole.
+is kept" is said only when every host was read whole, and only in a list that asked for every file.
 
 An operator and a viewer read the list, as both open a kept file. The files a run's request named, and every file of a run
-whose request could not be read, are in an operator's list alone, marked operators only. A viewer's list says that such files
-are left out, whether or not there are any, and never how many. An agent token is refused the page.
+whose request could not be read, are in an operator's list alone, marked operators only. Any other list, a viewer's and the
+one an operator's fleet chat reads, says that such files are left out, whether or not there are any, and never how many;
+when it is empty it says that no file it may show is kept, not that nothing is. An agent token is refused the page.
+
+Files can outlive the record of their run, when a host keeps them longer. Open still draws such a file, for the same people:
+what a request named is written with the files. Its page says that the record is gone, and offers no Pin.
 
 A resident's [living page](residents.md#its-living-page) reaches every console through Valkey. The state's residents
 rows carry its head: its tone, its own time, the time the worker read it, its counts per kind and, after a refusal, the
