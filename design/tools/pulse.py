@@ -173,11 +173,11 @@ def facts(pairs, cols=2):
 def cmd(text, label="Copy"):
     return f'<div class="cmd"><code>{E(text)}</code><button class="btn btn--sm" type="button">{label}</button></div>'
 
-def meterrow(label, sub, pct, value, cap, tone=None):
+def meterrow(label, sub, pct, value, cap, tone=None, hold=80):
     tone = tone or ("ok" if pct < .8 else ("attention" if pct < 1 else "failed"))
     bar = (f'<svg class="pbar tone-{tone}" height="10" role="meter" aria-valuenow="{int(pct*100+.5)}" aria-valuemax="100" aria-label="{E(label)} {E(sub)}: {value} of {cap}">'
            f'<rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="{max(min(pct,1)*100,2):.1f}%" height="10" rx="5"/>'
-           f'<line class="pbar__hold" x1="80%" x2="80%" y1="-3" y2="13"/></svg>')
+           + (f'<line class="pbar__hold" x1="{hold}%" x2="{hold}%" y1="-3" y2="13"/>' if hold is not None else "") + '</svg>')
     return f'<div class="meterrow"><span class="meterrow__l">{E(label)}{f"<small>{E(sub)}</small>" if sub else ""}</span>{bar}<span class="meterrow__v">{value} <span>/ {cap}</span></span></div>'
 
 def capsule(lab, per, p, H=150):

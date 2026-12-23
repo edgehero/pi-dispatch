@@ -1842,6 +1842,18 @@ AS_CSS = """
 
 
 # ---------------------------------------------------------------- WorkSystem
+def sys_states():
+    """The page in its other states, each a tile: what differs from the page above, in its words."""
+    t = lambda m, a, b, x="": f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p>{x}</div></article>'
+    return wcard("The page in its other states", f"""<div class="stts">
+  {t("ready", "Nothing is wrong", "The sentence is green: Running, no problems. Needs a look says No problem.")}
+  {t("fix", "Paused", "The sentence says so and Pause everything becomes Resume everything. Part paused, or a queue not read, offers both.")}
+  {t("fix", "Not read", "Each card says what was not read, and a count from it is at least. With nothing read, both the pause and the resume stay.")}
+  {t(None, "As a viewer", "Every count, reason and limit, no button and no command; why a job waits without the names an operator gave.")}
+  {t(None, "On a read-only console", "What an operator reads, with no button.")}
+</div>""")
+
+
 def system_page():
     probs = f"""<ul class="wf-rows">
   <li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">build3&#39;s network proxy is down</b>
@@ -1854,23 +1866,31 @@ def system_page():
     <p class="wf-row__why"><span>3 scheduled jobs wait until someone does.</span></p></div>
     <div class="wf-row__a">{btn("Open Connections", "", "chev-r")}</div></li>
 </ul>"""
-    machines = [("build3", "Linux build box", "podman", [1, 2, 0], "1 slot held by a cancelled run", "attention"),
-                ("mini1", "Mac mini, the console&#39;s host", "local", [1, 1, 0, 0], "2 free", "ok"),
-                ("mini2", "Mac mini with OpenShell", "local, openshell", [1, 0], "1 free", "ok")]
-    mrow = ""
-    for n, d, v, seq, s, tone in machines:
-        dots = "".join(f'<span class="wf-slot wf-slot--{["free", "busy", "held"][x]}"></span>' for x in seq)
-        mrow += f'<li class="wf-mach"><span class="wf-mach__n"><span class="dot tone-{tone}"></span><b>{n}</b><small>{d} · {v}</small></span><span class="wf-slots" aria-label="{s}">{dots}</span><span class="muted">{s}</span></li>'
-    mcard = wcard("Machines", f'<ul class="wf-machs">{mrow}</ul><a class="link" href="#">Fleet</a>', sub="3 · 5 of 9 slots busy", id_="p-ws-machines")
-    line_ = [("hourglass", "1 waits for a free machine", "api#163, 4m"), ("chain", "1 waits for another task", "web#433, after web#415"),
-             ("clock", "1 waits for its time", "Tidy the site folder, 03:00 UTC")]
-    lq = "".join(f'<li>{sm(g)}<span><b>{a}</b><small>{b}</small></span></li>' for g, a, b in line_)
-    qcard = wcard("In line", f'<ul class="wf-next">{lq}</ul><p class="wf-sys__l">The longest has waited 1h. Each says why on its card.</p>', sub="3 tasks", id_="p-ws-line")
-    spend = wcard("Limits", f"""{meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
-  {meterrow("Paid this week", "of $120.00", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00")}
-  {meterrow("Google AI Ultra", "of its month, resets 1 Jan", 0.44, "44%", "100%")}
-  <p class="wf-sys__l">Claude Max needs signing in again, so new runs leave it out of each pool and the other models keep their shares. ChatGPT Pro reports no window and has met no limit today.</p>
-  <p class="wf-sys__l">At 80% of a job-count window, new starts are refused: the soft hold. Dollar caps refuse at the cap. <a class="link" href="#">Spend</a></p>""", id_="p-ws-limits")
+    machines = [("build3", "podman", "rhf", "1 slot held by a cancelled run", "attention", "attention"),
+                ("mini1", "local", "rrff", "2 free", "ok", ""),
+                ("mini2", "local, openshell", "rf", "1 free", "ok", "")]
+    mrow = "".join(f'<li class="wf-mach"><span class="wf-mach__n"><span class="dot tone-{t}"></span><b>{n}</b><small>{v}</small></span>'
+                   f'<span class="sls" role="img" aria-label="{n}: {w}">{slots(q)}</span><p class="wf-mach__say{" tone-" + tone if tone else ""}">{sm("attention") if tone else ""}<span>{w}</span></p></li>'
+                   for n, v, q, w, t, tone in machines)
+    health = fold("Health, queues and pauses", '<ul class="wf-machs">' + "".join(f'<li class="wf-mach"><span class="wf-mach__n"><b>{n}</b><small>beat {beat} ago</small></span>{btn("Pause " + n, "danger", "pause")}'
+                     f'<p class="wf-mach__say tone-{t}">{sm(g)}<span>{d}</span></p><p class="wf-mach__say">{qq}</p></li>' for n, beat, t, g, d, qq in [
+                         ("build3", "4s", "failed", "failed", "Doctor: the egress proxy is down, 5 minutes old", "Its own queue: 0 waiting, 1 running"),
+                         ("mini1", "2s", "attention", "attention", "1 doctor warning", "Its own queue: 0 waiting, 2 running"),
+                         ("mini2", "6s", "ok", "done", "Doctor: 14 passing", "Its own queue: 0 waiting, 1 running")]) + "</ul>")
+    mcard = wcard("Machines", f'<ul class="wf-machs">{mrow}</ul>{health}<a class="link" href="#">Fleet</a>', sub="3 · 5 of 9 slots busy", id_="p-ws-machines")
+    row = lambda p, r, w, b: f'<li><span class="wf-line__t">{ptag(p)}<a class="link code" href="#">{r}</a></span><span>{w}</span>{b}</li>'
+    lines = (fold("For a free slot", f'<ul>{row("api", "gh-6a21", "build3 has no free job slot.", btn("Cancel", "danger"))}</ul>', sub="1") +
+             fold("For another run", f'<ul>{row("web", "gh-d4f0", "Chained after gh-b3d7; starts when its folder is free.", btn("Chain", "ghost"))}</ul>', sub="1") +
+             fold("On a time or a check", f'<ul>{row("ops", "gh-77c1", "Held until 03:00 UTC. Held 1h.", btn("Start now", "paid"))}</ul>', sub="1"))
+    nxt = nexts([("pause", "Next pause: billing", "22:00 to 06:00 UTC, from its pause window"), ("clock", "nightly-tidy", "03:00 UTC tomorrow"), ("clock", "pm-weekly", "Mon 06:00 UTC")])
+    qcard = wcard("In line", f'<div class="wf-line">{lines}</div><p class="wf-sys__l">Waiting longest, 1h: gh-77c1, held until a time.</p><h3 class="wf-h3">Scheduled next</h3>{nxt}{fold("What each queue holds", props([("Shared", "0"), ("build3", "1 waiting"), ("mini1", "2 delayed"), ("mini2", "0")]))}', sub="3 jobs", id_="p-ws-line")
+    spend = wcard("Limits", f"""<div class="wf-meters">{meterrow("Paid today", "the deployment", 0.6, "$15.04", "$25.00", hold=None)}
+  {meterrow("Paid this week", "the deployment", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00", hold=None)}
+  {meterrow("Jobs today", "refused from 80%", 0.62, "31", "50")}{meterrow("Jobs this week", "refused from 80%", 0.49, "98", "200")}</div>
+  {fold("Every other limit", f'<div class="wf-meters">{meterrow("Jobs this month", "refused from 80%", 0.27, "214", "800")}{meterrow("Tokens today", "every job", 0.38, "3.8M", "10M", hold=None)}{meterrow("web, paid this week", "a project", 0.26, "$10.40", "$40.00", hold=None)}{meterrow("claude-sonnet-5-5, paid this week", "a model", 0.4, "$12.00", "$30.00", hold=None)}{meterrow("acme/api, jobs today", "a limit of its own", 0.5, "6", "12", hold=None)}</div>', sub="5")}
+  <p class="wf-sys__l">The soft hold: at 80% of a job-count window new starts are refused. It <a class="link" href="#">refused 2 today</a>. Dollar caps refuse at the cap.</p>
+  <p class="wf-sys__l">On plans: Claude Max needs signing in again · ChatGPT Pro has met no limit · Google AI Ultra: monthly allowance available.</p>
+  <a class="link" href="#">Spend</a>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: labeler&#39;s forge token is withdrawn first.</p>
   <p class="wf-sys__l">The preview names every queue it pauses and what it leaves out. Undo is Resume.</p>
   <div>{btn("Pause everything", "danger", "pause", sm=False)}</div>""", id_="p-ws-pause")
@@ -1879,30 +1899,10 @@ def system_page():
         ("spend", "Spend", "what it cost, by project and model"), ("config", "Settings", "secrets, connections, access")])
     deeper = wcard("Go deeper", f'<div class="wf-tpls wf-tpls--4">{links}</div>', id_="p-ws-deeper")
     inner = (head("System", "How the factory runs. You only need this page when something is wrong.") +
-             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 3 tasks are being worked on, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
+             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 5 jobs are running, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
              wcard("Needs a look", probs, sub="3", id_="p-ws-problems") +
-             f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop)
+             f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop + sys_states())
     return wshell("System", ["System"], inner, tab="System")
-
-
-SYS_CSS = """
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
-.wf-mach > .muted { grid-column: 1 / -1; }
-.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
-.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
-.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
-.wf-slots { display: flex; gap: 4px; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
-"""
 
 
 # ---------------------------------------------------------------- WorkFirstRun
@@ -2366,15 +2366,17 @@ README = {
 {P}
 
 **How a person uses it.**
-- **The state in a sentence**, toned: running, with 3 problems.
-- **Needs a look**: each problem, what it stops, and how to fix it.
-- **Machines**, **In line** (by reason, in words) and **Limits**.
+- **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read.
+- **Needs a look**: each problem, what it stops, and how to fix it. The same problems Home's line of health counts.
+- **Machines**: each with its slots and what is wrong. A fold holds each one's beat, doctor result, own queue and pause.
+- **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: the next pause window and the next three schedules, then what each queue holds.
+- **Limits**: the deployment's dollars and job counts, with the soft hold's line; a fold with every other limit (the month, tokens, projects, models, a repository's own), what the soft hold refused today, and the plans.
 - **Go deeper**: Runs, Fleet, Spend and Settings.
-- **Pause everything**: nothing new starts; running tasks finish.
+- **Pause everything**: nothing new starts; running tasks finish. **Resume everything** once it is paused, and both where a queue was not read.
 
 **Panels.** `p-ws-state`, `p-ws-problems`, `p-ws-machines`, `p-ws-line`, `p-ws-limits`, `p-ws-deeper`, `p-ws-pause`.
 
-**The server provides.** What the Overview's machinery panels read today: hosts, slots and doctor results, waiting jobs by reason, cap windows, and the kill switch.
+**The server provides.** What the Overview's machinery panels read: hosts, slots and doctor results, waiting jobs by reason, the pause windows and the schedules' next starts, cap windows, and the kill switch.
 
 **Why it works this way.** Nothing from the Overview is lost. It moves one click away, and a problem still reaches Needs you when it stops a task.
 
@@ -2399,7 +2401,7 @@ README = {
 """,
 }
 
-PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + SYS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + FIRST_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),

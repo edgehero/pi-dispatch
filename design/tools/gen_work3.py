@@ -418,25 +418,100 @@ def security_page():
 
 
 # ---------------------------------------------------------------- WorkZeroTouch (#1314)
+ZT_CAUSES = [("parked", "parked", "Questions", "A person answered a question a run asked.", "The questions they ask"),
+             ("shield", "attention", "Approvals", "A person approved or declined a request, a limit raise mostly.", "Raise the limit that asks"),
+             ("failed", "failed", "Failed or refused, then re-run", "A person started a failed or refused run again.", "What failed"),
+             ("refused", "refused", "Refused until config was fixed", "A person changed the setup because of the refusal.", "The fixes"),
+             ("steer", "running", "Steered", "A person's message reached the run while it worked.", "Say it in its instructions"),
+             ("cancel", "idle", "Cancelled", "A person cancelled the run while it worked.", "What was cancelled")]
+ZT_PROJECTS = [("web", 58, 9, 24, "2 days", [5, 1, 2, 0, 1, 0]), ("api", 64, 13, 33, "waiting now", [9, 2, 2, 0, 0, 0]), ("billing", 41, 13, 28, "1 day", [2, 2, 3, 5, 1, 0]),
+               ("ops", 34, 1, 5, "9 days", [0, 0, 0, 0, 0, 1]), ("shop", 17, 2, 21, "4 days", [1, 0, 0, 0, 1, 0])]
+
+
+def zt_level(rate):
+    return ("ok", "done", "Under goal") if rate < 5 else ("attention", "attention", "Above goal") if rate < 30 else ("failed", "attention", "High")
+
+
+def zt_bar(counts, whole, name):
+    at, out = 0, ""
+    for (_, tone, label, _, _), n in zip(ZT_CAUSES, counts):
+        if not n: continue
+        x, w = at / whole * 100, n / whole * 100
+        at += n
+        out += f'<g class="tone-{tone}"><rect x="{x:.1f}%" y="0" width="{w:.1f}%" height="22" rx="5"/>' + (f'<text x="{x + w / 2:.1f}%" y="16" text-anchor="middle">{n}</text>' if w >= 5 else "") + "</g>"
+    said = ", ".join(f"{c[2]} {n}" for c, n in zip(ZT_CAUSES, counts) if n)
+    return f'<svg class="wzt-cb" height="22" role="img" aria-label="{name}: {said}">{out}</svg>'
+
+
+def zt_row(name, runs, touched, before, since, most, sub=False):
+    rate = touched / runs * 100
+    tone, glyph, word = zt_level(rate)
+    diff = round(rate) - before
+    lead = '<span class="ic ic--sm"></span>' if sub else sm("chev-r")
+    return (f'{lead}<span>{f"<b>{name}</b>" if sub else ptag(name)}<small>{touched} of {runs} runs</small></span>'
+            f'<span><svg class="pbar tone-{tone}" height="10" role="meter" aria-valuenow="{rate:.0f}" aria-valuemin="0" aria-valuemax="100" aria-label="{name}: {rate:.0f}% of runs needed a person, goal under 5%"><rect class="pbar__bed" width="100%" height="10" rx="5"/>'
+            f'<rect class="pbar__fill" width="{min(rate / 40 * 100, 100):.1f}%" height="10" rx="5"/><line class="wzt-goal" x1="12.5%" x2="12.5%" y1="-4" y2="14"/></svg><span class="wzt-mv"><b>{rate:.0f}%</b><span class="wzt-lv tone-{tone}">{sm(glyph)}{word}</span></span></span>'
+            f'<span>{"down" if diff < 0 else "up"} {abs(diff)} points<small>from {before}%</small></span><span>{since}<small>most often: {most}</small></span>')
+
+
+def zt_projects():
+    most = {"web": "questions", "api": "questions", "billing": "config fixed", "ops": "cancelled", "shop": "questions"}
+    rows = ""
+    for name, runs, touched, before, since, _ in ZT_PROJECTS:
+        subs = (f'<ul><li class="wzt-row">{zt_row("acme/api", 39, 12, 42, "waiting now", "questions", True)}</li><li class="wzt-row">{zt_row("acme/api-docs", 25, 1, 9, "12 days", "re-run", True)}</li></ul>'
+                f'<p><a class="link" href="#">Open as runs</a></p>') if name == "api" else ""
+        rows += f'<li><details class="wzt-p"{" open" if name == "api" else ""}><summary class="wzt-row">{zt_row(name, runs, touched, before, since, most[name])}</summary>{subs}</details></li>'
+    head_ = '<div class="wzt-row wzt-row--head" aria-hidden="true"><span></span><span>Project</span><span>Needed a person</span><span>Against 30 days before</span><span>Last touch</span></div>'
+    return wcard("By project", f'{head_}<ul class="wzt-ps">{rows}</ul>{note("The tick is the goal, 5%. A project opens to its repositories and folders. A run counts once, however often a person stepped in.")}', sub="38 of 214 runs needed a person", id_="p-wzt-projects")
+
+
 def zerotouch_page():
-    nums = stats([("Touches per 10 attempts", "1.8", "was 2.6 a month ago", "ok"), ("Attempts with no person", "71%", "of 214"),
-                  ("Questions", "14", "6 of them the same one", "attention"), ("Approvals", "6", "limit raises, mostly")], id_="p-wzt-numbers")
-    proj = wcard("By project", wt([("Project", False), ("Attempts", True), ("Touched", True), ("Most often", False)], [
-        [ptag("api"), "81", "29%", "which test command to run"], [ptag("web"), "64", "22%", "a limit raise for browser tests"],
-        [ptag("billing"), "38", "34%", "a setup problem on build3"], [ptag("docs"), "19", "11%", "where a page should live"], [ptag("ops"), "12", "0%", "none"]]), id_="p-wzt-projects")
-    asks = wcard("A question runs keep asking", f"""{say("<b>Export tests command</b>, a group sam named: 6 runs this week in api, in 6 different tasks.", "", "ask")}
+    trend = [31, 30, 28, 24, 23, 21, 19, 18]
+    y = lambda r: 56 - r / 32 * 56
+    line = " ".join(f"{i * 200 / 7:.1f},{y(r):.1f}" for i, r in enumerate(trend))
+    spark = (f'<div class="wzt-trend"><svg class="wzt-spark" viewBox="-4 -4 208 64" preserveAspectRatio="none" role="img" aria-label="Touch rate each week: {", ".join(f"{r}%" for r in trend)}; goal under 5%"><line class="wzt-spark__goal" x1="0" x2="200" y1="{y(5):.1f}" y2="{y(5):.1f}"/>'
+             f'<polyline class="wzt-spark__l" points="{line}"/></svg><p class="wzt-spark__ax"><span>20 Oct</span><span>goal, dashed</span><span>now</span></p></div>')
+    st = lambda l, v, s_, extra="": f'<div class="wf-stat"><span>{l}</span><b>{v}</b><small>{s_}</small>{extra}</div>'
+    seg = '<div class="seg" role="group" aria-label="Window"><a href="#">7 days</a><a href="#" aria-current="page">30 days</a><a href="#">90 days</a></div>'
+    nums = f"""<div id="p-wzt-numbers" data-panel><div class="wzt-bar">{seg}<p class="wf-sys__l">The whole 30 days are covered. 2 runs stopped before they started, and are not counted.</p></div>
+  <div class="wf-stats wf-stats--4"><div class="wf-stat wzt-rate"><span>Touches per 10 attempts</span><b>1.8</b><small>18%, down 6 points from 24%</small>{badge("attention", "Above goal")}{spark}</div>
+  {st("Attempts with no person", "82%", "176 of 214. The goal is over 95%")}{st("Questions", "17", "6 of them the same one")}
+  {st("Approvals", "5", "limit raises, mostly")}{st("Zero-touch streak", "9 days", "ops, the longest now. 30 days make a zero-touch project")}
+  {st("Waited for a person", "41h", 'median 34m. 1 waits now: <a class="link code" href="#">gh-2f6a</a>, 26m')}{st("Answered from a draft", "6", "sent by a person, so each still counts")}</div></div>"""
+    group = lambda n, name, repo, runs, acts_: f"""<li><div class="wzt-q__h"><span><b>{name}</b><small>{repo}</small></span>{badge("ok" if acts_ is None else "awaiting", "Fixed" if acts_ is None else f"{n} runs")}</div>
+  <p class="wf-sys__l">Asked in {runs}.</p>{f'<div class="tk__acts">{acts_}</div>' if acts_ else '<p class="wf-sys__l">Fixed 24 Nov, none since. <a class="link" href="#p-wzt-fixed">See the fix</a></p>'}</li>"""
+    lk = lambda *ids: ", ".join(f'<a class="link code" href="#">{i}</a>' for i in ids)
+    asks = wcard("A question runs keep asking", f"""<ol class="wzt-qs">
+  <li><div class="wzt-q__h"><span><b>Export tests command</b><small>acme/api, named by sam</small></span>{badge("awaiting", "6 runs")}</div>
+  <p class="wf-sys__l">Asked in {lk("gh-71c2", "gh-6a0e", "gh-5d19")} and 3 more.</p>
   <h4 class="wf-h4">Drafted by run gh-d3a1, for Fix api issues&#39; instructions</h4>
   {yaml_block("Run the export tests with npm run test:export.\nnpm test skips them: they need the EXPORT_DB fixture.", "Drafted sentence")}
   {props([("Room left", "1,412 of 2,000 characters"), ("Tried on", "5 kept runs: 4 completed without asking, 1 asked the same group; $0.82 against $0.95")])}
-  <div class="tk__acts">{btn("Add to instructions", "primary", "done")}{btn("Edit first", "", "edit")}{btn("Try on kept runs", "", "play")}</div>
-  <p class="wf-sys__l">Groups show a name, counts and run links, never the question text. The draft was a paid job, $0.04. A replay holds every other start while it runs.</p>""", id_="p-wzt-asks")
-    fixed = wcard("Fixes and how they do", nexts([("done", "web: where the screenshots go", "helping: 0.31 asks a run before, 0.04 since 2 Dec"),
-                                              ("clock", "billing: refund test limit", "observing: 4 of 10 runs so far"),
-                                              ("attention", "api: staging URL", "no change: 0.12 before, 0.11 since · Undo")]), id_="p-wzt-fixed")
-    rules = wcard("What counts as a touch", nexts([("parked", "A question or an approval", "answered from a draft still counts"), ("refused", "A failure a person restarts", ""),
-                                                   ("info", "Not a touch", "a merge (always a person&#39;s), a review you asked for")]), id_="p-wzt-rules")
+  <div class="tk__acts">{btn("Add to instructions", "primary", "done")}{btn("Edit first", "", "edit")}{btn("Try on kept runs", "", "play")}{btn("Rename", "ghost")}</div></li>
+  {group(2, "2 similar questions, not named yet", "acme/web", lk("gh-1b9d", "gh-0c4e"), btn("Name this group"))}
+  {group(5, "Package manager", "acme/web", lk("gh-09fa", "gh-7f21"), None)}</ol>
+  {fold("1 question in no group yet", f'<p>{lk("gh-ungrouped")}: not grouped yet.</p><div class="tk__acts">{btn("Preview grouping job", "paid")}</div><p class="wf-sys__l">A small paid job groups them by meaning. You name each group.</p>')}
+  <p class="wf-sys__l">Groups show a name, counts and run links, never the question text. The draft was a paid job, $0.04. A replay holds every other start while it runs.</p>""", sub="operators only", id_="p-wzt-asks")
+    ba = lambda l, v, w, tone: f'<p class="wzt-ba"><span>{l}</span><svg class="pbar tone-{tone}" height="8" role="img" aria-label="{l}: {v}"><rect class="pbar__bed" width="100%" height="8" rx="4"/>' + (f'<rect class="pbar__fill" width="{w}%" height="8" rx="4"/>' if w else "") + f"</svg><b>{v}</b></p>"
+    fx = lambda tone, word, what, sub_, before, after, act="": f'<li><div class="wzt-q__h"><span><b>{what}</b><small>{sub_}</small></span>{badge(tone, word)}</div>{ba("Before", before, 100, "attention")}{ba("After", after, round(after / before * 100), "idle" if tone == "held" else tone)}{act}</li>'
+    fixed = wcard("Fixes and how they do", '<ol class="wzt-fx">' +
+                  fx("ok", "Helping", "web: which package manager", "Trigger 3, since 24 Nov. The same 14 days before and after", 5, 0) +
+                  fx("held", "Observing", "billing: a secret it could not read", "Setup changed 29 Nov. 4 of 10 runs so far", 4, 0) +
+                  fx("attention", "No change", "api: staging URL", "Trigger 7, since 2 Dec", 3, 3, f'<div class="tk__acts">{btn("Undo", "", "rerun")}</div>') + "</ol>", id_="p-wzt-fixed")
+    totals = [17, 5, 7, 5, 3, 1]
+    bars = "".join(f'<li><span><b>{n}</b><small>{t} of {r}</small></span>{zt_bar(c, 13, n)}</li>' for n, r, t, _, _, c in ZT_PROJECTS)
+    whys = "".join(f'<li class="tone-{tone}">{sm(g)}<span><b>{l}</b><small>{d}</small><a class="link" href="#">{f}</a></span><b>{n}</b></li>' for (g, tone, l, d, f), n in zip(ZT_CAUSES, totals))
+    rules = wcard("What counts as a touch", f"""<ul class="wzt-cbs"><li><span><b>Every project</b><small>38 of 214</small></span>{zt_bar(totals, 38, "Every project")}</li></ul>
+  <ul class="wzt-why">{whys}</ul>{fold("By project", f'<ul class="wzt-cbs">{bars}</ul>')}
+  <p class="wf-sys__l">Not a touch: a merge (always a person&#39;s), reading a run, opening a sandbox, or a start by a label or a schedule.</p>""", id_="p-wzt-rules")
+    states = wcard("The page in its other states", f"""<div class="stts">
+  {f'<article class="stt">{mark(None)}<div><b>As a viewer</b><p>The numbers, projects, causes and fixes. No question groups, no name on a fix, no instruction text, and no Sandboxes tab.</p></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>Partly covered</b><p>Counted from 18 Nov, when tracking started. Older runs are not counted as untouched.</p></div></article>'}
+  {f'<article class="stt">{mark("fix")}<div><b>2 actions wait to be settled</b><p>They ran and their touches were not recorded, so no rate shows until then.</p><div class="tk__acts">{btn("Preview settling", "")}</div></div></article>'}
+  {f'<article class="stt">{mark(None)}<div><b>Tracking has not started</b><p>A worker turns it on when it starts. No rate, count or streak shows before that.</p></div></article>'}
+</div>""")
     inner = (head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Zero touch", "Runs views") + nums +
-             f'<div class="wf-cols"><div class="wf-stack">{asks}{proj}</div><div class="wf-stack">{fixed}{rules}</div></div>')
+             f'<div class="wf-cols"><div class="wf-stack">{asks}{zt_projects()}</div><div class="wf-stack">{fixed}{rules}</div></div>' + states)
     return wshell("Runs", ["System", "Runs", "Zero touch"], inner)
 
 
@@ -849,10 +924,11 @@ README3 = {
                        "Secret profiles and bundles with their resolvers, roles, pinned versions per host, the hash-chained audit log.",
                        "It replaces SecretsScreen, UpdatesScreen and AuditScreen as sections of one Settings page (#1293)."),
     "WorkZeroTouch": rd("System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.",
-                        "- **The numbers**: touches per 10 attempts and the trend, attempts with no person, questions, approvals.\n- **A question runs keep asking**: a group a person named, never the question text; a sentence drafted by a run for the automation's instructions, with the room left and its replay on kept runs; Add to instructions, Edit first, Try on kept runs.\n- **Fixes and how they do**: each fix's verdict (helping, observing, no change, worse, unknown); Undo on no change or worse.\n- **By project**, **What counts as a touch**.",
+                        "- **The numbers**, over 7, 30 or 90 days: touches per 10 attempts with the week by week line, the 5% goal and a word (*Under goal*, *Above goal*, *High* from 30%); attempts with no person; questions; approvals; the zero-touch streak, whose 30 days make a zero-touch project; the hours runs waited for a person, the median and what waits now; what was answered from a draft.\n- **A question runs keep asking**: each group, named by a person, never the question text. Name this group, Add to instructions with the exact change to the triggers file, and the paid job that groups what is in no group. A fixed group stays, with *none since*.\n- **By project**: a meter with the goal's tick, the change against the window before, the last touch and the most common cause. A project opens to its repositories and to Open as runs.\n- **Fixes and how they do**: each fix's count before and after over equal spans, and its word; Undo removes the sentence.\n- **What counts as a touch**: the six causes as one bar, each with its count and a link to its fix, and by project in a fold.\n- **As a viewer**: no question groups, no name on a fix, no instruction text, no Sandboxes tab.",
                         ["p-wzt-numbers", "p-wzt-asks", "p-wzt-projects", "p-wzt-fixed", "p-wzt-rules"],
-                        "Zero touch's counts and named question groups, a drafted fix and its replay on kept runs, verdicts (#1314).",
-                        "A number to drive to zero, and the one action that lowers it, on one page.", "**Planned (#1314).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+                        "Touch facts and run records, question groups and the fixes log (#777, on this page since #1360). From #1314: a sentence drafted by a run, the room left for it, its replay on kept runs, and a verdict by how often each run asks.",
+                        "A number to drive to zero, and the one action that lowers it, on one page. A person writes every name and every sentence.",
+                        "**Built by #1360.** The drafted sentence, Room left, Tried on, Edit first, Try on kept runs and the verdicts *worse* and *unknown* wait for #1314; the page shows one tile naming it. The deployment's 214 runs, 38 touches, trend, groups and fixes are sample data."),
     "WorkKnowledge": rd("Project > Knowledge: standing answers with their sources, the ones to re-confirm, and notes pi proposes from an attempt.",
                         "- **Standing answers**: question, answer, source, how often used; a mark when its source changed.\n- **Proposed by pi**: a note from an attempt with its source; Adopt, Edit then adopt, Dismiss.\n- **To re-confirm**: answers whose source changed or whose review date passed (`reviewAfterDays`); Re-confirm or Edit. A stale answer is held back from drafts and the council.",
                         ["p-wk-answers", "p-wk-proposed", "p-wk-reconfirm"],
