@@ -32,6 +32,8 @@ import { ANSWERER_DRAW, answererFixture, answererParkedRows } from "./helpers/an
 const NOW = Date.UTC(2026, 9, 8, 15, 39, 0);
 /** The words of a page, tags and the scripts' own text dropped. */
 const wordsOf = (page) => String(page).replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+/** The same without the sidebar, whose health dot is "not known" over a sample that lacks a read this page does not make (issue #1449). */
+const besideTheSidebar = (page) => { const [side] = /<nav class="wf-side"[^]*?<\/nav>/.exec(String(page)) ?? []; assert.ok(side, "a page with a sidebar"); return wordsOf(String(page).replace(side, " ")); };
 
 test("fileViews answers the files under the snapshot's own keys and asks Valkey nothing", () => {
   const dir = tempDir("pd-844-files-");
@@ -188,7 +190,7 @@ test("/setup with no snapshot: the worker, egress, provider and forge steps are 
   assert.match(words, /The allowlist count is not known\./);
   for (const said of ["No host is registered", "Add a first trigger", "No doctor result yet", "waiting for a published doctor result", "The allowlist count is not published", "To do"]) assert.ok(!words.includes(said), said);
   // A read snapshot draws no "not known" part at all.
-  const read = wordsOf(await SETUP_DRAW["setup-starting.operator"]());
+  const read = besideTheSidebar(await SETUP_DRAW["setup-starting.operator"]());
   assert.ok(!read.includes("not known") && /of 8 ready/.test(read));
 });
 
@@ -305,7 +307,7 @@ test("/setup over a read snapshot whose doctor results alone were not read says 
   const draw = async (doctor) => {
     const snapshot = { ...setupFixture(), doctor };
     const data = await loadPageData("setup", {}, { now: () => SETUP_AT, deployment: { folder: "pi-dispatch" }, fleet: { snapshot: async () => snapshot }, setup: () => setupAvailable() }, { role: "viewer" });
-    return wordsOf((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
+    return besideTheSidebar((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
   };
   const unread = await draw({ unreachable: "timeout" });
   assert.match(unread, /Getting ready the doctor results could not be read /);
@@ -379,7 +381,7 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
   const draw = async (triggers) => {
     const snapshot = { ...setupFixture(), triggers };
     const data = await loadPageData("setup", {}, { now: () => SETUP_AT, deployment: { folder: "pi-dispatch" }, fleet: { snapshot: async () => snapshot }, setup: () => setupAvailable() }, { role: "viewer" });
-    return wordsOf((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
+    return besideTheSidebar((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
   };
   const unread = await draw({ unreadable: "EACCES" });
   assert.match(unread, /Not known The triggers file could not be read here \(EACCES\), so this cannot say which triggers it holds\./);

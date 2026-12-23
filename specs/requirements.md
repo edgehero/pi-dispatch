@@ -3112,6 +3112,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1449), the projects, the health dot and one search** (the WorkShell card). On every signed-in page:
+  - The sidebar shall list every project of the projects file, in its order, by its colour, each opening its page, with its open tasks: those
+    in every lane but Done, the number its own page counts. None is 0; a number over lanes read in part is a floor ("5+"); over lanes not
+    read it is "?". A projects file that could not be read, or does not load, shall be one line in the list's place, and break no page.
+  - One dot beside System shall say how many problems the machines have, the number Home's line says, and open System. It shall be
+    drawn while there is one, or while a read that may hold one failed ("3+ problems", or that they are not known), and never otherwise.
+  - Both shall move with the live stream; while the page is not live the dot and the projects' numbers are hidden. They are drawn from one read
+    every page shares, and no page shall ask the store more for them. A change made on this console to the projects or to a resident's pause shall show on
+    the next page. An agent's page has neither.
+  - The top line's search (`GET /search?q=`) shall answer with a redirect within the console, and never a page: to the run of that id, the
+    project of that id or name (an agent's words by its id alone, for no agent reads a project's name), the one task the words name (its reference, or a number no other task has), else Tasks as a list with the words. It
+    shall read no title.
+  - Tasks shall take the same words (`q`, 1 to 200 characters of any language, no control character) and leave the tasks they find, Done
+    included: by number, a pull request's too, or, for an operator, by every word being in the title. For a viewer no title shall be
+    read, and nothing on the page shall say whether one matched. Titles that could not be read shall be said. A line shall lead to the projects
+    whose id or name has them and to Runs with the same words, where Runs takes them.
+  - On a phone the shell draws none of the three, as the card; Tasks' own search is there.
 - **AMENDED 2026-12-23 (#1568), how a task ends** (`REQ-TASK-ROUNDS`, the WorkQuestions card's How should this task end?). Where a task's rounds ended and nothing else waits on it, its page
   shall ask that in place of its request: each round, oldest first, with what it went back for and what that cost, what is left, what the review found folded for an operator, and the ways it can still end, one of them
   marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
@@ -3365,19 +3382,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
   pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
   "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
   hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
-  or resident), a search that opens the runs page with its words (a GET form, so it works without a script), the live
+  or resident), a search (a GET form, so it works without a script; AMENDED 2026-12-23, #1449, below: for tasks, projects and runs, until
+  then the runs page with its words), the live
   pill on a live page, the read-only chip on a read-only console and Ask pi; under it the page's head (its title, its
   line, and on a page drawn once when it was drawn with Reload). A section's other pages shall be views under the head
   until each page's own issue redraws it. On a phone (760 px or less) the sidebar shall be a row of the mark and the
   person's avatar, the top line the live pill's slot alone (none where the page has no live pill), and a tab bar at the
   window's foot shall hold Home, Tasks, Ask pi where there is one, and System (Runs); until the System page and Home
-  carry the other sections, the person menu shall list every section there. The top line's search shall say, before it
-  sends, the rule the runs page's search holds a word to (its field's `pattern` and `maxlength`), and send its words
-  trimmed. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
+  carry the other sections, the person menu shall list every section there. Until #1449 the top line's search said, before it
+  sent, the rule the runs page's search holds a word to; now it takes any words, up to 200 characters. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
   clause names them it now reads the sidebar's items, the top line's search, no More menu, and the head. Each page's
   breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
-  px a page's phone layout. The health dot beside System and the projects listed under Projects are drawn by later
-  pull requests of #1356 (the health dot with the System page it opens; the projects with their tasks, #1309).
+  px a page's phone layout. The health dot beside System and the projects listed under Projects are #1449's, below.
 - **AMENDED 2026-12-11 (#1356), the live states as the WorkLive card draws them**: the kept-still note shall be the
   card's say line (its title in bold, then `HELD_NOTE_TEXT`) with one button, Show it now (`HELD_SHOW_NOW`), which shall
   close what holds the panel open and unchanged (its preview, an editor in it, the focus in a field of it) and show the
@@ -3512,7 +3528,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     words of pi or of a request, no check name, no control and no sentence that asks them to act: a person decides
     (`REQ-CONSOLE-SECURITY`, `REQ-RUN-PROGRESS`). On a read-only console nobody has a control.
   - **What was not read is said**: lanes read in part say a lane may hold more, above the board; lanes not read say so,
-    never an empty board; both hold the pill at Not live. No task in flight and no task under a filter are said apart.
+    never an empty board; both hold the pill at Not live, and so does a read the Needs you lane says failed, on the board that draws that
+    line and on no other view (#1583). No task in flight and no task under a filter are said apart.
   - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) is in the page's
     head and at the foot of In line, an operator's. A change in two repositories as one card (#1319) is not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
@@ -16100,6 +16117,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
+| 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
 | 2026-12-23 (#1241, a no that the window swallowed) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a person's bare word on what a council settled is queued with no semantic window. `REQ-PROJECT-COUNCIL` and `REQ-SETTLED-ANSWERS` UNCHANGED, checked: what the word means is what it was. |
 | 2026-12-23 (#1566, a council votes on a set) | **`REQ-PROJECT-COUNCIL` AMENDED**, NEW bullet "A set of questions is voted on whole and settled whole": one vote, count and class a question, one settle for the set, what makes it a person's, what counts as a miss and how a no is said. **`REQ-AWAIT-INPUT` AMENDED**: who decides a set. `REQ-SETTLED-ANSWERS`, `REQ-PARKED-ANSWERER` UNCHANGED, checked: a council's settle of a set is no person's answer, and no rule drafts for one. |

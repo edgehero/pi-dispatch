@@ -865,9 +865,20 @@ past the ones the console reads. A request that is being answered is not in it. 
 "4+" beside Tasks, "at least 4" elsewhere, and so it is while a machine runs an older release ([Fleet](#fleet-host-and-venue-detail) says
 which). Without the questions there is no number at all, and never a 0. The pages that update themselves keep it current.
 
+**The projects under Projects** are every project of your projects file, in the file's order, each with its open tasks: its
+tasks in every lane but Done, the number its own page counts. Each opens the project. A project with nothing open says 0;
+"5+" means that some lanes could not be read, so there may be more, and "?" that none could. Where the projects file itself
+could not be read, or does not load, one line says "Projects not known" and leads to Projects, which says why; no page breaks on it.
+A name too long for its row ends in an ellipsis, whole on hover.
+
+**The dot beside System** says how many problems the machines have ("3 problems"), the number Home's line says, and
+opens System. It is there on every page while there is one, and gone when there is none. Where something could not be read
+it is "3+ problems", or "Not known" where none was found. While a page is not live it hides the dot and the
+projects' numbers, as it does the number beside Tasks: a number last seen is not the number now.
+
 Above each page's head is a top line: where you are (the section, and the page when it is one of the section's
-others, or a run, a host or a resident named), a search that opens the runs page with your words ([Finding
-runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), a
+others, or a run, a host or a resident named), a [search](#the-search) for tasks, projects and
+runs, the live pill on the pages that update themselves ([Live updates](#live-updates)), a
 "Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, and Ask pi. Under it is the page's head: its title, a
 line saying what needs you where the page has one, and on a page drawn once when it was drawn, with Reload. A
 read-only console also says so in a banner under every head ("This console is read-only"): every change is refused.
@@ -887,7 +898,8 @@ state changes, when the theme button appears or when the Tasks count changes.
   a signed-in name or role too long for the sidebar is cut the same way, the tooltip over it holding both ("ops,
   Operator").
 - On a phone (760 pixels or less) the sidebar is a row at the top with pi-dispatch and your avatar, which opens the
-  same menu, listing every section too, and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
+  same menu, listing every section too (the projects, the dot and the search in the top line are not drawn there: Projects and
+  System hold the first two, and Tasks has a search of its own), and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
   there is one, and System, which opens Runs. The top line keeps only the live pill.
 - Beside the sidebar a page has less room than the window: at 800 pixels about 520. Each page's layout follows the room
   it has, not the window: up to 988 pixels a page is laid out as it is on a phone (its cards and columns one to a row,
@@ -908,7 +920,7 @@ opens the page it pointed at.
 | Page | What it shows |
 |---|---|
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what ran and what is next, the run timeline as one row per project over the last 3 hours (`?window=1h` or `24h` for another); what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
-| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
+| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?q=<words>` [searches them](#the-search), `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
@@ -1244,7 +1256,8 @@ results and a triggers file nobody could read; on a host's page the waiting jobs
 its own queue and the shared one, and the run records of a host with no row; the run history or its last 24 hours on Runs; a run's record, transcript, inbox or chat, and
 for a refused run its host's doctor results and the day's runs; the open shells or cleanup notices on Sandboxes, and
 its configuration where a file of it could not be read; the answer rules in Needs you where the triggers file could not
-be read, and a question's check that could not be made. A file that was read and does not load is said as that and
+be read, and a question's check that could not be made; on Tasks what its Needs you lane says was not read, on the board
+with no filter, which is where that line is. A file that was read and does not load is said as that and
 is not a read that failed. A page whose reads were cut short says Not live too. A viewer's page is judged by what a
 viewer is drawn: a read that only an operator's cards say (the search for a run's child runs, a refused run's host and
 queue) does not turn its pill. A list that is full is
@@ -1644,6 +1657,30 @@ is still here, or one click away:
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
   System page counts them in Running and the Timeline page draws each one.
 
+### The search
+
+The top line of every page has one field, **Search tasks, projects, runs** (issue #1449). It works without JavaScript, and it opens a page
+rather than a list of its own:
+
+| You type | It opens |
+|---|---|
+| A run's id, whole (`gh-2f6a...`) | That run |
+| A project's id or its name | That project |
+| A task: `acme/web#12`, `web#12`, or `12` or `#12` where one task has that number | That task |
+| Anything else | Tasks as a list, left to what your words find |
+
+A task's number is its issue's or its pull request's. A number that is a task's opens the task, also where a project or a run is named the
+same; one that several tasks have, or while some lanes could not be read, opens the list.
+
+**On Tasks** the same search stands before the filters, so it works on a phone too, and stays while you change them (`?q=`). It finds
+every task on the board, those that ended in the last 24 hours included, by number or by the words of its title, in any order and in any
+case. Under the filters a line leads to the projects whose id or name has your words and to [Runs](#finding-runs) with the same words, where Runs
+takes them. Words are at most 200 characters.
+
+A title is text a stranger may have written, so only an operator's search reads titles. A viewer finds a task by its number, a project by
+its id or name and a run by its id, and the page says that it searches numbers alone, whatever was typed. If the titles could not be read
+the page says that too, and searches the numbers.
+
 ### Tasks
 
 Tasks, at `/tasks`, is every task pi works on across the projects, by where it stands (issue #1357, the WorkBoard card).
@@ -1687,7 +1724,7 @@ as a failed job, and how many that makes in all, and leads to [Needs you](#needs
 its tasks.
 
 **List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
-**Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
+**Everyone / pi / People** (a pull request a person opened) leave cards out, and the [search](#the-search) leaves the tasks it finds. Every choice is in the address.
 
 **A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
 **Open page**, which opens [its own page](#a-tasks-page); what happens now; for a task that needs you what it needs,
@@ -3249,9 +3286,8 @@ The `/dispatch` panel's live tail (`l`) reads the same transcript.
 ## Finding runs
 
 The runs page starts with its filters, a plain form that works without JavaScript. First the search, which finds a run
-by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`); the search in the top line
-opens the page with your words in it (letters, digits, spaces between words and `. _ : / # ! -`, which it says before
-sending anything else), and an address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
+by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`). It takes letters, digits, spaces between words and `. _ : / # ! -`. The [search in
+the top line](#the-search) opens a run by its whole id, and Tasks leads here with the same words. An address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
 the busiest first), a list for each field (outcome, forge, reason, flow, trigger, host, venue and model; the outcome and
 forge lists name every value, the others the values the last 24 hours' runs carry, and each keeps the one you chose),
 and the repository as text; Apply. With JavaScript the address Apply opens names only the filters you set

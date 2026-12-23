@@ -32,6 +32,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkDecisions: "Planned by #1573, in the one layout of #1352: the decisions a goal waits for and the three kinds of Needs you; its parts move into WorkHome, WorkNeedsYou and WorkRoadmap, whose ledgers take them.",
   WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkAuditLog: "Planned by #1382, in the one layout of #1352: one audit log for people and always-on automations; its ledger arrives when it is built.",
+  WorkFault: "Planned by #1580, in the one layout of #1352: one request when several runs stop for the same cause; it stands on Needs you, its ledger arrives when it is built.",
+  WorkAfterMerge: "Planned by #1581, in the one layout of #1352: main after a merge; a part of WorkProject, WorkTask and WorkAutomationEdit, whose ledgers take it.",
   WorkApproveChange: "Planned by #1571, in the one layout of #1352: a change to a protected file, approved and applied; its ledger arrives when it is built.",
   WorkNetwork: "Planned by #1416, in the one layout of #1352: what the egress proxy refused and the lists for everyone, a project and an automation; its ledger arrives when it is built.",
   WorkMerging: "Planned by #1315: merge grants by risk class in the one layout; its ledger arrives when it is built.",
@@ -154,7 +156,7 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
     // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it, and so is
     // what a person keeps for the whole project (issue #1568).
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : [])].includes(id)).sort(),
+    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

@@ -247,7 +247,7 @@ test("the fleet reader: a fresh row is never marked answering by an unrelated jo
   try {
     const snap = await blind.snapshot();
     assert.match(String(snap.parkedUnreachable), /question store could not be read/, "said, never an empty list");
-    assert.equal(await blind.parkedCount(), null, "a count the store did not answer is not known");
+    assert.equal((await blind.parkedCount()).count, null, "a count the store did not answer is not known");
   } finally {
     await blind.dispose();
   }

@@ -4353,7 +4353,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -14766,4 +14766,22 @@ test("issue #1568: New automation with its rounds a task, 1 to 5, said as the pa
     assert.match(p.text, words);
     assert.equal(p.json().field, "rounds", "under its box");
   }
+});
+
+test("a change made here drops what is kept for the sidebar, whatever made it: a project that is gone stands on no page after it (issue #1449)", async () => {
+  const { paths } = deployment();
+  const seen = [];
+  const fleet = { snapshot: async () => ({}), forgetNeeds: () => seen.push("needs"), forgetLanes: () => seen.push("lanes") };
+  const c = await start({ paths, a: { fleet } });
+  const go = async (name, body) => {
+    const preview = await c.act(name, body);
+    assert.equal(preview.status, 200, preview.text);
+    assert.deepEqual(seen, [], `${name}: a preview changes nothing`);
+    const done = await c.confirm(name, preview.json().ticket);
+    assert.equal(done.status, 200, done.text);
+    return seen.splice(0);
+  };
+  assert.deepEqual(await go("project-add", { id: "kept-1449", members: ["github:acme/kept-1449"] }), ["lanes", "needs"], "and the lanes, whose tasks may be this project's now");
+  assert.deepEqual(await go("project-delete", { id: "kept-1449" }), ["lanes", "needs"]);
+  assert.deepEqual(await go("setting-set", { key: "maxTurns", value: "41" }), ["needs"], "a change to anything else");
 });
