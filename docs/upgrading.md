@@ -423,6 +423,10 @@ machines and by the venue it names. On more than one machine:
 - **Follow-ups, roadmap drive starts and reviews go to the right machine too**, once every live worker runs this release. This
   also closes an older gap: a follow-up or a drive start of a trigger with a [secret or wait profile](multi-host.md) went to
   any machine, and one without the profile refused it.
+- **A machine that was off during the upgrade: upgrade it before its worker starts.** An older worker looks for work on the shared
+  queue only. It does not see a follow-up, drive start or review that waits on a machine's own queue, and can start it a second
+  time, which you pay for twice. If its worker starts by itself with the machine, upgrade right after you switch it on, and look for two runs of
+  one task.
 - **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
   or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
   `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
@@ -1440,9 +1444,10 @@ Release numbers come from the git tags.
 | `settings.json` | Two new optional keys, `hostLabels` and `hostDescription`, each machine's own. No version moves: an earlier worker ignores them, and an earlier console or panel keeps them when it writes. |
 | `host:h:<name>` | `caps` gains `b:<venue>` and `l:<label>`, which an earlier reader skips, and `description` is new. The row is rewritten every 15 seconds. |
 | Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included, and `lacks`, the labels a machine that refused the job did not hold. An earlier release reads the record without them. |
-| `work:*`, `roadmap:<p>:drive:claims` | A follow-up's entry and a drive claim gain `queue` where the job is on a machine's own queue. Without one they are what they were. |
+| `work:*`, `roadmap:<p>:drive:claims` | A follow-up's entry and a drive claim gain `queue` where the job is on a machine's own queue. Without one they are what they were. An entry given up because its machine was gone for an hour gains `gone`, and the item's state the machine's name, `machine`: an earlier release reads past both. |
+| `roadmap:<p>:drive` | A row gains `passed`, the items passed over for their machine, and the reason `waits-for-machine`, which an earlier console shows as not known. |
 | `merge-gate:placed:<job id>` | New, 35 days: the queue a review was put on. |
-| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. |
+| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
 | Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
 
 #### A set of questions (#1566)
