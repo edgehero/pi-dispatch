@@ -118,6 +118,17 @@ export async function branchTipOf({ request, repo, branch }) {
 	}
 }
 
+/** How many commits came in on the way from commit `from` to commit `to` (issue #1567), or null where the forge does not say. */
+export async function commitsBetweenOf({ request, repo, from, to }) {
+	const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+	try {
+		return count((await request("GET", `${repoPath(repo)}/compare/${from}...${to}`))?.total_commits);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /**
  * The commit Forgejo diffs pull request `pullRequest` against, its `merge_base`, or null: only while the pull request is
  * still at `head` and targets `base`.

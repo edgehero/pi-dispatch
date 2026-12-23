@@ -187,7 +187,11 @@ import { makeFoundIssues } from "./found-issues.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makePauseBoard, makePauseDiskWatch } from "./question-pause.mjs";
+import { makeQuestionPauseStore } from "./question-pause-store.mjs";
+import { readDiskSpace } from "./disk-space.mjs";
+import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -4126,6 +4130,7 @@ export async function startWorker(
 		now,
 		host: durableHost,
 		enqueueContinuation,
+		pauses: { standing: (...args) => pauseStore.standing(...args) },
 		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
@@ -4136,6 +4141,17 @@ export async function startWorker(
 		comment,
 		log,
 	});
+	// Issue #1567: the sandboxes of this worker that wait paused for an answer: the word each leaves in Valkey for the page and for the run
+	// queued for its answer, who is asked for memory, and the disk they stand on.
+	const pauseStore = makeQuestionPauseStore({ redis, now, log });
+	let pauseDisk = null;
+	const pauseBoard = makePauseBoard({ log, onWaiting: () => {
+		if (pauseDisk !== null) return;
+		pauseDisk = makePauseDiskWatch({ board: pauseBoard, read: () => readDiskSpace(config.jobsDir), log });
+		extraClosers.push(pauseDisk);
+	} });
+	const defaultBranch = makeDefaultBranchLook({ forges: gateForges });
+	const questionPauses = { find: makeFindQuestionPause({ triggersPath: onceTriggersFile, log }), store: pauseStore, board: pauseBoard, tip: defaultBranch.tip, moved: defaultBranch.moved };
 	// Every minute once there is a question to sweep, approval's lazy rule: armed by this worker's first publish, or at boot
 	// when the store already holds an open question (any worker's: expiry and the item reads are fleet-wide, and any
 	// worker may hold the claim). A host whose flows ask nothing constructs no timer. A tick with nothing due is two reads.
@@ -5040,6 +5056,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.
 			settled: settledAnswers,
 			// And what its task is done by.
@@ -5631,6 +5648,7 @@ export async function startWorker(
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
 		// enqueued recovery (no pointer, the cap, an enqueue that failed) answers false, and the caller runs today's path:
 		// the comment and the page, loudly, never a run that silently stops.
+		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, recordRun, now, log });
 		const recoverStall = async (job) => {
 			if (!isRecoveryArmed(job?.data)) return false;
 			const runId = runIdOf(job);
@@ -5735,6 +5753,9 @@ export async function startWorker(
 						if (pagesAsReturnedFailure(own)) onFailure({ jobId: job.id, outcome: "failed", reason: own.reason });
 						return;
 					}
+					// Issue #1567: it died with its sandbox paused. What it had asked is open, or answered with a run queued for it, so
+					// nothing failed that anybody has to hear of: the run ends on its question, as every other pause that is closed.
+					if (!ownFailure && (await endLostPause({ job, queue: job.queueName ?? w.name }).catch(() => false))) return;
 					// No settled record: the attempt died running. A run that can continue from its checkpoint does; any
 					// fault on that path falls through to the failure comment and the page.
 					let recovered = false;

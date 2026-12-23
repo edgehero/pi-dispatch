@@ -40,7 +40,7 @@ const RECORD = { id: ID, generation: 1, mode: "fresh", cue: "owner-decision", op
  * `pause` is false), and the subscription admission refuses as it refused the console answer of issue #1501. `before` is
  * the question runtime's answer to the job.
  */
-function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [] } = {}) {
+function harness({ data = ANSWER, before = async () => ({ answered: { record: RECORD, continuation: "q-cont" } }), pause = true, projects = () => [], pauses = undefined, answersPaused = async () => false } = {}) {
 	const ops = [];
 	const texts = [];
 	const records = [];
@@ -82,7 +82,8 @@ function harness({ data = ANSWER, before = async () => ({ answered: { record: RE
 			comment: async (_data, text) => (ops.push("comment"), texts.push(text)),
 			log: () => {},
 			subscriptionRuntime: { check: async () => (asked.push("subscription"), { ok: false, managed: true, reason: "auth-route-unbounded" }), inspectPolicy: async () => (asked.push("subscription"), { ok: true, managed: true, bindings: {}, classes: {} }) },
-			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }) },
+			questionRuntime: { before: async (j, opts) => (calls.before++, calls.job = j, calls.opts = opts, before(j, opts)), giveBack: async () => ({ ok: true, say: null }), answersPaused, store: { read: async () => ({ ok: true, record: RECORD }) } },
+			...(pauses ? { questionPauses: { find: () => null, store: { standing: pauses } } } : {}),
 		},
 	});
 	const run = () => {
@@ -208,4 +209,37 @@ test("the continuation an answer starts still meets every gate: the pause window
 	assert.equal(result.reason, "auth-route-unbounded");
 	assert.ok(refused.asked.includes("subscription"));
 	for (const op of ["mint", "reserve", "container"]) assert.ok(!refused.ops.includes(op));
+});
+
+// Issue #1567: the sandbox that asked may still be there, paused, with room of its own.
+const REPLY = { ...ANSWER, questionAnswer: undefined, console: undefined, trigger: { ...ANSWER.trigger, matched: { type: "comment" }, comment: { body: "@pi go left" } } };
+const CONTINUES = { ...REPLY, questionContinuation: { id: ID, generation: 1 } };
+
+test("issue #1567: a reply to a sandbox that waits is bound before every gate, so a full host never asks that sandbox for its memory", { skip }, async () => {
+	const seen = [];
+	const h = harness({ data: REPLY, pauses: async () => "live", answersPaused: async (job, options) => (seen.push([job.id, job.repo, options.queuedAt]), true) });
+	const result = await h.run();
+	assert.equal(result.reason, "question-answered");
+	assert.deepEqual([seen, h.asked], [[["gh-console-0123456789abcdef", "acme/web", NOW - 1_000]], []]);
+	assert.ok(!h.ops.includes("container") && !h.ops.includes("reserve"));
+
+	const other = harness({ data: REPLY, pauses: async () => "live" });
+	await assert.rejects(other.run(), /delay/i);
+	assert.deepEqual([other.calls.before, other.asked], [0, ["pause"]], "one that answers no such sandbox meets the gates of its run");
+});
+
+test("issue #1567: the run queued for an answer waits while the sandbox may take it, ends when it did, and runs when it did not", { skip }, async () => {
+	for (const standing of ["live", "unread"]) {
+		const h = harness({ data: CONTINUES, pauses: async () => standing });
+		await assert.rejects(h.run(), /delay/i);
+		assert.deepEqual([h.ops, h.asked, h.records, h.calls.before], [["delay"], [], [], 0], `${standing}: above every gate`);
+	}
+	const seen = [];
+	const woken = harness({ data: CONTINUES, pauses: async (...args) => (seen.push(args), "woken") });
+	const result = await woken.run();
+	assert.deepEqual([result.outcome, result.reason, result.question], ["completed", "question-answered", { id: ID, generation: 1, role: "continue", mode: "fresh", cue: "owner-decision" }]);
+	assert.deepEqual([woken.ops, woken.asked, seen], [["record"], [], [[ID, 1]]], "it starts nothing and spends nothing");
+	const gone = harness({ data: CONTINUES, pauses: async () => "gone" });
+	await assert.rejects(gone.run(), /delay/i);
+	assert.deepEqual(gone.asked, ["pause"], "and one whose sandbox is gone goes on to the gates of a new run");
 });

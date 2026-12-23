@@ -107,7 +107,7 @@ A trigger's page has three editors, and no key has two:
   statusComment or recover.
 - **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
-  `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
+  `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels`, `retainSandbox` and `review` in one more, its value as JSON (empty removes the key). Its
@@ -692,7 +692,8 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24, as does
+a lock written as an object ([while a question waits](locks.md#while-a-question-waits)).
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -891,6 +892,10 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   the answer resumes the saved conversation; without it (fresh mode, allowed beside `secrets`, `secretFiles` and a
   project bundle) the answer starts a new job of this trigger with the question and the answer as data. Fresh mode is
   refused on cron and beside `command` and `replicas`, and needs an image that declares `questions` and `exitAuth`.
+
+- `"pauseHours": 4` beside it keeps the sandbox of a run that asked, paused, for 1 to 24 hours, so the answer goes on in the same
+  conversation ([a sandbox that waits](questions.md#a-sandbox-that-waits)). Its token and keys stay in the container that long. Refused
+  without `awaitInput`, beside `command` and `replicas` and on a watch rule. It needs no version: an earlier release ignores it, and the run ends at its question.
 
 - `"github": true` on a local trigger gets the same per-job GitHub token the webhook path gets. A
   scheduled flow or local event command can use `gh` with this explicit credential setting.

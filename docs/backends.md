@@ -131,7 +131,9 @@ ones adapters get wrong:
   different sentences and doctor prints both.
 - **`abortable`** is the worker's stop: a job limit ([job limits](job-limits.md)), a cancel, a shutdown. Declaring it means `stopContainer` actually ends the container.
 - **`pausable`** is the cgroup freezer (`docker pause`, `podman pause`). It exists so the host can read a job's
-  workspace while nothing in the container runs, and it grants the container nothing. Declaring it means the bundle
+  workspace while nothing in the container runs, and so that a run can wait for a person's answer without running
+  ([a sandbox that waits](questions.md#a-sandbox-that-waits), which also asks that the venue binds its folders and that
+  `kill` ends a frozen container). It grants the container nothing. Declaring it means the bundle
   carries `pause(name)` and `unpause(name)`, each resolving `{ ok: true }` or `{ ok: false, reason }` and never
   throwing. `absent` is an honest word for a venue that cannot freeze: nothing a job needs rests on it. Rootless
   Podman on cgroup v1 cannot freeze, so the `podman` bundle answers no there before spawning anything, from the

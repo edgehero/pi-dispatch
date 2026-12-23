@@ -63,7 +63,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -724,6 +724,21 @@ elseif op == 'deliver' then
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
  r.state = 'claimed'; r.answer.claimedAt = at; r.answer.delivered = {seq = p.seq, at = at}
  unindex(r.id); redis.call('SADD', KEYS[2], r.id); save(KEYS[1], r, true)
+elseif op == 'wake' then
+ -- Issue #1567: the run that asked waited paused, and takes the answer itself: from answered alone, so of it and the continuation
+ -- the answer queued one goes on and never both. It is written as started in the same step, since the sandbox goes on right after.
+ if p.undo then
+  -- The sandbox did not go on after all. Only the wake that wrote this instant takes it back, and the queued run has the answer again.
+  if r.state ~= 'claimed' or not r.answer or r.answer.continuation ~= p.jobId or r.answer.startedAt ~= p.undo then return {'refused', 'question-closed'} end
+  r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
+  redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+  save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
+  return {'ok', cjson.encode(r)}
+ end
+ if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
+ if r.generation ~= p.generation or r.mode ~= 'fresh' or r.askedRunId ~= p.jobId then return {'refused', 'question-stale'} end
+ r.state = 'claimed'; r.answer.continuation = p.jobId; r.answer.claimedAt = at; r.answer.startedAt = at
+ unindex(r.id); save(KEYS[1], r, true)
 elseif op == 'claim' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then
   -- Issue #1470: the same job says that its container starts now (p.started): from here on its run did something with the
@@ -1012,6 +1027,15 @@ function pageRequestFacts(record) {
 	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links) };
 }
 
+/**
+ * The same of a job's question that waits on its own record (issue #1567): while its sandbox waits paused its run is not over, so no run
+ * record says yet how many questions it asked, and the console draws them by that count. A run that ended has it on its own record.
+ */
+function freshRequestFacts(record) {
+	if (record.mode !== "fresh" || !isObject(record.request) || record.request.askedRunId !== record.askedRunId) return null;
+	return requestCounts(record.request, { choices: Array.isArray(record.choices) ? record.choices.length : 0 });
+}
+
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
 	// Issue #1166: a resident's question by its resident's name, with no item, no run and no words: when its answer
@@ -1047,6 +1071,7 @@ export function publicQuestion(record) {
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
+		...(freshRequestFacts(record) !== null ? { request: freshRequestFacts(record) } : {}),
 		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
@@ -1326,6 +1351,15 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 */
 		claim: ({ id, generation, jobId, started = false, unstarted = null } = {}) =>
 			Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") && (unstarted === null || instant(unstarted)) ? move("claim", id, { generation, jobId, started: started === true, ...(unstarted !== null ? { unstarted } : {}) }) : Promise.resolve({ refused: "job-invalid" }),
+		/**
+		 * Issue #1567: the run `runId` asked this and waited paused in its sandbox, which now goes on with the answer: `{ ok, record }`,
+		 * answered to claimed as `claim` moves it, so of the two one takes the answer. `undo`, the instant this call wrote
+		 * (`record.answer.startedAt`), gives the answer back to `continuation`, the queued run it was bound to, where the sandbox did not go on.
+		 */
+		wake: async ({ id, generation, runId, undo = null, continuation = null } = {}) => {
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(runId ?? "") || (undo !== null && (!instant(undo) || !RUN_ID.test(continuation ?? "")))) return { refused: "job-invalid" };
+			return move("wake", id, { generation, jobId: runId, ...(undo !== null ? { undo, continuation } : {}) });
+		},
 		/**
 		 * Issue #1470: the continuation `jobId` ended with no container started, for `reason` (a record reason's token): the
 		 * question is open again as it was before the answer, a To do with its ticks, its hold and what was reported

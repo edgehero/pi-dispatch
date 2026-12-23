@@ -1503,6 +1503,13 @@ SPMODELS
 					&& echo "$sh_exit" | grep -Eq '"costChargedMicros":300[,}]' && echo "$sh_exit" | grep -Eq '"costRefused":1[,}]' \
 					|| fail "the image declares 'resident' but a model-side resident under a small cap did not end its segment resident-hold-spent, exit 2, on a signed line after one priced answer (exit ${sh_code:-none}: $sh_exit)"
 				;;
+			questionPause)
+				# Issue #1567. The baked runner asks a stand-in model's question and waits inside its call; the container is frozen for
+				# longer than its idle limit, answered and thawed, and goes on. A second one is killed while frozen, and a new container
+				# goes on from the transcript it left. No network, no key, nothing to spend.
+				node "$(dirname "$0")/../.github/scripts/question-pause-smoke.mjs" "$IMAGE_REF" \
+					|| fail "the image declares 'questionPause' but a run of its baked runner did not wait frozen and go on with its answer"
+				;;
 			display)
 				# The worker's own builder and doctor probe, not another hand-written set of isolation flags.
 				node "$(dirname "$0")/../.github/scripts/display-smoke.mjs" "$IMAGE_REF" \

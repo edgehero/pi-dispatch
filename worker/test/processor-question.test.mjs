@@ -8,6 +8,9 @@ import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, parkedComment, QUESTION_CO
 import { isOwnComment } from "../src/own-comments.mjs";
 import { makeFinishLines } from "../src/finish-line.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
+import { makePauseBoard } from "../src/question-pause.mjs";
+import { tokenDayKey } from "../src/budget.mjs";
+import { makeQuestionPauseStore } from "../src/question-pause-store.mjs";
 import { exposedQuestion, makeQuestionStore, questionId, questionRequestOf } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { setAnswerOf } from "../src/question-set.mjs";
@@ -1006,5 +1009,166 @@ test("issue #1568: the first run on an issue writes down when it is done, once, 
 	for (const over of [{ command: "audit" }, { replica: 1, replicas: 3 }, { target: { type: "pull_request", number: 9, title: "t", body: "## Done when\n- not an issue's" } }]) {
 		const other = { ...over, target: over.target ?? { type: "issue", number: 8, title: "t", body: "Another." } };
 		assert.deepEqual(await go(other), { lines: [], ask: false }, JSON.stringify(over).slice(0, 40));
+	}
+});
+
+// Issue #1567 (DES-QUESTION-PAUSE), the processor over a wait: the real runtime, store and pause store, a container that waits, and a ledger that
+// counts. What the wait does to the container, the slots and the clocks is question-pause.test.mjs's and run-container-pause.test.mjs's.
+const USD = 1_000_000;
+const ledger = () => {
+	const kept = new Map();
+	const add = (key, by) => (kept.set(key, (kept.get(key) ?? 0) + by), kept.get(key));
+	return { kept, full: false, month: () => [...kept].filter(([key]) => key.startsWith("budget:usd")).reduce((sum, [, n]) => sum + n, 0), incr: async (k) => add(k, 1), decr: async (k) => add(k, -1), async incrby(k, n) { return add(k, n) + (this.full ? 100 * USD : 0); }, decrby: async (k, n) => add(k, -n), expire: async () => {}, get: async (k) => (k === tokenDayKey(new Date()) ? kept.get(k) ?? null : null), set: async () => "OK", eval: async (_s, _n, k, by) => [0, add(k, Number(by))] };
+};
+const spent = (cost, turns) => ({ turns, tokens: { input: 10, output: 5, total: 100 * turns, cost, metered: true, unresolved: 0, unpriced: 0, childTotal: 0, childProcesses: 0, unmeteredChildren: 0, costCapMicros: 2 * USD, costRefused: 0, boundExceeded: 0, longContext: 0, costUnjudged: 0, costUnanswered: 0, costUnreported: 0 }, usage: { v: 1, piAi: null, truncated: 0, models: [{ provider: "anthropic", model: "m", calls: turns, input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, reasoning: 0, total: 100 * turns, cost, unpriced: 0 }] } });
+
+/** A deployment whose job waits: `during(w)` runs at each poll of the wait, `after` is what the thawed container ends with. */
+async function waiting({ during = () => {}, after = { ...spent(0.5, 5), code: 0, exitLineCode: 0, exitReason: null }, why = null, asks = { ask: { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, withdraw: [] }, may = { ok: true }, job: jobOver = {}, over = {}, policy, board = makePauseBoard() } = {}) {
+	const entry = { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "review", provider: "anthropic", model: "m", maxTurns: 20, awaitInput: true } };
+	const w = await deployment({ policy: policy ?? (() => ({ ok: true, entry, index: 0 })) });
+	const pauses = makeQuestionPauseStore({ redis: await client(), now: w.clock.now });
+	const runId = `run-${randomBytes(4).toString("hex")}`;
+	Object.assign(w, { pauses, runId, redis: ledger(), did: [], none: [], tokens: [], after });
+	const holds = { frozen() {}, running() {}, giveBack: async () => {}, take: async () => ({ ok: true }), asleep: async () => {}, sharedKept: () => null, leave: async () => {} };
+	w.view = async () => pauses.read(w.id);
+	w.job = { ...review(w.repo), maxCostMicros: 2 * USD, trigger: { deliveryId: "d", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } }, ...jobOver };
+	const deps = w.deps({
+		redis: w.redis, queueJobId: runId, queueName: "q", dollarCaps: { day: null, week: null, month: 100 * USD },
+		imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause"] }),
+		questionPauses: { store: pauses },
+		questionPause: {
+			why, mayStart: async () => may, tip: async () => ({ branch: "main", sha: "a" }), moved: async () => ({ commits: 4, sha: "b" }), keepFiles: async () => {},
+			noPause: async (question, reason) => void w.none.push([question.id, reason]),
+			run: { holds, store: pauses, board, hours: 1, memMiB: 1, jobId: runId, queue: "q", runId, host: "h", startedAt: "s", signal: new AbortController().signal, now: w.clock.now, sleep: async (ms) => {
+				w.clock.set(w.clock.now() + ms);
+				await during(w);
+			} },
+		},
+		runContainer: ({ job, token, prepared, pausing, waking = null }) => {
+			w.did.push(["start", job.maxCostMicros]);
+			w.tokens.push(token);
+			if (waking !== null) return Promise.resolve({ aborted: false, exitAuth: "verified", ...w.after });
+			const text = questionFileText(asks);
+			writeFileSync(join(prepared.live.hostDir, "question.json"), text);
+			const facts = { ...spent(0.2, 2), code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-input", askDigest: askDigestOf(text) };
+			if (!pausing) return Promise.resolve(facts);
+			return new Promise((resolve) => pausing.onWaiting({ wait: "a".repeat(32), facts }, {
+				freeze: async () => (w.did.push(["freeze", w.redis.month()]), true),
+				thaw: async ({ text: told, settled }) => {
+					w.did.push(["thaw", w.redis.month()]);
+					Object.assign(w, { told, settledTold: settled });
+					resolve({ aborted: false, exitAuth: "verified", ...w.after });
+					return null;
+				},
+				kill: async ({ asleep = false } = {}) => void (w.did.push(["kill"]), resolve({ ...facts, asleep })),
+			}));
+		},
+		...over,
+	});
+	w.id = questionId({ ...w.job, key: "way" });
+	w.go = () => runJob(w.job, deps);
+	w.answer = (text = "go left") => w.runtime.before({ ...review(w.repo, { flow: "fix" }), id: `gh-c-${randomBytes(4).toString("hex")}`, trigger: { deliveryId: "c", sender: { id: 42 }, matched: { type: "comment", phrase: "@pi" }, comment: { body: `@pi ${text}` } } }, { queuedAt: w.clock.now() });
+	return w;
+}
+
+test("issue #1567: a run that waits gives its unspent money back, reserves what is left before it goes on, and ends as one run with one record's money", { skip }, async () => {
+	let paused;
+	const w = await waiting({ during: async (at) => {
+		if (paused !== undefined) return;
+		paused = [at.redis.month(), (await at.view()).state, (await at.store.read(at.id)).record.state];
+		await at.answer();
+	} });
+	const out = await w.go();
+	assert.deepEqual(paused, [0.2 * USD, "paused", "open"], "while it waits only what it used is counted");
+	assert.deepEqual(w.did, [["start", 2 * USD], ["freeze", 2 * USD], ["thaw", 2 * USD]], "nothing runs again before all of its cap is held");
+	assert.equal(w.redis.month(), 0.5 * USD);
+	assert.deepEqual([out.outcome, out.turns, out.dollars.settledMicros, out.dollars.reservedMicros], ["completed", 5, 0.5 * USD, 2 * USD]);
+	assert.equal([...w.redis.kept].find(([key]) => /^budget:2026/.test(key))[1], 1, "a wake is no second job in the day's count");
+	assert.match(w.told, /4 commits came in/);
+	assert.match(w.told, /```text\ngo left\n```/);
+	assert.equal(comments(w.calls).length, 1);
+	assert.match(comments(w.calls)[0], /goes to this same run/);
+	assert.equal((await w.store.read(w.id)).record.answer.continuation, w.runId);
+	assert.equal((await w.runtime.before({ ...w.enqueued[0].fields, id: w.enqueued[0].jobId }, {})).refused, "question-superseded", "the queued run finds nothing to go on with");
+});
+
+test("issue #1567: a day's token cap that was reached while it waited closes it before a dollar is reserved", { skip }, async () => {
+	const w = await waiting({ over: { tokenCap: 1000 }, during: async (at) => {
+		if ((await at.store.read(at.id)).record.state !== "open") return;
+		at.redis.kept.set(tokenDayKey(new Date()), 1000);
+		await at.answer();
+	} });
+	const out = await w.go();
+	assert.deepEqual([out.outcome, w.did.map(([step]) => step), (await w.view()).why], ["completed", ["start", "freeze", "kill"], "budget"]);
+	assert.equal(w.redis.month(), 0.2 * USD);
+	assert.equal((await w.store.read(w.id)).record.state, "answered", "its answer is there for the queued run");
+});
+
+test("issue #1567: a run that slept past its token's hour goes on with a new one, and gives the answer back where none is to be had", { skip }, async () => {
+	const expiring = { activityLimits: { idleMinutes: 30, stallMinutes: 0 }, tokenExpiresAt: async () => Date.now() + 3_600_000, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "idleWatch", "credentialRefresh"] }) };
+	const sleeps = async (refreshForgeToken) => {
+		const board = makePauseBoard();
+		const w = await waiting({ over: { ...expiring, refreshForgeToken }, board, during: async (at) => {
+			if ((await at.store.read(at.id)).record.state !== "open") return;
+			board.wanted({ memMiB: 1 });
+			if ((await at.view())?.state === "asleep") await at.answer();
+		} });
+		return [w, await w.go()];
+	};
+	const [w, out] = await sleeps(async () => ({ token: "ghs_after_sleep", expiresAt: Date.now() + 3_600_000 }));
+	assert.equal(out.outcome, "completed");
+	assert.equal(w.tokens.length, 2);
+	assert.notEqual(w.tokens[0], "ghs_after_sleep");
+	assert.equal(w.tokens[1], "ghs_after_sleep");
+	const [down, ended] = await sleeps(async () => { throw new Error("the forge is down"); });
+	assert.deepEqual([down.tokens.length, ended.outcome, (await down.store.read(down.id)).record.state, down.redis.month()], [1, "completed", "answered", 0.2 * USD], "no container, the money back, and the answer waits for its own run");
+});
+
+test("issue #1567: a wait that ends without an answer is the run that ended on its question: settled once, one comment, the question open, and the answer starts a new run", { skip }, async () => {
+	const w = await waiting();
+	const out = await w.go();
+	assert.deepEqual([out.outcome, out.turns, out.dollars.settledMicros, w.redis.month()], ["completed", 2, 0.2 * USD, 0.2 * USD]);
+	assert.deepEqual(out.question, { id: w.id, generation: 1, role: "ask", mode: "fresh", cue: "decision" });
+	assert.equal(comments(w.calls).length, 1);
+	assert.deepEqual([(await w.store.read(w.id)).record.state, (await w.view()).why], ["open", "time"]);
+	await w.answer();
+	assert.equal((await w.runtime.before({ ...w.enqueued[0].fields, id: w.enqueued[0].jobId }, {})).continuation.commentBody, "go left");
+});
+
+test("issue #1567: an answer whose run has no money left, or whose budget is gone, starts the queued run, and what was held goes back", { skip }, async () => {
+	const full = await waiting({ during: async (at) => {
+		if ((await at.store.read(at.id)).record.state !== "open") return;
+		at.redis.full = true;
+		await at.answer();
+	} });
+	await full.go();
+	assert.deepEqual([full.did.at(-1)[0], (await full.view()).why, full.redis.month()], ["kill", "budget", 0.2 * USD]);
+	assert.equal((await full.store.read(full.id)).record.state, "answered");
+	const spentAll = await waiting({ during: (at) => at.answer(), job: { maxCostMicros: 0.2 * USD } });
+	const out = await spentAll.go();
+	assert.deepEqual([(await spentAll.view()).why, out.dollars.settledMicros, spentAll.redis.month()], ["budget", 0.2 * USD, 0.2 * USD], "never a second cap for one run");
+});
+
+test("issue #1567: an answer to a run whose automation was edited, and one its queued run took first, leave it closed and settled once", { skip }, async () => {
+	const edited = await waiting({ during: (at) => at.answer(), may: { why: "settings" } });
+	await edited.go();
+	assert.deepEqual([(await edited.view()).why, (await edited.store.read(edited.id)).record.state, edited.redis.month()], ["settings", "answered", 0.2 * USD]);
+	const raced = await waiting({ during: async (at) => {
+		if (at.enqueued.length > 0) return;
+		await at.answer();
+		await at.store.claim({ id: at.id, generation: 1, jobId: at.enqueued[0].jobId });
+	} });
+	await raced.go();
+	assert.deepEqual([raced.did.filter(([what]) => what === "thaw").length, raced.redis.month()], [0, 0.2 * USD], "one of the two goes on");
+});
+
+test("issue #1567: where a question cannot wait it ends the run as before, and the page is told why", { skip }, async () => {
+	for (const [options, reason] of [[{ why: "host" }, "host"], [{ over: { imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions"] }) } }, "image"]]) {
+		const w = await waiting(options);
+		const out = await w.go();
+		assert.equal(out.outcome, "completed");
+		assert.deepEqual(w.none, [[w.id, reason]]);
+		assert.deepEqual([w.did.length, comments(w.calls).length], [1, 1]);
+		assert.doesNotMatch(comments(w.calls)[0], /same run/);
 	}
 });

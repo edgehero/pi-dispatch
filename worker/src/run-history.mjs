@@ -2146,15 +2146,16 @@ const SIGNED_TAIL = /,"auth":"([0-9a-f]{64})"\}$/;
  * occur inside a runner line, so a line glued to stray bytes before it is still found, and an anchor inside the stray
  * bytes simply fails the MAC. The comparison is `timingSafeEqual` on equal-length digests. Never throws.
  */
-export function authenticExitLines(text, key) {
+export function authenticExitLines(text, key, { event = "exit" } = {}) {
 	if (typeof text !== "string" || typeof key !== "string" || key === "") return "";
 	const verified = [];
+	const anchor = `{"event":"${event}"`;
 	for (const raw of text.split("\n")) {
 		const line = raw.trim();
 		const match = SIGNED_TAIL.exec(line);
 		if (match === null) continue;
 		const signed = line.slice(0, match.index);
-		let from = signed.indexOf('{"event":"exit"');
+		let from = signed.indexOf(anchor);
 		while (from !== -1) {
 			const body = `${signed.slice(from)}}`;
 			try {
@@ -2166,10 +2167,82 @@ export function authenticExitLines(text, key) {
 			} catch {
 				// a digest that will not compare is not a match
 			}
-			from = signed.indexOf('{"event":"exit"', from + 1);
+			from = signed.indexOf(anchor, from + 1);
 		}
 	}
 	return verified.join("\n");
+}
+
+/**
+ * What a run's exit text says, every field through its own parser: `exitText` is the runner's lines (`authenticExitLines` where a
+ * key was issued, `keyed`, and the whole tail where none was). Shared by the sink's close and by a wait's line (`waitingLine`), so
+ * a sandbox closed while it waited is read exactly as one that ended.
+ */
+function exitFacts(exitText, keyed) {
+	const exitAuth = exitText === "" ? "unverified" : "verified";
+	const exitReason = parseExitReason(exitText);
+	const approval = parseExitApproval(exitText);
+	const answerDraftDigest = keyed && exitAuth === "verified" ? parseExitAnswerDraftDigest(exitText) : null;
+	const questionRefDigest = keyed && exitAuth === "verified" ? parseExitQuestionRefDigest(exitText) : null;
+	const councilDigest = keyed && exitAuth === "verified" ? parseExitCouncilDigest(exitText) : null;
+	const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
+	const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
+	const doneMeansDigest = keyed && exitAuth === "verified" ? parseExitDoneMeansDigest(exitText) : null;
+	const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
+	const exitLineCode = parseExitCode(exitText);
+	const exitWhy = parseExitWhy(exitText);
+	const exitCostRefusal = parseExitCostRefusal(exitText);
+	const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
+	const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
+	// Issue #1106: the provider's own words beside a provider error, off a signed line only (raw here; runContainer
+	// redacts and bounds it before it reaches the record or the log).
+	const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
+	const toolsStarted = keyed && exitAuth === "verified" ? parseExitToolsStarted(exitText) : null;
+	const replaySafe = keyed && exitAuth === "verified" ? parseExitReplaySafe(exitText) : null;
+	const turns = parseExitTurns(exitText);
+	const tokens = parseExitTokens(exitText);
+	const session = parseExitSession(exitText);
+	const usage = parseExitUsage(exitText);
+	const context = parseExitContext(exitText);
+	// Issue #1409: the level the session started at, a closed word, off the same decisive (and, with a key, signed) line.
+	const thinkingLevel = parseExitThinkingLevel(exitText);
+	const resources = parseExitResources(exitText);
+	const oomKilled = parseExitOomKilled(exitText);
+	// Issue #645: a recovered run's runner counts, off the same decisive (and, with a key, signed) line.
+	const recovery = parseExitRecovery(exitText);
+	// Issue #1567: why a question that might have waited paused ended the run instead, one closed word.
+	const pauseSkipped = keyed && exitAuth === "verified" ? decisiveExitLine(exitText)?.pauseSkipped : undefined;
+	// Issue #646: a steer-armed runner's inbox counts, off the same line.
+	const steer = parseExitSteer(exitText);
+	const canaryLoad = parseExitCanaryLoad(exitText);
+	// Issue #800: never off an unsigned line, a read any tool's write could feed. The signature is necessary and not
+	// sufficient: what is on the line is judged by `rebuildLoaded`, because an extension shares the signer's process.
+	const loaded = keyed && exitAuth === "verified" ? parseExitLoaded(exitText) : null;
+	// `exitAuth` only when a key was issued, so a keyless close returns exactly the object it always did. `exitWhy`
+	// (issue #507) only when the line named one, for the same reason, and `exitCostRefusal` (issue #985) the same.
+	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
+	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
+	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+}
+
+/**
+ * The first signed waiting line in `text` (issue #1567, image/runner/src/question-wait.mjs), `{ wait, facts }`, or null. The runner
+ * writes on it what its exit line would have said had the run ended there, so its facts are read by the exit line's own parsers,
+ * off its verified body with the event's one word put back to `exit`. Never throws.
+ */
+export function waitingLine(text, key) {
+	const body = authenticExitLines(text, key, { event: "waiting" }).split("\n")[0];
+	if (!body) return null;
+	let wait;
+	try {
+		({ wait } = JSON.parse(body));
+	} catch {
+		return null;
+	}
+	if (typeof wait !== "string" || !/^[0-9a-f]{32}$/.test(wait)) return null;
+	const facts = exitFacts(body.replace('{"event":"waiting"', '{"event":"exit"'), true);
+	return facts.exitReason === "awaiting-input" && facts.exitLineCode === 0 ? { wait, facts } : null;
 }
 
 /**
@@ -2234,44 +2307,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// wrote, before or after the genuine one, is never the one they read. `exitAuth` says which case this was:
 			// absent (no key issued: today's whole-tail read), "verified" or "unverified" (a key, and no line carried it).
 			const keyed = typeof exitKey === "string" && exitKey !== "";
-			const exitText = keyed ? authenticExitLines(tail, exitKey) : tail;
-			const exitAuth = exitText === "" ? "unverified" : "verified";
-			const exitReason = parseExitReason(exitText);
-			const approval = parseExitApproval(exitText);
-			const answerDraftDigest = keyed && exitAuth === "verified" ? parseExitAnswerDraftDigest(exitText) : null;
-			const questionRefDigest = keyed && exitAuth === "verified" ? parseExitQuestionRefDigest(exitText) : null;
-			const councilDigest = keyed && exitAuth === "verified" ? parseExitCouncilDigest(exitText) : null;
-			const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
-			const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
-			const doneMeansDigest = keyed && exitAuth === "verified" ? parseExitDoneMeansDigest(exitText) : null;
-			const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
-			const exitLineCode = parseExitCode(exitText);
-			const exitWhy = parseExitWhy(exitText);
-			const exitCostRefusal = parseExitCostRefusal(exitText);
-			const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
-			const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
-			// Issue #1106: the provider's own words beside a provider error, off a signed line only (raw here; runContainer
-			// redacts and bounds it before it reaches the record or the log).
-			const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
-			const toolsStarted = keyed && exitAuth === "verified" ? parseExitToolsStarted(exitText) : null;
-			const replaySafe = keyed && exitAuth === "verified" ? parseExitReplaySafe(exitText) : null;
-			const turns = parseExitTurns(exitText);
-			const tokens = parseExitTokens(exitText);
-			const session = parseExitSession(exitText);
-			const usage = parseExitUsage(exitText);
-			const context = parseExitContext(exitText);
-			// Issue #1409: the level the session started at, a closed word, off the same decisive (and, with a key, signed) line.
-			const thinkingLevel = parseExitThinkingLevel(exitText);
-			const resources = parseExitResources(exitText);
-			const oomKilled = parseExitOomKilled(exitText);
-			// Issue #645: a recovered run's runner counts, off the same decisive (and, with a key, signed) line.
-			const recovery = parseExitRecovery(exitText);
-			// Issue #646: a steer-armed runner's inbox counts, off the same line.
-			const steer = parseExitSteer(exitText);
-			const canaryLoad = parseExitCanaryLoad(exitText);
-			// Issue #800: never off an unsigned line, a read any tool's write could feed. The signature is necessary and not
-			// sufficient: what is on the line is judged by `rebuildLoaded`, because an extension shares the signer's process.
-			const loaded = keyed && exitAuth === "verified" ? parseExitLoaded(exitText) : null;
+			const facts = exitFacts(keyed ? authenticExitLines(tail, exitKey) : tail, keyed);
 			try {
 				if (stream !== null) {
 					const s = stream;
@@ -2296,12 +2332,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			} catch (err) {
 				log("log_sink_error", { jobId, reason: err?.message });
 			}
-			// `exitAuth` only when a key was issued, so a keyless close returns exactly the object it always did. `exitWhy`
-			// (issue #507) only when the line named one, for the same reason, and `exitCostRefusal` (issue #985) the same.
-			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
-			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
-			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+			return facts;
 		}
 
 		return { write, close };

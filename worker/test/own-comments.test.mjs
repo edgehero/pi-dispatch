@@ -83,6 +83,7 @@ const NAMED = {
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
 	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
 	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((unsaved) => [false, true].map((set) => tables.questionOpenComment(options, { unsaved, set })))),
+	"processor.mjs: questionOpenComment(facted.opened.options, { waits: true, set: several })": QUESTION_OPTIONS.flatMap((options) => [false, true].map((set) => tables.questionOpenComment(options, { waits: true, set }))),
 	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.

@@ -70,6 +70,54 @@ export function observeConsumer(worker, events) {
 	};
 }
 
+/** Another job of the queue `job` was taken from, by its id, or undefined for one that is gone and for a job no library made. Every Job holds its queue. */
+export const jobBeside = async (job, id) => job?.constructor?.fromId?.(job.queue, id);
+
+/**
+ * Let a job of `worker` give its slot back while it goes on (issue #1567): a sandbox that waits paused for an answer runs nothing, and
+ * the next job must be fetched. `leave(jobId)` does it, true once for a job this worker is processing; `idle()` settles when every job
+ * that left has ended, which `close()` no longer waits for by itself.
+ *
+ * worker.js `mainLoop` holds one promise per slot (`asyncFifoQueue.add(this.processJob(job, token, fetchNext))`) and fetches when one
+ * settles, so a job leaves by settling that promise with nothing, as a job after which the queue was empty does. REJECTED: raising
+ * `concurrency` while a job waits. The loop reads it only after a promise settles, so with every slot taken by jobs that wait nothing
+ * was ever fetched (measured with one slot), and every reader of `concurrency` would have named a number nobody set.
+ *
+ * Everything else of the job stays BullMQ's: its lock is renewed (`lockManager`), a cancel reaches it, and its end is moved and
+ * announced as ever. Only its end must not bring the next job with it (`fetchNextCallback`), since no slot waits for one any more.
+ */
+export function detachableJobs(worker, { onLeave = () => {} } = {}) {
+	const original = worker.processJob;
+	const live = new Map();
+	const left = new Set();
+	if (typeof original === "function") worker.processJob = function (job, token, fetchNext = () => true) {
+		let gone = false;
+		let settle;
+		const slot = new Promise((resolve) => (settle = resolve));
+		const real = Promise.resolve(original.call(this, job, token, () => !gone && fetchNext()));
+		const leave = () => {
+			gone = true;
+			left.add(real);
+			void real.catch(() => {}).finally(() => left.delete(real));
+			settle(undefined);
+		};
+		live.set(job.id, leave);
+		void real.catch(() => {}).finally(() => { if (live.get(job.id) === leave) live.delete(job.id); });
+		return Promise.race([real, slot]);
+	};
+	return {
+		leave(jobId) {
+			const leave = live.get(jobId);
+			if (leave === undefined) return false;
+			live.delete(jobId);
+			onLeave();
+			leave();
+			return true;
+		},
+		idle: async () => { while (left.size > 0) await Promise.allSettled([...left]); },
+	};
+}
+
 /** The key prefix every queue's keys share (queue-keys.js: `constructor(prefix = 'bull')`). */
 export const BULL_PREFIX = "bull";
 

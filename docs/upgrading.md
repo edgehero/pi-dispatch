@@ -414,6 +414,21 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
 
+**A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
+([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
+
+- **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
+  as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
+  a receiver of an earlier release holds that file's jobs or keeps its last good file.
+- **The forge token and the keys stay in the container for as long as it waits** ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
+- **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
+  earlier release, stop the workers with this one: it closes them all.
+- **`PI_QUESTION_PAUSE` and `PI_WAKE` are pi-dispatch's own names now.** A `run.secrets` entry or a project's secret of either name is
+  refused; rename it first.
+- The console shows the line under a question from this release on. An earlier console shows the question without it, and its answer
+  reaches the waiting run all the same.
+
 What it stores is [below](#next-release).
 
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
@@ -1417,6 +1432,16 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### A sandbox that waits for its answer (#1567)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `run.pauseHours`, with no version of its own: an earlier release passes over it and the run ends at its question. A `run.locks` entry may be `{ "name": ..., "whilePaused": ... }`, version 24, which the console writes. A list of bare names keeps version 19. |
+| Valkey keys | NEW under `run:question:pause:*` ([backup.md](backup.md)), only where a sandbox waits. Nothing to move. |
+| Question records | No new field, and the same version. An answer to a run that waited names that run as the one that took it. |
+| Job directories | A run that waits keeps its folder in `PI_JOBS_DIR` for as long as it waits, asleep too: its clone and its conversation. The worker that made it removes it at the run's end, or at its next start. |
+| Host live rows | `w` on a job in the list of running jobs: it waits paused and holds no slot. An earlier console passes over it and counts it as running. |
 
 #### A council that decides (#1241)
 

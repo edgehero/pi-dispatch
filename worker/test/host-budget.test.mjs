@@ -1149,3 +1149,67 @@ test("misfitOf: the dimension that does not fit and its limit, from the same jud
 		assert.equal(misfitOf(size, budget, share)?.fitBy ?? null, neverFits(size, budget, share), JSON.stringify(size));
 	}
 });
+
+// Issue #1567 (DES-QUESTION-PAUSE): a sandbox that waits paused keeps its memory here, and nothing else.
+test("issue #1567: a paused job keeps its memory, gives back its CPU and its place in the count, and takes all three again only through the gate", async () => {
+	const { b } = budgetWith({ count: 1, facts: { memTotalMiB: 4096, hostCpus: 3 } });
+	await b.ready;
+	const size = { memMiB: 2048, cpuCenti: 200 };
+	const ticket = {};
+	assert.deepEqual(b.gate({ id: "waits", size, ticket }), { admitted: true });
+	assert.equal(b.gate({ id: "next", size }).why, "cpu");
+	assert.equal(b.pause("waits", { ticket: {} }), false, "another attempt's ticket pauses nothing");
+	assert.equal(b.sleep("waits", { ticket }), false, "only what waits can sleep");
+	assert.equal(b.pause("waits", { ticket }), true);
+	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().usedCpuCenti, b.snapshot().running, b.snapshot().paused], [2048, 0, 0, 1]);
+	assert.deepEqual(b.gate({ id: "next", size }), { admitted: true });
+	assert.deepEqual(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "two sandboxes and one slot");
+	assert.deepEqual([b.snapshot().usedMemMiB, b.snapshot().paused], [4096, 1], "refused, it still holds what it held");
+	assert.equal(b.wake({ id: "waits", ticket: {}, firstAt: 1, size }).admitted, false);
+	b.release("next");
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, true);
+	assert.deepEqual([b.snapshot().running, b.snapshot().paused, b.snapshot().usedCpuCenti], [1, undefined, 200]);
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size }).admitted, false, "one that runs is not woken again");
+});
+
+test("issue #1567: a job refused for memory that waiting sandboxes hold asks for as much as it lacks, once it would help, and stands behind the ones that came first", async () => {
+	const wanted = [];
+	const { b, clock } = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => wanted.push(x.memMiB) });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 3072, cpuCenti: 100 }, ticket });
+	assert.equal(b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } }).why, "memory");
+	assert.deepEqual(wanted, [], "a running job is asked for nothing");
+	b.pause("waits", { ticket });
+	b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } });
+	assert.deepEqual(wanted, [1024]);
+	assert.equal(b.sleep("waits", { ticket }), true);
+	assert.equal(b.snapshot().usedMemMiB, 0);
+	assert.equal(b.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
+	clock.t += 1000;
+	assert.equal(b.gate({ id: "later", size: { memMiB: 2048, cpuCenti: 100 } }).admitted, true);
+	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, false);
+	b.release("later");
+	assert.equal(b.gate({ id: "newer", size: { memMiB: 1024, cpuCenti: 100 } }).admitted, false, "the room that comes free is the sleeper's, which came first");
+	b.release("next");
+	assert.equal(b.wake({ id: "waits", firstAt: 1, size: { memMiB: 3072, cpuCenti: 100 } }).admitted, true);
+	const hopeless = [];
+	const full = budgetWith({ count: null, facts: { memTotalMiB: 4096, hostCpus: 9 }, memoryWanted: (x) => hopeless.push(x) }).b;
+	await full.ready;
+	full.gate({ id: "small", size: { memMiB: 512, cpuCenti: 100 }, ticket });
+	full.pause("small", { ticket });
+	full.gate({ id: "runs", size: { memMiB: 3072, cpuCenti: 100 } });
+	full.gate({ id: "next", size: { memMiB: 2048, cpuCenti: 100 } });
+	assert.deepEqual(hopeless, [], "a sandbox loses its place for no job that would wait all the same");
+});
+
+test("issue #1567: a paused container nobody could end counts whole", async () => {
+	const { b } = budgetWith({ count: 1 });
+	await b.ready;
+	const ticket = {};
+	b.gate({ id: "waits", size: { memMiB: 512, cpuCenti: 100 }, ticket });
+	b.pause("waits", { ticket });
+	b.orphan("waits", { name: "pi-job-waits", ticket });
+	assert.deepEqual([b.snapshot().running, b.snapshot().usedCpuCenti], [1, 100]);
+	assert.equal(b.wake({ id: "waits", ticket, firstAt: 1, size: { memMiB: 512, cpuCenti: 100 } }).admitted, false);
+});

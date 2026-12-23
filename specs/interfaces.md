@@ -623,6 +623,10 @@ Evidence convention as in `constitution.md`.
 
 ## INT-RUNNER-EXIT-CODE-PROTOCOL
 
+- **AMENDED 2026-12-23 (#1567)**: a run that waits for an answer in its container writes a signed `waiting` line for each wait
+  (`INT-QUESTION-WAIT-CONTRACT`) before its one exit line, and an exit line of a job that may wait carries `pauseSkipped` where its question ended the run
+  instead. A worker reads neither as the other: `event` is inside the signed bytes. No code is new. Three config refusals at exit 2, before any call: `pause-no-exit-key`, `pause-answer-missing` and
+  `wake-unresumable`.
 - **AMENDED 2026-12-11 (#1409)**: a runner that was handed a thinking level (`PI_RUN_THINKING_LEVEL`, a trigger's, or a
   fork's `PI_THINKING_LEVEL`) adds `thinkingLevel`, the level its session started at after pi's clamp, to every exit line
   it writes once the session exists (the decided one, SIGTERM's and the catch path's); no other line carries it, so every
@@ -1797,6 +1801,8 @@ refactor apart.
 
 ## INT-CREDENTIAL-DROP
 
+- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. Before it is thawed a new
+  forge token is always minted, and each lease near its end is renewed and dropped; where one is not to be had the container is closed. A container that goes on after a sleep is started with them.
 - **The Google AI Ultra plan (AMENDED 2026-12-10, #1397)**: a `subscriptions` row may be `google-ai-ultra`. Its
   `token` is the plan's access token alone, of the route's `google-bearer` shape (printable ASCII with no space, 20 to
   4096 characters, never a Gemini API key's `AIza`). Unlike a key route's, it is NOT written into the runner's
@@ -3352,6 +3358,9 @@ refactor apart.
 
 ## INT-CONTAINER-RUNTIME-CONTRACT
 
+- **A wait for an answer (AMENDED 2026-12-23, #1567)**: a job that may wait (`run.pauseHours`, the image's `questionPause`) gets one more read-only mount,
+  `<jobDir>.answer` at `/run/pi-dispatch/answer`, and `PI_QUESTION_PAUSE=1`; the container a slept job goes on in gets `PI_WAKE=1` too. The
+  worker freezes and thaws it with the venue's `pause` and `unpause`, never while a checkpoint has it frozen, and ends a frozen one with `kill`, then `rm -f`. Any other job's argv is byte for byte what it was.
 - **File-secret capability (#919)**: `secretFiles` declares that the runner understands the reserved,
   non-secret `PI_SECRET_FILES` comma-separated name list and verifies every granted file before pi discovery.
   Missing capability is a pre-spend `job-image-secret-files-unsupported` policy refusal. The worker alone writes
@@ -6575,6 +6584,13 @@ generation = { generation: <32 lowercase hex>, data: <local queue data>,
   so duplicate receipts provide transport-specific deduplication, not cross-transport exactly-once work.
 
 ## INT-TRIGGERS-FILE-CONTRACT
+
+**How long a question may wait in its sandbox (AMENDED 2026-12-23, #1567).** Two fields, `REQ-QUESTION-PAUSE`.
+
+- **`run.pauseHours`**, a whole number from 1 to 24, only beside `run.awaitInput: true`. Refused beside `command` and `replicas`, on a watch rule, and by near misses of its name.
+  No version: an older loader drops it, and its runs end at their question, which is what absence means. Read live at pickup, never carried on a job.
+- **An entry of `run.locks`** is a name or `{ "name", "whilePaused"? }`, `whilePaused` `keep` (what a bare name means) or `give-back`. Any other key or value refuses the file. A file that
+  holds an entry written so needs version 24, since an older loader takes names alone. A job carries names, as before.
 
 **A name and an off switch (AMENDED 2026-12-15, #1359).** An entry may hold two keys beside `on` and `run`, whatever its
 kind (a cron, a label, a comment, a pull request, an issue, a watch rule, a local event's command): `name` and `off`.
@@ -15726,6 +15742,8 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
+  out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
 - **`putBack` (AMENDED 2026-12-20, #1359 row 11)**: where this host's triggers file is still a copy a console made
   (`triggers-copy`, `INT-HOST-REQUESTS`) and the file that copy replaced is kept beside it, `<before>:<copy>`, the two whole
   sha256 digests a Put back (`triggers-restore`) takes; "" for none (no copy, a file changed since, a kept file gone or not its
@@ -20537,6 +20555,9 @@ the worker's, exported from `@edgehero/pi-dispatch/doctor-results`, so the reade
 
 ## INT-NAMED-LOCK-KEYS
 
+- **A job that waits for an answer (AMENDED 2026-12-23, #1567)** releases the claims of its turn-taking locks and keeps the others, renewed as ever. To go on it stands in the line again at the score it first had, and
+  leaves it when its wait ends. `PI_LOCK_WAIT_MAX_MS` does not end that. No key is new.
+
 **worker ↔ worker, worker → console and doctor (ADDED 2026-12-10, issue #1394, `REQ-NAMED-LOCKS`).** Where a named lock
 lives in Valkey: who holds it, who waits for it and in which order. Written by every worker's lock store
 (`worker/src/named-locks.mjs`, `makeLockStore`), read by the console and doctor. Every key is built from
@@ -21797,6 +21818,44 @@ AMENDED 2026-12-20 (#1359): the twenty versions are `WATCH_BOARD_VERSIONS_KEPT` 
   never enters the forge event payload. Phrase-prefixed and phrase-free replies both need exact staged source proof.
 - **Acceptance**: real Valkey duplicate/loss/retention tests and production producer tests recount two hosts, retain
   uncertainty across repair/retry, distinguish stops and scopes, and reject false source attribution and false zero.
+
+## INT-QUESTION-WAIT-CONTRACT
+
+**runner ↔ worker, worker ↔ worker, worker → console (ADDED 2026-12-23, issue #1567, `REQ-QUESTION-PAUSE`, `DES-QUESTION-PAUSE`).** How a run waits in
+its container for a person's answer. The runner's half is `image/runner/src/question-wait.mjs`, the worker's
+`worker/src/question-pause*.mjs` and `run-container.mjs` (`boxOf`).
+
+- **The capability** is `questionPause`. An image without it, or without `exitAuth`, is never asked to wait. Not a gate.
+- **The variables**, written by the worker alone and refused anywhere else (`CONTAINER_ENV_NAMES`): `PI_QUESTION_PAUSE=1`, a question of this job may
+  wait; `PI_WAKE=1`, this container goes on from a conversation that slept in such a call. The runner refuses at exit 2 a wait with no exit
+  key (`pause-no-exit-key`) or no folder (`pause-answer-missing`), and a wake whose transcript does not end in exactly one unanswered `await_human_input` call or that has no answer (`wake-unresumable`).
+- **The waiting line**: one JSON line on stdout, `event` `waiting`, `wait` (32 hex, random, fresh for each wait) and the fields and bounds of the
+  exit line had the run ended there (`INT-RUNNER-EXIT-CODE-PROTOCOL`): code 0, `awaiting-input`, `askDigest`, turns, tokens and usage so far. Signed as the exit line. The worker takes
+  it whole, off a buffer of 256 KiB, once for each `wait`. `question.json` is written before it.
+- **The answer**: `answer.json` in `/run/pi-dispatch/answer`, a folder `<jobDir>.answer` (`0700`) mounted read-only: `{ v: 1, wait, waitedMs, text, settled? }`, at most 256 KiB,
+  written under another name and renamed. The runner looks every 250 ms and passes over any file that is not of this `wait`. `text` is the call's result, framed by the worker as data; `settled` replaces the job's
+  settled answers (`REQ-SETTLED-ANSWERS`).
+- **When it does not wait** the exit line carries `pauseSkipped`: `other-calls` (the ask is not its message's only call), `calls-in-flight`, `unmetered`, `file-unwritten`.
+- **What the runner holds still** through a wait: its idle and stall watch, its time warning, the inbox and the credential reads. A steer sent meanwhile is read once it goes on.
+- **Valkey**, all under `run:question:pause:` and all with a TTL; closed words, times, ids and a lock's name, never a word of a question or an answer:
+
+```
+  <question id>            { v:1, generation, state, runId, host?, since, until?, keep?, lock?:{ name, waiting }, why?, moved?, at }
+                           PX 60 s while it waits (paused, turn, lock, asleep, waking), rewritten at most every 15 s; 14 days once woken, closed or none
+  ask:<question id>        keep | free, a person's, PX 5 minutes; taken once by the worker that holds the sandbox
+  woken:<id>:<generation>  1, that the run that waited goes on with this answer, PX 14 days
+  run:<queue>:<job id>     what the waiting run's record would say had it ended here, PX 14 days
+  of:<run id>              the question the run waited on last, PX 14 days
+```
+
+- **The question's record**: `wake` moves `answered` to `claimed` with the waiting run as `answer.continuation`, compared with the generation in one script; with `undo`, the
+  instant it wrote, it moves back. The queued run's own claim is the other taker, and one of the two wins (`INT-QUESTION-STATE-CONTRACT`).
+- **The last step before anything runs**: the record still names this run, and then one transaction sets `woken` and removes `run:`. Where either cannot be said
+  nothing runs, the answer moves back and `woken` is removed.
+- **The queued run** of an answer is put off by 5 seconds, above every gate, while `standing` reads `live` or cannot be read. It ends completed, `question-answered`,
+  with no budget and no container where the answer is `woken`. Where the record is `claimed` by the run that asked and `standing` reads neither, that run took the answer
+  and never went on: the queued run moves it back with `undo` and is put off once more.
+
 
 ## INT-QUESTION-GROUPS
 
@@ -23789,3 +23848,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`INT-QUESTION-WAIT-CONTRACT` NEW**: the capability, two variables, the signed waiting line, the answer's file, the keys under `run:question:pause:` and who takes an answer. **AMENDED**: `INT-RUNNER-EXIT-CODE-PROTOCOL` (the waiting line, `pauseSkipped`, three config refusals), `INT-CONTAINER-RUNTIME-CONTRACT` (one read-only mount and two variables for such a job alone), `INT-CREDENTIAL-DROP` (nothing renewed for a frozen container, everything before it goes on), `INT-TRIGGERS-FILE-CONTRACT` (`run.pauseHours` with no version, a lock as an object at version 24), `INT-HOST-REGISTRY-CONTRACT` (`w` on a job), `INT-NAMED-LOCK-KEYS` (a lock given back and asked for again). **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (no field, no version: `wake` moves the states it has), `INT-CONTAINER-JOB-INPUTS`, `INT-STEER-INBOX-CONTRACT`, `INT-ENV-REGISTRY` (no operator's key). |

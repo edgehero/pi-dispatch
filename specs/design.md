@@ -11249,6 +11249,13 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-AWAIT-INPUT-ENDS-THE-JOB
 
+**AMENDED 2026-12-23 (#1567): ending the job is what a question does unless its trigger says otherwise.** `run.pauseHours` lets the run wait
+inside its container (`DES-QUESTION-PAUSE`). The first rejection below, waiting inside a live container, gave three reasons, and each is answered.
+*It holds the token and the key while it waits*: it does, in a container in which no process runs, off by default, set by a person who is told so, for a
+bounded time. *It bills a slot*: the slot, the project's and the unspent money go back at once, and only the memory is held, which any job may claim. *The answer
+would enter a running agent*: it enters as a file the worker checked and framed, as a steer does (#646), the result of the one call that asked for it. Every
+other word of this entry stands: a wait that ends without its answer ends the job exactly as below, and an image or a venue that cannot wait does so at once.
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **Extension (#917):** the job still ends, in two modes now (`REQ-QUESTION-LIFECYCLE`). Resume mode is the decision below.
@@ -12330,6 +12337,47 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
 
+## DES-QUESTION-PAUSE
+
+A run that asked a person waits in its own frozen container, and goes on there with the answer (issue #1567, 2026-12-23, `REQ-QUESTION-PAUSE`,
+`INT-QUESTION-WAIT-CONTRACT`).
+
+- **Decision**: the tool stays inside its call; the runner signs a line that says what an exit line would have said; the worker freezes the
+  container, settles what was used, gives back what the job holds, and takes all of it again before it thaws. The job's promise stays pending in the worker the whole time.
+- **Why.** A question cost a run: the next one cloned, read and reasoned again to reach the place the first had left, for each answer. A saved conversation
+  (`run.resume`) avoids that, and is refused beside a secret, where most of the questions were asked.
+- **Why one signed line and not a new protocol.** The waiting line carries the fields of an exit line, so the money is settled by it as at any end, and a sandbox
+  closed later IS the run that line describes. Nothing about such a run is made up on the host. Its `event` is inside the signed bytes, so
+  neither line passes for the other.
+- **Why everything is back before anything runs.** In one order: the live trigger, the locks, the slots, the room, the money, a new token, the
+  question's record, the answer's file, the clocks, the thaw. A step that has to wait gives back the ones before it and is asked again every 5 seconds. A step
+  that refuses closes the sandbox, and the answer goes to the run queued for it.
+- **Why every answer still queues its run.** The question's record is moved by one compare and set, either by the queued run or by the one that waited, so an
+  answer starts one of the two whatever fails and wherever it was given. The queued run is held while the word that a sandbox waits is fresh (60 seconds), so a
+  worker that died holds nobody longer than that. On a fleet the answer therefore needs no route to a host.
+- **Why the word that it goes on is written before the thaw, and not after.** Written after, a crash in between, or a Valkey that did not answer, left an answer that
+  its run had taken and nobody could tell whether it was used. Written as the last step, in one transaction that also ends "this run waits", everything before it can be undone by
+  the queued run itself, and a crash after it is a run's own crash. The record is read once more just before, for a host that hung longer than the 60 seconds.
+- **Why kill and never stop.** A SIGTERM sent to a frozen process waits in it and is the first thing a thaw runs. An abort, a drain and a cancel kill it.
+- **Why a worker's end closes every one.** The key a run's lines are signed with lives in its worker's memory alone. A sandbox found again by the next worker could
+  say nothing that worker could believe. REJECTED: keeping the key on disk, where a job on the same host might read it.
+- **Why the slot is given back inside the queue's loop.** BullMQ holds a slot for as long as its processor's promise is pending. The job leaves the loop by its slot's own
+  promise (`detachableJobs`, `worker/src/bullmq-internals.mjs`, pinned by a test on the exact BullMQ version), keeps its lock renewed, and is counted by the host budget
+  from its wake. So the feature is off on a host without that budget: nothing would bound what wakes.
+- **Why something shared is closed and not slept.** A deploy that stopped half way would go on into a stack another job has used since. Fifteen minutes is the
+  owner's number: long enough to answer a question one is looking at, short enough for a queue.
+- **Why memory sleeps the longest waiting first.** The one that asked last is the likeliest to be answered next. It is put to sleep only when a job was refused for that much
+  memory. A sleep keeps the workspace and the transcript and loses the processes, which the agent is told.
+- **REJECTED**: `docker commit` or CRIU (gigabytes for each question, and a checkpoint of a process holds its secrets on disk); a counter as a wait's id (a
+  second container would count from the first again, and an old answer would answer it); stopping the container and starting it again (its processes are gone all the same,
+  and its environment is kept by the runtime); a wake as a new job (a second count, a second reserve and a second place in the line); a version of the triggers file for
+  `pauseHours` (an older loader drops the key, and the run ends at its question, which is what its absence means).
+- **Residuals**: root on the host can read a frozen container's memory; a process the agent left running sees a jump of the clock, and a connection it held is
+  likely gone; a sandbox that slept lost `/tmp`; what the default branch got is told as a number the agent has to act on; a machine whose disk is under
+  5% free keeps none.
+- **Traces to**: `REQ-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `INT-NAMED-LOCK-KEYS`, `INT-HOST-REGISTRY-CONTRACT`, `DES-AWAIT-INPUT-ENDS-THE-JOB`,
+  `DES-SANDBOX-IS-A-FRESH-CONTAINER`, `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-HOST-BUDGET`, `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS`
+
 ## DES-STEER-VIA-READONLY-INBOX-MOUNT
 
 - **Status**: issue #646, part 1 (2026-10-17), the operator path (`REQ-STEER-RUNNING-JOB`). Implemented in
@@ -12883,7 +12931,9 @@ What a person answered is kept on the task, handed to its runs as data, and held
     while adversarial code has run in it, it still holds the minted forge token and the provider key in
     its environment, and `--rm` — the flag that makes leakage between mutually-untrusting issue authors
     structurally impossible rather than merely unlikely — has to go. The convenience is real and it is
-    not worth reopening `CONST-ISOLATION-CONTAINER-PER-JOB` for.
+    not worth reopening `CONST-ISOLATION-CONTAINER-PER-JOB` for. AMENDED 2026-12-23 (#1567): a container that waits for an answer
+    (`DES-QUESTION-PAUSE`) is not this. Nothing is executed into it, no person gets a terminal in it, `--rm` stays, and it is frozen for as
+    long as it is kept. What an operator inspects after a run is still a fresh container on the kept workspace.
   - *A stdin channel to the running agent.* Same objection plus a worse one: it makes the operator an
     input to a session whose prompt already carries untrusted issue text, so the two trust classes meet
     inside a running agent rather than at a boundary. **Still rejected as stdin, and admitted since issue #646
@@ -28224,3 +28274,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`DES-QUESTION-PAUSE` NEW**: the wait inside the call, one signed line, the order everything comes back in, the queued run beside the one that waits, kill and never stop, why a worker's end closes them all, how a job leaves the queue's loop, what sleeps and what is closed, and what was rejected. **`DES-AWAIT-INPUT-ENDS-THE-JOB` AMENDED**: its three reasons against waiting in a live container, answered. **`DES-SANDBOX-IS-A-FRESH-CONTAINER` AMENDED**: a frozen container is no kept one. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH` (no field and no version; `claimed` names the run that took the answer, whichever), `DES-SETTLED-ANSWERS` and `DES-TASK-ENDS` (an answer settles once, and a wake is no round), `DES-HOST-BUDGET` (a paused job keeps its row, a job that sleeps gives its memory back), `DES-STEER-VIA-READONLY-INBOX-MOUNT`, `DES-STORE-VERSION-WHEN-NEEDED` (a lock written as an object makes its file version 24), `DES-RUN-BUDGET-LEDGER` (a wake is a hold with a number of its own). |

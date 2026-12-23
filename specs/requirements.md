@@ -5844,6 +5844,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
+  `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
+
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
   keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
@@ -7861,6 +7864,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-NAMED-LOCKS
 
+- **AMENDED 2026-12-23 (#1567).** "For the job's whole life" has one exception: a job that waits for a person's answer keeps a lock of `run.locks` for at most 15 minutes, and gives back at once one that says
+  `whilePaused: "give-back"` or that `run.repositoryLock` chose, which it takes again before it goes on (`REQ-QUESTION-PAUSE`).
+
 - **AMENDED 2026-12-19.** A GitHub issue label trigger may select one lock by repository instead of
   naming a static list. The receiver and all equivalent starts carry only the selected name. At pickup
   an invalid selector target yields `lock-invalid` before spending. The declared inventory includes
@@ -7950,6 +7956,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   re-run preview, a fork).
 
 ## REQ-HOST-BUDGET
+
+- **AMENDED 2026-12-23 (#1567).** A job that waits for a person's answer keeps its memory in the budget and no slot, no CPU and no place in the count. A job refused for memory puts the longest waiting to sleep, and
+  that one asks for its room again before it goes on (`REQ-QUESTION-PAUSE`).
 
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents come off the budget first.** CORRECTED, as
   built: a resident reserves from the moment it passes its start's budget check (starting, running, restarting inside a
@@ -10622,6 +10631,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-AWAIT-INPUT
 
+**Extension (#1567, AMENDED 2026-12-23):** beside `run.pauseHours` the run waits in its frozen container and goes on there with the answer (`REQ-QUESTION-PAUSE`). Every
+way such a wait ends without its answer is the park below.
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **Extension (#917):** `run.awaitInput: true` WITHOUT `run.resume` arms **fresh mode** (`REQ-QUESTION-LIFECYCLE`): the
@@ -11006,6 +11018,34 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
+
+## REQ-QUESTION-PAUSE
+
+The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
+
+- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, a run that asks a question shall keep its container frozen for that long, and the answer
+  shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
+- **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
+  reservation. It keeps its memory in the host budget, its files, its token and its secrets. Its idle limit, its stall limit and its time limit stand still.
+- **Locks.** One of `run.locks` is kept for at most 15 minutes, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
+  (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
+- **Memory.** When a job is refused for memory, the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
+  a new container under what is left of every limit. One that keeps something shared is closed instead. Under 5% free on the disk of the job folders every one is closed.
+- **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token; the answer, taken once.
+  What is taken by others is waited for. What refuses closes the sandbox. The run is told how long it waited and what the default branch got.
+- **An answer is used once**: by the run that waited, or by the run queued for it. It is settled once, uses no round, and a wake is no second job in the day's count.
+- **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
+  the question open, and an answer starts a new run. A worker never waits for one when it stops.
+- **A question back to pi** goes to the same run, which answers and waits again, at most 5 times in a run.
+- **Where it cannot wait** (an older image, a venue that copies files or cannot freeze, no host budget, a credential nothing renews, an ask beside another call) the question ends the run as before, and the page says why.
+- **A person sees and decides.** The line under the question says its step and its time to every role. Keep a day longer (24 hours, 7 days in all) and Free it now are an operator's, never an agent's, free, previewed and audited.
+  The preview of an answer says which of the two it does. New automation and the Edit tab set the hours and `whilePaused`, each said as a widening where it is one.
+- **Rationale**: 252 answers on the maintainer's deployment each started a run that cloned and read again what the one before it knew.
+- **Acceptance**: Given a flow with a secret that asked and was answered an hour later, the same run goes on, with no new clone, its processes alive and its limits unspent by the hour. Given a job in line for the slot, it starts while the question waits; given one that needs the memory, it
+  starts once the sandbox sleeps. Given a test stack's lock, the next job starts within 16 minutes; given a turn-taking one, at once. Given the time is over, or its worker is killed at any step, the question is open or its answer queued, one run takes it, and what a wait holds of its cap is what the run used (a worker killed after the reserve and before the thaw leaves that reserve, as any crashed run does). Given an automation edited,
+  switched off or gone, nothing goes on in the sandbox (`worker/test/question-pause.test.mjs`, `question-pause-parts.test.mjs`, `question-pause-wiring.test.mjs`, `run-container-pause.test.mjs`, `processor-question.test.mjs`, `question-answer-pickup.test.mjs`, `image/runner/test/question-wait.test.mjs`,
+  `admin/test/console-pause.test.mjs`, `.github/scripts/question-pause-smoke.mjs`).
+- **Traces to**: `DES-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `REQ-QUESTION-LIFECYCLE`, `REQ-AWAIT-INPUT`, `REQ-NAMED-LOCKS`, `REQ-HOST-BUDGET`, `REQ-SETTLED-ANSWERS`, `CONST-ISOLATION-CONTAINER-PER-JOB`
 
 ## REQ-TASK-ROUNDS
 
@@ -16009,3 +16049,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
 | 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`REQ-QUESTION-PAUSE` NEW**: what a waiting run gives back and keeps, its locks and its memory, what is checked before it goes on, that an answer is used once, how every other end is the run's end on its question, and what a person sees and decides. **AMENDED**: `REQ-AWAIT-INPUT` (an extension), `REQ-NAMED-LOCKS` (its one exception), `REQ-HOST-BUDGET` (memory without a slot), `REQ-OPERATOR-CONSOLE-ACTIONS` (`question-keep`, `question-free`). **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (one record, its states and who answers), `REQ-SETTLED-ANSWERS`, `REQ-TASK-ROUNDS`, `REQ-PROJECT-COUNCIL` (a council's settle wakes a run under a dollar cap alone, as it starts one), `REQ-STEER-RUNNING-JOB`, `REQ-CONSOLE-SECURITY` (the line holds closed words, times and a lock's name). |

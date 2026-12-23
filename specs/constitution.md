@@ -60,6 +60,17 @@ passing, on the record — issue #80.)
 
 ## CONST-ISOLATION-CONTAINER-PER-JOB
 
+- **AMENDED 2026-12-23 (#1567), a job's container may wait frozen, and a job may go on in a second one.** With `run.pauseHours` on a reviewed
+  trigger (`REQ-QUESTION-PAUSE`), the container of a run that asked a person a question is frozen until the answer, for at most 24 hours, and
+  7 days where a person keeps it longer. It is still one job's container and nobody else's: no process in it runs, nothing is executed into it, no
+  terminal and no port is opened, and it is killed, never stopped, when the wait ends without an answer. The answer reaches it as a steer's message does
+  (#646): a file its worker checked and wrote into a per-attempt folder mounted read-only at `/run/pi-dispatch/answer`, text framed as data.
+  Where another job needs the memory the container is destroyed, and the job goes on in a second container with the same workspace and
+  transcript, both the job's own and in its own folder: every container still runs once and is destroyed. What it holds longer than before is
+  its forge token, its model credential and its secrets, in the memory of a container that runs nothing (`CONST-TOKEN-SCOPED-PER-JOB`: a
+  token's hour is unchanged, and a new one is put in before it goes on). Off unless a trigger sets it. A mount and two variables only such a job gets:
+  any other job's argv is byte for byte what it was.
+
 - **AMENDED 2026-12-09 (#1266, #1263), approved by the owner on 2026-12-09**: the resident shape's terms, in six
   places: the mounts term of the bullet below, and four terms and the "Given a resident" clause further down. Nothing
   to steer it but checked files: a person's message, a declared resident's message and an item's text reach a resident
@@ -432,7 +443,8 @@ passing, on the record — issue #80.)
   `INT-LIVE-TRANSCRIPT-STREAM`), and `/inbox:ro` (a steer-armed attempt's inbox, `INT-STEER-INBOX-CONTRACT`, issue
   #646), and `/artifacts:rw` (a forge job's evidence folder on a binding venue, when the host keeps artifacts,
   `REQ-FORGE-JOB-ARTIFACTS`, issue #920: a per-job directory under the job's own, read by the worker once the
-  container is gone): every one operator- or worker-supplied, none host-wide, and only `/workspace`, `/outbox`,
+  container is gone), and `/run/pi-dispatch/answer:ro` (a job that may wait for a person's answer, `INT-QUESTION-WAIT-CONTRACT`, issue
+  #1567: a per-attempt folder beside the job's own): every one operator- or worker-supplied, none host-wide, and only `/workspace`, `/outbox`,
   `/session` and `/artifacts` writable; and the container is gone after the run. **Given a job that is not steer-armed**, its argv carries no
   `/inbox` mount and no `PI_STEER`, byte-identical to one built before issue #646; **given an armed one**, `/inbox` is
   a per-attempt directory beside the job's own, mounted read-only, and removed when the attempt ends.
@@ -2316,3 +2328,4 @@ passing, on the record — issue #80.)
 | 2026-12-23 (#1568, a task's finish line) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: what a review finds beside a task's finish line the worker opens as an issue of its own, once each, with no label and no person as its opener, so it starts nothing. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (the lines, the issue's own list and a finding's line reach a run, a review and an issue fenced, as data), `CONST-MERGE-NEVER-AUTOMATIC` (an approval by the finish line is the same one condition of the gate, and a person's review rule on the forge stands), `CONST-TOKEN-SCOPED-PER-JOB` (a review still holds no token), `CONST-BUDGET-BEFORE-TOKENS` (no new paid call). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its follow-up clause: the count is the task's, 1 to 5, and only a new start begins it again; the one more a person asks for is the task's last; and what the worker's look does on the forge where a person ended the task without one. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (Merge it now merges nothing and turns no grant on), `CONST-BUDGET-BEFORE-TOKENS` (a last round reserves as any follow-up does; the other two ends start no run), `CONST-ISSUE-TEXT-IS-DATA` (what a last round is told of the person's choice is fixed words, and the findings stay fenced), `CONST-RETRY-INFRA-ONLY`. |
 | 2026-12-23 (#1241 beside #1568) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its council clause, which now stands after the follow-ups it speaks of: what a person settled before is a person's as well, and a council's run gives its task no round and no new count, and enters no list of what a person settled. Nothing is admitted that was not. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`CONST-ISOLATION-CONTAINER-PER-JOB` AMENDED**: a dated bullet and one mount in the Acceptance: a job's container may wait frozen for a person's answer, up to 24 hours by its trigger and 7 days by a person, and a job put to sleep goes on in a second container on its own workspace and transcript. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a wait settles what the run used and gives the rest back; nothing runs again before the rest of its cap is reserved, and a wake is no second job in the day's count), `CONST-TOKEN-SCOPED-PER-JOB` (one job's credentials in that job's container; a new token before it goes on; how long they stay is said in docs/secrets.md), `CONST-RETRY-INFRA-ONLY` (a wait that ends is the run's own end, completed on its question, and is never retried), `CONST-ISSUE-TEXT-IS-DATA` (an answer is fenced and framed as a new run gets it), `CONST-TRIGGER-AUTHOR-GATE` (who may answer is unchanged; the live trigger is asked again before a wake; Keep a day longer and Free it now are a person's), `CONST-MERGE-NEVER-AUTOMATIC` and `CONST-EGRESS-POLICY-IN-THE-ARGV` (nothing moves). |

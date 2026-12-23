@@ -249,6 +249,7 @@ const KEY_FAMILIES = new Map([
 	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
+	["run:question:pause:*", [["worker/src/question-pause-store.mjs", '"run:question:pause:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],
 	["run:recover:*", [["worker/src/recovery-queue.mjs", '"run:recover:claim:"'], ["worker/src/recovery-queue.mjs", '"run:recover:pending"']]],
 	["run:steer:*", [["worker/src/steer-inbox.mjs", "`run:steer:"]]],

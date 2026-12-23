@@ -511,7 +511,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * fixed sentence on the record's item and never throws; `councilBack({ council, id, runId, reason, settled })` gives back what a project's
  * council answered (issue #1241, council-settle.mjs `giveBack`), answering as `store.giveBack` does.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, readItem = null, comment = async () => {}, log = () => {} } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
 	/**
 	 * The digest of the run `record` is being asked under (`askerRunDigest`), or undefined where the live file does not hold it: the
@@ -575,8 +575,19 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 	return {
 		store,
 		/**
+		 * Issue #1567: whether this reply answers a question whose sandbox waits paused. It then starts no run of its own, so it needs no slot
+		 * and no memory, and must not ask for any: the sandbox it answers may hold the very memory it would wait for.
+		 */
+		async answersPaused(job, { queuedAt = null } = {}) {
+			if (pauses === null || !isAnswerCandidate(job)) return false;
+			const decided = await decideQuestionPickup(job, { queuedAt, store, checkPolicy, now, log });
+			const record = decided.bind ?? decided.rebind ?? null;
+			return record !== null && (await pauses.standing(record.id, record.generation)) === "live";
+		},
+
+		/**
 		 * At pickup. `{ pass: true }` for a job that answers nothing (it runs as it would have), `{ answered }`, `{ continuation }`,
-		 * `{ refused, record?, kept? }`, `{ busy: true }`, `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
+		 * `{ refused, record?, kept? }`, `{ busy: true }`, `{ woken: true }` (the paused run that asked took the answer itself, issue #1567), `{ newer: true }` or `{ error }`. `queuedAt` is when the job was queued, the bound on which
 		 * questions a forge comment can answer: one asked after it was written was not what it answered.
 		 */
 		async before(job, { queuedAt = null } = {}) {
@@ -585,6 +596,19 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 			const decided = await decideQuestionPickup(job, { queuedAt, store, checkPolicy, now, log });
 			if (decided.bind) return bind(decided.bind, decided.answer, decided.found);
 			if (decided.rebind) return rebind(decided.rebind, decided.found);
+			// Issue #1567: the run that asked may still wait paused on this host or another, and then the answer is its own to take, or went to it.
+			if (pauses !== null && job.questionContinuation !== undefined && (decided.claim || decided.refused || decided.withdraw)) {
+				const standing = await pauses.standing(job.questionContinuation?.id, job.questionContinuation?.generation);
+				if (standing === "woken") return { woken: true, record: decided.record ?? decided.claim ?? decided.withdraw ?? null };
+				if (standing === "live") return { busy: true };
+				if (standing === "unread") return { error: "question-state-unavailable" };
+				// It took the answer and never went on: its worker died in between, or could not say so. Nothing ran, so this run has it again.
+				const { id, state, generation, askedRunId, answer } = decided.refused ? decided.record ?? {} : {};
+				if (state === "claimed" && generation === job.questionContinuation.generation && answer?.continuation === askedRunId && Number.isSafeInteger(answer.startedAt)) {
+					const back = await store.wake({ id, generation, runId: askedRunId, undo: answer.startedAt, continuation: typeof job.recoveryOf === "string" && job.recoveryOf !== "" ? job.recoveryOf : job.id });
+					return back.ok === true ? { busy: true } : back.error ? { error: back.error } : decided;
+				}
+			}
 			if (decided.withdraw) {
 				const withdrawn = await store.withdraw({ id: decided.withdraw.id, cause: "policy", generation: decided.withdraw.generation });
 				if (withdrawn.error) return { error: withdrawn.error };
@@ -646,13 +670,14 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		 * comment), `failed` a reason when an ask could not be saved. `saved` false (issue #1470): the conversation of a resume-mode
 		 * run could not be kept, so its question is asked as one without a conversation, whose answer starts the trigger's next run
 		 * with the question and the answer as its input, and the record says so (`asker.unsaved`). `sessionUntil` is when a kept one
-		 * goes (the session store's), which a To do's hold may not pass.
+		 * goes (the session store's), which a To do's hold may not pass. `waits` (issue #1567): the run waits paused in its sandbox, so its
+		 * question is one an answer starts a run for, in either mode: that run is queued as ever, and takes the answer where the sandbox does not.
 		 */
-		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, saved = true, sessionUntil = null, queue = null } = {}) {
+		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, saved = true, waits = false, sessionUntil = null, queue = null } = {}) {
 			const out = { question: null, opened: null, superseded: [], withdrawn: [], failed: null };
 			const asks = askModeOf(job);
 			const unsaved = asks === "resume" && saved === false;
-			const mode = unsaved ? "fresh" : asks;
+			const mode = unsaved || waits ? "fresh" : asks;
 			const item = questionItemOf(job);
 			if (!item || typeof job.flow !== "string") return out;
 			let ask = handoff?.ask ?? null;
@@ -732,6 +757,34 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				return none;
 			}
 		},
+
+		/**
+		 * Issue #1567: whether the run that asked `record`, and waits paused, may go on with its answer: `{ ok: true }` where the
+		 * automation that asked is there, on and made of what it was when it asked (`asker.run`, issue #1542); `{ wait: true }` where the
+		 * file cannot be read now; else `{ why: "changed" }`. Stricter than the queued run's own check, which runs under the
+		 * automation as it is now: this one goes on under what it was started with.
+		 */
+		async mayWake(record) {
+			const asked = record.asker?.run;
+			const policy = await policyOf(checkPolicy, record);
+			if (policy.newer || policy.unavailable) return { wait: true };
+			return policy.ok && policy.entry && asked !== undefined && askerRunDigest(policy.entry) === asked ? { ok: true } : { why: "changed" };
+		},
+
+		/** Issue #1567: the paused run `runId` takes the answer to its own question: the undo of that, or null where the queued run has it, or nobody could say. */
+		async wake({ record, runId }) {
+			const continuation = record.answer?.continuation;
+			const taken = await store.wake({ id: record.id, generation: record.generation, runId });
+			if (taken.ok !== true) return null;
+			return async () => {
+				const back = await store.wake({ id: record.id, generation: record.generation, runId, undo: taken.record.answer.startedAt, continuation });
+				if (back.ok !== true) log("question_wake_kept", { code: back.error ?? back.refused ?? "unknown" });
+				return back.ok === true;
+			};
+		},
+
+		/** Issue #1567: what that run is told of its answer, for `answerToldText`: `{ question, words }`. */
+		told: (record) => ({ question: questionEventBlock(record), words: answerWords(record) }),
 
 		/** In resume mode: the run `runId` resumed the transcript `askedRunId` parked, so that run's question is closed. */
 		async resumed({ job, askedRunId, runId } = {}) {

@@ -109,3 +109,15 @@ test("a loop restarted after local pause remains supervised", async () => {
 	await w.run(); await turn();
 	assert.deepEqual(f.failures, [{ role: "shared", reason: "loop-ended" }]);
 });
+
+test("issue #1567: a job that left its slot is no active one, and its end takes off nothing more", async () => {
+	const f = fixture(), { w } = f.make();
+	const jobs = [w.processFn("waits", "t"), w.processFn("runs", "t")];
+	assert.equal(f.snapshot()[0].active, 2);
+	f.supervisor.leftSlot("shared");
+	f.supervisor.leftSlot("nobody");
+	assert.equal(f.snapshot()[0].active, 1);
+	await Promise.all(jobs);
+	assert.equal(f.snapshot()[0].active, 0);
+	await w.close();
+});

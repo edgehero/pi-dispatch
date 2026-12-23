@@ -157,11 +157,18 @@ export const TODO_GIVEN_BACK_COMMENT = "The run that was to go on with this repo
  * question's, it names no key and no label (model text): the request's own summary on the forge says them.
  */
 export const APPROVAL_CHOICE_COMMENT = "Approval requested. Reply /approve, /decline followed by an optional reason, /choose and one of the keys the request names, or ask a question. A named choice continues the run with that choice and approves nothing. Only an authorized reply can continue the saved run.";
+/** Issue #1567: `question-answered`, where the run that asked waits paused or has just gone on: which of the two it is is not known yet as this is posted. */
+export const QUESTION_ANSWERED_PAUSED_COMMENT = "Answer received. The run that asked the question still waits in its sandbox and goes on with it, or, where it cannot, a new run of the same flow starts with it. This reply started no other work and spent nothing.";
+/**
+ * Issue #1567: what stands behind the opening comment of a question whose sandbox waits paused. The sentences before it speak of a new
+ * run, which is what the answer starts where the wait is over, so this says when it does not.
+ */
+export const QUESTION_WAITS_COMMENT = "Its sandbox is paused and waits for a while: an answer that comes in time goes to this same run instead of a new one.";
 /** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept, `set` for one that asked several questions at once (issue #1566). */
-export function questionOpenComment(options, { unsaved = false, set = false } = {}) {
+export function questionOpenComment(options, { unsaved = false, waits = false, set = false } = {}) {
 	const opening = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
 	const text = set && options === "free-text" ? `${opening} ${QUESTION_SET_COMMENT}` : opening;
-	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : text;
+	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : waits ? `${text.replace(" and ended.", " and waits.")} ${QUESTION_WAITS_COMMENT}` : text;
 }
 
 /**
