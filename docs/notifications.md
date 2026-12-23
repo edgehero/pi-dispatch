@@ -29,6 +29,8 @@ failure comment exists on the issue", REQ-JOB-STATUS-COMMENTS):
 |---|---|
 | a worker shutdown stopped the run | `Stopped: the worker ended this run before it finished ... Not retried.` |
 | a limit stopped the run ([job limits](job-limits.md)): nothing happened for its idle limit (`idle`), the AI took no step for its stall limit (`stalled`), or it reached its time limit (`max-minutes`) | `Stopped: nothing happened in this run for its idle limit ...`, `Stopped: the AI took no step in this run for its stall limit ...` or `Stopped: this run reached its time limit. ...`, each ending `Not retried.` |
+| the machine stopped answering, or its disk was full, while the job ran | `Interrupted by the machine it ran on, not by this task: ...`, and it runs once more by itself where the machine did cut it short ([sizing](sizing.md#when-docker-stops-while-a-job-runs)) |
+| that job does not run again: nothing shows it was cut short, a day went by, or a person cancelled it | `Failed: the machine this job ran on ...`, or `Cancelled while it waited for its machine. ...` |
 | the operator cancelled the run (`pi-dispatch cancel`) | `Stopped: the operator cancelled this run. ... Not retried.` |
 | the run ended inside the container (turn or token budget, an in-container config refusal, exit 2), for every runner reason except the ones named below | `Stopped: the run ended inside the container before finishing ... Not retried.` |
 | the AI provider refused the key as an authentication or permission error (exit 2, reason `provider-auth-refused`): a bad or revoked key, or a key that may not use this model or route | `Stopped: the AI provider refused this worker's credentials or access (an authentication or permission error). The operator needs to check the provider key and what it is allowed to use. Not retried.` |
@@ -88,8 +90,8 @@ arguments:
 
 - `outcome` is `failed` (final infrastructure failure) or `policy` (a worker abort or an in-container
   policy stop).
-- `jobId` is `host-disk`, and no job, when a machine stops taking jobs because its disk is nearly full: once, with
-  `failed disk-critical` ([a machine keeps its own disk free](sizing.md#a-machine-keeps-its-own-disk-free)).
+- `jobId` is `host-disk-` and the disk (`jobs`, `sandboxes`, `logs`, `artifacts`, `checkpoints`, `docker` or `podman`), and no job, when a
+  machine stops taking jobs because that disk is nearly full: at most once a day for a disk, with `failed disk-critical` ([a machine keeps its own disk free](sizing.md#a-machine-keeps-its-own-disk-free)).
 - `reason` is a fixed token, never a message: `worker-abort`, `runner-policy`, `provider-auth-refused`
   (the AI provider refused the key as an authentication or permission error: the key is bad, revoked, or
   not allowed this model or route, and every job fails the same way until the operator fixes it),
