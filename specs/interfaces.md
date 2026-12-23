@@ -12906,8 +12906,9 @@ reader (`readOutboxFile`: a regular file, never a link, at most its bound) on th
   restore accepts); `maxTranscriptBytes` 256 MiB, the transcript copy's `offset` (`transcript-too-large`; far above a
   real pi session, whose JSONL is tens of MiB, half the byte cap, and with two checkpoints kept it bounds one run's
   transcripts to 512 MiB); `maxStoreBytes` 20 GiB for the whole root, every run together, plus the transcript about
-  to be copied (`store-full`); free disk at least twice `maxNewBytes` plus that transcript AND at least 5% of the
-  volume, from `statfs` (`disk-low`, also when `statfs` fails);
+  to be copied (`store-full`); free disk at least that transcript, twice the new bytes once they
+  are counted, and `minFree` of the volume, half of what a new job needs (`checkpointFloor`: 2.5% or 5 GB, whichever is less,
+  issue #1422), from `statfs` (`disk-low`, also when `statfs` fails);
   `snapshotTimeoutMs` 60 s per prime, snapshot or restore; `gitTimeoutMs` 60 s per git spawn; `ttlMs` 7 days for the
   sweep; `lockStaleMs` 1 hour; `repackEvery` 20. Fixed: a link target of 1 to 4096 bytes, a path of at most 4096
   bytes and 64 segments, a segment of at most 255 bytes.
@@ -18247,21 +18248,31 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 - **Contract (#1422, NEW 2026-12-23)**, all of one machine and in the `host:*` family. Percentages, bytes and closed words;
   never a path.
 - **`host:disk:<host>`** (JSON, 15 minutes, at most 16 KiB, `parseDiskRecord`): `{ v: 1, at, settings: { low, critical,
-  cacheHours }, state, hold, volumes, usage, images, last }`. `state`: `ok`, `low`, `cleaning`, `nothing-left`, `not-read`,
+  lowGb, criticalGb, cacheHours }, state, hold, volumes, usage, images, last }`. `state`: `ok`, `low`, `cleaning`, `nothing-left`, `not-read`,
   `off`. `hold`: null or `{ cause: "disk", scope: "host", reason: "disk-critical", since, volumes }`. `volumes`: `{ id, read, free,
-  total }` of `jobs`, `sandboxes`, `logs`, `artifacts`, `docker`, `podman`. `usage`: `{ id, bytes, removable }` of
+  total }` of `jobs`, `sandboxes`, `logs`, `artifacts`, `checkpoints`, `docker`, `podman`. `usage`: `{ id, bytes, removable }` of
   `build-cache`, `sandboxes`, `job-images`, `run-files`, `valkey`, `docker-other`, null for one not read. `images`:
   `{ remove: [{ name, why }], more, kept }`, at most 32 named, `kept` counted by reason. A reader drops what it does not know.
-- **`host:retry:<host>`** (hash, 35 days, at most 200): the jobs that wait for this machine, `<queue> <id>` to `{ v: 1, queue, id,
-  attemptsMade, at, cause, container, venue, slotKept, reason }`, `cause` `docker-not-answering` or `disk-full`.
-  **`host:retried:<queue>:<id>`** (35 days) is the claim, written with it. **`host:retry-slot:<queue>:<id>`** (35 days) the attempt
-  that carries the lost one's run slot. **`host:ran:<queue>:<id>`** (2 days) `{ host, slot }`. **`host:fault:<host>`** (15
-  minutes) `{ at, cause }`.
+- **`host:disk-held:<host>`** (JSON, 2 days, `parseDiskHeld`): `{ since, volumes, noticed }`, the hold that outlives its worker (`since`
+  null where there is none) and, by disk, when its notice was sent.
+- **`host:retry:<host>`** (hash, 35 days, at most 200): the jobs that wait for this machine, `<job>` to `{ v: 1, host, queue, id, born,
+  attemptsMade, at, began, cause, container, venue, slotKept, reason, proven, going?, cancelled? }`, `cause`
+  `runtime-not-answering` or `disk-full`, `<job>` the queue, the id and the time it was made (`<queue>:<id>:<ms>`).
+  **`host:retried:<job>`** (35 days) is the claim, written with it. **`host:retry-slot:<job>`** (35 days) the attempt
+  that carries the lost one's run slot. **`host:ran:<job>`** (2 days) `{ host, slot, at }`. **`host:fault:<host>`** (15
+  minutes) `{ at, part }`, `part` a venue or `disk`.
+- **The run record's `hostWait`** (`INT-RUN-HISTORY-FILE-CONTRACT`), one of the two causes, after `lacks`: CONDITIONAL, only on a
+  failed last attempt that waits for its machine, and gone from the record once the job ends. An earlier reader ignores it.
+- **On Docker itself**: one empty volume a deployment, `pi-dispatch-images-<by>-<random>`, with the labels `dev.pi-dispatch.deployment`
+  (who says it), `dev.pi-dispatch.image-list` (the folder whose list it is), `dev.pi-dispatch.images-named` and
+  `dev.pi-dispatch.images-recorded` (image ids without `sha256:`, comma separated). A label that does not read means no image goes.
 - **`.pi-dispatch-images.json`** in the deployment folder (0600, whole or not at all): `{ version: 1, images: { <image id>: { by, family,
   release, at, tags } } }`, `by` `pulled` or `adopted`, at most 500. A file that is newer or does not read marks nothing.
-- **`pi-dispatch status`** gains `diskHolds`, `[{ host, reason, since, volumes }]`, absent where no machine holds, null where not
-  read, and one line on stderr for each.
-- **`PI_ON_FAILURE`** is called once for a hold: `host-disk failed disk-critical <host>`.
+- **`pi-dispatch status`** gains `diskHolds`, `[{ host, reason, since, volumes, text }]`, absent where no machine holds, null where not
+  read, and one line on stderr for each. `text` names the disks and how much of each is free, in words for any viewer.
+- **The console's snapshot** (`/api/state`): a holding machine's `consumerHealth` has `hold: { cause, since, volumes, text }`, and the
+  state `held` where its consumers are well otherwise.
+- **`PI_ON_FAILURE`** is called at most once a day for a disk: `host-disk-<volume> failed disk-critical <host>`, `<volume>` one of the names above.
 - **Traces to**: `REQ-DISK-KEEPS-ITSELF-FREE`, `REQ-HOST-FAULT-RUNS-AGAIN-ONCE`.
 
 ## INT-HOST-REQUESTS
@@ -23868,3 +23879,4 @@ is said before a run draws it.
 | 2026-12-23 (#1308, what became of a run's work) | **`INT-RUN-OUTCOME` NEW**: the keys under `outcome:`, the record, its look jobs and the report. **`INT-WORK-RECORD` AMENDED**: `pr` gains `openedAt`, `mergedAt`, `mergeCommit` and `changedFiles`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run` gains `outcome`. Job data version 28, not released yet, also covers the kind `outcome`. **UNCHANGED, checked**: `INT-RUN-HISTORY-FILE-CONTRACT` (a run's record is the same to the byte), `INT-MERGE-GATE-STATE` (read, its shape as it was), `INT-TOUCH-INDEX`. |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`INT-RUN-OUTCOME` AMENDED**: how `after` is read, with GitHub's timeline beside the full SHA for a merge commit, which stays the first rule; a late look adds only its requests; what makes a cost or a history partial. The record's fields and version are UNCHANGED. |
 | 2026-12-23 (#1422, a machine keeps its own disk free) | **`INT-HOST-DISK` NEW**: the machine's disk record, the jobs that wait for their machine, the image record, `status`' `diskHolds` and the notice. **`INT-HOST-REQUESTS` AMENDED**: `disk-clean` and `image-adopt`. |
+| 2026-12-23 (#1422, after two reviews; the owner's decision of 23 December) | **`INT-HOST-DISK` AMENDED**: the two GB settings, `host:disk-held:<host>`, keys of one job and its proof, the cause named `runtime-not-answering`, the volume a deployment says its images on, the console's `hold`, and a notice that names its disk. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional `hostWait`. **`INT-WORKSPACE-CHECKPOINT-STORE` AMENDED**: what a checkpoint leaves free follows the hold's limit in bytes. |
