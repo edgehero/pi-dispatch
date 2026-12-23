@@ -22699,22 +22699,25 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
   ```
   { "id": "<32 lowercase hex>", "op": "list", "limit": <1..100>, "after"?: { "at": "<ISO time>", "run" | "resident": "<whose>", "name": "<name>" }, "operator"?: true }
   ```
-  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": <bool>, "unread": <int> } }`. An entry is
-    `{ "run" | "resident", "name", "size", "type", "at", "until" }`: whose file it is, its name, its size and type as the
+  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": false | "older" | "any", "unread": <int> } }`.
+    An entry is `{ "run" | "resident", "name", "size", "type", "at", "until" }`: whose file it is, its name, its size and type as the
     manifest says them, `at` when it was kept (a run's `createdAt`, a resident's file's `changedAt`) and `until` its
     `keepUntil`, null where none is set. A resident's file that its resident no longer holds also says `"left": true`; one
     a run's request named says `"request": true`. Never a digest, so a list alone asks for no chunk, and never a path, a
     folder's name, a drop count, or a word on a file the asker may not see. `more` says entries past this page exist, `cut`
-    that the host stopped at a bound below, so what it lists may not be all it keeps, and `unread` counts the folders whose
-    manifest it could not take. No store at all is an empty list: that host kept nothing.
+    that the host stopped at a bound below, so what it lists may not be all it keeps: `"older"` where it looked at every
+    folder and read the newest, so what is missing is of older folders, `"any"` where it did not look at them all, or left
+    out a resident's, so any file can be missing, the newest too. `unread` counts the folders whose manifest it could not
+    take. No store at all is an empty list: that host kept nothing.
   - **Order and paging**: `at` newest first, then whose (`resident:<name>` before `run:<id>`, by the letters), then the
     name. `after` is the last entry a reader holds, and the page starts at the first entry behind it, so a file kept
     meanwhile moves no page and one that went skips nothing. Stateless as the rest: each page reads the store again.
-  - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 20000 names of the store looked at (`NAMES_MAX`),
-    the 2000 newest folders by their own time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of
-    manifests in all (`BYTES_MAX`), each manifest within its own 256 KiB. One list at a time a host
-    (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the next is `host-busy`, so a list never holds every slot a
-    download needs. A page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
+  - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 100000 names of the store looked at (`NAMES_MAX`)
+    within 2.5 seconds (`LOOK_MS`), each by its name and its folder's own time with no file opened, since a directory gives
+    its names in no order of time (100000 took half a second where measured, 20000 a fifth), then the 2000 newest folders by
+    that time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of manifests in all (`BYTES_MAX`), each
+    manifest within its own 256 KiB. One list at a time a host (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the
+    next is `host-busy`, so a list never holds every slot a download needs. A page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
   - **How the host reads it**: it names every folder itself, from its own store. A run's folder is one whose name
     `ARTIFACT_RUN_DIR_RE` takes, a resident's one under `.residents/` that `residentPagesDirOf` takes, so a folder being
     written or removed (`.tmp-`, `.reap-`), a folder change and anything else are passed by. Each is held to the rules
@@ -23794,3 +23797,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1271, the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**: NEW bullet "The list", `op: "list"`: what a host keeps, newest first, a page of entries behind the last one held; its bounds, its order, that the host names every folder itself, that a file a request named is left out whole unless an operator asks, and that an earlier worker reads as `host-earlier`. "Never crosses it" says entries cross and a folder's name does not. The manifest and chunk requests are byte for byte what they were; no key, record, store or version changes. |
+| 2026-12-23 (#1271, the review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: `cut` is `false`, `"older"` or `"any"` where it was a boolean, since past a bound on names the newest file could be missing and the page said the oldest; `NAMES_MAX` 100000 (was 20000), and NEW `LOOK_MS`, 2.5 seconds. The reader refuses any other word. Nothing else of the answer changes, and no key, record, store or version. |

@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { artifactLimitsOf, collectArtifacts } from "../src/artifacts.mjs";
 import {
-	ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_REPLY_MAX,
+	ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_LOOK_MS, ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_REPLY_MAX,
 	ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_MAX, ARTIFACTS_REQUEST_PREFIX, keptOrder, listKeptFiles, readHostArtifactsList, readHostArtifactsManifest, serveArtifacts,
 } from "../src/artifacts-channel.mjs";
 import { serveArtifacts as serve563 } from "./fixtures/artifacts-5.6.3/artifacts-channel.mjs";
@@ -96,7 +96,7 @@ const served = async (store, fn, extra = {}) => {
 };
 
 test("the list's bounds are pinned by their numbers", () => {
-	assert.deepEqual([ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY], [100, 20000, 2000, 33554432, 1]);
+	assert.deepEqual([ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_LIST_LOOK_MS, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY], [100, 100000, 2500, 2000, 33554432, 1]);
 });
 
 test("a store the real collector wrote is listed over the channel: whose, name, size, type, when kept and until when, and nothing else", async () => {
@@ -230,19 +230,65 @@ test("a huge store ends at each bound and says so, the newest kept: names, folde
 	};
 	const folders = fake(ARTIFACTS_LIST_FOLDERS_MAX + 5);
 	const a = await listKeptFiles({ fs: folders.fs, storeDir: "/s", limit: 3 });
-	assert.deepEqual([a.entries.map((e) => e.run), a.more, a.cut, folders.opened.length], [["r0", "r1", "r2"], true, true, ARTIFACTS_LIST_FOLDERS_MAX]);
+	assert.deepEqual([a.entries.map((e) => e.run), a.more, a.cut, folders.opened.length], [["r0", "r1", "r2"], true, "older", ARTIFACTS_LIST_FOLDERS_MAX]);
 	assert.ok(!folders.opened.includes(ARTIFACTS_LIST_FOLDERS_MAX), "what the bound leaves out is the oldest");
 	const whole = await listKeptFiles({ fs: fake(ARTIFACTS_LIST_FOLDERS_MAX).fs, storeDir: "/s", limit: 3 });
 	assert.equal(whole.cut, false, "a store at the bound was read whole");
 	const bytes = fake(200, 256 * 1024 - 400);
 	const b = await listKeptFiles({ fs: bytes.fs, storeDir: "/s", limit: 100 });
-	assert.equal(b.cut, true);
+	assert.equal(b.cut, "older");
 	assert.ok(bytes.got.bytes <= ARTIFACTS_LIST_BYTES_MAX && bytes.got.bytes > ARTIFACTS_LIST_BYTES_MAX - 256 * 1024, `at most 32 MiB of manifests: ${bytes.got.bytes} read`);
 	const looked = new Set();
 	const names = fake(ARTIFACTS_LIST_NAMES_MAX + 1);
 	const c = await listKeptFiles({ fs: { ...names.fs, lstat: (p) => { looked.add(p); return names.fs.lstat(p); } }, storeDir: "/s", limit: 1 });
-	assert.equal(c.cut, true);
+	assert.equal(c.cut, "any", "one past the bound was not looked at, and it can be the newest");
 	assert.ok(looked.size <= ARTIFACTS_LIST_NAMES_MAX + 2, "no name past the bound is looked at");
+});
+
+test("a list looks at every folder's time before it reads one, and says \"any\" where it could not", async () => {
+	/** A store in this fs alone: `names` in the folder's own order, each with its time; `slow` runs at each look. */
+	const store = (names, times, slow = () => {}) => {
+		const opened = [];
+		return { opened, fs: {
+			async lstat(p) {
+				const name = p.split("/").at(-1);
+				if (p.endsWith(".residents") && !names.some((n) => times.resident?.has(n))) throw Object.assign(new Error("no"), { code: "ENOENT" });
+				if (p !== "/s" && name !== ".residents") slow();
+				return { isDirectory: () => true, isSymbolicLink: () => false, mtimeMs: times.at(name) ?? 0 };
+			},
+			async opendir(p) { return (async function* () { for (const name of names) if ((times.resident?.has(name) ?? false) === p.endsWith(".residents")) yield { name }; })(); },
+			async open(p) {
+				const name = p.split("/").at(-2);
+				opened.push(name);
+				const own = times.resident?.has(name) ? { v: 1, resident: name, files: [file("p.txt", { changedAt: iso(T0 - MIN), leftAt: null, keepUntil: null })], dropped: {} } : { v: 1, jobId: name, createdAt: iso(times.at(name)), keepUntil: null, files: [file("f.txt")], dropped: {} };
+				const text = Buffer.from(JSON.stringify(own));
+				return { stat: async () => ({ isFile: () => true, size: text.length }), read: async (b, off, len, pos) => ({ bytesRead: text.copy(b, off, pos, Math.min(text.length, pos + len)) }), close: async () => {} };
+			},
+		} };
+	};
+	const at = (name) => (name === "newest" ? T0 + MIN : T0 - Number(name.slice(1)) * MIN);
+	// The newest folder first, last and in the middle of 25000 names: found wherever the directory gives it.
+	const many = Array.from({ length: 25_000 }, (_, i) => `r${i}`);
+	for (const place of [0, 12_500, 25_000]) {
+		const s = store(many.toSpliced(place, 0, "newest"), { at });
+		const got = await listKeptFiles({ fs: s.fs, storeDir: "/s", limit: 2 });
+		assert.deepEqual([got.entries.map((e) => e.run), got.cut, s.opened.length], [["newest", "r0"], "older", ARTIFACTS_LIST_FOLDERS_MAX], `at ${place}`);
+	}
+	// The look has a time of its own: past it the list goes on with what it saw, and says any file may be missing.
+	let clock = 0;
+	const late = store([...many.slice(0, 100), "newest"], { at }, () => { clock += 100; });
+	const slow = await listKeptFiles({ fs: late.fs, storeDir: "/s", limit: 5, now: () => clock });
+	assert.equal(slow.cut, "any");
+	assert.ok(slow.entries.length === 5 && !slow.entries.some((e) => e.run === "newest"));
+	assert.equal(late.opened.length, 32, "at 100 ms a look, 16 at once, the time was up after the second lot");
+	const quick = await listKeptFiles({ fs: store([...many.slice(0, 100), "newest"], { at }).fs, storeDir: "/s", limit: 1, now: () => clock });
+	assert.deepEqual([quick.entries[0].run, quick.cut], ["newest", false]);
+	// Residents' folders are read first, so where they fill the bound a run is left out however new it is.
+	const residents = Array.from({ length: ARTIFACTS_LIST_FOLDERS_MAX + 1 }, (_, i) => `a${i}`);
+	const full = store([...residents, "newest"], { at: (n) => (n === "newest" ? T0 + MIN : T0), resident: new Set(residents) });
+	assert.equal((await listKeptFiles({ fs: full.fs, storeDir: "/s", limit: 1 })).cut, "any");
+	const fits = store([...residents.slice(1), "newest"], { at: (n) => (n === "newest" ? T0 + MIN : T0), resident: new Set(residents.slice(1)) });
+	assert.equal((await listKeptFiles({ fs: fits.fs, storeDir: "/s", limit: 1 })).cut, "older", "one run was left out, and every resident was read");
 });
 
 test("a page of the longest entries fits a reply many times over, and a request with the longest cursor fits its bound", async () => {
@@ -327,6 +373,7 @@ test("an answer that breaks one rule is refused whole; another shape is ignored;
 		["a size below zero", list([e("a", { size: -1 })])],
 		["a time that is none", list([e("a", { at: "2026-13-45T99:00:00Z" })])],
 		["a count below zero", list([], { unread: -1 })],
+		...[true, "newer", null, undefined].map((cut) => [`a bound of no known word: ${cut}`, list([], { cut })]),
 		["no list at all", { list: null }],
 	]) assert.deepEqual(await read(reply, args ?? {}), unreadable, why);
 	assert.deepEqual(await read({ list: { entries: [] }, host: "worker-b" }), { error: "host-unavailable" }, "a shape no answer has");

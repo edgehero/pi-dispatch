@@ -36,9 +36,11 @@
  * THE LIST (issue #1271): what this host keeps, newest first, a page of entries at a time, for the console's Kept pages. The
  * one request with no subject. The host names every folder itself, from its own store, and holds each to the rules above;
  * an entry says whose file it is, its name, size and type, when it was kept and until when, never a digest or a path. It is
- * bounded in names looked at, folders read, bytes read and entries sent, and says when it stopped at a bound (`cut`) and
- * how many folders it could not take (`unread`). A file a request named is left out whole unless the request says
- * `operator: true`, and nothing in the answer tells that one was. An earlier host answers `invalid-request` (`host-earlier`).
+ * bounded in names looked at and the time that takes, folders read, bytes read and entries sent. `cut` says which bound it
+ * stopped at: `"older"` where it looked at every folder and read the newest, `"any"` where it did not look at them all, so the
+ * newest can be missing too. `unread` says how many folders it could not take. A file a request named is left out whole
+ * unless the request says `operator: true`, and nothing in the answer tells that one was. An earlier host answers
+ * `invalid-request` (`host-earlier`).
  *
  * A LEAF: node builtins and `artifacts-record.mjs` only, so the console imports the readers without the worker.
  */
@@ -58,13 +60,17 @@ export const ARTIFACTS_CHUNK_BYTES = 192 * 1024;
 export const ARTIFACTS_REPLY_MAX = 256 * 1024 + 1024;
 /** Requests one host serves at once; the next is answered `host-busy`. */
 export const ARTIFACTS_HOST_CONCURRENCY = 4;
-/** The list's bounds (issue #1271): entries a page, names looked at, folders read, bytes of manifests read, lists at once. */
+/**
+ * The list's bounds (issue #1271): entries a page, names looked at and for how long, folders read, bytes of manifests read,
+ * lists at once. A look is a folder's name and its own time, no file opened: 100000 took half a second where measured.
+ */
 export const ARTIFACTS_LIST_MAX = 100;
-export const ARTIFACTS_LIST_NAMES_MAX = 20_000;
+export const ARTIFACTS_LIST_NAMES_MAX = 100_000;
+export const ARTIFACTS_LIST_LOOK_MS = 2500;
 export const ARTIFACTS_LIST_FOLDERS_MAX = 2000;
 export const ARTIFACTS_LIST_BYTES_MAX = 32 * 1024 * 1024;
 export const ARTIFACTS_LIST_CONCURRENCY = 1;
-/** Manifests one list reads side by side. */
+/** Folders one list looks at, and manifests it reads, side by side. */
 const ARTIFACTS_LIST_AT_ONCE = 16;
 /** How long a reader waits for one reply unless told otherwise. */
 export const ARTIFACTS_READ_MS = 5000;
@@ -208,60 +214,59 @@ async function manifestOf(fs, storeDir, req, budget = null) {
 	}
 }
 
-/** Up to `max` names of folder `path`, and whether there were more; no names where nothing is there. */
-async function namesOf(fs, path, max) {
-	let dir;
-	try {
-		dir = await fs.opendir(path);
-	} catch (e) {
-		if (isMissing(e)) return { names: [], more: false };
-		throw e;
-	}
-	const names = [];
-	// The loop closes the folder however it ends.
-	for await (const entry of dir) {
-		if (names.length >= max) return { names, more: true };
-		names.push(entry.name);
-	}
-	return { names, more: false };
-}
-
 /**
  * What the store at `storeDir` keeps, newest first (issue #1271): `{ entries, more, cut, unread }`, at most `limit` entries
  * behind `after` (`keptOrder`), the files a request named only for `operator`. The host's side of a list, and how a console
  * reads the store on its own machine, so the two are held to one set of rules. Throws where the store itself is no
  * plain folder or cannot be listed.
  */
-export async function listKeptFiles({ fs = fsPromises, storeDir, limit = ARTIFACTS_LIST_MAX, after = null, operator = false }) {
+export async function listKeptFiles({ fs = fsPromises, storeDir, limit = ARTIFACTS_LIST_MAX, after = null, operator = false, now = () => performance.now() }) {
 	const out = { entries: [], more: false, cut: false, unread: 0 };
 	const root = await plainFolder(fs, storeDir);
 	if (root === null) return out;
 	if (!root) throw new Error("the artifacts store is no plain folder");
+	const until = now() + ARTIFACTS_LIST_LOOK_MS;
 	let looked = 0;
 	const foldersOf = async (at, subjectOfName) => {
-		const { names, more } = await namesOf(fs, at, ARTIFACTS_LIST_NAMES_MAX - looked);
-		looked += names.length;
-		if (more) out.cut = true;
-		const folders = [];
-		for (const name of names) {
-			const subject = subjectOfName(name);
-			if (subject === null) continue;
-			let st;
-			try { st = await fs.lstat(join(at, name)); } catch (e) { if (!isMissing(e)) out.unread++; continue; }
-			if (st.isDirectory()) folders.push({ name, subject, mtimeMs: st.mtimeMs });
-			else if (st.isSymbolicLink()) out.unread++;
+		let dir;
+		try { dir = await fs.opendir(at); } catch (e) {
+			if (isMissing(e)) return [];
+			throw e;
 		}
-		// The newest folder first: its own time is when it was written, so a bound leaves the oldest out.
-		return folders.sort((a, b) => b.mtimeMs - a.mtimeMs);
+		const folders = [];
+		let batch = [];
+		const time = async () => {
+			await Promise.all(batch.map(async ({ name, subject }) => {
+				let st;
+				try { st = await fs.lstat(join(at, name)); } catch (e) { if (!isMissing(e)) out.unread++; return; }
+				if (st.isDirectory()) folders.push({ name, subject, mtimeMs: st.mtimeMs });
+				else if (st.isSymbolicLink()) out.unread++;
+			}));
+			batch = [];
+		};
+		// Every folder's time before any manifest: a folder's names come in no order of time, so one not looked at can be the
+		// newest. The loop closes the folder however it ends.
+		for await (const { name } of dir) {
+			if (looked >= ARTIFACTS_LIST_NAMES_MAX || now() >= until) { out.cut = "any"; break; }
+			looked++;
+			const subject = subjectOfName(name);
+			if (subject !== null && batch.push({ name, subject }) >= ARTIFACTS_LIST_AT_ONCE) await time();
+		}
+		await time();
+		// The newest folder first: its own time is when it was written, so a bound on what is read leaves the oldest out.
+		return folders.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.name < b.name ? -1 : 1));
 	};
 	const residentsDir = join(storeDir, RESIDENT_PAGES_STORE);
 	const residents = await plainFolder(fs, residentsDir);
 	if (residents === false) out.unread++;
+	const pages = residents ? await foldersOf(residentsDir, (name) => (residentPagesDirOf(name) === null ? null : { resident: name })) : [];
 	const folders = [
-		...(residents ? await foldersOf(residentsDir, (name) => (residentPagesDirOf(name) === null ? null : { resident: name })) : []),
+		...pages,
 		...await foldersOf(storeDir, (name) => (ARTIFACT_RUN_DIR_RE.test(name) ? { folder: name } : null)),
 	];
-	if (folders.length > ARTIFACTS_LIST_FOLDERS_MAX) out.cut = true;
+	// Folder `n` was not read. Residents' folders stand first, so where one of those is left out every run's is, the newest too.
+	const leftOut = (n) => { if (out.cut !== "any") out.cut = n < pages.length ? "any" : "older"; };
+	if (folders.length > ARTIFACTS_LIST_FOLDERS_MAX) leftOut(ARTIFACTS_LIST_FOLDERS_MAX);
 	const budget = { left: ARTIFACTS_LIST_BYTES_MAX };
 	let kept = [];
 	// The last entry of a page that was cut to its size: nothing behind it can be on the page, so nothing behind it is held.
@@ -279,7 +284,7 @@ export async function listKeptFiles({ fs = fsPromises, storeDir, limit = ARTIFAC
 		const found = await Promise.all(batch.map(({ subject }) => manifestOf(fs, storeDir, subject, budget)));
 		for (const [n, { manifest, missing, spent }] of found.entries()) {
 			const { subject } = batch[n];
-			if (spent) { out.cut = true; continue; }
+			if (spent) { leftOut(i + n); continue; }
 			if (missing) continue;
 			if (!manifest) { out.unread++; continue; }
 			for (const f of manifest.files) {
@@ -468,7 +473,7 @@ export async function readHostArtifactsManifest({ redis, host, jobId, resident, 
 function listOf(raw, { limit, after, operator }) {
 	const l = objectOf(raw);
 	if (l === null || !keysAre(l, ["entries", "more", "cut", "unread"]) || !Array.isArray(l.entries) || l.entries.length > limit) return null;
-	if (typeof l.more !== "boolean" || typeof l.cut !== "boolean" || !Number.isSafeInteger(l.unread) || l.unread < 0) return null;
+	if (typeof l.more !== "boolean" || ![false, "older", "any"].includes(l.cut) || !Number.isSafeInteger(l.unread) || l.unread < 0) return null;
 	const entries = [];
 	let last = after;
 	for (const raw of l.entries) {
