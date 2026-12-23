@@ -32,7 +32,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { partsHtml, waitWhy } from "../wait-words.mjs";
-import { triggerSandboxHosts } from "../trigger-sandbox.mjs";
+import { machinesFor, needWords, triggerSandboxHosts } from "../trigger-sandbox.mjs";
 import { automationOf, automationRowMissing, automationTabHref, automationTitle, noRowCard, props, tile, wfCard } from "./automation-page.mjs";
 import { canAct, changesOffered, costText, count, noChangeText, exactTimeHtml, hostsUnread, moneyHtml, outcomeCell, plural, runCost, schedulesShort, shownPath, timeHtml, waitingFloor } from "./common.mjs";
 import { fileRefused, fileTrouble } from "./config.mjs";
@@ -404,8 +404,22 @@ function machinesOf(view) {
   const fileVersion = Number.isSafeInteger(view?.data?.triggerGets?.fileVersion) ? view.data.triggerGets.fileVersion : 1;
   const defaults = view?.data?.triggerEditor?.defaults ?? {};
   const machines = triggerMachinesOf({ trigger: t, records, historyUnread, hostLoads, hosts, hostsUnread: hostsUnread(view?.data?.snapshot ?? null), budgets, defaults, defaultBackend: snapshot.defaultBackend ?? defaults.backend ?? null, fileRefused, fileVersion, retentionHours: d.sandbox?.retentionHours ?? 24, viewer: !operatorOf(view) });
-  const gets = triggerGetsOf({ trigger: t, records, historyUnread, hostLoads, liveHosts: hosts === null ? null : hosts.filter((h) => h.blessed !== false).map((h) => h.name), liveHostsUnread: hosts === null && hostsUnread(view?.data?.snapshot ?? null), defaults, fileRefused, fileVersion });
-  return { t, machines, gets };
+  const gets = triggerGetsOf({ trigger: t, records, historyUnread, hostLoads, liveHosts: hosts === null ? null : hosts.filter((h) => h.blessed !== false && h.lacksLabels === undefined).map((h) => h.name), liveHostsUnread: hosts === null && hostsUnread(view?.data?.snapshot ?? null), defaults, fileRefused, fileVersion });
+  return { t, machines, gets, place: machinesFor(t, snapshot) };
+}
+
+/**
+ * Issue #1321: which live machines can run its jobs, where it names a venue or a label, above what each of them gives a job. A
+ * machine that never said which venues it runs is said to be open, and then nothing is said to be impossible.
+ */
+function placeLine(place) {
+  if (place === null || place.serving.length + place.unsure.length + place.lacking.length === 0) return null;
+  const asks = listed(place.needs.map(needWords));
+  if (place.nobody) return html`${ui.badge("refused", "No live host can run this")} Its jobs ask for ${asks}, and ${place.lacking.length === 1 ? `${place.lacking[0]} does not have` : `none of ${listed(place.lacking)} has`} ${place.needs.length === 1 ? "it" : "them all"}. A job is refused before it spends anything.`;
+  const lacking = place.lacking.length === 0 ? "" : `; ${listed(place.lacking.map((name) => `${name} (no ${listed(place.lacks[name].map((need) => need.slice(2)))})`))} cannot`;
+  const unsure = place.unsure.length === 0 ? "" : `; whether ${listed(place.unsure)} can is not known, since ${place.unsure.length === 1 ? "its release does" : "their releases do"} not say which venues ${place.unsure.length === 1 ? "it runs" : "they run"}`;
+  const lead = place.serving.length === 0 ? "No live machine is known to run its jobs" : `${listed(place.serving)} can run its jobs`;
+  return html`${place.serving.length === 0 ? ui.badge("attention", "Not known") : ui.mark("ready")} ${lead}, which ask for ${asks}${lacking}${unsure}.`;
 }
 
 /** One cell's words, its mark and the line under it. */
@@ -462,7 +476,8 @@ export function historyBefore(view) {
 export function historyGets(view) {
   if (!drawn(view)) return null;
   if (agentOf(view)) return null;
-  const { t, machines: m, gets } = machinesOf(view);
+  const { t, machines: m, gets, place } = machinesOf(view);
+  const where = placeLine(place);
   const head = (r) => html`<th scope="row">${r.label}</th>`;
   const lastHead = m.lastRun === null ? MACHINES_WORDS.lastRun : html`${MACHINES_WORDS.lastRun}, ${span(m.lastRun)}`;
   const table = m.hosts.length === 0 && m.lastRun === null ? null : html`<div class="wt-wrap"><table class="wt wt--top"><thead><tr><th scope="col"></th><th scope="col">${MACHINES_WORDS.fileSays}</th>${m.hosts.map((h) => html`<th scope="col">${h}</th>`)}<th scope="col">${lastHead}</th></tr></thead><tbody>${m.rows.map((r) => html`<tr>${head(r)}<td>${cellHtml({ says: r.file.says, sub: r.file.sub ?? null }, { badge: r.file.badge ?? null })}</td>${r.cells.map((c) => html`<td>${cellHtml(c)}</td>`)}<td><span class="wt__v">${wordsHtml(r.last)}</span></td></tr>`)}</tbody></table></div>`;
@@ -475,7 +490,7 @@ export function historyGets(view) {
   const note = m.hosts.length === 0 ? null : sys(html`${wordsHtml(gets.hostsNote, { now: view.now ?? null })}`);
   const body = html`${table}${note}${acts.length > 0 ? html`<div class="tk__acts">${acts}</div>` : null}`;
   // A machine that would refuse its jobs is said on the line, before the fold, and opens it.
-  return wfCard({ title: MACHINES_WORDS.title, help: HISTORY_WORDS.getsHelp, body: foldHtml(getsLine(m), body, { sub: `${count(m.rows.length)} ${MACHINES_WORDS.kinds}`, open: m.line.kind === "refuses" }) });
+  return wfCard({ title: MACHINES_WORDS.title, help: HISTORY_WORDS.getsHelp, body: html`${where === null ? null : sys(where)}${foldHtml(getsLine(m), body, { sub: `${count(m.rows.length)} ${MACHINES_WORDS.kinds}`, open: m.line.kind === "refuses" })}` });
 }
 
 // ---- delete --------------------------------------------------------------------------------------------------------------------

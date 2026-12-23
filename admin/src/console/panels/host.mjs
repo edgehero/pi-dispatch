@@ -34,6 +34,7 @@ import {
   upgradeAskedLine, upgradeFold, upgradeOfferOf,
   hostHistoryUnread,
   HOSTS_UNREAD_TEXT,
+  hostDescriptionOf,
   hostsUnread,
   REGISTRY_PART_TEXT,
   PAUSED_UNKNOWN_TEXT, hostActiveGap, hostPartCase, hostQueueErrorsOf, hostQueueOf, registryPartText, unaskedQueuesText, unreadHostText, waitingFloor, waitingPausedUnread,
@@ -644,10 +645,16 @@ const timeText = (ms) =>
     ? new Date(ms).toISOString().slice(0, 16)
     : "unknown";
 
+/** Issue #1321: the row's labels, and its profiles alone: a venue it runs has its own row here. */
+const labelsOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("l:")).map((cap) => cap.slice(2));
+const profilesOf = (h) => (Array.isArray(h.caps) ? h.caps : []).filter((cap) => cap.startsWith("s:") || cap.startsWith("w:"));
 export const hostRow = card("Registry row", (h, v) =>
   h
     ? html`${ui.facts(
         [
+          // Issue #1321: what a person wrote about this machine and the labels it holds, each only where there is one.
+          ...(hostDescriptionOf(v, h.name) === null ? [] : [["Description", hostDescriptionOf(v, h.name)]]),
+          ...(labelsOf(h).length === 0 ? [] : [["Labels", html`${labelsOf(h).map((label) => html`<span class="code">${label}</span> `)}<span class="note">An automation that asks for a label runs only on a host that holds it.</span>`]]),
           [
             "Worker",
             html`<b>${h.version ?? "not published"}</b>${h.startedAt ? html`, started ${timeHtml(Number(h.startedAt))}` : null}<span class="note">pid ${h.pid ?? "not published"}</span>`,
@@ -693,7 +700,7 @@ export const hostRow = card("Registry row", (h, v) =>
           ],
           [
             "Profiles",
-            html`${Array.isArray(h.caps) && h.caps.length ? h.caps.map((cap) => html`<span>${cap.startsWith("s:") ? "secret" : cap.startsWith("w:") ? "wait" : "profile"} <span class="code">${cap.slice(2)}</span></span>`) : "No profiles published"}<span class="note">Jobs that need these profiles are routed to this host.</span>`,
+            html`${profilesOf(h).length ? profilesOf(h).map((cap) => html`<span>${cap.startsWith("s:") ? "secret" : cap.startsWith("w:") ? "wait" : "profile"} <span class="code">${cap.slice(2)}</span></span>`) : "No profiles published"}<span class="note">Jobs that need these profiles are routed to this host.</span>`,
           ],
           [
             "Matches the fleet",

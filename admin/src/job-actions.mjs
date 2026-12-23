@@ -623,6 +623,8 @@ function runFieldsOf(entry, flow, repo) {
     // Issue #1409: the thinking level the trigger asks for, as the filters carry it; each model the job runs on takes the
     // nearest level it has, so a console job thinks exactly as a receiver one does.
     ...(run.thinkingLevel !== undefined ? { thinkingLevel: run.thinkingLevel } : {}),
+    // Issue #1321: the labels its machine must hold, which `forgeQueueName` places the job by, as the receiver would.
+    ...(run.requires !== undefined ? { requires: run.requires } : {}),
     ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
     ...(run.maxTurns !== undefined ? { maxTurns: run.maxTurns } : {}),
@@ -670,8 +672,9 @@ function runFieldsOf(entry, flow, repo) {
 // carries it; a managed fork's chosen level is not a folder run's to keep.
 // Issue #1456: and the run's own turns and dollar cap, whatever they say. Dropped, a run started at 5 turns, or a chained child
 // under its parent's cap, ran again under the deployment's, which may be no limit at all.
+// Issue #1321: and the labels its machine must hold, so work that needs a gpu is refused on a machine without one again too.
 export function randomRerunFields(data) {
-  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}) };
+  const allowance = { ...(data.maxTurns !== undefined && data.maxTurns !== null ? { maxTurns: data.maxTurns } : {}), ...(data.maxCostUsd !== undefined && data.maxCostUsd !== null ? { maxCostUsd: data.maxCostUsd } : {}), ...(data.maxSubscriptionUsd !== undefined ? { maxSubscriptionUsd: data.maxSubscriptionUsd } : {}), ...(typeof data.thinkingLevel === "string" && data.fork === undefined ? { thinkingLevel: data.thinkingLevel } : {}), ...(Array.isArray(data.requires) ? { requires: data.requires } : {}) };
   if (data.modelSelection === undefined && data.auxiliaryModels === undefined) return allowance;
   return { ...(data.modelSelection !== undefined ? { modelSelection: data.modelSelection } : {}), ...(data.auxiliaryModels !== undefined ? { auxiliaryModels: data.auxiliaryModels } : {}), ...(data.models !== undefined ? { models: data.models } : {}), ...allowance };
 }
@@ -699,6 +702,8 @@ function runFieldsSummary(job) {
     ...(Array.isArray(job.locks) && job.locks.length > 0 ? { locks: job.locks } : {}),
     // Issue #1409: the thinking level it asks for, a closed word.
     ...(typeof job.thinkingLevel === "string" ? { thinkingLevel: job.thinkingLevel } : {}),
+    // Issue #1321: the labels a machine must hold to take it.
+    ...(Array.isArray(job.requires) && job.requires.length > 0 ? { requires: job.requires } : {}),
     ...(job.mayMerge === true ? { mayMerge: true } : {}),
   };
 }

@@ -65,9 +65,10 @@ function planOf({ id = "max", state = "connected", creditMicros = null, used = 2
  *
  * The machines: `mini1` is always there. `running` and `waiting` are its jobs (`{ id, project, memMiB, cpuCenti }`), each
  * taken or left waiting by the real host budget in that order, where `budgetEnv` gives it one; `named` whether it declared a
- * name; `caps` what it can serve; `older` the triggers file version an older release of it reads. `others` are more machines
+ * name; `caps` what it can serve, its venues (`b:`, `local` alone where it names none) and labels (`l:`) with it; `older` the triggers file version an older release of it reads. `others` are more machines
  * with the same fields and a `name`; `fileOff` is a machine whose own triggers file has the schedule off. `oldReceiver` is a receiver that does not read the off switch, and queues as it did.
  */
+const venuesOf = (caps = []) => { const named = caps.filter((c) => c.startsWith("b:")).map((c) => c.slice(2)); return named.length > 0 ? named : ["local"]; };
 export async function deployment({ triggers, modelRoles = {}, env = {}, limits = [], windows = [], plan = null, keys = ["openrouter"], cooling = {}, spent = {}, running = [], waiting = [], budgetEnv = null, named = false, caps = [], older = null, fileOff = false, others = [], paused = [], oldReceiver = false }) {
   const store = modelSelectionRedis();
   store.incrby = async (key, n) => { const next = Number(store.store.get(key) ?? 0) + Number(n); store.store.set(key, String(next)); return next; };
@@ -143,7 +144,7 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
       ...m, hostBudget, file,
       row: {
         name: m.name, image: "pi-job:5.7.2", version: m.older ? "5.6.3" : "5.7.2", concurrency: "4", budgetRunning: String(held.running), budgetMemMiB: budgetField(held.memMiB), budgetCpuCenti: budgetField(held.cpuCenti), usedMemMiB: String(held.usedMemMiB), usedCpuCenti: String(held.usedCpuCenti),
-        heldMemMiB: String(held.heldMemMiB), heldCpuCenti: String(held.heldCpuCenti), waiters: String(held.waiters), jobs: (m.running ?? []).map(({ id, project, memMiB, cpuCenti }) => ({ id, project, memMiB, cpuCenti })), caps: m.caps ?? [], capsSeen: true, staleMs: 1000, routes: m.named === true, backends: { blessed: ["local"], default: "local", floor: [] },
+        heldMemMiB: String(held.heldMemMiB), heldCpuCenti: String(held.heldCpuCenti), waiters: String(held.waiters), jobs: (m.running ?? []).map(({ id, project, memMiB, cpuCenti }) => ({ id, project, memMiB, cpuCenti })), caps: m.caps ?? [], capsSeen: true, staleMs: 1000, routes: m.named === true, backends: { blessed: venuesOf(m.caps), default: "local", floor: [] },
         credProviders: [...(m.keys ?? keys), ...(plan !== null && plan.state === undefined && m.name === HOST ? ["anthropic"] : [])],
         fpCron: cronFingerprint(file.triggers.filter((t) => t.on.type === "cron").map((t) => ({ schedulerId: t.on.id, pattern: t.on.pattern, run: t.run })), { tz: "UTC" }) ?? "",
         triggersVersion: String(m.older ?? TRIGGERS_FILE_VERSION), jobDataVersion: String(JOB_DATA_VERSION), settingsVersion: "2", pauseWindowsVersion: "1",
@@ -217,7 +218,7 @@ export async function deployment({ triggers, modelRoles = {}, env = {}, limits =
         checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: () => null }),
         checkProviderCredential: async (job) => { const checked = signIn === null ? { managed: false } : await signIn.auth.check(job.provider); return checked.managed ? checked : { ok: held.includes(job.provider) }; },
         checkSwitchedOff: makeCheckSwitchedOff({ since: { look: () => file.triggers, after: () => true } }),
-        blessedBackends: ["local"], imagePreflight: async () => ({ ok: true, image: "pi-job", capabilities: [EXIT_AUTH_CAPABILITY, "modelPolicy", "modelFailover", "costCap"] }), egressPreflight: async () => ({ ok: true }), resolveSecrets: async (job) => (jobNeeds(job).every((need) => row.caps.includes(need)) ? { ok: true, secrets: {} } : { profileUnknown: job.secretsProfile }),
+        blessedBackends: venuesOf(row.caps), machineLabels: async () => ({ labels: row.caps.filter((c) => c.startsWith("l:")).map((c) => c.slice(2)), archUnknown: false }), imagePreflight: async () => ({ ok: true, image: "pi-job", capabilities: [EXIT_AUTH_CAPABILITY, "modelPolicy", "modelFailover", "costCap"] }), egressPreflight: async () => ({ ok: true }), resolveSecrets: async ({ secretsProfile, secrets }) => (jobNeeds({ secretsProfile, secrets }).every((need) => row.caps.includes(need)) ? { ok: true, secrets: {} } : { profileUnknown: secretsProfile }),
         mintToken: async () => "tok", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspace: "/w", workspaceDir: "/w", jobDir: "/j" }), stageModelRoleInputs: async () => {},
         runContainer: async ({ job }) => { started = job; return { code: 0, aborted: false, turns: 1 }; }, cleanup: async () => {}, comment: async () => {}, log: (event, fields) => logs.push({ event, ...fields }),
       },

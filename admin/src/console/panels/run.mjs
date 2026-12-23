@@ -1,7 +1,8 @@
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { answererRun, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
-import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { modelRolesTelemetryOf, needsOfRecord, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { needWords } from "../trigger-sandbox.mjs";
 
 /** Issue #1233: the class a job's roles settled on, in words. */
 const ROLE_CLASS_WORDS = Object.freeze({ subscription: "a subscription", api: "billed per call", free: "free" });
@@ -57,7 +58,7 @@ import { councilHref } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
-import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
+import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, listed, outcomeWord, recordReason } from "../../words.mjs";
 import { EGRESS_PROXY_LOST_TEXT, explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { rerunRefusalOf } from "../../job-actions.mjs";
@@ -1161,6 +1162,8 @@ function forkRows(record) {
   return [["Forked from", runLink(f.fromJob)], ["Fork point", `${f.position} ${f.fromEntry}`], ["Fork model", typeof f.model === "string" && modelIdProblem(f.model) === null ? f.model : null]];
 }
 
+/** Issue #1321: what its job asked of a host, as its record keeps it, or null (no row) for a run that asked nothing or an older record. */
+const neededText = (r) => { const needs = needsOfRecord(r); return needs.length === 0 ? null : listed(needs.map(needWords)); };
 const recordSummary = withRun("Run", (r, view, source) => {
   const started = msOf(r.startedAt);
   const ended = msOf(r.endedAt);
@@ -1178,6 +1181,7 @@ const recordSummary = withRun("Run", (r, view, source) => {
     ...forkRows(r),
     ["Host", cell(r.host)],
     [VENUE_LABEL, cell(r.backend)],
+    ["Its host needs", neededText(r)],
     ["Egress proxy", egressProxyText(r)],
     ...skipRows(r, view),
 
@@ -1450,7 +1454,7 @@ const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="li
 export function runSummary(view) {
   if (recordOf(view)) {
     if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source, view.now);
-    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
+    if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend], ["Its host needs", neededText(recordOf(view))]]));
     return recordSummary(view);
   }
   const a = view.data?.activeRun;

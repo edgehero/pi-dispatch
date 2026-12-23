@@ -1024,6 +1024,21 @@ up to four); its hint names the locks other triggers already name. Taking a lock
 preview, since its jobs may then run beside another trigger's. The wait limit, `PI_LOCK_WAIT_MAX_MS`, is a host's
 setting in Settings, Connections, the host's environment.
 
+### Which machine runs an automation's jobs
+
+A person sets the labels a machine must hold (`run.requires`, [which machine runs it](triggers.md#which-machine-runs-it)) on an
+automation's Edit tab, in **Only on a machine with** (`trigger-run-set`, up to four, comma or space separated). Its hint lists
+the labels live machines hold now. Taking one away is said on its own line in the preview, since its jobs may then run on a
+machine without it. New automation's **Machine labels** card lists the same labels.
+
+- **History**, above what its jobs get on each machine: which live machines can run its jobs and what each other one lacks, or
+  **No live host can run this**. It says so only when every live machine was read and lacks something for certain: a worker of an
+  earlier release does not say which venues it runs, and is named as not known. An automation that names no venue and no label has no such line.
+- **What applies**, on its Overview: a **Labels** row beside Venue, with the machines that hold them, or that no live host can.
+- **A run's page**: **Its host needs**, what the job asked of its machine, on a run that asked for something.
+- **A machine's page**: its labels and its description, one line a person wrote about it. A viewer reads both. An agent token
+  does not read its description.
+
 ### Look and theme
 
 The console follows your system's light or dark setting. The theme button in the menu under your name cycles three
@@ -4625,8 +4640,8 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
 `maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
-flow, model, caps, servers and tools in the one form, and under **Image, skills folder, locks** the job image, the skills
-folder, its locks and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
+flow, model, caps, servers and tools in the one form, and under **Image, skills folder, locks, labels** the job image, the skills
+folder, its locks, the labels its machine must hold and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
@@ -4665,8 +4680,8 @@ Four parts keep forms of their own, after the one form, each with its own previe
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
-image, the skills folder, the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
+**When it asks** (its project's council, a switch) and **Image, skills folder, locks, labels** (`trigger-run-set`, a person's: the job
+image, the skills folder, the locks, the labels its machine must hold and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
@@ -4728,7 +4743,7 @@ shows the change before it is saved.
   said as a widening on a line of its own, and a venue this deployment does not bless refused. Lines that do not name
   `secretBundle` opt out of the project's keys, as the form's entry does; lines that name it `true` say that widening on its own
   line. What the file's loader refuses stands under the box, with the file's name and never this host's path to it.
-- **May reach** and **Machine labels** are tiles until #1416 and #1321.
+- **Machine labels** lists the labels live machines hold and says where to ask for one, after the save. **May reach** is a tile until #1416.
 
 A viewer and a read-only console have no New automation.
 

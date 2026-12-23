@@ -73,6 +73,7 @@ test("a folder run's re-run keeps its own turns and cap, the word too, beside a 
   const run = { folder: "/srv/site", flow: "tidy", task: "t" };
   assert.deepEqual(randomRerunFields({ ...run, maxTurns: 5, maxCostUsd: "2.00" }), { maxTurns: 5, maxCostUsd: "2.00" }, "a chained child under its parent's limits ran again under the deployment's");
   assert.deepEqual(randomRerunFields({ ...run, maxTurns: "none", maxCostUsd: "none" }), { maxTurns: "none", maxCostUsd: "none" });
+  assert.deepEqual(randomRerunFields({ ...run, requires: ["gpu"] }), { requires: ["gpu"] }, "issue #1321: the labels its machine must hold");
   assert.deepEqual(randomRerunFields(run), {}, "a run with none of its own keeps exactly what it had");
   const pool = { strategy: "random", candidates: ["anthropic/a", "openai/b"] };
   assert.deepEqual(randomRerunFields({ ...run, maxTurns: 5, maxCostUsd: "2.00", modelSelection: pool }), { maxTurns: 5, maxCostUsd: "2.00", modelSelection: pool });

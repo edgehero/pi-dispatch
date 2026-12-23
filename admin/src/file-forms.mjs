@@ -104,6 +104,9 @@ const WIDENS = Object.freeze({
   privateEndpoints: (b, a) => (added(b, a).length ? `Private endpoints: its jobs may reach ${listed(added(b, a))}.` : null),
   // Issue #1394: a lock taken away lets its jobs run beside the jobs of every other trigger that names it.
   locks: (b, a) => (added(a, b).length ? `Overlap: its jobs no longer wait for ${listed(added(a, b))}, so they may run beside another trigger's job that names ${added(a, b).length === 1 ? "it" : "them"}.` : null),
+  // Issue #1321: a label no longer required lets its jobs, credentials and all, run on a machine without it. A job in line
+  // keeps the labels it was queued with.
+  requires: (b, a) => (added(a, b).length ? `Where it runs: new jobs may run on a machine without ${listed(added(a, b))}.` : null),
   secrets: (b, a) => (added(b, a).length ? `Credentials: its jobs get ${listed(added(b, a))}.` : null),
   secretFiles: (b, a) => (added(b, a).length ? `Credentials: its jobs get the files ${listed(added(b, a))}.` : null),
   secretsProfile: (b, a) => (!same(a, b) ? `Credentials: its secrets are read by the resolver ${a ?? "named default"}.` : null),
@@ -401,7 +404,8 @@ const PLANNERS = {
     const run = plain(entry.run) ? entry.run : {};
     const before = run[key];
     // Issue #1394: a lock box left empty, or a list with no name, takes the locks away (the loader refuses an empty list).
-    const after = body.value === null || (key === "locks" && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
+    // Issue #1321: and a labels box, the same way.
+    const after = body.value === null || (["locks", "requires"].includes(key) && Array.isArray(body.value) && body.value.length === 0) ? undefined : body.value;
     if (typeof after === "string" && after.trim() === "") return refuse(`run.${key} cannot be blank: leave it empty to remove it`);
     // A grant's mode is switched by its own two actions, each with its own Confirm (merge-grant-on is a danger confirm):
     // this form writes the grant's other fields, and a new grant starts in shadow.

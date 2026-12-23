@@ -65,7 +65,7 @@ import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS,
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
@@ -115,6 +115,7 @@ import { parseSubscriptions, SUBSCRIPTIONS_VERSION } from "@edgehero/pi-dispatch
 import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, passwordDeclinedOf, refusedDatabaseOf, replyErrorCode, urlShown, useValkeyContext, valkeyContextFromKeys, VALKEY_COMMAND_TIMEOUT_MS, VALKEY_CONTEXT_KEYS, replyErrorClass, REPLY_CODES_BY_CLASS, REPLY_CODES_OF_CREDENTIALS } from "@edgehero/pi-dispatch/connection";
 import { pointerState } from "./deployment-pointer.mjs";
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
@@ -4482,6 +4483,8 @@ function displayByKind(entry) {
     ...repositoryLockDisplay(entry),
     // Issue #1394: the named locks its jobs hold one at a time, by name.
     ...(Array.isArray(run.locks) && run.locks.length > 0 && run.locks.every((name) => typeof name === "string") && { locks: [...run.locks] }),
+    // Issue #1321: the labels a machine must hold to run its jobs.
+    ...(Array.isArray(run.requires) && run.requires.length > 0 && run.requires.every((name) => typeof name === "string") && { requires: [...run.requires] }),
     // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.
     ...(typeof run.thinkingLevel === "string" && FORK_THINKING_LEVELS.includes(run.thinkingLevel) && { thinkingLevel: run.thinkingLevel }),
   };
@@ -5498,6 +5501,11 @@ export const QUESTION_READ_AFTER_WRITE_MS = 1_000;
  * row is another host's text, and a reader handed in by a caller may not have parsed it. An entry the allowlist drops
  * joins `jobsMore`, and a value that is there and is not a list is `jobsUnreadable`, never an empty list.
  */
+/** Each machine's description by its name (issue #1321), re-checked by the worker's own rule; a machine without one is absent. */
+export function hostDescriptionsOf(hosts) {
+  return Object.fromEntries((Array.isArray(hosts) ? hosts : []).flatMap((h) => { const text = parseHostDescription(h?.description); return typeof h?.name === "string" && text !== null ? [[h.name, text]] : []; }));
+}
+
 function hostRowOf(h) {
   const live = parseLiveJobs(h?.jobs);
   const more = parseJobsMore(h?.jobsMore);
@@ -7293,6 +7301,10 @@ export function createFleetReader(
         // or "" while unknown). Read by the PROJECTS view; nothing here judges them. Issue #599, phase 3: with what the
         // HOSTS view's live lines read off the same rows (`hostRowOf`), so that view adds no read to this tick.
         hostBudgets: registry.hosts.map(hostRowOf),
+        // Issue #1321: what a person wrote about each machine, by name, for a person's page alone. Under a key of its own and
+        // never on a row above, since a host's row also goes to `dispatch_*` tools and to an agent token's reads, which rebuild
+        // what they hand on field by field and hold no such field; this one they do not know at all.
+        hostDescriptions: hostDescriptionsOf(registry.hosts),
         // Issue #1309: the live hosts whose worker is of a release that keeps no list of open approvals: one it asked is missing
         // from what waits once its run has left the run history. Fleet says which release. A worker a patch behind keeps it.
         ...(countNeedsFn === null ? {} : { olderWorkers: registry.hosts.filter((h) => typeof h?.version === "string" && RELEASE_RE.test(h.version) && compareVersions(h.version, APPROVAL_OPEN_SINCE) < 0).map((h) => h.name).filter((n) => typeof n === "string") }),
@@ -11547,7 +11559,9 @@ export function modelRunRecord(record, { list = false } = {}) {
   // Issue #1355: a step's name is text the repository's file holds, for the people who follow the run. A model reads how
   // far a run got from `progress`, as numbers.
   const hasSteps = Object.hasOwn(record, "skillSteps");
-  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps) return record;
+  // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
+  const hasNeeds = Object.hasOwn(record, "needs");
+  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds) return record;
   const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
@@ -11555,6 +11569,11 @@ export function modelRunRecord(record, { list = false } = {}) {
     if (files !== null) out.secretFiles = files.length;
   }
   if (freeReason) out.reason = null;
+  if (hasNeeds) {
+    delete out.needs;
+    const needs = needsOfRecord(record);
+    if (needs.length > 0) out.needs = needs;
+  }
   const lacked = outcomeNote(record);
   if (lacked !== null) out.note = lacked;
   if (modelRolesTelemetryOf(record.modelRoles)) out.modelRoles = modelRolesTelemetryOf(record.modelRoles);

@@ -119,12 +119,14 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
 /**
  * The snapshot as the reader reads it: the board's story, this file's rows, the runs, the machines with what applies reads of
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
- * counters (`unread`), the machines' files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
+ * counters (`unread`), the machines' labels (`labels`), their files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true } = {}) {
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true, labels = null } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
   const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)), ...(putBack && i === 1 ? { putBack: ELSEWHERE_PUT_BACK } : {}) }));
+  // Issue #1321: machines that publish their venues and the labels they hold (`labels`, by name), and read a file that asks for one.
+  if (labels !== null) for (const [i, h] of hosts.entries()) hosts[i] = { ...h, triggersVersion: "24", jobDataVersion: "28", routes: true, capsSeen: true, staleMs: 4000, caps: ["b:local", ...(labels[h.name] ?? []).map((label) => `l:${label}`)] };
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
   return {
     ...base,
@@ -242,11 +244,11 @@ export const EDITOR = Object.freeze({ defaults: { backend: "local", maxTurns: 30
  * New automation (issue #1359 row 5, the WorkAutomationEdit card) at `query`, over the story's file: with the Assistant set up (`chat`)
  * its sentence, without it the line in its place.
  */
-export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR, conversation = null, file = {} } = {}) {
+export async function drawNew({ query = "", role = "operator", readOnly = false, chat = true, editor = EDITOR, conversation = null, file = {}, state = {} } = {}) {
   const path = await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery("trigger-add", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
-  const base = await snapshotOf(path, {});
+  const base = await snapshotOf(path, state);
   const snapshot = chat ? { ...base, residents: { state: "read", rows: [{ name: "fleet-chat", entry: { console: true, worker: "build3", venue: "local" }, status: { state: "running", at: new Date(NOW).toISOString(), host: "build3", heartbeatAgeMs: 1000 } }] } } : base;
   const deps = { fleet: tasksFleet(snapshot), now: () => NOW, deployment: { folder: "pi-dispatch" }, paths: { triggersPath: path, settingsFile: join(dirname(path), "settings.json") }, env: { PI_MAX_COST_USD: "8.00" }, triggerEditor: () => editor, ...(conversation === null ? {} : { fleetChat: { conversation: async () => conversation } }) };
   const data = await loadPageData("trigger-add", parsed.query, deps, { role, readOnly, person: SESSIONS[role]?.name });
@@ -256,6 +258,8 @@ export async function drawNew({ query = "", role = "operator", readOnly = false,
   return String(drawn.html);
 }
 
+/** Issue #1321: what each machine of the story holds: both are arm64, and mini2 alone has a label of its own. */
+export const LABELS_HELD = Object.freeze({ mini1: ["arch:arm64"], mini2: ["arch:arm64", "gpu"] });
 /** The goldens, `panels/<state>.<role>`: the card's page, its tabs and each state its card draws. */
 export const AUTOMATION_DRAW = Object.freeze({
   "automation.operator": () => drawAutomation(),
@@ -276,6 +280,9 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
   "automation-no-grant.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: null } }),
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
+  "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
+  "automation-labels-nobody.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
+  "automation-new-labels.operator": () => drawNew({ state: { labels: LABELS_HELD } }),
   // Issue #1310: an automation with no grant and a review of its own: Its chain on the Edit tab switches it, with its skill and what one
   // may cost; its Overview's chain counts what it reviewed and rejected, and the same findings twice that came to a person.
   "automation-edit-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } } }),
@@ -368,6 +375,8 @@ export const HISTORY_DRAW = Object.freeze({
   "automation-history-schedule.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { plan: { index: 0, schedulerId: "tidy-site", queue: "pi-jobs", reserve: { dollarsMicros: 1_000_000 } } } }),
   "automation-history-fire-refused.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { refusal: "Fire now holds no run this hour: the dispatch_run allowance of 6 starts an hour is used. Nothing was queued." } }),
   "automation-history-elsewhere.operator": () => drawHistory({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
+  "automation-history-labels.operator": () => drawHistory({ file: { run: { ...HISTORY_RUN, requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
+  "automation-history-labels-nobody.operator": () => drawHistory({ file: { run: { ...HISTORY_RUN, requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
   "automation-history-one-shot.operator": () => drawHistory({ index: 4, file: { once: "spent" }, skew: { rows: [], queued: [], incomplete: false } }),
 });
 
