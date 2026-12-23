@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fetch as undiciFetch } from "undici";
 import { MCP_AUTH_MAX_BYTES, authUrlProblem, makeMcpAuthFetch, neverSent, publicAddress, publicLookup } from "../src/mcp-auth-fetch.mjs";
 
 const code = (want) => (error) => { assert.equal(error.code, want); return true; };
@@ -41,7 +42,9 @@ test("a request follows no redirect, is cut at its size, and sends nothing to an
 });
 
 test("the real connector refuses a name that resolves to this machine", async () => {
-	const fetch = makeMcpAuthFetch({ env: {}, lookup: (_host, _options, cb) => cb(null, [{ address: "127.0.0.1", family: 4 }]) });
+	// The product's own connector, asked for a name the suite's offline guard lets through (issue #1102): that guard judges names, before
+	// any lookup, and this is about the address a name turns out to have.
+	const fetch = makeMcpAuthFetch({ env: {}, lookup: (_host, _options, cb) => cb(null, [{ address: "127.0.0.1", family: 4 }]), request: (_url, init) => undiciFetch("https://localhost/token", init) });
 	await assert.rejects(fetch("https://rebound.example/token"), (error) => { assert.equal(neverSent(error), true); assert.match(JSON.stringify([error.code, error.cause?.code]), /mcp-auth-address-refused/); return true; });
 });
 
