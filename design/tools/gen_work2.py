@@ -497,14 +497,18 @@ ISSUES = [
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),
+    (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLog"),
+    (1422, "Disk: keep free space by itself, and stop before it is full", "WorkDisk"),
     (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Limits, and No limit in the Confirm), WorkConfirm (No limit), WorkNewTask, WorkRun (With No limit), WorkSettingsEdit (maxTurns)"),
     (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirm, WorkRunActions, WorkHome, WorkBoard, WorkTask, WorkRun"),
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
     (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHome, WorkBoard, WorkRequests, WorkTask (its states), WorkResident"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHome (What ran, and what is next), WorkRunTimeline"),
+    (1542, "A job in line whose automation is gone or changed is refused", "WorkChain (Its automation went while it waited)"),
     (1566, "A run asks everything it needs in one set of questions", "WorkQuestions (the set, Submit)"),
     (1567, "A question pauses the sandbox for up to 24 hours, never long with a lock", "WorkQuestions (The line under a question)"),
-    (1568, "A task gets a finish line, settled answers and three rounds", "WorkQuestions (How should this task end, Done means)"),
+    (1568, "A task gets a finish line, settled answers and three rounds", "WorkChain, WorkQuestions (How should this task end, Done means)"),
+    (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
     (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkDecisions, WorkProject (Goal)"),
@@ -514,7 +518,6 @@ NO_PAGE = [
     (1253, "Merge grants on Azure DevOps: a live lab", "the same"),
     (1350, "CI: run the long checks on a release", "CI only"),
     (1354, "By hand install on Debian 13", "the installer"),
-    (1569, "Follow-ups for an automation that holds a secret", "how a follow-up starts; the task and the run page say it as they do today"),
 ]
 
 
