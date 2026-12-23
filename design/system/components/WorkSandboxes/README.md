@@ -5,10 +5,10 @@ System > Runs > Sandboxes: kept workspaces, one of them opened, a fresh one, she
 **How a person uses it.**
 - **Kept workspaces**: each with whose it is, its machine and until when; Open in Terminal, or Preview pin where its window has passed. A venue without a sandbox shell says so.
 - **One workspace**, opened from its row: its attempt, task, image, network, what is in the shell, Pin and the command.
-- **Publish a port**: one number, or host:shell, with its preview before the link. It is bound to 127.0.0.1 of that machine, and the page says whose 127.0.0.1 that is and how to reach it from here.
+- **Publish a port**: one number, or host:shell, with its preview before the link. It is bound to 127.0.0.1 of that machine, and the page says whose 127.0.0.1 that is, how to reach it from here, and to start the server on 0.0.0.0 inside the shell.
 - **A port is refused** while the machine's egress policy is on or not known, for anything that is not a port, and while a shell is open on the workspace.
 - **A fresh one** without an attempt: the repository, the automation whose jobs it is like, a ref, the machine and how long; Review settings says the image, size, network and what pi can load; Preparing starts nothing.
-- **Open now**: who opened each shell and when, who drives and watches it in the browser, Attach, Open in browser or Watch, and End.
+- **Open now**: who opened each shell and when, who drives and watches it in the browser, Attach, Open in browser or Watch, and End. Let operators watch is switched by the driver, on the gateway's own page, not here.
 - **How it opens**: the opener in your own terminal with its install, how each machine is reached, and the gateway after a fresh sign-in (#754).
 - **Pin and End** each show a preview first: the machine's pin window, and that End closes this exact shell and keeps the workspace.
 - **What a machine published**: old, unreadable, cut short or nothing at all, each said as that and never as an empty list.

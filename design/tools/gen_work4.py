@@ -129,6 +129,7 @@ def sandboxes_page():
   <div class="tk__acts">{btn("Preview the port", "")}</div>
   <div class="confirm"><p class="confirm__h">{ic("globe")}Open gh-4c2e with port 3000 published</p><ul class="wf-lines"><li>Port 3000 of the shell answers on <b>127.0.0.1:8080 of mini1</b>, and nowhere else.</li>
   <li>That is not this browser&#39;s 127.0.0.1. To reach it from here, also run {code("ssh -N -L 8080:127.0.0.1:8080 -- ops@mini1")} and open 127.0.0.1:8080.</li>
+  <li>Start your server on 0.0.0.0 inside the shell. That is the container&#39;s own address: one on the shell&#39;s own 127.0.0.1 may not be reached.</li>
   <li>If something on mini1 already uses 8080, the terminal says so and opens nothing.</li><li>An opener from an earlier release refuses this link and opens no terminal: install it again.</li></ul>
   <div class="tk__acts">{btn("Open with port 3000", "primary", "terminal")}<a class="link" href="#">Without a port</a></div></div>"""
     one = wcard("gh-4c2e on mini1", f"""{props([("Attempt", '<a class="link code" href="#">gh-4c2e</a>'), ("Task", '<a class="link" href="#">web#516</a>'), ("Kept until", "18:00, 6h left"), ("Image", code("pi-job:5.8.1")), ("Network", "open: mini1&#39;s egress policy is off"), ("Credentials", "none, on purpose")])}
@@ -161,6 +162,8 @@ def sandboxes_page():
         ("fix", "A port while egress is on", "Refused with the reason: a shell on the policy&#39;s own network publishes nothing. No link with the port is drawn. Not known counts as on."),
         ("fix", "Not a port", "An address, a range, a protocol or a number over 65535 is refused where it was typed, by the opener again, and by the machine itself."),
         ("fix", "A shell is open on it already", "A port is published when a shell starts. End that one first; the workspace stays."),
+        ("fix", "Machines&#39; settings that could not be read", "Said so, never as not set: how to reach a port from here is not known then."),
+        (None, "A run tried again on another machine", "Its record is of one attempt. The other&#39;s task and what it loaded are not known."),
         ("fix", "A list that is old", "The machine published nothing lately. Its rows stay, and it is said they may be out of date."),
         ("fix", "A list that cannot be read", "The machine is named, never drawn as empty."),
         ("fix", "A list cut short", "At least how many more it keeps, and that the machine lists them all."),
@@ -349,10 +352,10 @@ README4 = {
     "WorkSandboxes": rd("System > Runs > Sandboxes: kept workspaces, one of them opened, a fresh one, shells open now and how one opens.",
                         "- **Kept workspaces**: each with whose it is, its machine and until when; Open in Terminal, or Preview pin where its window has passed. A venue without a sandbox shell says so.\n"
                         "- **One workspace**, opened from its row: its attempt, task, image, network, what is in the shell, Pin and the command.\n"
-                        "- **Publish a port**: one number, or host:shell, with its preview before the link. It is bound to 127.0.0.1 of that machine, and the page says whose 127.0.0.1 that is and how to reach it from here.\n"
+                        "- **Publish a port**: one number, or host:shell, with its preview before the link. It is bound to 127.0.0.1 of that machine, and the page says whose 127.0.0.1 that is, how to reach it from here, and to start the server on 0.0.0.0 inside the shell.\n"
                         "- **A port is refused** while the machine's egress policy is on or not known, for anything that is not a port, and while a shell is open on the workspace.\n"
                         "- **A fresh one** without an attempt: the repository, the automation whose jobs it is like, a ref, the machine and how long; Review settings says the image, size, network and what pi can load; Preparing starts nothing.\n"
-                        "- **Open now**: who opened each shell and when, who drives and watches it in the browser, Attach, Open in browser or Watch, and End.\n"
+                        "- **Open now**: who opened each shell and when, who drives and watches it in the browser, Attach, Open in browser or Watch, and End. Let operators watch is switched by the driver, on the gateway's own page, not here.\n"
                         "- **How it opens**: the opener in your own terminal with its install, how each machine is reached, and the gateway after a fresh sign-in (#754).\n"
                         "- **Pin and End** each show a preview first: the machine's pin window, and that End closes this exact shell and keeps the workspace.\n"
                         "- **What a machine published**: old, unreadable, cut short or nothing at all, each said as that and never as an empty list.\n"
