@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("consumer gate integration requires VALKEY_TEST_URL");
+const skip = url ? false : "needs VALKEY_TEST_URL";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(check, ms = 8_000) {
+	const end = performance.now() + ms;
+	while (!(await check())) {
+		if (performance.now() > end) throw new Error("it did not happen in time");
+		await wait(10);
+	}
+}
+
+/** A real queue and a real worker under the supervisor; `gates.<id>` ends the job of that id. */
+async function bench(concurrency = 3) {
+	const { Worker } = await import("bullmq");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const name = `gate-test-${process.pid}-${Math.random().toString(16).slice(2)}`;
+	const q = makeQueue(parseConnection(url), { name });
+	const started = [], ends = new Map(), faults = [];
+	const w = new Worker(name, async (job) => {
+		started.push(job.id);
+		if (job.data.long) await new Promise((resolve) => ends.set(job.id, resolve));
+	}, { connection: parseConnection(url), autorun: false, maxStalledCount: 0, drainDelay: 0.3, concurrency });
+	w.on("error", () => {});
+	const supervisor = makeConsumerSupervisor({ onFatal: (fault) => faults.push(fault) });
+	supervisor.attach(w, "shared");
+	await w.waitUntilReady();
+	return { q, w, supervisor, started, ends, faults, add: (id, data = {}) => q.add("j", data, { jobId: id }), async close() {
+		for (const end of ends.values()) end();
+		supervisor.stop();
+		await w.close();
+		await q.obliterate({ force: true });
+		await q.close();
+	} };
+}
+
+test("a hold takes no job that arrives after it, not even in the fetch that was already waiting", { skip }, async () => {
+	const b = await bench();
+	try {
+		await b.add("first");
+		await until(() => b.started.includes("first"));
+		await wait(50);
+		// The worker now blocks in waitForJob: BullMQ's own pause lets this fetch take one more job.
+		assert.equal(b.supervisor.hold("disk"), true);
+		await b.add("held");
+		await wait(900);
+		assert.deepEqual(b.started, ["first"]);
+		assert.equal(await (await b.q.getJob("held")).getState(), "waiting", "it stays in line, for this host or another");
+		assert.equal(JSON.parse(b.supervisor.snapshot(1)).rows[0].state, "paused");
+		b.supervisor.release("disk");
+		await until(() => b.started.includes("held"));
+		assert.deepEqual(b.faults, []);
+	} finally { await b.close(); }
+});
+
+test("after the hold, jobs start beside one that still runs", { skip }, async () => {
+	const b = await bench();
+	try {
+		await b.add("long", { long: true });
+		await until(() => b.started.includes("long"));
+		b.supervisor.hold("disk");
+		await b.add("held");
+		await wait(700);
+		assert.deepEqual(b.started, ["long"]);
+		b.supervisor.release("disk");
+		// BullMQ's own resume() takes nothing until `long` ends.
+		await until(() => b.started.includes("held"), 3_000);
+		assert.equal(b.ends.has("long"), true);
+		assert.equal(await (await b.q.getJob("long")).getState(), "active");
+	} finally { await b.close(); }
+});
+
+test("a job that ends during the hold takes no next one with it", { skip }, async () => {
+	const b = await bench(1);
+	try {
+		await b.add("long", { long: true });
+		await until(() => b.started.includes("long"));
+		await b.add("next");
+		b.supervisor.hold("disk");
+		b.ends.get("long")();
+		await until(async () => (await (await b.q.getJob("long")).getState()) === "completed");
+		await wait(700);
+		assert.deepEqual(b.started, ["long"]);
+		b.supervisor.release("disk");
+		await until(() => b.started.includes("next"));
+	} finally { await b.close(); }
+});
+
+test("a stop during a hold ends the worker, and takes no job", { skip }, async () => {
+	const b = await bench();
+	b.supervisor.hold("disk");
+	await b.add("held");
+	await wait(700);
+	b.supervisor.stop();
+	const closed = await Promise.race([b.w.close().then(() => true), wait(5_000).then(() => false)]);
+	assert.equal(closed, true, "a fetch that waits at the gate does not keep the worker open");
+	assert.deepEqual(b.started, []);
+	assert.equal(b.supervisor.hold("disk"), false, "nothing holds a worker that stops");
+	await b.q.obliterate({ force: true });
+	await b.q.close();
+});
+
+test("a hold taken before the loop's first fetch holds that too", { skip }, async () => {
+	const { Worker } = await import("bullmq");
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const name = `gate-boot-${process.pid}-${Math.random().toString(16).slice(2)}`;
+	const q = makeQueue(parseConnection(url), { name });
+	await q.add("j", {}, { jobId: "waiting" });
+	const started = [];
+	const supervisor = makeConsumerSupervisor({});
+	supervisor.hold("disk");
+	const w = new Worker(name, async (job) => { started.push(job.id); }, { connection: parseConnection(url), autorun: false, maxStalledCount: 0, drainDelay: 0.3 });
+	w.on("error", () => {});
+	supervisor.attach(w, "host");
+	try {
+		await wait(900);
+		assert.deepEqual(started, []);
+		supervisor.release("disk");
+		await until(() => started.includes("waiting"));
+	} finally {
+		supervisor.stop();
+		await w.close();
+		await q.obliterate({ force: true });
+		await q.close();
+	}
+});
