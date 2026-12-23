@@ -62,6 +62,9 @@ export const ARTIFACT_DRAW = Object.freeze({
   "artifact-missing.operator": () => draw("id=gh-9575&name=trace.html"),
   // Issue #1405: a file the run's request named, as anyone but an operator opens its address.
   "artifact-request.viewer": () => draw("id=gh-9575&name=test-report.png", { role: "viewer", artifacts: { state: "kept", counts: { ...RECORD.artifacts, kept: 4 }, files: RUN_FILES, requestFiles: [{ name: "test-report.png", size: 59_392, type: "image/png", sha256: "d".repeat(64), scrubbed: false, request: true }], dropped: {}, keepUntil: iso(NOW + 13 * 24 * 60 * MIN) } }),
+  // Issue #1271: a file of an attempt on this host, where the run's record is of another's whose request shows images.
+  "artifact-doubt.viewer": () => draw("id=gh-9575&name=after.png&host=mini1", { role: "viewer", artifacts: { state: "kept", counts: RECORD.artifacts, files: [], requestFiles: RUN_FILES, requestDoubt: "images", dropped: {}, keepUntil: null, host: "mini1" } }),
+  "artifact-doubt.operator": () => draw("id=gh-9575&name=after.png&host=mini1", { artifacts: { state: "kept", counts: RECORD.artifacts, files: [], requestFiles: RUN_FILES, requestDoubt: "images", dropped: {}, keepUntil: null, host: "mini1", clockAhead: true } }),
   // Issue #1360: the same run as an operator opens it, whose list of what is kept with it names that file; and the file itself,
   // which offers no Pin.
   "artifact-request-beside.operator": () => draw("id=gh-9575&name=report.html", { artifacts: WITH_REQUEST }),

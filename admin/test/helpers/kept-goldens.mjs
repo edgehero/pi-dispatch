@@ -47,6 +47,8 @@ export const KEPT_DRAW = Object.freeze({
   // Each reason a host gave no list, one that is not running, and the list of running hosts read in part.
   "kept-pages-part.operator": () => drawKept({ kept: { ...KEPT_WHOLE, hosts: [read("mini1"), unread("build3", "no-answer"), unread("build4", "busy"), unread("build5", "earlier"), unread("build6", "unreadable"), unread("build7", "not-asked")], entries: KEPT_ENTRIES.slice(1, 4), stopped: ["mini2"], registry: "partial" } }),
   "kept-pages-part-empty.viewer": () => drawKept({ role: "viewer", kept: { ...KEPT_WHOLE, entries: [], hosts: [read("mini1", { cut: "any" }), unread("mini2", "no-answer")] } }),
+  // A host whose clock was ahead: its file stands last, with no date.
+  "kept-pages-clock.operator": () => drawKept({ kept: { ...KEPT_WHOLE, hosts: [read("mini1"), read("mini2"), read("build3", { ahead: 1 })], entries: [...KEPT_ENTRIES.slice(0, 3), { ...KEPT_ENTRIES[1], host: "build3", at: "9999-01-01T00:00:00.000Z", until: "9999-01-31T00:00:00.000Z", ahead: true }] } }),
   "kept-pages-hosts-unread.operator": () => drawKept({ kept: { ...KEPT_WHOLE, entries: KEPT_ENTRIES.slice(1, 4), hosts: [read("mini1")], registry: "unread" } }),
   "kept-pages-unread.viewer": () => drawKept({ role: "viewer", kept: new Error("ECONNREFUSED") }),
   "kept-pages-long-names.operator": () => drawKept({ kept: { ...KEPT_WHOLE, hosts: [read("mini1"), read(LONG)], entries: [run(`gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2`, `${"a-kept-file-with-a-long-name-".repeat(2)}x.html`, { host: LONG }), always("p.html", { resident: "a-resident-with-24-chars", host: LONG })] } }),

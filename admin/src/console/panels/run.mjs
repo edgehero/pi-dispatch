@@ -1944,16 +1944,17 @@ function artifactsBody(r, a, view = null) {
     const link = text ? html`<a class="mono" href="${artifactPageHref({ id: r.jobId }, f.name, host)}">${f.name}</a>` : image ? html`<a class="mono" href="${href}" target="_blank" rel="noopener noreferrer">${f.name}</a>` : html`<a class="mono" href="${href}" download="${f.name}">${f.name}</a>`;
     // Issue #1192: Pin, or Pinned, beside the file, for the host that keeps it (`pinControl`).
     // Issue #1405: never beside one a request named, which a pin would show to every viewer.
-    const pin = view === null || own.includes(f) ? null : pinControl(view, { kind: "run", host: host ?? r.host, subject: r.jobId, name: f.name });
+    // This host's own store is not named by the reader, and its record's host can be another one (issue #1271).
+    const pin = view === null || own.includes(f) ? null : pinControl(view, { kind: "run", host: host ?? view.data?.selfHost ?? r.host, subject: r.jobId, name: f.name });
     return [
       image ? html`${link}${pin === null ? null : html` ${pin}`}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : html`${link}${pin === null ? null : html` ${pin}`}`,
       artifactSizeText(f.size),
-      html`${image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download"}${own.includes(f) ? (a.requestUnread === true ? ", operators only: this run's request could not be read" : ", part of its request: operators only") : ""}`,
+      html`${image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download"}${own.includes(f) ? (a.requestDoubt !== undefined ? ", operators only: this run's request shows images, and this may be one" : a.requestUnread === true ? ", operators only: this run's request could not be read" : ", part of its request: operators only") : ""}`,
     ];
   });
   const where = host === null ? "" : html` on ${host}`;
-  const request = ownMore > 0 && a.requestUnread === true ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request could not be read, so which of them it shows is not known.</p>` : ownMore > 0 ? html`<p class="note">${count(ownMore)}${rows.length > 0 ? " more" : ""} ${ownMore === 1 ? "file is" : "files are"} part of this run's request, which only an operator sees.</p>` : null;
-  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.keepUntil ? html`<p class="note">Kept${where} until ${exactTimeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
+  const request = ownMore > 0 && a.requestDoubt !== undefined ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request shows images, and nothing says which of these they are.</p>` : ownMore > 0 && a.requestUnread === true ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request could not be read, so which of them it shows is not known.</p>` : ownMore > 0 ? html`<p class="note">${count(ownMore)}${rows.length > 0 ? " more" : ""} ${ownMore === 1 ? "file is" : "files are"} part of this run's request, which only an operator sees.</p>` : null;
+  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.clockAhead === true ? html`<p class="note">Kept${where}. Its clock was ahead when these were kept, so until when is not to be trusted.</p>` : a.keepUntil ? html`<p class="note">Kept${where} until ${exactTimeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
 }
 
 /** Only exact retained points are selectable; ids carry no transcript text into the page. */

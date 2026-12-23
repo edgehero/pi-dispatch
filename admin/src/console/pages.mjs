@@ -3409,7 +3409,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         const host = typeof got.host === "string" ? got.host : null;
         // Issue #1405: a file the run's request named opens for an operator alone, and nothing of it is in another's load.
         const own = f ? null : (got.requestFiles ?? []).find((x) => x?.name === q.name) ?? null;
-        if (own !== null && !imagesLoad(who)) return { state: "operators", host, ...(got.requestUnread === true ? { requestUnread: true } : {}) };
+        if (own !== null && !imagesLoad(who)) return { state: "operators", host, ...(got.requestUnread === true ? { requestUnread: true } : {}), ...(got.requestDoubt !== undefined ? { requestDoubt: got.requestDoubt } : {}) };
         const kept = f ?? own;
         if (!kept) return { state: "missing", host };
         // Issue #1360: until when it is kept (a run's files together, a resident's page once it left its folder), and what is
@@ -3417,7 +3417,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         const until = typeof q.resident === "string" ? kept.keepUntil : got.keepUntil;
         const others = [...(got.files ?? []), ...(imagesLoad(who) ? (got.requestFiles ?? []).map((x) => ({ ...x, request: true })) : [])];
         const beside = others.filter((x) => x?.name !== q.name).map((x) => ({ name: x.name, type: x.type, size: x.size, changedAt: x.changedAt ?? null, leftAt: x.leftAt ?? null, keepUntil: x.keepUntil ?? null, ...(x.request === true ? { request: true } : {}) }));
-        return { state: "kept", ...(own !== null ? { request: true } : {}), ...(imagesLoad(who) && got.requestUnread === true ? { requestUnread: true } : {}), keepUntil: until ?? null, beside, name: kept.name, type: kept.type, size: kept.size, changedAt: kept.changedAt ?? null, host, remote: host !== null && host !== (typeof deps.selfHost === "function" ? deps.selfHost() : null) };
+        return { state: "kept", ...(own !== null ? { request: true } : {}), ...(imagesLoad(who) && got.requestUnread === true ? { requestUnread: true } : {}), ...(own !== null && got.requestDoubt !== undefined ? { requestDoubt: got.requestDoubt } : {}), ...(got.clockAhead === true ? { clockAhead: true } : {}), keepUntil: until ?? null, beside, name: kept.name, type: kept.type, size: kept.size, changedAt: kept.changedAt ?? null, host, remote: host !== null && host !== (typeof deps.selfHost === "function" ? deps.selfHost() : null) };
       }
       if (got?.state === "elsewhere") return { state: "elsewhere", host: got.host ?? null, why: got.why ?? "no-answer" };
       if (got?.state === "expired") return { state: "expired", host: got.host ?? null };
@@ -3427,31 +3427,35 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     try {
       if (typeof q.resident === "string") {
         if (typeof deps.fleet?.residentPages !== "function") { data.artifactEntry = { state: "unread" }; return; }
-        data.artifactEntry = entryOf(await drawn(() => deps.fleet.residentPages(q.resident, q.host, { within, ask: true })));
+        data.artifactEntry = entryOf(await drawn(() => deps.fleet.residentPages(q.resident, q.host, { within, ask: true, named: q.host !== null })));
         return;
       }
       if (typeof deps.fleet?.runById !== "function" || typeof deps.fleet?.artifacts !== "function") { data.artifactEntry = { state: "unread" }; return; }
       // The host the query names is where the run's record may be when the fleet's mirror has let it go, as a run
-      // page's `historyHost` is (the Artifacts card names it in the link for a file another host keeps).
-      const run = await runByIdOf(q.id, { historyHost: q.host ?? null });
+      // page's `historyHost` is (the Artifacts card names it in the link for a file another host keeps). It is also the one
+      // host whose file this page is about (issue #1271, `named`): two hosts can keep a file of one run under one name.
+      const self = typeof deps.selfHost === "function" ? deps.selfHost() : null;
+      const run = await runByIdOf(q.id, { historyHost: q.host === self ? null : q.host ?? null });
       if (!run?.record) {
         // Files outlive their run's record where a host keeps them longer (issue #1271: its list still names them), so the
-        // manifest is asked for by itself: this host's store, then the host the link names. Who may open a file is the
-        // manifest's own word, with a record or without: the mark of a file a request named is written with the file, and a
-        // manifest from before there was one is of a run whose request could name none (INT-ARTIFACTS-STORE-CONTRACT, #1405).
-        const kept = await drawn(() => deps.fleet.artifacts(q.id, { host: q.host ?? null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within, ask: true }));
+        // manifest is asked for by itself: the host's the link names, else this one's. Who may open a file is then the
+        // manifest's own word: the mark of a file a request named is written with the file, and a manifest from before there
+        // was one is of a run whose request could name none (INT-ARTIFACTS-STORE-CONTRACT, #1405). A record that is there and
+        // could not be read might say more, so its files are an operator's (`recordUnread`).
         const gone = run?.missing === true;
+        const kept = await drawn(() => deps.fleet.artifacts(q.id, { host: q.host ?? null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within, ask: true, named: q.host ?? null, recordUnread: !gone }));
         if (kept?.state !== "kept" && kept?.state !== "elsewhere") { data.artifactEntry = { state: gone && kept?.state === "expired" ? "no-run" : "unread" }; return; }
         const entry = entryOf(kept);
-        if (entry.host === null && typeof deps.selfHost === "function") entry.host = deps.selfHost();
+        entry.host ??= self;
         data.artifactEntry = { ...entry, record: gone ? "gone" : "unread" };
         return;
       }
-      const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true }));
+      const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true, named: q.host ?? null }));
       // A run whose record holds no kept file has none to show; the host it ran on is the record's.
       const entry = got === null ? { state: "missing", host: run.record.host ?? null } : entryOf(got);
-      // This host's own store answers with no host: the run's is its record's, which a pin names (`pinControl`).
-      if (entry.state === "kept" && entry.host === null && typeof run.record.host === "string") entry.host = run.record.host;
+      // This host's own store answers with no host, and it is this host that a pin of the file names (`pinControl`): the
+      // record's can be another, which keeps files of its own.
+      if (entry.state === "kept") entry.host ??= self ?? run.record.host ?? null;
       data.artifactEntry = entry;
     } catch {
       data.artifactEntry = { state: "unread" };

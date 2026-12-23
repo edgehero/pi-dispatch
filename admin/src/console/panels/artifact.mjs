@@ -23,6 +23,7 @@
  */
 import { artifactPinId } from "@edgehero/pi-dispatch/artifact-pins";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { keptAhead } from "@edgehero/pi-dispatch/artifacts-channel";
 import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -63,6 +64,12 @@ export const ARTIFACT_REQUEST_TEXT = "This file is part of a request, so only an
 /** The same where the run's request could not be read, so every file it kept is an operator's. */
 export const ARTIFACT_UNREAD_TEXT = "This run's request could not be read, so only an operator opens the files it kept.";
 
+/** The same where the run's record leaves open which files its request named, by the reader's `requestDoubt` (issue #1271). */
+export const ARTIFACT_DOUBT_TEXT = Object.freeze({
+  images: "This run's request shows images, and nothing says which of these files they are, so only an operator opens them.",
+  record: "This run's record could not be read, so whether its request named this file is not known, and only an operator opens it. Reload to ask again.",
+});
+
 /** What a viewer reads when a page's button asks for an action: never sent. */
 export const ARTIFACT_ASK_VIEWER = "Only an operator can confirm this. Nothing was sent.";
 /** What an operator reads there on a read-only console (PI_CONSOLE_READ_ONLY=1): never sent either. */
@@ -99,12 +106,16 @@ function whyNotText(e, subject) {
   if (e.state === "no-run") return "No run with this id is kept on this host or in the fleet's run mirror.";
   if (e.state === "missing") return `No longer kept: ${e.host ?? "this host"} keeps no file of this name for ${subject.resident ?? subject.id}.`;
   if (e.state === "expired") return `No longer kept: ${e.host ?? "this host"} removed this run's files after its retention (PI_ARTIFACTS_RETENTION_DAYS).`;
-  if (e.state === "operators") return e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT;
+  if (e.state === "operators") return ARTIFACT_DOUBT_TEXT[e.requestDoubt] ?? (e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT);
   if (e.state === "elsewhere") return e.record === undefined ? elsewhereText(e.host, e.why) : recordlessText(e);
   return null;
 }
 
 const entryOf = (view) => view.data?.artifactEntry ?? null;
+/** The host this page's own links name (issue #1271): the one its address named, or another host the file is on. */
+const linkHost = (view, e) => (e?.remote === true || typeof view.query?.host === "string" ? e?.host ?? null : null);
+/** What a time says that no clock can have written yet: the host's was ahead, so nothing it wrote is a date. */
+export const ARTIFACT_CLOCK_TEXT = "not to be trusted: the host's clock was ahead";
 
 /** `p-wkp-page`: the strip and the frame, the image, the download, or why there is none. */
 export function artifactPanel(view) {
@@ -113,7 +124,7 @@ export function artifactPanel(view) {
   const card = (body) => html`<div class="wf-card kp" aria-label="${view.query?.name ?? "The file"}">${body}</div>`;
   const why = whyNotText(e, subject);
   if (why !== null) return card(html`<p class="wf-say">${why}</p>`);
-  const host = e.remote ? e.host : null;
+  const host = linkHost(view, e);
   if (e.type === "text/plain") {
     // `data-asked-by`: the page as `/api/artifact`'s query names it, which a preview its button opens carries (page-ask.mjs).
     // `data-src`, not `src`: the console's script loads the frame once its message listener is attached (`loadFrames`).
@@ -146,11 +157,12 @@ function besideHtml(e, subject, host, now) {
   // An always-on automation's page has times of its own; a run's files are kept, and end, together (Kept until, above).
   const at = (iso) => (typeof iso === "string" && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
   const times = (f) => {
+    if ([f.changedAt, f.leftAt].some((iso) => at(iso) !== null && keptAhead(iso, now))) return ", its time is not to be trusted";
     const until = at(f.keepUntil) === null ? null : html`, kept until ${exactTimeHtml(at(f.keepUntil))}`;
     if (at(f.leftAt) !== null) return html`, left its /pages ${timeHtml(at(f.leftAt), now)}${until}`;
     return at(f.changedAt) === null ? null : html`, ${timeHtml(at(f.changedAt), now)}`;
   };
-  const said = (f) => html`${artifactSizeText(f.size)}${times(f)}${f.request !== true ? "" : e.requestUnread === true ? ", operators only" : ", named by its request: operators only"}`;
+  const said = (f) => html`${artifactSizeText(f.size)}${times(f)}${f.request !== true ? "" : e.requestUnread === true || e.requestDoubt !== undefined ? ", operators only" : ", named by its request: operators only"}`;
   const more = files.length - ARTIFACT_BESIDE_MAX;
   const all = subject.resident !== undefined ? hrefOf("resident", { name: subject.resident }) : e.record === "gone" ? hrefOf("kept-pages") : `/run?id=${encodeURIComponent(subject.id)}`;
   return html`<h3 class="wf-h3">Kept with it</h3><ul class="wf-next">${files.slice(0, ARTIFACT_BESIDE_MAX).map((f) => html`<li>${ui.icon(glyph(f), { size: "sm" })}<span><a class="link" href="${artifactPageHref(subject, f.name, host)}">${f.name}</a><small>${said(f)}</small></span></li>`)}</ul>${more > 0 ? html`<p class="wf-sys__l"><a class="link" href="${all}">${count(more)} more ${more === 1 ? "file" : "files"}</a></p>` : null}`;
@@ -170,6 +182,11 @@ function pinOf(view, e) {
   return { words: `${pinnedBy(pin)}, on every console's Home`, control: canAct(view) ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin from Home", kind: ["sm"], icon: "pie" }) : null };
 }
 
+/** Who opens a file the record leaves in doubt, in the facts beside it. */
+const WHO_WORDS = Object.freeze({
+  images: "operators only: its run's request shows images, and nothing says which of these files they are",
+  record: "operators only: its run's record could not be read",
+});
 const MODE_WORDS = Object.freeze({ scripts: "scripts on", drawn: "scripts off", text: "HTML off, shown as its text" });
 
 /** `p-wkp-side`: whose it is and where, until when, its pin and Download, what is kept with it, and who sees what. */
@@ -182,18 +199,19 @@ export function artifactSide(view) {
   const whose = run && e?.record === "gone" ? html`<span><span class="code">${q.id}</span>, a run whose record is no longer kept</span>` : run ? html`<span><a class="link code" href="${`/run?id=${encodeURIComponent(q.id ?? "")}`}">${q.id}</a>, a run</span>` : html`<span><a class="link" href="${hrefOf("resident", { name: subject.resident })}">${subject.resident}</a>, always on</span>`;
   const host = e?.host ?? q.host ?? null;
   const changed = kept && typeof e.changedAt === "string" ? Date.parse(e.changedAt) : NaN;
-  const until = !kept ? null : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? exactTimeHtml(Date.parse(e.keepUntil)) : run ? "no end set" : "while it is there";
+  const ahead = kept && (e.clockAhead === true || Number.isFinite(changed) && keptAhead(changed, view.now));
+  const until = !kept ? null : ahead ? ARTIFACT_CLOCK_TEXT : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? exactTimeHtml(Date.parse(e.keepUntil)) : run ? "no end set" : "while it is there";
   const pin = kept ? pinOf(view, e) : null;
   const facts = [
     ["Whose", whose],
     ...(host === null ? [] : [[kept ? "Kept on" : "Host", host]]),
-    ...(kept ? [...(Number.isFinite(changed) ? [["Updated", timeHtml(changed, view.now)]] : []), ["Size", artifactSizeText(e.size)], ["Kept until", until], ...(pin === null ? [] : [["Pinned", pin.words]])] : []),
-    ...(kept && e.request === true ? [["Who opens it", e.requestUnread === true ? "operators only: its run's request could not be read" : "operators only: its run's request named it"]] : []),
+    ...(kept ? [...(Number.isFinite(changed) ? [["Updated", ahead ? ARTIFACT_CLOCK_TEXT : timeHtml(changed, view.now)]] : []), ["Size", artifactSizeText(e.size)], ["Kept until", until], ...(pin === null ? [] : [["Pinned", pin.words]])] : []),
+    ...(kept && e.request === true ? [["Who opens it", Object.hasOwn(WHO_WORDS, e.requestDoubt ?? "") ? WHO_WORDS[e.requestDoubt] : e.requestUnread === true ? "operators only: its run's request could not be read" : "operators only: its run's request named it"]] : []),
   ];
-  const acts = kept ? html`<div class="tk__acts">${pin?.control ?? null}<a class="btn btn--sm btn--ghost" href="${artifactFileHref(subject, e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a></div>` : null;
+  const acts = kept ? html`<div class="tk__acts">${pin?.control ?? null}<a class="btn btn--sm btn--ghost" href="${artifactFileHref(subject, e.name, linkHost(view, e))}" download="${e.name}">Download</a></div>` : null;
   const drawn = fold("How a page is drawn", html`<ul class="wf-lines"><li><b>Scripts on</b>: an HTML page runs its own scripts, sealed.</li><li><b>Scripts off</b>: an HTML page is drawn with no scripts, forms or loads.</li><li><b>HTML off</b>: it is shown as its text.</li></ul><p>Two settings of the host this console runs on, under Settings. Now: ${MODE_WORDS[artifactMode(view.data?.artifactSettings)]}.</p>`);
   const seen = fold("The frame, and who sees what", html`<ul class="wf-lines"><li>The page has no origin of its own: no cookie, no storage, no console route in your name, no form, no popup, nothing by address.</li><li>No policy closes everything: WebRTC and DNS lookups stay open, so a page could tell a server that it was opened. It holds nothing of the console's to send.</li><li>An operator and a viewer open every page here. A file a request named opens for an operator only. An agent token opens none.</li><li>Pinned to Home, everyone sees it. An always-on automation pins its own pages only.</li></ul>`);
-  return html`<div class="wf-card wf-side2" aria-label="About this file"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${acts}${kept ? besideHtml(e, subject, e.remote ? e.host : null, view.now) : null}${drawn}${seen}</div>`;
+  return html`<div class="wf-card wf-side2" aria-label="About this file"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${acts}${kept ? besideHtml(e, subject, linkHost(view, e), view.now) : null}${drawn}${seen}</div>`;
 }
 
 const STATES = Object.freeze([
@@ -225,5 +243,5 @@ export function artifactDescription(view) {
 export function artifactTitleEnd(view) {
   const e = entryOf(view);
   if (e?.state !== "kept" || e.type !== "text/plain" && !e.type.startsWith("image/")) return null;
-  return html`<a class="btn btn--ghost" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" target="_blank" rel="noopener noreferrer">${ui.icon("eye", { size: "sm" })}Open alone</a>`;
+  return html`<a class="btn btn--ghost" href="${artifactFileHref(subjectOf(view.query), e.name, linkHost(view, e))}" target="_blank" rel="noopener noreferrer">${ui.icon("eye", { size: "sm" })}Open alone</a>`;
 }

@@ -567,9 +567,11 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  */
 /**
  * Issue #1192: a kept file's page goes back to whose it is, the resident's page or the run's, named by the query that
- * `parsePageQuery` already held to its rules.
+ * `parsePageQuery` already held to its rules. A run whose record is gone has a page with nothing on it (issue #1271), so its
+ * file goes back to Kept pages, which lists it.
  */
-function artifactBack(q) {
+function artifactBack(q, entry) {
+  if (typeof q?.id === "string" && (entry?.record === "gone" || entry?.state === "no-run")) return html`<a class="back" href="${ui.pageHref(PAGES, "kept-pages")}">${ui.icon("chev-l", { size: "sm" })}${PAGES["kept-pages"].title}</a>`;
   if (typeof q?.resident === "string") return html`<a class="back" href="${ui.pageHref(PAGES, "resident", { name: q.resident })}">${ui.icon("chev-l", { size: "sm" })}${q.resident}</a>`;
   if (typeof q?.id === "string") return html`<a class="back" href="${`${PAGES.run.path}?id=${encodeURIComponent(q.id)}`}">${ui.icon("chev-l", { size: "sm" })}${q.id}</a>`;
   return null;
@@ -585,7 +587,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
   // A kept file's page goes back to whose it is (issue #1192), the one way back the crumbs do not draw.
-  const back = name === "artifact" ? artifactBack(ctx?.query) : null;
+  const back = name === "artifact" ? artifactBack(ctx?.query, ctx?.data?.artifactEntry) : null;
   const heading = title ?? (name === "run" && typeof ctx?.query?.id === "string" && ctx.query.id !== "" ? html`${ctx.query.id}` : ["host", "venue", "resident"].includes(name) && typeof ctx?.query?.name === "string" ? html`${ctx.query.name}` : meta.title);
   const reload = mayOpen(name, role) ? selfHref(name, ctx?.query) : null;
   const drawn = !meta.live && reload !== null ? drawnHtml(ctx?.data?.now, reload, end) : end;

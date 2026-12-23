@@ -18,6 +18,7 @@
  * `/runs/kept`, which looks the file up again and draws it sealed. Nothing of a file is read for the list.
  */
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
+import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { artifactPageHref } from "../../artifact-links.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -37,6 +38,8 @@ export const KEPT_WORDS = Object.freeze({
   emptyPart: "No file is in what was read. What the hosts beside this list keep is not known.",
   unreadable: "The list could not be read on this load. Reload to ask again.",
   requests: "Files a run's request named, or may have named, are not in this list: only an operator opening this page sees those.",
+  // A time later than this console's clock: its host's was ahead, so it is no date, and it stands behind every other.
+  ahead: "not to be trusted",
   notRunning: "A host whose worker is not running now is not asked.",
   retention: "How long a run's files are kept is a setting of the host that keeps them.",
   registryUnread: "Which hosts are running could not be read, so a host may be missing here without its name.",
@@ -70,13 +73,14 @@ function kindOf(type) {
 function rowHtml(e, self, now) {
   const run = typeof e.run === "string";
   const subject = run ? { id: e.run } : { resident: e.resident };
-  const href = artifactPageHref(subject, e.name, e.host === self ? null : e.host);
+  // Every link names the host the row is of, this console's too: another can keep a file of this name for the same run.
+  const href = artifactPageHref(subject, e.name, e.host === self && !WORKER_NAME_RE.test(self) ? null : e.host);
   const [kind, glyph] = kindOf(e.type);
   const whose = run
     ? html`<a class="link code" href="${`/run?id=${encodeURIComponent(e.run)}`}">${e.run}</a><small>${e.request === true ? "a run, operators only" : "a run"}</small>`
     : html`<a class="link" href="${hrefOf("resident", { name: e.resident })}">${e.resident}</a><small>${e.left === true ? "always on, no longer in its /pages" : "always on"}</small>`;
-  const until = e.until !== null ? exactTimeHtml(msOf(e.until)) : run ? "no end set" : "while it is there";
-  return html`<tr><td>${ui.icon(glyph, { size: "sm" })}</td><td class="kl-file"><span class="wt__t"><b><a class="sk-name" href="${href}">${e.name}</a></b><small>${kind}</small></span></td><td class="kl-whose"><span class="wt__r">${whose}</span></td><td class="kl-host"><span class="wt__r">${e.host}</span></td><td class="num kl-size">${artifactSizeText(e.size)}</td><td class="kl-at">${timeHtml(msOf(e.at), now)}</td><td class="kl-until">${until}</td><td class="kl-open">${ui.btn({ kind: "sm", label: "Open", href, title: `Open ${e.name}` })}</td></tr>`;
+  const until = e.ahead === true ? "not known" : e.until !== null ? exactTimeHtml(msOf(e.until)) : run ? "no end set" : "while it is there";
+  return html`<tr><td>${ui.icon(glyph, { size: "sm" })}</td><td class="kl-file"><span class="wt__t"><b><a class="sk-name" href="${href}">${e.name}</a></b><small>${kind}</small></span></td><td class="kl-whose"><span class="wt__r">${whose}</span></td><td class="kl-host"><span class="wt__r">${e.host}</span></td><td class="num kl-size">${artifactSizeText(e.size)}</td><td class="kl-at">${e.ahead === true ? KEPT_WORDS.ahead : timeHtml(msOf(e.at), now)}</td><td class="kl-until">${until}</td><td class="kl-open">${ui.btn({ kind: "sm", label: "Open", href, title: `Open ${e.name}` })}</td></tr>`;
 }
 
 /** What a list with no file on this page may say: that nothing is kept only where every host was read whole and every file asked for. */
@@ -107,8 +111,9 @@ const hostLine = (tone, name, words) => html`<li class="wf-sys"><span class="dot
 /** What a host that answered said, whole or not. */
 function readWords(h) {
   const parts = [h.self ? "this console's host, read." : "read."];
-  if (h.cut === "older") parts.push("It keeps more than it reads at once, so its oldest files may be missing here.");
-  else if (h.cut) parts.push("It keeps more folders than it looks at in one go, so any of its files may be missing here, the newest too.");
+  if (h.cut === "older") parts.push("It keeps more than it reads in one go, so its oldest files may be missing here.");
+  else if (h.cut) parts.push("It could not look at everything it keeps in one go, so any of its files may be missing here, the newest too.");
+  if (h.ahead > 0) parts.push(`${count(h.ahead)} ${h.ahead === 1 ? "file there has" : "files there have"} a time still to come: its clock was ahead when ${h.ahead === 1 ? "it was" : "they were"} kept, so the time is not to be trusted, and ${h.ahead === 1 ? "it is" : "they are"} listed last.`);
   if (h.unread > 0) parts.push(`${count(h.unread)} of its folders could not be read.`);
   return parts.join(" ");
 }
@@ -116,7 +121,7 @@ function readWords(h) {
 /** `p-wkl-hosts`: every host this list is of, what came of each, and who sees what. */
 export function keptHosts(view) {
   const k = viewOf(view);
-  const lines = k === null || k.unreadable === true ? null : html`<ul class="wf-lines">${k.hosts.map((h) => (h.state === "read" ? hostLine(h.cut || h.unread > 0 ? "attention" : "ok", h.name, readWords(h)) : hostLine("attention", h.name, HOST_WHY[h.why] ?? HOST_WHY.unreadable)))}${k.stopped.map((name) => hostLine("attention", name, "is not running now, and runs of late kept files there. They are listed once it runs again, until its retention removes them."))}</ul>`;
+  const lines = k === null || k.unreadable === true ? null : html`<ul class="wf-lines">${k.hosts.map((h) => (h.state === "read" ? hostLine(h.cut || h.unread > 0 || h.ahead > 0 ? "attention" : "ok", h.name, readWords(h)) : hostLine("attention", h.name, HOST_WHY[h.why] ?? HOST_WHY.unreadable)))}${k.stopped.map((name) => hostLine("attention", name, "is not running now, and runs of late kept files there. They are listed once it runs again, until its retention removes them."))}</ul>`;
   const registry = k?.registry === "unread" ? html`<p class="wf-sys__l">${KEPT_WORDS.registryUnread}</p>` : k?.registry === "partial" ? html`<p class="wf-sys__l">${KEPT_WORDS.registryPartial}</p>` : null;
   return wfCard({ title: "Where they are", body: html`${lines}${registry}${lines === null || k.requestFiles === true ? null : html`<p class="wf-sys__l">${KEPT_WORDS.requests}</p>`}<p class="wf-sys__l">${KEPT_WORDS.notRunning} ${KEPT_WORDS.retention}</p>` });
 }

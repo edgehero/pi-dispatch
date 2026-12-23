@@ -54,7 +54,7 @@ import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:p
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
-import { ARTIFACTS_READ_MS, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
+import { ARTIFACTS_READ_MS, keptAhead, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
@@ -6008,16 +6008,42 @@ export function createFleetReader(
     }
     return got;
   };
+  // This console's own host, by the name its worker gives itself. A link that names it means its store and no other's.
+  const selfHostOf = () => doctorSelfName(dollarEnvFn() ?? {});
+  // Issue #1271: what a run's record says of the files its request named, `{ images, host }`, null where it shows none, or
+  // `{ unread: true }` where that cannot be told. The record counts them and never names one (`requestRecordOf`).
+  const requestAsksOf = (record) => {
+    if (fromNewerRelease(record)) return { unread: true };
+    const images = requestRecordOf(record?.request)?.images ?? 0;
+    return images === 0 ? null : { images, host: typeof record.host === "string" ? record.host : null };
+  };
+  // Whether the manifest host `at` keeps leaves open which of its files a request named, although `asks` says one did: null,
+  // or why. Its own marks are an account of the attempt that ran there. They settle it for a record of that same host. A
+  // record of another host's attempt shows images this one may hold a copy of, and nothing says which, so all of it is an
+  // operator's; and so it is where the record is there and could not be read.
+  const requestDoubtOf = (asks, at, manifest) => {
+    if (asks?.unread === true) return "record";
+    return !asks || (asks.host === at && manifest.files.some((f) => f.request === true)) ? null : "images";
+  };
+  // A run's manifest as `keptFilesOf` answers it: who may see each file, by the marks and the record both. `clockAhead` where it
+  // was written at a time that is still to come, so its times are not to be believed.
+  const keptFactsOf = (manifest, asks, at) => {
+    const doubt = requestDoubtOf(asks, at, manifest);
+    return {
+      ...(doubt === null ? artifactFilesOf(manifest) : { files: [], requestFiles: manifest.files, requestDoubt: doubt }),
+      dropped: manifest.dropped, keepUntil: manifest.keepUntil, ...(keptAhead(manifest.createdAt, nowFn()) ? { clockAhead: true } : {}),
+    };
+  };
   // The card's read of run `jobId`'s manifest from `host`, under the caller's deadline (`within`, as `runById` takes
   // it): `{ state, counts, host, ... }` in the five states, with `why` for `elsewhere`.
-  const hostArtifacts = async (jobId, counts, host, within) => {
+  const hostArtifacts = async (jobId, counts, host, within, asks) => {
     const bounded = typeof within === "function";
     if (!(await hostLive(host, bounded ? within(Infinity) : null))) return { state: "elsewhere", counts, host, why: "not-running" };
     const ask = () => readHostArtifactsManifestFn({ redis, host, jobId, ...(bounded ? { timeoutMs: within(ARTIFACTS_READ_MS) } : {}) });
     // One more try where a busy host leaves the page time for it; a file's transfer tries more (`hostArtifactFile`).
     const got = await askHost(ask, !bounded || within(Infinity) > HOST_ARTIFACT_BUSY_WAITS_MS[0] ? HOST_ARTIFACT_BUSY_WAITS_MS.slice(0, 1) : []);
     const manifest = got?.manifest;
-    if (manifest && manifest.jobId === jobId && Array.isArray(manifest.files)) return { state: "kept", counts, ...artifactFilesOf(manifest), dropped: manifest.dropped, keepUntil: manifest.keepUntil, host };
+    if (manifest && manifest.jobId === jobId && Array.isArray(manifest.files)) return { state: "kept", counts, ...keptFactsOf(manifest, asks, host), host };
     if (got?.missing === true) return { state: "expired", counts, host };
     if (got?.error === "host-busy") return { state: "elsewhere", counts, host, why: "busy" };
     if (got?.error === "host-unavailable") return { state: "elsewhere", counts, host, why: "no-answer" };
@@ -6025,28 +6051,81 @@ export function createFleetReader(
   };
 
   // Run `jobId`'s kept files, for the run page (`artifacts`, where each state is told) and for a request's images below.
-  const keptFilesOf = async (jobId, record, { within = null, ask = true } = {}) => {
+  // Two hosts can each keep files of one run, an attempt's each. `named` (issue #1271) is the host the caller's link names: its
+  // store is read and no other, whatever the record says was kept, and every answer names it. Without one, this host's store
+  // comes first and then the record's host, as before. `recordUnread` says that `record` is none, since it could not be read.
+  const keptFilesOf = async (jobId, record, { within = null, ask = true, named = null, recordUnread = false } = {}) => {
+    const only = typeof named === "string" && WORKER_NAME_RE.test(named) ? named : null;
     const counts = recordedArtifacts(record?.artifacts);
-    if (counts === null) return null;
-    if (counts.kept === 0) return { state: "dropped", counts };
-    const host = typeof record?.host === "string" && record.host !== "" ? record.host : null;
+    if (only === null && counts === null) return null;
+    if (only === null && counts.kept === 0) return { state: "dropped", counts };
+    const host = only ?? (typeof record?.host === "string" && record.host !== "" ? record.host : null);
+    const where = only === null ? {} : { host: only };
     try {
-      const self = doctorSelfName(dollarEnvFn() ?? {});
+      const self = selfHostOf();
+      const asks = recordUnread ? { unread: true } : requestAsksOf(record);
       const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
-      if (dir === null || typeof paths.artifactsDir !== "string") return { state: "unreadable", counts };
+      if (dir === null) return { state: "unreadable", counts, ...where };
+      if (only !== null && only !== self) return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, only, within, asks);
+      if (typeof paths.artifactsDir !== "string") return { state: "unreadable", counts, ...where };
       let text;
       try {
         text = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
       } catch (error) {
-        if (error?.code !== "ENOENT") return { state: "unreadable", counts };
-        if (host === null || host === self) return { state: "expired", counts };
-        return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within);
+        if (error?.code !== "ENOENT") return { state: "unreadable", counts, ...where };
+        if (host === null || host === self) return { state: "expired", counts, ...where };
+        return ask === false ? { unasked: true } : await hostArtifacts(jobId, counts, host, within, asks);
       }
       const manifest = text === null ? null : artifactsManifestOf(text);
-      if (manifest === null || manifest.jobId !== jobId) return { state: "unreadable", counts };
-      return { state: "kept", counts, ...artifactFilesOf(manifest), dropped: manifest.dropped, keepUntil: manifest.keepUntil };
+      if (manifest === null || manifest.jobId !== jobId) return { state: "unreadable", counts, ...where };
+      return { state: "kept", counts, ...keptFactsOf(manifest, asks, self), ...where };
     } catch {
-      return { state: "unreadable", counts };
+      return { state: "unreadable", counts, ...where };
+    }
+  };
+  // One run's record, for `runById`.
+  // `timeoutMs` (issue #988) is the mirror read's bound where a caller names one (a page hands it what is left of its
+  // deadline), `readRunById`'s own otherwise. `within` is the caller's deadline as a function (a bound's own, or what
+  // is left when that is sooner), for the two reads that follow the mirror's where a host is asked for its own
+  // history, one after the other: with it each ends inside the caller's time, and this answers in its own words (the
+  // host is not available, or could not provide the record) where the caller would otherwise have to say something
+  // of its own. The registry's read is the reader's shared one and keeps its bound: a caller whose time ends first
+  // goes on with the hosts last seen, which is what that read leaves when the registry does not answer.
+  const runByIdRead = async (jobId, { historyHost = null, timeoutMs, within = null } = {}) => {
+    const local = await readRunById(redis, { logsDir: paths.logsDir, jobId, fs, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+    if (local.record || local.invalid || !historyHost) return local;
+    const bounded = typeof within === "function";
+    // This read's own view of the registry (issue #1036), under the page's deadline where one is handed (issue #988):
+    // past it the hosts are the last rows read, as before.
+    const read = bounded ? await withTimeout(fleetRead(), within(Infinity), null) : await fleetRead();
+    const hosts = read ? read.view.hosts : lastHosts;
+    if (!hosts.some((h) => h.name === historyHost)) return { unreadable: "the host holding this run is not available" };
+    const got = await readHostHistory({ redis, host: historyHost, query: { id: jobId }, ...(bounded ? { timeoutMs: within(HOST_HISTORY_READ_MS) } : {}) });
+    if (got.record?.jobId === jobId) return { record: shownRecord(got.record), source: "host" };
+    // Issue #1271: that host read its history and holds no such run either, which is not that it could not say.
+    return local.missing === true && got.missing === true ? { missing: true } : { unreadable: "the host could not provide this run's record" };
+  };
+  // What the file route is told of run `jobId`'s record before it serves a file of `host` (null: this one) to anyone but an
+  // operator (`requestAsksOf`; null too where no host has a record any more). One question at a time to a host: its history
+  // answers one, and a page of pinned images asks for several at once. Never throws.
+  const recordTurns = new Map();
+  const requestAsksRead = async (jobId, host) => {
+    try {
+      if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return null;
+      const historyHost = typeof host === "string" && host !== selfHostOf() ? host : null;
+      const read = () => runByIdRead(jobId, { historyHost });
+      let run;
+      if (historyHost === null) run = await read();
+      else {
+        const turn = (recordTurns.get(historyHost) ?? Promise.resolve()).then(read);
+        const over = turn.catch(() => {});
+        recordTurns.set(historyHost, over);
+        over.then(() => { if (recordTurns.get(historyHost) === over) recordTurns.delete(historyHost); });
+        run = await turn;
+      }
+      return run?.record ? requestAsksOf(run.record) : run?.missing === true ? null : { unread: true };
+    } catch {
+      return { unread: true };
     }
   };
 
@@ -6054,7 +6133,11 @@ export function createFleetReader(
   // Reads of the same page asked for while one is being made share it, an operator's apart from anyone else's: a host
   // makes one list at a time, so two tabs opening together would otherwise have the second told that it is busy.
   const keptReading = new Map();
+  // Disk calls of this console's own list that never returned (`listKeptFiles`), for as long as the console runs.
+  const keptStuck = new Map();
   const keptFilesRead = async ({ after, operator, within }) => {
+    // One clock for the whole page, this console's: every host orders by it, so that a host whose clock is ahead tops nothing.
+    const asOf = nowFn();
     const bounded = (ms) => (typeof within === "function" ? within(ms) : ms);
     const self = doctorSelfName(dollarEnvFn() ?? {});
     const late = Symbol("late");
@@ -6066,13 +6149,13 @@ export function createFleetReader(
     const own = async () => {
       if (typeof paths.artifactsDir !== "string") return { why: "unreadable" };
       try {
-        const list = await withTimeout(listKeptFilesFn({ storeDir: paths.artifactsDir, limit: KEPT_FILES_PAGE, after, operator }), bounded(ARTIFACTS_READ_MS), late);
+        const list = await withTimeout(listKeptFilesFn({ storeDir: paths.artifactsDir, limit: KEPT_FILES_PAGE, after, operator, asOf, stuck: keptStuck }), bounded(ARTIFACTS_READ_MS), late);
         return list === late ? { why: "no-answer" } : { list };
       } catch { return { why: "unreadable" }; }
     };
     const theirs = async (host, n) => {
       if (n >= KEPT_FILES_HOSTS_MAX) return { why: "not-asked" };
-      const answer = await askHost(() => readHostArtifactsListFn({ redis, host, limit: KEPT_FILES_PAGE, after, operator, timeoutMs: bounded(ARTIFACTS_READ_MS) }), HOST_ARTIFACT_BUSY_WAITS_MS, () => bounded(Infinity) <= HOST_ARTIFACT_BUSY_WAITS_MS[0]);
+      const answer = await askHost(() => readHostArtifactsListFn({ redis, host, limit: KEPT_FILES_PAGE, after, operator, asOf, timeoutMs: bounded(ARTIFACTS_READ_MS) }), HOST_ARTIFACT_BUSY_WAITS_MS, () => bounded(Infinity) <= HOST_ARTIFACT_BUSY_WAITS_MS[0]);
       if (answer?.list) return { list: answer.list };
       return { why: { "host-busy": "busy", "host-unavailable": "no-answer", "host-earlier": "earlier" }[answer?.error] ?? "unreadable" };
     };
@@ -6080,15 +6163,15 @@ export function createFleetReader(
     const answers = await Promise.all([own(), ...others.map(theirs)]);
     const hosts = names.map((name, i) => {
       const { list, why } = answers[i];
-      return { name, self: i === 0, ...(list ? { state: "read", cut: list.cut, unread: list.unread } : { state: "unread", why }) };
+      return { name, self: i === 0, ...(list ? { state: "read", cut: list.cut, unread: list.unread, ahead: list.ahead } : { state: "unread", why }) };
     });
     // Each host sent its own first page behind the cursor, so the first page of them all is in what they sent.
-    const all = answers.flatMap(({ list }, i) => (list ? list.entries.filter((e) => operator || e.request !== true).map((e) => ({ ...e, host: names[i] })) : []));
-    all.sort((a, b) => keptOrder(a, b) || a.host.localeCompare(b.host));
+    const all = answers.flatMap(({ list }, i) => (list ? list.entries.filter((e) => operator || e.request !== true).map((e) => ({ ...e, host: names[i], ...(keptAhead(e.at, asOf) ? { ahead: true } : {}) })) : []));
+    all.sort((a, b) => keptOrder(a, b, asOf) || a.host.localeCompare(b.host));
     let end = Math.min(KEPT_FILES_PAGE, all.length);
     // Two hosts can keep one always-on automation's page under one name and time. The cursor cannot tell them apart, so they
     // are on one page together.
-    while (end > 0 && end < all.length && keptOrder(all[end - 1], all[end]) === 0) end += 1;
+    while (end > 0 && end < all.length && keptOrder(all[end - 1], all[end], asOf) === 0) end += 1;
     const entries = all.slice(0, end);
     const last = entries.at(-1);
     const more = end < all.length || answers.some(({ list }) => list?.more === true);
@@ -6127,11 +6210,18 @@ export function createFleetReader(
     }
   };
 
+  // Why a run's kept file is refused to anyone but an operator, or null for one that is the reviewer's too: its own mark, or
+  // what the record leaves open (`requestDoubtOf`, by `asks`). The one rule of both file readers below.
+  const operatorsOf = (entry, manifest, asks, at) => {
+    if (entry.request === true) return { operators: true, ...(manifest.requestUnread === true ? { requestUnread: true } : {}) };
+    const doubt = requestDoubtOf(asks, at, manifest);
+    return doubt === null ? null : { operators: true, requestDoubt: doubt };
+  };
   // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
   // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162): their answers, a resident's manifest held to
   // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`. A file the
   // manifest marks as a request's (issue #1405) is `{ operators: true }` unless `operator`, before a chunk is asked for.
-  const hostFile = async (subject, name, host, { operator = false } = {}) => {
+  const hostFile = async (subject, name, host, { operator = false, asks = null } = {}) => {
     if (typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { missing: true };
     const resident = typeof subject.resident === "string";
     let self;
@@ -6161,7 +6251,8 @@ export function createFleetReader(
       }
       const entry = manifest.files.find((f) => f?.name === name);
       if (!entry) { close(); return { missing: true }; }
-      if (entry.request === true && operator !== true) { close(); return { operators: true, ...(manifest.requestUnread === true ? { requestUnread: true } : {}) }; }
+      const refused = operator === true || resident ? null : operatorsOf(entry, manifest, asks, host);
+      if (refused !== null) { close(); return refused; }
       transfer = await openHostArtifactTransferFn({ redis, host, ...subject });
       if (typeof transfer?.chunk !== "function") { close(); return { unavailable: "no-answer" }; }
       const chunk = (offset) => askHost(() => transfer.chunk({ name: entry.name, sha256: entry.sha256, offset, ...(entry.request === true ? { operator: true } : {}) }), HOST_ARTIFACT_BUSY_WAITS_MS, () => closed);
@@ -7616,25 +7707,7 @@ export function createFleetReader(
     async runsPage(opts = {}) {
       return readRunsPage(redis, { ...opts, logsDir: paths.logsDir, fs, now: nowFn, localIndex });
     },
-    // `timeoutMs` (issue #988) is the mirror read's bound where a caller names one (a page hands it what is left of its
-    // deadline), `readRunById`'s own otherwise. `within` is the caller's deadline as a function (a bound's own, or what
-    // is left when that is sooner), for the two reads that follow the mirror's where a host is asked for its own
-    // history, one after the other: with it each ends inside the caller's time, and this answers in its own words (the
-    // host is not available, or could not provide the record) where the caller would otherwise have to say something
-    // of its own. The registry's read is the reader's shared one and keeps its bound: a caller whose time ends first
-    // goes on with the hosts last seen, which is what that read leaves when the registry does not answer.
-    async runById(jobId, { historyHost = null, timeoutMs, within = null } = {}) {
-      const local = await readRunById(redis, { logsDir: paths.logsDir, jobId, fs, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
-      if (local.record || local.invalid || !historyHost) return local;
-          const bounded = typeof within === "function";
-          // This read's own view of the registry (issue #1036), under the page's deadline where one is handed (issue #988):
-          // past it the hosts are the last rows read, as before.
-          const read = bounded ? await withTimeout(fleetRead(), within(Infinity), null) : await fleetRead();
-          const hosts = read ? read.view.hosts : lastHosts;
-          if (!hosts.some((h) => h.name === historyHost)) return { unreadable: "the host holding this run is not available" };
-          const got = await readHostHistory({ redis, host: historyHost, query: { id: jobId }, ...(bounded ? { timeoutMs: within(HOST_HISTORY_READ_MS) } : {}) });
-      return got.record?.jobId === jobId ? { record: shownRecord(got.record), source: "host" } : { unreadable: "the host could not provide this run's record" };
-    },
+    runById: runByIdRead,
     // The live transcript (issue #643), off this reader's held client and bounded by its timeout: `readTranscriptSince`
     // and `readTranscriptMeta`, whose shapes these return. Non-blocking XRANGE reads only, so a tail open beside the
     // panel never parks the snapshot's own reads behind it. Never throws.
@@ -8013,7 +8086,7 @@ export function createFleetReader(
      * runs that asked and the workers that kept their files): run id to `{ state }`, `kept` with `files` (name to type and
      * size, the ones a request named alone), `removed` (its host no longer keeps them), `away` (`host` is not running) or
      * `closed` (its host cannot read them). A run this answers nothing for is one nobody could say it of: its image is drawn
-     * and its file is the route's to find. Read through `keptFilesOf`, so this host's store comes first.
+     * and its file is the route's to find. Read through `keptFilesOf`, from the host the request names and no other.
      *
      * Another host is asked by a page's load alone, and the whole read waits REQUEST_IMAGES_WAIT_MS for all of them at most,
      * whatever each step of asking one may take (the registry, a host that is busy and then silent). What a host said is
@@ -8031,7 +8104,8 @@ export function createFleetReader(
         const heard = requestImagesHeard.get(runId);
         const fresh = heard !== undefined && t - heard.at < REQUEST_IMAGES_KEEP_MS;
         const known = typeof host === "string" && WORKER_NAME_RE.test(host);
-        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh });
+        // The request names the host whose file it shows (`imagesHost`), as the image's address does, so that host's is what is said.
+        const asking = keptFilesOf(runId, { host: known ? host : null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within: soon, ask: ask !== false && !fresh, named: known && host !== selfHostOf() ? host : null });
         const got = await withTimeout(asking, soon(requestImagesWaitMs), late);
         if (got?.unasked === true) {
           if (heard !== undefined && heard.value !== null) out[runId] = heard.value;
@@ -8242,7 +8316,13 @@ export function createFleetReader(
     // each bounded by it. `ask: false` (a live tick of an open page) never asks another host: where it would, the answer is
     // `{ unasked: true }` and the page keeps the card it drew, so an open page costs that host one request, not one every
     // tick, and a host that does not answer never holds a tick for its wait. The manifest only, never a file. Never throws.
+    // With `named` (issue #1271), a link's host, that host's store alone is read. A run whose record says its request shows
+    // images, over a manifest that is no account of them, has every file in `requestFiles`, with `requestDoubt` (`images`, or
+    // `record` where there is one and it could not be read).
     artifacts: keptFilesOf,
+    requestAsks: requestAsksRead,
+    // This console's own host by its name, which is how a link names it.
+    selfHost: selfHostOf,
     // One page of every file the deployment's hosts keep, newest first (issue #1271, the Kept pages list), at most
     // `KEPT_FILES_PAGE` behind `after` (`{ at, run | resident, name }`): this host's store read here, every other host the live
     // registry names asked over its artifacts channel, all of them at once. `{ requestFiles, entries, next, hosts, stopped,
@@ -8250,7 +8330,9 @@ export function createFleetReader(
     //   - `requestFiles`, whether the files a request named were asked for: without them, what is not here may still be kept;
     //   - `entries`, each as the channel sends it with `host`, the host that answered, never one the entry says itself;
     //   - `next`, the cursor of the page behind it, or null;
-    //   - `hosts`, every host that was to be read, this one first: `state` `read`, with `cut` (it keeps more than it reads:
+    //   - an entry's `ahead`, where its time is still to come: such ones stand behind every other;
+    //   - `hosts`, every host that was to be read, this one first: `state` `read`, with `ahead` (how many files it keeps with
+    //     such a time), `cut` (it keeps more than it reads:
     //     `older`, or `any` where it did not look at every folder) and `unread` (folders it could not read), or `unread` with
     //     `why`: `no-answer`, `busy`, `earlier` (a release from before the list), `unreadable` or `not-asked` (past `KEPT_FILES_HOSTS_MAX`);
     //   - `stopped`, hosts whose runs kept files lately and that the registry does not name now;
@@ -8271,8 +8353,10 @@ export function createFleetReader(
     // manifest's, so a file changed under the store is refused rather than served. A file a request of the run named (issue
     // #1405) is `{ operators: true }` (with `requestUnread` where every file is one, since the request could not be read),
     // and the file not read, unless the caller says it answers an operator (`operator`): the rule is
-    // kept here, so a caller that does not know it serves nothing it may not. Never throws.
-    artifactFile(jobId, name, { operator = false } = {}) {
+    // kept here, so a caller that does not know it serves nothing it may not. `asks` is what the run's record says of its
+    // request (`requestAsks`): where it leaves open which files that named, the answer is `{ operators: true, requestDoubt }`.
+    // Never throws.
+    artifactFile(jobId, name, { operator = false, asks = null } = {}) {
       try {
         const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
         if (dir === null || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof paths.artifactsDir !== "string") return { missing: true };
@@ -8286,7 +8370,8 @@ export function createFleetReader(
         if (manifest === null || manifest.jobId !== jobId) return { unreadable: true };
         const entry = manifest.files.find((f) => f.name === name);
         if (!entry) return { missing: true };
-        if (entry.request === true && operator !== true) return { operators: true, ...(manifest.requestUnread === true ? { requestUnread: true } : {}) };
+        const refused = operator === true ? null : operatorsOf(entry, manifest, asks, selfHostOf());
+        if (refused !== null) return refused;
         let bytes;
         try {
           bytes = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_FILES_DIR, entry.name), entry.size, { raw: true });
@@ -8310,10 +8395,10 @@ export function createFleetReader(
     // header. `chunk` asks for the bytes at `offset` over the transfer's one subscription, again after each of
     // `HOST_ARTIFACT_BUSY_WAITS_MS` while the host is busy, and answers as the channel does; the caller holds each chunk
     // to `entry`. `close()` ends the subscription and frees the count, and the caller calls it on every path, once.
-    // `{ operators: true }` as `artifactFile` gives it, by the mark in that host's manifest. Never throws.
-    async hostArtifactFile(jobId, name, host, { operator = false } = {}) {
+    // `{ operators: true }` as `artifactFile` gives it, by the mark in that host's manifest and by `asks`. Never throws.
+    async hostArtifactFile(jobId, name, host, { operator = false, asks = null } = {}) {
       if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { missing: true };
-      return hostFile({ jobId }, name, host, { operator });
+      return hostFile({ jobId }, name, host, { operator, asks });
     },
     // A resident's kept page (issue #1162, `INT-ARTIFACTS-STORE-CONTRACT`, "A resident's pages"), for `/api/artifact`'s
     // `resident`: `artifactFile`'s answers, from `<artifactsDir>/.residents/<name>/`, its manifest the pages one and
@@ -8347,22 +8432,23 @@ export function createFleetReader(
       return hostFile({ resident }, name, host);
     },
     // A resident's pages for its page (issue #1162): this host's store first, then the host `host` names over the
-    // artifacts channel. `{ state, ... }`, `state` one of:
+    // artifacts channel. With `named` (issue #1271: a link named the host) that host's alone, this one's where it is this one. `{ state, ... }`, `state` one of:
     //   - `kept`: a manifest, `files` (name, size, type, changedAt, leftAt, keepUntil) and `dropped`, `readAt` its last
     //     pass, `maxFiles` the count that host keeps (0: none), `host` where it was read;
     //   - `none`: no store holds the resident's pages (nothing read yet, or all gone with the retention);
     //   - `elsewhere` with `why`: `not-running`, `no-answer`, `busy`, or `earlier` (a host from before the resident kind);
     //   - `unreadable`: a manifest this reader cannot take.
     // `within` and `ask` as `artifacts` takes them: a live tick never asks another host (`{ unasked: true }`). Never throws.
-    async residentPages(resident, host, { within = null, ask = true } = {}) {
+    async residentPages(resident, host, { within = null, ask = true, named = false } = {}) {
       try {
         if (residentPagesDirOf(resident) === null) return { state: "unreadable" };
-        const self = doctorSelfName(dollarEnvFn() ?? {});
-        const local = localResidentPages(resident);
+        const self = selfHostOf();
+        const other = typeof host === "string" && WORKER_NAME_RE.test(host) && host !== self;
+        const local = named === true && other ? { absent: true } : localResidentPages(resident);
         const keptOf = (manifest, where) => ({ state: "kept", readAt: manifest.readAt, maxFiles: manifest.maxFiles, files: manifest.files.map((f) => ({ name: f.name, size: f.size, type: f.type, changedAt: f.changedAt, leftAt: f.leftAt, keepUntil: f.keepUntil })), dropped: manifest.dropped, host: where });
         if (local.manifest) return keptOf(local.manifest, self);
         if (!local.absent) return { state: "unreadable", host: self };
-        if (typeof host !== "string" || !WORKER_NAME_RE.test(host) || host === self) return { state: "none" };
+        if (!other) return { state: "none" };
         if (ask === false) return { unasked: true };
         const bounded = typeof within === "function";
         if (!(await hostLive(host, bounded ? within(Infinity) : null))) return { state: "elsewhere", host, why: "not-running" };

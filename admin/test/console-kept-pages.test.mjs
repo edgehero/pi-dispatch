@@ -7,6 +7,8 @@ import { loadPageData, pageOfPath, pagePanels, parsePageQuery, renderPage } from
 import { hrefOf } from "../src/console/addresses.mjs";
 import { pageForChat } from "../src/chat-reads.mjs";
 import { KEPT_WORDS } from "../src/console/panels/kept.mjs";
+import { timeWords } from "../src/console/when.mjs";
+import { ARTIFACTS_LIST_AHEAD_MS } from "@edgehero/pi-dispatch/artifacts-channel";
 import { createFleetReader, HOST_ARTIFACT_BUSY_WAITS_MS, KEPT_FILES_HOSTS_MAX, KEPT_FILES_PAGE } from "../src/read-model.mjs";
 import { KEPT_ENTRIES, KEPT_WHOLE, drawKept } from "./helpers/kept-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -18,10 +20,10 @@ const MIN = 60_000;
 const T0 = Date.parse("2026-11-20T09:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
 const entry = (run, at, over = {}) => ({ run, name: "a.txt", size: 5, type: "text/plain", at: iso(at), until: null, ...over });
-const listOf = (entries, over = {}) => ({ list: { entries, more: false, cut: false, unread: 0, ...over } });
+const listOf = (entries, over = {}) => ({ list: { entries, more: false, cut: false, unread: 0, ahead: 0, ...over } });
 
 /** A reader named mini1 over its own store, `live` the registry's other hosts, `answers` what each says when asked. */
-function deployment({ live = [], answers = {}, registry = null, records = [], artifactsDir = undefined, manifests = {} } = {}) {
+function deployment({ live = [], answers = {}, registry = null, records = [], artifactsDir = undefined, manifests = {}, fns = {} } = {}) {
   const root = tempDir("pi-console-kept-");
   const dir = join(root, "artifacts");
   const logs = join(root, "logs");
@@ -34,14 +36,15 @@ function deployment({ live = [], answers = {}, registry = null, records = [], ar
     redisFn: () => ({ on() {}, disconnect() {}, quit: async () => {} }),
     readLiveHostsFn: registry ?? (async () => ({ hosts: live.map((name) => ({ name })) })),
     discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), dollarEnvFn: () => ({ PI_WORKER_NAME: "mini1" }),
-    readHostArtifactsListFn: async ({ host, limit, after, operator, timeoutMs }) => {
-      asked.push({ host, limit, after, operator, timeoutMs });
+    readHostArtifactsListFn: async ({ host, limit, after, operator, asOf, timeoutMs }) => {
+      asked.push({ host, limit, after, operator, asOf, timeoutMs });
       const said = answers[host];
       return typeof said === "function" ? said({ limit, after, operator, n: asked.filter((a) => a.host === host).length }) : said ?? { error: "host-unavailable" };
     },
     readHostArtifactsManifestFn: async ({ host, jobId }) => (manifests[jobId] ? { manifest: manifests[jobId] } : { error: "host-unavailable" }),
     artifactsWaitFn: async (ms) => { waits.push(ms); },
     nowFn: () => T0,
+    ...fns,
   });
   /** A run's folder as the collector leaves it. */
   const put = (jobId, at, files, until = null, over = {}) => {
@@ -66,7 +69,7 @@ test("one page of what every host keeps, newest first, each file under the host 
   const got = await d.reader.keptFiles();
   assert.deepEqual(named(got), ["mini2:triage/p.html", "mini1:gh-1/a.txt", "mini1:gh-1/b.txt", "build3:gh-8/a.txt", "mini2:gh-7/a.txt"]);
   assert.deepEqual(got.entries[1], { run: "gh-1", name: "a.txt", size: 5, type: "text/plain", at: iso(T0 - 3 * MIN), until: iso(T0 + 60 * MIN), host: "mini1" });
-  assert.deepEqual(got.hosts, [{ name: "mini1", self: true, state: "read", cut: false, unread: 0 }, { name: "build3", self: false, state: "read", cut: false, unread: 0 }, { name: "mini2", self: false, state: "read", cut: false, unread: 0 }]);
+  assert.deepEqual(got.hosts, ["mini1", "build3", "mini2"].map((name, i) => ({ name, self: i === 0, state: "read", cut: false, unread: 0, ahead: 0 })));
   assert.deepEqual([got.next, got.stopped, got.registry], [null, [], "read"]);
   assert.deepEqual(d.asked.map((a) => [a.host, a.limit, a.after, a.operator]), [["build3", 50, null, false], ["mini2", 50, null, false]], "this host is never asked over the channel");
   assert.equal(KEPT_FILES_PAGE, 50);
@@ -118,7 +121,7 @@ test("each host that gave no list is named with why, and one that is busy is ask
   writeFileSync(file, "not a folder");
   assert.deepEqual((await deployment({ artifactsDir: file }).reader.keptFiles()).hosts, [{ name: "mini1", self: true, state: "unread", why: "unreadable" }]);
   assert.deepEqual((await deployment({ artifactsDir: null }).reader.keptFiles()).hosts, [{ name: "mini1", self: true, state: "unread", why: "unreadable" }]);
-  assert.deepEqual((await deployment().reader.keptFiles()).hosts, [{ name: "mini1", self: true, state: "read", cut: false, unread: 0 }]);
+  assert.deepEqual((await deployment().reader.keptFiles()).hosts, [{ name: "mini1", self: true, state: "read", cut: false, unread: 0, ahead: 0 }]);
 });
 
 test("a registry that did not answer, a host that stopped and a fleet past the bound are said, never left out in silence", async () => {
@@ -244,8 +247,8 @@ test("Open leads to the file for each file of the list, for each role, when the 
   mine.put("gh-near", T0, ["a.txt", mark]);
   // Every file of a run whose request could not be read is marked, so the mark alone tells who may open it.
   mine.put("gh-all", T0 - 2 * MIN, [{ ...mark, name: "x.png" }], null, { requestUnread: true });
-  // As `runById` answers: a run nothing holds, and one whose record the host the link names cannot give.
-  const runById = async (id) => (id === "gh-far" ? { unreadable: "the host could not provide this run's record" } : { missing: true });
+  // As `runById` answers: a run nothing holds a record of, the host the link names asked too.
+  const runById = async () => ({ missing: true });
   const deps = { now: () => T0, env: {}, fleet: { ...mine.reader, runById }, artifactSettings: () => ({ renderHtml: true, scripts: true }), selfHost: () => "mini1", pins: { read: async () => ({ pins: [], unreadable: 0 }) } };
   const open = async (role, query) => {
     const data = await loadPageData("artifact", query, deps, { role });
@@ -257,11 +260,11 @@ test("Open leads to the file for each file of the list, for each role, when the 
     const { entries } = await mine.reader.keptFiles({ operator: role === "operator" });
     listed[role] = entries.map((e) => `${e.run}/${e.name}`);
     for (const e of entries) {
-      const { entry: got, page } = await open(role, { id: e.run, name: e.name, host: e.host === "mini1" ? null : e.host });
-      assert.deepEqual([got.state, got.host, got.record], ["kept", e.host, e.run === "gh-far" ? "unread" : "gone"], `${role} ${e.run}/${e.name}`);
+      const { entry: got, page } = await open(role, { id: e.run, name: e.name, host: e.host });
+      assert.deepEqual([got.state, got.host, got.record], ["kept", e.host, "gone"], `${role} ${e.run}/${e.name}`);
       assert.ok(!page.includes("No run with this id is kept"));
       assert.doesNotMatch(page, /action="[^"]*artifact-pin|\bartifact-pin\b/, "a pin is put by the run's record");
-      assert.equal(says(page, "a run whose record is no longer kept"), e.run !== "gh-far");
+      assert.ok(says(page, "a run whose record is no longer kept"));
       if (role === "viewer") assert.ok(!page.includes("plan.png"), "no word of the file its request named");
     }
   }
@@ -278,6 +281,59 @@ test("Open leads to the file for each file of the list, for each role, when the 
   const silent = await open("viewer", { id: "gh-none", name: "a.txt", host: "mini2" });
   assert.equal(silent.entry.state, "elsewhere");
   assert.ok(says(silent.page, "Not known: no record of this run is kept, and mini2 did not answer in time") && !silent.page.includes("No longer kept:"));
+});
+
+test("a time still to come tops no list: every host is asked by this console's clock, such files stand last, and the page says the time is not to be trusted", async () => {
+  const far = Date.parse("9999-01-01T00:00:00Z");
+  const d = deployment({ live: ["mini1", "mini2"], answers: { mini2: listOf([entry("gh-real", T0 - 5 * MIN), entry("gh-9999", far, { until: iso(far + MIN) })], { ahead: 1 }) } });
+  d.put("gh-mine", T0 - 9 * MIN, ["a.txt"]);
+  d.put("gh-fast", T0 + 2 * MIN, ["a.txt"], iso(T0 + 99 * MIN));
+  d.put("gh-now", T0 + MIN, ["a.txt"]);
+  const got = await d.reader.keptFiles();
+  assert.deepEqual(d.asked.map((a) => a.asOf), [T0]);
+  assert.deepEqual(got.entries.map((e) => [e.run, e.ahead ?? false]), [["gh-now", false], ["gh-real", false], ["gh-mine", false], ["gh-9999", true], ["gh-fast", true]]);
+  assert.deepEqual(got.hosts.map((h) => h.ahead), [1, 1]);
+  const page = await drawKept({ kept: got });
+  const rows = [...page.matchAll(/<td class="kl-at">([^]*?)<\/td><td class="kl-until">([^]*?)<\/td>/g)].map((m) => [m[1].replace(/<[^>]+>/g, ""), m[2].replace(/<[^>]+>/g, "")]);
+  assert.deepEqual(rows.slice(3), [["not to be trusted", "not known"], ["not to be trusted", "not known"]]);
+  assert.ok(!page.includes("9999-01"), "no such time is drawn as a date");
+  assert.ok(says(page, "1 file there has a time still to come: its clock was ahead when it was kept, so the time is not to be trusted, and it is listed last."));
+  // The one tolerance is the ages' own: what "now" may still be said of is a time, and one a millisecond past it is not.
+  assert.equal(timeWords("ago", T0 + ARTIFACTS_LIST_AHEAD_MS, T0, true), "now");
+  assert.equal(timeWords("ago", T0 + ARTIFACTS_LIST_AHEAD_MS + 1, T0, true), null);
+  // Two hosts whose clocks are ahead alike: a page's end falls between them, and the next goes on behind it.
+  const many = Array.from({ length: 60 }, (_, i) => entry(`gh-f${String(i).padStart(2, "0")}`, far - i * MIN));
+  const paged = deployment({ live: ["mini1", "mini2"], answers: { mini2: ({ after, limit }) => { const left = after === null ? many : many.filter((e) => Date.parse(e.at) < Date.parse(after.at) || Date.parse(after.at) < T0 + MIN); return listOf(left.slice(0, limit), { more: left.length > limit, ahead: 60 }); } } });
+  paged.put("gh-mine", T0, ["a.txt"]);
+  const first = await paged.reader.keptFiles();
+  const second = await paged.reader.keptFiles({ after: first.next });
+  assert.deepEqual([first.entries[0].run, first.entries.length, second.entries.length, new Set([...first.entries, ...second.entries].map((e) => e.run)).size], ["gh-mine", 50, 11, 61]);
+});
+
+test("the page of a file a host kept while its clock was ahead says its times are not to be trusted, and draws none as a date", async () => {
+  const { ARTIFACT_CLOCK_TEXT } = await import("../src/console/panels/artifact.mjs");
+  const far = Date.parse("9999-01-01T00:00:00Z");
+  const d = deployment({ live: ["mini1"] });
+  d.put("gh-1", far, ["a.txt", "b.txt"], iso(far + MIN));
+  d.put("gh-2", T0, ["a.txt"], iso(T0 + 99 * MIN));
+  const pages = { state: "kept", host: "mini1", readAt: iso(T0), maxFiles: 20, dropped: {}, files: ["a.txt", "b.txt"].map((name) => ({ name, size: 5, type: "text/plain", changedAt: iso(far), leftAt: null, keepUntil: null })) };
+  const deps = { now: () => T0, env: {}, fleet: { ...d.reader, runById: async () => ({ missing: true }), residentPages: async () => pages }, artifactSettings: () => ({ renderHtml: true, scripts: true }), selfHost: () => "mini1", pins: { read: async () => ({ pins: [], unreadable: 0 }) } };
+  const open = async (query) => String((await renderPage("artifact", { session: { id: "s", name: "ana", role: "viewer" }, query, data: await loadPageData("artifact", query, deps, { role: "viewer" }), readOnly: false })).html);
+  for (const query of [{ id: "gh-1", name: "a.txt", host: "mini1" }, { resident: "triage", name: "a.txt", host: "mini1" }]) {
+    const page = await open(query);
+    assert.ok(says(page, ARTIFACT_CLOCK_TEXT) && !page.includes("9999-01"), JSON.stringify(query));
+  }
+  assert.ok(says(await open({ resident: "triage", name: "a.txt", host: "mini1" }), "its time is not to be trusted"), "beside it too");
+  assert.ok(!says(await open({ id: "gh-2", name: "a.txt", host: "mini1" }), ARTIFACT_CLOCK_TEXT));
+});
+
+test("this console's own list is asked by its clock and keeps, over every page it draws, what its disk still owes an earlier one", async () => {
+  const asked = [];
+  const d = deployment({ fns: { listKeptFilesFn: async (o) => { asked.push(o); o.stuck.set(`/hung/${asked.length}`, {}); return { entries: [], more: false, cut: false, unread: 0, ahead: 0 }; } } });
+  await d.reader.keptFiles();
+  await d.reader.keptFiles({ operator: true });
+  assert.deepEqual(asked.map((o) => o.asOf), [T0, T0]);
+  assert.ok(asked[0].stuck === asked[1].stuck && asked[1].stuck.size === 2);
 });
 
 test("a name is text: what a host or a manifest calls itself never becomes markup or an address of its own", async () => {
