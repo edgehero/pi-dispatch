@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { makeDiskDocker, makeDockerExec, sizeBytes } from "../src/disk-docker.mjs";
+
+const id = (n) => `sha256:${String(n).padStart(64, "0")}`;
+const ok = (stdout = "") => ({ code: 0, stdout, stderr: "", ended: "close" });
+const no = (stderr, code = 1) => ({ code, stdout: "", stderr, ended: "close" });
+const silent = { code: null, stdout: "", stderr: "", ended: "timeout" };
+/** A daemon that answers by the first `[test, answer]` its argv meets; every call is kept. */
+function docker(answers, over = {}) {
+	const calls = [];
+	const d = makeDiskDocker({ image: "pi-job:latest", helperName: "helper", ...over, exec: async (args, options) => {
+		calls.push(args.join(" "));
+		const row = answers.find(([test]) => (typeof test === "string" ? args.join(" ").startsWith(test) : test(args)));
+		if (!row) throw new Error(`no answer for ${args.join(" ")}`);
+		return typeof row[1] === "function" ? row[1](args, options) : row[1];
+	} });
+	return { d, calls };
+}
+const DF = "Filesystem     1024-blocks    Used Available Capacity Mounted on\noverlay             614400    4440    609960       1% /\n";
+
+test("Docker's disk is read by a helper that has no network, no mount and pulls nothing", async () => {
+	const { d, calls } = docker([["run", ok(DF)]]);
+	assert.deepEqual(await d.free(), { totalBytes: 614400 * 1024, availableBytes: 609960 * 1024 });
+	for (const part of ["--rm", "--pull=never", "--network none", "--read-only", "--cap-drop ALL", "--user 65534:65534", "--entrypoint df pi-job:latest -kP /"]) assert.ok(calls[0].includes(part), part);
+	assert.ok(!/ -v | --mount/.test(calls[0]));
+});
+
+test("a daemon with no room says so; every other failure is not read", async () => {
+	// The daemon's own words, from the lab (docker 27.5.1).
+	assert.deepEqual(await docker([["run", no("docker: Error response from daemon: write /var/lib/docker/overlay2/6dd8-init/.tmp-link2933493178: no space left on device.\nSee 'docker run --help'.", 125)], ["rm", ok()]]).d.free(), { full: true });
+	for (const answer of [no("docker: Error response from daemon: No such image: pi-job:latest", 125), no("Cannot connect to the Docker daemon", 1), silent, ok("nonsense"), ok(DF.replace("614400", "0"))]) assert.equal(await docker([["run", answer], ["rm", ok()]]).d.free(), null);
+});
+
+test("a helper that may be left over is removed by its own name before the next one", async () => {
+	const { d, calls } = docker([["run", silent], ["rm", ok()]]);
+	await d.free();
+	await d.free();
+	assert.deepEqual(calls.map((c) => c.split(" ").slice(0, 3).join(" ")), ["run --rm --pull=never", "rm -f helper", "run --rm --pull=never"]);
+});
+
+test("the listing of images is whole or it is nothing; one that went meanwhile is left out", async () => {
+	const row = (n, over = {}) => JSON.stringify({ id: id(n), tags: [`x:${n}`], created: "2026-12-01T00:00:00Z", size: 5, config: { Labels: { "dev.pi-dispatch.family": "pi-job", "org.opencontainers.image.version": "5.8.0" } }, ...over });
+	const list = async (inspect, ls = ok(`${id(1)}\n${id(2)}\n${id(1)}\n`)) => docker([["image ls", ls], ["image inspect", inspect]]).d.images();
+	assert.deepEqual(await list(ok(`${row(1)}\n${row(2, { tags: null, config: null })}\n`)), [
+		{ id: id(1), tags: ["x:1"], created: Date.parse("2026-12-01T00:00:00Z"), size: 5, family: "pi-job", release: "5.8.0" },
+		{ id: id(2), tags: [], created: Date.parse("2026-12-01T00:00:00Z"), size: 5, family: null, release: null },
+	]);
+	assert.equal((await list({ code: 1, stdout: `${row(1)}\n`, stderr: `Error response from daemon: No such image: ${id(2)}\n`, ended: "close" })).length, 1);
+	for (const bad of [silent, no("Cannot connect to the Docker daemon"), ok("{"), ok(row(1, { id: "x" }))]) assert.equal(await list(bad), null);
+	for (const bad of [silent, no("nope")]) assert.equal(await list(ok(), bad), null);
+});
+
+test("the images containers use, stopped ones included, or nothing where it is not whole", async () => {
+	const used = async (inspect, ls = ok("c1\nc2\n")) => docker([["ps -aq", ls], ["container inspect", inspect]]).d.usedImages();
+	assert.deepEqual([...(await used(ok(`{"image":"${id(1)}"}\n{"image":"${id(2)}"}\n`)))], [id(1), id(2)]);
+	assert.deepEqual([...(await used({ code: 1, stdout: `{"image":"${id(1)}"}\n`, stderr: "Error response from daemon: No such container: c2\n", ended: "close" }))], [id(1)]);
+	assert.deepEqual([...(await used(ok(), ok("")))], []);
+	assert.equal(await used({ code: 1, stdout: `{"image":"${id(1)}"}\n`, stderr: "permission denied\n", ended: "close" }), null);
+	assert.equal(await used(silent), null);
+	assert.equal(await used(ok(), silent), null);
+});
+
+test("a name is an id, absent, or not read", async () => {
+	const at = (answer) => docker([["image inspect", answer]]).d.resolve("x:1");
+	assert.equal(await at(ok(`${id(1)}\n`)), id(1));
+	assert.equal(await at(ok("1".repeat(64))), `sha256:${"1".repeat(64)}`);
+	assert.deepEqual(await at(no("Error response from daemon: No such image: x:1")), { absent: true });
+	for (const bad of [no("Cannot connect to the Docker daemon"), silent, ok("")]) assert.equal(await at(bad), null);
+});
+
+test("an image goes by its id, or name by name, and never with force", async () => {
+	const one = docker([["image rm", ok("Deleted")]]);
+	assert.equal(await one.d.remove({ id: id(1), tags: ["pi-job:1"] }), "removed");
+	assert.deepEqual(one.calls, [`image rm ${id(1)}`]);
+	const two = docker([["image inspect", ok(id(1))], ["image rm", ok("Untagged")]]);
+	assert.equal(await two.d.remove({ id: id(1), tags: ["a:1", "b:1"] }), "removed");
+	assert.deepEqual(two.calls.filter((c) => c.startsWith("image rm")), ["image rm a:1", "image rm b:1"]);
+	for (const c of [...one.calls, ...two.calls]) assert.ok(!/ -f\b| --force/.test(c));
+});
+
+test("a name that moved to another image stays, and so does what Docker refuses", async () => {
+	const moved = docker([["image inspect", ok(id(2))], ["image rm", ok()]]);
+	assert.equal(await moved.d.remove({ id: id(1), tags: ["a:1", "b:1"] }), "refused");
+	assert.ok(!moved.calls.some((c) => c.startsWith("image rm")));
+	const outcome = (answer) => docker([["image rm", answer]]).d.remove({ id: id(1), tags: [] });
+	assert.equal(await outcome(no("Error response from daemon: conflict: unable to delete 2106b0fd8043 (must be forced) - image is being used by stopped container 518d10227853")), "refused");
+	assert.equal(await outcome(no("Error response from daemon: conflict: unable to delete 2106 (cannot be forced) - image has dependent child images")), "refused");
+	assert.equal(await outcome(no("Error response from daemon: write /var/lib/docker/image/overlay2/.tmp-repositories.json1848252064: no space left on device")), "full");
+	assert.equal(await outcome(no(`Error response from daemon: No such image: ${id(1)}`)), "gone");
+	for (const bad of [no("Cannot connect to the Docker daemon"), silent]) assert.equal(await outcome(bad), "unread");
+	assert.equal(await docker([["image inspect", silent]]).d.remove({ id: id(1), tags: ["a:1", "b:1"] }), "unread");
+});
+
+test("the split counts each image once and only build cache nobody used of late as removable", async () => {
+	const now = Date.parse("2026-12-23T12:00:00Z");
+	const df = { Images: [{ ID: id(1), UniqueSize: "1.5GB", SharedSize: "2GB" }, { ID: id(1), UniqueSize: "1.5GB", SharedSize: "2GB" }, { ID: id(2), UniqueSize: "500MB", SharedSize: "2GB" }], Containers: [{ Size: "5MB (virtual 1GB)" }], Volumes: [{ Name: "pi-dispatch-valkey-data", Size: "10MB" }, { Name: "x", Size: "N/A" }], BuildCache: [{ Size: "3GB", InUse: "false", LastUsedAt: "2026-12-19 12:00:00.1 +0000 UTC" }, { Size: "1GB", InUse: "false", LastUsedAt: "2026-12-23 11:00:00.1 +0000 UTC" }, { Size: "2GB", InUse: "true", LastUsedAt: "2026-12-01 11:00:00 +0000 UTC" }] };
+	const read = await docker([["system df", ok(JSON.stringify(df))]], { now: () => now }).d.usage({ keepHours: 72, valkeyVolume: "pi-dispatch-valkey-data" });
+	assert.deepEqual([read.images, read.unique[id(2)], read.containers, read.volumes, read.valkey, read.cache, read.cacheOld], [4e9, 5e8, 5e6, 1e7, 1e7, 6e9, 3e9]);
+	for (const bad of [silent, no("x"), ok("{")]) assert.equal(await docker([["system df", bad]]).d.usage({ keepHours: 72 }), null);
+	assert.deepEqual(["1.05MB", "12kB", "0B", "2TB", "N/A", undefined].map(sizeBytes), [1050000, 12000, 0, 2e12, null, null]);
+});
+
+test("the build cache prune names its age, and says what it freed", async () => {
+	const { d, calls } = docker([["builder prune", ok("ID\nabc\nTotal reclaimed space: 1.5GB\n")]]);
+	assert.deepEqual(await d.pruneCache(72), { freedBytes: 1.5e9 });
+	assert.deepEqual(calls, ["builder prune --all --force --filter until=72h"]);
+	assert.equal(await docker([["builder prune", silent]]).d.pruneCache(72), null);
+});
+
+test("a command that does not end is killed and says so", async () => {
+	const killed = [];
+	const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill: (signal) => killed.push(signal) });
+	assert.equal((await makeDockerExec({ spawn: () => child })(["version"], { timeoutMs: 5 })).ended, "timeout");
+	assert.deepEqual(killed, ["SIGKILL"]);
+	assert.equal((await makeDockerExec({ spawn: () => { throw new Error("ENOENT"); } })(["version"])).ended, "error");
+});

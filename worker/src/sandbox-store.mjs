@@ -612,10 +612,15 @@ export function makeSandboxReaper({
 	// restart starts a new lap, which is a boot sweep's job anyway.
 	// `id` numbers the laps, so the network sweepers can tell a new lap from the one their own place belongs to.
 	const lap = { phase: "tombstones", at: null, id: 1 };
-	return async function reapSandboxes({ stopped = () => false } = {}) {
+	// Issue #1422: `early` (`{ holds(name, manifest), enough() }`) is a pass a low disk or a person's Clean up asks for: every
+	// kept run may go whatever its window, oldest first, until `enough()` says there is room, but for a pinned one and one
+	// `holds` says must stay (an open question is on it). Every guard of an ordinary pass stands: the open sandboxes, the
+	// runtime asked again, the fresh read, the tombstone, the pace and the caps. It leaves the lap where it was.
+	return async function reapSandboxes({ stopped = () => false, early = null } = {}) {
 		if (tally) return { busy: true };
 		tally = { started: clock(), reaped: 0, held: new Set(), removals: 0, visited: 0, rests: 0, restedMs: 0 };
 		tally.slowestCheckMs = 0;
+		tally.early = early !== null;
 		// Issue #1023: what is left of this pass's wait for starting containers, how many slices it waited and how long
 		// that took on the pass's clock, and whether a boundary or a rest found a job starting or running.
 		Object.assign(tally, { waitLeft: SANDBOX_START_WAIT_MAX_MS, waits: 0, waitedMs: 0, busy: false });
@@ -623,14 +628,14 @@ export function makeSandboxReaper({
 		// and how many session networks the network sweep asked the daemon about (they count toward the cap beside a job).
 		Object.assign(tally, { askedAgain: 0, networks: 0 });
 		try {
-			return await sweep(stopped);
+			return await sweep(stopped, early);
 		} finally {
 			tally = null;
 		}
 	};
 
 	/** One pass, under `reapSandboxes`'s single flight. Never throws, and resolves the pass's result (`finish`). */
-	async function sweep(stopped) {
+	async function sweep(stopped, early) {
 		if (!sandboxDir) return finish(false);
 		// Issue #1023: before this pass asks a runtime anything (the listing of open sandboxes is its first call).
 		if (activity !== null) await holdForStarts(stopped);
@@ -674,7 +679,7 @@ export function makeSandboxReaper({
 		const pass = now();
 		// The pinned tombstones this pass could not put back, for ONE retry after the main loop (PR #457's final check).
 		const heldPinned = [];
-		for (const name of lap.phase === "tombstones" ? names : []) {
+		for (const name of early === null && lap.phase === "tombstones" ? names : []) {
 			if (stopped()) return finish(false, true);
 			if (!isSandboxTombstone(name) || passed(name)) continue;
 			const owner = sandboxTombstonePid(name);
@@ -695,7 +700,7 @@ export function makeSandboxReaper({
 			tally.visited += 1;
 			if ((await clearTombstone(name, pass, stopped)) === "pinned-held") heldPinned.push(name);
 		}
-		if (lap.phase === "tombstones") enter("runs");
+		if (early === null && lap.phase === "tombstones") enter("runs");
 		names = runs;
 
 		// ONE READ DECIDES (issue #429, review round 3). Every retained directory's manifest is read ONCE per pass, here,
@@ -745,9 +750,10 @@ export function makeSandboxReaper({
 		const blocked = new Set();
 		// Whether the budget stopped this loop with an expired run (or a stray entry) still to visit (issue #978).
 		let more = false;
-		for (const name of lap.phase === "runs" ? names : []) {
+		const oldest = (name) => Date.parse(reads.get(name)?.manifest?.createdAt ?? "") || 0;
+		for (const name of early !== null ? [...names].sort((a, b) => oldest(a) - oldest(b)) : lap.phase === "runs" ? names : []) {
 			if (stopped()) return finish(false, true);
-			if (passed(name)) continue;
+			if (early === null && passed(name)) continue;
 			const dir = join(sandboxDir, name);
 			// Set ONLY around a removal, so `blocked` means what its name says. The first version added every
 			// throw in this loop, which is a different set: a directory that VANISHED between the listing and
@@ -768,7 +774,7 @@ export function makeSandboxReaper({
 					// between the lstat above and the unlink below.
 					if (budgetSpent()) {
 						more = true;
-						lap.at = name;
+						if (early === null) lap.at = name;
 						break;
 					}
 					tally.visited += 1;
@@ -795,7 +801,16 @@ export function makeSandboxReaper({
 					log("sandbox_reaper_skipped", { entry: name, reason: "manifest-unread" });
 					continue;
 				}
-				const verdict = expiry(read, at, retentionHours);
+				let verdict = expiry(read, at, retentionHours);
+				if (early !== null) {
+					// A window that ended, a deadline a retry left and a run nothing can open go as on any pass, unless a
+					// question holds them; a pin still running holds as ever.
+					if (!verdict.expired && sandboxDeadline(read.manifest, retentionHours).source !== "pin") verdict = { expired: true, reason: "disk-low" };
+					if (verdict.expired && early.holds(name, read.manifest ?? null)) {
+						tally.held.add(name);
+						continue;
+					}
+				}
 				if (!verdict.expired) continue;
 				// THE BUDGET (issue #978), HERE AND NOWHERE FURTHER DOWN: after the verdict, so a run inside its window
 				// never ends a pass, and before the runtime is asked, so the stretch from that ask through the fresh read,
@@ -803,9 +818,11 @@ export function makeSandboxReaper({
 				// put a gap between a guard and the act it guards; a budget spent in it lets this run finish instead.
 				if (budgetSpent()) {
 					more = true;
-					lap.at = name;
+					if (early === null) lap.at = name;
 					break;
 				}
+				// Before the guards below, never between them and the removal.
+				if (early !== null && (await early.enough())) break;
 				tally.visited += 1;
 				began = clock();
 				// AND AGAIN AT THE POINT OF DELETION (final review of round 3, reproduced): the pass's read is taken BEFORE
@@ -937,6 +954,7 @@ export function makeSandboxReaper({
 		// and the next pass resumes at the run it stopped at. The networks wait for the pass that finishes the runs: keyed
 		// on THAT pass's listing, as they always were, so nothing about which network is kept changes.
 		if (more) return finish(true);
+		if (early !== null) return finish(false);
 		if (lap.phase === "runs") enter("networks");
 		// Issue #1023: beside a job the cap covers the networks too, so a pass that has made its removals among the runs
 		// leaves the networks to the next one, which starts here. Without a job the pass goes on as it always did.
@@ -1143,7 +1161,7 @@ export function makeSandboxReaper({
 		// A pass that ends without `more` for any reason but a stop ends the LAP (issue #978): at its end, or cut short by a
 		// listing or runtime fault. Resuming one a fault cut short would leave a tombstone or a run that appeared meanwhile
 		// before its place for yet another sweep, where the next lap clears tombstones first, as its contract says.
-		if (!summary.more && !wasStopped) {
+		if (!summary.more && !wasStopped && !tally.early) {
 			lap.id += 1;
 			enter("tombstones");
 		}
