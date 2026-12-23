@@ -1827,8 +1827,8 @@ answer, and a box for your own words shows once you pick its row:
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
 **The line under a question** says where the sandbox that asked is, on an automation that [lets it wait](questions.md#a-sandbox-that-waits)
-(`run.pauseHours`): Paused, Gave its turn, Holds a lock, Asleep or Time is over, with how long pi keeps its place, and Working once it goes
-on. **Keep a day longer** and **Free it now** are beside it. A viewer reads the line and has no button. The preview of an answer says which of
+(`run.pauseHours`): Paused, Gave its turn, In line, Holds a lock, Asleep or Time is over, with how long pi keeps its place, and Working once it goes
+on. **Keep a day longer** and **Free it now** are beside it for as long as it waits; one that holds a lock can only be freed. A viewer reads the line and has no button. The preview of an answer says which of
 the two happens: the same run goes on where it stopped, or a new run starts. A question that never waited says why, where its automation asks for it.
 
 **Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of

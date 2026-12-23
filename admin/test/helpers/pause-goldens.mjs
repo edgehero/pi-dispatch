@@ -22,6 +22,7 @@ export const PAUSE_DRAW = Object.freeze({
   "task-pause.viewer": () => drawPause(paused(), { role: "viewer" }),
   "task-pause-read-only.operator": () => drawPause(paused(), { readOnly: true }),
   "task-pause-turn.operator": () => drawPause(paused({ state: "turn" })),
+  "task-pause-fleet.operator": () => drawPause(paused({ state: "turn", hold: "fleet" })),
   "task-pause-lock.operator": () => drawPause(paused({ state: "lock", keep: false, until: TASKS_NOW + 12 * MIN, lock: { name: "staging-stack", waiting: 2 } })),
   "task-pause-asleep.operator": () => drawPause(paused({ state: "asleep", until: TASKS_NOW + 19 * HOUR })),
   "task-pause-over.operator": () => drawPause(ended("closed", "time")),

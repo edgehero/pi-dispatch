@@ -265,7 +265,7 @@ function whoAsked(view, p) {
 function pauseOf(p, view) {
   const pause = pauseAt(p, view);
   if (pause === null) return null;
-  const line = pauseLineHtml(pause, { id: p.question.id, now: view.now, several: (p.request?.questions ?? 0) > 1, you: operatorOf(view), acts: canAct(view), answered: answeringJobOf(p, view) !== null });
+  const line = pauseLineHtml(pause, { id: p.question.id, now: view.now, several: (p.request?.questions ?? 0) > 1, you: operatorOf(view), acts: canAct(view), answered: answeringJobOf(p, view) !== null, held: view.data?.snapshot?.queue?.pausedState === true });
   return line === null ? null : html`${line}${pause.live && pause.state !== "asleep" ? html`<p class="wf-sys__l">${PAUSE_WORDS.keys}</p>` : null}`;
 }
 
