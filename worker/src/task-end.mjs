@@ -55,7 +55,7 @@ export function lastRoundLines(record, reviews, head) {
 /**
  * `consider({ item, record })` does what is left of how the task ends and answers the record as it then stands. `left(seen)` makes the
  * findings issues (found-issues.mjs), `close({ kind, repo, number, pullRequest })` closes both on the forge, `busy(items)` whether a run
- * of any of them waits or runs, `comment(item, text)` posts one, `openTests(item)` the tests a person has still to do there, null where that is not known. Never throws for the forge; `log` gets codes.
+ * of any of them waits or runs, `comment(item, text)` posts one, `openTests(item, pr)` the tests a person has still to do there, null where that is not known. Never throws for the forge; `log` gets codes.
  */
 export function makeTaskEnds({ store, left, close, busy, comment = async () => {}, openTests = async () => null, now = () => Date.now(), log = () => {} }) {
 	return {
@@ -88,11 +88,13 @@ export function makeTaskEnds({ store, left, close, busy, comment = async () => {
 					const kept = await store.findingsOf([item]);
 					if (kept.error !== undefined) return record;
 					const found = foundAt(record, kept.findings?.[item], end.head);
-					// Where the list does not answer, what the last review itself named is asked for: an issue too many is better than a test nobody hears of.
-					const tests = (await openTests(item)) ?? found?.yours ?? [];
+					// Where the list does not answer or is not whole, what the last review itself named is asked for: an issue too many is better than a test nobody hears of.
+					const named = (list) => (list ?? []).map((f) => ({ ...f, ...(found.holds?.[f.key] === "security" && { security: true }) }));
+					const known = await openTests(item, end.pr);
+					const tests = known === null || record.personTests === "lost" ? [...(known ?? []), ...named(found?.yours).filter((y) => !known?.some((t) => t.line === y.line))] : known;
 					const runId = found?.runId ?? record.verdicts?.findLast((v) => typeof v?.runId === "string")?.runId ?? null;
 					// A security finding stays on the task's page alone: an issue may be read by everyone.
-					const findings = [...(found?.findings ?? []), ...tests].filter((f) => f.security !== true && found?.holds?.[f.key] !== "security").map(({ key, line }) => ({ key, line }));
+					const findings = [...named(found?.findings), ...tests.map((t) => ({ ...t, test: true }))].filter((f) => f.security !== true).map(({ key, line, test }) => ({ key, line, ...(test && { test }) }));
 					if (runId !== null && (found !== null || findings.length > 0)) await left({ item, kind, repo, pullRequest: end.pr, runId, findings });
 					await note({ done: at });
 				} else {

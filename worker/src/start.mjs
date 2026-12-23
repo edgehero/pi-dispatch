@@ -2854,7 +2854,7 @@ export async function startWorker(
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
 		ownOptions: ownOptionsOn,
-		testOpen: (subject, pullRequest) => personTests.open(subject, pullRequest),
+		testOpen: (subject, pullRequest, head) => personTests.open(subject, pullRequest, head),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -2896,7 +2896,7 @@ export async function startWorker(
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
 	taskEnds = makeTaskEnds({
-		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item) => personTests.openOn(item), comment: (item, text) => comment(item, text), now, log,
+		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item, pr) => personTests.openOn(item, pr), comment: (item, text) => comment(item, text), now, log,
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		close: async ({ kind, repo, ...both }) => {
 			if (!Object.hasOwn(ITEM_CLOSERS, kind)) throw Object.assign(new Error("no closer for this forge"), { notSent: true });

@@ -143,7 +143,7 @@ export function stageEntryOf(entries, subject) {
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
  * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity. `ownOptions(subject)`
  * says whether the item's task was started with an option of a person's own (issue #1358), null or a throw for not known.
- * `testOpen(subject, pullRequest)` whether a test that only a person can do is open on the task (issue #1573, person-tests.mjs), the same.
+ * `testOpen(subject, pullRequest, head)` whether a test that only a person can do is open on the task for that head (issue #1573, person-tests.mjs), the same.
  */
 /** How long the gate waits for a review to settle before its deadline look leaves the pull request (issue #834). */
 export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
@@ -379,7 +379,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// Issue #1573: a test of the task that a person has still to do, whatever this head's review said and whoever asked for that review: read
 		// here, last, where the merge is decided, so no way that led to this look goes round it.
 		if (pr !== null) {
-			const open = await Promise.resolve().then(() => testOpen(subject, pr.number)).catch(() => null);
+			const open = await Promise.resolve().then(() => testOpen(subject, pr.number, head)).catch(() => null);
 			if (open !== false) { facts.test = open === true ? "open" : "unknown"; if (open === true) reasons.push("test-open"); else unknown(); }
 		}
 		facts.stop = stop;

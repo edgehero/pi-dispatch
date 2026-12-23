@@ -22,18 +22,21 @@ export const REVIEW_TODO_KEY = "review-test";
 
 const cut = (line, max) => { const chars = [...line]; return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`; };
 
-/** The To do for these tests (`yours`, `[{ key, line }]`): what the store's publish takes of an ask. */
-export function reviewTodoAsk({ yours, change }) {
+/**
+ * The To do for these tests (`yours`, `[{ key, line }]`): what the store's publish takes of an ask. It names the commit, which is what a person is to
+ * try. `rejected`: the review said no to that commit, so that no report frees it: its merge stays a person's.
+ */
+export function reviewTodoAsk({ yours, change, head, rejected }) {
 	const one = yours.length === 1;
 	const text = [
-		`The review of ${change} found ${one ? "a test" : `${yours.length} tests`} that only a person can do, and nothing else to change. Please do ${one ? "it" : "them"} and say what you saw:`,
+		`The review of ${change} at ${head.slice(0, 7)} found ${one ? "a test" : `${yours.length} tests`} that only a person can do, and nothing else to change. Please do ${one ? "it" : "them"} and say what you saw:`,
 		"",
 		...yours.map((f, i) => `${i + 1}. ${f.line}`),
 	].join("\n");
 	const steps = yours.slice(0, REQUEST_TODO_STEPS_MAX).map((f) => cut(f.line, REQUEST_TODO_STEP_MAX));
 	return {
 		key: REVIEW_TODO_KEY, cue: "action", options: "todo", text,
-		request: { priority: "normal", todo: { steps, report: { note: true }, effects: { done: "pi reads what you saw. Until then no merge grant merges this change.", cannot: "pi reads why. No merge grant merges this change, so its merge is yours." } } },
+		request: { priority: "normal", todo: { steps, report: { note: true }, effects: { done: rejected ? "pi reads what you saw. The merge of this change stays yours." : "pi reads what you saw. After that a merge grant may merge this change.", cannot: "pi reads why. The merge of this change is yours." } } },
 	};
 }
 
@@ -42,7 +45,7 @@ export function reviewTodoAsk({ yours, change }) {
  * `readItem(job)` the issue as its forge has it; `projectIdOf(path)` GitLab's; `publish` the question runtime's `askForReview`.
  */
 export function makeReviewTodo({ entriesNow, readItem, projectIdOf = async () => null, publish, log = () => {} }) {
-	return async function ask({ subject, pullRequest, runId, at, yours }) {
+	return async function ask({ subject, pullRequest, head, verdict, runId, at, yours }) {
 		try {
 			if (subject?.target?.type !== "issue" || !Array.isArray(yours) || yours.length === 0) return false;
 			const entries = entriesNow();
@@ -61,7 +64,7 @@ export function makeReviewTodo({ entriesNow, readItem, projectIdOf = async () =>
 				trigger: { event: "issues", action: "review-todo", sender: {}, matched: { ...subject.trigger.matched, index: entries.indexOf(found.entry) } },
 			};
 			const change = `${kind === "gitlab" || kind === "azure" ? "!" : "#"}${pullRequest}`;
-			const stands = await publish({ job, runId: subject.runId, entry: found.entry, ask: reviewTodoAsk({ yours, change }), at });
+			const stands = await publish({ job, runId: subject.runId, entry: found.entry, ask: reviewTodoAsk({ yours, change, head, rejected: verdict !== "approve" }), at });
 			log("review_todo", { runId, tests: yours.length, stands });
 			return stands;
 		} catch (error) {

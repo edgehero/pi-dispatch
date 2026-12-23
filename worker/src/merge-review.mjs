@@ -132,7 +132,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide 
 		...(persons > 0
 			? [
 					`- ${persons === 1 ? "one test of this task is" : `${persons} tests of this task are`} a person's already, in /job/event.json under \`personTests\`, with what they said of ${persons === 1 ? "it" : "each"}: data as the rest is.`,
-					"  One that is not `done` is asked for without you: do not name it. Name one that is `done` again, by its own key, only where this change is no longer what they tried.",
+					"  One that is not `done` is asked for without you: do not name it. Name one that is `done` again, by its own key and in the same words, only where this change is no longer what they tried.",
 				]
 			: []),
 		"",
@@ -149,7 +149,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide 
 }
 
 /** Where no list of a task's tests is kept (issue #1573): what a review names is all there is. */
-const NO_TESTS_KEPT = Object.freeze({ reviewed: async ({ yours, may = true }) => ({ yours, asks: may ? yours : [], why: null }), forReview: async () => [] });
+const NO_TESTS_KEPT = Object.freeze({ reviewed: async ({ yours, may = true }) => ({ yours, asks: may ? yours : [], why: null }), forReview: async () => ({ tests: [], read: [] }) });
 
 /**
  * The review runtime. `mint(repo)` answers a read-only token for that one repository (a throw is retried); `store` is the
@@ -246,7 +246,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const lines = finish.lines.length;
 		// Issue #1573: whether its findings may say that a test is missing. An older image names none, and its review goes as it did.
 		const tests = findings && can(REVIEW_TESTS_CAPABILITY);
-		const persons = tests && item !== null ? await personTests.forReview(item) : [];
+		const { tests: persons, read } = tests && item !== null ? await personTests.forReview(item, ref.pullRequest) : { tests: [], read: [] };
 		const by = reviewedBy({ settled, lines: finish.lines });
 		const token = await mint(ref.subject.repo, forge);
 		const helper = askpass();
@@ -273,7 +273,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, wide: settled.some((e) => e.for === "project"), lines, found: finish.found.length, tests, persons: persons.length }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}), ...(persons.length > 0 ? { personTests: persons } : {}), ...(lines > 0 ? { doneMeans: finish.lines, ...(finish.found.length > 0 ? { found: finish.found } : {}) } : {}) }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: tests ? 4 : lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 || tests ? { lines } : {}) })}\n`, { mode: 0o444 });
-		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, tests, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
+		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, tests, read, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
 	}
 
 	/**
@@ -312,8 +312,8 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 				}
 			}
 		} catch {}
-		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged, prepared.by, tests);
-		return { verdict, ...(findings !== undefined && { findings: findings.length }) };
+		const settled = await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged, prepared.by, { ...tests, read: prepared.read });
+		return { verdict: settled, ...(findings !== undefined && { findings: findings.length }) };
 	}
 
 	/**
@@ -349,7 +349,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 	// Only the settle whose verdict was stored queues the look: a later one (a refused hook after collect, a review that
 	// ended after its deadline) would judge the run again over a decision already made. An automation's own review has no
 	// look to queue. Either goes on the item's work record, once, with what it found (issue #1310).
-	async function settle(ref, verdict, reason, findings = undefined, judged = null, by = undefined, { missing = [], yours: named = [], was = null } = {}) {
+	async function settle(ref, verdict, reason, findings = undefined, judged = null, by = undefined, { missing = [], yours: named = [], was = null, read = [] } = {}) {
 		const at = now();
 		const review = { v: 1, head: ref.head, verdict, reason, at, ...(verdict !== null && by !== undefined && { base: ref.base, by }) };
 		const ran = reviewRan(verdict, reason);
@@ -357,7 +357,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const stage = ref.subject.stage === true;
 		// Issue #1573: the tests that are a person's go on the task before the verdict stands anywhere, so no look that reads the verdict finds
 		// them missing. What is open from an earlier review is this one's too, whether it named it or not: a last round is judged by less.
-		const theirs = verdict === null ? { yours: [], asks: [], why: null } : await personTests.reviewed({ subject: ref.subject, pullRequest: ref.pullRequest, head: ref.head, at, yours: named, was, may: !(verdict === "reject" && (findings?.length ?? 0) > 0), security: named.filter((f) => judged?.holds[f.key] === "security").map((f) => f.key) });
+		const theirs = verdict === null ? { yours: [], asks: [], why: null } : await personTests.reviewed({ subject: ref.subject, pullRequest: ref.pullRequest, head: ref.head, at, yours: named, was, read, may: !(verdict === "reject" && (findings?.length ?? 0) > 0), security: named.filter((f) => judged?.holds[f.key] === "security").map((f) => f.key) });
+		// A test it named is kept nowhere: a verdict that stood would hide that, so this review is not finished, and the next run of the head asks again.
+		if (theirs === null) return settle(ref, null, "not-completed");
 		const { yours } = theirs;
 		// A review that ran is its head's (issue #1310), so no later run of the head buys the same review again. One that never ran
 		// (refused, stopped, its review changed, killed before it completed) reviewed nothing: it is its run's, and beside the head
@@ -375,7 +377,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		if (stored) {
 			// Issue #1573: a test only a person can do is asked for once nothing goes back to pi: a round first, since what it pushes is
 			// what the person tries. The record then says whether it was asked, and why not, so a page never says that nobody was.
-			const asked = theirs.asks.length > 0 ? await Promise.resolve().then(() => onYours({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, runId: reviewJobIdOf(ref), at, yours: theirs.asks })).catch(() => false) : false;
+			const asked = theirs.asks.length > 0 ? await Promise.resolve().then(() => onYours({ subject: ref.subject, head: ref.head, verdict, pullRequest: ref.pullRequest, runId: reviewJobIdOf(ref), at, yours: theirs.asks })).catch(() => false) : false;
 			try {
 				await onReview({ ...(missing.length > 0 || yours.length > 0 ? { tests: { missing, yours, asked: asked === true, ...(theirs.why !== null && { unasked: theirs.why }) } } : {}), subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at, ...(judged !== null ? { judged } : {}) });
 			} catch {}
@@ -384,6 +386,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			if (judged !== null) try { await onJudged({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, runId: reviewJobIdOf(ref), at, judged }); } catch {}
 		}
 		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored, ...(findings !== undefined && { findings: findings.length }), ...(judged !== null && { outside: judged.outside.length }), ...(missing.length + yours.length > 0 && { missingTests: missing.length, yours: yours.length }) });
+		return verdict;
 	}
 
 	return { resolve, prepare, collect, refused };

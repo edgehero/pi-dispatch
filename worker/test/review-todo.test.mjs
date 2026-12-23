@@ -21,12 +21,17 @@ const subjectOf = (repo, over = {}) => ({ v: 1, runId: "gh-made", type: "label",
 const seenOf = (repo, over = {}) => ({ subject: subjectOf(repo), head: "a".repeat(40), pullRequest: 40, runId: "merge-review-1", at: AT, yours: YOURS, ...over });
 
 test("the To do says what to test in pi-dispatch's words around the review's lines, one step a test, within a To do's own bounds", () => {
-	const ask = reviewTodoAsk({ yours: YOURS, change: "#40" });
-	assert.equal(ask.text, "The review of #40 found 2 tests that only a person can do, and nothing else to change. Please do them and say what you saw:\n\n1. Press the reset button for five seconds: the light should go green.\n2. Look at the print.");
-	assert.match(reviewTodoAsk({ yours: YOURS.slice(1), change: "!40" }).text, /^The review of !40 found a test that only a person can do, and nothing else to change\. Please do it and say/);
+	const at = { head: "a".repeat(40), rejected: true };
+	const ask = reviewTodoAsk({ yours: YOURS, change: "#40", ...at });
+	assert.equal(ask.text, "The review of #40 at aaaaaaa found 2 tests that only a person can do, and nothing else to change. Please do them and say what you saw:\n\n1. Press the reset button for five seconds: the light should go green.\n2. Look at the print.");
+	assert.match(reviewTodoAsk({ yours: YOURS.slice(1), change: "!40", ...at }).text, /^The review of !40 at aaaaaaa found a test that only a person can do, and nothing else to change\. Please do it and say/);
 	assert.deepEqual(ask.request.todo.steps, YOURS.map((f) => f.line));
 	// Ten of the longest lines a review may write still make a To do that every reader takes.
-	const most = reviewTodoAsk({ yours: Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, line: "é".repeat(300) })), change: "#40" });
+	const most = reviewTodoAsk({ yours: Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, line: "é".repeat(300) })), change: "#40", ...at });
+	// Done is enough only where the review approved: a commit it rejected is a person's to merge.
+	const effects = [ask, reviewTodoAsk({ yours: YOURS, change: "#40", ...at, rejected: false })].map((a) => a.request.todo.effects);
+	assert.deepEqual(effects.map((e) => e.done), ["pi reads what you saw. The merge of this change stays yours.", "pi reads what you saw. After that a merge grant may merge this change."]);
+	assert.deepEqual(effects.map((e) => e.cannot), Array(2).fill("pi reads why. The merge of this change is yours."));
 	assert.equal(questionTextValid(most.text), true);
 	assert.deepEqual([most.request.todo.steps.length, [...most.request.todo.steps[0]].length], [8, 200]);
 	for (const { text, request, cue, options, key } of [ask, most]) assert.deepEqual([requestFieldProblems({ question: text, cue, options, key, ...request }, { kind: "question", options }), requestWireProblems(request, { kind: "question", options })], [[], []]);
@@ -37,6 +42,9 @@ test("it asks under the automation as the file has it now, about the issue as it
 	const make = (over = {}) => makeReviewTodo({ entriesNow: () => entriesOf([{ ...LABEL, on: { type: "label", any: ["pi:other"] } }, LABEL]), readItem: async (job) => ({ state: "open", title: `Issue ${job.target.number}`, body: "The reset does nothing." }), publish: async (options) => (got.push(options), true), ...over });
 	const asked = (over = {}) => ({ subject: subjectOf("acme/web", { trigger: { matched: { index: 1, type: "label", label: "pi:fix" } }, ...over }) });
 	assert.equal(await make()(seenOf("acme/web", asked())), true);
+	// What the review said of the commit goes along: only one it approved may still be merged by a grant.
+	assert.equal(await make()(seenOf("acme/web", { ...asked(), verdict: "approve" })), true);
+	assert.deepEqual(got.map((g) => /may merge/.test(g.ask.request.todo.effects.done)), [false, true]);
 	const [{ job, runId, entry }] = got;
 	assert.equal(runId, "gh-made", "the run whose change was reviewed");
 	assert.deepEqual([job.kind, job.repo, job.target, job.flow, job.model], ["github", "acme/web", { type: "issue", number: 12, title: "Issue 12", body: "The reset does nothing." }, "fix", "claude-sonnet-5-5"]);

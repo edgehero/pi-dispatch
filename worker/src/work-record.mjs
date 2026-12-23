@@ -30,6 +30,9 @@
  * `{ head, pr, of, runId, verdict, reason, count, sig, at, by }`: the word, how many findings and their signature (the sha256 of
  * their sorted keys, review-stage.mjs), never a key or a line. What the reviewer wrote is the agent's text, so it has a key of
  * its own (`workFindingsKey`), as a title has, read by an operator's page and by the follow-up that carries it to the job.
+ *
+ * `personTests` (issue #1573): `named` once a review named a test that only a person can do, `lost` once one could not be kept beside the record
+ * (person-tests.mjs). It never goes back, and the merge gate reads it.
  */
 import { followUpNumbers, taskEndFacts } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
@@ -603,11 +606,14 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				const settled = settledOf(await redis.get(workSettledKey(pullRequest, prefix)));
 				if (settled.length > 0 && (await changeSettled(item, (list) => mergeSettled(list, settled))).error === undefined) await redis.del(workSettledKey(pullRequest, prefix));
 				// Issue #1573: and a test somebody has still to do is the issue's, before a merge gate asks about it there.
-				const tests = personTestsOf(await redis.get(workTestsKey(pullRequest, prefix)));
+				const rawTests = await redis.get(workTestsKey(pullRequest, prefix));
+				// A later release's list stays where it is, and the gate, which reads it there, says it is not known.
+				const tests = settledNewer(rawTests) ? null : personTestsOf(rawTests);
 				if (tests !== null) {
 					const moved = await changeBeside(workTestsKey(item, prefix), personTestsOf, personTestsText, (current) => testsTogether(current, tests));
 					if (moved.error !== undefined) return moved;
-					await redis.del(workTestsKey(pullRequest, prefix));
+					// Only what was moved goes: what a review wrote there meanwhile stays, and the merge gate reads that list too.
+					await redis.eval(BESIDE_CAS, 1, workTestsKey(pullRequest, prefix), rawTests, "", String(WORK_KEPT_MS));
 				}
 				const got = workRecordOf(await redis.get(workRecordKey(pullRequest, prefix)));
 				if (got === null || got.newer) return "unchanged";
@@ -754,15 +760,20 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				return { error: error?.code ?? "valkey" };
 			}
 		},
+		/** Say on the record of `item` that a person's test of it was lost (issue #1573): whether that is written. */
+		async testsLost(item) {
+			const wrote = await update((await aliasOf(item)) ?? item, (current) => (current.personTests === "lost" ? current : { ...current, personTests: "lost" }), { create: true });
+			return wrote === "ok" || wrote === "unchanged";
+		},
 		/**
 		 * Change the tests of `item` that only a person can do (issue #1573), or of the issue a pull request was joined to, by
 		 * `change(current)`, null for none: `{ tests, wrote? }`, `tests` the value as it then stands, or `{ error }`. Its keeping starts
-		 * again, by a read (`change` that answers what it was given) too.
+		 * again, by a read (`change` that answers what it was given) too. `own` takes the item as it is, joined or not.
 		 */
-		async changeTests(item, change) {
+		async changeTests(item, change, { own = false } = {}) {
 			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
-				const key = workTestsKey((await aliasOf(item)) ?? item, prefix);
+				const key = workTestsKey(own ? item : (await aliasOf(item)) ?? item, prefix);
 				const { value, ...got } = await changeBeside(key, personTestsOf, personTestsText, change);
 				if (got.error !== undefined) return got;
 				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
@@ -954,6 +965,9 @@ const testCounts = (v) => ({ ...(Number.isSafeInteger(v?.missing) && v.missing >
 export function foldWorkRuns(target, source, at) {
 	const have = new Set(target.runs.map((r) => r.runId));
 	const added = source.runs.filter((r) => !have.has(r.runId));
+	// Issue #1573: that a review named a person's test, or that one was lost, is the issue's too.
+	const personTests = [target.personTests, source.personTests].includes("lost") ? "lost" : target.personTests ?? source.personTests;
+	if (personTests !== target.personTests) target = { ...target, personTests, updatedAt: at };
 	if (added.length === 0) return target;
 	const runs = [...target.runs, ...added].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = target.spentEarlierMicros;
@@ -1130,7 +1144,8 @@ export function makeWorkReviewNote({ store, log = () => {} }) {
 			const answer = await store.update(target, (current) => {
 				const list = Array.isArray(current.verdicts) ? current.verdicts : [];
 				if (list.some((v) => v?.head === head && v?.runId === entry.runId && v?.verdict === entry.verdict && v?.reason === entry.reason)) return current;
-				return { ...current, verdicts: [...list.filter((v) => !(v?.head === head && v?.of === entry.of)), entry].slice(-WORK_VERDICTS_KEPT) };
+				// Issue #1573: kept past the verdict, so that a list that goes missing is noticed however many reviews came since.
+				return { ...current, ...(yours.length > 0 && current.personTests === undefined && { personTests: "named" }), verdicts: [...list.filter((v) => !(v?.head === head && v?.of === entry.of)), entry].slice(-WORK_VERDICTS_KEPT) };
 			}, { create: true });
 			if (answer !== "ok" && answer !== "unchanged") log("work_review_skipped", { reason: typeof answer === "string" ? answer : `valkey-${answer?.error ?? "error"}` });
 		} catch {
