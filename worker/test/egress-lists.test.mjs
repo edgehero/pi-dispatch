@@ -219,6 +219,22 @@ test("a job's lists are written at its address and read back line by line, block
 	assert.equal((await grantOnAttach({ bin: "docker", proxy: PROXY, network: NETWORK, dir, ids: Array.from({ length: 8 }, (_, i) => `e${i}`), lists: most, run })).ok, true);
 });
 
+test("the helper lets everything through that no line blocks: an IPv6 address, any spelling where there is no block, and as before for a resident", () => {
+	const dir = tempDir("egress-grant-");
+	const ask = (grant, questions) => {
+		writeFileSync(join(dir, "192.168.148.2"), grant);
+		const res = spawnSync("bash", ["-c", readFileSync(HELPER, "utf8").replace(`grants=${GRANTS_TARGET}`, `grants=${dir}`)], { input: questions.map((q) => `192.168.148.2 ${q}\n`).join(""), encoding: "utf8" });
+		return res.stdout.trim().split("\n");
+	};
+	// As squid writes them (measured): brackets and other signs as %xx, a CONNECT's last dot taken off, a forward's kept.
+	const odd = ["%5Bfd00::5%5D", "a.example.", "a~b.example".replace("~", "%7E"), "a(b).example", "a!b.example", "b%C3%BCcher.example", `${"a".repeat(300)}.example`];
+	assert.deepEqual(ask(grantText(NETWORK, ["lab-db"]), odd.map((d) => `${d} pass`)), odd.map(() => "OK"), "an endpoint's grant alone holds nothing back");
+	assert.deepEqual(ask(grantText(NETWORK, ["lab-db"], LISTS), odd.map((d) => `${d} pass`)), ["OK", ...odd.slice(1).map(() => "ERR")], "beside a block, a spelling no line could match is refused");
+	for (const d of ["%5Bads.example%5D", "%5Bads:x.example%5D", "%5Bfd00::5", "fd00::5%5D", "%5B%5D", "%5Bfd00::5%5D.ads.example"]) assert.deepEqual(ask(grantText(NETWORK, ["lab-db"], LISTS), [`${d} pass`]), ["ERR"], d);
+	const resident = "network n\nresident bob\nhost a.example\n";
+	assert.deepEqual(ask(resident, ["a.example resident", "a.example. resident", "a.example host", "a.example. host", "%5Bfd00::5%5D resident", "a.example jobhost"]), ["OK", "OK", "OK", "ERR", "ERR", "ERR"]);
+});
+
 test("a helper from before the lists fails the read back, so a job is never started with a block that does not hold", async () => {
 	const dir = tempDir("egress-grant-");
 	const { run } = runner(dir, { old: true });

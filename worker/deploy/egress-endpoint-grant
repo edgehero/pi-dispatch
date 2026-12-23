@@ -16,7 +16,10 @@
 # network and before the job starts, and deletes before it detaches the proxy. The folder is mounted read-only here.
 # NO FILE is a job with no list and no endpoint: `pass` answers OK for it and everything else ERR. A `host` or `block`
 # line names one host, or with a leading dot that domain and every name under it, compared without regard to case.
-# A destination that ends in a dot is the same host spelled so that no line would match it, so it is refused.
+# `pass` for a grant with no `block` line is OK whatever the destination: there is nothing to hold it to. With one, a
+# destination that is not spelled as a line could name it is refused: other characters, which squid writes as `%xx`, or a
+# last dot, which is the same host in a spelling no line matches. An IPv6 address, which squid writes `%5Bfd00::5%5D`, is
+# let through there: no line can name an address, and a private endpoint may be at one.
 #
 # Why bash and nothing else: the pinned squid image has no nc, curl or wget, and this must not depend on a tool the
 # image might drop. Only bash builtins are used, so nothing is forked per request, and no regular expression, which bash
@@ -63,19 +66,34 @@ while IFS= read -r line; do
 		file="$grants/$address"
 		if [[ ! -e "$file" && ! -L "$file" ]]; then
 			[[ "$question" == pass ]] && answer=OK
-		elif [[ -f "$file" && ! -L "$file" && -n "$destination" && ${#destination} -le 253 && "$destination" != *[!A-Za-z0-9._-]* && "$destination" != *. ]]; then
+		elif [[ -f "$file" && ! -L "$file" && -n "$destination" ]]; then
 			# The whole file in one builtin; `read` answers "failed" at the end of the file, which is where it stops.
 			text=
 			IFS= read -r -d '' -n 40001 text < "$file"
 			# Unreadable, empty, cut short or too long is a grant that answers nothing, `pass` included.
 			[[ -n "$text" && ${#text} -le 40000 && "$text" == *"$nl" ]] || question=
 			text="$nl$text"
+			# A host name's own characters, and one spelled as a line could name it.
+			name=0
+			[[ ${#destination} -le 253 && "$destination" != *[!A-Za-z0-9._-]* ]] && name=1
+			plain=0
+			[[ $name == 1 && "$destination" != *. ]] && plain=1
+			inner="${destination#%5B}"
+			inner="${inner%\%5D}"
+			ipv6=0
+			[[ "$destination" == "%5B$inner%5D" && "$inner" == *:* && "$inner" != *[!0-9A-Fa-f:.]* && ${#inner} -le 45 ]] && ipv6=1
 			case "$question" in
 			id) [[ ${#destination} -le 32 && "$destination" != *[!a-z0-9-]* && "$text" == *"$nl$destination$nl"* ]] && answer=OK ;;
-			resident) [[ "$text" == *"${nl}resident "* ]] && answer=OK ;;
-			host) [[ "$text" == *"${nl}resident "* ]] && listed host && answer=OK ;;
-			pass) listed block || answer=OK ;;
-			jobhost) [[ "$text" == *"${nl}job lists${nl}"* ]] && listed host && answer=OK ;;
+			resident) [[ $name == 1 && "$text" == *"${nl}resident "* ]] && answer=OK ;;
+			host) [[ $plain == 1 && "$text" == *"${nl}resident "* ]] && listed host && answer=OK ;;
+			pass)
+				if [[ "$text" != *"${nl}block "* || $ipv6 == 1 ]]; then
+					answer=OK
+				elif [[ $plain == 1 ]]; then
+					listed block || answer=OK
+				fi
+				;;
+			jobhost) [[ $plain == 1 && "$text" == *"${nl}job lists${nl}"* ]] && listed host && answer=OK ;;
 			esac
 		fi
 	fi 2>/dev/null
