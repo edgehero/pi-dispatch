@@ -1,6 +1,6 @@
 Where a task is, on its own page: Build, Test, Review, You, Merge, and why it came back.
 
-**Planned (#1568).** Not built. Today a task's page says its lane in one line, and why it came back stands in its story and its runs. The two states beside it are #1569's and #1542's.
+**Built by #1568**, first on a task's page (`admin/src/task-chain.mjs` judges the steps, `panels/task-chain.mjs` draws them). **Planned**: the two states beside it, `p-wtc-secret` by #1569 and `p-wtc-gone` by #1542.
 
 **How a person uses it.**
 - **One line of five steps**, first on a task's page, in place of the line about its lane. Each step says one short thing: done, now, waits for you, sent it back, later, or dashed where nothing in it is needed.
@@ -18,6 +18,6 @@ Where a task is, on its own page: Build, Test, Review, You, Merge, and why it ca
 
 **Why it works this way.** A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.
 
-**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 builds it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.
+**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 built it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

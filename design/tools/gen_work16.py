@@ -10,8 +10,8 @@ Cards:
   one list. The chain vouches for the first alone, and the page says so on each row."""
 from gen_work15 import *
 
-PCHAIN = ("**Planned (#1568).** Not built. Today a task's page says its lane in one line, and why it came back stands in its story and "
-          "its runs. The two states beside it are #1569's and #1542's.")
+PCHAIN = ("**Built by #1568**, first on a task's page (`admin/src/task-chain.mjs` judges the steps, `panels/task-chain.mjs` draws them). "
+          "**Planned**: the two states beside it, `p-wtc-secret` by #1569 and `p-wtc-gone` by #1542.")
 PDISK = ("**Planned (#1422).** Not built. Today sandboxes go by age alone, and old job images and build cache are never removed.")
 
 # ---------------------------------------------------------------- WorkChain
@@ -37,11 +37,14 @@ def chain_row(title, text, rows):
     return f'<li><div><b>{title}</b><p>{text}</p></div>{chain(rows, True, title)}</li>'
 
 
+CHAIN_HELP = ("Where it is", "Build: pi changes the code, and each time it goes back here is a round. Test: the repository's checks on the newest commit. Review: a second agent judges the change by Done means. You: only what a person must decide. Merge: you merge on the forge, or its merge grant does. A dashed step is not needed.", "docs/console.md")
+
+
 def chain_page():
     ROUNDS = """<ol class="wq-rounds"><li><time>Round 1</time><span><b>The reviewer found 3 things.</b> No test, a wrong text with a filter, and a button that stays on. $0.42</span></li></ol>"""
     lead = wcard("Where it is", chain([("done", "twice"), ("done", "9 of 9 passed"), ("now", "reads the change, 3m"), ("skip", "nothing to decide"), ("later", "yours, on GitHub")]) +
-                 '<p class="tc-why"><b>It came back once.</b> The reviewer found 3 things, and pi fixed them in round 1 of 3. $1.02 of its $6.00 limit.</p>' +
-                 fold("Why it came back", ROUNDS, sub="1 round"), id_="p-wtc-chain", sub="PR #529")
+                 '<p class="tc-why"><b>It came back once.</b> The reviewer found 3 things, and pi went back for them in round 1 of 3. $1.02 so far.</p>' +
+                 fold("Why it came back", ROUNDS, sub="1 round"), id_="p-wtc-chain", sub="PR #529", help_=CHAIN_HELP)
     yours = wcard("When a step is yours", chain([("done", "once"), ("done", "9 of 9 passed"), ("done", "found nothing"), ("you", "a protected file"), ("later", "by its merge grant")]) +
                   '<p class="tc-why"><b>It waits for you.</b> A change to a protected file needs a person. It uses no round.</p>' +
                   note("The request stands right under this, as on every task that needs you (WorkTask, WorkApproveChange)."), id_="p-wtc-yours", sub="the same line, with the request under it")
@@ -54,8 +57,8 @@ def chain_page():
         ("It waits in line", "It says what for, and since when.", [("now", "in line, 6m"), ("back", "2 of 9 failed"), L, L, M]),
         ("The rounds are used", "You are asked once how it should end (WorkQuestions).", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("you", "how should it end?"), M]),
         ("No tests and no review", "A step the repository or the automation does not have is dashed.", [("done", "once"), ("skip", "no checks here"), ("skip", "not switched on"), ("skip", "nothing to decide"), ("you", "yours, on GitHub")]),
-        ("Merged", "", [("done", "twice"), ("done", "9 of 9 passed"), ("done", "approved"), ("skip", "nothing to decide"), ("done", "by you, 16:20")]),
-        ("Closed without a merge", "", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("done", "you closed it"), ("skip", "not merged")])])
+        ("Merged", "", [("done", "twice"), ("done", "9 of 9 passed"), ("done", "approved"), ("skip", "nothing to decide"), ("done", "merged, 16:20")]),
+        ("Closed without a merge", "", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("done", "close it"), ("skip", "not merged")])])
     states = wcard("In every state", f'<ul class="tcs">{rows}</ul>', id_="p-wtc-states")
     words = wcard("What each step is", wt([("Step", False), ("What happens there", False), ("When it is dashed", False)], [
         ["<b>Build</b>", "pi changes the code. Each time it goes back here is one round.", "never"],
@@ -63,7 +66,7 @@ def chain_page():
         ["<b>Review</b>", "a second agent reads the change and judges it by Done means", "its automation has no review"],
         ["<b>You</b>", "only what a person must decide: a protected file, a gate, how the task should end", "nothing is yours to decide"],
         ["<b>Merge</b>", "you merge on the forge, or its merge grant does", "it was closed instead"]]) +
-        note("The board keeps its lanes, and a card there has no chain."), id_="p-wtc-words")
+        note("The board keeps its lanes, and a card there has no chain."), id_="p-wtc-words", sub="behind the ? beside Where it is")
     secret = wcard("An automation that holds a secret",
                    '<div class="seg" role="group" aria-label="Follow-ups"><button type="button" aria-pressed="true">On</button><button type="button" aria-pressed="false">Shadow</button><button type="button" aria-pressed="false">Off</button></div>'
                    '<p class="wf-say"><b>pi starts again without the earlier conversation.</b> A conversation is never saved beside a secret. pi gets the task, Done means, your answers and what failed.</p>' +
@@ -179,24 +182,11 @@ def audit_page():
 
 
 CSS16 = """
-.tc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 6px 0 0; padding: 0; list-style: none; }
-.tc__s { position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 42px 12px 0 0; }
-.tc__s:not(:last-child)::before { content: ""; position: absolute; top: 15px; left: 40px; right: 8px; height: 2px; background: var(--line); }
-.tc__m { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tone-tint); color: var(--tone-ink); }
-.tc__s b { font-size: 15px; line-height: 21px; }
-.tc__s small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.tc__s--now .tc__m, .tc__s--you .tc__m { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tone); }
-.tc__s--now small, .tc__s--you small, .tc__s--back small { color: var(--ink); font-weight: 600; }
-.tc__s--later .tc__m { background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-strong); }
-.tc__s--skip .tc__m { background: var(--surface); border: 2px dashed var(--line-strong); }
-.tc__s--later b, .tc__s--skip b { color: var(--ink-muted); }
 .tc--sm .tc__s { padding-top: 30px; }
 .tc--sm .tc__s:not(:last-child)::before { top: 10px; left: 28px; }
 .tc--sm .tc__m { width: 22px; height: 22px; }
 .tc--sm .tc__s b { font-size: 13px; line-height: 18px; }
 .tc--sm .tc__s small { font-size: 12px; line-height: 16px; }
-.tc-why { margin: 18px 0 12px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
-.tc-why b { color: var(--ink); }
 .tcs { margin: 0; padding: 0; list-style: none; }
 .tcs > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
 .tcs > li:first-child { border-top: 0; padding-top: 4px; }
@@ -225,10 +215,7 @@ CSS16 = """
 .wdk-dot--free { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .wdk-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 12px; }
 @media (max-width: 760px) {
-  .tc, .tc--sm { grid-template-columns: minmax(0, 1fr); }
-  .tc__s, .tc--sm .tc__s { grid-template-columns: 76px minmax(0, 1fr); gap: 0 8px; align-items: baseline; min-height: 48px; padding: 5px 0 12px 46px; }
   .tc--sm .tc__s { min-height: 38px; padding: 2px 0 10px 36px; }
-  .tc__s:not(:last-child)::before { top: 38px; bottom: 6px; left: 15px; right: auto; width: 2px; height: auto; }
   .tc--sm .tc__s:not(:last-child)::before { top: 28px; bottom: 5px; left: 10px; }
   .tcs > li { grid-template-columns: minmax(0, 1fr); }
 }
@@ -247,7 +234,7 @@ README16 = {
                     ["p-wtc-chain", "p-wtc-yours", "p-wtc-states", "p-wtc-words", "p-wtc-secret", "p-wtc-gone"],
                     "The work record of the item: its runs, the checks and the review of the newest commit, its rounds, the merge gate's word and what waits for a person (#1568). Whether a job's automation is still the one that queued it (#1542).",
                     "A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.\n\n"
-                    "**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 builds it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.", PCHAIN),
+                    "**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 built it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.", PCHAIN),
     "WorkDisk": rd("A machine's disk: what fills it, what pi-dispatch may remove, and what it does by itself before the disk is full.",
                    "- **How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.\n"
                    "- **A table** says for each kind what it uses, what may go, and why the rest stays.\n"

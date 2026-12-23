@@ -65,7 +65,7 @@ STATUS = {
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
     "WorkDecisions": (PLANNED, "#1573. The decisions a goal waits for first on Home, and Needs you in three kinds. Its parts move into WorkHome, WorkNeedsYou and WorkRoadmap when it is built."),
-    "WorkChain": (PLANNED, "#1568. Where a task is, on its own page, with a follow-up beside a secret (#1569) and a task whose automation went while it waited (#1542), in the one layout of #1352."),
+    "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. A follow-up beside a secret waits for #1569, and a task whose automation went while it waited for #1542."),
     "WorkDisk": (PLANNED, "#1422. What fills a machine's disk and what pi-dispatch does before it is full, in the one layout of #1352."),
     "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
     "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
