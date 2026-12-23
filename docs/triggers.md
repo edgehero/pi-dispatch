@@ -690,7 +690,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -821,6 +821,9 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   watch rule takes none. The jobs a trigger queues carry the names, and the worker also reads them from this file, so a
   lock you add reaches the jobs already queued, and a lock you remove still holds them: cancel one, or let it run. A
   job chained after a run takes no lock, and neither does a fork ([named locks](locks.md)).
+
+- `"requires": ["gpu"]` runs the trigger's jobs only on a machine that holds every label it names, one to four
+  ([which machine runs it](#which-machine-runs-it)).
 
 - `"thinkingLevel": "xhigh"` sets how hard the trigger's jobs think: one of `off`, `minimal`, `low`, `medium`, `high`,
   `xhigh` and `max`. Without it a job runs at pi's default, `medium`. Each model a job runs on takes the nearest level
@@ -1340,6 +1343,43 @@ space, more than 64 characters) now refuses the whole file, in the worker and in
 does a misspelled key such as `modelId`. A `null` value is still accepted on every trigger type and
 means the deployment default, as it did before. Run `pi-dispatch doctor` after upgrading to see any such
 line.
+
+## Which machine runs it
+
+On [more than one machine](multi-host.md), any of them may take a forge trigger's jobs. Two `run` fields narrow that:
+
+```json
+{ "on": { "type": "label", "any": ["pi:bench"] },
+  "run": { "kind": "github", "flow": "bench", "backend": "podman", "requires": ["gpu", "arch:amd64"] } }
+```
+
+- `"backend"` names a [venue](backends.md). Its jobs go to a machine that lists the venue in `PI_BACKENDS`.
+- `"requires"` names one to four labels. Its jobs go to a machine that holds **all** of them.
+
+A machine's labels are in its own settings, not in this file:
+
+- **You give it up to eight**, as `hostLabels` in that machine's `settings.json`: `"hostLabels": ["gpu", "fast-disk"]`. A label
+  is lower-case letters, digits, dot, dash and underscore, at most 32 characters. The worker reads it on its next beat, with
+  no restart. Only a person sets one; no tool and no agent can.
+- **Its architecture it gives itself**: `arch:arm64` or `arch:amd64`, from what the container runtime of its default venue
+  says. You cannot write that one. A machine whose runtime does not say holds neither.
+
+What happens to a job:
+
+- Where some live machines can run it and others cannot, it goes to one that can, on that machine's own queue. That needs a
+  declared `PI_WORKER_NAME` there.
+- Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
+- Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
+  `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.
+- A schedule and a local command run on a machine of their own, so a label only checks that machine.
+
+`pi-dispatch doctor` warns of each trigger no live machine can run, and the automation's History tab says which machines can.
+Its run page says what a job asked for. A label you add to a trigger also holds for the jobs already in line. One you take
+off does not: they keep the labels they were queued with.
+
+Three kinds of job are not placed, though the check before spending holds for them: a [follow-up](follow-ups.md), a roadmap
+drive's start, and a merge grant's review. Any machine may take one, and a machine that lacks the label refuses it. With such
+an automation, give the label to every machine, or run it on one.
 
 ## Thinking level
 

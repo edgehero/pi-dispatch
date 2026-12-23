@@ -86,7 +86,7 @@ export function makeForgeRouter({
 	return {
 		async queueFor(kind, job) {
 			const needs = jobNeeds(job);
-			// The overwhelming majority of deliveries bind neither a secret profile nor a wait profile, and
+			// The overwhelming majority of deliveries bind no secret or wait profile and name no venue or label, and
 			// they must not pay even a cache lookup for a decision that cannot apply to them.
 			if (needs.length === 0) return shared;
 

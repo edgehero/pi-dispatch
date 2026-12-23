@@ -88,6 +88,20 @@ test("one queue handle per host, reused across deliveries", async () => {
 	await router.close();
 });
 
+// Issue #1321 (REQ-MACHINE-LABELS): run.backend and run.requires place a delivery as a profile does.
+test("a delivery that names a venue or labels goes to the one machine that has all of it, and one no machine has stays shared", async () => {
+	const hosts = [
+		{ name: "mini1", caps: "b:local,l:arch:arm64", routes: "true", staleMs: 0 },
+		{ name: "mini2", caps: "b:local,b:openshell,l:arch:amd64,l:gpu", routes: "true", staleMs: 0 },
+	];
+	const { router, shared } = harness({ hosts });
+	for (const need of [{ backend: "openshell" }, { requires: ["arch:amd64"] }, { backend: "local", requires: ["gpu"] }, { requires: ["gpu", "arch:amd64"] }]) {
+		for (let i = 0; i < 20; i++) assert.equal((await router.queueFor("github", { trigger: { deliveryId: `d-${i}` }, ...need })).name, "pi-jobs@mini2", JSON.stringify(need));
+	}
+	for (const need of [{ requires: ["tpu"] }, { backend: "openshell", requires: ["arch:arm64"] }, { backend: "local" }]) assert.equal(await router.queueFor("github", delivery(need)), shared, JSON.stringify(need));
+	await router.close();
+});
+
 test("a delivery with no id is still routable rather than a crash", async () => {
 	// `forgeDeliveryJobId` throws on an unknown forge, and a poller-sourced job may carry no deliveryId.
 	// Neither is a reason to drop a delivery, so both land on the shared queue.

@@ -72,7 +72,7 @@ export function newTaskJobFields({ ask, entry, base, scope, number }) {
 
 /**
  * The queue a task's job goes on: the one the receiver would choose for its label's (`receiver/src/route.mjs`, the one rule of
- * capabilities.mjs), a host's own where only some hosts hold a secret or wait profile it needs, else the shared one. A
+ * capabilities.mjs), a host's own where only some hosts have the secret or wait profile, the venue and the labels it needs, else the shared one. A
  * registry that cannot be read is the shared queue, as there.
  */
 export const taskQueueOf = ({ readHosts, now = Date.now }) => async (kind, fields) => {

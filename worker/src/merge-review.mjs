@@ -52,7 +52,7 @@ const GIT_MS = 120_000;
 /** The most a verdict file is read: ten findings of 300 characters, each up to four bytes, and their keys, with room. */
 const MERGE_VERDICT_BYTES = 32 * 1024;
 // Issue #1409: and its thinking level, model routing that holds the review as it holds the trigger's own jobs.
-export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel"]);
+export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel", "requires"]);
 
 /** How many earlier reviews of an item are asked whether this head is still their change: each may cost a fetch. */
 const SAME_CHANGE_TRIES = 2;

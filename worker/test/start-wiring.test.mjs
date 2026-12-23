@@ -1693,6 +1693,30 @@ test("the row publishes what a Put back of this host's triggers file would take,
 	assert.equal(fields.putBack(), "", "a file that is no longer the copy offers none");
 });
 
+test("the row says what this host's jobs can be placed by, its venues, labels and processor, and the pickup judges by the same (#1321)", { skip }, async () => {
+	const dir = tempDir("machine-labels-start-");
+	const settings = join(dir, "settings.json"), triggersPath = join(dir, "triggers.json");
+	const write = (doc) => writeFileSync(settings, JSON.stringify(doc));
+	write({ hostLabels: ["gpu"], hostDescription: "Under the stairs" });
+	writeFileSync(triggersPath, JSON.stringify({ version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", requires: ["gpu"] } }] }));
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	const boot = (over = {}) => runStart({ env: { PI_SETTINGS_FILE: settings, PI_TRIGGERS_FILE: triggersPath, PI_SWEEP_INTERVAL_HOURS: "0" }, makeHostRegistry, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(), jobUserIdentity: LINUX_ID(1001), ...over });
+	const { captured } = await boot({ readDaemonFacts: DOCKER_FACTS({ arch: "arm64" }) });
+	assert.equal(fields.caps(), "b:local,l:arch:arm64,l:gpu", "the boot's own read says the processor from the first beat");
+	assert.equal(fields.description(), "Under the stairs");
+	assert.deepEqual(await captured.deps.machineLabels({ arch: true }), { labels: ["gpu", "arch:arm64"], archUnknown: false });
+	assert.deepEqual(captured.deps.findRequires({ kind: "github", flow: "fix", trigger: { matched: { index: 0, type: "label", label: "pi" } } }), { requires: ["gpu"] });
+	// A person's change is on the next beat and at the next pickup, with no restart.
+	write({ hostLabels: ["big"] });
+	assert.deepEqual([fields.caps(), fields.description()], ["b:local,l:arch:arm64,l:big", ""]);
+	assert.deepEqual((await captured.deps.machineLabels({ arch: false })).labels, ["big", "arch:arm64"]);
+	// A daemon that has not answered: the label is absent, never a guess, and the pickup is told it is not known.
+	const dark = await boot({ readDaemonFacts: async () => ({ answered: false, reason: "daemon-unreachable", transient: true }) });
+	assert.equal(fields.caps(), "b:local,l:big");
+	assert.deepEqual(await dark.captured.deps.machineLabels({ arch: true }), { labels: ["big"], archUnknown: true });
+});
+
 test("the row publishes the default image's capability tokens and the providers this host holds a key for, names only (#1155)", { skip }, async () => {
 	// Issue #1155: the console's model role edit preview asks these of each host. The image's tokens are the boot read's,
 	// then any job's preflight on the default venue's own image; the providers are the pickup's own credential gate asked
@@ -8336,7 +8360,7 @@ test("the registry's caps thunk advertises the profiles this host would resolve,
 	const to = src.indexOf("tz: hostTz,", from);
 	assert.ok(from >= 0 && to > from, "the caps thunk is where this pin expects");
 	const body = src.slice(from, to);
-	assert.match(body, /const settings = resolveSettings\(config, readOverlay\(settingsFile\)\);/, "the overlay is read each beat, judged by the job path's own rule");
+	assert.match(body, /const read = readOverlay\(settingsFile\);\n\s*const settings = resolveSettings\(config, read\);/, "the overlay is read each beat, judged by the job path's own rule");
 	assert.match(body, /servableSecretProfiles\(\{ envProfiles: config\.secretProfiles, overlayProfiles: settings\.invalid \? \{\} : \(settings\.secretProfiles \?\? \{\}\), roots: config\.secretResolverRoots, realExecutablePath: realExecutable \}\)/, "the resolver's own probe, so the row and the job agree");
 	assert.match(body, /served\.ambiguous \? \{\} : served\.profiles/, "an ambiguous name advertises no secret profile");
 	assert.doesNotMatch(src, /capabilityTokens\(config\)/, "the env-only advertisement is gone");

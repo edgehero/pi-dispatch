@@ -413,6 +413,17 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
 
+**A trigger can choose its machine** ([which machine runs it](triggers.md#which-machine-runs-it), #1321), by labels you give your
+machines and by the venue it names. On more than one machine:
+
+- **Order: every worker before the receiver and the console.** A trigger that names a venue is sent to a machine that runs it
+  only once every live worker runs this release. Until then its jobs go where they went.
+- **After the upgrade**, a trigger with `run.backend` no longer runs or fails by which worker is free, and doctor on a machine
+  without that venue no longer fails for it while another one runs it. You change nothing.
+- **Write the first `run.requires` when everything that reads the triggers file runs this release.** An earlier receiver, worker
+  or console refuses the whole file: a receiver keeps the rules it had, and a worker holds its jobs. A near miss such as
+  `run.require` refuses the file from this release on, where it was ignored: run `pi-dispatch triggers check` first.
+
 What it stores is [below](#next-release).
 
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
@@ -1416,6 +1427,18 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### Machine labels, and a job placed by its venue (#1321)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `run.requires` needs version 24, which a write of the console or the panel sets. A file without it keeps its version. |
+| Job data | A job of a trigger with `run.requires` carries the labels and is version 28: a worker of an earlier release holds it (`newer-release`) instead of running it anywhere. Every other job is byte for byte what it was. |
+| `settings.json` | Two new optional keys, `hostLabels` and `hostDescription`, each machine's own. No version moves: an earlier worker ignores them, and an earlier console or panel keeps them when it writes. |
+| `host:h:<name>` | `caps` gains `b:<venue>` and `l:<label>`, which an earlier reader skips, and `description` is new. The row is rewritten every 15 seconds. |
+| Run records | New optional `needs` on a run whose job asked something of its machine, its secret and wait profiles included. An earlier release reads the record without it. |
+| Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. An earlier receiver places a job by neither. |
+| Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. |
 
 #### A set of questions (#1566)
 

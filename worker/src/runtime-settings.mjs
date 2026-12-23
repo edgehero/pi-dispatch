@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { ensureUnderAccountRoot } from "./config.mjs";
 import { expectRefusal } from "./file-expect.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
+import { HOST_PERSON_KEYS, hostDescriptionProblem, hostLabelsProblem } from "./host-labels.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { checkDollarInvariant, parseUsdMicros } from "./money.mjs";
 import { isNoLimit, isTurnLimit } from "./no-limit.mjs";
@@ -17,7 +18,8 @@ import { neededVersion, underDeclared, valueNeededVersion, valueUnderDeclared, v
  * for no turn limit, issue #1456), `dailyCap`, `weeklyCap`, `monthlyCap`, `maxTokens`, `dailyTokenCap` (int >= 1), `concurrency` (int 1-10), `softHoldPct`
  * (int 1-99), and the dollar keys `maxCostUsd`, `dailyCostUsd`, `weeklyCostUsd`, `monthlyCostUsd`
  * (a decimal string or number, `parseUsdMicros`) -- the two operator-only resolver tables in
- * `OPERATOR_ONLY_KEYS` (`secretProfiles`, `secretBundles`), and an optional `version` that describes the file
+ * `OPERATOR_ONLY_KEYS` (`secretProfiles`, `secretBundles`) and a person's words for the machine (`hostLabels`,
+ * `hostDescription`, issue #1321) there too, and an optional `version` that describes the file
  * rather than setting anything (issue #761, `SETTINGS_VERSION`). Read by the worker at each job start and written
  * atomically by the admin extension (tmp + rename). `maxTokens`/`dailyTokenCap` are the optional token
  * controls (issue #25); the dollar keys are issue #501's (a window needs `maxCostUsd`, checked on the merged
@@ -61,8 +63,15 @@ export const KNOWN_KEYS = ["model", "provider", "maxTurns", "dailyCap", "weeklyC
  *
  * `secretBundles` (issue #704) is the same capability for a bundle resolver, `{ [name]: { path, format } }`, and is
  * operator-only for the same reason: its path is an exec, bounded by the same roots.
+ *
+ * `hostLabels` and `hostDescription` (issue #1321, `host-labels.mjs`) are operator-only for another: a label decides
+ * which machine a job runs on, and a description is a person's free text, which no model reads. Unlike the resolvers
+ * they name nothing the host runs, so a person's `overlay-set` may write them from the console (`HOST_SET_KEYS`).
  */
-export const OPERATOR_ONLY_KEYS = ["secretProfiles", "secretBundles"];
+export const OPERATOR_ONLY_KEYS = ["secretProfiles", "secretBundles", ...HOST_PERSON_KEYS];
+
+/** The keys a person may set on one host from the console (`overlay-set`, `INT-HOST-REQUESTS`), and no tool more than `KNOWN_KEYS`. */
+export const HOST_SET_KEYS = Object.freeze([...KNOWN_KEYS, ...HOST_PERSON_KEYS]);
 
 /**
  * The highest overlay version this build reads (issue #761, `DES-STORE-VERSION-WHEN-NEEDED`). A file without
@@ -287,6 +296,18 @@ function validateKeys(candidate, log) {
 					Object.defineProperty(bundles, name, { value: { path: entry.path, format: entry.format }, enumerable: true, writable: true, configurable: true });
 				}
 				overlay[key] = bundles;
+				break;
+			}
+			case "hostLabels": {
+				const problem = hostLabelsProblem(value);
+				if (problem !== null) return { invalid: problem };
+				overlay[key] = [...value];
+				break;
+			}
+			case "hostDescription": {
+				const problem = hostDescriptionProblem(value);
+				if (problem !== null) return { invalid: problem };
+				overlay[key] = value;
 				break;
 			}
 			case "maxCostUsd":

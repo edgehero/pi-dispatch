@@ -93,6 +93,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 		"openshell-gateway-not-local", "openshell-gateway-untested", "openshell-global-policy", "openshell-landlock-missing", "openshell-recover-unsupported", "openshell-credential-reads-value", "openshell-egress-untranslatable", "openshell-bind-mounts-disabled", "openshell-ptrace-scope-unprotected", "openshell-ptrace-scope-too-strict",
 		"openshell-bind-sandbox-lingering", "openshell-bundle-endpoint-not-allowed", "openshell-bundle-endpoint-shared", "openshell-bundle-endpoint-unknown", "openshell-bundle-name-taken", "openshell-bundle-unpassable", "openshell-bundle-image-too-old",
 	] }),
+	// The labels a trigger requires of its machine (issue #1321, `run.requires`), beside the venue it names.
+	row("labels", "where", "host", { refuses: ["host-requirement-unmet"] }),
 	row("venue-floor", "where", "host", { holds: ["podman-restart"], refuses: ["backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job"] }),
 	row("image", "where", "host", { refuses: [
 		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported",

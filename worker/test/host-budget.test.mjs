@@ -136,6 +136,12 @@ test("the runtime's memory: docker's MemTotal and podman's host.memTotal in whol
 	assert.equal(docker.facts.memTotalMiB, 7937);
 	const podman = parseDaemonFacts(JSON.stringify({ host: { cpus: 4, memTotal: 16 * 1048576 * 1024 }, version: { Version: "5.8.1" } }));
 	assert.equal(podman.facts.memTotalMiB, 16384);
+	// Issue #1321: and the processor, in each runtime's own word for it. Docker gives the kernel's, Podman Go's.
+	const archIn = (body) => parseDaemonFacts(JSON.stringify(body)).facts.arch;
+	assert.equal(archIn({ ServerVersion: "27.4.0", OperatingSystem: "Docker Desktop", Architecture: "aarch64" }), "arm64");
+	assert.equal(archIn({ ServerVersion: "27.5.1", OperatingSystem: "Ubuntu", Architecture: "x86_64" }), "amd64");
+	assert.equal(archIn({ host: { arch: "arm64" }, version: { Version: "5.3.2" } }), "arm64");
+	assert.equal(archIn({ ServerVersion: "27.5.1", OperatingSystem: "Ubuntu", Architecture: "armv7l" }), null);
 	for (const bad of [undefined, "8g", -1, 1.5, 63 * 1048576, 2 ** 53]) assert.equal(memoryMiB(bad), null, String(bad));
 	assert.equal(memoryMiB(64 * 1048576), 64);
 });

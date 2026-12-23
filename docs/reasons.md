@@ -1001,6 +1001,16 @@ The trigger asks for a venue (`run.backend`) that this deployment does not allow
 What to do: add the venue to `PI_BACKENDS` on the worker, or change the trigger's `run.backend`. See
 [backends.md](backends.md).
 
+### host-requirement-unmet
+
+The trigger's `run.requires` names machine labels, and the machine that took the job does not hold all of them. Nothing
+was spent, and the job is not tried again. It happens when no live machine holds the labels: a job is sent to a machine
+that does whenever there is one.
+
+What to do: give a machine the label, start the one that holds it, or change the trigger's `run.requires`. An `arch:`
+label cannot be given: it is the processor the machine's container runtime names. `pi-dispatch doctor` names every
+trigger no live machine can run. See [triggers.md](triggers.md#which-machine-runs-it).
+
 ### backend-floor-unobserved
 
 `PI_BACKEND_FLOOR` asks for guarantees, and this host is not observed to give one of them right now. Examples: the

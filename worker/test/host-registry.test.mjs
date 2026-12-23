@@ -606,6 +606,19 @@ test("the backends field (#712): names and fixed words that pass the content rul
 	assert.equal(hostBackendsField({ backends: ["local"], openshellEngine: "podman" }), "blessed=local", "no os part without an openshell venue");
 });
 
+test("a machine's description (#1321): the one text a person wrote, published as it is and read back through its own rule", async () => {
+	const redis = fakeRedis();
+	await makeHostRegistry({ redis, name: "mini1", now: () => NOW }).start({ caps: "b:local,l:arch:arm64,l:gpu", description: () => "Under the stairs, <b>loud</b> & warm" });
+	await makeHostRegistry({ redis, name: "bare", now: () => NOW }).start({ description: "" });
+	await makeHostRegistry({ redis, name: "older", now: () => NOW }).start({ version: "5.8.1" });
+	// A row another process wrote is held to the rule again: a control character, a second line or a long text is no description.
+	await redis.hset(hostKey("forged"), "name", "forged", "lastSeenAt", String(NOW), "description", "a\u001b[2Jb");
+	await redis.sadd(HOST_SET, "forged");
+	const { hosts } = await readLiveHosts(redis, { now: () => NOW });
+	assert.deepEqual(Object.fromEntries(hosts.map((h) => [h.name, h.description])), { mini1: "Under the stairs, <b>loud</b> & warm", bare: null, older: null, forged: null });
+	assert.equal(hosts.find((h) => h.name === "mini1").caps, "b:local,l:arch:arm64,l:gpu");
+});
+
 test("imageCaps and credProviders (#1155): names that pass the content rule, read back through an allowlist, unknown never read as none", async () => {
 	const caps = hostNamesField(["steer", "modelRoles", "modelRoles", "dev.label", "has space", "/abs"], "capability");
 	assert.equal(caps, '["modelRoles","steer"]', "sorted, once each, and only the token grammar: no gate asks for anything else");

@@ -218,6 +218,9 @@ test("a job that needs a secret only one host has goes on that host's queue, and
 	// And the queue a task goes on: the shared one wherever the receiver would leave a label's job there.
 	const job = { secretsProfile: "prod", trigger: { deliveryId: "console-task-0123456789abcdef" } };
 	for (const [list, want] of [[[row("mini1", ""), row("mini2", "s:prod")], "pi-jobs@mini2"], [[row("mini1", "s:prod"), row("mini2", "s:prod")], "pi-jobs"], [[row("mini1", "")], "pi-jobs"], [[], "pi-jobs"]]) assert.equal(await taskQueueOf({ readHosts: async () => list })("github", job), want);
+	// Issue #1321: a task's venue and labels place it as a label's delivery is placed.
+	const placed = [row("mini1", "b:local,l:arch:arm64"), row("mini2", "b:local,b:openshell,l:gpu")];
+	for (const [need, want] of [[{ requires: ["gpu"] }, "pi-jobs@mini2"], [{ backend: "openshell" }, "pi-jobs@mini2"], [{ requires: ["arch:arm64"] }, "pi-jobs@mini1"], [{ requires: ["tpu"] }, "pi-jobs"], [{ backend: "local" }, "pi-jobs"]]) assert.equal(await taskQueueOf({ readHosts: async () => placed })("github", { trigger: job.trigger, ...need }), want, JSON.stringify(need));
 	assert.equal(await taskQueueOf({ readHosts: async () => { throw new Error("x"); } })("github", job), "pi-jobs");
 	assert.equal(await taskQueueOf({ readHosts: async () => assert.fail("nothing host-specific is needed") })("github", { trigger: job.trigger }), "pi-jobs");
 });

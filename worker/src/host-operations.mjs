@@ -19,8 +19,8 @@
  *   env-unset         the person chose for the services that read it: `drained` (this worker once its jobs finish, at
  *                     most 30 minutes), `now`, or `later` (the registry row's `restartNeeded` says it until then). The
  *                     receiver is restarted at once either way, through the receiver path above.
- *   overlay-set       one `KNOWN_KEYS` setting of this host's settings.json, which the worker reads at each job's start:
- *   overlay-unset     no restart.
+ *   overlay-set       one `HOST_SET_KEYS` setting of this host's settings.json, which the worker reads at each job's start
+ *   overlay-unset     (its labels and description, issue #1321, at each beat): no restart.
  *   leftover-remove   (issue #1293 PR 6) one leftover job container by its name, or all of them: what this host's
  *                     runtimes list in the job namespace (`pi-job-`, the boot reaper's own judgement of "ours", so never a
  *                     sandbox's `pi-sandbox-` or a resident's `pi-resident-`) that no running job of this worker holds.

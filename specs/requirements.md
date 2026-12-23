@@ -7905,6 +7905,34 @@ writes retain their existing interactive confirmation. This adds no unattended p
   containers holding the lock overlap, including after the holder's worker is killed and restarted while it holds the
   lock, and including when the second job is taken by a host whose triggers file does not name the lock.
 
+## REQ-MACHINE-LABELS
+
+- **ADDED 2026-12-23 (#1321).** Why: a fleet with one machine that runs OpenShell, or one amd64 box among arm64 ones, could not
+  say which machine a trigger's jobs need. A worker that did not bless the venue took the job off the shared queue and
+  refused it for good, so the same trigger ran or failed by which worker was free.
+- **Statement**: A person may give a machine up to eight **labels** in its own settings, and a trigger may require up to four
+  (`run.requires`, `INT-TRIGGERS-FILE-CONTRACT`), all of which the machine must hold. Its architecture is a label nobody types,
+  `arch:arm64` or `arch:amd64`, as the container runtime of its default venue names it. A job shall be placed, at enqueue,
+  on a live machine that blesses its venue and holds its labels, by the one rule secret and wait profiles are placed by
+  (`OQ-032`, `INT-HOST-REGISTRY-CONTRACT`), wherever a job is made for a forge: the receiver, a console re-run, a new task.
+- **Unchanged without either field**: a job that names no venue and no label shall be placed exactly as before.
+- **Refused before it spends** (`CONST-BUDGET-BEFORE-TOKENS`): a worker that takes a job it lacks a label for refuses it
+  `host-requirement-unmet` before a token is minted or anything reserved. Returned, never retried
+  (`CONST-RETRY-INFRA-ONLY`): the same machine would refuse it again. One case is the machine's own trouble and not the job's:
+  its runtime did not say its architecture and that is all that is missing, which is an infrastructure retry. A venue no
+  machine runs keeps `backend-unblessed`.
+- **Said before a job fails**: doctor warns of a trigger no live host can run, for its venue or a label, and the automation's
+  page says which live machines can run its jobs or that no live host can. Neither says it while a machine was not read, or
+  a live worker of an earlier release has not said which venues it runs. A run's record keeps what its job asked (`needs`).
+- **A person's alone**: no tool a model calls sets a label, a description or `run.requires`. Taking a label off a trigger is said
+  as a widening: its jobs, with their credentials, may then run on more machines.
+- **A machine's description** is one line for a person, at most 80 characters, and reaches a person's page and nothing else.
+- **Not in this**: GPU or size as a need of their own, a sandbox runtime such as gVisor, and placing a job on the machine that owns a
+  subscription.
+- **Acceptance**: with two workers, one of which blesses the venue or holds the label, 20 deliveries all run on that one; a
+  label nobody holds is refused with nothing reserved, and doctor warns; a deployment with neither field places every
+  recorded case as the release before.
+
 ## REQ-TRIGGER-THINKING-LEVEL
 
 - **ADDED 2026-12-11 (#1409).** Why: the owner wants the jobs that build, fix, review, deploy and bench to run at
@@ -15922,3 +15950,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1321, machine labels) | **`REQ-MACHINE-LABELS` NEW**: a machine's labels and description, `run.requires`, where a job is placed, the refusal before spend, and what doctor and the automation's page say. **UNCHANGED, checked**: `REQ-NAMED-LOCKS` (a lock is judged after placement, as it was). |

@@ -157,6 +157,7 @@ whoever enqueues it. Everything else stays on the shared queue and any host can 
 | `/dispatch run` from the panel | the host the panel is running beside | its `PI_DISPATCH_RUN_ROOTS` resolved the folder |
 | A forge delivery producing a forge job | the shared queue | its workspace is a fresh clone, so any host can build it |
 | A forge delivery binding a secret or wait profile | a host that declares that profile | the resolver or check script is on one machine's disk |
+| A forge delivery naming a venue or labels (`run.backend`, `run.requires`) | a host that runs the venue and holds the labels | only that machine can run it ([which machine runs it](triggers.md#which-machine-runs-it)) |
 
 For both `pi-dispatch run` forms, which host queue is "this host's" follows the deployment: `PI_WORKER_NAME` comes from your shell, or else from the deployment `.env` in the folder you run the command from. The command refuses when the shell and the `.env` disagree, or when the `.env` cannot be read and the shell does not set it.
 
@@ -183,19 +184,24 @@ shared storage, and this feature does not discover that two remote mount paths r
 
 ### A forge delivery that needs one particular machine
 
-Most forge deliveries can run anywhere: the workspace is a fresh clone. Two trigger fields break that.
+Most forge deliveries can run anywhere: the workspace is a fresh clone. Four trigger fields break that.
 `run.secretsProfile` names a resolver on one host's disk, and a `run.waitFor` condition names a check
-script on one host's disk. Before, whichever worker happened to pop the delivery decided whether it ran,
+script on one host's disk. `run.backend` names a venue, which a host runs when its `PI_BACKENDS` lists it, and
+`run.requires` names labels a host must hold ([which machine runs it](triggers.md#which-machine-runs-it)). Before, whichever worker happened to pop the delivery decided whether it ran,
 permanently and invisibly, and the refusal read like a configuration error rather than a placement one.
 
-The receiver now reads the registry and enqueues such a delivery onto a host that declares the profile.
+The receiver now reads the registry and enqueues such a delivery onto a host that has all of it.
 It **abstains** in four cases, and every one of them lands on exactly what happened before:
 
-- the delivery binds neither field, which is nearly all of them
-- **every** live host declares it, so the shared queue is better: it load-balances, and this is the shape
+- the delivery binds none of these fields, which is nearly all of them
+- **every** live host has it, so the shared queue is better: it load-balances, and this is the shape
   the docs recommend
-- **no** host declares it, so routing cannot help and the existing pre-spend refusal is the honest answer
+- **no** host has it, so routing cannot help and the existing pre-spend refusal is the honest answer
 - no capable host has a queue of its own, or the registry could not be read
+
+While a live worker of an earlier release is in the fleet, a venue is left out of this: such a worker does not say which
+venues it runs, and it may well run the one a job names. Labels are judged all the same. So upgrade every worker before the
+receiver and the console.
 
 A host has to be *beating* to attract routed work, not merely unexpired. The ninety second TTL answers
 "has this host definitely gone" and is deliberately six missed beats so a blip cannot evict a working host
@@ -646,7 +652,8 @@ produce different digests legitimately. It means "check", not "broken".
 |---|---|
 | `host:live` | the set of live worker names |
 | `host:h:<name>` | one host's own description, refreshed every 15s, expiring after 90s |
-| `host:h:<name>` field `caps` | the secret and wait profile NAMES this host declares, comma separated |
+| `host:h:<name>` field `caps` | the secret and wait profile NAMES this host declares, the venues it runs and the labels it holds, comma separated |
+| `host:h:<name>` field `description` | one line a person wrote about this machine (`hostDescription`), for a person's page alone |
 | `host:h:<name>` field `fpUsd` | a fingerprint of this host's dollar caps, scoped-limits dollar rows and `PI_ALLOWED_MODELS` model rows |
 | `host:h:<name>` fields `budgetMemMiB`, `budgetCpuCenti`, `usedMemMiB`, `usedCpuCenti`, `heldMemMiB`, `heldCpuCenti` | this host's budget, what its running jobs hold, and what it keeps for waiting jobs (MiB, hundredths of a CPU) |
 | `wait:check:<i>` | the fleet-wide wait-check slots |
@@ -704,7 +711,10 @@ person on the host uses ([settings per host](console.md#settings-per-host)):
 
 - one key of its `.env`, then the restart the key needs: the worker once its jobs finish (at most 30 minutes), now, or
   later, when the host's page then says it runs the old value; the receiver restarts at once;
-- one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart.
+- one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart. Its
+  labels (`hostLabels`, [which machine runs it](triggers.md#which-machine-runs-it)) and its description
+  (`hostDescription`, one line of at most 80 characters, such as where the machine stands) are two of these: read on its next
+  beat, and a person's alone. A description shows on the machine's page and nowhere an agent reads.
 
 Not every key travels. Each `.env.example` key is classed once (`INT-ENV-REGISTRY` in the specs): a key may be changed
 on any host, or only on the console's own host (a key that names a path, a script, a program or the job image the host

@@ -24,7 +24,7 @@ import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-role
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
 import { waitArmed } from "./wait-for.mjs";
-import { secretProfileNeeded } from "./capabilities.mjs";
+import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
@@ -971,6 +971,25 @@ export function recordedSecretsProfile(data) {
 	return typeof name === "string" && SECRETS_PROFILE_NAME.test(name) ? name : null;
 }
 
+/** The most needs a record keeps: a profile, a venue, every wait a trigger may name and its four labels fit. */
+export const RECORD_NEEDS_MAX = 32;
+
+/**
+ * The record's `needs` (issue #1321): what its job asked of a machine, as the tokens it was placed by (`jobNeeds`,
+ * capabilities.mjs): `s:<profile>`, `w:<profile>`, `b:<venue>`, `l:<label>`, sorted. Null for a job that asked nothing, which
+ * is most of them, so their record is byte for byte what it was. Names of operator config alone, each held to its class's
+ * charset; read back through `parseCaps`, which drops a class this build does not know.
+ */
+export function recordedNeeds(data) {
+	const needs = jobNeeds(data);
+	return needs.length > 0 ? needs.slice(0, RECORD_NEEDS_MAX) : null;
+}
+
+/** A record's `needs` read back: its known tokens, or an empty list for a record without any. */
+export function needsOfRecord(record) {
+	return Array.isArray(record?.needs) ? [...parseCaps(record.needs.slice(0, RECORD_NEEDS_MAX).filter((t) => typeof t === "string").join(","))] : [];
+}
+
 /**
  * The record's `steered` (issue #646): `{ delivered, late, withdrawn }`, three non-negative safe integers counted off the
  * run's inbox at its final outcome (inbox-settle.mjs), or null on any violation. Rebuilt, never the source's object.
@@ -1485,6 +1504,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const backend = resolveBackendName(data, defaultBackend);
 	const openshell = recordedOpenshell(source.openshell, backend);
 	const secretsProfile = recordedSecretsProfile(data);
+	const needs = recordedNeeds(data);
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -1866,6 +1886,11 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// never in a comment, never handed to a model. CONDITIONAL, after `egressProxy`: present only for a run whose skill
 		// declares steps, so every other record is byte-identical. Additive, so `v` stays.
 		...(skillSteps !== null ? { skillSteps } : {}),
+		// What the job asked of a machine (issue #1321, INT-RUN-HISTORY-FILE-CONTRACT): the tokens it was placed by at enqueue,
+		// REBUILT from the job's own data (`recordedNeeds`), names of operator config alone. CONDITIONAL, after `skillSteps`:
+		// present only for a job that needs a profile, names a venue or requires a label, so every other record is
+		// byte-identical. Additive, so `v` stays.
+		...(needs !== null ? { needs } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

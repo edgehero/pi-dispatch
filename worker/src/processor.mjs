@@ -947,6 +947,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// is safe to default at all only because the gate below fires ONLY when a job names a backend --
 		// an unflagged job never consults this list.
 		blessedBackends = [DEFAULT_BACKEND],
+		// Issue #1321: the machine labels a job requires (`makeFindRequires`), and the ones this machine holds. The defaults
+		// read the job alone and hold none, so a wiring that forgot them refuses a job that asks for a label.
+		findRequires = (job) => ({ requires: job?.requires ?? [] }),
+		machineLabels = async () => ({ labels: [], archUnknown: false }),
 		// #227. The exit codes THIS JOB'S venue uses for "the runner never ran" -- a function of the job,
 		// not of the wiring, because which venue ran it is a per-job fact and the registry resolves it per
 		// job for every other backend function too. Docker's triple is the default because it is the only
@@ -1386,6 +1390,28 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// same class as the image ref below.
 			log("refused_backend_unblessed", { backend: job.backend, blessed: blessedBackends });
 			return { outcome: "policy", reason: "backend-unblessed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
+		// Issue #1321: and WHICH MACHINE, by the labels it holds (`run.requires`). Placed at enqueue by `routeForgeJob`, and
+		// checked here because placement abstains (no live machine holds them, or the registry could not be read) and
+		// because a schedule and a job made by another job are not placed by it at all. Free and before every read, like the
+		// venue above: nothing is spawned, minted or reserved for a job this machine may not run. RETURNED, never retried:
+		// a retry would land on this machine again or on another like it, and the labels do not change by waiting.
+		const required = findRequires(job);
+		if (required.invalid === true || required.requires.length > 0) {
+			const held = required.invalid === true ? null : await machineLabels({ arch: required.requires.some((l) => l.startsWith("arch:")) });
+			const missing = held === null ? [] : required.requires.filter((l) => !held.labels.includes(l));
+			// The runtime has not said what processor this machine has, and that is all that is missing: a fact of this
+			// moment, not of the machine, so the attempt is given back as the image inspect's own unanswered daemon is.
+			if (missing.length > 0 && held.archUnknown && missing.every((l) => l.startsWith("arch:"))) {
+				throw new InfraRetry(runtimeUnavailable(resolveBackendName(job, blessedBackends[0]), "the machine's architecture check"), { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			if (held === null || missing.length > 0) {
+				const wanted = held === null ? "labels this worker cannot read" : `${missing.length === 1 ? "the label" : "the labels"} ${missing.map((l) => `"${l}"`).join(", ")}`;
+				await comment(job, `Refused: this trigger's jobs run only on a machine that holds ${wanted}, and the machine that took this one does not. Not run.`);
+				// Label names are operator-authored config, as the venue's is, so naming them is PII-safe.
+				log("refused_host_requirement", { missing, invalid: held === null });
+				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+			}
 		}
 		// Issue #683: a folder job (a local run, a cron trigger's folder) on a venue that declares `localFolders` absent.
 		// The loader refuses a trigger that NAMES such a venue (`refusesLocalWorkspace`); this is the one it could not

@@ -30,6 +30,11 @@
  * prints these rows. A value that must be carried but cannot satisfy the rule is HASHED before it gets
  * here (`scopeKeyPrefix`'s idiom), never abbreviated.
  *
+ * ONE EXCEPTION, and it is the only one (issue #1321): `description`, a line a person wrote about this machine, at most
+ * 80 characters with no control or format character (`hostDescriptionProblem`, host-labels.mjs), "" for none. A name
+ * alone does not say which box it is. It is read back through the same rule, escaped wherever it is drawn, and drawn
+ * only on a person's page: it never reaches a prompt, a job, a `dispatch_*` tool or an agent session.
+ *
  * `jobs` (issue #599, phase 2) is the one field that carries a list: JSON of the jobs this host runs now, ids and
  * integers only, built and read back by `live-jobs.mjs`, whose header argues each field against this rule. The reader
  * below parses it through that module's allowlist, so a row's `jobs` is an array (or null), never the raw string.
@@ -56,6 +61,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { parseHostDescription } from "./host-labels.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -516,6 +522,8 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				...parseSealKey(row.sealKey, row.sealKeyId),
 				// Issue #1359 (row 11): what a Put back of its triggers file would take, null for none.
 				putBack: parsePutBack(row.putBack),
+				// Issue #1321: a person's line about the machine, null for none, a worker before it, or text the rule refuses.
+				description: parseHostDescription(row.description),
 				// Derived rather than stored, so the panel can say "stale 2m" about a row that still lives.
 				// A row whose clock is AHEAD of ours reads as 0 rather than negative: the difference is the
 				// skew between two machines, which is its own signal and not this field's to report (`skewMs` is).

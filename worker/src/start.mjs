@@ -85,6 +85,7 @@ import { endpointsOverlap, loadPrivateEndpoints, privateEndpointsPath, privateFo
 import { builtinModel, checkModelsKnown } from "./model-catalog.mjs";
 import { decisionModelIn } from "./model-status.mjs";
 import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
+import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
@@ -187,7 +188,7 @@ import { makeFoundIssues } from "./found-issues.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -257,7 +258,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
 import { NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_YOUNG_MARGIN_MS, runtimeFromFacts } from "./netns-keeper.mjs";
 import { makeBackendRegistry, reapAll, resolveBackendName } from "./backend-registry.mjs";
-import { DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OPENSHELL_BACKEND, OPENSHELL_BIND_BACKEND, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, backendFor, hostBackendsField, isPerMachineHost, observationRefusalIsTransient, observationRefusals, unobservedFloor } from "./backends.mjs";
+import { DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, OPENSHELL_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_SERVICE_LOCAL, backendFor, hostBackendsField, isPerMachineHost, observationRefusalIsTransient, observationRefusals, unobservedFloor } from "./backends.mjs";
 import { makeOpenshellBackend, makeOpenshellReaper, openshellBootVersions } from "./backend-openshell.mjs";
 import { PODMAN_BOOT_REFUSING_CAUSES, PODMAN_INFO_TIMEOUT_MS, cachedPodmanInfo, decidePodmanJobUser, makePodmanBackend, makePodmanInfoReader, makePodmanReaper, observePodman, podmanConfRefusal, unavailableFor, podmanConfWidening, podmanJobUserRefusal, resolvePodmanImageUser } from "./backend-podman.mjs";
 import { makePodmanServiceReader, onceFs, makeRootfulMemory, observeHost, observeRootfulConf, readRootfulService, rootfulConfRefusal, rootfulConfRetries, rootfulUnreadList, runtimeObservationKey } from "./runtime-observations.mjs";
@@ -1644,6 +1645,18 @@ export async function startWorker(
 		};
 		return { memTotalMiB: least("memTotalMiB"), hostCpus: least("hostCpus"), ...user, reserveVenues };
 	};
+	// Issue #1321: what this host's processor is, for its `arch:` label, from the runtime its DEFAULT venue runs on (the
+	// venue of a job that names none). The boot's own read seeds it; later ones go through the same cached readers.
+	// OpenShell names no architecture, so its engine's is read, and none where its gateway is another machine: that engine
+	// is not the one its sandboxes run on. Where there is no such runtime to ask, no `arch:` label is held, and that is an
+	// answer (`hostArchNever`), never a read that has yet to give one.
+	const hostArchNever = () => ![DEFAULT_BACKEND, PODMAN_BACKEND].includes(config.defaultBackend) && (openshellGatewayWord === "remote" || !OPENSHELL_BACKENDS.includes(config.defaultBackend));
+	const readHostArch = async () => {
+		if (config.defaultBackend === DEFAULT_BACKEND) return budgetEndpoint ? ((await resolveJobUser(budgetEndpoint))?.daemon?.facts?.arch ?? null) : null;
+		if (config.defaultBackend === PODMAN_BACKEND) return (await podmanInfo?.())?.info?.arch ?? null;
+		if (hostArchNever()) return null;
+		return config.openshell?.engine === "podman" ? ((await readPodmanInfoFn())?.info?.arch ?? null) : ((await readDaemonFactsFn())?.facts?.arch ?? null);
+	};
 	// Issue #596, phase 2: the aggregate CPU reserve. One per worker; the helper container (Docker's cgroupfs driver) runs
 	// the job image this worker already pins, with `--pull=never`, never an image fetched for it. Issue #978: under one
 	// fixed name from the DECLARED worker name, so a restart finds what the last process left even where an undeclared
@@ -1662,6 +1675,7 @@ export async function startWorker(
 				{ answered: false, reason: "boot-read-timeout", transient: true },
 			)
 		: null;
+	const hostArch = makeHostArch({ read: readHostArch, now, asked: config.defaultBackend === DEFAULT_BACKEND || config.defaultBackend === PODMAN_BACKEND || hostArchNever(), seed: (config.defaultBackend === DEFAULT_BACKEND ? bootJobUser?.daemon?.facts?.arch : config.defaultBackend === PODMAN_BACKEND ? bootPodmanRead?.info?.arch : null) ?? null });
 	const bootPodmanDecision = bootPodmanRead ? decidePodmanJobUser({ platform: jobUserIdentity.platform, euid: jobUserIdentity.euid, egid: jobUserIdentity.egid, read: bootPodmanRead }) : null;
 	// The IDENTITY verdict first, before the observations, and unlike `local`'s order on purpose: a rootful or remote
 	// Podman also fails the observations (the mounts check reads a rootless user's files, the service one its remoteness),
@@ -3498,13 +3512,19 @@ export async function startWorker(
 		// never when it does not. A name declared in both sources makes this host refuse every secrets job, so it
 		// then advertises no secret profile at all. An overlay the job path refuses advertises the env profiles,
 		// the row it always published; every job on such a host refuses as settings-overlay-invalid anyway.
+		//
+		// Issue #1321: and the venues it blesses, the labels a person gave it (the overlay again, so a changed label moves
+		// work within a beat) and its architecture as its default venue's runtime says it, absent until that has answered.
 		caps: () => {
 			// `resolveSettings`, the job path's own rule (getSettings): an overlay that refuses every job as
 			// settings-overlay-invalid, by its own validation or by the merged dollar rule, contributes no profile.
-			const settings = resolveSettings(config, readOverlay(settingsFile));
+			const read = readOverlay(settingsFile);
+			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }) }));
 		},
+		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
+		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
 		// Issue #1155: the image's capability tokens and the credentialed providers, names only (`hostNamesField`), "" while
 		// unknown. Thunks, so a re-read image or a key added to the environment shows within a beat (a minute for the keys).
 		imageCaps: () => hostNamesField(defaultImageCaps, "capability"),
@@ -5040,6 +5060,13 @@ export async function startWorker(
 			// panel's picker is bounded by the same list, and this is the half that binds: the overlay is
 			// not the reviewed artifact (DES-PER-TRIGGER-SECRET-PROFILE).
 			blessedBackends: config.backends,
+			// Issue #1321: the labels this machine holds, read when a job requires one (the overlay may have changed since the
+			// beat), its architecture asked for where nothing has said it yet and the job needs it.
+			machineLabels: async ({ arch }) => {
+				const own = arch ? await hostArch.resolve() : hostArch.current();
+				return { labels: heldLabels({ labels: readOverlay(settingsFile).overlay?.hostLabels, arch: own }), archUnknown: own === null && !hostArchNever() };
+			},
+			findRequires: makeFindRequires({ triggersPath: onceTriggersFile, log }),
 			runContainer: backends.runContainer,
 			// #227. Resolved through the registry like every other per-job backend fact, so the integers the
 			// processor treats as "never started" are the ones the venue that ran the job actually uses.
