@@ -35,6 +35,7 @@ import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
 import { answeredHtml, answeringJobOf } from "./request.mjs";
 import { TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { SEARCH_MAX, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
 import { explainWait, waitActionsOf, waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, timeHtml } from "./common.mjs";
 import { HOME_LANES } from "./home.mjs";
@@ -71,6 +72,18 @@ export const TASK_WORDS = Object.freeze({
   emptyText: "Put a trigger's label on an issue, or comment its phrase, and the task shows here.",
   filteredTitle: "No task here",
   filteredText: "No task in flight matches this filter.",
+  // Issue #1449: the search in the filter row. What it says of a search that found nothing is the same for whatever was typed, so
+  // that a page which never looks at a title does not hint that one has the words.
+  search: "Search tasks",
+  searchBy: "Number or title",
+  searchByNumber: "Task number",
+  searchedTitle: "No task found",
+  searchedText: "No task on the board has this number, or these words in its title.",
+  searchedNumber: "This search looks at task numbers alone, and found none on the board.",
+  // Beside a filter the board may hold one that the filter leaves out.
+  searchedTextIn: "No task that matches this filter has this number, or these words in its title.",
+  searchedNumberIn: "This search looks at task numbers alone, and found none that matches this filter.",
+  searchTitlesUnread: "The titles could not be read, so this search looked at the numbers alone. The next refresh tries again.",
   showEvery: "Show every task",
   startNote: Object.freeze({ date: "skips the date, not the limits", check: "skips the check, not the limits" }),
   mergeNote: "merging is yours, on the forge",
@@ -125,7 +138,7 @@ function tasksHref(view, over = {}) {
   // Issue #1359: a board drawn on another page (an automation's Tasks tab) says where its own links go.
   if (typeof view?.boardHref === "function") return view.boardHref(over);
   const q = view?.query ?? {};
-  return hrefTo(view, "tasks", { view: q.view ?? null, project: q.project ?? null, who: q.who ?? null, all: q.all ?? null, open: q.open ?? null, ...over });
+  return hrefTo(view, "tasks", { view: q.view ?? null, project: q.project ?? null, who: q.who ?? null, q: q.q ?? null, all: q.all ?? null, open: q.open ?? null, ...over });
 }
 
 /**
@@ -667,6 +680,13 @@ function needCard(card, view, items) {
 }
 
 /**
+ * Whether a board of this query says what else needs a person, and so which of the reads behind that failed: the lanes with no filter. Not
+ * the list, which draws tasks alone. The page's load asks it too (issue #1583), so that the pill is Not live where the line is and
+ * nowhere else.
+ */
+export const saysBesideNeeds = (query) => query?.view !== "list" && !query?.project && !query?.who;
+
+/**
  * Under the lane's tasks, what else waits for a person and is no task: each question of an automation that is always on that
  * names no item on the board (issue #1461: one that does is on its task's card), in its own words, with Answer and its page; then,
  * in one line, how many more things Needs you lists, and how many that makes in
@@ -674,7 +694,7 @@ function needCard(card, view, items) {
  * differ the line says the other. Where that number is a floor, the last line says why, for the badge beside Tasks too.
  */
 function besideNeeds(view, items, board) {
-  if (view.query?.project || view.query?.who) return null;
+  if (!saysBesideNeeds(view.query)) return null;
   const cards = WORK_LANES.flatMap((lane) => view.data.snapshot.work?.cards?.[lane] ?? []);
   const asking = new Set(cards.flatMap(cardQuestions));
   const residents = items.filter((it) => it.kind === "resident-question" && !asking.has(residentQuestionIdOf(it.request)));
@@ -749,21 +769,34 @@ function listHtml(board, view, items) {
     return html`<tr><td><div class="tk__top">${say.mark}${ptagOf(card.project, s)}${refLink(card, view)}</div>${title === null ? null : html`<b class="tk__t"><a href="${open}">${title}</a></b>`}</td><td>${ui.badge(w.tone, w.name, { icon: w.icon })}</td><td class="wt__t">${say.text}${say.acts}</td><td class="num">${(laneTime(card, view) ?? "-").replace(/ in line$/, "")}</td><td class="num">${spentHtml(card) ?? "-"}</td></tr>`;
   }));
   const more = WORK_LANES.filter((lane) => board.lanes[lane].more > 0).map((lane) => html`<span>${HOME_LANES[lane].name}: ${view.query?.all === lane ? `${count(board.lanes[lane].more)} more` : html`<a class="link" href="${tasksHref(view, { all: lane })}">Show ${board.lanes[lane].cards.length === 0 ? "" : "all "}${count(board.lanes[lane].total)}</a>`}</span>`);
+  // With no row the sentence over the list has said so, and an empty card says nothing.
+  if (rows.length === 0 && more.length === 0) return null;
   return html`<div class="wf-card">${rows.length === 0 ? null : html`<div class="wt-wrap" role="region" aria-label="Every task, lane by lane" tabindex="0"><table class="wt"><thead><tr><th scope="col">Task</th><th scope="col">Where it stands</th><th scope="col">Now</th><th scope="col" class="num">In its lane</th><th scope="col" class="num">Spent</th></tr></thead><tbody>${rows}</tbody></table></div>`}${more.length === 0 ? null : html`<p class="tk__meta">${more}</p>`}</div>`;
+}
+
+/** The board's query with the search's own rule (issue #1449): an operator's looks at the titles the load read, anyone else's at numbers. */
+function searchedQuery(view) {
+  const query = { ...view.query, now: view.now };
+  return typeof query.q === "string" ? { ...query, keep: taskMatcher(query.q, operatorOf(view) ? view.data?.workTitles?.titles ?? null : null) } : query;
 }
 
 /** The board, `p-wb-board`: the six lanes, or the same tasks as a list. */
 export function tasksBoard(view) {
   const s = view?.data?.snapshot;
   if (!s) return html`<div class="wf-card"><p class="wf-sys__l">${snapshotMissingText(view)}</p></div>`;
-  const board = boardOf(s, { ...view.query, now: view.now });
+  const board = boardOf(s, searchedQuery(view));
   if (board === null) return html`<div class="wf-card"><p class="wf-sys__l">${TASK_WORDS.unread}</p></div>`;
+  const words = typeof view.query?.q === "string" ? view.query.q : null;
+  // Whether titles were looked at: never for a viewer or an agent, nor on the page a fleet chat reads, whose load asks for none, nor where
+  // they could not be read.
+  const byTitle = operatorOf(view) && Boolean(view.data?.workTitles?.titles);
+  const filtered = typeof view.query?.project === "string" || typeof view.query?.who === "string";
   const need = needsOf(s, { now: view.now, held: true });
   const items = needsItemsOf(need, view, projectsByJob(s));
   const partial = board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partial}</p>` : null;
   // Over lanes read in part there is no "no task" sentence: the part not read may hold some.
   const none = board.total > 0 || partial !== null ? null : board.of > 0
-    ? html`<article class="stt">${NO_MARK}<div><b>${TASK_WORDS.filteredTitle}</b><p>${TASK_WORDS.filteredText} <a class="link" href="${tasksHref(view, { project: null, who: null, all: null })}">${TASK_WORDS.showEvery}</a></p></div></article>`
+    ? html`<article class="stt">${NO_MARK}<div><b>${words === null ? TASK_WORDS.filteredTitle : TASK_WORDS.searchedTitle}</b><p>${words === null ? TASK_WORDS.filteredText : TASK_WORDS[`${byTitle ? "searchedText" : "searchedNumber"}${filtered ? "In" : ""}`]} <a class="link" href="${tasksHref(view, { project: null, who: null, q: null, all: null })}">${TASK_WORDS.showEvery}</a></p></div></article>`
     : html`<article class="stt">${NO_MARK}<div><b>${TASK_WORDS.emptyTitle}</b><p>${TASK_WORDS.emptyText}</p></div></article>`;
   // Issue #1359: an automation's Tasks tab draws its lanes as its card does, three by two with Needs you first, and adds no task
   // (`grid`); the board scrolls its six lanes in one row.
@@ -772,7 +805,7 @@ export function tasksBoard(view) {
     : view.grid === true
       ? html`<div class="stts" role="region" aria-label="${view.gridLabel ?? "Its tasks, by lane"}" data-slot-above>${["you", ...WORK_LANES.filter((lane) => lane !== "you")].map((lane) => laneHtml(lane, board, view, items))}</div>`
       : html`<div class="lanes" role="region" aria-label="The board, by lane" tabindex="0" data-slot-above>${WORK_LANES.map((lane) => laneHtml(lane, board, view, items))}</div>`;
-  const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true ? html`<p class="wf-sys__l">${TASK_WORDS.titlesUnread}</p>` : null;
+  const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true ? html`<p class="wf-sys__l">${words === null ? TASK_WORDS.titlesUnread : TASK_WORDS.searchTitlesUnread}</p>` : null;
   // What was not read is said over the board, where a reader looks first: a tall lane would put it screens below.
   // A stack with nothing else in it too: a preview the script puts above the lanes stands off them by its gap.
   return html`<div class="wf-stack">${partial}${untitled}${none}${body}</div>`;
@@ -815,6 +848,31 @@ export function tasksHeadline(view) {
   return html`Everything pi works on${n > 0 ? `, across ${plural(n, "project")}` : ""}, by where it stands`;
 }
 
+/**
+ * What a search on Tasks (issue #1449) finds elsewhere, one line under the filters: the projects its words name, and the same search on
+ * Runs where that page takes the words. Null where there is neither.
+ */
+function searchedElsewhere(view, words) {
+  const named = projectsNamed(view.data?.snapshot ?? null, words);
+  const more = named.length - SEARCH_PROJECTS_MAX;
+  const projects = named.slice(0, SEARCH_PROJECTS_MAX).map(({ id, name }, i) => html`${i === 0 ? "" : ", "}<a class="link" href="${hrefTo(view, "project-home", { id })}">${id}</a>${name === null || name === id ? "" : ` (${name})`}`);
+  const runs = runsTake(words) ? html`<a class="link" href="${hrefTo(view, "runs", { q: words })}">Search runs for the same words</a>` : null;
+  if (projects.length === 0 && runs === null) return null;
+  return html`<p class="wf-sys__l">${projects.length === 0 ? null : html`Projects: ${projects}${more > 0 ? html` and <a class="link" href="${hrefTo(view, "projects")}">${count(more)} more</a>` : null}${runs === null ? "" : ". "}`}${runs}</p>`;
+}
+/** The most projects that line names; how many more there are leads to Projects, which lists them all. */
+const SEARCH_PROJECTS_MAX = 5;
+
+/**
+ * The search in the filter row (issue #1449, the WorkShell card's `p-wsh-filters`): a GET form, so it works without a script, that keeps
+ * the view and the filters it stands beside. The row is the form, as on Runs.
+ */
+function tasksSearch(view) {
+  const q = view?.query ?? {};
+  const kept = ["view", "project", "who"].filter((key) => typeof q[key] === "string").map((key) => html`<input type="hidden" name="${key}" value="${q[key]}">`);
+  return html`${ui.searchPill({ name: "q", value: q.q ?? null, max: SEARCH_MAX, label: TASK_WORDS.search, placeholder: operatorOf(view) ? TASK_WORDS.searchBy : TASK_WORDS.searchByNumber })}${kept}`;
+}
+
 /** The section's two pages, then the board's views and its filters (the card's `wf-tools`), each a link: no script filters. */
 export function tasksTools(view) {
   const q = view?.query ?? {};
@@ -827,7 +885,7 @@ export function tasksTools(view) {
   const views = html`<nav class="wf-views" aria-label="${TASK_WORDS.views}">${tab(tasksHref(view, { view: null }), "layers", TASK_WORDS.board, !list)}${tab(tasksHref(view, { view: "list" }), "runs", TASK_WORDS.list, list)}${tab(hrefTo(view, "projects-timeline"), "clock", TASK_WORDS.timeline, false)}</nav>`;
   const project = names.length === 0 ? null : ui.seg([{ label: TASK_WORDS.all, href: tasksHref(view, { project: null, all: null }), on: !q.project }, ...names.map((id) => ({ label: id, href: tasksHref(view, { project: id, all: null }), on: q.project === id }))], { label: "Project" });
   const who = ui.seg([{ label: TASK_WORDS.everyone, href: tasksHref(view, { who: null, all: null }), on: !q.who }, { label: TASK_WORDS.pi, href: tasksHref(view, { who: "pi", all: null }), on: q.who === "pi" }, { label: TASK_WORDS.people, href: tasksHref(view, { who: "people", all: null }), on: q.who === "people" }], { label: "Who works on it" });
-  return html`${sectionTabs(view, "tasks")}<div class="wf-tools">${views}<div class="wf-tools__f">${project}${who}</div></div>`;
+  return html`${sectionTabs(view, "tasks")}<div class="wf-tools">${views}<form class="wf-tools__f" action="${hrefTo(view, "tasks") ?? "/tasks"}" method="get" role="search" aria-label="${TASK_WORDS.search}">${tasksSearch(view)}${project}${who}</form>${typeof q.q === "string" ? searchedElsewhere(view, q.q) : null}</div>`;
 }
 
 // ---- the side panel ------------------------------------------------------------------------------------------------------------------
