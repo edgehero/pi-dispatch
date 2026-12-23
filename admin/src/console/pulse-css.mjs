@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "a53b27ded915943599c57e5f72172bd9f10e34110e8008bb21ea891f6eb6e32b";
+export const PULSE_CSS_SHA256 = "87edf62bfb2031e7dbcc4b0760c6645183d3b27c8f9592a5d7742bb021f687a1";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -995,7 +995,7 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .wf-stat { display: grid; align-content: start; gap: 1px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-card > .wf-stats .wf-stat { background: var(--surface-2); }
-.wf-main > .wf-stats .wf-stat, .wf-main > [data-panel] > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }
+.wf-main > .wf-stats .wf-stat, .wf-main [data-panel] > .wf-stats .wf-stat, .wf-fold__b .wf-stat { background: var(--surface); }  /* white on the page's own ground, in whatever frame the panel stands; a tile in a white card is grey */
 .wf-stat > span { color: var(--ink-muted); font-size: 12.5px; font-weight: 650; }
 .wf-stat b { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.02em; }
 .wf-stat.tone-ok b { color: var(--ok-ink); }
@@ -1795,7 +1795,6 @@ input.cst-n { width: 76px; }
 .wzt-why li > b { min-width: 20px; text-align: right; }
 .wzt-why small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wzt-why .link { font-size: 12px; }
-.wzt-why__sum { padding-top: 10px; border-top: 1px solid var(--line); }
 .wzt-why + .wf-fold, .wzt-why + .wf-sys__l { margin-top: 12px; }
 .wzt-qs, .wzt-fx { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .wzt-qs > li, .wzt-fx > li { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }

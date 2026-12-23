@@ -6,7 +6,7 @@ System: how the factory runs, in one page, for when something is wrong or you wa
 - **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read.
 - **Needs a look**: each problem, what it stops, and how to fix it. The same problems Home's line of health counts.
 - **Machines**: each with its slots and what is wrong. A fold holds each one's beat, doctor result, own queue and pause.
-- **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: the next pause window and the next three schedules, then what each queue holds.
+- **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: every pause that is on, a pause of everything first, the pause that starts next within a week, and the next three schedules, with how many are overdue; then what each queue holds.
 - **Limits**: the deployment's dollars and job counts, with the soft hold's line; a fold with every other limit (the month, tokens, projects, models, a repository's own), what the soft hold refused today, and the plans.
 - **Go deeper**: Runs, Fleet, Spend and Settings.
 - **Pause everything**: nothing new starts; running tasks finish. **Resume everything** once it is paused, and both where a queue was not read.
