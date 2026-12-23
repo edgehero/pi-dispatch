@@ -38,7 +38,7 @@ import { QUESTION_CHOICE_KEY_RE } from "@edgehero/pi-dispatch/question-contract"
 import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
-import { askStands, makeQuestionStore, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
@@ -2863,7 +2863,9 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     };
     const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
     const steps = record.todo?.steps?.length ?? 0;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
+    const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {

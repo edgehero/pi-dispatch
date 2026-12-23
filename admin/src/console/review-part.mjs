@@ -39,9 +39,7 @@ export const REVIEW_WORDS = Object.freeze({
   viewerFound: "Only operators read what it found.",
   staysTitle: "Rejected, and it stays here",
   stays: "The pull request waits for a person, and nothing merges it by itself.",
-  yoursTitle: "A test only a person can do",
-  yours: "No merge grant merges this change while that test is open.",
-  yoursFound: "What only a person can test",
+  yoursFound: "Tests for a person",
   missing: "A test the pipeline can run is missing",
 });
 
@@ -63,20 +61,28 @@ export const foundCount = (v) => [...(v?.count > 0 || !(v?.yours > 0) ? [finding
  */
 export function testsSaid(v, followUps) {
   const missing = Number.isSafeInteger(v?.missing) ? v.missing : 0;
-  const yours = Number.isSafeInteger(v?.yours) ? v.yours : 0;
-  const it = yours === 1 ? "it" : "them";
-  const asked = v?.asked === true ? "asked with a To do"
-    : v?.unasked === "reported" ? `and a person said already what came of ${it}`
-    : v?.unasked === "limit" ? `and a person was asked ${PERSON_ASKS_MAX} times, so nobody is asked again: do ${it} before you merge`
-    : followUps === undefined ? "and this review asked nobody"
-    : (v?.count ?? 0) === 0 ? `and no To do could be left for ${it}: do ${it} before you merge`
-    : roundComes(followUps) ? "asked once the rest is done"
-    : `and nobody will ask for ${it}: do ${it} before you merge`;
   return [
     ...(missing > 0 ? [missing === 1 ? "a test the pipeline can run is missing" : `${missing} tests the pipeline can run are missing`] : []),
-    ...(yours > 0 ? [`${yours === 1 ? "a test is only a person's to do" : `${yours} tests are only a person's to do`}, ${asked}`] : []),
+    ...(v?.yours > 0 ? [`${yoursCount(v)}, ${askedSaid(v, followUps)}`] : []),
   ];
 }
+
+/** `a test for a person`, `2 tests for a person`. */
+export const yoursCount = (v) => (v.yours === 1 ? "a test for a person" : `${v.yours} tests for a person`);
+
+/** Who asks for a person's tests and when, or that nobody does, and what doing them leaves to a person. */
+export function askedSaid(v, followUps) {
+  const [it, are] = v.yours === 1 ? ["it", "it is"] : ["them", "they are"];
+  if (v.asked === true) return `asked with a To do${mergeStays(v) ? `; the merge is yours, also once ${are} done` : v.verdict === "approve" ? `; no merge grant merges this change while ${are} open` : ""}`;
+  if (v.unasked === "reported") return "reported already, so the merge is yours";
+  if (v.unasked === "limit") return `asked ${PERSON_ASKS_MAX} times, so not again: do ${it} before you merge`;
+  if (followUps === undefined) return "not asked by this review";
+  if (!(v.count > 0)) return `but no To do could be left: do ${it} before you merge`;
+  return roundComes(followUps) ? "asked once the rest is done" : `and nobody asks for ${it}: do ${it} before you merge`;
+}
+
+/** Whether a review said no for a person's tests alone: a report frees no commit that a review rejected, so its merge stays theirs. */
+const mergeStays = (v) => v?.verdict === "reject" && !(v.count > 0) && v.yours > 0;
 
 /** Whether pi goes back to the task: a round that waits to be sent, or one a person asked for. */
 const roundComes = (f) => f?.word === "held" || isAsked(f);
@@ -101,7 +107,7 @@ export function rejectionShort(v, followUps, row = null) {
   const what = missing === 0 ? findingsCount(v.count) : missing === v.count ? (missing === 1 ? "a missing test" : `${missing} missing tests`) : `${findingsCount(v.count)}, ${missing} a missing test`;
   return [
     ...(stays !== null ? [`rejected: ${what}`] : []),
-    ...(!(v.yours > 0) || (v.asked !== true && v.unasked === undefined && roundComes(followUps)) ? [] : [v.asked === true ? "a test is a person's to do" : v.unasked === "reported" ? "a person said what came of its test" : "a test is left to a person, and nobody asks for it"]),
+    ...(!(v.yours > 0) || (v.asked !== true && v.unasked === undefined && roundComes(followUps)) ? [] : [`a test for a person${v.asked === true ? "" : v.unasked === "reported" ? ", reported" : ", nobody asked"}`]),
     ...(stays !== null ? [stays.split(",")[0]] : []),
   ];
 }
@@ -150,7 +156,7 @@ export function findingsHtml(findings, holds = {}, missing = []) {
   })}</ul>`;
 }
 
-/** What a kept review found: its findings, and under a heading of their own what only a person can test (issue #1573); `named` false where the heading over it all says that already. */
+/** What a kept review found: its findings, and under a heading of their own the tests for a person (issue #1573); `named` false where the heading over it all says that already. */
 export function keptFindings(kept, { named = true } = {}) {
   const yours = kept.yours ?? [];
   if (yours.length === 0) return findingsHtml(kept.findings, kept.holds, kept.missing);

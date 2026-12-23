@@ -557,6 +557,18 @@ test("an answer is planned under its automation as the file has it now, and refu
       assert.match((await plan()).refusal, /could not be read[^]*Nothing was queued/);
       assert.equal((await plan({ triggersPath: null })).plan.reserve.dollarsMicros, 9_000_000, "a console with no triggers file says what the record does, and the worker judges it");
     }
+    // Issue #1573: what a report does for the merge is said where a review asked, in its To do's own words, and never of a run's.
+    write([{ ...asks, run: { ...asks.run, review: { flow: "review", maxCostUsd: "0.20" } } }]);
+    const effects = { done: "The merge of this change stays yours.", cannot: "The merge of this change is yours." };
+    const todo = { steps: ["Print one label"], report: { note: true }, effects };
+    for (const review of [true, undefined]) {
+      const one = ask({ key: review ? "review-test" : "own-test", runId: review ? "gh-r" : "gh-o", request: { ...ask().request, todo } });
+      if (review) one.asker = { ...one.asker, review };
+      assert.equal((await store.publish(one)).ok, true);
+      const said = async (outcome) => { const got = await report({ id: questionId(one), outcome, note: "It printed." }); return got.refusal ?? got.plan.reviewSays; };
+      assert.deepEqual([await said("done"), await said("cannot")], review ? [effects.done, effects.cannot] : [undefined, undefined]);
+      await store.withdraw({ id: questionId(one), cause: "operator", by: "h" });
+    }
     // Asked for the same again since the page was drawn, in whatever words, the page's own generation still names it; for another thing it does not.
     write([asks]);
     await store.publish(ask({ runId: "gh-ups2", at: TASKS_NOW + 1, text: "Can someone buy them?" }));

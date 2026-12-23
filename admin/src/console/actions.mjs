@@ -2652,6 +2652,7 @@ const jobActions = [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
           "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.reviewSays === undefined ? [] : [p.reviewSays]),
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,

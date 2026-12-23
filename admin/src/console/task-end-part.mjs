@@ -70,7 +70,7 @@ function endChoices({ cause, n, yours, risky, red, forge }) {
   const them = cause === "conflict" || one ? "it" : "them";
   const review = cause === "review";
   // A test only a person can do holds back no round and no merge a person makes (issue #1573), so it is said where it goes.
-  const tests = isCount(yours) ? `${yours === 1 ? "the test" : "each test"} that only a person can do, unless it is done by then` : null;
+  const tests = isCount(yours) ? (yours === 1 ? "the open test for a person" : "each open test for a person") : null;
   const against = [risky ? "one of the findings is about security or safety" : null, red ? "its checks fail" : null].filter((why) => why !== null);
   return {
     last: {
@@ -85,7 +85,7 @@ function endChoices({ cause, n, yours, risky, red, forge }) {
     merge: {
       label: END_WORDS.merge, note: review ? (one ? "The finding becomes an issue" : "The findings become issues") : red ? "With its checks failing" : "As it is",
       why: against.length > 0 ? `pi-dispatch advises against it: ${against.join(", and ")}.` : "What is left does not have to hold the change back.",
-      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}${risky ? ", but not for one about security, which stays on this page" : ""}${tests === null ? "" : `. It opens one for ${tests}`}.` : `Its failed checks stay failed until someone fixes them.${tests === null ? "" : ` pi-dispatch opens an issue for ${tests}.`}`], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
+      rows: [[END_WORDS.goes, review ? `pi-dispatch opens an issue for ${one ? "the finding" : "each finding"}${risky ? ", but not for one about security, which stays on this page" : ""}${tests === null ? "" : `, and one for ${tests}`}.` : `Its failed checks stay failed until someone fixes them.${tests === null ? "" : ` pi-dispatch opens an issue for ${tests}.`}`], ["You", `Merge it on ${forge}. pi-dispatch merges nothing for this.`]],
     },
   };
 }

@@ -49,11 +49,11 @@ test("issue #1358: an option of a task's own is a condition of its own, said onl
 });
 
 test("issue #1573: a test only a person can do is a condition of its own, said only where one is open or that is not known", () => {
-	const row = (facts) => mergeGateRows({ facts }).find(([l]) => l === "The tests only a person can do are done");
+	const row = (facts) => mergeGateRows({ facts }).find(([l]) => l === "The tests for a person are done");
 	assert.equal(row({ review: "approve" }), undefined);
-	assert.deepEqual(row({ test: "open" }), ["The tests only a person can do are done", "No: one is still to do", false]);
-	assert.deepEqual(row({ test: "unknown" }), ["The tests only a person can do are done", "Not known: the task's own list did not answer", false]);
-	assert.match(MERGE_GATE_REASON_WORDS["test-open"], /a person's to merge/);
+	assert.deepEqual(row({ test: "open" }), ["The tests for a person are done", "No: one is still open", false]);
+	assert.deepEqual(row({ test: "unknown" }), ["The tests for a person are done", "Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it", false]);
+	assert.equal(MERGE_GATE_REASON_WORDS["test-open"], "A test for a person is still open");
 });
 
 test("the journal key: a cron trigger by its id, an event rule by its row", () => {

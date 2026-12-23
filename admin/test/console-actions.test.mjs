@@ -4388,6 +4388,9 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   // Whether one waits in line could not be read: said, and the worker's own rule still holds.
   const unread = await start({ paths, a: { rm: { ...rm, planTodoReport: async (o) => { const got = await rm.planTodoReport(o); return { ...got, plan: { ...got.plan, lineUnread: true } }; } } } });
   assert.equal((await unread.act("todo-report", { ...at, outcome: "done" })).json().summary[2], "Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item.");
+  // Issue #1573: one that a review asked says what the report does for the merge.
+  const review = await start({ paths, a: { rm: { ...rm, planTodoReport: async (o) => { const got = await rm.planTodoReport(o); return { ...got, plan: { ...got.plan, reviewSays: "The merge of this change stays yours." } }; } } } });
+  assert.equal((await review.act("todo-report", { ...at, outcome: "done" })).json().summary[2], "The merge of this change stays yours.");
   // Nobody needs it any more: its own words, for what is a To do and was reported.
   const gone = async (over) => (await (await start({ paths, a: { rm: { ...rm, planQuestionWithdraw: async () => ({ plan: { ...base, cue: "action", ...over } }) } } })).act("question-withdraw", at)).json().summary;
   assert.deepEqual(await gone({}), ["Withdraw the To do on ops#16 (gh-ups)", "That is acme/ops#16 on GitHub.", "It stops showing as waiting, and no report of it can start a run.", "The flow can ask for it again; asking again opens it again."]);
@@ -8444,11 +8447,11 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     assert.equal(says((await send("web"))[0]).length, 1, name);
     calls.length = 0;
     list = { settled: [other, { ...other, id: `${"ef".repeat(8)}-1`, key: "x", question: entry.question, answer: "Per\naccount" }] };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web has another answer to this question, and this one takes its place: "Per key or per account?" was answered "Per account" on acme/web#1.']);
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['This replaces project web\'s answer: "Per key or per account?" was answered "Per account" on acme/web#1.']);
     assert.deepEqual(calls.splice(0)[1].at(-1), [`${"ef".repeat(8)}-1`]);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /2 MB|per account/i);
     list = { settled: Array.from({ length: 25 }, (_, i) => ({ ...other, id: `${"cd".repeat(8)}-${i + 1}`, question: `Question ${i}?`, answer: `a${i}` })) };
-    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web keeps 25 answers at most, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web\'s list is full, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
     list = { unread: true };
     assert.deepEqual([(await c.act(name, { ...body, keep: "web" })).status], [503]);
     list = { settled: [] };

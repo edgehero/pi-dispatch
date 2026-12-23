@@ -64,7 +64,7 @@ export const MERGE_GATE_REASON_WORDS = Object.freeze({
   "too-many-lines": "More lines changed than the grant allows",
   "review-rejected": "The second agent's review rejected the change",
   "review-missing": "No verdict came back from the second agent's review",
-  "test-open": "A test that only a person can do is still open, or it could not be read whether one is, so it is a person's to merge",
+  "test-open": "A test for a person is still open",
   "merge-identity-missing": "No merge identity is set up for this deployment, so it cannot merge",
   "branch-not-ready": "The default branch does not require what merging stands on: an approving review, stale approvals dismissed, and its checks",
   "checks-pending": "The checks were still running when the grant's wait ended",
@@ -81,7 +81,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   author: { file: "A schedule: its task is the file's", writer: "Written by someone with write access", "not-writer": "Written by someone without write access", unknown: "The gate could not check it" },
   clean: { clean: "Completed, with its flow", "not-clean": "Not clean", unknown: "The runner did not say" },
   options: { own: "No: a person gave the task one of its own", unknown: "Not known: the item's record did not answer" },
-  test: { open: "No: one is still to do", unknown: "Not known: the task's own list did not answer" },
+  test: { open: "No: one is still open", unknown: "Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it" },
   pullRequest: { job: "Opened by this worker, on the default branch", none: "None open", "not-job": "Not this run's", moved: "Moved on since the run", unknown: "The gate could not check it" },
   checks: { passed: "Passed", "passed-once": "Passed once; with no ruleset naming the required checks, the gate looks again", pending: "Still running", failed: "Failed", none: "None ran", unreadable: "Not readable with this App's permissions, or more than one page of them" },
   stop: { clear: "Off", set: "On: the gate is stopped", unknown: "Not known: Valkey did not answer, so nothing merges" },
@@ -113,7 +113,7 @@ export function mergeGateRows(decision) {
     // Issue #1310: after the checks, as the gate asks it.
     ["A second agent reviewed it", word("review", f.review), f.review === undefined || f.review === "waiting" ? null : f.review === "approve" || f.review === "none"],
     // Issue #1573: said only where one is open, or where that could not be read.
-    ...(f.test === undefined ? [] : [["The tests only a person can do are done", word("test", f.test), false]]),
+    ...(f.test === undefined ? [] : [["The tests for a person are done", word("test", f.test), false]]),
     ["The switch is off", word("stop", f.stop), f.stop === undefined ? null : f.stop === "clear"],
     // Issue #1228: where the head was pinned. A first-look pin is no failure in shadow mode, and never merged in merge mode.
     ...(f.pin === undefined ? [] : [["Its head is pinned at", word("pin", f.pin), f.pin === "push" ? true : decision?.mode === "merge" ? false : null]]),

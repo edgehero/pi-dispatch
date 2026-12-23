@@ -135,15 +135,18 @@ test("issue #1573: a verdict says whose a missing test is, as counts for every r
   assert.deepEqual([shown.missing, shown.yours, shown.asked, shown.evil], [1, 2, true, undefined]);
   assert.deepEqual(["missing", "yours", "asked"].filter((k) => k in workVerdicts([verdict({ missing: 0, yours: "2", asked: true })])[0]), [], "nothing that is no count");
   assert.deepEqual(testsSaid({ count: 1, missing: 1 }), ["a test the pipeline can run is missing"]);
-  assert.deepEqual(testsSaid({ count: 0, yours: 1, asked: true }), ["a test is only a person's to do, asked with a To do"]);
-  assert.deepEqual(testsSaid({ count: 0, yours: 2, asked: false }, null), ["2 tests are only a person's to do, and no To do could be left for them: do them before you merge"]);
+  assert.deepEqual(testsSaid({ count: 0, yours: 1, asked: true }), ["a test for a person, asked with a To do"]);
+  assert.deepEqual(testsSaid({ count: 0, yours: 2, asked: false }, null), ["2 tests for a person, but no To do could be left: do them before you merge"]);
   // Asked once the rest is done only where a round for the rest is on its way: a review after it is what asks. Else nobody will, and it says so.
   const both = { count: 2, missing: 2, yours: 1, asked: false };
-  for (const f of [{ word: "held", cause: "review" }, { word: "stopped", why: "follow-up-cap", asked: 5 }]) assert.deepEqual(testsSaid(both, f), ["2 tests the pipeline can run are missing", "a test is only a person's to do, asked once the rest is done"], JSON.stringify(f));
-  for (const f of [null, { word: null }, { word: "would", why: "shadow" }, { word: "unable", why: "draft" }, { word: "stopped", why: "follow-up-cap", cause: "review" }, { word: "stopped", why: "task-ended", end: { choice: "last" } }]) assert.deepEqual(testsSaid({ ...both, missing: 0 }, f), ["a test is only a person's to do, and nobody will ask for it: do it before you merge"], JSON.stringify(f));
-  assert.deepEqual(testsSaid({ ...both, missing: 0, unasked: "reported" }, null), ["a test is only a person's to do, and a person said already what came of it"]);
-  assert.deepEqual(testsSaid({ count: 0, yours: 2, unasked: "limit" }, null), ["2 tests are only a person's to do, and a person was asked 3 times, so nobody is asked again: do them before you merge"]);
-  assert.deepEqual(testsSaid({ ...both, missing: 0 }), ["a test is only a person's to do, and this review asked nobody"], "one that a newer review followed says nothing of what comes");
+  for (const f of [{ word: "held", cause: "review" }, { word: "stopped", why: "follow-up-cap", asked: 5 }]) assert.deepEqual(testsSaid(both, f), ["2 tests the pipeline can run are missing", "a test for a person, asked once the rest is done"], JSON.stringify(f));
+  for (const f of [null, { word: null }, { word: "would", why: "shadow" }, { word: "unable", why: "draft" }, { word: "stopped", why: "follow-up-cap", cause: "review" }, { word: "stopped", why: "task-ended", end: { choice: "last" } }]) assert.deepEqual(testsSaid({ ...both, missing: 0 }, f), ["a test for a person, and nobody asks for it: do it before you merge"], JSON.stringify(f));
+  // Where the review said no for the tests alone, doing them frees nothing: that commit's merge stays a person's.
+  for (const [yours, are] of [[1, "it is"], [2, "they are"]]) assert.match(testsSaid({ verdict: "reject", count: 0, yours, asked: true }, null)[0], new RegExp(`asked with a To do; the merge is yours, also once ${are} done$`));
+  assert.deepEqual(testsSaid({ verdict: "approve", count: 0, yours: 1, asked: true }, null), ["a test for a person, asked with a To do; no merge grant merges this change while it is open"]);
+  assert.deepEqual(testsSaid({ ...both, missing: 0, unasked: "reported" }, null), ["a test for a person, reported already, so the merge is yours"]);
+  assert.deepEqual(testsSaid({ count: 0, yours: 2, unasked: "limit" }, null), ["2 tests for a person, asked 3 times, so not again: do them before you merge"]);
+  assert.deepEqual(testsSaid({ ...both, missing: 0 }), ["a test for a person, not asked by this review"], "one that a newer review followed says nothing of what comes");
   assert.deepEqual(testsSaid({ count: 3 }), []);
   const kept = { reviews: [{ runId: "gh-a19e", head: SHA, findings: [{ key: "no-test", line: "No test holds it" }], missing: ["no-test"], yours: [{ key: "print", line: "Print it <b>once</b>" }] }] };
   const text = String(foundBody(kept, verdict(), true));
@@ -152,7 +155,7 @@ test("issue #1573: a verdict says whose a missing test is, as counts for every r
   const alone = String(foundBody({ reviews: [{ ...kept.reviews[0], findings: [], missing: [] }] }, verdict({ count: 0, yours: 1 }), true));
   assert.match(alone, /^<ul class="fnd"><li><code>print<\/code>/);
   assert.deepEqual([foundCount({ count: 0, yours: 1 }), foundCount({ count: 2, yours: 2 }), foundCount({ count: 1 }), foundCount({ count: 0 })], ["1 test for a person", "2 findings, 2 tests for a person", "1 finding", "0 findings"]);
-  assert.match(text, /What only a person can test<\/h3><ul class="fnd"><li><code>print<\/code><span>Print it &lt;b&gt;once&lt;\/b&gt;<\/span><\/li>/);
+  assert.match(text, /Tests for a person<\/h3><ul class="fnd"><li><code>print<\/code><span>Print it &lt;b&gt;once&lt;\/b&gt;<\/span><\/li>/);
   assert.doesNotMatch(String(foundBody(kept, verdict(), false)), /print|no-test/i, "a viewer reads none of it");
 });
 
@@ -175,9 +178,9 @@ test("issue #1573: a rejection that goes nowhere says why, by what the follow-up
   // A card's few words: what it was rejected for and why it stays, and nothing where a follow-up says it.
   assert.deepEqual(rejectionShort(verdict({ count: 1, missing: 1 }), null, off), ["rejected: a missing test", "its follow-ups are off"]);
   assert.deepEqual(rejectionShort(verdict({ count: 3, missing: 1 }), { word: "would", why: "shadow" }), ["rejected: 3 findings, 1 a missing test", "its follow-ups are in shadow"]);
-  assert.deepEqual(rejectionShort(verdict({ count: 0, yours: 1, asked: false }), null), ["a test is left to a person, and nobody asks for it"]);
-  assert.deepEqual(rejectionShort(verdict({ verdict: "approve", count: 0, yours: 1, asked: true }), null), ["a test is a person's to do"], "an approval has one open from an earlier review");
-  assert.deepEqual(rejectionShort(verdict({ count: 0, yours: 1, unasked: "reported" }), null), ["a person said what came of its test"]);
+  assert.deepEqual(rejectionShort(verdict({ count: 0, yours: 1, asked: false }), null), ["a test for a person, nobody asked"]);
+  assert.deepEqual(rejectionShort(verdict({ verdict: "approve", count: 0, yours: 1, asked: true }), null), ["a test for a person"], "an approval has one open from an earlier review");
+  assert.deepEqual(rejectionShort(verdict({ count: 0, yours: 1, unasked: "reported" }), null), ["a test for a person, reported"]);
   assert.deepEqual(rejectionShort(verdict({ count: 1, yours: 1 }), { word: "held", cause: "review" }), [], "its round says where it is");
   assert.deepEqual(rejectionShort(verdict(), { word: "held", cause: "review" }), []);
   assert.deepEqual(rejectionShort(verdict({ verdict: "approve" }), null), []);

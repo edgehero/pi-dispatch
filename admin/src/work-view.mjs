@@ -81,7 +81,7 @@ export function workItemOfRun(record) {
  */
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
-  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, ...rest } = record;
+  const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, personTests, ...rest } = record;
   return { ...rest, followUps: workFollowUps(followUps, record), rounds: workRounds(record), ...(Array.isArray(verdicts) && { verdicts: workVerdicts(verdicts) }), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
 }
 

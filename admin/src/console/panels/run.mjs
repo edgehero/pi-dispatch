@@ -71,7 +71,7 @@ import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { REVIEW_WORDS, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
+import { REVIEW_WORDS, askedSaid, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord, yoursCount } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
@@ -1899,7 +1899,7 @@ export function runReview(view) {
   const newest = (Array.isArray(r.verdicts) ? r.verdicts : []).at(-1) === v;
   const stays = newest ? rejectionStays(v, r.followUps, t) : null;
   if (stays !== null) state(ui.mark("fix"), REVIEW_WORDS.staysTitle, `${capitalised([...testsSaid({ missing: v.missing }), stays].join("; "))}. ${REVIEW_WORDS.stays}`);
-  if (v.yours > 0) state(ui.mark("todo"), REVIEW_WORDS.yoursTitle, `${capitalised(testsSaid({ ...v, missing: 0 }, newest ? r.followUps ?? null : undefined).join("; "))}. ${REVIEW_WORDS.yours}`);
+  if (v.yours > 0) state(ui.mark("todo"), capitalised(yoursCount(v)), `${capitalised(askedSaid(v, newest ? r.followUps ?? null : undefined).replace(/^(?:and|but) /, ""))}.`);
   // Each a state of its own across the card, not the card's grid of other tasks' states.
   const lines = states.length === 0 ? null : states.length === 1 ? states : html`<div class="wf-stack">${states}</div>`;
   // A viewer reads the word and how many, never a key or a line (the card's As a viewer).

@@ -44,7 +44,7 @@ const checksOf = (c) => {
 };
 
 /** What a merge gate left to a person, in a step's few words: a protected file by name, since it is the common one. */
-const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "test-open": "a test to do" });
+const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "test-open": "a test for a person" });
 const NEEDS = Object.freeze({ "task-end": "how should it end?", "follow-ups-stopped": "what is left", "checks-failed": "a failed check", conflict: "a conflict" });
 
 /** The step the task stands at, `{ at, ...step }`, or null where nothing of it goes on: it ended, or no lane holds it. */
@@ -53,7 +53,7 @@ function here(t) {
   if (lane === null || lane === "done") return null;
   if (ask !== null && lane === "you") {
     if (ask.kind === "approval") return { at: "you", ...step("you", ask.n === 1 ? "an approval" : `${ask.n} approvals`) };
-    if (ask.kind === "review") return { at: "review", ...step("you", "a test to do") };
+    if (ask.kind === "review") return { at: "review", ...step("you", "a test for a person") };
     return { at: "build", ...step("you", ask.kind === "todo" ? "a To do" : count(ask.n, "question")) };
   }
   if (lane === "work") return { at: "build", ...step("now", t.round !== null && roundText(t.round) !== "" ? roundText(t.round) : t.working ?? "at work", t.working === null && t.round === null ? { since: t.since } : {}) };
@@ -98,8 +98,8 @@ const SETTLED = Object.freeze({
     if (t.building) return t.round?.cause === "review" ? step("back", isCount(t.round.found) ? things(t.round.found) : "said no") : step("later");
     if (t.pr === null) return t.at !== null ? step("later") : step("skip", "no pull request");
     const v = t.verdict;
-    if (v?.verdict === "approve") return step("done", isCount(v.yours) ? "a person's test is left" : v.count === 0 ? "found nothing" : isCount(v.count) ? `noted ${things(v.count)}` : "approved");
-    if (v?.verdict === "reject") return step("back", isCount(v.count) ? things(v.count) : isCount(v.yours) ? "a person's test" : "said no");
+    if (v?.verdict === "approve") return step("done", isCount(v.yours) ? "a test for a person" : v.count === 0 ? "found nothing" : isCount(v.count) ? `noted ${things(v.count)}` : "approved");
+    if (v?.verdict === "reject") return step("back", isCount(v.count) ? things(v.count) : isCount(v.yours) ? "a test for a person" : "said no");
     if (v !== null) return step("skip", "none came back");
     if (t.forgeReview === "approved") return step("done", "approved");
     if (t.forgeReview === "changes-requested") return step("back", "changes requested");

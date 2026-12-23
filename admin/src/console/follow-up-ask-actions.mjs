@@ -207,7 +207,7 @@ function previewEnd({ item, record, choice }) {
           `You merge PR #${number} on ${forge}: pi-dispatch merges nothing for this`,
           ...(red ? [`${record.checks.failed === 1 ? "A check" : `${record.checks.failed ?? "Some"} checks`} failed on it, so pi-dispatch advises against it`] : []),
           n > 0 ? `At the next look pi-dispatch opens ${n === 1 ? "an issue for what its last review found" : `an issue for each of the ${n} things its last review found`}, which anyone who reads the repository can read. A security finding gets none and stays on the task's page` : yours > 0 ? null : "Its last review left nothing that becomes an issue",
-          yours > 0 ? `It opens an issue too for ${yours === 1 ? "the test" : `each of the ${yours} tests`} that only a person can do, unless it is done by then` : null,
+          yours > 0 ? `It opens an issue for ${yours === 1 ? "the open test for a person" : "each open test for a person"}` : null,
           "Nothing goes back to pi and this task does not ask again",
         ].filter((line) => line !== null),
   };
