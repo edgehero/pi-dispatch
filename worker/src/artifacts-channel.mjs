@@ -62,7 +62,7 @@ export const ARTIFACTS_REPLY_MAX = 256 * 1024 + 1024;
 export const ARTIFACTS_HOST_CONCURRENCY = 4;
 /**
  * The list's bounds (issue #1271): entries a page, names looked at and for how long, folders read, bytes of manifests read,
- * lists at once. A look is a folder's name and its own time, no file opened: 100000 took half a second where measured.
+ * lists at once. A look is a folder's name and its own time, no file opened: a list over 100000 took a second where measured.
  */
 export const ARTIFACTS_LIST_MAX = 100;
 export const ARTIFACTS_LIST_NAMES_MAX = 100_000;

@@ -22714,7 +22714,7 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
     meanwhile moves no page and one that went skips nothing. Stateless as the rest: each page reads the store again.
   - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 100000 names of the store looked at (`NAMES_MAX`)
     within 2.5 seconds (`LOOK_MS`), each by its name and its folder's own time with no file opened, since a directory gives
-    its names in no order of time (100000 took half a second where measured, 20000 a fifth), then the 2000 newest folders by
+    its names in no order of time (a list over 100000 took a second where measured), then the 2000 newest folders by
     that time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of manifests in all (`BYTES_MAX`), each
     manifest within its own 256 KiB. One list at a time a host (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the
     next is `host-busy`, so a list never holds every slot a download needs. A page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.

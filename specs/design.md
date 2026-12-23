@@ -20102,7 +20102,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     cursor cannot tell apart stand on one page; reads of one page at one time are shared, an operator's apart from anyone
     else's, since a host makes one list at a time. A HOST LOOKS AT EVERY FOLDER'S TIME BEFORE IT READS ONE, since a directory
     gives its names in no order of time: a bound on names alone could leave the newest out and call them the oldest. Measured
-    on a loaded laptop, 100,000 folders took half a second and no stall of the loop over 9 ms, so that is the
+    on a loaded laptop, a list over 100,000 folders took a second, with no stall of the loop over 9 ms, so that is the
     bound, with 2.5 seconds beside it, and past either the page says any file may be missing. A KEPT PAGE OPENS WITHOUT ITS
     RUN'S RECORD: files can outlive it, and who may open one is the manifest's mark, written with the file, so the list and the
     page answer alike for each role; its pin is put by the record, so it has none. THE QUESTION GROUPS' STEPS SHARE FOUR SECONDS
