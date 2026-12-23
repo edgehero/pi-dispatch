@@ -103,7 +103,7 @@ A trigger's page has three editors, and no key has two:
   ([what a trigger's jobs get](console.md#what-a-triggers-jobs-get)).
 - **Edit** changes the venue (`backend`), `maxTurns`, `progress`, `statusComment`, `steer` and `recover`. Cron cannot enable
   statusComment or recover.
-- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind`: the job image
+- **Set by a person here** (under What it runs, issue #1293) changes every other key of `run` but `kind` and `egress`: the job image
   (`image`) and the skills folder (`skillsDir`) each in a box of its own, and `secrets`, `secretFiles`, `secretsProfile`,
   `secretBundle`, `resume`, `awaitInput`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `gates`, `gateTimeout`,
@@ -690,7 +690,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
-`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24, as `run.egress` does.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -806,6 +806,11 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   its jobs that were already queued (`trigger-skew`), and a local event trigger's (`local-event-trigger-changed`):
   re-run them. A cron run queued before the edit runs without it instead, because the worker builds a cron job from
   the file itself and has nothing to compare. The admin's tools cannot set it.
+
+- `"egress": { "allow": ["api.example.com"] }` lets this trigger's jobs reach these hosts beside everyone's and their project's,
+  1 to 32 names ([allow and block a host](egress.md#allow-and-block-a-host)). It makes the file `"version": 24`. A trigger cannot
+  block: a project does. A change reaches the jobs that are queued and, within 30 seconds, the ones that run. The admin's
+  tools cannot set it, and an agent reads only how many hosts it names.
 
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys

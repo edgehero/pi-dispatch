@@ -45,6 +45,10 @@ and the worker logs `projects_reload_invalid`.
 - `council`: optional, a panel of AI models that looks at what the project's runs ask before a person does
   ([councils](council.md)). A project without one has none. The file then needs `"version": 4`. Change it on the project's
   Settings in the console ([how](council.md#change-it-in-the-console)); an edit of the project's name or members keeps it as it is.
+- `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
+  may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
+  file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
+  moves what those repositories' jobs reach, so its preview says so and a tool may not make it.
 
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.

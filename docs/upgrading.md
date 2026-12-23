@@ -221,6 +221,9 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
+| A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
+| An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
 | An older worker, a look at [what became of a run's work](outcomes.md) | Its job is queued at job data version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. The runs an older worker ran are not followed | Finish the window; the numbers say which runs were not followed |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
@@ -413,6 +416,23 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
   question and choice in its text and one answer box. An answer typed there is sent, and the agent reads it.
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
+
+What it stores is [below](#next-release).
+
+### Hosts a job may reach, at three levels, and what was refused (#1416)
+
+A project and an automation can have hosts of their own, everyone's lists gain a blocklist, and the console can say what the
+egress proxy refused ([allow and block a host](egress.md#allow-and-block-a-host)). A job with none of the new lists reaches what
+it reached before.
+
+- **Every egress proxy is recreated once.** Run `pi-dispatch up` on each host and say yes to the new rules and the replacement;
+  on rootless Podman with Quadlet units, `pi-dispatch service install --force`. It asks, because it cuts what running jobs
+  have open: pause the fleet first. Run `pi-dispatch egress render` too where you declare model or private endpoints.
+- **Until then nothing more is open there and nothing is recorded.** doctor says so. Do not write a list before every host has its
+  new proxy: a job that needs one is refused on a host that cannot hold it (`egress-lists-unenforced`), before it spends.
+- **A fix: a burst no longer refuses allowed hosts.** The proxy's helper took 64 questions at once, so of 200 connections opened
+  together 51 to 63 of 100 were refused with allowed hosts among them. It takes 1,024 now.
+- **Order: every worker and every console together, then the receivers and the poller**, whose loader reads `run.egress`.
 
 What it stores is [below](#next-release).
 
@@ -1417,6 +1437,24 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### Allow and block lists, and refused hosts (#1416)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | Version 5 for a file with a project's `egress`; a file without one keeps its version. An older worker or console refuses version 5. |
+| `triggers.json` | `run.egress` needs version 24, which is new in this release anyway; a file without it keeps its version. |
+| `egress-blocklist.conf` | New in the deployment folder, comments alone, made by `pi-dispatch init`, `up` and `service install`, and never overwritten. `pi-dispatch backup` takes it. |
+| `deploy/egress-proxy.conf` and the grant helper | New rules. `up` offers them with the proxy's replacement, and keeps your copy beside them. The includes `egress render` writes ask with the longer queue once they are rendered again. |
+| The egress proxy | A second list mounted and a tmpfs of 8 MiB at `/var/log/pi-egress`, so it is recreated once. Nothing of the log is on a disk. |
+| `egress-grants/` | A job's file may also name its own hosts. Files are made and removed with their jobs; nothing to move. |
+| `egress:refused:*` | New, one hash a day for seven days ([backup](backup.md)). |
+| `hosts:live` rows | New field `egressLists`. An older console ignores it; an older worker writes none, which reads as not known. |
+| Host requests | New operation `egress-lists`. An older worker answers that it does not take it, and the console says so. |
+| Audit log | Three new action names: `egress-allow`, `egress-block`, `egress-remove`. |
+| `/api/state` | New `refusedHosts`: whether the counts were read, and three numbers. No host. |
+| Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
+| Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |
 
 #### A set of questions (#1566)
 

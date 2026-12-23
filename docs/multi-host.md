@@ -676,7 +676,8 @@ See also [`scoped-limits.md`](scoped-limits.md), [`wait-for.md`](wait-for.md) an
 
 Each worker takes requests from the console on a queue of its own, `pi-host-requests@<worker name>`: run doctor now,
 restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy, remove its leftover job
-containers (what its runtimes list in the job namespace that no job of its own holds), import its own pi setup into its
+containers (what its runtimes list in the job namespace that no job of its own holds), change everyone's egress lists in its
+deployment folder and reload its proxy ([allow and block a host](egress.md#allow-and-block-a-host)), import its own pi setup into its
 overlay with its packages staged ([host operations](console.md#host-operations)), sign a subscription connection it owns
 in or out, read its usage or authorize a quota trial ([signing in from the
 browser](subscription-auth.md#signing-in-from-the-browser)), and change one of its settings (below). And the work only

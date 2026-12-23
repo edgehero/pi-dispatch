@@ -2542,6 +2542,10 @@ change, each with its audit row:
   waits for or interrupts. The page says the restart was asked until the worker's start time changes.
 - **Restart the receiver**, beside Connections' "Live receivers do not serve ... yet", on each live receiver's host.
 - **Start the egress proxy**, on the host's page, and on a run refused because its host's proxy was stopped.
+- **Allow, block or remove a host for everyone** (`egress-allow`, `egress-block`, `egress-remove`): each live host writes its own
+  lists and its proxy reads them once. The preview names each host that cannot take it and says what stays as it was. A
+  project's and an automation's lists are the same three actions, written to projects.json and triggers.json ([allow and
+  block a host](egress.md#allow-and-block-a-host)). A person's alone.
 - **Remove a leftover**, and **Remove all leftovers**, on the host's page under Sandboxes left on the host: a job
   container whose stop did not take, or one left from before the worker started. The preview is the host's own list of
   what its runtimes show in this deployment's job namespace and no job running there holds (a sandbox or a resident
@@ -4081,6 +4085,9 @@ neither `queues` nor `counts`, and whether it is paused is not known: `paused.st
 queues, the running jobs, the parked questions, or an item's facts that did not parse), so a count may be short, and
 `unreadable` with `lanes` null when the lanes could not be read at all. Which lane an item is in is said in [work items](work.md#lanes); the references are on a page and in
 `dispatch_work`.
+
+`refusedHosts` (issue #1416) counts what the egress proxies refused in the last seven days: `{read, requests, hosts, suggested}`, the
+same for every role, never a host. `read` is `unreadable`, and the numbers null, when they could not be read.
 
 Sign in once with a token and keep the session in a cookie file. Never put the token on a command line, where the
 process list and your shell history can see it: read it into a variable and send it on standard input instead. The

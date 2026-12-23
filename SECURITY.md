@@ -963,7 +963,8 @@ Stated openly rather than discovered later:
   good place to write a secret to. A successful injection still has somewhere to send things; it has fewer
   places. What actually bounds the damage is unchanged and is what it always was: the token's short expiry
   and narrow scope (`CONST-TOKEN-SCOPED-PER-JOB`), and a provider-side spend limit on the key. The list of
-  hosts is also **yours**, and nothing here can enumerate what your own flows reach (`OQ-026`). You can
+  hosts is also **yours**: a person allows or blocks a host for everyone, a project or an automation, and what was refused is
+  shown to an operator with the job's secrets taken out of the name. Nothing here can enumerate what your own flows reach (`OQ-026`). You can
   return to open egress with `PI_EGRESS=0`; run this on hardware where that is acceptable.
 - **A private endpoint is in the blast radius of every job its triggers grant it to** (issue #918). A granted job
   can do on the device whatever its credentials allow, and an injected agent in one such job is an injected agent
