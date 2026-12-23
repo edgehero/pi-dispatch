@@ -222,6 +222,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
+| A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
 | An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
 | An older worker, a look at [what became of a run's work](outcomes.md) | Its job is queued at job data version 28, which an older worker holds (`newer-release`) until an upgraded one takes it, spending nothing. The runs an older worker ran are not followed | Finish the window; the numbers say which runs were not followed |
@@ -428,6 +429,11 @@ it reached before.
 - **Every egress proxy is recreated once.** Run `pi-dispatch up` on each host and say yes to the new rules and the replacement;
   on rootless Podman with Quadlet units, `pi-dispatch service install --force`. It asks, because it cuts what running jobs
   have open: pause the fleet first. Run `pi-dispatch egress render` too where you declare model or private endpoints.
+- **If you run compose yourself, take four files and not two.** Before `docker compose up -d`: run `pi-dispatch init`, which writes
+  `egress-blocklist.conf` where it is missing (without it Docker makes a folder in its place, and nothing is blocked for
+  everyone); copy the new `deploy/docker-compose.yml`, `deploy/egress-proxy.conf` and, as `egress-private/endpoint-grant` with mode
+  0755, `deploy/egress-endpoint-grant` from the package. **The new rules beside the old helper refuse every request.** The worker then
+  refuses every job before it spends (`egress-helper-outdated`), and doctor names it.
 - **Until then nothing more is open there and nothing is recorded.** doctor says so. Do not write a list before every host has its
   new proxy: a job that needs one is refused on a host that cannot hold it (`egress-lists-unenforced`), before it spends.
 - **A fix: a burst no longer refuses allowed hosts.** The proxy's helper took 64 questions at once, so of 200 connections opened
@@ -1452,7 +1458,7 @@ Release numbers come from the git tags.
 | `hosts:live` rows | New field `egressLists`. An older console ignores it; an older worker writes none, which reads as not known. |
 | Host requests | New operation `egress-lists`. An older worker answers that it does not take it, and the console says so. |
 | Audit log | Three new action names: `egress-allow`, `egress-block`, `egress-remove`. |
-| `/api/state` | New `refusedHosts`: whether the counts were read, and three numbers. No host. |
+| `/api/state` | New `refusedHosts`: whether the counts were read, whether the proxies record refusals now, and three numbers. No host. |
 | Job data | UNCHANGED, checked: version 28 carries nothing of the lists, which are read at pickup. |
 | Rolling back | Take `egress` out of both files first, and put their versions back. An older worker beside the new proxy runs: the proxy goes on enforcing everyone's two lists. |
 

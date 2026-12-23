@@ -143,8 +143,17 @@ docker exec pi-dispatch-egress-proxy squid -k reconfigure
 
 **Run the check first, and reload only if it prints nothing.** squid ENDS at a reload when one file holds a name and a wider
 one that covers it: `api.example.com` before `.example.com`, or `example.com` beside `.example.com` in any order. The console
-leaves such a name out and checks before it reloads; a hand edit has no such guard. While `egress-blocklist.conf` differs from
-what the proxy last read, the console cannot tell, so reload right after you write.
+leaves such a name out and checks before it reloads; a hand edit has no such guard.
+
+**Reload after every edit of `egress-blocklist.conf`.** Until then the proxy blocks what the file said before, and pi-dispatch
+knows: it compares the file's own time with the proxy's last reload. A job that has a list of its own, and every job while the
+file names a host, is refused on that host (`egress-lists-unenforced`), and doctor gives the command. Two things it cannot
+judge: a copy that keeps an old time (`cp -p`) is not noticed, and an edit in the same second as the reload counts as not
+read, so reload again.
+
+**If the file cannot be read, jobs run.** Docker makes a folder where a mounted file is missing, and a folder blocks nothing. A
+job with no list of its own runs as if the file were empty, and doctor and the console's Overview say that everyone's blocked
+hosts cannot be read. A job whose project or automation has a list does not start there.
 
 ### A proxy from before these lists
 
@@ -156,11 +165,22 @@ Until then:
 - a job that has a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job once
   `egress-blocklist.conf` names a host. Every other job runs as it did.
 
+**The new rules need the new helper.** The proxy asks `egress-private/endpoint-grant` about every request now, and the program from
+before these lists answers no to all of it, so nothing passes. `pi-dispatch up` and `service install --force` replace it with the
+rules. If you copy files or run compose yourself, copy the helper too ([upgrading](upgrading.md)). A worker that finds the two
+apart refuses every job before it spends (`egress-helper-outdated`), and doctor says it.
+
 ### What the proxy refused
 
 Each host's worker reads what its proxies refused every ten seconds while jobs run, and counts it by host, project and
 automation for seven days. One job is counted once a minute for one host. A day lists 500 hosts and one run 100; the rest
-are counted and not listed. A request that cannot be tied to exactly one job is counted without its host.
+are counted and not listed.
+
+**A host is kept only when it is certain which job asked.** Docker and Podman give an address out again as soon as a job's network
+is gone, so a request is a job's only when it began a second or more after the worker saw the proxy on that job's network, and
+before the job ended. Every other one is counted without its host: what a job asked for before the worker restarted, a
+shell, an always-on automation, the first second and the last moment of a job, the first read of a new proxy's log, and what was
+asked while a clock was set or the machine slept.
 
 **A refused host can carry a secret**, since a job can put one in a name. The worker takes every secret of the job out of
 the name before it stores or logs it (`[redacted].evil.example`), however it was spelled: in any case, with dots in it, in
@@ -178,8 +198,9 @@ and `/api/state` get counts.
 A host that three runs of one automation were refused at becomes a suggestion, with the same Allow.
 
 **Not recorded:** on `openshell` and `openshell-bind`, with `PI_EGRESS=0`, and beside a proxy from before these lists. The log
-lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. Two workers on one host that
-share a proxy take each other's lines, and each counts the other's as nobody's.
+lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. A read that was cut short is read
+again. Two workers on one host that share a proxy take each other's lines, or both count them, and each counts the other's as
+nobody's; a worker that restarts may count its last seconds a second time, as nobody's.
 
 ## Local model servers
 
