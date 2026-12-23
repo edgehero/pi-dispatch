@@ -1735,11 +1735,11 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
 
 /**
  * The `run` keys only a person sets that pasted lines may carry, each said as a widening on a line of its own: what a tool may never
- * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the two the file keeps beside them. Not the skill,
+ * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the three the file keeps beside them. Not the skill,
  * the provider and the model, which a tool proposes too; not the dollar limits, each said on the cost line and as its own widening;
  * not `secretBundle`, which has a line of its own (`BUNDLE_WIDENS`).
  */
-export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
+export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "egress"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
 
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });

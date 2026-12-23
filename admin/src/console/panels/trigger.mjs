@@ -133,7 +133,7 @@ export function triggerOn(v) {
 /**
  * The fields of a trigger's `run`, in three groups, and each key has one editor: `CARD_FIELDS` on What its jobs get (`p-trigger-gets`),
  * `EDIT_FIELDS` on the Edit form (`p-trigger-edit`), and `HAND_FIELDS` under Set by a person here (issue #1293: it said "By hand", which
- * sent a person to the file, then "Read only here"; PR 7 gave each but `kind` a person's form, `trigger-run-set`). A new trigger has no card yet, so the add form
+ * sent a person to the file, then "Read only here"; PR 7 gave each but `kind` a person's form, `trigger-run-set`; `egress` has its own actions, `egress-allow` and `egress-remove`). A new trigger has no card yet, so the add form
  * keeps its flow and its model (`ADD_FIELDS`). `trigger-edit` still takes those keys: `dispatch_trigger_edit` keeps its scope, and only
  * this page's form narrows. REJECTED: leaving them on both forms, where two previews of one key can each pass with the other's words stale.
  */
@@ -181,6 +181,8 @@ export const HAND_FIELDS = Object.freeze([
   "worker",
   // Issue #918: a grant to reach a device no other job may reach, by hand in the reviewed file only, like the merge permission.
   "privateEndpoints",
+  // Issue #1416: the hosts its jobs may reach beside everyone's and their project's.
+  "egress",
   // Auxiliary billing is a reviewed file grant, separate from the card's root-model controls.
   "auxiliaryModels",
   // Issue #1394: the named locks its jobs hold one at a time.

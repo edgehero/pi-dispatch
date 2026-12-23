@@ -1,0 +1,200 @@
+/**
+ * The hosts jobs may reach beside the allowlist, and may never reach, changed by a person (issue #1416, REQ-OPERATOR-CONSOLE-ACTIONS,
+ * REQ-EGRESS-ALLOWLIST), each an entry of the one action table, previewed, confirmed and audited under its name:
+ *
+ *   egress-allow    open hosts for one automation, one project or everyone
+ *   egress-block    shut hosts for one project or everyone, whatever any list allows
+ *   egress-remove   take hosts off one of those lists
+ *
+ * An automation's and a project's lists are triggers.json and projects.json, written through their one funnel. Everyone's are two
+ * files on each machine, so they are asked of each machine's worker (`egress-lists`, INT-HOST-REQUESTS), planned there and applied
+ * only while that plan holds. A machine that cannot take it is named in the preview, never skipped in silence.
+ *
+ * WHAT THE PREVIEW ALWAYS SAYS (the measured facts, OQ-062): a connection that is already open stays open until it ends, and a
+ * change of everyone's lists may fail a few new connections for a moment while the proxy reads its rules.
+ */
+import { createHash } from "node:crypto";
+import { egressNamesOf, listed, planProjectEgress, planTriggerEgress } from "../egress-plans.mjs";
+import { hostReasonWords } from "./host-actions.mjs";
+import { plural } from "./confirm-view.mjs";
+
+export const EGRESS_ACTION_NAMES = Object.freeze(["egress-allow", "egress-block", "egress-remove"]);
+export const EGRESS_OPEN_STAYS = "A connection that is already open stays open until it ends";
+const RELOAD = "Each proxy reads its rules once for all of it: a few new connections may fail for a moment, and pi asks again";
+const WORKER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const DIGEST_RE = /^[a-f0-9]{64}$/;
+const sha = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const NOTHING = "Nothing was changed.";
+const bad = (refusal) => ({ refusal: `${refusal} ${NOTHING}`, status: 400 });
+const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
+
+/** What a body asks, `{ level, list, change, names, project?, index?, pageDigest?, host? }`, or a refusal. */
+function askOf(name, body) {
+  const { level, project, index: row, pageDigest, host, names } = body;
+  const change = name === "egress-remove" ? "remove" : "add";
+  const list = name === "egress-remove" ? body.list ?? (level === "automation" ? "allow" : undefined) : name === "egress-allow" ? "allow" : "block";
+  if (!["everyone", "project", "automation"].includes(level)) return bad("level must be everyone, project or automation.");
+  if (list !== "allow" && list !== "block") return bad("list must be allow or block.");
+  if (level === "automation" && list === "block") return bad("An automation only adds hosts. Block this one for its project or for everyone.");
+  // A name on a list may be taken off it whatever today's rule says of it, so a removal is judged as a block, the wider rule.
+  const got = egressNamesOf(names, change === "remove" ? "block" : list);
+  if (got.refusal) return got;
+  const ask = { level, list, change, names: got.names };
+  if (level === "project") return typeof project === "string" && PROJECT_RE.test(project) ? { ...ask, project } : bad("project must be a project's id.");
+  if (level === "automation") {
+    const index = typeof row === "string" && /^\d{1,6}$/.test(row) ? Number(row) : row;
+    if (!Number.isSafeInteger(index) || index < 0) return bad("index must be a trigger's row number, 0 or more.");
+    if (pageDigest !== undefined && (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest))) return bad("pageDigest must be the page's 64-hex digest.");
+    return { ...ask, index, pageDigest };
+  }
+  if (host !== undefined && host !== null && host !== "" && (typeof host !== "string" || !WORKER_NAME_RE.test(host))) return bad("host must be a worker's name.");
+  return { ...ask, host: host || null };
+}
+
+/** The live machines as the fleet's snapshot has them, `{ hosts, unread }`, or null where it could not be read. */
+async function machines(ctx, snapshotOf) {
+  const got = await snapshotOf(ctx);
+  if (!Array.isArray(got?.snapshot?.hostBudgets)) return null;
+  const q = got.snapshot.queue ?? {};
+  return { hosts: got.snapshot.hostBudgets.filter((h) => typeof h?.name === "string"), unread: Boolean(q.fleetDegraded) || q.registryReadInPart === true };
+}
+
+/** What a project's or an automation's list does on each machine: where its proxy does not hold lists yet, and where there is none. */
+export function heldLines(read, { remove = false } = {}) {
+  if (read === null) return ["Which machines hold these lists could not be read just now"];
+  const of = (test) => read.hosts.filter(test).map((h) => h.name);
+  const not = of((h) => Array.isArray(h.egressLists) && h.egressLists.some((l) => l.word !== "held"));
+  const none = of((h) => Array.isArray(h.egressLists) && h.egressLists.length === 0);
+  const silent = of((h) => !Array.isArray(h.egressLists));
+  return [
+    ...(not.length > 0 ? [`On ${listed(not)} the proxy does not hold these lists yet, so ${remove ? "a job that still has one is refused there before it starts" : "its jobs are refused there before they start"} (egress-lists-unenforced). pi-dispatch up on that machine makes its proxy again, once, which ends the connections of the jobs that run then`] : []),
+    ...(none.length > 0 ? [`${listed(none)} ${none.length === 1 ? "runs" : "run"} no egress policy: jobs there reach every host, and no list holds`] : []),
+    ...(silent.length > 0 ? [`${listed(silent)} ${silent.length === 1 ? "does" : "do"} not say whether ${silent.length === 1 ? "its proxy holds" : "their proxies hold"} lists: an older worker, or one that has not looked yet`] : []),
+    ...(read.unread ? ["Some machines could not be read, and are not in this"] : []),
+  ];
+}
+
+const REACH = "Jobs that run now have it within 30 seconds; a job on OpenShell from its next run";
+const COPIES = "It holds on every machine whose worker reads this file: machines that keep their own copy need it there too";
+
+/** What each machine's plan says, in the preview's words. */
+function planLines({ list, change }, planned) {
+  const said = [];
+  const each = (fields, words) => {
+    const byText = new Map();
+    for (const { host, plan } of planned) for (const item of fields(plan)) byText.set(words(item), [...(byText.get(words(item)) ?? []), host]);
+    for (const [text, hosts] of [...byText].slice(0, 8)) said.push(planned.length === hosts.length ? text : `${text} (${listed(hosts)})`);
+  };
+  const state = list === "allow" ? "allowed" : "blocked";
+  each((p) => p.covered, ({ name, by }) => (change === "add" ? `${name} is ${state} already${by === name ? "" : `, through ${by}`}` : `${name} stays ${state}, through ${by}`));
+  each((p) => p.folded, (name) => `${name} is taken off the list, since the wider name covers it: taking the wider name off later ${list === "allow" ? "shuts" : "opens"} it too`);
+  each((p) => p.shut, (name) => `${name} stays blocked: everyone's block list has it, and a block wins over every allow`);
+  const still = planned.filter(({ plan }) => plan.proxies.length === 0).map(({ host }) => host);
+  if (still.length > 0) said.push(`No proxy runs on ${listed(still)} now: it reads the list when it starts`);
+  return said;
+}
+
+const partOf = (count, all) => (count === all ? "" : `${count} of ${all} machines: `);
+
+async function previewEveryone(ask, ctx, snapshotOf) {
+  const read = await machines(ctx, snapshotOf);
+  if (read === null) return { refusal: `The machines could not be read just now, so nothing was asked of one. ${NOTHING}`, status: 503 };
+  const hosts = ask.host === null ? read.hosts.filter((h) => !(Array.isArray(h.egressLists) && h.egressLists.length === 0)).map((h) => h.name) : [ask.host];
+  const none = ask.host === null ? read.hosts.filter((h) => !hosts.includes(h.name)).map((h) => h.name) : [];
+  if (hosts.length === 0) return { refusal: `${read.hosts.length === 0 ? "No machine runs now" : "No machine that runs now has an egress policy"}, so there is no list to change. ${NOTHING}`, status: 409 };
+  const input = { list: ask.list, change: ask.change, names: ask.names };
+  const answers = await Promise.all(hosts.map(async (host) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: "egress-lists", phase: "plan", input, by: byOf(ctx) }) })));
+  const planned = answers.filter(({ got }) => got?.state === "planned" && got.plan && got.digest).map(({ host, got }) => ({ host, digest: got.digest, plan: got.plan }));
+  const same = answers.filter(({ got }) => got?.state === "unchanged").map(({ host }) => host);
+  const refused = answers.filter(({ host }) => !same.includes(host) && !planned.some((p) => p.host === host)).map(({ host, got }) => ({ host, words: hostReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op: "egress-lists" }), late: got?.reason === "host-did-not-answer" }));
+  if (planned.length === 0) {
+    if (refused.length === 0) return { unchanged: `${listed(same)} ${same.length === 1 ? "has" : "have"} it so already; nothing was changed` };
+    return { refusal: refused.map((r) => r.words).join(" "), status: refused.every((r) => r.late) ? 504 : 409 };
+  }
+  const names = [...new Set(planned.flatMap(({ plan }) => plan.names))];
+  const verb = ask.change === "remove" ? `Take ${listed(names)} off everyone's ${ask.list} list` : `${ask.list === "allow" ? "Allow" : "Block"} ${listed(names)} for everyone`;
+  const it = names.length === 1 ? "it" : "them";
+  const does = ask.change === "add"
+    ? (ask.list === "allow" ? `Every job may reach ${it}, on port 443 and on 80 for plain HTTP: what any job holds can be sent there` : `No job may reach ${it}, whatever any list allows`)
+    : (ask.list === "allow" ? `A job reaches ${it} only where its project or automation allows ${it}` : `Every job may reach ${it} again where a list allows ${it}`);
+  const stays = ask.change === "add" ? (ask.list === "allow" ? "it stays shut there" : "it stays open there where a list allows it") : "its list stays as it is";
+  // An Undo asks every machine the reverse, so there is one only where that puts each back as it was.
+  const whole = same.length === 0 && planned.every(({ plan }) => plan.folded.length === 0 && plan.names.length === names.length);
+  return {
+    target: `everyone's ${ask.list} list on ${planned.map((p) => p.host).join(", ")}`,
+    payload: { input, asks: planned.map(({ host, digest }) => ({ host, digest })), undo: whole ? { list: ask.list, names, ...(ask.host === null ? {} : { host: ask.host }) } : null },
+    plan: { level: "everyone", list: ask.list, change: ask.change, names },
+    beforeDigest: sha(planned.map(({ host, digest }) => [host, digest])),
+    afterDigest: sha(input),
+    danger: (ask.change === "add") === (ask.list === "allow"),
+    summary: [
+      verb, does,
+      `On ${listed(planned.map((p) => p.host))}, asked of ${planned.length === 1 ? "its worker" : "each one's worker"}, which writes its own list and nothing else`,
+      ...planLines(ask, planned),
+      ...(same.length > 0 ? [`${listed(same)} ${same.length === 1 ? "has" : "have"} it so already`] : []),
+      ...refused.map((r) => `${r.words} So ${stays}`),
+      ...(none.length > 0 ? [`${listed(none)} ${none.length === 1 ? "runs" : "run"} no egress policy: jobs there reach every host`] : []),
+      ...(read.unread ? ["Some machines could not be read, and are not in this"] : []),
+      EGRESS_OPEN_STAYS, RELOAD,
+    ],
+  };
+}
+
+async function applyEveryone(entry, ctx) {
+  const { input, asks } = entry.payload;
+  const answers = await Promise.all(asks.map(async ({ host, digest }) => ({ host, got: await ctx.a.hostRequests.askHost({ host, op: "egress-lists", phase: "apply", input, expected: digest, by: byOf(ctx) }).catch(() => null) })));
+  const done = answers.filter(({ got }) => got?.state === "applied" || got?.state === "unchanged");
+  const said = answers.filter((a) => !done.includes(a)).map(({ host, got }) => (got === null || got.state === "unknown" ? `${host}'s worker did not say how it ended, so whether its list changed is not known: preview it again to see` : hostReasonWords(got.reason ?? "unavailable", { host, version: got.version ?? null, op: "egress-lists" }).replace(/\.$/, "")));
+  if (said.length === 0) return { ok: true };
+  const words = said.join(". ");
+  if (done.length > 0) return { ok: true, note: words, auditNote: `${partOf(done.length, answers.length)}${words}` };
+  return { invalid: `${words}.`, ...(answers.some(({ got }) => got === null || got.state === "unknown" || got.state === "partial") ? { partial: true } : {}) };
+}
+
+/** The three actions, from the table's own file action, its writers and its bounded snapshot read. */
+export function makeEgressActions({ fileAction, writeProjects, writeTriggers, snapshotOf }) {
+  return EGRESS_ACTION_NAMES.map((name) => {
+    const files = {
+      project: fileAction({ name, kind: name, build: (ask, ctx) => planProjectEgress({ params: { ...ask, id: ask.project }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }), target: (ctx) => ctx.a.paths.projectsFile, write: writeProjects }),
+      automation: fileAction({ name, kind: name, build: (ask, ctx) => planTriggerEgress({ params: ask, paths: ctx.a.paths, fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers }),
+    };
+    return {
+      ...files.project,
+      needs: [...files.project.needs, "hostRequests", "fleet"],
+      async preview(body, ctx) {
+        const ask = askOf(name, body);
+        if (ask.refusal) return ask;
+        if (ask.level === "everyone") return previewEveryone(ask, ctx, snapshotOf);
+        const out = await files[ask.level].preview(ask, ctx);
+        if (!out.plan) return out;
+        return { ...out, danger: (ask.change === "add") === (ask.list === "allow"), summary: [...out.summary, REACH, EGRESS_OPEN_STAYS, ...heldLines(await machines(ctx, snapshotOf), { remove: ask.change === "remove" }), COPIES], payload: { ...out.payload, level: ask.level } };
+      },
+      apply: (entry, ctx) => (Array.isArray(entry.payload?.asks) ? applyEveryone(entry, ctx) : files[entry.payload.level].apply(entry, ctx)),
+    };
+  });
+}
+
+const FIELDS = Object.freeze(["level", "project", "index", "pageDigest", "names", "host"]);
+const VERB = Object.freeze({ allow: "Allow", block: "Block" });
+const hosts = (p) => plural(p.names.length, "host");
+/** The write that puts a list back, or null where none does (everyone's lists where a machine had some of it already). */
+function back(out) {
+  const p = out.plan;
+  const where = p.level === "project" ? { project: p.project } : p.level === "automation" ? { index: p.index, pageDigest: p.after } : out.payload?.undo ? { ...(out.payload.undo.host ? { host: out.payload.undo.host } : {}) } : null;
+  if (where === null) return null;
+  const body = { level: p.level, ...where, names: p.names };
+  return p.change === "remove" ? { action: `egress-${p.list}`, body } : { action: "egress-remove", body: { ...body, list: p.list } };
+}
+const undoWords = (out) => {
+  const p = out.plan;
+  if (back(out) === null) return "No single step back: some machines had part of it already. Take the hosts off again machine by machine.";
+  return p.change === "remove" ? `${VERB[p.list]} ${listed(p.names.slice(0, 3))}${p.names.length > 3 ? ` and ${p.names.length - 3} more` : ""} again` : `Take ${p.names.length === 1 ? p.names[0] : `the ${p.names.length} hosts`} off the list again`;
+};
+const forWhom = (p) => (p.level === "everyone" ? "everyone" : p.level === "project" ? p.project : p.row);
+
+export const EGRESS_WRITE_RULES = Object.freeze({
+  "egress-allow": { fields: FIELDS, danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Allow ${hosts(out.plan)}`, done: (out) => `Allowed ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-block": { fields: FIELDS, danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Block ${hosts(out.plan)}`, done: (out) => `Blocked ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-remove": { fields: Object.freeze([...FIELDS, "list"]), danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Take ${hosts(out.plan)} off`, done: (out) => `Took ${listed(out.plan.names)} off the ${out.plan.list} list of ${forWhom(out.plan)}` },
+});

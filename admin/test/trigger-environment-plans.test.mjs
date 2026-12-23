@@ -3131,7 +3131,7 @@ test("pasted lines are written with secretBundle false unless they name it, and 
 
 test("every key only a person sets is said on a line of its own when pasted: the person's keys and the card's", async () => {
   for (const key of TRIGGER_RUN_PERSON_KEYS.filter((k) => k !== "secretBundle")) assert.ok(PERSON_GRANT_KEYS.includes(key), key);
-  for (const key of ["models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "followUp", "quotaReserve"]) assert.ok(PERSON_GRANT_KEYS.includes(key), key);
+  for (const key of ["models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "followUp", "quotaReserve", "egress"]) assert.ok(PERSON_GRANT_KEYS.includes(key), key);
   for (const key of ["flow", "provider", "model"]) assert.ok(!PERSON_GRANT_KEYS.includes(key), key);
   const f = fixture({ deps: CURRENT_HOSTS });
   const grant = { mode: "shadow", from: ["label"], paths: ["docs/**"], maxFiles: 10, maxLines: 300 };

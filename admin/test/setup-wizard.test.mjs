@@ -951,7 +951,7 @@ test("wizard: every relative path in the compose file it writes resolves inside 
   const rel = [];
   for (const m of code.matchAll(/^\s*env_file:\s*(\S+)\s*$/gm)) rel.push(m[1]);
   for (const m of code.matchAll(/^\s*-\s*"?(\.{1,2}\/[^:"\s]+):/gm)) rel.push(m[1]);
-  assert.deepEqual(rel.sort(), ["../.env", "../egress-allowlist.conf", "../egress-grants/local", "../egress-private", "../model-endpoints.conf", "../triggers.json", "./egress-proxy.conf"], "the scan reaches every relative path the shipped file names");
+  assert.deepEqual(rel.sort(), ["../.env", "../egress-allowlist.conf", "../egress-blocklist.conf", "../egress-grants/local", "../egress-private", "../model-endpoints.conf", "../triggers.json", "./egress-proxy.conf"], "the scan reaches every relative path the shipped file names");
   const { resolve, dirname, sep } = await import("node:path");
   for (const p of rel) {
     const at = resolve(dirname(written), p);

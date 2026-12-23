@@ -342,6 +342,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
   // Issue #1254: a Roadmap tab's read (`current`, `proposal`, `pins`, ...) and a project's roadmap settings (`mode`).
   if (key === "roadmap" && value !== null && typeof value === "object" && !Array.isArray(value)) return "mode" in value ? agentRoadmapSettings(value) : agentRoadmap(value);
+  // Issue #1416: a project's or an automation's egress lists, as counts: which hosts a person opened or shut is no agent's to read.
+  if (key === "egress" && value !== null && typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(["allow", "block"].map((list) => [list, Array.isArray(value[list]) ? value[list].length : Number.isSafeInteger(value[list]) ? value[list] : 0]));
+  // And what the proxies refused, numbers alone whatever the block carries.
+  if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
   // Issue #1240: three things go by this name. A council's record, which a parked row carries (`outcomes`), as its outcome's
   // words and the request's counts (in `/api/state`, whose rows name no council, its words alone); a project's council settings (`mode`), rebuilt field by field, so its notes reach no agent;
   // and the council a run was, its id alone.

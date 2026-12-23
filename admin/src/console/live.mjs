@@ -937,6 +937,7 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     projected.residents = agentResidents(snapshot?.residents ?? null);
     // Issue #1309 part 2: the lanes' counts, the shape every role reads.
     projected.work = workCountsOf(snapshot?.work);
+    projected.refusedHosts = refusedShown(snapshot?.refusedHosts);
     return projected;
   }
   const s = snapshot ?? {};
@@ -1055,7 +1056,16 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
     // `read` is whole, partial (a part not read, so a count may be short) or unreadable (`lanes` null). Counts only:
     // the references are a page's and dispatch_work's.
     work: workCountsOf(s.work),
+    // Issue #1416: how many requests the egress proxies refused in seven days, the same numbers for every role and never a host.
+    refusedHosts: refusedShown(s.refusedHosts),
   };
+}
+
+/** The refused requests' numbers for `/api/state`: `{ read, requests, hosts, suggested }`, each number null where they were not read. */
+export function refusedShown(got) {
+  const whole = got?.read === "whole";
+  const n = (value) => (whole && Number.isSafeInteger(value) && value >= 0 ? value : null);
+  return { read: whole ? "whole" : "unreadable", requests: n(got?.requests), hosts: n(got?.hosts), suggested: n(got?.suggested) };
 }
 
 /** The lanes' counts for `/api/state`: `{ read, lanes: { <lane>: { count } } }`, or `{ read: "unreadable", lanes: null }`. */

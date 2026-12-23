@@ -60,6 +60,7 @@ import { escapeInterpreted } from "./panel.mjs";
 import { sizeBits } from "./render.mjs";
 import { fieldNamed } from "./words.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
+import { isEgressNearMiss } from "@edgehero/pi-dispatch/egress-names";
 import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 // Every planner here and every caller of this module reads these where they always were. `planTriggerEditCore` is not among
@@ -387,6 +388,21 @@ export function wideningFieldRefusal(params, tool) {
   };
   const residentAt = residentPath(params);
   if (residentAt !== null) return `${tool} cannot set residents (sent as ${residentAt}): a resident is created or widened by hand in the reviewed triggers file, never by a tool`;
+  // Issue #1416: the egress lists. What a job may reach is a person's to say, on the console or in the file: an agent that could
+  // allow a host would open its own way out. Its own spelling or a near miss the loader refuses, at any depth.
+  const egressSeen = new Set();
+  const egressPath = (value, path = "") => {
+    if (!value || typeof value !== "object" || egressSeen.has(value)) return null;
+    egressSeen.add(value);
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "egress" || isEgressNearMiss(key)) return path + key;
+      const nested = egressPath(entry, path + key + ".");
+      if (nested !== null) return nested;
+    }
+    return null;
+  };
+  const egressAt = egressPath(params);
+  if (egressAt !== null) return `${tool} cannot set egress (sent as ${egressAt}): which hosts jobs may reach is a person's to say, on the console or in the reviewed files, never a tool's`;
   // Issue #1008: run.quotaReserve lets a trigger's jobs spend the subscription quota the deployment holds back, so no tool
   // call may carry it either, in its own spelling or one folded the same way (case, `_`, `-`, `.`, a space, a plural, a
   // leading `use`), at any depth. The edit tool spreads the entry's own run object, so a value written by hand survives.
@@ -596,7 +612,7 @@ export function planTriggerDelete({ index, paths, surface = "tool", fs = nodeFs 
  * `pageDigest`, which a page's form and an Undo send, is the digest of the entry the person looked at: another entry at that
  * row now is refused, as the other forms of a trigger's page refuse it. A tool names a row and sends none.
  */
-function triggerToMark({ index, pageDigest, paths, surface, fs }) {
+export function triggerToMark({ index, pageDigest, paths, surface, fs }) {
   const expect = writeInputs({ paths: [paths.triggersPath], fs });
   const { refusal } = triggerAt(paths, index, surface, fs);
   if (refusal) return { refusal };
@@ -1288,6 +1304,19 @@ export function planProjectAdd({ params, paths, env, fs = nodeFs }) {
 }
 
 /**
+ * Issue #1416: what a change of a project's members does to what their jobs reach, where it has egress lists: a member that leaves
+ * gets a blocked host back, and one that joins gets the hosts it allows. "" where it has none. A plan that says one is a
+ * person's (`evaluateAgentAction`), as the lists themselves are.
+ */
+function egressMoves(cur, joining, leaving) {
+  const [allow, block] = [cur.egress?.allow?.length ?? 0, cur.egress?.block?.length ?? 0];
+  if (allow + block === 0 || joining.length + leaving.length === 0) return "";
+  const counted = [...(allow > 0 ? [`${allow} allowed`] : []), ...(block > 0 ? [`${block} blocked`] : [])].join(" and ");
+  const hosts = `${counted} ${allow + block === 1 ? "host" : "hosts"}`;
+  return `${joining.length > 0 ? `\nThe jobs of ${joining.map((m) => escapeInterpreted(m)).join(", ")} get ${cur.id}'s ${hosts}, the ones that run now too.` : ""}${leaving.length > 0 ? `\nThe jobs of ${leaving.map((m) => escapeInterpreted(m)).join(", ")} lose ${cur.id}'s ${hosts}, the ones that run now too${block > 0 ? ": what it blocks is open to them again wherever another list allows it" : ""}.` : ""}`;
+}
+
+/**
  * Plan a project edit (`dispatch_project_edit`): `name` replaces (an empty string removes it), `members` replaces the
  * whole list. A member leaving a capped project is named in the confirm, because it WIDENS what it may spend; one leaving a
  * project that opted out of follow-ups gets them again, which the plan names in `optOutEnds`.
@@ -1307,6 +1336,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.followUps === false ? { followUps: false } : {}),
     // Issue #1240: nor its council, which a person sets and this edit never changes.
     ...(cur.council ? { council: cur.council } : {}),
+    // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
+    ...(cur.egress ? { egress: cur.egress } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1317,14 +1348,15 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
   const joined = joining.length > 0 ? `\n${joining.map((m) => escapeInterpreted(m)).join(", ")} join${joining.length === 1 ? "s" : ""} the project: its runs record ${cur.id} from their next pickup, and count against ${cur.id}'s rows.` : "";
   const note = leaving.length > 0 ? `\n${leaving.map((m) => escapeInterpreted(m)).join(", ")} leave${leaving.length === 1 ? "s" : ""} the project: a project:${cur.id} row no longer counts ${leaving.length === 1 ? "it" : "them"}, which widens what ${leaving.length === 1 ? "it" : "they"} may spend.` : "";
   const history = joining.length > 0 || leaving.length > 0 ? "\nRecords already written keep the project id they were written with." : "";
+  const moves = egressMoves(cur, joining, leaving);
   return projectPlan({
     paths,
     env,
     mutate,
     planned: judged.planned,
     title: `Edit project ${cur.id}`,
-    message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${history}`,
-    extra: { before: cur, after },
+    message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${moves}${history}`,
+    extra: { before: cur, after, ...(moves !== "" && { egressMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,
   });
@@ -1346,7 +1378,7 @@ export function planRoadmapSettings({ params, paths, env, fs = nodeFs }) {
   const next = { ...(before ?? ROADMAP_DEFAULTS) };
   for (const key of ["mode", "goals", "nowLimit", "movesPerUpdate", "hour", "alone"]) if (params[key] !== undefined) next[key] = params[key];
   if (params.goals === null) next.goals = null;
-  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}), ...(cur.council ? { council: cur.council } : {}) };
+  const merged = { id: cur.id, name: cur.name, members: cur.members, roadmap: next, ...(cur.followUps === false ? { followUps: false } : {}), ...(cur.council ? { council: cur.council } : {}), ...(cur.egress ? { egress: cur.egress } : {}) };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
@@ -1419,6 +1451,7 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
   if (at.refusal) return { refusal: at.refusal };
   const cur = at.cur;
   const mutate = (list) => list.filter((p) => p.id !== cur.id);
+  const moves = egressMoves(cur, [], cur.members);
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
   return projectPlan({
@@ -1427,8 +1460,8 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
     mutate,
     planned: judged.planned,
     title: `Delete project ${cur.id}`,
-    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id.`,
-    extra: { deleted: cur.id },
+    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id.${moves}`,
+    extra: { deleted: cur.id, ...(moves !== "" && { egressMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,
   });

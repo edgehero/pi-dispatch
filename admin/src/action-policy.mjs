@@ -241,6 +241,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "triggers-copy": rule("person", "A triggers file is written over another machine's only by a person, after a preview of the change and its digest."),
   "triggers-put-back": rule("person", "A machine's own triggers file is put back over a copy only by a person, after a preview, while its file is still that copy."),
   "resident-log-read": rule("person", "An always-on automation's log may hold issue text; a person reads it, and no agent or tool asks for it."),
+  // Issue #1416: what a job may reach beside or despite the allowlist, at all three levels. An agent's own refused request is what
+  // proposes most of them, so none of the three is ever an agent's, a tool's, a chat card's or a page's.
+  "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
+  "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
+  "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
   // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.
@@ -338,6 +343,8 @@ const unattended = (base, reason) => ({ ...base, mode: "unattended", reason });
 
 /** Why a tool and the fleet chat are refused a project change that ends an opt-out of follow-ups (issue #1309). */
 export const OPT_OUT_END_REASON = "It turns follow-ups on again where a project opted out of them, which may start paid runs by itself; only a person does that, on the project's own page.";
+/** Why a tool and the fleet chat are refused a change of the members of a project with egress lists (issue #1416). */
+export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
 /**
  * Whether the projects file changes in one project's council alone, and the worker's own judgement says that it narrows (issue #1242).
@@ -379,6 +386,8 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   }
   // Issue #1309: a write of the projects file after which follow-ups are on again for a member whose project had opted out: paid
   // runs nobody asks for one by one, a person's alone, as the switch itself is (`project-follow-ups`).
+  // Issue #1416: nor one that moves a repository in or out of a project's egress lists, which changes what its jobs reach.
+  if ((name === "project-edit" || name === "project-delete") && plan?.egressMoves === true) return { ...base, mode: "person", reason: EGRESS_MOVES_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no
   // model-callable tool writes one: person-only, whatever else the planned start would be allowed.
