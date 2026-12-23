@@ -290,11 +290,12 @@ const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged =
 /**
  * The newest pull request whose head is `branch` on the run's own repository, open first, else one that ended, in GitHub's
  * read's shape. Measured: the base and head lookup answers a merged or closed pull request, and goes on answering the
- * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`).
+ * older merged one while a new one is open, so the open list is always asked first (`findJobPullRequest`). `{ ambiguous: true }`
+ * where that list did not say: more open pull requests than are read, or two on the branch.
  */
 export async function findWorkPullRequest({ request, repo, branch }) {
 	const open = await openPullRequestOf({ request, repo, branch });
-	if (open?.ambiguous) return null;
+	if (open?.ambiguous) return open;
 	if (open !== null) return { number: open.number, state: "open", draft: open.draft === true, head: open.head.sha, base: open.base?.ref ?? null, authorId: idOf(open.user), ...lifeOf(open) };
 	const base = await defaultBranchOf({ request, repo });
 	if (base === null) return null;

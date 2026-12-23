@@ -31,8 +31,9 @@ const MINUTE = 60_000;
  * for these alone. The lab of 2026-12-23 (worker/test/fixtures/outcome-lab) merged and took back a pull request in every style:
  *
  *   github   a squash's or a rebase's revert names the merged commit, by GitHub's own Revert and by `git revert` alike, however
- *            the revert itself is merged. GitHub's Revert of a MERGE COMMIT writes only `Revert "<title>"`: a quiet history says
- *            nothing there, so `merge-commit` is not listed.
+ *            the revert itself is merged. GitHub's Revert of a MERGE COMMIT writes only `Revert "<title>"`; there the merged pull
+ *            request's timeline names the revert's own pull request, which is read as well (`revertPullRequestOf`), so both quiet
+ *            together say it.
  *   forgejo  its Revert and `git revert` both name the commit, until the revert is itself merged by squash, which drops its
  *            message. A repository that merges with merge commits or fast-forwards keeps it; one that squashes may not, and a
  *            single parent does not tell a squash from a rebase, so `one-parent` is not listed.
@@ -40,12 +41,12 @@ const MINUTE = 60_000;
  * A revert that IS found counts for every shape: the match is a full commit id. A forge with an empty list gets no look after a
  * merge at all: GitLab and Azure DevOps wait for their labs (#1250, #1253).
  */
-export const OUTCOME_AFTER_MEASURED = Object.freeze({ github: Object.freeze(["one-parent"]), forgejo: Object.freeze(["merge-commit", "fast-forward"]), gitlab: Object.freeze([]), azure: Object.freeze([]) });
+export const OUTCOME_AFTER_MEASURED = Object.freeze({ github: Object.freeze(["one-parent", "merge-commit"]), forgejo: Object.freeze(["merge-commit", "fast-forward"]), gitlab: Object.freeze([]), azure: Object.freeze([]) });
 export const afterMeasured = (kind) => (Object.hasOwn(OUTCOME_AFTER_MEASURED, kind) ? OUTCOME_AFTER_MEASURED[kind].length > 0 : false);
 
 /** How long the first look waits where the pull request look will read the same item: that look comes within a minute or so. */
 export const OUTCOME_FIRST_LOOK_WAIT_MS = 2 * MINUTE;
-/** How old a work record's pull request, and its checks, may be to be copied: a little over that look's own pace for each. */
+/** How old a work record's pull request, and its checks, may be to be copied: a little over that look's own pace for each. Checks that settled are looked at again at the pull request's pace. */
 export const OUTCOME_PULL_FRESH_MS = 35 * MINUTE;
 export const OUTCOME_CHECKS_FRESH_MS = 10 * MINUTE;
 /** How lately another run's look after the same merge must have been made to stand for this one's. */
@@ -102,8 +103,8 @@ export function revertsCommit(message, sha, kind) {
 
 /**
  * What the run did to its branch. `pushed` needs a tip that moved, or a branch that was not there; `none` needs a tip that did
- * not, or a branch that is not there, said by a forge that answers about this repository (`listed`). A branch that was there
- * and is gone was taken away by somebody, which says nothing of the run.
+ * not, or a branch that was not there and still is not, said by a forge that answers about this repository (`listed`). A branch
+ * that was there, or that nobody read at the start, and is gone says nothing of the run: somebody may have taken it away.
  */
 export function changeOf({ before, tip, head, openedDuring = false, listed = true }) {
 	if (tip === "tip") {
@@ -111,7 +112,7 @@ export function changeOf({ before, tip, head, openedDuring = false, listed = tru
 		if (before.read === "tip") return before.tip === head ? "none" : "pushed";
 		return openedDuring ? "pushed" : "unknown";
 	}
-	if (tip === "absent") return openedDuring ? "pushed" : before.read !== "tip" && listed ? "none" : "unknown";
+	if (tip === "absent") return openedDuring ? "pushed" : before.read === "absent" && listed ? "none" : "unknown";
 	return "unknown";
 }
 
@@ -244,13 +245,21 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		if (pr === null || pr.ours !== true || shared.unreadable === true || !Number.isSafeInteger(shared.lookedAt) || !Number.isSafeInteger(pr.openedAt ?? null)) return null;
 		if (record.pullRequest !== null && record.pullRequest !== pr.number) return null;
 		if (subject.from.type === "pull_request" && subject.from.number !== pr.number) return null;
-		// A merge is final, so a look that saw it is as good as one now; anything else has to have been read lately.
-		if (pr.state === "merged" ? !isCommit(pr.mergeCommit) || !Number.isSafeInteger(pr.mergedAt) : shared.lookedAt < Date.parse(record.endedAt) || at - shared.lookedAt > OUTCOME_PULL_FRESH_MS) return null;
-		return pr;
+		if (pr.state === "merged" && (!isCommit(pr.mergeCommit) || !Number.isSafeInteger(pr.mergedAt))) return null;
+		const afterRun = shared.lookedAt >= Date.parse(record.endedAt);
+		// A merge is final, so a look that saw this run's is as good as one now. One that may be an older run's, which the record
+		// goes on naming until its next look, has to have been read lately and after this run, like anything else.
+		if (pr.state === "merged" && (record.pullRequest !== null || pr.head === record.head || (afterRun && namesRun(pr, record, subject)))) return pr;
+		return afterRun && at - shared.lookedAt <= OUTCOME_PULL_FRESH_MS ? pr : null;
 	}
 
-	/** Whether a pull request is this run's to name: an open one is; one that ended is when it did so on this run's head or after the run began. */
-	const namesRun = (pr, record, subject) => pr.state === "open" || (record.head !== null && pr.head === record.head) || (Number.isSafeInteger(pr.closedAt) && pr.closedAt >= subject.startedAt);
+	/** Whether a pull request was opened while the run worked. */
+	const openedBy = (pr, record, subject) => Number.isSafeInteger(pr.openedAt) && pr.openedAt >= subject.startedAt && pr.openedAt <= Date.parse(record.endedAt);
+	/**
+	 * Whether a pull request is this run's to name: an open one is; one that ended is when it did so on this run's head, when the
+	 * run opened it, or when it was still open as the run ended (as it began, where the head it left is not known).
+	 */
+	const namesRun = (pr, record, subject) => pr.state === "open" || (record.head !== null && pr.head === record.head) || openedBy(pr, record, subject) || (Number.isSafeInteger(pr.closedAt) && pr.closedAt >= (record.head === null ? subject.startedAt : Date.parse(record.endedAt)));
 
 	/**
 	 * The run's pull request read from the forge: `{ pr }`, `{ pr: null }` for a known none, or `{ unread: true }`. Once a record
@@ -261,6 +270,8 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		const number = record.pullRequest ?? (subject.from.type === "pull_request" ? subject.from.number : null);
 		const got = number === null ? await reader.ask("findWorkPullRequest", { branch: branchNameOf(subject.from) }) : await reader.ask("lookPullRequestOf", { number });
 		const pr = got.value;
+		// Forgejo's search ends without having seen every open one: the run's may be among the rest.
+		if (pr?.ambiguous) return { unread: true };
 		if (pr === null || pr === undefined) return number === null && !got.refused ? { pr: null } : { unread: true };
 		if (record.pullRequest !== null) return { pr: endOf(pr) };
 		const self = reader.forge.selfId();
@@ -317,7 +328,7 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		}
 		if (pr !== null && record.pullRequest === null && !namesRun(pr, record, subject)) pr = null;
 		if (record.change === "unknown" && !isMerged(record)) {
-			set.change = changeOf({ before: { read: subject.before, tip: record.before }, tip: subject.tip, head: record.head, openedDuring: known && pr !== null && Number.isSafeInteger(pr.openedAt) && pr.openedAt >= subject.startedAt, listed: known });
+			set.change = changeOf({ before: { read: subject.before, tip: record.before }, tip: subject.tip, head: record.head, openedDuring: known && pr !== null && openedBy(pr, record, subject), listed: known });
 		}
 		const change = set.change ?? record.change;
 		if (known && pr === null && record.pullRequest === null) set.delivery = "none";
@@ -334,9 +345,11 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 				set.mergedBy = await mergedByOf(record, subject, shared, pr.number);
 				set.after = afterMeasured(subject.kind) && set.mergeCommit !== null ? "watching" : "unknown";
 			} else set.delivery = pr.state === "open" ? "open" : "closed";
-			// Whether its checks can be trusted to be independent of the change. Asked once, when the run first names it: the
-			// list is of the pull request as it stands, and a later push would answer for somebody else's change.
-			if (record.pullRequest === null && change !== "none" && (record.head === null || pr.head === record.head)) {
+			// Whether its checks can be trusted to be independent of the change. Asked as the run first names it, and again by a
+			// look at the pull request while it is not known: the list is of the pull request as it stands, so only at the run's
+			// own head, where a later push would answer for somebody else's change.
+			const first = record.pullRequest === null;
+			if (record.checksEditable === null && change !== "none" && (first || kind !== "checks") && (record.head === null ? first : pr.head === record.head)) {
 				const { value: files } = await reader.ask("pullRequestPathsOf", { number: pr.number, changedFiles: pr.changedFiles ?? null });
 				if (files === null) read = false;
 				else set.checksEditable = files.paths.some(isCiPath) ? true : files.whole ? false : null;
@@ -344,7 +357,7 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		}
 		if (kind === "checks" && record.head !== null && checksUnsettled(record.checks)) {
 			const c = shared?.checks ?? null;
-			const fresh = c !== null && shared.unreadable !== true && shared.pr?.head === record.head && shared.pr.state === "open" && at - shared.lookedAt <= OUTCOME_CHECKS_FRESH_MS && c.state !== "unreadable";
+			const fresh = c !== null && shared.unreadable !== true && shared.pr?.head === record.head && shared.pr.state === "open" && at - shared.lookedAt <= (checksUnsettled(c) ? OUTCOME_CHECKS_FRESH_MS : OUTCOME_PULL_FRESH_MS) && c.state !== "unreadable";
 			const checks = fresh ? c : (await reader.ask("checkCountsOf", { sha: record.head })).value;
 			set.checks = tallyOf(checks, fresh ? shared.lookedAt : at);
 			if (set.checks.state === "unreadable") read = false;
@@ -375,12 +388,21 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		const own = list.find((c) => c.sha === record.mergeCommit);
 		// The page holds everything since the merge only when it still holds the merge itself.
 		const shape = own === undefined ? null : record.head === record.mergeCommit ? "fast-forward" : own.parents >= 2 ? "merge-commit" : own.parents === 1 ? "one-parent" : null;
-		if (revert !== undefined) {
+		let revertedAt = revert === undefined ? null : revert.at ?? at;
+		// GitHub's own Revert names no merge commit: the merged pull request's timeline says it, asked where no commit does.
+		let linkRead = true;
+		if (revertedAt === null && subject.kind === "github" && shape === "merge-commit") {
+			const { value: link } = await reader.ask("revertPullRequestOf", { number: record.pullRequest, mergedAt: Date.parse(record.mergedAt ?? record.mergeSeenAt) });
+			linkRead = link !== null;
+			revertedAt = link?.at ?? null;
+			if (!linkRead) read = false;
+		}
+		if (revertedAt !== null) {
 			set.after = "reverted";
-			set.revertedAt = instantOf(revert.at ?? at);
+			set.revertedAt = instantOf(revertedAt);
 		} else if (set.afterChecks.state === "failed") set.after = "checks-failed";
 		else if (step !== "after-7d") set.after = "watching";
-		else set.after = shape !== null && OUTCOME_AFTER_MEASURED[subject.kind].includes(shape) && set.afterChecks.state !== "unreadable" ? "stable" : "unknown";
+		else set.after = shape !== null && OUTCOME_AFTER_MEASURED[subject.kind].includes(shape) && linkRead && set.afterChecks.state !== "unreadable" ? "stable" : "unknown";
 		return { read, set };
 	}
 
@@ -389,6 +411,16 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		const ids = [...new Set((shared?.runs ?? []).map((r) => r?.id).filter((id) => typeof id === "string" && id !== record.runId))].slice(-20);
 		if (ids.length === 0) return null;
 		return (await store.getMany(ids)).find((r) => r !== null && r.repo === record.repo && r.mergeCommit === record.mergeCommit && r.afterChecks !== null && r.looks.some((l) => l.step === step && l.read && at - Date.parse(l.at) <= OUTCOME_SHARED_AFTER_MS)) ?? null;
+	}
+
+	/**
+	 * What a look may still write on the record as it is by then, which another worker may have moved on while this one waited for
+	 * a forge: everything where no look came in between, else only what the record has no answer to, and never the pull
+	 * request's state, so a merge that was seen is not taken back.
+	 */
+	function stillNew(record, current, set) {
+		if (current.looks.length === record.looks.length) return set;
+		return Object.fromEntries(Object.entries(set).filter(([name]) => (name === "review" && current.review === null) || (name === "change" && current.change === "unknown") || (name === "checks" && checksUnsettled(current.checks))));
 	}
 
 	/**
@@ -422,7 +454,9 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 			}
 			const at = instantOf(now());
 			record = await store.update(subject.runId, (current) => {
-				const next = { ...current, ...learned.set, requests: current.requests + reader.state.used, looks: withLook(current.looks, { step: name, at, read: learned.read }) };
+				const requests = current.requests + reader.state.used;
+				if (current.looks.some((l) => l.step === name)) return { ...current, requests };
+				const next = { ...current, ...stillNew(record, current, learned.set), requests, looks: withLook(current.looks, { step: name, at, read: learned.read }) };
 				// Nothing will look again: a merge still watched is not known to have held.
 				if (next.after === "watching" && dueOf(next) === null) next.after = "unknown";
 				return next;

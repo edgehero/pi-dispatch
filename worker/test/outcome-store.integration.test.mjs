@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { outcomeStepJobId, instantOf, newOutcome } from "../src/outcome-record.mjs";
 import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeBeforeKey, outcomeKey, outcomeTtlMs } from "../src/outcome-store.mjs";
-import { MINUTE, T0, finishedRun, outcomeWorld, sha } from "./helpers/outcome-world.mjs";
+import { MINUTE, T0, finishedRun, outcomeWorld, sha, scriptedForge } from "./helpers/outcome-world.mjs";
+import { makeOutcomeFollower } from "../src/outcome-follow.mjs";
 
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the outcome store's tests REQUIRE VALKEY_TEST_URL");
@@ -152,4 +153,46 @@ test("#1308 a whole run on a real Valkey: its start, its record, its looks and w
 	world.clock.at += 60 * DAY;
 	clock.at = world.clock.at;
 	assert.deepEqual(await store.dueNow(), [], "no look is left behind");
+});
+
+test("#1308 a look that stalled and writes late, on a real Valkey: what later looks found stands, and only its requests are added", { skip }, async () => {
+	const { store, clock } = await open({ at: T0 + 30 * MINUTE });
+	const pr = { number: 9, state: "open", head: sha("a"), branch: "pi/issue-5", openedAt: T0 + 5 * MINUTE };
+	const mergedPr = { ...pr, state: "merged", mergedAt: T0 + 60 * MINUTE, mergeCommit: sha("c") };
+	const facts = { tip: sha("a"), pr, files: [], checks: { [sha("a")]: [["t", "success"]], [sha("c")]: [["t", "success"]] }, commits: [{ sha: sha("c"), parents: 1, message: "Add", at: T0 + 60 * MINUTE }] };
+	const world = outcomeWorld({ store: Object.assign(store, { due: new Map([["x", 0]]) }), facts });
+	await finishedRun(world, { tipBefore: sha("b") });
+	// Another worker on the same Valkey takes the first look, reads the pull request open, and waits for the file list.
+	const { forge } = scriptedForge("github", { ...facts });
+	let release;
+	const held = new Promise((resolve) => { release = resolve; });
+	let reached;
+	const waiting = new Promise((resolve) => { reached = resolve; });
+	const slow = { ...forge, reads: async () => { const { request } = await forge.reads(); return { request: async (route, params) => { if (route.endsWith("/files")) { reached(); await held; } return request(route, params); } }; } };
+	const other = makeOutcomeFollower({ store, forges: { github: slow }, enqueue: async () => {}, now: () => world.clock.at });
+	clock.at = world.clock.at;
+	const [first] = await store.dueNow();
+	const late = other.step({ step: first.step, subject: first.subject }, { last: true });
+	await waiting;
+	const drain = async (times, by) => {
+		for (let i = 0; i < times; i += 1) {
+			clock.at = world.clock.at;
+			await world.follower.sweep();
+			for (const one of world.queued.splice(0)) await world.follower.step(one, { last: true });
+			world.clock.at += by;
+		}
+	};
+	await drain(3, 15 * MINUTE);
+	assert.equal((await store.get("run-1")).record.delivery, "open");
+	world.facts.pr = mergedPr;
+	await drain(16, DAY);
+	const { record: before } = await store.get("run-1");
+	assert.deepEqual([before.delivery, before.after, before.firstPass, before.looks.length], ["merged", "stable", true, 5]);
+	release();
+	assert.equal((await late).step, "look-0");
+	const { record: after } = await store.get("run-1");
+	assert.deepEqual(after, { ...before, requests: after.requests });
+	assert.ok(after.requests > before.requests, "what it asked for still counts");
+	clock.at = world.clock.at;
+	assert.deepEqual(await store.dueNow(), [], "and it asks for no look again");
 });

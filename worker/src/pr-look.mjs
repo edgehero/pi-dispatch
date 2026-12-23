@@ -116,6 +116,7 @@ export async function lookAt({ record, forge, at }) {
 	} else if (pr === null || pr.state !== "open") {
 		// An issue's pull request is the one on the branch the worker named for it; a newer one replaces a closed one.
 		found = await read.findWorkPullRequest({ request, repo, branch: issueBranch(number) });
+		if (found?.ambiguous) found = null;
 		if (found !== null && (pr === null || found.number !== pr.number)) {
 			if (pr !== null) facts.prs = [pr.number, ...facts.prs.filter((n) => n !== pr.number)].slice(0, 10);
 			pr = { number: found.number, state: found.state, draft: found.draft, head: found.head, baseHash: hashOf(found.base), ours: null, closedAt: null, movedAt: at, ...lifeOf(found) };

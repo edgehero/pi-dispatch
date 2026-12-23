@@ -245,4 +245,7 @@ test("issue #1357: a look on Forgejo reads the issue's own title, and the pull r
 	const record = { ...emptyWorkRecord("forgejo:labowner/work-look-lab#1", 0), type: "issue" };
 	const looked = await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read }, at: 1_000 });
 	assert.deepEqual([looked.title, looked.openedBy], ["Exports sorted", "lee"]);
+	// Issue #1308: a search that could not see every open pull request leaves the look as one that found none.
+	const unsure = await lookAt({ record, forge: { kind: "forgejo", reads: async () => ({ request: async () => null }), selfId: () => 2, read: { ...read, findWorkPullRequest: async () => ({ ambiguous: true }) } }, at: 1_000 });
+	assert.deepEqual(unsure.facts, looked.facts);
 });

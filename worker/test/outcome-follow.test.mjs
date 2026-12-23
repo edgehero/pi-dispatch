@@ -90,7 +90,7 @@ test("#1308 the shared look's result is copied, not read again, while it is of t
 	const got = await one.run(T0 + 30 * MINUTE);
 	assert.deepEqual([got.pullRequest, got.checks.passed, got.checks.at, got.checksEditable], [9, 3, "2026-12-01T10:22:00.000Z", true]);
 	assert.deepEqual(one.asked.map((r) => r.replace(/^.*\{repo\}/, "")), ["/branches/{branch}", "/branches/{branch}", "/pulls/{pull_number}/files"], "only the two tips and the file list were asked of the forge");
-	for (const [why, record] of [["another head", () => shared({ lookedAt: at }, { head: sha("e") })], ["too old", () => shared({ lookedAt: T0 })], ["unread", () => shared({ lookedAt: at, unreadable: true })]]) {
+	for (const [why, record] of [["another head", () => shared({ lookedAt: at }, { head: sha("e") })], ["too old", () => shared({ lookedAt: T0 - 11 * MINUTE })], ["unread", () => shared({ lookedAt: at, unreadable: true })]]) {
 		const two = world(record);
 		await finishedRun(two, { tipBefore: null });
 		assert.equal((await two.run(T0 + 30 * MINUTE)).checks.passed, 2, `${why}: its checks are read from the forge`);
@@ -121,7 +121,7 @@ test("#1308 a failed read leaves the field unknown and says so, and a later look
 });
 
 test("#1308 a pull request is the run's only when the jobs' identity opened it to the default branch, and an old ended one is not", async () => {
-	for (const [why, pr] of [["another author", { by: 8 }], ["another base", { base: "release" }], ["merged before the run began", { state: "merged", head: sha("e"), mergedAt: T0 - DAY, mergeCommit: MERGE }]]) {
+	for (const [why, pr] of [["another author", { by: 8 }], ["another base", { base: "release" }], ["merged before the run began", { state: "merged", head: sha("e"), openedAt: T0 - 2 * DAY, mergedAt: T0 - DAY, mergeCommit: MERGE }]]) {
 		const world = outcomeWorld({ facts: { tip: HEAD, pr: openPr(pr), files: [], checks: passing } });
 		await finishedRun(world, { tipBefore: BASE });
 		const got = await world.run(T0 + 20 * MINUTE);
@@ -155,10 +155,10 @@ const followedMerge = async (kind, { parents = 1, commits = [], checks = passing
 };
 
 test("#1308 after the merge: stable only for a shape the lab measured, and only when the page still holds the merge", async () => {
-	assert.deepEqual(OUTCOME_AFTER_MEASURED, { github: ["one-parent"], forgejo: ["merge-commit", "fast-forward"], gitlab: [], azure: [] });
+	assert.deepEqual(OUTCOME_AFTER_MEASURED, { github: ["one-parent", "merge-commit"], forgejo: ["merge-commit", "fast-forward"], gitlab: [], azure: [] });
 	const word = async (...args) => (await followedMerge(...args)).got.after;
 	assert.equal(await word("github", { parents: 1 }), "stable");
-	assert.equal(await word("github", { parents: 2 }), "unknown", "GitHub's Revert of a merge commit names no commit, so a quiet week says nothing");
+	assert.equal(await word("github", { parents: 2 }), "stable", "no commit names it and its timeline names no revert");
 	assert.equal(await word("forgejo", { parents: 2 }), "stable");
 	assert.equal(await word("forgejo", { parents: 1 }), "unknown");
 	assert.equal(await word("forgejo", { parents: 1, mergeSha: HEAD, checks: { [HEAD]: [["test", "success"]] } }), "stable", "a fast-forward");
@@ -193,7 +193,8 @@ test("#1308 the lab's own answers: every revert it made is matched, or is the on
 			const found = commits.some((c) => c.sha !== m.mergeCommit && revertsCommit(c.message, m.mergeCommit, kind));
 			assert.equal(found, m.namesTheMergeCommit, `${kind} #${m.pr} ${m.style}`);
 			const shape = own.parents >= 2 ? "merge-commit" : m.style === "fast-forward-only" ? "fast-forward" : "one-parent";
-			if (!found) assert.ok(!OUTCOME_AFTER_MEASURED[kind].includes(shape), `${kind} #${m.pr}: a revert nobody can see must not read as stable`);
+			// GitHub's Revert of a merge commit is seen on the merged pull request's timeline (the next test), not in a commit.
+			if (!found && !(kind === "github" && shape === "merge-commit")) assert.ok(!OUTCOME_AFTER_MEASURED[kind].includes(shape), `${kind} #${m.pr}: a revert nobody can see must not read as stable`);
 		}
 	}
 	const at = (kind, label) => lab(kind).calls.find((c) => c.label === label).answer;
@@ -205,6 +206,59 @@ test("#1308 the lab's own answers: every revert it made is matched, or is the on
 	assert.deepEqual([typeof at("github", "open-pr").merge_commit_sha, trial.mergeCommit], ["string", null], "an open pull request's trial merge is no merge commit");
 	const ff = await forgejo.lookPullRequestOf({ repo: "a/b", number: 1, request: async () => at("forgejo", "merged-fast-forward-only") });
 	assert.equal(ff.mergeCommit, ff.head);
+});
+
+/** A merged pull request's timeline and the revert it names, as GitHub answers them: number 9 taken back by number 12. */
+const revertPr = (over = {}) => ({ number: 12, state: "closed", merged: true, merged_at: new Date(T0 + 3 * 60 * MINUTE).toISOString(), base: { ref: "main" }, head: { ref: "revert-9-pi/issue-5", repo: { full_name: "acme/web" } }, ...over });
+const crossed = (over = {}, number = 12) => ({ event: "cross-referenced", source: { type: "issue", issue: { number, repository: { full_name: "Acme/Web" }, pull_request: { merged_at: new Date(T0 + 3 * 60 * MINUTE).toISOString() }, ...over } } });
+
+test("#1308 GitHub's own Revert of a merge commit is read from the timeline: the lab's two, and nothing of the branch is kept", async () => {
+	const { merges, calls } = lab("github");
+	const at = (label) => calls.find((c) => c.label === label).answer;
+	const REPO = "edgehero/roadmap-lab-web";
+	const request = (timeline) => async (route, params) => {
+		if (route.endsWith("/timeline")) return { headers: {}, data: at(timeline) };
+		if (route === "GET /repos/{owner}/{repo}") return { data: { default_branch: "main" } };
+		return { headers: {}, data: at(params.pull_number === 23 ? "revert-pr-A" : params.pull_number === 33 ? "revert-pr-G" : "none") };
+	};
+	const read = (number, timeline) => github.revertPullRequestOf({ repo: REPO, number, mergedAt: Date.parse(at(timeline).find((e) => e.event === "merged").created_at), request: request(timeline) });
+	const unnamed = merges.filter((m) => !m.namesTheMergeCommit).map((m) => m.pr);
+	assert.deepEqual(unnamed, [20, 29], "the two no commit names");
+	assert.deepEqual(await read(20, "timeline-A"), { at: Date.parse("2026-12-23T14:31:52Z") }, "merged by a merge commit");
+	assert.deepEqual(await read(29, "timeline-G"), { at: Date.parse("2026-12-23T14:31:21Z") }, "merged by a rebase");
+	assert.deepEqual(await read(27, "timeline-E"), { at: null }, "taken back by hand: the timeline has no such event, and the commit names it");
+	const { world, got } = await followedMerge("github", { parents: 2, facts: { timeline: [crossed()], others: { 12: revertPr() } } });
+	assert.deepEqual([got.after, got.revertedAt, got.looks.filter((l) => l.step.startsWith("after")).length], ["reverted", "2026-12-01T13:00:00.000Z", 1]);
+	assert.ok(!/revert-9|"12"|:12[,}]/.test(JSON.stringify([got, world.lines])), "neither the branch nor the other pull request's number is on the record");
+	const failing = await followedMerge("github", { parents: 2, checks: { ...passing, [MERGE]: [["test", "failure"]] }, facts: { timeline: [crossed()], others: { 12: revertPr() } } });
+	assert.equal(failing.got.after, "reverted", "it wins over failed checks, as a named commit does");
+	const squash = await followedMerge("github", { parents: 1, facts: { timeline: 500 } });
+	assert.deepEqual([squash.got.after, squash.world.asked.some((r) => r.includes("timeline"))], ["stable", false], "asked only where no commit could have named the merge");
+});
+
+test("#1308 a cross-reference is a revert only from the same repository, merged later to the default branch, from the branch the button makes", async () => {
+	const after = async (timeline, others = {}) => (await followedMerge("github", { parents: 2, facts: { timeline, others } })).got.after;
+	const early = new Date(T0 + 10 * MINUTE).toISOString();
+	for (const [why, timeline, pr] of [
+		["another number", [crossed()], revertPr({ head: { ref: "revert-90-x", repo: { full_name: "acme/web" } } })],
+		["a number that only begins so", [crossed()], revertPr({ head: { ref: "revert-9", repo: { full_name: "acme/web" } } })],
+		["a branch of somebody's own", [crossed()], revertPr({ head: { ref: "my-revert-9-x", repo: { full_name: "acme/web" } } })],
+		["another repository's", [crossed({ repository: { full_name: "acme/api" } })], revertPr()],
+		["a fork's branch", [crossed()], revertPr({ head: { ref: "revert-9-x", repo: { full_name: "someone/web" } } })],
+		["not merged", [crossed({ pull_request: { merged_at: null } })], revertPr()],
+		["merged before", [crossed({ pull_request: { merged_at: early } })], revertPr({ merged_at: early })],
+		["merged elsewhere", [crossed()], revertPr({ base: { ref: "release" } })],
+		["an issue", [crossed({ pull_request: undefined })], revertPr()],
+		["another event", [{ ...crossed(), event: "mentioned" }], revertPr()],
+	]) assert.equal(await after(timeline, { 12: pr }), "stable", why);
+	for (const [why, timeline, others] of [
+		["the timeline was refused", 403, {}],
+		["it goes on past the page", Array.from({ length: 101 }, () => ({ event: "commented" })), {}],
+		["the other pull request was refused", [crossed()], { 12: 404 }],
+		["more of them than are asked for", Array.from({ length: 6 }, (_, i) => crossed({}, 20 + i)), Object.fromEntries(Array.from({ length: 6 }, (_, i) => [20 + i, revertPr({ number: 20 + i, head: { ref: "x", repo: { full_name: "acme/web" } } })]))],
+	]) assert.equal(await after(timeline, others), "unknown", `${why}: not known, never stable`);
+	const read = (n) => github.revertPullRequestOf({ repo: "acme/web", number: 9, mergedAt: T0, request: async (route) => ({ headers: {}, data: route.endsWith("/timeline") ? Array.from({ length: n }, (_, i) => crossed({}, 20 + i)) : revertPr({ head: { ref: "x", repo: { full_name: "acme/web" } } }) }) });
+	assert.deepEqual([await read(github.GITHUB_REVERTS_READ), await read(github.GITHUB_REVERTS_READ + 1)], [{ at: null }, null]);
 });
 
 test("#1308 bounds: at most 8 looks and 24 forge requests a run, retries and both branch reads counted, and past them nothing is asked", async () => {
@@ -219,6 +273,12 @@ test("#1308 bounds: at most 8 looks and 24 forge requests a run, retries and bot
 		assert.ok(world.asked.length <= OUTCOME_REQUESTS_MAX, `${kind} asked ${world.asked.length}`);
 		assert.equal(got.requests, world.asked.length, "and the record says how many");
 	}
+	const crowded = outcomeWorld({ facts: { tip: HEAD, pr: openPr(), files: ["a"], checks: { [HEAD]: [["test", null]], [MERGE]: [["test", null]] }, commits: [mergeCommit(2)], timeline: Array.from({ length: 6 }, (_, i) => crossed({}, 20 + i)), others: Object.fromEntries(Array.from({ length: 6 }, (_, i) => [20 + i, revertPr({ head: { ref: "x", repo: { full_name: "acme/web" } } })])) } });
+	await finishedRun(crowded, { tipBefore: BASE });
+	await crowded.run(T0 + 6 * DAY);
+	crowded.facts.pr = merged();
+	assert.equal((await crowded.run(T0 + 30 * DAY)).after, "unknown");
+	assert.ok(crowded.asked.length <= OUTCOME_REQUESTS_MAX, `a timeline that names many asked ${crowded.asked.length}`);
 	// Every first attempt fails on the network: the second asks again, on the same budget.
 	const flaky = outcomeWorld({ facts: { tip: HEAD, pr: openPr(), files: ["a"], checks: { [HEAD]: [["test", null]] } } });
 	await finishedRun(flaky, { tipBefore: BASE });
@@ -353,4 +413,120 @@ test("#1308 the follower reads only: every request it can make is a GET", async 
 		const { world } = await followedMerge(kind);
 		assert.ok(world.asked.length > 0 && world.asked.every((r) => r.startsWith("GET ")));
 	}
+});
+
+/** The item's work record as the shared look left it. */
+const workOf = (pr, over = {}) => ({ aliasOf: async () => null, read: async () => ({ record: { lookedAt: T0 - DAY, unreadable: false, runs: [], checks: null, pr: { number: 4, state: "merged", ours: true, head: sha("d"), openedAt: T0 - 3 * DAY, closedAt: T0 - 2 * DAY, mergedAt: T0 - 2 * DAY, mergeCommit: sha("f"), changedFiles: 1, ...pr }, ...over } }) });
+
+test("#1308 an older pull request the work record still names never hides the run's own", async () => {
+	for (const [why, pr] of [["merged two days ago", {}], ["merged while the run worked", { closedAt: T0 + 5 * MINUTE, mergedAt: T0 + 5 * MINUTE }]]) {
+		const world = outcomeWorld({ work: workOf(pr, { lookedAt: pr.mergedAt ? T0 + 6 * MINUTE : T0 - DAY }), facts: { tip: HEAD, pr: openPr(), files: [], checks: passing } });
+		await finishedRun(world, { tipBefore: null });
+		const got = await world.run(T0 + 20 * MINUTE);
+		assert.deepEqual([got.pullRequest, got.delivery], [9, "open"], why);
+	}
+	const gone = outcomeWorld({ work: workOf({ closedAt: T0 + 5 * MINUTE, mergedAt: T0 + 5 * MINUTE }, { lookedAt: T0 + 6 * MINUTE }), facts: { tip: null, pr: merged({ openedAt: T0 + 7 * MINUTE, mergedAt: T0 + 9 * MINUTE }), files: [], checks: passing } });
+	await finishedRun(gone, { tipBefore: BASE });
+	assert.equal((await gone.run(T0 + 20 * MINUTE)).pullRequest, 9, "and where the branch is gone, so the head it left is not known");
+	// One it saw merge is copied however long ago it looked: that is final.
+	const own = outcomeWorld({ work: workOf({ number: 9, head: HEAD, openedAt: T0 + 5 * MINUTE, closedAt: T0 + 9 * MINUTE, mergedAt: T0 + 9 * MINUTE, mergeCommit: MERGE }, { lookedAt: T0 + 9.5 * MINUTE }), facts: { tip: HEAD, pr: 500, files: [], checks: passing } });
+	await finishedRun(own, { tipBefore: null });
+	const got = await own.run(T0 + 60 * MINUTE);
+	assert.deepEqual([got.pullRequest, got.delivery, got.firstPass], [9, "merged", true]);
+});
+
+test("#1308 a record that names its pull request takes nothing from a work record that has moved on to another", async () => {
+	let shared = workOf({ number: 9, state: "open", head: HEAD, openedAt: T0 + 5 * MINUTE, closedAt: null, mergedAt: null, mergeCommit: null }, { lookedAt: T0 + 11 * MINUTE });
+	const world = outcomeWorld({ work: { aliasOf: async () => null, read: async () => shared.read() }, facts: { tip: HEAD, pr: openPr(), files: [], checks: passing } });
+	await finishedRun(world, { tipBefore: null });
+	assert.equal((await world.run(T0 + 30 * MINUTE)).pullRequest, 9);
+	shared = workOf({ number: 14, state: "merged", head: sha("e"), openedAt: T0 + 60 * MINUTE, closedAt: T0 + 90 * MINUTE, mergedAt: T0 + 90 * MINUTE }, { lookedAt: T0 + DAY });
+	const got = await world.run(T0 + 1.5 * DAY);
+	assert.deepEqual([got.pullRequest, got.delivery, got.mergedAt], [9, "open", null]);
+});
+
+test("#1308 a pull request whose author the forge does not say is not known to be the run's, and not known to be nobody's", async () => {
+	const world = outcomeWorld({ facts: { tip: HEAD, pr: openPr({ by: "ghost" }), files: [], checks: passing } });
+	await finishedRun(world, { tipBefore: BASE });
+	const got = await world.run(T0 + 11 * MINUTE);
+	assert.deepEqual([got.delivery, got.pullRequest, got.looks.at(-1).read], ["unknown", null, false]);
+});
+
+test("#1308 a pull request opened after the run ended says nothing of what the run pushed", async () => {
+	const world = outcomeWorld({ facts: { tip: HEAD, pr: null, files: [], checks: passing } });
+	await finishedRun(world, { tipBefore: 403 });
+	await world.run(T0 + 60 * MINUTE);
+	const later = { head: sha("e"), openedAt: T0 + 6 * 60 * MINUTE };
+	world.facts.pr = openPr(later);
+	await world.run(T0 + 1.5 * DAY);
+	world.facts.pr = merged({ ...later, mergedAt: T0 + 3 * DAY });
+	const got = await world.run(T0 + 8 * DAY);
+	assert.deepEqual([got.change, got.firstPass], ["unknown", null]);
+	const during = outcomeWorld({ facts: { tip: HEAD, pr: openPr({ openedAt: T0 + 10 * MINUTE }), files: [], checks: passing } });
+	await finishedRun(during, { tipBefore: 403 });
+	assert.equal((await during.run(T0 + 11 * MINUTE)).change, "pushed", "one opened by the moment it ended is its own");
+	const gone = outcomeWorld({ facts: { tip: null, pr: null } });
+	await finishedRun(gone, { tipBefore: 403 });
+	assert.equal((await gone.run(T0 + 14 * DAY)).change, "unknown", "a branch nobody read at the start and gone at the end");
+});
+
+test("#1308 Forgejo: a run's pull request that is on no page read is not known, never none", async () => {
+	const other = [{ number: 1, head: { ref: "other", sha: sha("e"), repo: { full_name: "acme/web" } } }];
+	for (const [why, openPage] of [["more pages than are read", other], ["a page that is no list", { message: "busy" }]]) {
+		const world = outcomeWorld({ kind: "forgejo", facts: { tip: HEAD, pr: openPr(), files: [], checks: passing, openPage } });
+		await finishedRun(world, { tipBefore: BASE });
+		const got = await world.run(T0 + 14 * DAY);
+		assert.deepEqual([got.delivery, got.pullRequest, got.looks.some((l) => !l.step.startsWith("checks") && l.read)], ["unknown", null, false], why);
+		assert.ok(world.asked.length <= OUTCOME_REQUESTS_MAX);
+	}
+});
+
+test("#1308 whether the change touched CI is asked again while it is not known, and only of the run's own head", async () => {
+	const world = outcomeWorld({ facts: { tip: HEAD, pr: openPr(), files: 403, checks: passing } });
+	await finishedRun(world, { tipBefore: BASE });
+	assert.deepEqual([(await world.run(T0 + 11 * MINUTE)).checksEditable, world.store.records.get("run-1").looks[0].read], [null, false]);
+	world.facts.files = [".github/workflows/ci.yml"];
+	assert.equal((await world.run(T0 + 1.5 * DAY)).checksEditable, true);
+	const files = () => world.asked.filter((r) => r.endsWith("/files")).length;
+	const asked = files();
+	await world.run(T0 + 14 * DAY);
+	assert.equal(files(), asked, "and never again once it is known");
+	const moved = outcomeWorld({ facts: { tip: HEAD, pr: openPr(), files: 403, checks: passing } });
+	await finishedRun(moved, { tipBefore: BASE });
+	await moved.run(T0 + 11 * MINUTE);
+	Object.assign(moved.facts, { pr: openPr({ head: sha("e") }), files: [".github/workflows/ci.yml"] });
+	assert.equal((await moved.run(T0 + 14 * DAY)).checksEditable, null, "a later push answers for somebody else's change");
+});
+
+test("#1308 checks the shared look saw settle at the same head are copied at that look's own slower pace", async () => {
+	const pr = { number: 9, state: "open", head: HEAD, openedAt: T0 + 5 * MINUTE, closedAt: null, mergedAt: null, mergeCommit: null };
+	const read = async (state) => {
+		const world = outcomeWorld({ work: workOf(pr, { lookedAt: T0 + 13 * MINUTE, checks: { state, passed: 3, failed: 0, pending: state === "pending" ? 1 : 0 } }), facts: { tip: HEAD, pr: openPr(), files: [], checks: passing } });
+		await finishedRun(world, { tipBefore: BASE });
+		const got = await world.run(T0 + 26 * MINUTE);
+		return [got.checks.passed, world.asked.some((r) => r.endsWith("/check-runs"))];
+	};
+	assert.deepEqual(await read("passed"), [3, false]);
+	assert.deepEqual(await read("pending"), [2, true], "one still running is read again");
+});
+
+test("#1308 a merge another worker recorded while this look waited is never taken back", async () => {
+	const world = outcomeWorld({ facts: { tip: HEAD, pr: openPr(), files: [], checks: { [HEAD]: [["test", null]] }, commits: [mergeCommit(1)] } });
+	await finishedRun(world, { tipBefore: BASE });
+	await world.run(T0 + 5 * 60 * MINUTE);
+	let moved = null;
+	world.facts.pr = () => {
+		const now = world.store.records.get("run-1");
+		moved = { ...now, delivery: "merged", mergedAt: "2026-12-02T10:00:00.000Z", mergeSeenAt: "2026-12-02T10:05:00.000Z", mergeCommit: MERGE, mergedBy: "other", firstPass: true, after: "watching", looks: [...now.looks, { step: "delivery-7d", at: "2026-12-02T10:05:00.000Z", read: true }] };
+		world.store.records.set("run-1", moved);
+		return openPr();
+	};
+	const [one] = [...world.store.due.keys()].map((m) => JSON.parse(m));
+	assert.equal(one.step, "delivery-1d");
+	world.clock.at = T0 + 1.5 * DAY;
+	await world.follower.step(one, { last: true });
+	const { looks, requests, ...rest } = world.store.records.get("run-1");
+	const { looks: theirs, requests: _requests, ...kept } = moved;
+	assert.deepEqual([rest, looks.length], [kept, theirs.length + 1]);
+	assert.ok(requests > moved.requests);
 });

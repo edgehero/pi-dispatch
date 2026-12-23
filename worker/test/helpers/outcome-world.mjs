@@ -39,7 +39,8 @@ export function memoryStore(clock, { retentionDays = 30 } = {}) {
 
 /**
  * A forge in GitHub's or Forgejo's own answers, from what a test says is true of it: `tip` (a commit, null for no branch), `pr`,
- * `checks` by commit, `files`, `commits`. Any part set to a number answers that status. `asked` is every request made.
+ * `checks` by commit, `files`, `commits`, and on GitHub `timeline` (its events) and `others` (the pull requests it names, by
+ * number, as GitHub answers them), on Forgejo `openPage` (what every page of the open list answers). Any part set to a number answers that status. `asked` is every request made.
  */
 export function scriptedForge(kind, facts, { self = 7, limit = 50 } = {}) {
 	const asked = [];
@@ -53,6 +54,8 @@ export function scriptedForge(kind, facts, { self = 7, limit = 50 } = {}) {
 		asked.push(route);
 		if (route === "GET /repos/{owner}/{repo}/branches/{branch}") { const tip = answer(facts.tip); if (tip === null) throw refused(404); return { data: { commit: { sha: tip } } }; }
 		if (route === "GET /repos/{owner}/{repo}/pulls") { const pr = answer(facts.pr); return { data: pr === null || params.head !== `acme:${pr.branch}` ? [] : [pull(pr)] }; }
+		if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}" && facts.others?.[params.pull_number] !== undefined) return { headers: {}, data: answer(facts.others[params.pull_number]) };
+		if (route === "GET /repos/{owner}/{repo}/issues/{issue_number}/timeline") { const events = answer(facts.timeline ?? []); return { headers: events.length > 100 ? { link: '<x?page=2>; rel="next"' } : {}, data: events.slice(0, 100) }; }
 		if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}") { const pr = answer(facts.pr); if (pr === null) throw refused(404); return { headers: {}, data: pull(pr) }; }
 		if (route === "GET /repos/{owner}/{repo}") return { data: { default_branch: answer(facts.defaultBranch ?? "main") } };
 		if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}/files") { const files = answer(facts.files); return { headers: files.length > 100 ? { link: '<x?page=2>; rel="next"' } : {}, data: files.slice(0, 100).map((filename) => (typeof filename === "string" ? { filename } : filename)) }; }
@@ -65,6 +68,7 @@ export function scriptedForge(kind, facts, { self = 7, limit = 50 } = {}) {
 		asked.push(`${method} ${path}`);
 		const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
 		if (path.startsWith("/repos/acme/web/branches/")) { const tip = answer(facts.tip); if (tip === null) throw refused(404); return { commit: { id: tip } }; }
+		if (path.startsWith("/repos/acme/web/pulls?") && facts.openPage !== undefined) return answer(facts.openPage);
 		if (path.startsWith("/repos/acme/web/pulls?")) { const pr = answer(facts.pr); return page > 1 || pr === null || pr.state !== "open" ? [] : [pull(pr)]; }
 		if (/^\/repos\/acme\/web\/pulls\/\d+\/files/.test(path)) return answer(facts.files).slice(0, limit).map((filename) => (typeof filename === "string" ? { filename } : filename));
 		if (/^\/repos\/acme\/web\/pulls\/\d+$/.test(path)) { const pr = answer(facts.pr); if (pr === null) throw refused(404); return pull(pr); }

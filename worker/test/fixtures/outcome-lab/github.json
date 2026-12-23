@@ -3,7 +3,7 @@
  "measured": "2026-12-23",
  "repository": "edgehero/roadmap-lab-web, a private scratch repository: pull requests 20 to 33, made, merged and taken back in the lab; its default branch ends as it began",
  "maker": "the repository owner with a personal token; the jobs App token production mints reads the same routes",
- "note": "Issue #1308: the outcome follower's reads as the real routes answered, each trimmed to the fields the readers read. `merges` is each merge, how it was taken back, and whether any commit on the default branch then names the merge commit after `This reverts commit`. GitHub's own Revert of a merge made as a merge commit writes `Revert \"<title>\"` and no commit id at all (pull requests 20 and 29), however the revert is merged. The squash default of the repository is COMMIT_MESSAGES; one that writes the pull request's text instead was not measured.",
+ "note": "Issue #1308: the outcome follower's reads as the real routes answered, each trimmed to the fields the readers read. `merges` is each merge, how it was taken back, and whether any commit on the default branch then names the merge commit after `This reverts commit`. GitHub's own Revert of a merge made as a merge commit writes `Revert \"<title>\"` and no commit id at all (pull requests 20 and 29), however the revert is merged. What links the two is the merged one's own timeline: a `cross-referenced` event naming the revert's pull request, whose head branch the button named `revert-<number>-<branch>` (`timeline-A` with `revert-pr-A`, `timeline-G` with `revert-pr-G`). A revert made by hand leaves no such event (`timeline-E`). The squash default of the repository is COMMIT_MESSAGES; one that writes the pull request's text instead was not measured.",
  "merges": [
   {
    "pr": 20,
@@ -727,16 +727,34 @@
   {
    "label": "timeline-A",
    "method": "GET",
-   "path": "/repos/edgehero/roadmap-lab-web/issues/20/timeline",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/20/timeline?per_page=100",
    "status": 200,
    "answer": [
     {
+     "event": "committed"
+    },
+    {
+     "event": "committed"
+    },
+    {
+     "event": "merged",
+     "created_at": "2026-12-23T14:29:11Z"
+    },
+    {
+     "event": "closed",
+     "created_at": "2026-12-23T14:29:11Z"
+    },
+    {
      "event": "cross-referenced",
+     "created_at": "2026-12-23T14:29:24Z",
      "source": {
+      "type": "issue",
       "issue": {
        "number": 23,
-       "title": "Revert \"Add the first note\"",
-       "body": "Reverts edgehero/roadmap-lab-web#20",
+       "state": "closed",
+       "repository": {
+        "full_name": "edgehero/roadmap-lab-web"
+       },
        "pull_request": {
         "merged_at": "2026-12-23T14:31:52Z"
        }
@@ -744,6 +762,162 @@
      }
     }
    ]
+  },
+  {
+   "label": "timeline-B",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/21/timeline?per_page=100",
+   "status": 200,
+   "answer": [
+    {
+     "event": "committed"
+    },
+    {
+     "event": "committed"
+    },
+    {
+     "event": "merged",
+     "created_at": "2026-12-23T14:29:14Z"
+    },
+    {
+     "event": "closed",
+     "created_at": "2026-12-23T14:29:15Z"
+    },
+    {
+     "event": "cross-referenced",
+     "created_at": "2026-12-23T14:29:28Z",
+     "source": {
+      "type": "issue",
+      "issue": {
+       "number": 24,
+       "state": "closed",
+       "repository": {
+        "full_name": "edgehero/roadmap-lab-web"
+       },
+       "pull_request": {
+        "merged_at": "2026-12-23T14:29:51Z"
+       }
+      }
+     }
+    },
+    {
+     "event": "referenced",
+     "created_at": "2026-12-23T14:29:52Z"
+    }
+   ]
+  },
+  {
+   "label": "timeline-E",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/27/timeline?per_page=100",
+   "status": 200,
+   "answer": [
+    {
+     "event": "committed"
+    },
+    {
+     "event": "committed"
+    },
+    {
+     "event": "merged",
+     "created_at": "2026-12-23T14:30:13Z"
+    },
+    {
+     "event": "closed",
+     "created_at": "2026-12-23T14:30:13Z"
+    },
+    {
+     "event": "referenced",
+     "created_at": "2026-12-23T14:31:09Z"
+    }
+   ]
+  },
+  {
+   "label": "timeline-G",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/issues/29/timeline?per_page=100",
+   "status": 200,
+   "answer": [
+    {
+     "event": "committed"
+    },
+    {
+     "event": "committed"
+    },
+    {
+     "event": "merged",
+     "created_at": "2026-12-23T14:30:29Z"
+    },
+    {
+     "event": "closed",
+     "created_at": "2026-12-23T14:30:29Z"
+    },
+    {
+     "event": "cross-referenced",
+     "created_at": "2026-12-23T14:31:20Z",
+     "source": {
+      "type": "issue",
+      "issue": {
+       "number": 33,
+       "state": "closed",
+       "repository": {
+        "full_name": "edgehero/roadmap-lab-web"
+       },
+       "pull_request": {
+        "merged_at": "2026-12-23T14:31:21Z"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "label": "revert-pr-A",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/23",
+   "status": 200,
+   "answer": {
+    "number": 23,
+    "state": "closed",
+    "merged": true,
+    "merged_at": "2026-12-23T14:31:52Z",
+    "base": {
+     "ref": "main",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "head": {
+     "ref": "revert-20-outcome-a",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    }
+   }
+  },
+  {
+   "label": "revert-pr-G",
+   "method": "GET",
+   "path": "/repos/edgehero/roadmap-lab-web/pulls/33",
+   "status": 200,
+   "answer": {
+    "number": 33,
+    "state": "closed",
+    "merged": true,
+    "merged_at": "2026-12-23T14:31:21Z",
+    "base": {
+     "ref": "main",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    },
+    "head": {
+     "ref": "revert-29-outcome-g",
+     "repo": {
+      "full_name": "edgehero/roadmap-lab-web"
+     }
+    }
+   }
   }
  ]
 }

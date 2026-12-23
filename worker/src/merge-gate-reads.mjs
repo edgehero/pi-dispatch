@@ -541,6 +541,40 @@ export async function defaultBranchCommitsOf({ request, repo, since }) {
 	return commitsOf(data);
 }
 
+/** The most pull requests one merged pull request's timeline is followed to. */
+export const GITHUB_REVERTS_READ = 5;
+
+/**
+ * Whether GitHub's own Revert button took a merged pull request back: `{ at }`, when its pull request was merged in
+ * milliseconds, `{ at: null }` for a timeline that names none, or null when that could not be told. Measured: the button writes
+ * no commit id for a merge commit, but the merged pull request's timeline then holds a `cross-referenced` event with the
+ * revert's pull request, and the button names that one's branch `revert-<number>-<branch>`. The event gives neither branch, so
+ * the pull request it names is read. It counts only in the same repository, merged after `mergedAt` into the default branch.
+ * One page of the timeline; a longer one, or more pull requests than are read, is not told.
+ */
+export async function revertPullRequestOf({ request, repo, number, mergedAt }) {
+	const [owner, name] = split(repo);
+	const same = (fullName) => typeof fullName === "string" && fullName.toLowerCase() === String(repo).toLowerCase();
+	const branch = `revert-${number}-`;
+	try {
+		const { data, headers } = await request("GET /repos/{owner}/{repo}/issues/{issue_number}/timeline", { owner, repo: name, issue_number: number, per_page: 100, ...bounded() });
+		if (!Array.isArray(data)) return null;
+		const named = data.map((e) => (e?.event === "cross-referenced" ? e.source?.issue : null)).filter((i) => Number.isSafeInteger(i?.number) && same(i.repository?.full_name) && timeOf(i.pull_request?.merged_at) > mergedAt).map((i) => [i.number, timeOf(i.pull_request.merged_at)]);
+		const merged = [...new Map(named)];
+		for (const [other, at] of merged.slice(0, GITHUB_REVERTS_READ)) {
+			const { data: pr } = await request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: other, ...bounded() });
+			if (typeof pr?.head?.ref !== "string" || !pr.head.ref.startsWith(branch) || !same(pr.head.repo?.full_name)) continue;
+			const base = await defaultBranchOf({ request, repo });
+			if (base === null) return null;
+			if (pr.base?.ref === base) return { at };
+		}
+		return merged.length > GITHUB_REVERTS_READ || /rel="next"/.test(headers?.link ?? "") ? null : { at: null };
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** A forge's commit list as the match reads it. Shared with Forgejo's read. */
 export function commitsOf(data) {
 	if (!Array.isArray(data)) return null;
