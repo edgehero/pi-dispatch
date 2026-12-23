@@ -105,7 +105,7 @@ test("real live-panel rendering keeps selector links scoped through cache sharin
   let at = fixture.now;
   const shell = report.sessions[0];
   report.sessions.push({ ...shell, id: "other-host-shell", host: "build3", nonce: "d".repeat(32), containerId: "e".repeat(64) });
-  const deps = { now: () => at, fleet: { parkedCount: async () => 0 }, sandboxes: { hosts: () => ({}), read: async () => structuredClone(report) }, gatewayView: async () => ({ enabledHosts: ["mini1", "build3"], sessions: structuredClone(report.sessions) }) };
+  const deps = { now: () => at, fleet: { parkedCount: async () => 0 }, sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: async () => structuredClone(report) }, gatewayView: async () => ({ enabledHosts: ["mini1", "build3"], sessions: structuredClone(report.sessions) }) };
   const hub = makeLiveHub({ now: () => at, timers: { setInterval: () => 1, clearInterval() {} }, queryKeyOf: pageQueryString, dataQueryOf, readTokens: () => ({ file: { tokens: [] } }), peekSession: () => ({ name: "ops", role: "operator" }), loadPageData: async (page, query, who) => { loaded.push(pageQueryString(page, query)); return loadPageData(page, query, deps, who); }, pagePanels });
   const response = () => ({ chunks: [], writableLength: 0, write(value) { this.chunks.push(value); return true; }, end() {}, destroy() {}, text() { return this.chunks.join(""); } });
   const normal = response(), selected = response(), same = response();
@@ -151,7 +151,7 @@ test("only exact normalized historical record facts cross to a gateway", () => {
 test("viewer-only live page loads never read private workspace inventory", async () => {
   let reads = 0;
   const fixture = workspaceFixture(), record = fixture.data.run.record;
-  const deps = { now: () => fixture.now, fleet: { parkedCount: async () => 0, runById: async () => ({ record }) }, sandboxes: { hosts: () => ({}), workspace: async () => { reads++; return { retained: true, shell: fixture.data.workspace.shell }; } } };
+  const deps = { now: () => fixture.now, fleet: { parkedCount: async () => 0, runById: async () => ({ record }) }, sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), workspace: async () => { reads++; return { retained: true, shell: fixture.data.workspace.shell }; } } };
   await loadPageData("run", { id: record.jobId }, deps, { role: "viewer", live: true });
   assert.equal(reads, 0);
   await loadPageData("run", { id: record.jobId }, deps, { role: "operator" });

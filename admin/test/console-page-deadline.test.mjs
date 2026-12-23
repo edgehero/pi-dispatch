@@ -276,7 +276,7 @@ function probe(time, { how = () => "answer", answers = {}, without = [], takes =
     hostLoads: read("hostLoads"),
     answerer: { read: read("answerer.read") },
     gatewayView: read("gatewayView"),
-    sandboxes: { hosts: () => ({ config: null }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
+    sandboxes: { hosts: () => ({ config: { version: 1, hosts: {} } }), read: read("sandboxes.read"), workspace: read("sandboxes.workspace") },
     zeroTouch: read("zeroTouch"),
     zeroTouchRuns: read("zeroTouchRuns"),
     triggerFireCheck: read("triggerFireCheck"),
