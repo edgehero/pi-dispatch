@@ -177,3 +177,16 @@ test("stop, go on, end and put back each do one thing, over the revision a perso
   assert.deepEqual(await both("fleet-upgrade-end"), { ok: true, state: "applied" });
   assert.deepEqual([s.record.state, s.resumed], ["ended", ["pi-dispatch"]]);
 });
+
+test("a machine with no name gets the one it goes by, from its own console alone and through the setup child", async () => {
+  const asked = [];
+  const setup = { preview: async (...args) => { asked.push(args.slice(0, 2)); return { envPlan: {}, payload: { setupRef: "r1" }, summary: ["x"] }; }, apply: async (...args) => { asked.push([args[0], args[1].payload]); return { ok: true }; } };
+  const ctx = { session: { name: "ann" }, a: { hostRequests: { self: () => "mini1" }, setup } };
+  const out = await act("host-name").preview({ host: "mini1" }, ctx);
+  assert.deepEqual([out.target, out.payload, out.danger], ["mini1", { setupRef: "r1", host: "mini1" }, false]);
+  assert.match(out.summary.join(" "), /PI_WORKER_NAME=mini1/);
+  assert.deepEqual(await act("host-name").apply({ payload: out.payload }, ctx), { ok: true, host: "mini1" });
+  assert.deepEqual(asked, [["setup-env-set", { key: "PI_WORKER_NAME", value: "mini1" }], ["setup-env-set", out.payload]]);
+  for (const a of [{ ...ctx.a, hostRequests: { self: () => "attic" } }, { ...ctx.a, setup: null }]) assert.match((await act("host-name").preview({ host: "mini1" }, { ...ctx, a })).refusal, /Only a console on mini1 itself/);
+  assert.equal(asked.length, 2, "nothing was asked for another machine");
+});

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
-import { loadConfig } from "../src/config.mjs";
+import { defaultWorkerName, loadConfig } from "../src/config.mjs";
+import { planEnvChange } from "../src/host-env-ops.mjs";
 import { HOST_CHILD_OPERATIONS, HOST_OPERATIONS, SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, hostInputOf, validHostResult, validSetupResult } from "../src/setup-contract.mjs";
 import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 
@@ -366,4 +367,20 @@ test("WEBHOOK_SECRET where this host holds its GitHub App: the App's webhook sec
 	const p = await bare.ops.plan("env-set", input);
 	assert.equal(p.plan.appHook, false);
 	assert.deepEqual(await bare.ops.apply("env-set", { ...input, sealed: bare.sealed(), appHook: true }, p.digest, META), { state: "refused", reason: "invalid-request" });
+});
+
+test("the setup child gives a machine with no name the one it goes by, and no other name, and no machine that has one (#1361)", async () => {
+	const deps = (d, env = {}) => ({ cwd: d.dir, home: d.dir, env, platform: "linux", uid: process.getuid(), account: "operator", hostname: () => "host1", resolveEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "4.3.1" }) });
+	const request = (phase, value, rest = {}) => ({ version: 1, id: "a".repeat(32), phase, operation: "setup-env-set", input: { key: "PI_WORKER_NAME", value }, ...rest });
+	const own = defaultWorkerName();
+	const d = deployment("PI_MAX_TURNS=20\n");
+	assert.equal((await runSetupHost(request("plan", "another"), deps(d))).reason, "invalid-value");
+	assert.equal((await runSetupHost(request("plan", own), deps(d, { PI_WORKER_NAME: "shell" }))).reason, "key-never");
+	const plan = await runSetupHost(request("plan", own), deps(d));
+	assert.equal(plan.state, "planned", plan.reason);
+	assert.equal((await runSetupHost(request("apply", own, { expected: plan.plan.digest }), deps(d))).state, "applied");
+	assert.equal(fs.readFileSync(d.envPath, "utf8"), `PI_MAX_TURNS=20\nPI_WORKER_NAME=${own}\n`);
+	assert.equal((await runSetupHost(request("plan", own), deps(d))).reason, "key-never", "a name is changed by a rename alone");
+	assert.equal((await runSetupHost({ version: 1, id: "a".repeat(32), phase: "plan", operation: "setup-env-unset", input: { key: "PI_WORKER_NAME" } }, deps(d))).reason, "key-never");
+	assert.equal(planEnvChange({ op: "env-set", key: "PI_WORKER_NAME", value: own, dir: deployment("").dir, origin: "queue" }).refusal, "key-never");
 });

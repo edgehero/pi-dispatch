@@ -230,6 +230,9 @@ refusal names each with what settles it.
 Automations that name the machine in a triggers file are counted in the preview and not changed: give them the new name yourself. Runs it
 did before keep the old name, and the files they kept can then only be opened on that machine.
 
+**A machine with no name** (`PI_WORKER_NAME` is not set) cannot be renamed. A console on that machine, started with `--host-setup`, can first
+give it the name it already goes by.
+
 **A retirement** lets the worker finish its jobs, moves the ones in line to the shared queue if you say so, and removes the worker's
 service, its egress proxy, its metrics timer and its queue. It never ends a job: past your deadline it is called off. It leaves the
 receiver, the console, the deployment folder, images and logs. It never touches Valkey. It cannot be taken back.

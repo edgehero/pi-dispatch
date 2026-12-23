@@ -20,6 +20,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { ENV_VALUE_UNWRITABLE, ENV_WRITER_FS, planEnvEdit, updateEnvFile } from "./env-file.mjs";
+import { workerName } from "./config.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { envChangeWidens, envKeyOf, envKeyOrSlotOf, envValueProblem } from "./env-registry.mjs";
 import { privateEnv } from "./setup-host.mjs";
@@ -49,7 +50,9 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	if (!entry) return refused("key-unknown");
 	// Issue #1361: the machine's own name has one door, a rename (`machine-rename.mjs`), which moves what goes by it.
 	const rename = origin === "rename" && key === "PI_WORKER_NAME" && op === "env-set";
-	if (entry.class === "never" && !rename) return refused("key-never");
+	// And a machine that has no name gets one from its own console alone: the one it already goes by, so nothing moves.
+	const naming = origin === "child" && key === "PI_WORKER_NAME" && op === "env-set";
+	if (entry.class === "never" && !rename && !naming) return refused("key-never");
 	if (entry.class === "local" && origin !== "child") return refused("key-local");
 	if (entry.secret && !secret) return refused("key-secret");
 	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");
@@ -70,6 +73,8 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	// A secret's slot is set where it holds a value (whitespace included), as a provider key's is; nothing of it leaves here.
 	if (slotOnly) return { entry, key, secret: true, slotSet: before !== null && before !== "", before: null, after: null, unset: false, widens: entry.widens !== null, unchanged: false, read };
 	const after = unset ? null : value;
+	if (naming && (before || processEnv[key])) return refused("key-never");
+	if (naming && value !== workerName({})) return refused("invalid-value");
 	// The worker's own boot judgement of the environment it would start with: one the change makes it refuse is refused
 	// here, before anything is written, and one it already refused is not blamed on this change.
 	if (typeof bootCheck === "function" && entry.component.includes("worker")) {

@@ -250,6 +250,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // machine's own worker refuses one that does not carry what that Confirm makes.
   "host-rename": rule("person", "A machine's name is where its queue and its work are found; only a person changes it."),
   "host-retire": rule("person", "A retired machine is out of the fleet for good; only a person decides that."),
+  "host-name": rule("person", "A machine's name is where its queue and its work are found; only a person gives it one."),
   "host-retire-gone": rule("person", "Giving up what a gone machine had begun cannot be taken back; only a person decides that."),
   "host-image-pull": rule("person", "Pulling a job image changes what every job of a machine runs in; only a person asks for it."),
   "host-proxy-reload": rule("person", "What jobs may reach is a person's to put in force."),

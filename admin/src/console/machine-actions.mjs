@@ -5,6 +5,7 @@
  * asks, says the plan in words, and carries the Confirm.
  *
  *   host-rename         the machine takes another name (a danger confirm)
+ *   host-name           this console's own machine, which has no name yet, keeps the one it goes by (its setup child writes it)
  *   host-retire         the machine leaves the fleet for good (a danger confirm)
  *   host-retire-gone    the same for a machine that is gone, done by this console without it, only while it has no live row
  *   host-image-pull     the official job image of one release
@@ -32,7 +33,7 @@ export const MACHINE_ACTION_OPS = Object.freeze({
   "host-rename": "rename", "host-retire": "retire", "host-image-pull": "image-pull", "host-proxy-reload": "proxy-reload", "host-proxy-rules": "proxy-rules",
   "host-log-read": "service-log", "host-venue-check": "venue-check", "host-metrics-timer": "metrics-timer",
 });
-export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-retire-gone"]);
+export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "host-retire-gone"]);
 
 const VENUES = Object.freeze({ local: "Docker", docker: "Docker", podman: "Podman", openshell: "OpenShell", "openshell-bind": "OpenShell (bind)" });
 const venueText = (v) => VENUES[v] ?? v;
@@ -67,7 +68,7 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
   const older = `${host}'s worker${version ? ` (version ${version})` : ""} is from before the console could ask this: upgrade it first. Nothing was changed.`;
   const own = {
     "not-confirmed": `${host}'s worker did not get a Confirm of this moment for this machine, so it did nothing. Check that both clocks are right, then preview it again.`,
-    "not-named": `${host} has no name of its own yet (PI_WORKER_NAME), so other machines cannot tell it apart. Only the console on that machine can name it. Nothing was changed.`,
+    "not-named": `${host} has no name of its own yet (PI_WORKER_NAME), so other machines cannot tell it apart. Give it one first, from a console on that machine itself. Nothing was changed.`,
     "holds-valkey": `${host} holds the Valkey every machine reads, so it is not ${verbOf[op] ?? "changed"} from here. Nothing was changed.`,
     "valkey-unknown": `Whether ${host} holds the fleet's Valkey could not be told just now, and a machine that does is never ${verbOf[op] ?? "changed"}. Nothing was changed; try again.`,
     "machine-bound": `${host} still has work, so it is not ${verbOf[op] ?? "changed"}. ${plan?.bound?.length > 0 ? boundLines(plan.bound).join(" ") : "Look at its page."} Nothing was changed.`,
@@ -260,13 +261,45 @@ const goneAction = {
   },
 };
 
-export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), goneAction]);
+/**
+ * A machine with no name (PI_WORKER_NAME) goes by its computer's own, and cannot be renamed until it has one. Its own console
+ * writes that same name down through the setup child (`--host-setup`): nothing goes by another name after it, so nothing moves.
+ */
+const nameAction = {
+  name: "host-name", kind: "host-name", paid: false, bulk: false, needs: ["hostRequests"],
+  async preview(body, ctx) {
+    const host = body.host;
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
+    let self = null;
+    try { self = ctx.a.hostRequests.self?.() ?? null; } catch { self = null; }
+    if (self !== host || !ctx.a.setup) return { refusal: `Only a console on ${host} itself, started with --host-setup, can give it a name. Nothing was changed.`, status: 409 };
+    const out = await ctx.a.setup.preview("setup-env-set", { key: "PI_WORKER_NAME", value: host }, { session: ctx.session, signal: ctx.signal });
+    if (out?.refusal) return out;
+    if (out?.unchanged) return { unchanged: `${host} has that name already.` };
+    return {
+      ...out, payload: { ...out.payload, host }, target: host, beforeDigest: sha({ host, named: false }), afterDigest: sha({ host, named: true }), danger: false,
+      summary: [
+        `Give ${host} its name`,
+        `This writes PI_WORKER_NAME=${host} in its .env, the name it already goes by, so nothing moves.`,
+        "Its worker reads it when it starts next. From then on it also takes work that is meant for it alone, and it can be renamed.",
+        audited("host-name"),
+      ],
+    };
+  },
+  async apply(entry, ctx) {
+    const out = await ctx.a.setup.apply("setup-env-set", entry, { session: ctx.session });
+    return out?.ok ? { ...out, host: entry.payload.host } : out;
+  },
+};
+
+export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), nameAction, goneAction]);
 
 const none = () => null;
 const rule = (fields, danger, undo, confirmLabel, done, inverse = none) => ({ fields, danger, undo: typeof undo === "function" ? undo : () => undo, inverse, confirmLabel, done });
 const RETIRED = "A retired machine is not brought back from here: install the service there again.";
 export const MACHINE_WRITE_RULES = Object.freeze({
   "host-rename": rule(["host", "to"], true, (out) => `Rename ${out.payload?.input?.to ?? "the machine"} back to ${out.target} once it runs under its new name`, () => "Rename it", (out) => `Asked ${out.target} to become ${out.payload?.input?.to ?? "its new name"}; Fleet shows it under that name once its worker has started again`),
+  "host-name": rule(["host"], false, "Work may wait for the machine by its name, so taking it off is by hand: PI_WORKER_NAME in its .env.", () => "Give it its name", (out) => `${out.target} has its name; restart its worker to use it`),
   "host-retire": rule(["host", "jobs", "deadlineMin"], true, RETIRED, () => "Retire it", (out) => `${out.target} is leaving the fleet: it finishes its jobs first, and Fleet says how it ended`),
   "host-retire-gone": rule(["host", "jobs"], true, RETIRED, () => "Retire it", (out) => `Retired ${out.target}`),
   "host-image-pull": rule(["host", "release"], false, "Pull the release you had before to go back to its image.", () => "Pull the image", (out) => `${out.target} is pulling the job image of ${out.payload?.input?.release ?? "that release"}; its page says how it ended`),
