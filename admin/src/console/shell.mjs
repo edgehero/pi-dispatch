@@ -15,7 +15,7 @@
  * `hidden`; the script reveals it where it can set the cookie, the sign-in pages included), `details.wf-menu` (the
  * person's menu, which the script shuts on Escape and on a click outside it), `summary.wf-me` with `data-name` and
  * `data-role` (who the page was drawn for), and `#main` (the skip link's target, focusable with `tabindex="-1"`). The
- * top line's search is a GET form to the runs page, so it works without the script; `SEARCH_HREF` is the address of
+ * top line's search is a GET form to `/search`, so it works without the script (`search.mjs`); `SEARCH_HREF` is the address of
  * the runs page's own search field, which the script focuses there.
  *
  * THE TOP LINE KEEPS ITS HEIGHT. What the script changes after the page is drawn (the live word, the revealed theme
@@ -27,6 +27,10 @@
  * sidebar's Tasks item, which opens the board (#1357), and the live stream swaps its
  * inner HTML like any panel's (`pages.mjs` `pagePanels` sends it on a live page). It is drawn only from a count that is
  * known: an unreadable or partial parked list draws no badge, never a 0 that reads as "nobody is waiting".
+ *
+ * SO ARE THE PROJECTS AND THE HEALTH DOT (issue #1449): `<div id="p-nav-projects" data-panel>` under the Projects
+ * item, each project of the projects file with its open tasks, and `<span id="p-nav-health" data-panel>` beside System, the machines'
+ * problems while there are any. Both are drawn from what the badge's own read found (`navSideOf`), so no page reads more for them.
  *
  * SO IS A PAGE'S HEADLINE (PR 3 of issue #737). The overview's line under its title ("All clear. 4 jobs running,
  * nothing needs you.") changes while the page is open, and the head is the frame's static markup, so the line is
@@ -47,20 +51,21 @@
  * error pages (`error-pages.mjs`), with the one shell when there is a session to show and the sign-in frame (the pill
  * and the theme button) otherwise.
  */
-import { needsCountOf, needsOf } from "./panels/overview.mjs";
+import { needsCountOf, needsOf, sideOf } from "./panels/overview.mjs";
 import { confirmSlotHtml, doneBannerHtml, heldNoteHtml } from "./confirm-view.mjs";
 import { html, page } from "./html.mjs";
 import * as ui from "./kit.mjs";
 // A cycle by design: `pages.mjs` draws through `shellHtml`, and this module reads the page table. Neither touches the
 // other's exports while it loads, only when a page is drawn, which ES modules allow.
 import { PAGES, pageQueryString } from "./pages.mjs";
-import { dataUnread, clockHtml, timeHtml, utcText } from "./panels/common.mjs";
+import { count, dataUnread, clockHtml, timeHtml, utcText } from "./panels/common.mjs";
 import { RESTART_TITLE, restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
 import { SECTIONS, SIDEBAR, sectionOf } from "./sections.mjs";
+import { SEARCH_MAX, SEARCH_PATH } from "./search.mjs";
 
 /**
  * The sidebar's sections (issue #1356, the WorkShell card), in its order: Work (Home, Tasks, Projects, Automations), then
@@ -84,6 +89,10 @@ function sectionPageOf(name, query) {
 /** The Parked count's panel id (see the header). */
 export const NAV_PARKED_ID = "p-nav-parked";
 
+/** The panel ids of the sidebar's projects and of the health dot beside System (issue #1449, see the header). */
+export const NAV_PROJECTS_ID = "p-nav-projects";
+export const NAV_HEALTH_ID = "p-nav-health";
+
 /**
  * The live pill's attribute on a page the server drew over data it could not read (`dataUnread`, issue #962): the
  * script starts from it, so the pill never says Live between the stream opening and the hub's first word on it.
@@ -96,9 +105,11 @@ export const HEADLINE_ID = "p-headline";
 
 /**
  * The panels the frame draws, not a page: each a `<span id data-panel>` the live stream swaps like a page's
- * `<section>`. The pages' panel lists (`pages.mjs`) and the panel checks take the span ids from here.
+ * `<section>`, but the sidebar's projects, a list and so a `<div>`. The pages' panel lists (`pages.mjs`) and the panel checks take
+ * the ids from here, the sidebar's (`NAV_PANEL_IDS`, on every live page) first.
  */
-export const SHELL_PANEL_IDS = Object.freeze([NAV_PARKED_ID, HEADLINE_ID]);
+export const NAV_PANEL_IDS = Object.freeze([NAV_PARKED_ID, NAV_PROJECTS_ID, NAV_HEALTH_ID]);
+export const SHELL_PANEL_IDS = Object.freeze([...NAV_PANEL_IDS, HEADLINE_ID]);
 
 /**
  * The live pill's states (the LiveStates card): its classes, its word, and the sentence in its tooltip. `start` is the
@@ -170,6 +181,83 @@ export function navParkedCount(data) {
 export function navParkedHtml(data) {
   const n = navParkedCount(data);
   return n === null || n.count === 0 ? html`` : ui.sideBadge(n.count, { label: `${n.atLeast ? "at least " : ""}${n.count} ${n.count === 1 ? "needs" : "need"} you`, more: n.atLeast });
+}
+
+/** What the sidebar knows where the read behind it failed: neither the projects nor the machines' problems. */
+const SIDE_UNREAD = Object.freeze({ projects: null, problems: null });
+
+/**
+ * What the sidebar says of the projects and the machines (issue #1449, `sideOf`), or null where it says nothing: from the same place as
+ * the badge (`navParkedCount`), the page's own snapshot where it holds the lanes' cards, else what the fleet reader keeps. A page that
+ * asked for neither says nothing; one whose read failed says that (`SIDE_UNREAD`). An agent is handed neither, on any page: its copy of
+ * the kept count leaves `side` out (`agent-read.mjs`), and a page's own snapshot must not say more to it on some pages than on others.
+ */
+export function navSideOf(data, role) {
+  if (role !== "operator" && role !== "viewer") return null;
+  const d = data ?? {};
+  const s = Object.hasOwn(d, "snapshot") ? d.snapshot : undefined;
+  if (s === null) return SIDE_UNREAD;
+  if (s !== undefined && (s.work?.cards || !Object.hasOwn(d, "parkedCount"))) return sideOf(s, d.now);
+  if (!Object.hasOwn(d, "parkedCount")) return null;
+  return d.parkedCount === null ? SIDE_UNREAD : d.parkedCount?.side ?? null;
+}
+
+/**
+ * What the project list says where the projects file could not be read, in place of the projects; its page says why. The sidebar says what
+ * is "not known" and never that a read failed: those are the words the live pill stands for (`dataUnread`), which is judged by what the
+ * page itself draws. REJECTED: the pill going Not live for a doctor result the sidebar lacks, on a page that shows all it has.
+ */
+export const NAV_PROJECTS_UNREAD = "Projects not known";
+/** And what stands beside System where no problem was found over a read that was not made. */
+export const NAV_HEALTH_UNREAD = "Problems not known";
+
+/**
+ * The projects panel's inner HTML (the WorkShell card's `wf-projs`): every project of the projects file, in its order, by its colour and
+ * its id, with how many of its tasks are open. 0 is what was read; a plus is a floor, over lanes read in part; "?" where they were not
+ * read, which a screen reader hears in words, as it hears each number's. A name too long for the row is cut, and whole in its title.
+ */
+export function navProjectsHtml(side) {
+  if (side === null) return html``;
+  if (side.projects === null) return html`<div class="wf-projs"><a href="${PAGES.projects.path}">${NAV_PROJECTS_UNREAD}</a></div>`;
+  if (side.projects.length === 0) return html``;
+  return html`<div class="wf-projs">${side.projects.map(({ id, slot, open, atLeast }) => {
+    const said = open === null ? "open tasks not known" : `${atLeast ? "at least " : ""}${open === 0 && !atLeast ? "no" : count(open)} open ${open === 1 ? "task" : "tasks"}`;
+    return html`<a href="${ui.pageHref(PAGES, "project-home", { id })}" title="${id}"><span class="${slot === null ? "wf-pdot" : `wf-pdot wf-pdot--${slot}`}" aria-hidden="true"></span><span>${id}</span><small><span aria-hidden="true">${open === null ? "?" : `${count(open)}${atLeast ? "+" : ""}`}</span><span class="sr">${said}</span></small></a>`;
+  })}</div>`;
+}
+
+/**
+ * The health panel's inner HTML (the WorkShell card's `wf-health`): the machines' problems beside System, the number Home's line of
+ * health says, opening System. Nothing while there is none and every read behind it was made. Where one was not, the number is a floor,
+ * and with none found it says that it is not known: no dot there would say that every machine is well.
+ */
+export function navHealthHtml(side, role) {
+  if (side === null || !mayOpen("system", role)) return html``;
+  const p = side.problems;
+  if (p !== null && p.count === 0 && !p.atLeast) return html``;
+  // A floor is short, as the badge's ("12+ problems"), so that it stays on the heading's line, and a screen reader hears it whole.
+  const word = p !== null && p.count === 1 && !p.atLeast ? "problem" : "problems";
+  const said = p === null || p.count === 0 ? html`<span aria-hidden="true">Not known</span><span class="sr">${NAV_HEALTH_UNREAD}</span>` : p.atLeast ? html`<span aria-hidden="true">${count(p.count)}+ ${word}</span><span class="sr">at least ${count(p.count)} ${p.count === 1 ? "problem" : "problems"}</span>` : `${count(p.count)} ${word}`;
+  return html`<a class="wf-health tone-attention" href="${PAGES.system.path}"><span class="dot"></span>${said}</a>`;
+}
+
+/** The sidebar's three panels, `[{ id, html }]` in `NAV_PANEL_IDS`' order, for the frame and for the live stream (`pages.mjs`). */
+export function navPanels(data, role) {
+  const side = navSideOf(data, role);
+  return [{ id: NAV_PARKED_ID, html: navParkedHtml(data) }, { id: NAV_PROJECTS_ID, html: navProjectsHtml(side) }, { id: NAV_HEALTH_ID, html: navHealthHtml(side, role) }];
+}
+
+/**
+ * The same three as elements, `{ parked, projects, health }`, for the sidebar. Drawn on a live page always, so the stream has a panel to
+ * fill; elsewhere only where there is something to show.
+ */
+function navParts(data, role, live) {
+  const [parked, projects, health] = navPanels(data, role).map((p) => (live || String(p.html) !== "" ? p : null));
+  return {
+    parked: parked && html`<span id="${parked.id}" data-panel>${parked.html}</span>`,
+    projects: projects && html`<div id="${projects.id}" data-panel>${projects.html}</div>`,
+    health: health && html`<span id="${health.id}" data-panel>${health.html}</span>`,
+  };
 }
 
 /** The read-only banner's title (the AccessStates card), shown on every page of a console started read-only. */
@@ -282,8 +370,7 @@ function initialsOf(name) {
 
 /**
  * Where the runs page's search field is (PR 4 of issue #737): the browser script focuses it when the page opens at it.
- * The top line's search is a form that opens the runs page with the words as its `q` (`toplineHtml`); this address stays
- * for a link to the field itself. Written from the runs path rather than read from `PAGES`, which this module may not
+ * The top line's search is a form of its own (`toplineHtml`); this address stays for a link to the runs page's field. Written from the runs path rather than read from `PAGES`, which this module may not
  * touch while it loads (the cycle above); the shell test holds the two together.
  */
 export const SEARCH_HREF = `/runs#${ui.SEARCH_ID}`;
@@ -310,14 +397,15 @@ function sideItem([id, label, glyph], here, extra = null) {
 /**
  * The sidebar (the WorkShell card's `p-wsh-sidebar`): the pi-dispatch mark, Work's items, the System heading, System's
  * items, then its foot: Ask pi (an operator's, where a fleet chat is declared) and the person's menu. An item whose
- * section's page the role may not open is left out, as the pill bar left it out. `parked` is Tasks' badge panel, `add` New
- * task (issue #1358), drawn for an operator on a console that takes changes and for nobody else.
+ * section's page the role may not open is left out, as the pill bar left it out. `nav` is the sidebar's panels (`navParts`): Tasks'
+ * badge, the projects under Projects, and the health dot beside System (issue #1449). `add` is New task (issue #1358), drawn for an
+ * operator on a console that takes changes and for nobody else.
  */
-function sidebarHtml({ here, role, parked, person, ask, add = null }) {
+function sidebarHtml({ here, role, nav, person, ask, add = null }) {
   const item = (entry, extra = null) => (mayOpen(sectionOf(entry[0]).page, role) ? sideItem(entry, here, extra) : null);
-  const work = SIDEBAR.work.map((e) => item(e, e[0] === "tasks" ? parked : null));
+  const work = SIDEBAR.work.map((e) => html`${item(e, e[0] === "tasks" ? nav.parked : null)}${e[0] === "projects" && mayOpen("projects", role) ? nav.projects : null}`);
   const system = SIDEBAR.system.map((e) => item(e));
-  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>${add}<div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
+  return html`<nav class="wf-side" aria-label="Console"><a class="wf-brand" href="${PAGES.overview.path}"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>${add}<div class="wf-nav">${work}</div><div class="wf-navh">${mayOpen("system", role) ? html`<a href="${PAGES.system.path}"${here === "system" ? html` aria-current="page"` : null}>System</a>` : html`<span>System</span>`}${nav.health}</div><div class="wf-nav wf-nav--sys">${system}</div><div class="wf-foot">${ask}${person}</div></nav>`;
 }
 
 /**
@@ -408,21 +496,11 @@ function crumbsHtml(name, here, heading, query = null) {
 }
 
 /**
- * What the runs page's search takes (`run-filter.mjs`, its `q`), as the top line's field says it before sending: letters,
- * digits, inner spaces and `. _ : / # ! -`, at most 200 characters (`maxlength`). Without it, a word with a trailing space
- * or a question mark typed on any page landed on the runs page's refusal; the browser now says the rule instead, and
- * the script trims the words before it sends them. The shell test holds the pattern to the runs page's own rule. Written
- * for the `v` flag a `pattern` is read with, so `/` and `-` are escaped in its classes.
- */
-export const SEARCH_PATTERN = String.raw`[A-Za-z0-9._:\/#!\-](?:[A-Za-z0-9._:\/#! \-]{0,198}[A-Za-z0-9._:\/#!\-])?`;
-export const SEARCH_RULE = "Letters, digits, spaces between words and . _ : / # ! -";
-
-/**
- * The top line (the WorkShell card): the crumbs, a search that opens the runs page with its words (a GET form, so it works
- * without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
+ * The top line (the WorkShell card): the crumbs, the one search over tasks, projects and runs (issue #1449, `search.mjs`: a GET form
+ * whose address opens the page its words lead to, so it works without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
  */
 function toplineHtml({ crumbs, live, readOnly, ask }) {
-  const search = html`<form class="wf-search" action="${PAGES.runs.path}" method="get" role="search">${ui.icon("search", { size: "sm" })}<input type="search" name="q" placeholder="Search runs" aria-label="Search runs" maxlength="200" pattern="${SEARCH_PATTERN}" title="${SEARCH_RULE}"></form>`;
+  const search = html`<form class="wf-search" action="${SEARCH_PATH}" method="get" role="search">${ui.icon("search", { size: "sm" })}<input type="search" name="q" placeholder="Search tasks, projects, runs" aria-label="Search tasks, projects and runs" maxlength="${SEARCH_MAX}"></form>`;
   return html`<div class="wf-top">${crumbs}${search}${live}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${ask}</div>`;
 }
 
@@ -503,9 +581,6 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
   // Each page lights its section's item in the sidebar (`PAGES[name].section`); the fleet chat's page lights Ask pi.
   const here = !mayOpen(name, role) ? null : sectionPageOf(name, ctx?.query);
-  // Drawn on a live page always, so the stream has a panel to fill; elsewhere only when there is a count to show.
-  const count = navParkedHtml(ctx?.data);
-  const parked = meta.live || String(count) !== "" ? html`<span id="${NAV_PARKED_ID}" data-panel>${count}</span>` : null;
   const start = LIVE_STATES.start;
   const glyphs = Object.entries(LIVE_GLYPHS).map(([state, glyph]) => liveGlyph(state, glyph));
   const liveHtml = meta.live ? html`<span id="live-status" class="${start.cls}" role="status" aria-live="polite" title="${start.title}"${dataUnread(ctx?.data, name, role) ? html` data-unread` : null}><span class="dot"></span>${glyphs}<span data-live-word>${start.word}</span></span>` : null;
@@ -539,7 +614,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
-${sidebarHtml({ here, role, parked, person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
+${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
 ${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${greeting ?? heading}</h1>` : html`<div class="wf-head__title"><h1>${greeting ?? heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>`}
@@ -560,9 +635,10 @@ ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label
  * it). `sub` is the line under the title (the ErrorPage card's "The console could not find what this address points
  * to."), drawn only with a head. `name` is the body's `data-page`, which the script and the page's stylesheet read.
  * `here` marks a section's item current where the page stands for one (the run-id 404 is a run's page, which counts as
- * Runs as the run detail does); by default none is.
+ * Runs as the run detail does); by default none is. `data` holds what the sidebar's numbers stand on where they are known without a
+ * read (issue #1449): an error page draws what the console already has, and never waits for the fleet.
  */
-export function frameHtml({ name, title, sub = null, theme = null, session = null, readOnly = false, nav = false, skip = "Skip to content", titleShown = true, here = null, restart = null }, inner) {
+export function frameHtml({ name, title, sub = null, theme = null, session = null, readOnly = false, nav = false, skip = "Skip to content", titleShown = true, here = null, restart = null, data = null }, inner) {
   const signedIn = nav && session !== null && typeof session === "object";
   const role = roleOf(session);
   // Issue #845: the restart banner on a page with navigation only, never one an anonymous visitor is shown.
@@ -574,7 +650,7 @@ export function frameHtml({ name, title, sub = null, theme = null, session = nul
     const body = html`<a class="skip" href="#main">${skip}</a>
 ${SPRITE}
 <div class="wf">
-${sidebarHtml({ here: current, role, parked: null, person: personMenuHtml({ session, role, theme }), ask: null, add: role === "operator" && !readOnly ? newTaskLink() : null })}
+${sidebarHtml({ here: current, role, nav: navParts(data, role, false), person: personMenuHtml({ session, role, theme }), ask: null, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: Boolean(readOnly), ask: null })}
 ${head}

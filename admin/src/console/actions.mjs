@@ -940,12 +940,13 @@ export const TRIGGER_FORM = "this form";
  * given, is the bar's lines in place of the planner's (the same words, with markup: a change's values in bold), and
  * `unchanged(plan)` what the no-change bar says beyond `UNCHANGED` (`{ unchanged, unchangedHtml }`).
  */
-function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false, after = null, keep = null }) {
+function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false, after = null, keep = null, movesTask = false }) {
   return {
     name,
     kind,
     paid: false,
     bulk: false,
+    ...(movesTask && { movesTask }),
     needs: FILE_NEEDS,
     async preview(body, ctx) {
       const resolverPaths = privateResolvers ? resolverPathsOf(ctx, body, name.endsWith("-add")) : [];
@@ -1454,6 +1455,7 @@ const configActions = [
   fileAction({
     name: "project-add",
     kind: "project-add",
+    movesTask: true,
     build: (body, ctx) => ctx.a.plans.planProjectAdd({ params: { id: str(body, "id", { required: true, max: 64 }), name: str(body, "name"), members: membersOf(body, true) }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
@@ -1461,6 +1463,7 @@ const configActions = [
   optOutEndAction(fileAction({
     name: "project-edit",
     kind: "project-edit",
+    movesTask: true,
     build: (body, ctx) => {
       // A sent empty name removes it (the tool's rule); an absent one keeps it.
       const name = body.name === "" ? "" : str(body, "name");
@@ -1494,6 +1497,7 @@ const configActions = [
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
+    movesTask: true,
     build: (body, ctx) => ctx.a.plans.planProjectDelete({ id: str(body, "id", { required: true, max: 64 }), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
@@ -5206,6 +5210,7 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
  * question reads are dropped (`forgetQuestions`) and so are the live hub's kept page loads (`forget`), so the redraw that
  * follows (`tickHub`) and the page the browser reloads count the question as its record now stands, on every page. Issue
  * #1357: after a cancel or a start (`movesTask`) the lanes are (`forgetLanes`), so the task's card moves with its job.
+ * So they are after a change to the projects file, which says whose each task is.
  */
 function forgetKept(deps, what) {
   try {
@@ -5220,8 +5225,17 @@ function forgetKept(deps, what) {
   }
 }
 
-/** Ask the live hub for a tick now, so open tabs show the change; a hub that fails is the hub's own business. */
+/**
+ * Ask the live hub for a tick now, so open tabs show the change; a hub that fails is the hub's own business. What the sidebar says is dropped
+ * first, after any change (issue #1449): a project comes and goes by more ways than its own form (a starter, an Undo), and a page drawn
+ * once would list one that is gone until its next load. It costs one count, worked out again by the first page that asks.
+ */
 function tickHub(deps) {
+  try {
+    deps.actionDeps?.fleet?.forgetNeeds?.();
+  } catch {
+    // it runs out within NEEDS_COUNT_KEEP_MS anyway
+  }
   try {
     const t = deps.hub?.tick?.();
     if (t && typeof t.catch === "function") t.catch(() => {});

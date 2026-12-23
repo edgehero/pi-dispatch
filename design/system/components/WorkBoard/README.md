@@ -3,7 +3,7 @@ Tasks: one board of every task across the projects, in #1309's lanes, with one t
 **Built (#1357)**, at `/tasks`. Not yet in the console: a change in two repositories as one card (#1319), the launch mark (#1310), and who opened or reviews a pull request. A run whose skill declares no steps shows the phases pi named.
 
 **How a person uses it.**
-- **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. Filters: project, and who works on it (pi or people).
+- **Views**: Board, List and Timeline, which opens Projects > Timeline at its own address. The search beside them (#1449) finds a task by its number or, for an operator, a word of its title, in the lanes and in the list, and is kept in the address. Filters: project, and who works on it (pi or people).
 - **Lanes**: In line, Working, Needs you, In review, Ready to merge, and Done folded. Each lane says in a line what it means.
 - **A card** shows the project, the reference, the title, one sentence of what happens now, a step bar while pi works, its time in the lane, and where its model was drawn: a plan, or its dollar limit on OpenRouter; what it used shows once the run ends, in that unit (a plan&#39;s share, or dollars paid). Needs you cards are the Needs you item (WorkNeedsYou) at lane size: the question, pi's suggestion, what it blocks and at most two choices. Ready to merge offers Merge: merging is a person's.
 - **A task whose request its council has** (#1240) stays in Needs you, last, and says so in place of asking. The lane's number is of the tasks only a person can move, and its line says the others: "Tasks waiting for a person, and 3 with a council". Home's strip and a project's board count the same way, so they agree with the one number of what needs you.

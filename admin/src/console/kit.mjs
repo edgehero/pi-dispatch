@@ -61,7 +61,7 @@ const ICONS = new Set(ICON_NAMES);
  * page's panels and every id the script names in a `getElementById("...")` is refused (listed here, the sprite's, or
  * one of the families below), and each one listed here is still one of those.
  */
-export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "tip", "wrap", "graph", "root", "insights-tips", "graph-nodes", "q", "transcript", "wf-dlg-t"]);
+export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "tip", "wrap", "graph", "root", "insights-tips", "graph-nodes", "q", "transcript", "wf-dlg-t"]);
 
 /**
  * The runs search field's id (the RunsScreen card's search pill): the top bar's Search button links to `/runs#q`
@@ -995,14 +995,14 @@ export function seg(items, { label }) {
  * A search pill (the RunsScreen and ErrorPage cards'): the search icon and a search field in one pill, the field named
  * by `label` in visually hidden text inside the `<label>`. `id` is the field's: `SEARCH_ID` for the runs search (the one
  * reserved id a helper may write, see there), else any kit id. `name` is its query parameter and `value` what it holds
- * (null for none). The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground
+ * (null for none); without an `id` the label around the field names it alone. The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground
  * would draw a second field inside the pill.
  */
-export function searchPill({ id, name, value = null, label = "Search runs", placeholder = "Repository, target or job id" }) {
-  const fid = id === SEARCH_ID ? id : idOf(id, "searchPill");
+export function searchPill({ id = null, name, value = null, max = null, label = "Search runs", placeholder = "Repository, target or job id" }) {
+  const fid = id === SEARCH_ID || id === null ? id : idOf(id, "searchPill");
   if (typeof name !== "string" || !FIELD_NAME_RE.test(name)) throw new RangeError(`kit.searchPill: a field's name is a query parameter, not ${JSON.stringify(name)}`);
   if (!given(label)) throw new TypeError("kit.searchPill: a search field is named");
-  return html`<label class="search">${icon("search")}<span class="sr">${label}</span><input id="${fid}" type="search" name="${name}"${value === null ? null : html` value="${value}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`} autocomplete="off" spellcheck="false"></label>`;
+  return html`<label class="search">${icon("search")}<span class="sr">${label}</span><input${fid === null ? null : html` id="${fid}"`} type="search" name="${name}"${value === null ? null : html` value="${value}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${max === null ? null : html` maxlength="${max}"`} autocomplete="off" spellcheck="false"></label>`;
 }
 
 /**

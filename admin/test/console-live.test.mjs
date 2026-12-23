@@ -2436,7 +2436,7 @@ test("integration: every real page renders through the server, and a real live s
       // The Zero touch page draws its rate card alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
       if (name === "zero-touch" && id.startsWith("p-zt-") && id !== "p-zt-rate") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) ? "span" : ["p-wt-head", "p-wco-head"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.

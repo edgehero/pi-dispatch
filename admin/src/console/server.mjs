@@ -105,6 +105,8 @@ import { STATE_VERSION, stateOf as defaultStateOf } from "./live.mjs";
 import { RUN_ID_RE } from "./panels.mjs";
 import { getWatchTrace } from "./watch.mjs";
 import { getRun, resolveRunPath } from "./run-api.mjs";
+import { SEARCH_PATH, resolveSearch, searchWords } from "./search.mjs";
+import { pageHref } from "./kit.mjs";
 import { parseRunPath, RUN_PATH_PREFIX, RUN_PATH_QUERY_REFUSAL } from "./run-path.mjs";
 import { parseRunFilter } from "../run-filter.mjs";
 import { getForkPoints } from "./fork-api.mjs";
@@ -277,7 +279,7 @@ function sendFailure(ctx, status, sentence, { headers = {}, page = null } = {}) 
   const session = ctx.session ? { name: ctx.session.name, role: ctx.session.role, ...(ctx.session.deviceHash ? { remembered: deviceIdOf(ctx.session.deviceHash) } : {}) } : ctx.peek ? peekForNav(deps, req) : null;
   let out;
   try {
-    out = deps.errorPage({ ...page, kind, status, sentence, theme: themeOf(req.headers.cookie), session, readOnly: Boolean(deps.config?.readOnly), restart: session ? restartNoticeOf(deps) : null });
+    out = deps.errorPage({ ...page, kind, status, sentence, theme: themeOf(req.headers.cookie), session, readOnly: Boolean(deps.config?.readOnly), restart: session ? restartNoticeOf(deps) : null, data: session ? keptNavOf(deps) : null });
   } catch (e) {
     deps.log?.(`console: the ${kind} error page could not be drawn (${e?.name ?? "error"}), so the refusal went as JSON`);
     return sendError(res, status, sentence, headers);
@@ -292,6 +294,19 @@ function sendFailure(ctx, status, sentence, { headers = {}, page = null } = {}) 
 function restartNoticeOf(deps) {
   try {
     return deps.restartNotice?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the sidebar of a refusal's page may say (issue #1449): the numbers the fleet reader last worked out for a page (`keptCount`), or
+ * null. Never a read: a refusal is answered at once, also while Valkey is not.
+ */
+function keptNavOf(deps) {
+  try {
+    const parkedCount = deps.pageDeps?.fleet?.keptCount?.() ?? null;
+    return parkedCount === null ? null : { parkedCount };
   } catch {
     return null;
   }
@@ -1249,6 +1264,19 @@ async function getRunPath(ctx) {
   return sendFailure(ctx, status, said.sentence, { page: { kind: "no-run", target: parsed.target } });
 }
 
+/**
+ * The top line's search (issue #1449, `search.mjs`): a 303 to the page its words lead to. It draws nothing and says nothing of what was
+ * found or why, for any role. Every address is built from the page table and its query encoded, so no words leave the console. No words
+ * open Tasks; words it does not take, or any other parameter, are the 400 every page gives.
+ */
+async function getSearch(ctx) {
+  const given = ctx.searchParams.getAll("q");
+  const got = [...ctx.searchParams.keys()].some((key) => key !== "q") || given.length > 1 ? { refusal: "a search takes one parameter, q" } : searchWords(given[0] ?? "");
+  if (got.refusal) return sendFailure(ctx, 400, got.refusal, { page: { kind: "bad-query", sentence: got.refusal, page: "tasks" } });
+  const to = got.words === null ? { page: "tasks", query: null } : await resolveSearch(ctx.deps.pageDeps?.fleet ?? null, got.words, ctx.session.role);
+  return redirect(ctx.res, pageHref(realPages.PAGES, to.page, to.query));
+}
+
 /** One GET route per screen, from the pages' own table, so a screen cannot exist without its auth. */
 function pageRoutes(PAGES) {
   // Issue #1259: a page whose path carries its subject is matched by its pattern (`lookupRoute`), after every fixed path.
@@ -1351,6 +1379,7 @@ export const ROUTES = Object.freeze([
   // Issue #882: a run's short link, the one route matched by its prefix (`lookupRoute`), never an exact path: the
   // repository and the number are the path itself. `/run` with `?id=` stays the run page's own exact route.
   { method: "GET", path: RUN_PATH_PREFIX, prefix: true, auth: "viewer", write: false, handler: getRunPath },
+  { method: "GET", path: SEARCH_PATH, auth: "viewer", write: false, handler: getSearch },
   ...CHAT_ROUTES,
   // Issue #1193: a subscription's sign-in from the browser, an operator's on a console with host setup.
   ...SETUP_LOGIN_ROUTES,

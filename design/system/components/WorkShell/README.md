@@ -1,9 +1,12 @@
 The one shell every page uses, and the parts pages are built from: the sidebar, the person menu, actions, the filter row, facts, steps and folds, status marks, the ? of a card head, lanes, a task card, and the rules for building a page.
 
-**Built (#1356, #1325).** Every page of the console is drawn in this shell. Its status marks, the ? of a card head and its rule for a time came with #1325.
+**Built (#1356, #1325, #1449).** Every page of the console is drawn in this shell. Its status marks, the ? of a card head and its rule for a time came with #1325; the projects, the health dot and the one search with #1449.
 
 **How a person uses it.**
 - **The sidebar**: New task, Home, Tasks, Projects, Automations, then System (Runs, Fleet, Spend, Settings) with one health dot, Ask pi and the person. No pill bar, no section tabs as navigation, no Simple or Full switch.
+- **The projects** (#1449): every project of the projects file under Projects, in the file's order, each with its open tasks (the lanes before Done); 0 where it has none, a floor (5+) where the lanes were read in part, ? where they were not. A name too long for its row ends in an ellipsis. A projects file that could not be read is one line in their place.
+- **The health dot** (#1449): how many things are wrong with the machines, the number Home says, and it opens System. A read that failed makes it a floor (3+ problems). With none, and everything read, there is no dot.
+- **The search** (#1449): one field for tasks, projects and runs. A run's id, a project's id or name and a task's number (acme/web#12, or a number only one task has) open that page; other words open Tasks as a list of what they find, with the projects of that name and the same search on Runs in a line under it. A viewer finds a task by its number alone.
 - **The person**: the sidebar's foot opens a menu: who is signed in, as what and since when, whether this browser is remembered (a ring round the avatar), the theme and Sign out. After a fresh sign-in the shell offers once to remember the browser. A read-only console says so beside Live and in a banner under each head; a viewer reads, with no New task, no Ask pi, no action buttons and the operator-only pages left out.
 - **Actions**: one primary a page; every write shows its preview first.
 - **The filter row**: under the head of a page that lists runs or tasks, a search, the projects with the runs that ended in the last 24 hours, the outcome and the page's other selects, and Apply, kept in the address; on a phone Runs keeps the search and folds the rest behind Filters. Drawn here on the canvas, where a page puts it.
@@ -14,7 +17,7 @@ The one shell every page uses, and the parts pages are built from: the sidebar, 
 
 **Panels.** `p-wsh-sidebar`, `p-wsh-person`, `p-wsh-actions`, `p-wsh-filters`, `p-wsh-facts`, `p-wsh-marks`, `p-wsh-help`, `p-wsh-lanes`, `p-wsh-task`, `p-wsh-rules`.
 
-**The server provides.** Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot.
+**The server provides.** Each part draws what its page reads. The shell itself reads the session (name, role, whether this browser is remembered, and when it signed in, which #1356 adds), the projects file and the work lanes for the sidebar's list, the Parked count for the Tasks badge, and the machines' problems for the health dot; all three are one read, kept for a moment, so no page reads more for them (#1449).
 
 **Why it works this way.** One shell and one kit keep forty pages alike, and let a builder check a page against its card part by part. It replaces the Components group's Shell card and the pill bar #1257 drew.
 

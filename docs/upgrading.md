@@ -1519,6 +1519,16 @@ Release numbers come from the git tags.
 | Mixed versions | While any live worker is of an earlier release, a venue does not choose the machine, and no machine is said to be unable to run one. Labels are judged all the same: such a worker holds none. Follow-ups, drive starts and reviews go on the shared queue until then. An earlier receiver places a job by neither. **A machine that was off during the upgrade and returns with its old worker** does not see what the others already put on a machine's own queue: it looks on the shared queue alone, finds nothing, and can start that follow-up, drive start or review again, paid twice. Upgrade it before its worker starts. If it did start, stop it, upgrade it, and cancel the second run where a task has two. |
 | Rolling back | Take `run.requires` out of the triggers file first, and let the jobs that carry labels finish or cancel them: an earlier release does not load such a file and holds such a job. Let the follow-ups, drive starts and reviews waiting on a machine's own queue finish too: an earlier worker looks for them on the shared queue alone, does not find them and may start them again. |
 
+#### Projects, problems and one search in the console (#1449)
+
+Nothing stored moves: the console reads what it read, so the order of the upgrade does not change.
+
+| What | What changed |
+|---|---|
+| The search in the top line | It goes to `/search` and opens the run, the project or the task you name, or Tasks with your words. It used to open Runs with them. A saved address `/runs?q=` works as before. |
+| `/search` | A NEW address, for every role that may read the console. If a proxy in front of the console lets named paths through, add it. |
+| `/tasks?q=` | A NEW parameter: the words the board is searched for. |
+
 #### A set of questions (#1566)
 
 | Stored state | What changes and how to move it |
