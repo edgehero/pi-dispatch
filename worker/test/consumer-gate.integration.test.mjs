@@ -91,6 +91,51 @@ test("a job that ends during the hold takes no next one with it", { skip }, asyn
 	} finally { await b.close(); }
 });
 
+/** Slow every answer that brings a job, so that a hold can begin while one is on its way to the worker. */
+function slowTake(w, ms = 80) {
+	const real = w.nextJobFromJobData;
+	const seen = { taken: 0 };
+	w.nextJobFromJobData = async function (data, ...rest) {
+		if (data) { seen.taken++; await wait(ms); }
+		return real.call(this, data, ...rest);
+	};
+	return seen;
+}
+
+test("a job whose fetch was under way when the hold began is started, not left with a lock nothing renews", { skip }, async () => {
+	const b = await bench(3);
+	try {
+		await wait(100);
+		const seen = slowTake(b.w);
+		await b.add("taken");
+		await until(() => seen.taken === 1);
+		b.supervisor.hold("disk");
+		await b.add("held");
+		await until(() => b.started.includes("taken"), 2_000);
+		await until(async () => (await (await b.q.getJob("taken")).getState()) === "completed");
+		await wait(500);
+		assert.deepEqual(b.started, ["taken"], "the job it had goes on, the next one waits");
+		b.supervisor.release("disk");
+		await until(() => b.started.includes("held"));
+	} finally { await b.close(); }
+});
+
+test("a job that another one's end brought along as the hold began is started too, whatever ended beside it", { skip }, async () => {
+	const b = await bench(2);
+	try {
+		for (const id of ["one", "two"]) await b.add(id, { long: true });
+		await until(() => b.ends.size === 2);
+		await b.add("brought");
+		const seen = slowTake(b.w, 400);
+		b.ends.get("one")();
+		await until(() => seen.taken === 1);
+		b.supervisor.hold("disk");
+		// The loop asks for a job for this free place, and waits at the gate while "brought" is still on its way.
+		b.ends.get("two")();
+		await until(() => b.started.includes("brought"), 2_000);
+	} finally { await b.close(); }
+});
+
 test("a stop during a hold ends the worker, and takes no job", { skip }, async () => {
 	const b = await bench();
 	b.supervisor.hold("disk");

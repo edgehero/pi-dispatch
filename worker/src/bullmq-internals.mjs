@@ -82,6 +82,10 @@ export function observeConsumer(worker, events) {
  * job while it is shut (the fetch that was already blocked when it shut, whose marker costs another host one drain delay
  * at most, since `waitForJob` answers 0 at its own timeout and the fetch is then made), and `processJob`'s
  * `fetchNextCallback` says no, so a job that ends takes no next one with it. `end()` opens it for good, for a stop.
+ *
+ * A fetch that waits at the gate is `worker.waiting`, as one that blocks in `waitForJob` is: the main loop reads that field to
+ * go on with the jobs it already has. Without it, a job whose fetch was under way when the gate shut stayed active and
+ * never started: the loop had asked for a second one at once, and waited for that alone. An open gate awaits nothing.
  */
 export function gateConsumer(worker) {
 	let shut = false;
@@ -92,12 +96,12 @@ export function gateConsumer(worker) {
 		waiting = [];
 		for (const go of all) go();
 	};
-	const passed = async () => {
-		while (shut && !ended) await new Promise((resolve) => waiting.push(resolve));
-	};
 	const { _getNextJob: next, moveToActive: take, processJob: run } = worker;
 	if (typeof next === "function") worker._getNextJob = async function (...args) {
-		await passed();
+		while (shut && !ended) {
+			this.waiting = new Promise((resolve) => waiting.push(resolve));
+			try { await this.waiting; } finally { this.waiting = null; }
+		}
 		return next.apply(this, args);
 	};
 	if (typeof take === "function") worker.moveToActive = async function (...args) {
