@@ -768,19 +768,22 @@ test("recordRun fires and the InfraRetry still propagates (retryable, not Unreco
 	assert.ok(calls[0].error instanceof InfraRetry, "recordRun.error is the InfraRetry");
 });
 
-test("the last attempt alone is asked whether its machine lost it, before anything says that the job ended (#1422)", { skip }, async () => {
+test("an attempt its machine lost is asked about before anything says that the job ended, an earlier one too where nobody saw its container end (#1422)", { skip }, async () => {
 	const { isFinalOutcome } = await import("../src/inbox-settle.mjs");
 	for (const [made, container, says, want] of [
-		[0, async () => ({ code: 125, aborted: false, detached: true }), { cause: "disk-full" }, { asked: [], final: false }],
-		[1, async () => ({ code: 125, aborted: false, detached: true }), { cause: "disk-full" }, { asked: [["container-detached", { asked: true }]], final: false }],
-		[1, async () => ({ code: 125, aborted: false, detached: true }), null, { asked: [["container-detached", { asked: true }]], final: true }],
-		[1, null, { cause: "disk-full" }, { asked: [["container-never-started", { asked: false }]], final: false }],
+		[0, async () => ({ code: 125, aborted: false, detached: true }), { cause: "disk-full" }, { asked: [["container-detached", { asked: true }]], final: false, discarded: true, waits: true, noted: false }],
+		[0, async () => ({ code: 125, aborted: false, detached: true }), null, { asked: [["container-detached", { asked: true }]], final: false, discarded: false, waits: "the queue's", noted: true }],
+		[0, null, { cause: "disk-full" }, { asked: [], final: false, discarded: false, waits: "the queue's", noted: true }],
+		[1, async () => ({ code: 125, aborted: false, detached: true }), { cause: "disk-full" }, { asked: [["container-detached", { asked: true }]], final: false, discarded: false, waits: true, noted: false }],
+		[1, async () => ({ code: 125, aborted: false, detached: true }), null, { asked: [["container-detached", { asked: true }]], final: true, discarded: false, waits: false, noted: false }],
+		[1, null, { cause: "disk-full" }, { asked: [["container-never-started", { asked: false }]], final: false, discarded: false, waits: true, noted: false }],
 	]) {
 		const asked = [], records = [];
-		const job = { ...fakeJob(), attemptsMade: made, opts: { attempts: 2 } };
+		let discarded = false, noted = false, thrown;
+		const job = { ...fakeJob(), attemptsMade: made, opts: { attempts: 2, backoff: { type: "fixed", delay: 60_000 } }, discard: () => { discarded = true; } };
 		const processor = mod.makeProcessor({
 			cancelJob: () => {}, stopContainer: () => {},
-			redis: { async incr() { return 1; }, async expire() {}, async decr() {} },
+			redis: { async incr() { return 1; }, async expire() {}, async decr() {}, multi() { noted = true; throw new Error("not here"); } },
 			getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, concurrency: 3 }),
 			timeoutMs: 100000,
 			recordRun: ({ error }) => records.push(isFinalOutcome({ job, error })),
@@ -791,8 +794,8 @@ test("the last attempt alone is asked whether its machine lost it, before anythi
 				hostWait: async (_job, error, options) => { assert.equal(records.length, 0); asked.push([error.reason, options]); return says; },
 			},
 		});
-		await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => e instanceof InfraRetry);
-		assert.deepEqual({ asked, final: records[0] }, want);
+		await assert.rejects(() => processor(job, "tok", new AbortController().signal), (e) => { thrown = e; return e instanceof InfraRetry; });
+		assert.deepEqual({ asked, final: records[0], discarded, waits: made === 0 && thrown.hostWait === undefined ? "the queue's" : Boolean(thrown.hostWait), noted }, want);
 	}
 });
 

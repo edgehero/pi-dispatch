@@ -77,3 +77,24 @@ test("pi-dispatch cancel ends the wait: the job runs no more, whenever its machi
 		assert.match(err.join(""), /job b is failed — nothing to cancel/);
 	} finally { await b.close(); }
 });
+
+test("a first attempt the processor called off is retried by the queue no more, and once by its machine", { skip }, async () => {
+	const b = await bench();
+	try {
+		await b.w.close();
+		let starts = 0;
+		b.w = new (await import("bullmq")).Worker(b.name, async (job) => { if (++starts > 1) return; job.discard(); throw Object.assign(new Error("gone"), { name: "InfraRetry", reason: "container-detached", exitCode: 125, budgetReserved: true }); }, { connection: parseConnection(url), autorun: false, drainDelay: 0.2 });
+		b.w.on("error", () => {});
+		const lost = new Promise((resolve) => b.w.once("failed", async (job, err) => resolve([Boolean(job.finishedOn), await b.outage.adopt(job, err)])));
+		const job = await b.q.add("local", { kind: "local", folder: "/x" }, { jobId: "c", attempts: 2 });
+		b.keys.add(lostClaimKey(b.name, job));
+		void b.w.run();
+		assert.deepEqual(await lost, [true, true]);
+		assert.equal(await jobStateNow(b.q, job), "waiting");
+		assert.equal(starts, 1);
+		const done = new Promise((resolve) => b.w.once("completed", resolve));
+		await b.well();
+		await done;
+		assert.deepEqual([starts, (await b.q.getJob("c")).attemptsMade], [2, 2]);
+	} finally { await b.close(); }
+});
