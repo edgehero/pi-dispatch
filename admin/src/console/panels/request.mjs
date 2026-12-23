@@ -24,6 +24,7 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionSetForm } from "../question-set-part.mjs";
+import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
@@ -183,8 +184,13 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   const kept = own(view.data?.requestImages, p.jobId);
   // Each question's images as this console draws them (#1405), from the files the run that asked kept.
   const drawn = questions.map((q) => (Array.isArray(q.details) ? { ...q, details: requestDetailsOf({ details: q.details, imagesHost }, { run: p.jobId, kept }) } : q));
-  return questionSetForm(drawn, { ...base, run: p.jobId, beside: councilBeside(item.council, item.asked.labelOf) });
+  return questionSetForm(drawn, { ...base, run: p.jobId, project: keepFor(p), beside: councilBeside(item.council, item.asked.labelOf) });
 }
+
+/** The project an answer to question `p` can be kept for (issue #1568), or null: its item is in one, and its question is on record. */
+const keepFor = (p) => (typeof p.project === "string" && typeof p.target === "string" && typeof p.question?.id === "string" && p.question.options !== "approve-decline" ? p.project : null);
+/** The box that keeps it, for the form of one question. */
+const keepOne = (p) => (keepFor(p) === null ? null : keepBox(p.project, false));
 
 /** The form of one question that offers choices, in either mode: a row for each, and one for the person's own words (issue #1566). */
 const choicesForm = (rows, item, base) => ui.requestForm({ ...base, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested: item.asked.suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] });
@@ -195,7 +201,7 @@ function formOf(p, item, view, { id, draft = null, drew }) {
   const limits = own(view.data?.parkedChecks, p.jobId);
   const hidden = [["jobId", p.jobId], ...(draft === null ? [] : [["draftRunId", draft.meta.draftRunId], ["draftDigest", draft.digest]])];
   const keeps = !approval && Boolean(view.data?.answerer?.rules?.length) && typeof p.project === "string" && changesOffered(view);
-  const extra = keeps ? html`<label class="wf-check"><input type="checkbox" data-keep-standing> ${REQUEST_WORDS.keep}</label>` : null;
+  const extra = html`${approval ? null : keepOne(p)}${keeps ? html`<label class="wf-check"><input type="checkbox" data-keep-standing> ${REQUEST_WORDS.keep}</label>` : null}`;
   const rows = optionsOf(p, item, view, limits);
   const suggested = item.asked.suggested;
   let form;
@@ -220,10 +226,11 @@ function freshForm(p, item, view, id, drew) {
   const q = p.question;
   const hidden = [["questionId", q.id], ["generation", q.generation, "int"]];
   const base = { action: "question-answer", id, hidden, after: REQUEST_WORDS.fresh };
+  const extra = keepOne(p);
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);
-    if (rows.length === 0) return html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>${ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: REQUEST_WORDS.answer, placeholder: "Write your answer", rows: 3, required: true }] })}`;
-    return choicesForm(rows, item, base);
+    if (rows.length === 0) return html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>${ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: REQUEST_WORDS.answer, placeholder: "Write your answer", rows: 3, required: true }] })}`;
+    return choicesForm(rows, item, { ...base, extra });
   }
   if (q.options === "approve-decline") {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
@@ -231,7 +238,7 @@ function freshForm(p, item, view, id, drew) {
   }
   const set = setForm(p, item, view, { ...base, drew });
   if (set !== null) return set;
-  return ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
+  return ui.requestForm({ ...base, extra, submit: REQUEST_WORDS.send, words: [{ label: "Your answer", placeholder: "Write your answer", rows: 3, required: true }] });
 }
 
 /** Withdraw a question (#917, `question-withdraw`): a person says its item needs it no more. For any with an open record. */

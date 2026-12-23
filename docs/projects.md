@@ -206,6 +206,8 @@ Which projects keep each host busy shows in the capacity report: its projects by
   bill one project's work to another. A resolved folder in no project is fine.
 - Paths and repo names match case-sensitively. On macOS, `/SRV/x` does not match a member `/srv/x`, even though the
   file system treats them as one folder.
+- What a person keeps [for the whole project](questions.md#an-answer-for-the-whole-project) goes by the project's id: a new display name
+  changes nothing, and a project with a new id starts without it.
 - A forge member names a forge kind, not an instance. Two hosts that point one forge kind at two different servers
   still put `github:acme/web` in one project.
 

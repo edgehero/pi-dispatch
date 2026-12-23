@@ -59,7 +59,7 @@ import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
-import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
+import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1914,6 +1914,8 @@ const DRAW = {
   ...QUESTION_SET_DRAW,
   // And what a council that voted on each of them says, on its own page and beside each question.
   ...COUNCIL_SET_DRAW,
+  // Issue #1568: the same with the box under What stays settled ticked, so the answers are kept for the whole project.
+  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
   ...FINISH_DRAW,
@@ -1928,6 +1930,10 @@ const DRAW = {
   "task-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
     return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
+  "project-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
+    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-proj-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
   },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.

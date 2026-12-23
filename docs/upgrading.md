@@ -1462,15 +1462,18 @@ A later run of the same issue or pull request can no longer ask what a person an
 answered, except an approve or decline on a pull request. Let such a skill read `settled` in `/job/event.json` first, or say in `changed` what
 is new.
 
+A person can keep an answer [for the whole project](questions.md#an-answer-for-the-whole-project) with a box beside it that is off each time. Until somebody ticks one
+nothing is kept for a project. From then on its runs without an issue, a schedule's and those on a folder among them, get a `settled` list and its section in the prompt too.
+
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. |
+| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. NEW `work:sp:<project id>`, the same list for a project, written by the console alone. |
 | `run:question:q:*` | No version moves. A question's private request may gain `changed`, on the question or on one of a set. An earlier release reads the record and does not show the line. |
 | Job input | `/job/event.json` gains `settled` where something is settled on the item, for a review too, and the prompt of a flow's run a section that quotes it. Both are byte for byte what they were where nothing is. |
 | Job environment | New `PI_REQUEST_SETTLED`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and asks as it did; a worker of an earlier release writes none, and a new image then refuses nothing. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
-| Audit log | One new action, `settled-drop`. |
-| Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
-| Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
+| Audit log | Two new actions, `settled-drop` and `settled-project-drop`. The row of an answer does not say whether it was kept for its project; the project's Settings do. |
+| Mixed versions | An answer taken by a worker of an earlier release is not settled. A worker of an earlier release does not read what is kept for a project, so its runs may ask it: upgrade every worker before you tick the box. Nothing else differs. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:s:*` or `work:sp:*`, and the keys expire. |
 
 #### A task has a finish line, and reviews judge by it (#1568)
 

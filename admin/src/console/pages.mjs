@@ -65,7 +65,7 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { councilCostOf } from "@edgehero/pi-dispatch/council-cost";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
-import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
+import { projectTitle, projectDescription, projectSpend, projectRuns, projectSize, projectLoads, projectMembers, projectSizing, projectRecent, projectDefaults, projectSettled, projectAllocation, projectLimits, projectBundle, projectTriggers, projectDelete } from "./panels/project.mjs";
 // Issue #1359: Check an event, the WorkEventCheck card.
 import { MAP_LAYOUT, MAP_PANELS, mapHead, mapLayoutOf } from "./panels/automation-map.mjs";
 import { eventCheckDelivery, eventCheckFile, eventCheckForm, eventCheckHead, eventCheckMeet, eventCheckNever, eventCheckOthers, eventCheckResult, eventCheckViewer } from "./panels/event-check.mjs";
@@ -108,6 +108,7 @@ import { SPEND_PANELS, SPEND_LAYOUTS, spendControls, spendTabs, spendTabsRow, sp
 import { TRIGGER_STEPS_PLACES, skillOpened, skillsHeadline, skillsList, skillsToFix, skillsWhere } from "./panels/skills.mjs";
 import { COUNCIL_ID_RE, councilIdOfRow, councilsForAgent } from "../council-view.mjs";
 import { councilCount, councilCrumb, councilEnd, councilHeadline, councilJob, councilKnew, councilList, councilNow, councilRecords, councilRequest, councilTitle, councilVotes } from "./panels/council.mjs";
+import { projectOfItem } from "./project-keep.mjs";
 import { projectSkillsView, skillMembersOf, skillsForAgent, triggerMembers } from "../skills-view.mjs";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
@@ -380,7 +381,7 @@ const PAGE_PANELS = Object.freeze({
   updates: [["p-up-problems", updatesProblems], ["p-up-jobs", updatesJobs], ["p-up-hosts", updatesHosts], ["p-up-backup", updatesBackup], ["p-up-how", updatesHow], ["p-up-recent", updatesRecent]],
   devices: [["p-dev-this", devicesThis], ["p-dev-list", devicesList], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-connection-problems", connectionsProblems], ["p-provider-keys", connectionsProviderKeys], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-subscription-auth", connectionsSubscriptionAuth], ["p-notify", connectionsNotify], ["p-mcp", connectionsMcp], ["p-env", connectionsEnvironment], ["p-packages", connectionsPackages]],
-  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
+  project: [["p-proj-spend", projectSpend], ["p-proj-runs", projectRuns], ["p-proj-size", projectSize], ["p-proj-council", projectCouncil], ["p-proj-loads", projectLoads], ["p-proj-members", projectMembers], ["p-proj-sizing", projectSizing], ["p-proj-recent", projectRecent], ["p-proj-defaults", projectDefaults], ["p-proj-settled", projectSettled], ["p-proj-alloc", projectAllocation], ["p-proj-limits", projectLimits], ["p-proj-bundle", projectBundle], ["p-proj-triggers", projectTriggers], ["p-proj-delete", projectDelete]],
   // Issue #1359 (`panels/event-check.mjs`): the event and its answer's three panels, what never takes effect, a whole file, what a
   // real delivery must also pass, and what a viewer has.
   // Issue #1359 (`panels/automation-map.mjs`): the map or its list, the key, the selected rule, what the map finds, what it does
@@ -533,7 +534,7 @@ const PAGE_LAYOUT = Object.freeze({
   "zero-touch": [{ cls: "cards-4 zt-kpis", items: ["p-zt-rate", "p-zt-streak", "p-zt-wait", "p-zt-handled"] }, { cls: "cols zt-layout", items: [{ cls: "stack zt-main", items: ["p-zt-projects", "p-zt-questions"] }, { cls: "stack zt-side", items: ["p-zt-causes", "p-zt-fixes"] }] }],
   updates: [{ cls: "stack", items: ["p-up-problems"] }, { cls: "cols updates-layout", items: [{ cls: "stack", items: ["p-up-jobs", "p-up-hosts", "p-up-backup"] }, { cls: "stack", items: ["p-up-how", "p-up-recent"] }] }],
   connections: [{ cls: "stack", items: ["p-connection-problems"] }, { cls: "cols connections-layout", items: [{ cls: "stack", items: ["p-provider-keys", "p-forges", "p-egress", "p-endpoints", "p-private-endpoints", "p-subscription-auth"] }, { cls: "stack", items: ["p-notify", "p-mcp", "p-env", "p-packages"] }] }],
-  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
+  project: [{ cls: "cards-3 project-kpis", items: ["p-proj-spend", "p-proj-runs", "p-proj-size"] }, { cls: "cols project-layout", items: [{ cls: "stack", items: ["p-proj-council", "p-proj-loads", "p-proj-members", "p-proj-sizing", "p-proj-recent"] }, { cls: "stack", items: ["p-proj-defaults", "p-proj-settled", "p-proj-alloc", "p-proj-limits", "p-proj-bundle", "p-proj-triggers", "p-proj-delete"] }] }],
   ...SPEND_LAYOUTS,
   config: [{ cls: "stack", items: ["cf-navigation"] }, { cls: "cols cols--wide-side config-layout", items: [{ cls: "stack", items: ["cf-settings", "cf-triggers", "cf-pause-windows", "cf-scoped-limits", "cf-projects", "cf-files"] }, { cls: "stack", items: ["cf-unset", "cf-mcp-servers", "cf-packages", "cf-secret-profiles", "cf-secret-bundles"] }] }],
   // Issue #1359, the WorkAutomation card: what is off and what needs you first, a schedule's machines above its chain, then What
@@ -2193,6 +2194,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.councilStands = stands;
     data.councilDoor = councilDoor({ project: entry, stands, hosts, uncapped: uncappedHere({ triggersPath: deps.paths.triggersPath, capMicros: () => envelopeJobCap({ settingsFile: deps.paths.settingsFile, env: deps.env ?? {}, fs: files.fs }), fs: files.fs }) });
   };
+  // Issue #1568: what a person keeps for every run of the project, by the rule of a task's (`settledRead`): the words are an operator's
+  // load's, every other person reads how many, and an agent's page has no card.
+  const projectSettledRead = async () => {
+    if (name !== "project" || data.projectView?.state !== "ready" || who?.chat === true || who?.role === "agent" || typeof deps.fleet?.settledAnswers?.project !== "function") return;
+    const got = await askedOr(() => deps.fleet.settledAnswers.project(q.id), { unread: true });
+    data.projectSettled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
+  };
   // Issue #1254: a project's Roadmap tab reads its store. A read that does not answer is said, never drawn as an empty roadmap.
   const roadmapRead = async () => {
     if (!deps.roadmap) return;
@@ -3074,6 +3082,10 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name !== "task" || who?.chat === true || who?.role === "agent" || typeof boardQuery?.open !== "string" || typeof deps.fleet?.settledAnswers?.read !== "function") return;
     const got = await askedOr(() => deps.fleet.settledAnswers.read(boardQuery.open), { unread: true });
     data.settled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
+    // And how many more its project keeps for all its runs: those stand in the project's Settings.
+    const project = projectOfItem(boardQuery.open, data.snapshot?.projects?.projects);
+    const wide = project === null || typeof deps.fleet.settledAnswers.project !== "function" ? null : await askedOr(() => deps.fleet.settledAnswers.project(project), { unread: true });
+    if (wide !== null && !wide.unread) data.settled.wide = { project, count: wide.settled.length };
   };
   // Issue #1568: and its finish line, Done means, by the same rule: the lines are an operator's load's, and every other role reads
   // how many there are, how many the last review found not true yet, and how many findings became issues.
@@ -3145,7 +3157,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (name === "host" && typeof q.name === "string") data.hostName = q.name;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
-    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead, taskCouncilsRead]);
+    await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead, taskCouncilsRead]);
     await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since

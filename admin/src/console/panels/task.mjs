@@ -22,8 +22,10 @@ import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
 import { html, linesOf } from "../html.mjs";
+import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs";
+import { settledList } from "../settled-part.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
@@ -48,8 +50,6 @@ export const TASK_PAGE_WORDS = Object.freeze({
   settledDoes: "Later runs and reviews of this task work by these answers. pi can't ask one of them again, unless it says what changed since.",
   settledUnread: "What is settled on this task could not be read. Its runs read it for themselves.",
   settledViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
-  settledAgain: "Let pi ask again",
-  settledEarlier: "Earlier answers",
   done: "Done means",
   doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety.", docs: "docs/work.md#when-a-task-is-done" }),
   donePi: "pi wrote them from the issue, before it changed anything. Only a person changes them.",
@@ -354,18 +354,6 @@ function folderLine(card, lane, at) {
 
 // ---- what is settled on it (issue #1568, the WorkQuestions card's `p-wq-settled`) -------------------------------------------------------
 
-/** The most answers the list shows at once, and the most of one answer: the rest of either is folded. */
-const SETTLED_SHOWN = 8;
-const SETTLED_LINE = 280;
-
-/** One answer: what was asked and when it was answered, the answer, and the button that lets pi ask it again. */
-function settledRow(e, view) {
-  const line = e.answer.replace(/\s+/g, " ").trim();
-  const long = line.length > SETTLED_LINE;
-  const act = canAct(view) ? ui.actForm({ action: "settled-drop", hidden: [["item", itemOf(view)], ["id", e.id]], label: TASK_PAGE_WORDS.settledAgain, kind: ["ghost"] }) : null;
-  return html`<li><span>${e.question}<small>answered ${clockHtml(e.at, view.now)}</small></span><b>${long ? `${line.slice(0, SETTLED_LINE - 1).trimEnd()}…` : linesOf(e.answer)}</b>${act}${long ? foldHtml("The whole answer", html`<p class="ny__body">${linesOf(e.answer)}</p>`) : null}</li>`;
-}
-
 // ---- when it is done (issue #1568, the WorkQuestions card's `p-wq-done`) ----------------------------------------------------------------
 
 /** A finding beside the list, and where its issue is. One that was being opened when its worker stopped is not known. */
@@ -426,14 +414,14 @@ export function taskDone(view) {
 /** `p-wt-settled`: the questions people answered on this task, which no run of it asks again; how many, to a viewer. */
 export function taskSettled(view) {
   const got = view.data?.settled ?? null;
-  if (got === null || got.count === 0) return html``;
+  // What the project keeps for all its tasks holds here too, and stands in its Settings.
+  const wide = !(got?.wide?.count > 0) ? null : html`<p class="wf-sys__l">${got.wide.count === 1 ? "1 answer" : `${got.wide.count} answers`} for <a class="link" href="${hrefOf("project", { id: got.wide.project })}">the whole project ${got.wide.project}</a> ${got.wide.count === 1 ? "holds" : "hold"} here too.</p>`;
+  if (got === null || (got.count === 0 && wide === null)) return html``;
+  if (got.count === 0) return wfCard(TASK_PAGE_WORDS.settled, null, wide);
   const card = (body) => wfCard(TASK_PAGE_WORDS.settled, got.unread ? null : plural(got.count, "answer"), body);
   if (got.unread) return card(html`<p class="wf-sys__l">${TASK_PAGE_WORDS.settledUnread}</p>`);
-  if (!operatorOf(view) || !Array.isArray(got.answers)) return card(html`<p class="wf-sys__l">${TASK_PAGE_WORDS.settledViewer}</p>`);
-  // The newest answers first; those of one set, given together, in the order they were asked.
-  const rows = [...got.answers].sort((a, b) => b.at - a.at).map((e) => settledRow(e, view));
-  const earlier = rows.slice(SETTLED_SHOWN);
-  return card(html`<p class="wf-say">${TASK_PAGE_WORDS.settledDoes}</p><ul class="wq-check">${rows.slice(0, SETTLED_SHOWN)}</ul>${earlier.length === 0 ? null : foldHtml(TASK_PAGE_WORDS.settledEarlier, html`<ul class="wq-check">${earlier}</ul>`, { sub: String(earlier.length) })}`);
+  if (!operatorOf(view) || !Array.isArray(got.answers)) return card(html`<p class="wf-sys__l">${TASK_PAGE_WORDS.settledViewer}</p>${wide}`);
+  return card(html`<p class="wf-say">${TASK_PAGE_WORDS.settledDoes}</p>${settledList(got.answers, view, { action: "settled-drop", of: ["item", itemOf(view)] })}${wide}`);
 }
 
 // ---- its story and its facts --------------------------------------------------------------------------------------------------------------

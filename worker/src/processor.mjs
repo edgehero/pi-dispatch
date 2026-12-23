@@ -2875,10 +2875,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const stagedJob = job.approvalDecision ? { ...job, trigger: { ...job.trigger, comment: { ...job.trigger?.comment, body: job.approvalDecision.text ?? "" } } } : job;
 		// Issue #1568: every later run of an issue or a pull request gets what people settled on it, the answer this very run takes
 		// with it. Kept as the run is prepared, and never at the answer: that job may end on another host, and this one reads next.
-		const settledItem = deps.settled && job.kind !== "local" && !job.answerDraft ? workItemOf(job.kind, job.repo, job.target) : null;
-		const settledFor = settledItem === null ? null : async (session) => {
-			const { own, entries } = deps.questionRuntime ? await deps.questionRuntime.settles({ job, taken: deps.questionTaken?.record ?? null, session: deps.approvalRequest ? null : session, receivedAt: deps.replyReceivedAt ?? null }) : { own: null, entries: [] };
-			return { settled: await deps.settled.forRun({ item: settledItem, answered: entries }), own };
+		// Under it what a person keeps for the whole project, which a run on no item, a schedule's or a folder's, gets too.
+		const settledItem = job.kind === "local" ? null : workItemOf(job.kind, job.repo, job.target);
+		const settledFor = !deps.settled || job.answerDraft ? null : async (session) => {
+			const { own, entries } = deps.questionRuntime && settledItem !== null ? await deps.questionRuntime.settles({ job, taken: deps.questionTaken?.record ?? null, session: deps.approvalRequest ? null : session, receivedAt: deps.replyReceivedAt ?? null }) : { own: null, entries: [] };
+			return { settled: await deps.settled.forRun({ item: settledItem, scope: job, answered: entries }), own };
 		};
 		// Issue #1568: what the task is done by. The issue's own list counts as the run starts, and where nobody wrote one the run is
 		// asked to, on an issue alone: a pull request is work under way, whose finish line is its issue's.

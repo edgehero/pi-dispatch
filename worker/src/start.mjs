@@ -2346,7 +2346,7 @@ export async function startWorker(
 	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
 	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
 	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
-	const settledAnswers = makeSettled({ store: workStore, log });
+	const settledAnswers = makeSettled({ store: workStore, projectOf: (scope) => projectOf(scope, projects.current), log });
 	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
 	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
@@ -2713,7 +2713,7 @@ export async function startWorker(
 		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
 		ownOptions: ownOptionsOn,
 		// Issue #1568: what people settled on the item whose change it reviews.
-		settledOn: (item) => settledAnswers.forReview(item),
+		settledOn: (item, scope) => settledAnswers.forReview(item, scope),
 		// And what its task is done by, and what follows from it once the verdict is kept.
 		// After a task's last round, that is what the round was sent for: no digest, so its marks stay the review's before it.
 		finishOn: async (item, head) => {

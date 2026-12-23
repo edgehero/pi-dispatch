@@ -3132,7 +3132,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every lane, under what it needs or does now, each question a person answered with when and what they answered, the newest first and those
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
   where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
-  words. Submit of a set shall say that its answers stay settled (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`).
+  words. Submit of a set shall say that its answers stay settled, and it and a single question shall hold the box that keeps them for the whole project, never ticked. How many answers of the project hold here too stands
+  under the task's own, and the project's Settings list them (`p-proj-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -5947,6 +5948,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
   none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
   nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-23 (#1568), an answer for the whole project** (`REQ-SETTLED-ANSWERS`): `parked-answer` and `question-answer` take `keep`, the id of the project the box named, written after the enqueue and
+  said in the preview; `answer-withdraw` takes off what its answer kept. `settled-project-drop` (fields `project` and `id`) takes one answer off a project on the terms of `settled-drop`, whose own preview says when the project keeps
+  the same answer. No page a job wrote, no tool and no fleet chat may keep one or take one off (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
@@ -11126,18 +11130,27 @@ What a person answered on a task stays settled for its later runs and reviews (i
   the same in any flow (case, spaces and marks aside, 15 characters or more). No model judges whether two texts ask the same.
 - **`changed`** is pi's word, checked by nobody. It is what the person reads first in the request.
 - **A person lets pi ask again** by taking one answer off (`settled-drop`, `REQ-OPERATOR-CONSOLE-ACTIONS`). No run and no agent can.
+- **An answer kept for the whole project (NEW 2026-12-23, #1568)**. A box beside an answer in the console, off each time it is drawn, keeps what the answer settles for the project its item is in
+  (`settledForProject`), under the same ids. Every later run of the project's automations, its follow-ups and its merge reviews get it as they get their item's own list, before that list,
+  marked `for: "project"`: on another item, on none, and on a folder. A question on it is refused the same way, and `changed` passes it the same way. Where the item has its own answer to
+  the question, that one stands. **A person's own act**: the console alone writes it, at the Confirm, after the answer is in line, and says so in the preview; a page a job wrote and the fleet chat are refused,
+  and no worker, council, forge comment or tool writes one. Nothing is kept of a question asked back; an approve, a decline and an approval have no box. An item that is in another project by then,
+  or in none, is refused, and so is a projects file that cannot be read. An answer in line whose list could not be written stands, and the banner says that it is not kept. A withdrawn answer is
+  taken off the project too. A person reads the list in the project's Settings and takes one off (`settled-project-drop`); a viewer reads the count, an agent nothing. **By the project's id**: its display name changes nothing,
+  a new id starts empty, and a deleted project's list is read by nothing and expires. A repository is in one project at most, and its runs read the list of the project it is in as they start. **Not reached**: a council's members, an answer rule's
+  draft, an always-on automation, a watch run and a folder's own event. A second source of entries, `goal`, may be written by the worker for a goal's decisions and by nothing else.
 - **It costs no run**: a list that cannot be read or kept is logged by a code and settles nothing; the run starts.
 - **Bounds**: 25 answers and 48 KiB a task, the oldest out first, kept 35 days after the last run that read it.
-- **Not here**: answers for a project's other tasks, runs on a folder, the list for a council's members or an answer rule's draft, the finish line and
+- **Not here**: an item's own answers on a folder's run, the list for a council's members or an answer rule's draft, the finish line and
   the rounds of #1568. A council is not asked about a question that says what changed (`REQ-PROJECT-COUNCIL`).
 - **Rationale**: an answer reached the one run it started. On the maintainer's deployment 62 of 252 answers were followed by a request on the same
   item that opened with the same line, each a wait, a run and a person's return to what they had decided.
 - **Acceptance**: Given a question answered in either mode, the run that goes on finds it in its list as its own, and a run of another flow a week
   later finds it without its key. Given a call on it, by its key, by its line or in a set, nothing waits and the refusal holds the answer; given the
-  same call with `changed`, it is asked and the person reads the line. Given two workers that settle at once, both answers are kept. Given a
+  same call with `changed`, it is asked and the person reads the line. Given an answer kept for the project, a run on another item, a schedule's and a folder's find it and refuse the question, and without the tick none does. Given two workers that settle at once, both answers are kept. Given a
   viewer, an agent or the fleet chat, no word of it is read (`worker/test/settled.test.mjs`, `worker/test/processor-question.test.mjs`,
-  `worker/test/prepare-github.test.mjs`, `worker/test/merge-review.test.mjs`, `image/runner/test/request-fields.test.mjs`,
-  `admin/test/console-settled.test.mjs`, `admin/test/console-actions.test.mjs`).
+  `worker/test/prepare-github.test.mjs`, `worker/test/prepare.test.mjs`, `worker/test/merge-review.test.mjs`, `image/runner/test/request-fields.test.mjs`,
+  `admin/test/job-actions-question.test.mjs`, `admin/test/console-settled.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **Traces to**: `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `INT-REQUEST-FIELDS-CONTRACT`, `DES-SETTLED-ANSWERS`, `REQ-QUESTION-LIFECYCLE`,
   `CONST-ISSUE-TEXT-IS-DATA`
 
@@ -16047,3 +16060,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1566, own words on every question) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: a choice question of a job takes a person's own words in both modes and on every surface, a command typed wrong is none, and a free-text question on the item comes first. **`REQ-FLEET-CHAT` AMENDED**: so does the card the chat drafts. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no rule drafts for a choice question. |
 | 2026-12-23 (#1573, a missing test as a closed word) | **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet "A test nobody ran": one the pipeline can run is a round, one only a person can do is a To do, and a rejection that goes nowhere says why. **`REQ-FOLLOW-UPS` UNCHANGED**, checked: a test the pipeline can run is a finding as every other. **`REQ-QUESTION-LIFECYCLE` UNCHANGED** in what a To do is; a review may leave one. |
 | 2026-12-23 (#1568, where a task is) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "where a task is": five steps first on a task's page, one sentence for why it came back, the rounds folded, in place of the line about its lane and of the Following up line. **`REQ-TASK-ROUNDS` AMENDED** to name it. No record and no version moves: every fact of it was there. |
+| 2026-12-23 (#1568, an answer for the whole project) | **`REQ-SETTLED-ANSWERS` AMENDED**, NEW bullet "An answer kept for the whole project": a person's own tick, who may not, what is kept and what is not, by the project's id, and what it does not reach. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the field `keep`, `settled-project-drop`, and what a withdraw takes off. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the box, the line on a task and the list in a project's Settings. |

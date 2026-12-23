@@ -2325,6 +2325,8 @@ refactor apart.
     `key` stands only where the run's own flow asked it. At most 25, 48 KiB in all. A person's and an agent's words: data, never logged, never in the
     run record. The prompt of a flow's run ends with a section "What is settled here" (`withSettled`), fenced, at most 8,000 characters of the newest,
     without the question the run continues; a command's prompt stays its command. The runner reads `settled` from this file and nowhere else.
+    **For the whole project (AMENDED 2026-12-23, #1568)**: an entry a person kept for the project has `for: "project"` and stands before the item's own. Each of the two is within its own 25 and 48 KiB. With one, a job on no item and a `local` job have `settled`
+    and its section too, a local command its list alone; a watch run, a folder's own event and an answer draft have neither. An earlier runner ignores `for` and refuses the same questions.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -9400,6 +9402,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   and `foldPullRequest` moves what the pull request had, with or without a record of its own. A list of a later version reads as none and is never written over. A read judges every
   entry again and drops one off its shape. Read by the worker for the item's runs and reviews and by an operator's page (`settledAnswers`), counted for a viewer's;
   never on the record, a lane's facts, `/api/state`, `dispatch_work`, an agent's copy, the fleet chat's load or a log line.
+- **What is settled for a project (NEW 2026-12-23, #1568, `REQ-SETTLED-ANSWERS`)**: `work:sp:<project id>` (`projectSettledKey`), a list of the same shape, bounds, script and life, whose entries add `source`, `answer` (a person's tick) or `goal`
+  (a goal's decision, its id `goal-` and 1 to 80 of `A-Za-z0-9._-`, its `flow` optional: `PROJECT_SETTLED_SOURCES`), and may add `item`, where it was given. `keepForProject(project, entries, { source, item })` merges as `settle` does, `dropForProject(project, ids)` takes
+  off, `settledForProject(project)` reads; an entry of another source or whose id is not its source's is dropped as it is read. Written by the console for `answer` and read by the worker (`makeSettled`), which finds the project of a job's repository or folder
+  in the projects file as it is then, puts the project's entries before the item's (`settledTogether`: the item's own answer replaces the project's to the same question), and hands the run both, each within its own bounds. A list that cannot be read costs its run nothing.
 - **Many records in one read (AMENDED 2026-12-13, #1309 part 3)**: `readMany(items)`, one MGET of at most `WORK_RECORDS_READ`
   (200) records, the first asked for; `{ records, unread }`, `unread` how many a newer release wrote. Its one reader is
   `admin/src/follow-up-view.mjs`, which sums `followUps.sent`, `shadow` and `stopped` over the items a trigger's runs worked on and
@@ -17836,7 +17842,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
-    `settled-drop`, an answer taken off a task, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; and
     `steer` (issue #646), which the console and
@@ -23810,3 +23816,4 @@ is said before a run draws it.
 | 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
 | 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |
 | 2026-12-23 (#1573, a missing test as a closed word) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `merge-review.json` version 4 and `merge_verdict`'s `test`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `reviewMissingTest`, not a gate. **`INT-WORK-RECORD` AMENDED**: a verdict's `missing`, `yours` and `asked`, and the same words beside the record. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: `asker.review` and the public `review`. No version of a stored record moves. |
+| 2026-12-23 (#1568, an answer for the whole project) | **`INT-WORK-RECORD` AMENDED**: NEW `work:sp:<project id>`, with the closed sources `answer` and `goal`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `for: "project"` on an entry of `settled`, which a job on no item and a local one may then have. The audit table names `settled-project-drop`. No version moves: the key is new, and every reader ignores a field it does not know. |

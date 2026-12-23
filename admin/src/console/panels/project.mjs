@@ -12,6 +12,7 @@ import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
 import { actForm, area, editor, field } from "./config-ui.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { settledList } from "../settled-part.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { pageMarks, runMark, slotOf } from "./overview.mjs";
 
@@ -220,6 +221,27 @@ export function projectDefaults(v) {
   const on = p.followUps !== false;
   const sw = changesOffered(v) ? ui.switchHtml({ action: "project-follow-ups", hidden: [["project", p.id], ["on", !on, "json"]], on, label: w.followUps }) : ui.switchHtml({ on, label: w.followUps });
   return card(w.title, html`<ul class="setl"><li class="setr"><span><b>${w.followUps}</b><small>${w.followUpsWhat}</small></span>${sw}</li></ul><p class="wf-sys__l">${w.foot}</p>`);
+}
+
+/** The words of the answers a person kept for the whole project (issue #1568), the WorkProjectSettings card's `p-wps-settled`. */
+export const PROJECT_SETTLED_WORDS = Object.freeze({
+  title: "Settled for the whole project",
+  does: "Later runs and reviews of every task here work by these answers. pi can't ask one of them again, unless it says what changed since.",
+  none: "None yet. Answer a question on its task and tick the box for the whole project, and the answer stands here.",
+  viewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
+  unread: "What is settled for the project could not be read. Its runs read it for themselves.",
+});
+
+/** `p-wps-settled`: each answer, where it was given, and the button that lets pi ask it again; how many, to a viewer. */
+export function projectSettled(v) {
+  const got = v.data?.projectSettled ?? null;
+  if (!ready(v) || got === null) return null;
+  const w = PROJECT_SETTLED_WORDS;
+  if (got.unread) return card(w.title, note(w.unread));
+  const sub = got.count === 0 ? null : plural(got.count, "answer");
+  if (got.count === 0) return card(w.title, note(w.none));
+  if (!Array.isArray(got.answers)) return card(w.title, note(w.viewer), sub);
+  return card(w.title, html`<p class="wf-say">${w.does}</p>${settledList(got.answers, v, { action: "settled-project-drop", of: ["project", data(v).id] })}`, sub);
 }
 
 export function projectAllocation(v) {

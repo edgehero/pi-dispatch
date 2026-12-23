@@ -211,7 +211,29 @@ place. pi-dispatch does not check whether the line is true: it is there so that 
 the last run that read it, at most 25 a task and 48 KB in all, the oldest out first. Operators and the task's own runs and
 reviews read the words, and nobody else.
 
-**Where it does not reach.** Another task does not get the answers, and neither does a run on a folder. A
+### An answer for the whole project
+
+An answer about how a project works, such as which word its pages use for a customer, holds for more than one task. In the console, tick
+**Use it for other web tasks too** beside your answer (under **What stays settled** at Submit, for a set). It is off each time it is drawn, and
+the preview says what is kept, and for which project. From then on every later run of the project's automations, their
+follow-ups and their reviews get it, on any issue, on none (a schedule's run) and on the project's folders, and pi cannot ask it again
+there either. In the list such an answer has `"for": "project"`:
+
+```json
+{ "question": "Which word do our pages use for a customer: account or client?", "answer": "Account, everywhere", "answered": "2026-12-22", "for": "project" }
+```
+
+- **Only a person keeps one**, on the console's own page. A comment on a forge, a [council](council.md), a tool, the fleet chat and a page a job
+  wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
+- **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
+- **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
+  given on keeps it. Taking the answer back before its run started takes it off the project too.
+- **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A
+  new display name changes nothing. A project with a new id starts without them, and those of a deleted one are read by nothing and expire. A repository
+  you move to another project gets that project's answers. A task in no project has no box.
+- **These get none**: an [always-on automation](residents.md), a council's members, and the draft an [answer rule](answer-rules.md) makes.
+
+**Where it does not reach.** Another task does not get what a person settled on this one alone, and neither does a run on a folder. A
 [council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.

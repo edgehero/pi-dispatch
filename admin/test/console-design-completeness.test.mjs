@@ -152,8 +152,9 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it.
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults"] : [])].includes(id)).sort(),
+    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it, and so is
+    // what a person keeps for the whole project (issue #1568).
+    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

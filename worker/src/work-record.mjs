@@ -10,6 +10,7 @@
  *   work:dm:<item>                 its finish line, Done means (issue #1568, finish-line.mjs), for operators and its later runs alone
  *   work:s:<item>                  what is settled on it (issue #1568, settled.mjs): the answers people gave to its runs' questions,
  *                                  for operators and its later runs alone, beside the record
+ *   work:sp:<project>              what a person keeps for every run of a project (issue #1568), the same shape, for the same readers
  *
  * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
  * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
@@ -38,7 +39,7 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 import { finishOf, finishText } from "./finish-line.mjs";
-import { mergeSettled, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
+import { mergeSettled, projectEntries, projectSettledOf, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
 export const WORK_PREFIX = "work:";
@@ -96,6 +97,8 @@ export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`
 export const workFindingsKey = (item, prefix = WORK_PREFIX) => `${prefix}fd:${item}`;
 /** What is settled on an item (issue #1568): `{ v: 1, answers }`, as settled.mjs keeps and judges them. Read by an operator's page and by the item's runs and reviews. */
 export const workSettledKey = (item, prefix = WORK_PREFIX) => `${prefix}s:${item}`;
+/** What a person keeps for every run of a project (issue #1568), by the project's id: the same shape. Read by an operator's page and by the project's runs and reviews. */
+export const projectSettledKey = (project, prefix = WORK_PREFIX) => `${prefix}sp:${project}`;
 /** A task's finish line, Done means (issue #1568): `{ v: 1, lines, by, at, ... }`, as finish-line.mjs keeps and judges it. Read by an operator's page and by the item's runs and reviews. */
 export const workFinishKey = (item, prefix = WORK_PREFIX) => `${prefix}dm:${item}`;
 /** Writes a value beside the record only where it is still what was read, so two writers at once both land. ARGV[1] is what was read, "" for none. */
@@ -528,8 +531,9 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		return { error: "contended" };
 	}
 	/** `change(list)` written over what is settled on `item`: `{ settled, wrote? }` or `{ error }`. Throws on a Valkey error. */
-	async function changeSettled(item, change) {
-		const { value, ...got } = await changeBeside(workSettledKey(item, prefix), settledOf, (list) => (list.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: list })), change);
+	const changeSettled = (item, change) => changeSettledAt(workSettledKey(item, prefix), settledOf, change);
+	async function changeSettledAt(key, read, change) {
+		const { value, ...got } = await changeBeside(key, read, (list) => (list.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: list })), change);
 		return got.error !== undefined ? got : { ...got, settled: value };
 	}
 	return {
@@ -764,6 +768,44 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				const got = await changeSettled((await aliasOf(item)) ?? item, (list) => {
 					dropped = list.find((e) => e.id === id) ?? null;
 					return dropped === null ? list : list.filter((e) => e !== dropped);
+				});
+				return got.error !== undefined ? got : { dropped };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * What `project` keeps for every run of it (issue #1568), `{ settled }` or `{ error }`. A run's read (`keep`) starts its keeping again,
+		 * so it stays for as long as the project's runs come to it; a page's leaves it as it is.
+		 */
+		async settledForProject(project, { keep = false } = {}) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				const key = projectSettledKey(project, prefix);
+				const settled = projectSettledOf(await redis.get(key));
+				if (keep && settled.length > 0) await redis.pexpire(key, WORK_KEPT_MS);
+				return { settled };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given. `{ settled }` or `{ error }`. */
+		async keepForProject(project, entries, { source = "answer", item } = {}) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				return await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => mergeSettled(list, projectEntries(entries, { source, item })));
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** Take the entries `ids` off `project`'s list: `{ dropped }`, the ones that were there, or `{ error }`. */
+		async dropForProject(project, ids) {
+			if (!isProjectId(project)) return { error: "project-invalid" };
+			try {
+				let dropped = [];
+				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
+					dropped = list.filter((e) => ids.includes(e.id));
+					return dropped.length === 0 ? list : list.filter((e) => !dropped.includes(e));
 				});
 				return got.error !== undefined ? got : { dropped };
 			} catch (error) {

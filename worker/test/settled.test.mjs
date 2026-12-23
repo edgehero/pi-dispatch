@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { readSetAnswer, setAnswerOf } from "../src/question-set.mjs";
 import { questionLine } from "../src/request-contract.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { makeSettled, mergeSettled, SETTLED_MAX, SETTLED_MAX_BYTES, SETTLED_PROMPT_MAX, settledEntries, settledForRun, settledNewer, settledOf, withSettled } from "../src/settled.mjs";
-import { makeWorkStore, workSettledKey } from "../src/work-record.mjs";
+import { makeSettled, mergeSettled, PROJECT_SETTLED_SOURCES, projectEntries, projectSettledOf, SETTLED_MAX, SETTLED_MAX_BYTES, SETTLED_PROMPT_MAX, settledEntries, settledForRun, settledNewer, settledOf, settledTogether, withSettled } from "../src/settled.mjs";
+import { makeWorkStore, projectSettledKey, workSettledKey } from "../src/work-record.mjs";
 
 /** Issue #1568 (REQ-SETTLED-ANSWERS): what a person answered stays settled for every later run and review of the same item. */
 
@@ -123,6 +123,31 @@ test("which question a text asks: its first line with words, without the marks b
 	assert.deepEqual([questionLine("***\n 12 "), questionLine(null), questionLine("x".repeat(500)).length], ["", "", 200]);
 });
 
+test("an answer kept for the whole project: the source word says what an entry is and which ids it may have, and a run reads it under its task's own", () => {
+	const [mine] = settledEntries(record(), { words: "Per key", ...given });
+	const [kept] = projectEntries([mine], { source: "answer", item: "github:acme/api#131" });
+	assert.deepEqual(kept, { ...mine, source: "answer", item: "github:acme/api#131" });
+	const decided = { id: "goal-g1-start", question: "When does the limit start?", answer: "In February", at: AT, by: "operator" };
+	assert.deepEqual(projectEntries([decided], { source: "goal" }), [{ ...decided, source: "goal" }], "a goal's decision names no flow and no item");
+	assert.deepEqual(Object.keys(PROJECT_SETTLED_SOURCES), ["answer", "goal"]);
+	const bad = [[mine, "council"], [mine, "toString"], [mine, undefined], [decided, "answer"], [{ ...mine, id: decided.id }, "answer"], [mine, "goal"], [{ ...mine, flow: undefined }, "answer"], [{ ...decided, flow: "NO FLOW" }, "goal"], [{ ...mine, answer: "" }, "answer"]];
+	for (const [entry, source] of bad) assert.deepEqual(projectEntries([entry], { source }), [], `${entry.id} ${source}`);
+	assert.deepEqual(projectSettledOf(JSON.stringify({ v: 1, answers: [kept, mine, { ...kept, source: "root" }, { ...kept, item: "no item" }] })), [kept, (({ item: _item, ...rest }) => rest)(kept)], "one without a source is none of the project's");
+	assert.deepEqual(settledOf(JSON.stringify({ v: 1, answers: [{ ...mine, source: "goal" }] })), [mine], "and a task's own is never told as the project's");
+	// The same question answered on the task stands there; by its id, its line or its key within the flow.
+	const other = { ...kept, id: "cdcdcdcdcdcdcdcd-1", key: "other", question: "Another question of the project?" };
+	for (const own of [mine, { ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", flow: "review" }, { ...mine, id: "eeeeeeeeeeeeeeee-1", question: "Asked in other words?" }]) assert.deepEqual(settledTogether([kept, other], [own]), [other, own]);
+	const wide = settledTogether([kept, other], [{ ...mine, id: "eeeeeeeeeeeeeeee-1", key: "third", question: "The task's own question?" }]);
+	assert.equal(wide.length, 3);
+	const run = settledForRun([...projectEntries([decided], { source: "goal" }), ...wide], "fix");
+	assert.deepEqual(run.map((e) => [e.for ?? null, e.key ?? null]), [["project", null], ["project", "limit"], ["project", "other"], [null, "third"]]);
+	assert.deepEqual(mergeSettled([{ ...decided, source: "goal" }], projectEntries([{ ...mine, flow: "fix", question: "Something else?" }], { source: "answer" })).length, 2, "no flow is no flow's key");
+	// The prompt says where each comes from.
+	assert.match(withSettled("p", wide), /asked here or elsewhere in this project, and what a\nperson answered[^]*\(answered 2026-12-22, for the whole project\)[^]*The task's own question\?\n {3}Per key\n {3}\(answered 2026-12-22\)/);
+	assert.match(withSettled("p", [kept]), /questions earlier runs asked in this project, and what a\n/);
+	assert.match(withSettled("p", [mine]), /questions earlier runs asked about this issue or pull request, and what a\n/);
+});
+
 test("the worker's two reads never throw: a store that fails costs a repeated question at most, and the run keeps its own answer", async () => {
 	const logged = [];
 	const entry = settledEntries(record(), { words: "x", ...given });
@@ -132,6 +157,31 @@ test("the worker's two reads never throw: a store that fails costs a repeated qu
 		assert.deepEqual(await settled.forReview("github:acme/api#131"), []);
 	}
 	assert.deepEqual(logged.map(([event, reason]) => `${event} ${reason}`), ["settled_unread ECONNRESET", "settled_unread ECONNRESET", "settled_unread error", "settled_unread error"]);
+});
+
+test("a run and a review read what their project keeps: of the project the repository is in now, on no item too, and a list that cannot be read costs only itself", async () => {
+	const [mine] = settledEntries(record(), { words: "x", ...given });
+	const wide = projectEntries([{ ...mine, id: "cdcdcdcdcdcdcdcd-1", key: "wide", question: "The project's question?" }], { source: "answer" });
+	const asked = [];
+	let down = false;
+	const store = {
+		settle: async (item, entries) => { asked.push(["settle", item]); return { settled: mergeSettled([], entries) }; },
+		settledForProject: async (project, opts) => { asked.push([project, opts]); return down ? { error: "ECONNRESET" } : { settled: wide }; },
+	};
+	const logged = [];
+	const settled = makeSettled({ store, projectOf: (scope) => (scope.repo === "acme/api" || scope.folder === "/srv/api" ? "api" : null), log: (event, fields) => logged.push([event, fields.reason]) });
+	const scope = { kind: "github", repo: "acme/api" };
+	assert.deepEqual(await settled.forRun({ item: "github:acme/api#131", scope, answered: [mine] }), [...wide, mine]);
+	assert.deepEqual(asked.splice(0), [["api", { keep: true }], ["settle", "github:acme/api#131"]], "a run's read keeps the list for as long as runs come to it");
+	assert.deepEqual(await settled.forReview("github:acme/api#131", scope), wide);
+	asked.length = 0;
+	assert.deepEqual(await settled.forRun({ item: null, scope: { kind: "local", folder: "/srv/api" } }), wide);
+	assert.deepEqual(asked.splice(0), [["api", { keep: true }]], "a run on no item asks for no task's list");
+	assert.deepEqual(await settled.forRun({ item: null, scope: { kind: "local", folder: "/srv/else" } }), []);
+	assert.deepEqual(asked, [], "a folder in no project");
+	down = true;
+	assert.deepEqual(await settled.forRun({ item: "github:acme/api#131", scope, answered: [mine] }), [mine]);
+	assert.deepEqual(logged, [["settled_unread", "ECONNRESET"]]);
 });
 
 const url = process.env.VALKEY_TEST_URL;
@@ -171,6 +221,44 @@ test("on Valkey: two workers that settle at once both land, a pull request's ans
 		assert.deepEqual([await store.settle(issue, [entry(1)]), await store.dropSettled(issue, "x")], [{ error: "newer" }, { error: "newer" }]);
 		assert.equal(await redis.get(key), later);
 		assert.deepEqual(await store.settle("local:ops#1", [entry(1)]), { error: "item-invalid" });
+	} finally {
+		const found = await redis.keys(`${prefix}*`);
+		if (found.length) await redis.del(...found);
+		await redis.quit();
+	}
+});
+
+test("on Valkey: a project's list is its own by its id, bounded apart from a task's, kept by a run's read alone, and one is taken off", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url);
+	redis.on("error", () => {});
+	const prefix = `work-project-settled-${randomBytes(6).toString("hex")}:`;
+	const store = makeWorkStore({ redis, now: () => AT, prefix });
+	const entry = (n, over = {}) => ({ id: `${"0".repeat(14)}${String(n).padStart(2, "0")}-1`, flow: "fix", key: `k${n}`, question: `Question number ${n}?`, answer: `a${n}`, at: AT + n, by: "operator", ...over });
+	const item = "github:acme/api#131";
+	try {
+		assert.deepEqual(await store.settledForProject("api"), { settled: [] });
+		await Promise.all([1, 2, 3].map((n) => store.keepForProject("api", [entry(n)], { item })));
+		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => [e.answer, e.source, e.item]).sort(), [["a1", "answer", item], ["a2", "answer", item], ["a3", "answer", item]]);
+		assert.deepEqual([(await store.settledForProject("web")).settled, (await store.settledOn(item)).settled], [[], []], "no other project's, and no task's");
+		const key = projectSettledKey("api", prefix);
+		await redis.pexpire(key, 60_000);
+		await store.settledForProject("api");
+		assert.ok((await redis.pttl(key)) <= 60_000, "a page's read keeps nothing longer");
+		await store.settledForProject("api", { keep: true });
+		assert.ok((await redis.pttl(key)) > WORK_KEPT_MS - 60_000);
+		// Part 6's door: its own source, its own ids, the same list and the same bound.
+		assert.equal((await store.keepForProject("api", [{ id: "goal-g1-start", question: "When does it start?", answer: "In February", at: AT, by: "operator" }], { source: "goal" })).settled.at(-1).source, "goal");
+		assert.deepEqual((await store.dropForProject("api", [entry(2).id, "goal-g1-start", "gone"])).dropped.map((e) => e.id).sort(), [entry(2).id, "goal-g1-start"].sort());
+		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => e.answer).sort(), ["a1", "a3"]);
+		assert.deepEqual(await store.dropForProject("api", ["gone"]), { dropped: [] });
+		await store.keepForProject("api", Array.from({ length: SETTLED_MAX + 2 }, (_, i) => entry(i + 10)));
+		assert.equal((await store.settledForProject("api")).settled.length, SETTLED_MAX);
+		const later = JSON.stringify({ v: 2, answers: [] });
+		await redis.set(key, later);
+		assert.deepEqual([await store.keepForProject("api", [entry(1)]), await store.dropForProject("api", ["x"])], [{ error: "newer" }, { error: "newer" }]);
+		assert.equal(await redis.get(key), later);
+		for (const bad of ["", "No Project", "_other", null]) assert.deepEqual([await store.settledForProject(bad), await store.keepForProject(bad, [entry(1)]), await store.dropForProject(bad, ["x"])], Array(3).fill({ error: "project-invalid" }));
 	} finally {
 		const found = await redis.keys(`${prefix}*`);
 		if (found.length) await redis.del(...found);

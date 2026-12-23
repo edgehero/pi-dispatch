@@ -1944,8 +1944,11 @@ Under what a task needs or does now, its page lists every answer that [stands](q
 again unless it says what changed since. Such a question comes with **What changed** as the first of its facts, or under its question in a
 set. More than eight answers, and an answer over 280 characters, are folded.
 
+Where the task's project keeps answers for [all its tasks](questions.md#an-answer-for-the-whole-project), one line under the list says how
+many hold here too and leads to them.
+
 **Let pi ask again** takes one answer off the list. It opens a preview, costs nothing and starts nothing: the next run may ask the
-question, and a run that works now keeps the answers it started with. There is no undo; your next answer settles it again. A viewer
+question, and a run that works now keeps the answers it started with. Where the project keeps the same answer, the preview says that its runs still get it. There is no undo; your next answer settles it again. A viewer
 reads how many answers stand, and none of their words. A read-only console shows the list without the button.
 
 ### A To do on its task
@@ -3379,6 +3382,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
+| A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
@@ -5374,6 +5378,15 @@ not-found page; an unreadable file is an unavailable state.
 otherwise: today its [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it
 back on previews first: which triggers send them on the project's forges, and what each may cost. It is kept in projects.json
 (`followUps: false`), and a fleet whose hosts keep their own copies needs it on each. A viewer reads its state.
+
+### What is settled for a project
+
+**Settled for the whole project**, under what the project opts out of, lists the answers a person kept for
+[all its tasks](questions.md#an-answer-for-the-whole-project) (issue #1568), the newest first: what was asked, when and on which task it was
+answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. A viewer reads how many
+there are, and none of their words. Where they could not be read the card says so.
+
+### What a project's runs load
 
 **What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or

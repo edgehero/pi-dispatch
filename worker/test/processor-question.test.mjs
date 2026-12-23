@@ -955,15 +955,21 @@ test("issue #1568: the run that takes an answer finds its question settled, in e
 	}
 });
 
-test("issue #1568: a local job, an answer's draft and a job on no item read nothing of an item's settled answers", { skip }, async () => {
+test("issue #1568: a local job and a job on no item read what their project keeps and no task's answers, an answer's draft reads neither", { skip }, async () => {
 	const d = await deployment();
 	const options = [];
 	const prepareWorkspace = async (_job, _token, given) => { options.push(given); return { workspace: "/w", jobDir: tempDir("processor-settled-"), live: { hostDir: tempDir("processor-settled-") } }; };
-	const settled = { forRun: async () => { throw new Error("nothing to read"); } };
-	for (const job of [review(d.repo, { target: null }), { ...review(d.repo), kind: "local", folder: "/srv/app" }]) await runJob(job, d.deps({ settled, prepareWorkspace })).catch(() => {});
+	const asked = [];
+	const settled = { forRun: async ({ item, scope, answered }) => { asked.push([item, scope.folder ?? scope.repo, answered]); return []; } };
+	for (const job of [review(d.repo, { target: null }), { ...review(d.repo), kind: "local", folder: "/srv/app" }]) {
+		await runJob(job, d.deps({ settled, prepareWorkspace })).catch(() => {});
+		assert.deepEqual(await options.pop()?.settledFor?.(null), { settled: [], own: null });
+	}
+	assert.deepEqual(asked, [[null, d.repo, []], [null, "/srv/app", []]]);
 	await runJob(review(d.repo), d.deps({ prepareWorkspace }));
-	assert.ok(options.length >= 2);
+	await runJob(review(d.repo, { answerDraft: { sourceRunId: "gh-1" } }), d.deps({ settled, prepareWorkspace })).catch(() => {});
 	for (const given of options) assert.equal("settledFor" in given, false);
+	assert.equal(asked.length, 2);
 });
 
 test("issue #1568: the first run on an issue writes down when it is done, once, for every later run; the issue's own list goes before it, and a run that cannot be believed writes nothing", { skip }, async () => {

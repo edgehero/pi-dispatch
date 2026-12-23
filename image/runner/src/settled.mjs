@@ -1,5 +1,6 @@
 /**
- * What is settled on this job's issue or pull request (issue #1568): the questions earlier runs asked and what people answered,
+ * What is settled on this job's issue or pull request (issue #1568), and what a person keeps for its whole project (`for: "project"`):
+ * the questions earlier runs asked and what people answered,
  * which the worker writes to /job/event.json under `settled`. `await_human_input` refuses a question on one of them, before it
  * parks anything and before a person sees it, unless the call says in `changed` which fact changed or what the answer left open.
  *
@@ -24,7 +25,7 @@ const QUOTED_MAX = 600;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value !== "";
 
-/** The settled answers in the job's event file, `[{ key?, question, answer, answered, covers? }]`, the oldest first. */
+/** The settled answers in the job's event file, `[{ key?, question, answer, answered, covers?, for? }]`, the project's before the task's own and the oldest first. */
 export function readSettled({ jobDir = LAYOUT.job, readFile = readFileSync } = {}) {
 	try {
 		const { settled } = JSON.parse(readFile(join(jobDir, "event.json"), "utf8"));
@@ -58,7 +59,7 @@ export function settledAlready(settled, { key = QUESTION_DEFAULT_KEY, question =
 	return asks.flatMap((ask) => {
 		if (ask.changed !== undefined) return [];
 		const found = answerTo(settled, ask);
-		return found === null ? [] : [{ at: ask.at, question: found.question, answer: found.answer, answered: found.answered }];
+		return found === null ? [] : [{ at: ask.at, question: found.question, answer: found.answer, answered: found.answered, ...(found.for === "project" ? { for: "project" } : {}) }];
 	});
 }
 
@@ -66,7 +67,7 @@ export function settledAlready(settled, { key = QUESTION_DEFAULT_KEY, question =
 export function settledRefusalText(found) {
 	const one = (f) => {
 		const answer = f.answer.length > QUOTED_MAX ? `${f.answer.slice(0, QUOTED_MAX).trimEnd()} (the rest is in /job/event.json)` : f.answer;
-		return `- ${f.at}: "${f.question}" was answered${isText(f.answered) ? ` on ${f.answered}` : ""}: ${answer}`;
+		return `- ${f.at}: "${f.question}" was answered${isText(f.answered) ? ` on ${f.answered}` : ""}${f.for === "project" ? " for the whole project" : ""}: ${answer}`;
 	};
 	return [
 		"Nothing was asked: a person settled this already.",
@@ -78,6 +79,6 @@ export function settledRefusalText(found) {
 
 /** The words await_human_input adds with this (PI_REQUEST_SETTLED). A test pins them, word for word. */
 export const REQUEST_SETTLED_WORDS = [
-	"What a person answered earlier on this issue or pull request is settled: it is in /job/event.json under settled. Work by it.",
+	"What a person answered earlier on this issue or pull request, or for its whole project, is settled: it is in /job/event.json under settled. Work by it.",
 	"A question on it is refused, unless changed says in one line which fact behind the answer changed since, or what the answer left open.",
 ].join(" ");

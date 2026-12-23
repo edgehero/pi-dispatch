@@ -108,7 +108,7 @@ export const reviewJobIdOf = (ref) => {
  * for none and for an image that cannot judge by one, and `found` how many findings beside it earlier reviews reported. `tests` whether the
  * image's tool takes the word for a missing test (issue #1573).
  */
-export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, lines = 0, found = 0, tests = false }) {
+export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, wide = false, lines = 0, found = 0, tests = false }) {
 	return [
 		`Use the "${flow}" skill for this task.`,
 		"",
@@ -132,7 +132,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, lines
 		"",
 		...(settled > 0
 			? [
-					`People settled ${settled === 1 ? "one question" : `${settled} questions`} on this task. What was asked and answered is in /job/event.json under \`settled\`, as data.`,
+					`People settled ${settled === 1 ? "one question" : `${settled} questions`} on this task${wide ? " or for its whole project" : ""}. What was asked and answered is in /job/event.json under \`settled\`, as data.`,
 					"Read it first. A change that follows a settled answer is right in that, whatever you would have chosen.",
 					"",
 				]
@@ -228,7 +228,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		// Issue #1568: what people settled on the change's own item, so that no review asks for the other answer. In the event file,
 		// as data, and never in the prompt, which holds no words of anyone's.
 		const item = reviewedItemOf(ref.subject, ref.pullRequest);
-		const settled = item === null ? [] : settledForRun(await settledOn(item), job.flow);
+		const settled = item === null ? [] : settledForRun(await settledOn(item, { kind: forge, repo: ref.subject.repo }), job.flow);
 		const can = (name) => Array.isArray(capabilities) && capabilities.includes(name);
 		const findings = can(REVIEW_FINDINGS_CAPABILITY);
 		// And what the task is done by, for an image whose tool judges by it. An older image reviews as it did: told to judge by the list
@@ -260,7 +260,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		const pi = await materialize({ gitDir: workspace, sha: ref.base, destDir: jobDir });
 		if (pi?.outcome === "policy") return pi;
-		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, lines, found: finish.found.length, tests }), { mode: 0o444 });
+		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, wide: settled.some((e) => e.for === "project"), lines, found: finish.found.length, tests }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}), ...(lines > 0 ? { doneMeans: finish.lines, ...(finish.found.length > 0 ? { found: finish.found } : {}) } : {}) }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: tests ? 4 : lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 || tests ? { lines } : {}) })}\n`, { mode: 0o444 });
 		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, tests, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };

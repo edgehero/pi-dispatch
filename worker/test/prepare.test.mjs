@@ -772,3 +772,31 @@ test("a recovery pin reaches the forge preparer; a job without one calls it exac
 		cleanup();
 	}
 });
+
+test("issue #1568: a folder's run gets what a person keeps for its project, as data: in its event file and fenced in its prompt, a command's in its event file alone, a forge event's handler and a watch not at all", async () => {
+	const { jobsDir, cleanup } = withJobsDir();
+	try {
+		const kept = { id: `${"ab".repeat(8)}-1`, flow: "tidy", key: "lines", question: "Which line endings?", answer: "LF", at: Date.parse("2026-12-20T10:00:00Z"), by: "operator", source: "answer" };
+		const read = async (job, settled) => {
+			const seen = [];
+			const prepareWorkspace = makePrepareWorkspace({ jobsDir, preparers: {}, prepareLocal: async (arg) => { seen.push(arg); return { outcome: "ok" }; } });
+			await prepareWorkspace({ kind: "local", folder: "/some/folder", ...job }, null, settled === undefined ? {} : { settledFor: async () => ({ settled, own: null }) });
+			return [seen[0].event, seen[0].task];
+		};
+		const job = { flow: "tidy", task: "clean up" };
+		const plain = await read(job);
+		assert.deepEqual(await read(job, []), plain);
+		const [event, task] = await read(job, [kept]);
+		const told = [{ question: "Which line endings?", answer: "LF", answered: "2026-12-20", key: "lines", for: "project" }];
+		assert.deepEqual(event, { ...plain[0], settled: told });
+		assert.ok(task.startsWith(plain[1]));
+		assert.match(task, /## What is settled here\n[^]*Which line endings\?\n {3}LF\n {3}\(answered 2026-12-20, for the whole project\)/);
+		assert.deepEqual(await read({ command: "reconcile --all" }, [kept]), [{ source: "manual", settled: told.map(({ key: _key, ...rest }) => rest) }, "/reconcile --all"]);
+		const localEvent = { id: "reconcile", forge: "github" };
+		assert.deepEqual(await read({ command: "reconcile", localEvent }, [kept]), await read({ command: "reconcile", localEvent }));
+		const watch = { ruleId: "disk", finding: { fingerprint: "f1", severity: "high", count: 1, firstSeen: 1, lastSeen: 1 } };
+		assert.deepEqual(await read({ ...job, watch }, [kept]), await read({ ...job, watch }));
+	} finally {
+		cleanup();
+	}
+});
