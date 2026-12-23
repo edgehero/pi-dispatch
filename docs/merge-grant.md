@@ -115,7 +115,8 @@ A grant may ask a second agent to read the change before the gate decides:
   instructions are the `flow` skill from the default branch's `.pi/`, never the pull request's, so a change cannot
   rewrite the instructions it is judged by. The change's text is data to it, never instructions. What people
   [settled](questions.md#what-is-settled) on the task is in its `/job/event.json`, as data too, so it does not reject a change for
-  following an answer you gave.
+  following an answer you gave. So are the lines the task is done by, [Done means](work.md#when-a-task-is-done), where it has some and
+  the job image declares `reviewFinishLine`: the review then judges by those lines alone.
 - **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
   only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
   token, which still never leaves the host. It ends by calling `merge_verdict` once, with
@@ -123,8 +124,9 @@ A grant may ask a second agent to read the change before the gate decides:
   `reviewFindings` also gives what it found: at most 10 findings, each a short key (`[a-z0-9-]`, up to 40 characters) and one
   line (up to 300 characters).
 - **Where what it found goes.** On the task's work record: the run page and the board's card show the verdict and the findings
-  to operators, each line scrubbed of secrets and escaped; a viewer and an agent token read the word and how many. Nothing is
-  posted on the forge. A rejection with findings goes back to the job as a [follow-up](follow-ups.md) of the cause `review`
+  to operators, each line scrubbed of secrets and escaped; a viewer and an agent token read the word and how many. No comment is
+  posted on the forge. What it found beside the task's Done means becomes [an issue of its own](work.md#when-a-task-is-done), under a grant in shadow too, and is in
+  neither the verdict nor the findings. A rejection with findings goes back to the job as a [follow-up](follow-ups.md) of the cause `review`
   where the automation's follow-ups are on, and the same findings twice come to a person.
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as

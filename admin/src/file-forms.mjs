@@ -162,7 +162,7 @@ function reviewWords(entry, index, before, after) {
   }
   return {
     title: plain(before) ? `Change the review of ${name}` : `Add a review to ${name}`,
-    lines: [`${said(after).charAt(0).toUpperCase()}${said(after).slice(1)}`, "It reads the change with no token and posts nothing on the forge; what it finds is on the run page and the task, for operators", "A rejection with findings goes back to the job as a follow-up where follow-ups are on, counting toward the same tries"],
+    lines: [`${said(after).charAt(0).toUpperCase()}${said(after).slice(1)}`, "It reads the change with no token; what it finds is on the run page and the task, for operators, and what is beside the task's Done means becomes an issue of its own", "A rejection with findings goes back to the job as a follow-up where follow-ups are on, counting toward the same tries"],
     undoWords: plain(before) ? `Put the review of ${name} back as it was` : `Take the review off ${name} again`,
     done: `${name}: ${said(after)}`,
   };

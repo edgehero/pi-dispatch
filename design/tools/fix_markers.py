@@ -66,7 +66,7 @@ STATUS = {
     "WorkLocks": (PLANNED, "#1394. Named locks, in the one layout of #1352."),
     "WorkDecisions": (PLANNED, "#1573. The decisions a goal waits for first on Home, and Needs you in three kinds. Its parts move into WorkHome, WorkNeedsYou and WorkRoadmap when it is built."),
     "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
-    "WorkQuestions": (PLANNED, "#1567 and #1568. The paused sandbox and a task's finish line, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled there by #1568."),
+    "WorkQuestions": (PLANNED, "#1567 and #1568. The paused sandbox and how a task ends, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled and Done means there by #1568."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),
     "WorkKnowledge": (PLANNED, "#1317. Project knowledge, in the one layout of #1352."),

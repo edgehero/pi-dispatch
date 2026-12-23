@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { DONE_MEANS_FILE as RUNNER_FILE, DONE_MEANS_LINE_MAX, DONE_MEANS_MAX } from "../../image/runner/src/done-means.mjs";
+import {
+	DONE_MEANS_FILE, FINISH_DRAFT_MAX, FINISH_LINE_CHARS, FINISH_LINES_MAX, FOUND_MAX, finishDigest, finishJudged, finishLinesOf, finishOf, finishText, finishTyped, finishWith,
+	issueLinesOf, makeFinishLines, readDoneMeans, withFinishLine,
+} from "../src/finish-line.mjs";
+import { NEW_TASK_DONE_WHEN_MAX } from "../src/new-task.mjs";
+import { WORK_KEPT_MS } from "../src/retention.mjs";
+import { makeWorkStore, workFinishKey } from "../src/work-record.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+/** Issue #1568 (REQ-FINISH-LINE): the few lines that are true once a task is done, who may set them and what a review makes of them. */
+
+const AT = Date.parse("2026-12-23T10:00:00Z");
+const HEAD = "a".repeat(40);
+const LINES = ["A key gets 60 exports a minute", "At the limit the answer says when to try again"];
+
+test("the bounds are the ones beside it: New task's list fits, and pi's own are the runner's", () => {
+	assert.equal(FINISH_LINES_MAX, NEW_TASK_DONE_WHEN_MAX, "New task writes the list that becomes this one");
+	assert.deepEqual([FINISH_DRAFT_MAX, FINISH_LINE_CHARS, DONE_MEANS_FILE], [DONE_MEANS_MAX, DONE_MEANS_LINE_MAX, RUNNER_FILE]);
+});
+
+test("the issue's own list: under one of four names, check boxes and marks left out, a line that goes on joined, and never another heading's", () => {
+	const both = `- ${LINES[0]}\n- [ ] ${LINES[1]}`;
+	for (const heading of ["## Done when", "### Done means:", "**Definition of done**", "Acceptance criteria:", "## ACCEPTANCE CRITERIA ##", "Done when"]) assert.deepEqual(issueLinesOf(`Exports time out.\n\n${heading}\n\n${both}\n\n## Notes\n- not this`), LINES, heading);
+	assert.deepEqual(issueLinesOf(`## Done when\r\n1. ${LINES[0]}\r\n2) ${LINES[1]}\r\n`), LINES);
+	assert.deepEqual(issueLinesOf("## Done when\n- One thing\n  goes on here\n  - and nested\n- Another\n\nWords after the list."), ["One thing goes on here and nested", "Another"]);
+	assert.deepEqual(issueLinesOf("## Done when\n<!-- one line each -->\n- a\n<!-- - b -->\n- a"), ["a"], "a template's comment is no line, and one said twice is one");
+	assert.deepEqual(issueLinesOf("## Done when\nWhen it works.\n- a"), ["a"], "words before the first entry are passed over");
+	for (const none of [null, undefined, "", "Done when the export works", "- a\n- b", "## Done when\n\nIt works.", "## Done when\n## Notes\n- a", "## Done whenever\n- a", `## Done when\n- ${"x".repeat(301)}`, `## Done when\n${Array.from({ length: 21 }, (_, i) => `- line ${i}`).join("\n")}`]) assert.equal(issueLinesOf(none), null, String(none).slice(0, 40));
+	assert.deepEqual(issueLinesOf("## Done when\n- The key hunter2 is gone", (text) => text.replace("hunter2", "[redacted]")), ["The key [redacted] is gone"]);
+});
+
+test("what a person types is a line for each line; an emptied box is no list, and past a bound nothing is cut", () => {
+	assert.deepEqual(finishTyped(` - ${LINES[0]}\r\n\r\n* [x] ${LINES[1]}  \n- ${LINES[0]}`), { lines: LINES });
+	assert.deepEqual(finishTyped(" \n\n"), { lines: [] });
+	assert.deepEqual(finishTyped("One\u202e line\u200b"), { lines: ["One line"] }, "nothing invisible is kept");
+	assert.match(finishTyped(`a\n${"x".repeat(301)}`).refusal, /^line 2 is longer than 300 characters$/);
+	assert.match(finishTyped(Array.from({ length: 21 }, (_, i) => `l${i}`).join("\n")).refusal, /holds 21 lines; it may hold 20/);
+	assert.ok(finishTyped(null).refusal);
+	assert.equal(finishLinesOf("x"), null);
+	assert.equal(finishLinesOf([]), null);
+});
+
+test("who sets it: a person over everything, the issue until a person did, pi where there is none; new lines were judged by nobody", () => {
+	const by = (current, who, lines, at = AT) => finishWith(current, { lines, by: who, at });
+	const pi = by(null, "pi", ["p"]);
+	const judged = { runId: "gh-1", head: HEAD, verdict: "reject", at: AT, open: [1] };
+	assert.equal(by(pi, "pi", ["q"]), pi, "the first list stands");
+	const issue = by(pi, "issue", ["i"]);
+	assert.deepEqual([issue.lines, issue.by], [["i"], "issue"]);
+	assert.equal(by(issue, "issue", ["i"], AT + 1), issue, "the same list read again changes nothing");
+	assert.deepEqual(by(issue, "issue", ["i2"]).lines, ["i2"], "an edit of the issue counts");
+	const person = by({ ...issue, judged, found: [] }, "person", ["me"]);
+	assert.deepEqual([person.by, person.judged], ["person", undefined]);
+	assert.equal(by(person, "issue", ["i3"]), person);
+	assert.equal(by(person, "pi", ["p2"]), person);
+	assert.deepEqual(by({ ...issue, judged }, "person", ["i"]).judged, judged, "a person who takes the issue's list as it is keeps what the review made of it");
+	const empty = by(person, "person", []);
+	assert.deepEqual([empty.lines, by(empty, "pi", ["p"]).lines, by(empty, "issue", ["i"]).lines], [[], ["p"], ["i"]], "an emptied list hands the task back");
+	assert.equal(by(null, "person", []), null, "an emptied box where nothing stood writes nothing");
+});
+
+test("what a review made of it is kept for the lines it judged, the newest one alone", () => {
+	const current = finishWith(null, { lines: LINES, by: "issue", at: AT });
+	const digest = finishDigest(current);
+	const judged = { runId: "gh-1", head: HEAD, verdict: "reject", at: AT + 5, open: [2] };
+	const after = finishJudged(current, { digest, judged });
+	assert.deepEqual(after.judged, judged);
+	assert.equal(finishJudged(after, { digest, judged: { ...judged, at: AT + 4 } }), after, "an older review");
+	const changed = finishWith(after, { lines: ["x"], by: "person", at: AT + 6 });
+	assert.equal(finishJudged(changed, { digest, judged: { ...judged, at: AT + 9 } }), changed, "a review of lines that no longer stand");
+	assert.equal(finishJudged(null, { digest, judged }), null);
+});
+
+test("a stored value is judged again part by part, and a later release's is not read", () => {
+	const value = { lines: LINES, by: "pi", at: AT, runId: "gh-1", judged: { runId: "gh-2", head: HEAD, verdict: "reject", at: AT, open: [2, 2, 9, 0, 1] }, found: [
+		{ key: "a", line: "x", runId: "gh-2", at: AT, state: "made", ref: "github:acme/api#141" }, { key: "b", line: "y", runId: "gh-2", at: AT, state: "refused", status: 403 }, { key: "c", line: "y", runId: "gh-2", at: AT, state: "made" }, { key: "D", line: "y", runId: "gh-2", at: AT, state: "making" }, null,
+	] };
+	const read = finishOf(finishText(value));
+	assert.deepEqual(read.judged.open, [1, 2]);
+	assert.deepEqual(read.found, [{ key: "a", line: "x", runId: "gh-2", at: AT, state: "made", ref: "github:acme/api#141" }, { key: "b", line: "y", runId: "gh-2", at: AT, state: "refused", status: 403 }]);
+	assert.deepEqual(finishOf(finishText({ ...value, judged: { open: [1] }, found: "x" })), { lines: LINES, by: "pi", at: AT, runId: "gh-1", found: [] });
+	for (const bad of ["", "{", "[]", null, finishText({ ...value, by: "agent" }), finishText({ ...value, lines: ["a", "a"] }), finishText({ ...value, lines: "a" }), JSON.stringify({ ...value, v: 2 })]) assert.equal(finishOf(bad), null, String(bad).slice(0, 60));
+	assert.equal(finishOf(finishText({ ...value, found: Array.from({ length: 30 }, (_, i) => ({ key: `k${i}`, line: "x", runId: "g", at: AT, state: "unknown" })) })).found.length, FOUND_MAX);
+});
+
+test("the prompt gets the list fenced as data, and without one not a byte changes", () => {
+	assert.equal(withFinishLine("Do it.\n\n", []), "Do it.\n\n");
+	const got = withFinishLine("Do it.\n\n", ["a", "``` b"]);
+	assert.match(got, /^Do it\.\n\n## Done means\n/);
+	assert.match(got, /````text\n1\. a\n2\. ``` b\n````\n$/);
+});
+
+test("a run's list is taken only as its signed digest says: another file, a link, too many lines or another shape is refused by name", () => {
+	const dir = tempDir("done-means-");
+	const path = join(dir, DONE_MEANS_FILE);
+	const write = (doc) => { const text = typeof doc === "string" ? doc : `${JSON.stringify(doc)}\n`; writeFileSync(path, text); return createHash("sha256").update(text).digest("hex"); };
+	assert.deepEqual(readDoneMeans({ dir, digest: "0".repeat(64) }), { refused: "done-means-file-missing" });
+	assert.deepEqual(readDoneMeans({ dir, digest: write({ v: 1, lines: LINES }) }), { lines: LINES });
+	assert.deepEqual(readDoneMeans({ dir, digest: write({ v: 1, lines: ["token hunter2"] }), redact: (text) => text.replace("hunter2", "[redacted]") }), { lines: ["token [redacted]"] });
+	write({ v: 1, lines: ["another"] });
+	assert.deepEqual(readDoneMeans({ dir, digest: "0".repeat(64) }), { refused: "done-means-file-mismatch" });
+	for (const bad of ["{", { v: 2, lines: LINES }, { v: 1, lines: LINES, by: "person" }, { v: 1, lines: [] }, { v: 1, lines: Array.from({ length: 9 }, (_, i) => `l${i}`) }]) assert.deepEqual(readDoneMeans({ dir, digest: write(bad) }), { refused: "done-means-file-invalid" }, JSON.stringify(bad));
+	const linked = tempDir("done-means-");
+	symlinkSync(path, join(linked, DONE_MEANS_FILE));
+	assert.deepEqual(readDoneMeans({ dir: linked, digest: write({ v: 1, lines: LINES }) }), { refused: "done-means-file-invalid" });
+	const folder = tempDir("done-means-");
+	mkdirSync(join(folder, DONE_MEANS_FILE));
+	assert.deepEqual(readDoneMeans({ dir: folder, digest: "0".repeat(64) }), { refused: "done-means-file-invalid" });
+});
+
+test("a store that fails costs no run: the issue's own list is given without it, pi is not asked, and a review judges as it did", async () => {
+	const logged = [];
+	for (const changeFinish of [async () => ({ error: "ECONNRESET" }), async () => { throw new Error("down"); }]) {
+		const lines = makeFinishLines({ store: { changeFinish }, log: (event, fields) => logged.push(`${event} ${fields.reason}`) });
+		assert.deepEqual(await lines.forRun({ item: "github:acme/api#131", body: "## Done when\n- a" }), { lines: ["a"], unread: true });
+		assert.deepEqual(await lines.forRun({ item: "github:acme/api#131" }), { lines: [], unread: true });
+		assert.equal(await lines.drafted({ item: "github:acme/api#131", lines: ["a"] }), false);
+		assert.deepEqual(await lines.forReview("github:acme/api#131"), { lines: [], digest: null, found: [] });
+	}
+	assert.deepEqual([...new Set(logged)], ["finish_line_unread ECONNRESET", "finish_line_unread error"]);
+});
+
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("finish line tests REQUIRE VALKEY_TEST_URL");
+
+test("on Valkey: two first runs that write at once leave one list, a pull request's is its issue's, a run keeps it and a page's read does not, and a newer release's is left alone", { skip: url ? false : "VALKEY_TEST_URL not set" }, async () => {
+	const { makeRedisClient } = await import("../src/connection.mjs");
+	const redis = makeRedisClient(url);
+	redis.on("error", () => {});
+	const prefix = `work-finish-${randomBytes(6).toString("hex")}:`;
+	const store = makeWorkStore({ redis, now: () => AT, prefix });
+	const lines = makeFinishLines({ store, now: () => AT });
+	const [issue, pull] = ["github:acme/api#131", "github:acme/api#140"];
+	const key = workFinishKey(issue, prefix);
+	try {
+		assert.deepEqual(await lines.forRun({ item: issue, body: "Exports time out." }), { lines: [] });
+		assert.equal(await redis.exists(key), 0, "a task without a list keeps nothing");
+		await Promise.all([1, 2, 3].map((n) => lines.drafted({ item: issue, lines: [`from run ${n}`], runId: `gh-${n}` })));
+		const { finish } = await store.finishLineOf(issue);
+		assert.equal(finish.lines.length, 1);
+		assert.equal(finish.runId, `gh-${finish.lines[0].at(-1)}`, "one run's list, whole");
+		await redis.pexpire(key, 60_000);
+		await store.finishLineOf(issue);
+		assert.ok((await redis.pttl(key)) <= 60_000);
+		await lines.forRun({ item: issue });
+		assert.ok((await redis.pttl(key)) > WORK_KEPT_MS - 60_000);
+		await store.joinPullRequest(pull, issue);
+		assert.deepEqual((await lines.forRun({ item: issue, body: "## Done means\n- of the issue" })).lines, ["of the issue"]);
+		const read = await lines.forReview(pull);
+		assert.deepEqual([read.lines, read.found], [["of the issue"], []]);
+		await store.changeFinish(pull, (current) => finishWith(current, { lines: ["a person's"], by: "person", at: AT }));
+		assert.deepEqual((await lines.forRun({ item: issue, body: "## Done means\n- of the issue" })).lines, ["a person's"]);
+		const later = JSON.stringify({ v: 2, lines: ["x"] });
+		await redis.set(key, later);
+		assert.deepEqual(await store.changeFinish(issue, () => null), { error: "newer" });
+		assert.deepEqual(await lines.forRun({ item: issue }), { lines: [], unread: true });
+		assert.equal(await redis.get(key), later);
+		assert.deepEqual(await store.changeFinish("local:ops#1", () => null), { error: "item-invalid" });
+	} finally {
+		const found = await redis.keys(`${prefix}*`);
+		if (found.length) await redis.del(...found);
+		await redis.quit();
+	}
+});

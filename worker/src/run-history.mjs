@@ -201,6 +201,11 @@ export function parseExitApprovalDigest(text) {
 	const line = decisiveExitLine(text);
 	return line?.code === 0 && line.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(line?.approvalDigest ?? "") ? line.approvalDigest : null;
 }
+/** Issue #1568: the digest of the file a completed run wrote its task's finish line in (`done-means.json`), or null, on `parseExitAskDigest`'s terms. */
+export function parseExitDoneMeansDigest(text) {
+	const line = decisiveExitLine(text);
+	return line?.code === 0 && /^[a-f0-9]{64}$/.test(line?.doneMeansDigest ?? "") ? line.doneMeansDigest : null;
+}
 /**
  * Issue #789: a workflow step's wait file digest, off the decisive exit line: a hex sha256 the runner wrote beside the
  * file its dispatcher_wait tool kept, or null. The caller reads it only off a verified signed line.
@@ -2235,6 +2240,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			const councilDigest = keyed && exitAuth === "verified" ? parseExitCouncilDigest(exitText) : null;
 			const askDigest = keyed && exitAuth === "verified" ? parseExitAskDigest(exitText) : null;
 			const approvalDigest = keyed && exitAuth === "verified" ? parseExitApprovalDigest(exitText) : null;
+			const doneMeansDigest = keyed && exitAuth === "verified" ? parseExitDoneMeansDigest(exitText) : null;
 			const waitDigest = keyed && exitAuth === "verified" ? parseExitWaitDigest(exitText) : null;
 			const exitLineCode = parseExitCode(exitText);
 			const exitWhy = parseExitWhy(exitText);
@@ -2292,7 +2298,7 @@ export function makeLogSink({ logsDir, enabled, fs = nodeFs, log = () => {} }) {
 			// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 			// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 			// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+			return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 		}
 
 		return { write, close };

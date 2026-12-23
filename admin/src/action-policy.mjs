@@ -180,6 +180,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "follow-up-stop": rule("person", "Whether pi goes on with a task by itself is a person's to say."),
   "follow-up-resume": rule("person", "Following a task again may start paid runs by itself; only a person says so."),
   // Issue #1568: what a person settled binds the agents of a task, so only a person lets one ask again.
+  // Nor may an agent move the line a task is done by: a review holds its own change to it.
+  "finish-set": rule("person", "What a task is done by is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),

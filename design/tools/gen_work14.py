@@ -9,7 +9,8 @@ from gen_work10 import *
 
 PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` and `p-wq-submit` stand in its request, `p-wt-ask`. "
         "**What is settled is built (#1568):** `p-wq-settled` stands on every task's page that has answers, as `p-wt-settled`. "
-        "**Planned (#1567, #1568):** the paused sandbox, the finish line, answers for the project's other tasks and how a task ends. "
+        "**Done means is built (#1568):** `p-wq-done` stands on every task's page that has a finish line, as `p-wt-done`. "
+        "**Planned (#1567, #1568):** the paused sandbox, answers for the project's other tasks and how a task ends. "
         "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
         "and no long pause with a lock.")
 
@@ -103,17 +104,21 @@ def questions_page():
         line("Working", "running", "pi goes on with your answers", "main got 4 commits while it waited. pi reads those first.")]) + "</ul>" +
         note("A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits. A lock on something shared, such as a test stack or a device, is never held longer than 15 minutes."),
         id_="p-wq-pause", sub="from asked to answered (#1567)")
-    done = wcard("Done means", '<ul class="wq-done">' + "".join(f"<li>{sm(g)}<span>{t}</span></li>" for g, t in [
-        ("done", "A key gets 60 exports a minute"), ("done", "At the limit it says when to try again"), ("running", "It starts on 1 Feb, after the mail to customers")]) + "</ul>" +
-        '<div class="wq-why wq-why--wide"><h3>Found later, now an issue of its own</h3><p>Exports of an expired key count too: api#179. It cannot hold this task back.</p></div>' +
-        note("Set with the first answers. Only a person changes it. A finding outside the list blocks only when it breaks something that works, or affects security or safety; the review says which."),
-        id_="p-wq-done", sub="api#131&#39;s finish line (#1568)")
+    done = wcard("Done means", '<p class="wf-say">2 of 3 were true at its last review, 17:27.</p><ul class="wq-done">' + "".join(f"<li>{sm(g)}<span>{t}</span></li>" for g, t in [
+        ("done", "A key gets 60 exports a minute"), ("done", "At the limit it says when to try again"), ("running", "It starts on 1 Feb, after the mail to customers<small>not true yet</small>")]) + "</ul>" +
+        '<div class="wq-why wq-why--wide"><h3>Found later, now an issue of its own</h3><ul><li>Exports of an expired key count too: <a class="link" href="#">api#179</a>.</li></ul></div>' +
+        note("pi wrote them from the issue, before it changed anything. Only a person changes them.") +
+        fold("Change these lines", '<label class="field"><span class="field__l">One line for each thing that is then true</span><textarea class="textarea" rows="4">A key gets 60 exports a minute\nAt the limit it says when to try again\nIt starts on 1 Feb, after the mail to customers</textarea></label>' + btn("Set Done means", "")),
+        id_="p-wq-done", sub="3 lines", help_=("Done means", "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety.", "docs/work.md"))
     states = wcard("In every state", tile_row(
         state_tile("ask", "One question", "No steps across the top: the question, its choices and Send answer.", ""),
         state_tile("ask", "Part answered", "The answers stay on this page until you send them all. Nothing goes to pi before that.", ""),
         state_tile("run", "A question back", "Send my question goes at once, with what you answered so far. pi answers it in that question and asks again only what is still open.", ""),
         state_tile("run", "pi asks a settled thing", "Refused before it reaches you, with the answer it already has. It may ask again when it names the fact that changed.", ""),
         state_tile(None, "Settled, as a viewer", "4 answers. Its runs and reviews work by them. An operator reads what was asked and answered.", ""),
+        state_tile(None, "Done means, nobody wrote it yet", "The next run that completes does, unless a person does here. The issue's own list, under Done when, goes before pi's.", ""),
+        state_tile(None, "Done means, as a viewer", "3 lines. 2 of 3 were true at its last review. An operator reads them.", ""),
+        state_tile("fix", "Its issue was not opened", "The forge did not take it, or gave no answer. The line stays under Done means and says so, and nobody asks twice.", ""),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
         state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
         state_tile("ask", "From an older image", "One question at a time, as today.", ""),
@@ -141,9 +146,6 @@ CSS14 = """
 .wq-lines b { font-size: 15px; line-height: 22px; }
 .wq-lines small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
-.wq-done { margin: 0 0 14px; }
-.wq-done li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-done .ic { margin-top: 3px; color: var(--ink-muted); }
 """
 
 README14 = {
@@ -155,8 +157,8 @@ README14 = {
                         "- **What is settled** (#1568): every answer on the task with when it was given, the newest first, on its page in every lane. Later runs and reviews get them. pi's next question on one of them is refused before anybody sees it, unless it says what changed, and that line then stands first in the request. Let pi ask again takes one off: one preview, free. An approve or a decline on a pull request settles nothing, since the next push may bring something new.\n"
                         "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"
                         "- **How should this task end?** (#1568): asked once, after three rounds or a round that found nothing new. One last round, make it smaller, merge it now, or a finish line in the person's words. Close this task stands beside Send.\n"
-                        "- **Done means** (#1568): the finish line, set with the first answers. A finding outside it becomes an issue of its own.\n"
-                        "- **Every state**: one question, part answered, a question back, a settled thing asked again, what is settled as a viewer, answered on the forge, a restart while paused, an older image, as a viewer.",
+                        "- **Done means** (#1568): the finish line, up to 20 lines, on the task's page in every lane. The issue's own list under Done when is it, and else pi writes up to 8 lines in its first run, once. A person's lines go before both, and no run changes them. A review judges the change by these lines alone and says which one is not true. What it finds beside them becomes an issue of its own, once each, and holds the change back only where it breaks something that works, or affects security or safety. Change these lines sets them: one preview, free, with Undo.\n"
+                        "- **Every state**: one question, part answered, a question back, a settled thing asked again, what is settled as a viewer, Done means before anybody wrote it, as a viewer and with an issue that was not opened, answered on the forge, a restart while paused, an older image, as a viewer.",
                         ["p-wq-set", "p-wq-own", "p-wq-submit", "p-wq-settled", "p-wq-again", "p-wq-end", "p-wq-pause", "p-wq-done", "p-wq-states"],
                         "The set with each question's fields and each choice's note, why, effect and undo (#1566). The sandbox's step, its time left and the lock it holds (#1567). The task's finish line, its settled answers and its rounds: checks, conflicts and review findings counted together (#1568).",
                         "A run that asked one question at a time came back for each answer, and each answer started a run that had read nothing. One set, one paused sandbox and one finish line take out all three reasons. The pause is short with a lock on something shared, since a job that waits for a person must not keep the next one waiting; a lock that only takes turns is given back at once.", PQST),

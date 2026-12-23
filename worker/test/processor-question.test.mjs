@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, runJob } from "../src/processor.mjs";
 import { AUTOMATION_OFF_TODO_COMMENT, PARKED_COMMENT, parkedComment, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_OPEN_CHOICE_COMMENT, QUESTION_OPEN_COMMENT, QUESTION_OPEN_DECISION_COMMENT, QUESTION_OPEN_TODO_COMMENT, QUESTION_UNSAVED_COMMENT, questionOpenComment, REFUSAL_COMMENTS, TODO_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
+import { makeFinishLines } from "../src/finish-line.mjs";
 import { askDigestOf, questionFileText } from "../src/question-contract.mjs";
 import { exposedQuestion, makeQuestionStore, questionId, questionRequestOf } from "../src/question-record.mjs";
 import { continuationFields, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
@@ -921,4 +922,47 @@ test("issue #1568: a local job, an answer's draft and a job on no item read noth
 	await runJob(review(d.repo), d.deps({ prepareWorkspace }));
 	assert.ok(options.length >= 2);
 	for (const given of options) assert.equal("settledFor" in given, false);
+});
+
+test("issue #1568: the first run on an issue writes down when it is done, once, for every later run; the issue's own list goes before it, and a run that cannot be believed writes nothing", { skip }, async () => {
+	const d = await deployment();
+	const store = makeWorkStore({ redis: await client(), now: d.clock.now, prefix: `${PREFIX}${randomBytes(4).toString("hex")}:` });
+	const logged = [];
+	const finishLines = makeFinishLines({ store, now: d.clock.now });
+	const given = [];
+	let n = 0;
+	const go = async (over, { wrote = null, digest = null, code = 0 } = {}) => {
+		await runJob(review(d.repo, { flow: "build", target: { type: "issue", number: 7, title: "t", body: "Exports time out." }, ...over }), d.deps({
+			finishLines, queueJobId: `gh-run-${++n}`, log: (event, fields) => logged.push([event, fields?.reason]),
+			prepareWorkspace: async (_job, _token, { finishFor }) => {
+				const jobDir = tempDir("processor-finish-");
+				mkdirSync(join(jobDir, "session"), { recursive: true });
+				const got = await finishFor();
+				given.push(got);
+				return { workspace: join(jobDir, "workspace"), jobDir, live: { hostDir: join(jobDir, "session") }, ...(got.ask ? { doneMeansAsked: true } : {}) };
+			},
+			runContainer: async ({ prepared }) => {
+				const text = wrote === null ? null : `${JSON.stringify({ v: 1, lines: wrote })}\n`;
+				if (text !== null) writeFileSync(join(prepared.live.hostDir, "done-means.json"), text);
+				return { code, aborted: false, exitAuth: "verified", exitReason: null, ...(text === null ? {} : { doneMeansDigest: digest ?? createHash("sha256").update(text).digest("hex") }) };
+			},
+		})).catch(() => {});
+		return given.at(-1);
+	};
+	const item = `github:${d.repo}#7`.toLowerCase();
+	const stands = async () => (await store.finishLineOf(item)).finish;
+	assert.deepEqual(await go({}, { wrote: ["x"], digest: "0".repeat(64) }), { lines: [], ask: true });
+	assert.equal(await stands(), null, "a file its digest does not name");
+	assert.ok(logged.some(([event, reason]) => event === "done_means_file_refused" && reason === "done-means-file-mismatch"));
+	assert.deepEqual(await go({}, { wrote: ["A key gets 60 exports a minute"] }), { lines: [], ask: true });
+	assert.deepEqual([(await stands()).by, (await stands()).lines], ["pi", ["A key gets 60 exports a minute"]]);
+	assert.deepEqual(await go({}, { wrote: ["something easier"] }), { lines: ["A key gets 60 exports a minute"], ask: false });
+	assert.deepEqual((await stands()).lines, ["A key gets 60 exports a minute"], "a later run changes nothing");
+	assert.deepEqual(await go({ target: { type: "issue", number: 7, title: "t", body: "Exports time out.\n\n## Done when\n- The export ends" } }), { lines: ["The export ends"], ask: false });
+	assert.equal((await stands()).by, "issue");
+	// A command, one of several runs side by side and a pull request are asked for none.
+	for (const over of [{ command: "audit" }, { replica: 1, replicas: 3 }, { target: { type: "pull_request", number: 9, title: "t", body: "## Done when\n- not an issue's" } }]) {
+		const other = { ...over, target: over.target ?? { type: "issue", number: 8, title: "t", body: "Another." } };
+		assert.deepEqual(await go(other), { lines: [], ask: false }, JSON.stringify(over).slice(0, 40));
+	}
 });

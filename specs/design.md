@@ -11654,6 +11654,32 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `INT-QUESTION-STATE-CONTRACT`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`.
 
+## DES-FINISH-LINE
+
+The lines a task is done by are one value beside its work record; the reviewer says what each finding holds back, and the worker decides from that (issue
+#1568, 2026-12-23, `REQ-FINISH-LINE`).
+
+- **Decision**: one list an item, set by a person, else read off the issue, else written once by pi through a tool of its own; handed to runs and reviews
+  as data; and a review's verdict that must follow from its findings, each of which names a line or one of three exceptions.
+- **Why a tool and not the run's words.** A list the worker reads out of prose is a guess about prose. The tool has bounds, takes one list, and comes back in a file whose
+  digest is on the signed exit line, as a question does, so nothing a job prints can stand in for it.
+- **Why pi writes it only once, and before its work.** An agent that may write the line again when the work gets hard writes down what it has done. The first run is the one that knows least of its own
+  difficulties, and a person can change the lines at any time.
+- **Why the lines of the issue go before pi's, and are read at each run.** Somebody wrote them for this. An edit of the issue is how a person without the console changes them.
+- **Why a finding names what it holds back.** Told only to judge by the list, a reviewer still rejects for what it dislikes and says so in words nobody checks. A number that must be on the list, or one of three words,
+  can be held to by code, twice: the tool answers in the same turn, so the reviewer corrects itself, and the worker reads no verdict its findings do not carry.
+- **Why three exceptions.** A list says what is new. What worked before, and what must never be let in, nobody writes down for each task. A review that could not reject for those would be told to merge them.
+- **Why the worker opens the issues, and not the review.** The review holds no forge token and reads text a stranger may have written. The worker writes one line of it, scrubbed, fenced and without a label, once.
+- **Why the issues come last.** A verdict decides a merge and a follow-up; an issue for what is beside the task decides nothing. So the verdict, its note and the gate's next look are kept first, and a forge that is slow or down holds none of them up.
+- **Why a finding is written down before the forge is asked.** The forge has no key that makes a second ask the same issue. Between two issues and one that a person has to look for, the second is the smaller harm.
+- **Why an older image gets the version it reads.** Without `holds` in its tool, a reviewer told to judge by the list could name what is beside it only as a reason to reject.
+- **Rejected**: the list as a comment or an edit of the issue (people's words overwritten on a forge others read, and a list anyone who may comment can move); a model that sorts the findings after the review (a second paid call that
+  judges what the reviewer knew); outside findings as a comment on the pull request (it stays with the change, and closes with it); an approval that carries findings which hold (each reader would have to know which counts); the list taken from a
+  skill or `AGENTS.md` (it says how a repository works, not when this task is done).
+- **Residuals**: a reviewer may call a finding `breaks` that breaks nothing, or put something about security in `outside` against its instructions, and it is then in an issue the repository's readers can read; two reviews that name one problem by two keys open two
+  issues; a receiver that signs in as another account with write access starts an automation on opened issues for one, as it would for any issue of that account; pi's own list may ask less than the issue does, and only a person sees that; a list changed after an approval is not judged again; a run that was recovered after a loss hands over no list.
+- **Traces to**: `REQ-FINISH-LINE`, `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `DES-DELEGATED-MERGE`, `DES-SETTLED-ANSWERS`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`
+
 ## DES-SETTLED-ANSWERS
 
 What a person answered is kept on the task, handed to its runs as data, and held in the runner's one asking tool (issue #1568, 2026-12-23,
@@ -28113,3 +28139,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-22 | **`DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED** for independent retention, terminal refusals and confirmed retries. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, NEW dated bullet "Everything a run asks is one question": one record and one text answer for several questions, what was rejected (a record a question, a set as named choices, a suggestion sent for a question nobody opened, a cap on rounds) and what is left. **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet: one form of the one answer action, a suggestion told from an answer by a box of its own, the board leading to the task. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: why a set takes no version. **UNCHANGED, checked**: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` (a set's commands are a To do's kind). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |

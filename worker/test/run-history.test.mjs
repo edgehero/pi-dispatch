@@ -2187,6 +2187,13 @@ test("issue #917: the question file's digest is read off a signed line under a k
 	assert.equal(Object.hasOwn(await readKeyed(`${JSON.stringify(line)}\n`), "askDigest"), false, "no key issued: a tail any tool could write hands over no question file");
 });
 
+test("issue #1568: the finish line's digest is read off a signed, completed line under a key alone", async () => {
+	const digest = "b".repeat(64);
+	const line = { ...GENUINE, doneMeansDigest: digest };
+	assert.equal((await readKeyed(`${signLine(line)}\n`, { exitKey: EXIT_KEY })).doneMeansDigest, digest);
+	for (const [text, options] of [[`${JSON.stringify(line)}\n`, { exitKey: EXIT_KEY }], [`${JSON.stringify(line)}\n`, {}], [`${signLine({ ...line, code: 1 })}\n`, { exitKey: EXIT_KEY }], [`${signLine({ ...line, doneMeansDigest: "x" })}\n`, { exitKey: EXIT_KEY }]]) assert.equal(Object.hasOwn(await readKeyed(text, options), "doneMeansDigest"), false, text.slice(0, 40));
+});
+
 test("authenticExitLines keeps every signed line in order and drops the auth key", () => {
 	const second = { ...GENUINE, code: 143, reason: "terminated" };
 	const text = `${signLine(GENUINE)}\nnoise\n${signLine(second)}\n`;

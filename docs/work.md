@@ -171,6 +171,60 @@ item (a local or a scheduled one) is on no lane.
 **What is on no lane.** An item past the looks' bounds, and one whose looks stopped (nothing moved on it for 7 days)
 and that nothing waits, runs or asks on: also one whose pull request is red. Each comes back with its next run.
 
+## When a task is done
+
+A review used to look at the whole change again each time and find something new, so the bar moved while the work went on. Since issue
+#1568 a task has a **finish line**, called **Done means**: a few lines that are true once it is done. Its runs work to them, a
+[review](triggers.md#a-review-after-the-checks) judges the change by them alone, and what a review finds beside them becomes an issue
+of its own.
+
+**Who writes it.** The first of these that there is:
+
+| Who | How |
+|---|---|
+| A person | On the task's page, [Change these lines](console.md#when-a-task-is-done). No run and no edit of the issue changes a person's lines. Emptying the box hands the task back to the two below |
+| The issue | A list under a line that reads `Done when`, `Done means`, `Definition of done` or `Acceptance criteria`, as a heading or by itself. New task writes its Done when there. The worker reads the list again at each run on the issue, so an edit of it counts |
+| pi | At most 8 lines, on the first run on the issue that finds none, before it changes anything. They count once that run completes, and no run changes them after that |
+
+A list holds at most 20 lines of at most 300 characters. An issue's longer list is not taken, since a line that fell off could hold nothing
+back; pi then writes a shorter one from the whole issue. A list mark and a check box before a line are left out.
+
+An issue's list is its author's words, like the rest of the issue. A merge grant never merges for an author who may not write to the repository,
+whatever the list says ([what the gate checks](merge-grant.md#what-the-gate-checks)). Read the lines on the task's page before you merge such a change yourself.
+
+**What a run gets.** `doneMeans` in `/job/event.json`, a list of lines, and the same fenced in its prompt as data:
+
+```json
+"doneMeans": ["A key gets 60 exports a minute", "At the limit the answer says when to try again"]
+```
+
+A run on the task's own pull request gets the issue's. Where there is none, both files are what they always were.
+
+**What a review does with it.** Each thing it finds says what it holds the change back for:
+
+| It finds | What happens |
+|---|---|
+| A line that is not true, or that it could not check | The change is rejected, and the page marks that line `not true yet` |
+| Something that works today and breaks, or that affects security or safety | The change is rejected, though no line asks for it. The review says which of the three it is, and the run's page and the board show that under the finding |
+| Anything else | An issue of its own in the same repository, linked under Done means. The change is not held back for it |
+
+A verdict that does not follow from its findings is refused, and the review has to give another. So an approval holds nothing back, and a
+rejection always says for what.
+
+**The issue it opens** has the finding's line as its title, and says in its text which review found it, on which change and which task. It is
+opened once, with the account that opens a [new task](#a-task-made-in-the-console), and has no label, so it starts nothing by itself: a receiver that signs in as the same account drops pi-dispatch's own events. Where your receiver signs in
+as another account that may write to the repository, an automation on opened issues does start on it. A task
+keeps at most 20 of them, and the next reviews are told which there are. Where the forge refuses one, or gives no answer, the page
+says so and nobody asks again: open it yourself, or look whether it is there. The review is told never to report anything about security this way, since an issue
+may be read by people who cannot read the code.
+
+**How long.** 35 days after the last run or review that read it, beside the work record. An operator signed in to the console reads the
+lines, a viewer reads how many there are and how many were true at the last review, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of them.
+
+**What it does not do.** A list that changes after a review approved a head does not have that head reviewed again. A task that nobody
+reviews has its list for its runs and for you, and nothing checks it. A task on a folder has none, and pi writes none on a pull request, for a command, or where one
+label starts several runs side by side. A job image from before this release gets the lines and never writes them, and its reviews judge as they did.
+
 ## A task made in the console
 
 **New task** in the console ([how it looks](console.md#new-task)) opens an issue and starts one of your automations on it

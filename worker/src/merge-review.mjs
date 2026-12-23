@@ -20,7 +20,8 @@
  * its verdict queues no look, since no gate waits on it. Either kind's verdict, with what the reviewer found, goes on the item's
  * work record (`onReview`, work-record.mjs `makeWorkReviewNote`). An image that declares `reviewFindings` is asked for findings
  * (`/job/merge-review.json` version 2) and its `merge_verdict` returns them; an older image gets version 1 and its verdict carries
- * none, which nothing reads as a rejection with findings. A review refused, failed or ended with no verdict stores
+ * none, which nothing reads as a rejection with findings. Issue #1568: an image that declares `reviewFinishLine` is handed the task's
+ * finish line, where it has one, and judges by it (version 3). A review refused, failed or ended with no verdict stores
  * none, and the gate leaves the pull request `review-missing`. A review that never settles (its worker lost mid-container,
  * a store write that failed) is ended by the gate's deadline look, `MERGE_REVIEW_DEADLINE_MS` after it was asked, which
  * stores no verdict first; a review picked up after that is not run.
@@ -32,7 +33,7 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_CAPABILITY, reviewFindingsOf, reviewIdentityOf, reviewMissOf, reviewRan, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewRan, stageReviewKey } from "./review-stage.mjs";
 import { settledForRun } from "./settled.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
@@ -91,9 +92,10 @@ export const reviewJobIdOf = (ref) => {
 /**
  * The review's prompt: the skill to use (as every local job's prompt names its flow), what to read, how to answer, and
  * that the change is data. No title, body or path of the change. `settled` is how many answers of people's stand on its task
- * (issue #1568): the prompt says where they are and what they decide, and quotes none.
+ * (issue #1568): the prompt says where they are and what they decide, and quotes none. `lines` is how many lines its finish line has, 0
+ * for none and for an image that cannot judge by one, and `found` how many findings beside it earlier reviews reported.
  */
-export function reviewPrompt({ flow, base, head, pullRequest, settled = 0 }) {
+export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, lines = 0, found = 0 }) {
 	return [
 		`Use the "${flow}" skill for this task.`,
 		"",
@@ -102,8 +104,17 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0 }) {
 		"and read any file you need. You have no forge access: do not try to push, comment, approve or merge.",
 		"",
 		"Review the change by that skill. When you are done, call `merge_verdict` exactly once:",
-		"- `approve` only when the change does what its task asked, inside your skill's rules, and you would merge it as it is;",
-		"- `reject` for anything else, including when you are unsure.",
+		...(lines > 0
+			? [
+					`- the task is done when ${lines === 1 ? "the one line" : `each of the ${lines} lines`} in /job/event.json under \`doneMeans\` is true. Judge the change against ${lines === 1 ? "it" : "them"} and nothing else, whatever your skill asks beside ${lines === 1 ? "it" : "them"};`,
+					"- `reject` when a line is not true or you could not check it, or when the change breaks something that works today or affects security or safety;",
+					"- `approve` otherwise. Anything else you found goes in `findings` as `outside`: it becomes an issue of its own and holds nothing back.",
+					...(found > 0 ? [`- earlier reviews reported ${found === 1 ? "one such finding" : `${found} such findings`} already, in /job/event.json under \`found\`: do not report ${found === 1 ? "it" : "them"} again.`] : []),
+				]
+			: [
+					"- `approve` only when the change does what its task asked, inside your skill's rules, and you would merge it as it is;",
+					"- `reject` for anything else, including when you are unsure.",
+				]),
 		"",
 		...(settled > 0
 			? [
@@ -121,7 +132,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0 }) {
  * The review runtime. `mint(repo)` answers a read-only token for that one repository (a throw is retried); `store` is the
  * merge gate store's; `enqueueStep(step, subject)` queues the gate's next look.
  */
-export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, settledOn = async () => [], redact = (text) => text, now = () => Date.now(), log = () => {} }) {
+export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, onJudged = async () => {}, settledOn = async () => [], finishOn = async () => ({ lines: [], digest: null, found: [] }), redact = (text) => text, now = () => Date.now(), log = () => {} }) {
 	/** The reference resolved against the file now: the local job, or the result that ends it (recorded as missing). */
 	async function resolve(data) {
 		const ref = reviewReferenceOf(data);
@@ -219,11 +230,16 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		// as data, and never in the prompt, which holds no words of anyone's.
 		const item = reviewedItemOf(ref.subject, ref.pullRequest);
 		const settled = item === null ? [] : settledForRun(await settledOn(item), job.flow);
-		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length }), { mode: 0o444 });
-		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}) }), { mode: 0o444 });
-		const findings = Array.isArray(capabilities) && capabilities.includes(REVIEW_FINDINGS_CAPABILITY);
-		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: findings ? 2 : 1, head: ref.head })}\n`, { mode: 0o444 });
-		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings };
+		const can = (name) => Array.isArray(capabilities) && capabilities.includes(name);
+		const findings = can(REVIEW_FINDINGS_CAPABILITY);
+		// And what the task is done by, for an image whose tool judges by it. An older image reviews as it did: told to judge by the list
+		// alone, it could name what is beside it only as a reason to reject.
+		const finish = item === null || !findings || !can(REVIEW_FINISH_CAPABILITY) ? { lines: [], digest: null, found: [] } : await finishOn(item);
+		const lines = finish.lines.length;
+		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, lines, found: finish.found.length }), { mode: 0o444 });
+		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}), ...(lines > 0 ? { doneMeans: finish.lines, ...(finish.found.length > 0 ? { found: finish.found } : {}) } : {}) }), { mode: 0o444 });
+		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 ? { lines } : {}) })}\n`, { mode: 0o444 });
+		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
 	}
 
 	/**
@@ -236,18 +252,23 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		let verdict = null;
 		// Undefined: the image was not asked for findings (an older image), so the verdict names none. An array: what it found.
 		let findings;
+		// Issue #1568: what each finding holds the change back for, and what is beside the finish line, of a review that judged by one.
+		let judged = null;
 		if (completed === true) try {
 			const raw = JSON.parse(readWatchOutput(join(prepared.outboxDir, "merge-verdict.json"), MERGE_VERDICT_BYTES, fs));
 			const keys = raw !== null && typeof raw === "object" ? Object.keys(raw).sort().join(",") : "";
 			if (keys === "head,v,verdict" && raw.v === 1 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.findings !== true) verdict = raw.verdict;
 			// A runner asked for findings answers version 2 with its list, which is read whole or not at all: the outbox is the
 			// container's to write, so a list the tool would never have written is no verdict, and the pull request a person's.
-			else if (keys === "findings,head,v,verdict" && raw.v === 2 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.findings === true) {
+			else if (keys === "findings,head,v,verdict" && raw.v === 2 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.findings === true && !prepared.finish) {
 				const got = reviewFindingsOf(raw.findings, redact);
 				if (got !== null) { verdict = raw.verdict; findings = got; }
+			} else if (keys === "findings,head,v,verdict" && raw.v === 3 && raw.head === ref.head && VERDICTS.includes(raw.verdict) && prepared.finish) {
+				const got = reviewJudgedOf(raw.findings, { lines: prepared.finish.lines, verdict: raw.verdict, redact });
+				if (got !== null) { verdict = raw.verdict; findings = got.findings; judged = { digest: prepared.finish.digest, holds: got.holds, outside: got.outside }; }
 			}
 		} catch {}
-		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings);
+		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged);
 		return { verdict, ...(findings !== undefined && { findings: findings.length }) };
 	}
 
@@ -261,7 +282,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 	// Only the settle whose verdict was stored queues the look: a later one (a refused hook after collect, a review that
 	// ended after its deadline) would judge the run again over a decision already made. An automation's own review has no
 	// look to queue. Either goes on the item's work record, once, with what it found (issue #1310).
-	async function settle(ref, verdict, reason, findings = undefined) {
+	async function settle(ref, verdict, reason, findings = undefined, judged = null) {
 		const at = now();
 		const review = { v: 1, head: ref.head, verdict, reason, at };
 		const ran = reviewRan(verdict, reason);
@@ -282,11 +303,13 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		}
 		if (stored) {
 			try {
-				await onReview({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at });
+				await onReview({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, reason, findings, runId: reviewJobIdOf(ref), at, ...(judged !== null ? { judged } : {}) });
 			} catch {}
 			if (ref.subject.stage !== true) await enqueueStep("check-review", { ...ref.subject, head: ref.head });
+			// Issue #1568: last, since it asks the forge for an issue for each finding beside the finish line, and nothing waits for that.
+			if (judged !== null) try { await onJudged({ subject: ref.subject, head: ref.head, pullRequest: ref.pullRequest, verdict, runId: reviewJobIdOf(ref), at, judged }); } catch {}
 		}
-		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored, ...(findings !== undefined && { findings: findings.length }) });
+		log("merge_review_settled", { runId: ref.subject.runId, verdict, reason, stored, ...(findings !== undefined && { findings: findings.length }), ...(judged !== null && { outside: judged.outside.length }) });
 	}
 
 	return { resolve, prepare, collect, refused };
