@@ -84,7 +84,7 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	const looks = start.slice(start.indexOf("const workForges = "), start.indexOf("const workLookTicker"));
 	assert.ok(looks.includes("makeFollowUpsFn({") && looks.includes("makeWorkLook({"), "the follow-ups (issue #1309 part 3) stand on the same adapters");
 	assert.match(start, /onRun: \(ended\) => followUps\?\.afterRun\(ended\)/, "what a run pushed is noted as its record is written");
-	assert.match(looks, /onLook: \(looked\) => followUps\.consider\(looked\)/, "and every look is handed on");
+	assert.match(looks, /onLook: async \(looked\) => followUps\.consider\(\{ \.\.\.looked, record: await taskEnds\.consider\(looked\) \}\)/, "and every look is handed on");
 	assert.doesNotMatch(looks, /merge(Access)?[:,]|adapter\.merge|\.\.\.adapter/, "nothing that merges reaches the look or a follow-up");
 	assert.match(start, /mergeIdentity: loadMergeIdentity\(env, fileExists\)|config\.mergeIdentity/);
 	const config = readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8");

@@ -2,10 +2,10 @@
 
 When a job opened a pull request and its checks fail, or it no longer merges into the default branch, pi-dispatch can
 send the work back to the job that made the change: the same session, on the same branch, told what failed. It does so
-a few times at most, and then a person takes over (issue #1309).
+a few times at most (issue #1309), and then it asks a person once [how the task should end](#how-a-task-ends) (issue #1568).
 
 **A follow-up is a paid job that nobody asks for one by one, and follow-ups are on by default.** A label trigger
-with `"resume": true` may start up to 3 of them for each pull request its jobs open. [Turning them off](#turning-them-off)
+with `"resume": true` may start up to 3 of them for each task, its rounds. [Turning them off](#turning-them-off)
 says how to stop that for a trigger or a project, and [where they act](#where-they-act) on which forges.
 
 ## What it does
@@ -25,12 +25,12 @@ conflict it is told the two commits. It is told never to make a check pass by we
 
 **A review's findings** (issue #1310). On an automation with a review, its own `run.review` or its merge grant's, a rejection
 that names at least one finding goes back as a follow-up of the cause `review` whenever the mode is `on`, counting toward the same
-tries as checks and conflicts. `on` lists only `checks` and `conflict`: a review's rejection follows the mode, so `"on":
+rounds as checks and conflicts. `on` lists only `checks` and `conflict`: a review's rejection follows the mode, so `"on":
 ["conflict"]` still sends a review's findings back. To keep a review and send none of its findings back, set the mode to
 `off` (which sends nothing back for checks or conflicts either) or `shadow`. The job is told how
 many findings and at which commit, and each finding's key and line below that, marked as data: a second agent wrote them. Its
-signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task comes to a
-person. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.
+signature is the sha256 of the sorted keys, so the same keys at the next head stop with `follow-up-repeat` and the task asks a
+person how it should end. A rejection with no finding, or one from a job image from before findings, says nothing to fix and sends nothing back.
 
 ## Writing one
 
@@ -46,7 +46,7 @@ Every field may be left out, and so may `followUp` itself.
 |---|---|---|
 | `mode` | `on`: send them. `shadow`: record what would be sent, and start and post nothing. `off` | `on` |
 | `on` | `checks`, `conflict`, or both | both |
-| `maxTries` | 1 to 3 for one pull request, both causes together | 3 |
+| `maxTries` | the rounds of one task, 1 to 5: failed checks, conflicts and a review's findings together ([what counts](#what-counts-as-a-round)). 4 and 5 need triggers file version 24 | 3 |
 | `maxCostUsd` | the cap of each follow-up job, at most the trigger's own `maxCostUsd` | the trigger's ([and where it has none](#what-caps-one)). Required where the trigger's is `"none"` |
 | `maxItemUsd` | no follow-up starts once what the item cost so far and the next job's whole cap would pass this | no limit |
 
@@ -76,6 +76,16 @@ automation names one, and with no cap anywhere no follow-up starts. It bounds wh
 people ask for. **A person's own job that is picked up at the same moment as a follow-up can run beside it**, since the
 question whether another job of the item runs was asked just before, and the item can pass its limit by what that run
 costs.
+
+### What counts as a round
+
+A round is one follow-up sent for the task, whatever it was for, and one run of a [review trigger](triggers.md) on its pull request.
+There is one count for the task:
+
+- An answer, a comment or a review's words from a person give no new rounds. They go on with the work there is.
+- A pull request the job opens in place of the last one gets no new rounds either.
+- Only a new start does, the label put on again or the [roadmap](roadmaps.md)'s, once the earlier pull request ended.
+- A follow-up refused when it was picked up, before its container started, [uses none](#refused-when-it-is-picked-up).
 
 ## Turning them off
 
@@ -150,13 +160,13 @@ Only the last follow-up sent for an item goes: one from the failed list that a p
 `follow-up-stale` too, and the later one goes on.
 
 A follow-up that finds at pickup that nothing is left for it ends [`follow-up-stale`](reasons.md#follow-up-stale), and one
-that was turned off, or that one of the stops below met meanwhile, ends with that reason. **It costs nothing, uses no try
+that was turned off, or that one of the stops below met meanwhile, ends with that reason. **It costs nothing, uses no round
 and leaves its failure unsent**: when the pull request is red again in the same way, the next look may send another. So does
 one whose issue closed while it waited (`item-closed`), once the issue is open again.
 
 That cannot go on for ever. An item gets 20 follow-ups in all, the refused ones and every pull request of it counted, so
 checks that are green at each pickup and red again after it end at the twentieth. A follow-up that any other limit refused,
-a full budget say, keeps its try: the item goes to a person, who may ask for one more, rather than to another refusal
+a full budget say, keeps its round: the item goes to a person, who may ask for a last one, rather than to another refusal
 every five minutes.
 
 When the first attempt of a follow-up dies, its second attempt asks again. Where no container had started, everything above.
@@ -168,24 +178,22 @@ moved for 7 days, is looked at again after its next run.
 
 ## When a person takes over
 
+The first three ask [how the task should end](#how-a-task-ends). The fourth asks nothing: a person has the work already.
+
 | Reason | What happened |
 |---|---|
-| [`follow-up-cap`](reasons.md#follow-up-cap) | **After 3 tries** on one pull request, checks and conflicts together. Fewer where `maxTries` says so. The follow-ups sent for it count, and so do the runs of a [review trigger](triggers.md) on it. A pull request the job opens in place of the last one gets no new tries by itself |
+| [`follow-up-cap`](reasons.md#follow-up-cap) | **After 3 rounds** of one task: checks, conflicts and a review's findings together. As many as `maxTries` says. [What counts as one](#what-counts-as-a-round) |
 | [`follow-up-repeat`](reasons.md#follow-up-repeat) | **The same checks fail again.** The same failures are never sent twice. That holds at whatever commit they come back, and for a conflict too: a branch that still does not merge into the same commit |
-| [`follow-up-item-spend`](reasons.md#follow-up-item-spend) | **The task's limit.** The next try would pass what one task may cost. That is the trigger's `maxItemUsd` |
+| [`follow-up-item-spend`](reasons.md#follow-up-item-spend) | **The task's limit.** The next round would pass what one task may cost. That is the trigger's `maxItemUsd` |
 | [`follow-up-head-taken`](reasons.md#follow-up-head-taken) | **Someone else pushed** to its branch: a person took over. |
 
 It stays that way until a run someone asked for, with a comment, a review or the label, or one that the
 [roadmap](roadmaps.md) started, ended on the item; one that a limit refused does not count, and neither does the run after an approval
-that its deadline declined, since nobody answered that. Then its push is followed again, within the same pull request's tries.
+that its deadline declined, since nobody answered that. Then its push is followed again, with the rounds the task has left.
 
-A person may ask for one more past the tries or past a repeated failure (**Try once more**): one paid job, at the commit the
-person saw, with every other check above still standing. It is not offered after someone else's push, where a comment or the
-label hands the branch back, nor past `maxItemUsd`, nor once the item had its 20. **Stop following** ends follow-ups for the item until it is taken back.
-**Follow it again** takes it back, at a cost it names: what stands at that moment, as far as the last look could tell, and what each
-follow-up may cost from then on.
-All three are on the task in the console ([a task whose follow-ups stopped](console.md#a-task-whose-follow-ups-stopped)). Where
-`maxItemUsd` is exactly what one try may cost, none starts once the task cost anything: raise it above the first run and a try.
+**Stop following** ends follow-ups for the item until it is taken back. **Follow it again** takes it back, at a cost it names: what
+stands at that moment, as far as the last look could tell, and what each follow-up may cost from then on. Where
+`maxItemUsd` is exactly what one round may cost, none starts once the task cost anything: raise it above the first run and a round.
 
 A follow-up never merges anything and is never permitted to, not even where its trigger has `mayMerge`. A
 [merge grant](merge-grant.md) judges its run as it judges any run of the trigger.
@@ -194,16 +202,57 @@ A follow-up never merges anything and is never permitted to, not even where its 
 holds the follow-up. While the default branch moves on under the same conflict nothing more is said: one comment for a
 conflict, not one for each commit.
 
+## How a task ends
+
+Where the rounds of a task are used, a round found nothing new, or the next would pass what the task may cost, pi-dispatch asks one
+question on [the task's page](console.md#how-a-task-ends): **How should this task end?** It is asked once. After the answer the task
+merges or it closes, and nothing goes back to pi by itself any more, whatever fails after that.
+
+| Choice | What happens |
+|---|---|
+| One last round | One paid follow-up for what is left and for nothing else. Where that is a review's findings, the review after it judges [those alone](#the-last-review) |
+| Make it smaller | One paid follow-up that takes what is left out of the change, so that the rest can merge. pi shows first what stays and what goes: it asks you where the automation lets it [ask](questions.md), and else writes it as a comment on the pull request |
+| Type your own | Your lines become what the task [is done by](work.md#when-a-task-is-done), and one paid follow-up works to them |
+| Merge it now | No run. Each thing the last review found becomes an issue of its own, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
+| Close this task | No run. At the next look pi-dispatch closes the pull request and its issue, without merging, with one comment that says so. The branch stays |
+
+- **One is suggested, by a plain rule:** a smaller change where the last round found the same again, else one last round. At the task's
+  limit nothing is, since no round is offered there: raise `maxItemUsd` under Follow-ups on the automation and the task goes on with the
+  rounds it has left. A task that had its 20 follow-ups gets no round either. A pull request that conflicts cannot be merged as it is.
+- **Merging stays yours.** Merge it now merges nothing and turns no [merge grant](merge-grant.md) on. pi-dispatch advises against
+  it where checks fail or a finding is about security or safety, and leaves the choice to you.
+- **A round goes past the count and past a failure sent before, and past nothing else.** Every other check [above](#before-each-one)
+  still stands. The next look sends it. It is dropped when anyone pushes first, when it cannot go, or after an hour, and one that ends at
+  its pickup without a run ended nothing either: the question then stands again.
+- **What the last round leaves is yours**: merge it, or press Close this task. Nobody asks again.
+- **A close is asked of the forge again** at each look for an hour where it did not answer. Where it says no, the task says so with
+  the forge's own status, and you close it there or ask once more. It waits while a run of the task goes.
+- Someone who puts the label on again, once the pull request ended, starts the task anew with new rounds and a question of its own.
+
+### The last review
+
+The review after One last round gets one line for each finding that round was sent for ("Fixed: ..."), in place of what the task is done by,
+and nothing else holds the change back. Anything more it finds becomes an issue of its own. What the task is done by keeps the marks
+its last whole review left. A run someone asks for after that is reviewed as every run is.
+
+### The same change is reviewed once
+
+A round that only brought the default branch in, by a merge or a rebase with no conflict, leaves a new commit with the same change. It
+gets no new review: the worker lets git merge the reviewed commit with the new base by itself, and where that is the new commit to the
+byte, the verdict it has stands for it ([`merge-review-same-change`](reasons.md#merge-review-same-change)), with what it found. That
+needs git 2.40 on the worker's host. A conflict someone resolved, one file more, another model or skill of the review, lines that changed since,
+or a verdict from before this release is reviewed as ever.
+
 ## Seeing it
 
 The item's [work record](work.md#what-the-record-holds) has `followUps`: what the last look decided and why, what was sent and what
 shadow would have sent. `pi-dispatch status --target owner/repo#12` prints it on the worker's host ([its words](#what-the-words-mean)), and
 `dispatch_work` gives an agent its words and counts. A follow-up's run is listed on the item with the cause `follow-up`, and its run record says which
-try it was: `followUp: { try, of, cause }`. While one waits the item is in the [lane](work.md#lanes) In line; what nothing will be
+round it was: `followUp: { try, of, cause }`. While one waits the item is in the [lane](work.md#lanes) In line; what nothing will be
 sent for is in Needs you. The console's [Tasks board](console.md#tasks) says it on the task's card, to every role and with no
-check's name: "Fixing 2 failed checks on PR #167" with its try while one runs, what it goes back for and what it waits for
+check's name: "Fixing 2 failed checks on PR #167" with its round while one runs, what it goes back for and what it waits for
 while one waits, and why none goes once a person has it. A stopped one counts in [Needs you](console.md#needs-you), and
-[its task](console.md#a-task-whose-follow-ups-stopped) has what a person can do about it.
+[its task](console.md#how-a-task-ends) has what a person can do about it.
 
 ### What the words mean
 
@@ -235,7 +284,8 @@ while one waits, and why none goes once a person has it. A stopped one counts in
 | `labels-changed` | the issue's labels no longer fit the trigger's `on.all` and `on.none` |
 | `too-many-checks` | the head has more than 100 check runs, or more than 100 commit statuses, which is all one read holds, so nobody knows whether one failed |
 
-`stopped`: a person has it, with one of the [four reasons](#when-a-person-takes-over), or `person` after Stop following.
+`stopped`: a person has it, with one of the [four reasons](#when-a-person-takes-over), `ended` once a person said [how the task ends](#how-a-task-ends), or `person` after
+Stop following.
 `would` and `would-stop` are what `held` and `stopped` are in shadow, `forge-not-measured` where the forge is why it is shadow.
 
 Once the looks at an item end, a `held` one goes nowhere: the item is on [no lane](work.md#lanes) until its next run.

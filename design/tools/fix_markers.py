@@ -69,7 +69,7 @@ STATUS = {
     "WorkDisk": (PLANNED, "#1422. What fills a machine's disk and what pi-dispatch does before it is full, in the one layout of #1352."),
     "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
     "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
-    "WorkQuestions": (PLANNED, "#1567 and #1568. The paused sandbox and how a task ends, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled and Done means there by #1568."),
+    "WorkQuestions": (PLANNED, "#1567 and #1568. The paused sandbox and answers for a project's other tasks, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled, Done means and how a task ends there by #1568."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),
     "WorkKnowledge": (PLANNED, "#1317. Project knowledge, in the one layout of #1352."),

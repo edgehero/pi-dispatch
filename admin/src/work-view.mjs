@@ -13,7 +13,7 @@ import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
-import { FOLLOW_UP_JOB_CAUSES, followUpNumbers } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_JOB_CAUSES, TASK_ENDS, followUpNumbers, taskEndFacts, taskRounds } from "@edgehero/pi-dispatch/follow-up";
 
 /** The panel's words (the WorkRun card's This work, `p-wr-work`). */
 export const WORK_TITLE = "This work";
@@ -82,7 +82,7 @@ export function workItemOfRun(record) {
 export function workShown(record) {
   if (record === null || typeof record !== "object" || typeof record.item !== "string") return null;
   const { etags, gen, checks, baseTip, refusedSeen, openedFor, followUps, verdicts, ...rest } = record;
-  return { ...rest, followUps: workFollowUps(followUps), ...(Array.isArray(verdicts) && { verdicts: workVerdicts(verdicts) }), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
+  return { ...rest, followUps: workFollowUps(followUps, record), rounds: workRounds(record), ...(Array.isArray(verdicts) && { verdicts: workVerdicts(verdicts) }), checks: checks && typeof checks === "object" ? { state: checks.state ?? null, unit: checks.unit ?? null, passed: checks.passed ?? null, failed: checks.failed ?? null, pending: checks.pending ?? null } : null };
 }
 
 /**
@@ -111,13 +111,26 @@ const FOLLOW_UP_WORDS = Object.freeze(["held", "would", "would-stop", "stopped",
  * wouldSend }`, `word` null where nothing is wrong now; or null for an item none was ever due on. Closed words, numbers and
  * a time, rebuilt one by one: the signatures, the commits, the label and the checks stay in the worker's record.
  */
-export function workFollowUps(followUps) {
+export function workFollowUps(followUps, record = null) {
   if (followUps === null || typeof followUps !== "object") return null;
   const state = followUps.state !== null && typeof followUps.state === "object" ? followUps.state : {};
-  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length, ...followUpNumbers(followUps), asked: followUps.again?.at });
+  return followUpsSaid({ ...state, since: state.at, sent: followUps.sent?.length, wouldSend: followUps.shadow?.length, ...followUpNumbers(followUps), asked: followUps.again?.at, end: record === null ? null : taskEndFacts(record) });
 }
-/** What stands beside the state only where there is something to say: what one task may cost, how many went, that no more may, and since when one more is asked for. */
-const followUpExtras = (f) => ({ ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }) });
+/**
+ * The rounds a task had (issue #1568), oldest first, for every role: what each went back for and how many of them, its run and what that
+ * cost, null while its run is not on the record. The checks' names and the findings stay where they are.
+ */
+export function workRounds(record) {
+  if ((record?.followUps ?? null) === null) return [];
+  const runs = Array.isArray(record.runs) ? record.runs : [];
+  return taskRounds(record).map((s) => ({ cause: word(s.cause, FOLLOW_UP_JOB_CAUSES), n: int(s.n), at: int(s.at), runId: RUN_ID_RE.test(s.jobId ?? "") ? s.jobId : null, micros: int(runs.find((r) => r.runId === s.jobId)?.settledMicros), ...(TASK_ENDS.includes(s.end) && { end: s.end }) }));
+}
+/** The same held to its shape, for a copy handed on. */
+const roundsSaid = (rounds) => (Array.isArray(rounds) ? rounds : []).slice(-FOLLOW_UPS_KEPT).filter((r) => r !== null && typeof r === "object").map((r) => ({ cause: word(r.cause, FOLLOW_UP_JOB_CAUSES), n: int(r.n), at: int(r.at), runId: RUN_ID_RE.test(r.runId ?? "") ? r.runId : null, micros: int(r.micros), ...(TASK_ENDS.includes(r.end) && { end: r.end }) }));
+/** How a person said the task ends, rebuilt from its closed words, or nothing. */
+const endSaid = (end) => (end === null || typeof end !== "object" || !TASK_ENDS.includes(end.choice) ? {} : { end: { choice: end.choice, at: int(end.at), ...(end.sent === true && { sent: true }), ...(end.done === true && { done: true }), ...(int(end.refused) !== null && { refused: end.refused }) } });
+/** What stands beside the state only where there is something to say: what one task may cost, how many went, that no more may, since when one more is asked for, and how a person said the task ends. */
+const followUpExtras = (f) => ({ ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }), ...endSaid(f.end) });
 /** The shown form held to its own shape, for a copy handed on (an agent's). */
 function followUpsSaid(f) {
   if (f === null || typeof f !== "object") return null;
@@ -302,6 +315,8 @@ export function agentWorkRecord(r) {
     // Issue #1310: a review's verdicts, as their words and how many findings, never a key or a line.
     verdicts: workVerdicts(r.verdicts),
     followUps: followUpsSaid(r.followUps),
+    // Issue #1568: the rounds it had, what each went back for in numbers and what it cost.
+    rounds: roundsSaid(r.rounds),
     itemState: word(r.itemState, ["open", "closed"]),
     look: word(r.look, ["capped", "stopped"]),
     unreadable: r.unreadable === true,

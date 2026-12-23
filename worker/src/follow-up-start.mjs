@@ -1,8 +1,8 @@
 /**
  * Follow-ups that act (issue #1309 part 3, `REQ-FOLLOW-UPS`, `DES-FOLLOW-UPS`, `CONST-TRIGGER-AUTHOR-GATE` "Follow-up"):
  * what a run pushed, noted as it ends; what a look at an item decides; the claim and the queued job; and the same checks
- * once more when that job is picked up. The rules themselves are follow-up.mjs's, pure; what a person may ask, Try once
- * more and Stop following, is follow-up-asks.mjs's, which only writes the record this file reads.
+ * once more when that job is picked up. The rules themselves are follow-up.mjs's, pure; what a person may ask, how the task
+ * ends and Stop following, is follow-up-asks.mjs's, which only writes the record this file reads.
  *
  * THE ONE PLACE THAT STARTS A PAID JOB FROM A FAILED CHECK, so each start passes everything twice. The look's own answer is
  * minutes old by then and only says that it is worth asking: before the claim the trigger and the project are read again,
@@ -18,7 +18,7 @@
  */
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, verdictAt } from "./follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -74,7 +74,7 @@ export function followUpJobFields({ found, made, number, item, policy, followUp,
 export function conflictComment({ tip, verdict, waits = null, sent = false }) {
 	const next = waits === "asked" ? "pi-dispatch sends it back to its job once the open question on this work is answered."
 		: waits === "on-hold" ? "pi-dispatch sends it back to its job once the To do on this work is reported."
-		: verdict.word === "send" || verdict.word === "held" ? `pi-dispatch sends it back to the job that made the change (${verdict.try <= verdict.of ? `try ${verdict.try} of ${verdict.of}` : "once more, as a person asked"}).`
+		: verdict.word === "send" || verdict.word === "held" ? `pi-dispatch sends it back to the job that made the change (${verdict.try <= verdict.of ? `round ${verdict.try} of ${verdict.of}` : "once more, as a person asked"}).`
 		: `pi-dispatch does not send it back to its job${sent ? " again" : ""}: it needs a person.`;
 	return `This pull request no longer merges into the default branch at ${tip.slice(0, 12)}. ${next}`;
 }
@@ -137,11 +137,12 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			// Clean again: the next conflict is a new one, and is said again.
 			const last = f.commented.at(-1);
 			const commented = current.mergeable === "clean" && last !== undefined && last.clean !== true ? [...f.commented.slice(0, -1), { ...last, clean: true }] : f.commented;
-			// A person's Try once more ends with the hour, with the head it was asked for, and with an answer that no waiting changes.
+			// The round a person asked for as the task's last ends with the hour, with the head it was asked for, and with an answer that no waiting changes.
 			// Only the ask this look judged: one made while it read is the next look's.
 			const expired = f.again !== null && f.again.at === askedFor?.at && (at - f.again.at >= FOLLOW_UP_AGAIN_MS || f.again.pr !== current.pr?.number || f.again.head !== current.pr?.head || !["send", "held"].includes(verdict?.word));
 			if (JSON.stringify(state) === JSON.stringify(f.state) && stopped === f.stopped && !shadowed && commented === f.commented && !expired) return null;
-			return { ...f, state, stopped, shadow, commented, ...(expired && { again: null }) };
+			// It ended nothing then, so how the task should end is asked again (issue #1568).
+			return { ...f, state, stopped, shadow, commented, ...(expired && { again: null, ...(roundToCome(f.end) && { end: null }) }) };
 		});
 	}
 
@@ -302,6 +303,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		return written;
 	}
 
+	/** The last round a person asked for never ran, so it ended nothing: what they said goes, and they are asked again (issue #1568). */
+	const withoutRound = (f, jobId) => (f.end !== null && f.end.jobId === jobId ? { end: null } : {});
 	const held = (verdict, why) => ({ ...verdict, word: "held", why });
 	/** What a read that stopped a start says on the card: some wait for the next look, the rest need a person. */
 	const afterRead = (verdict, why) => {
@@ -313,6 +316,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 	async function claimAndQueue({ kind, item, number, record, made, policy, found, verdict, entry, got, at }) {
 		let mine = entry;
 		let written = record;
+		// How many checks or findings it went back for, which is what a page says of the round once they are gone.
+		const size = got.followUp.findings?.length ?? got.followUp.checks.length;
 		let { sent } = followUpsOf(record);
 		if (mine === null) {
 			written = await write(item, record, (f, current) => {
@@ -321,13 +326,13 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 				// Judged once more on the record as it is now: another worker's claim, a run that ended or Stop following since.
 				const again = judgeFollowUp(current, policy, { at });
 				if (again?.word !== "send" || again.sig !== verdict.sig) return null;
-				mine = { sig: verdict.sig, cause: verdict.cause, pr: current.pr.number, head: got.followUp.head, try: again.try, jobId: forgeDeliveryJobId(kind, followUpDeliveryId(item, current.pr.number, f.sent.filter((s) => s.pr === current.pr.number).length + 1)), at, queued: false, ...(again.again === true && { again: true }) };
+				mine = { sig: verdict.sig, cause: verdict.cause, pr: current.pr.number, head: got.followUp.head, try: again.try, ...(size > 0 && { n: size }), jobId: forgeDeliveryJobId(kind, followUpDeliveryId(item, current.pr.number, f.sent.filter((s) => s.pr === current.pr.number).length + 1)), at, queued: false, ...(again.again === true && { again: true }), ...(again.end !== undefined && { end: again.end }) };
 				sent = [...f.sent, mine];
-				return { ...f, sent, again: null, stopped: null, state: stateOf(held(again, "in-flight"), at, f.state) };
+				return { ...f, sent, again: null, stopped: null, ...(again.end !== undefined && { end: { ...f.end, jobId: mine.jobId } }), state: stateOf(held(again, "in-flight"), at, f.state) };
 			});
 			if (mine === null) return written;
 		}
-		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }) };
+		const followUp = { cause: got.followUp.cause, try: mine.try, of: policy.maxTries, pullRequest: mine.pr, head: got.followUp.head, ...(got.followUp.base !== undefined && { base: got.followUp.base }), checks: got.followUp.checks, ...(got.followUp.findings !== undefined && { findings: got.followUp.findings }), ...(mine.end !== undefined && { end: mine.end }) };
 		// The entry's place among those sent for its pull request, which no entry ever leaves (`FOLLOW_UPS_KEPT`), gives the id back.
 		const deliveryId = followUpDeliveryId(item, mine.pr, sent.filter((s) => s.pr === mine.pr).findIndex((s) => s.jobId === mine.jobId) + 1);
 		await enqueue(kind, followUpJobFields({ found, made, number, item: got.item, policy, followUp, deliveryId }));
@@ -360,9 +365,9 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		}
 		const entry = sent.unqueued ?? null;
 		const verdict = judgeFollowUp(record, policy, { at, inFlight: sent.live === true, except: entry?.jobId ?? null });
-		// A claim that was never queued, for a failure that is not there any more: it is given up, and its try stays used.
+		// A claim that was never queued, for a failure that is not there any more: it is given up, and its round stays used.
 		if (entry !== null && (verdict === null || verdict.sig !== entry.sig || verdict.word !== "send")) {
-			record = await write(item, record, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === entry.jobId ? { ...s, queued: true } : s)) }));
+			record = await write(item, record, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === entry.jobId ? { ...s, queued: true } : s)), ...withoutRound(g, entry.jobId) }));
 			if (verdict?.word === "send") return settle(item, record, held(verdict, "moved"), at);
 		}
 		if (verdict?.word === "stopped" && verdict.why === "follow-up-head-taken" && !(f.stopped?.why === verdict.why && f.stopped.pr === record.pr.number)) {
@@ -473,8 +478,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		});
 	}
 
-	/** A follow-up refused at its pickup gives its try and its failure back; the entry stays, for the twenty it counts to. */
-	const giveBack = (item, jobId) => write(item, null, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, unrun: true } : s)) }));
+	/** A follow-up refused at its pickup gives its round and its failure back; the entry stays, for the twenty it counts to. */
+	const giveBack = (item, jobId) => write(item, null, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === jobId ? { ...s, unrun: true } : s)), ...(g.sent.some((s) => s.jobId === jobId && s.passed !== true) && withoutRound(g, jobId)) }));
 
 	/**
 	 * A follow-up at pickup, before anything is checked, minted or reserved: `{ ok: true }`, `{ held: "busy" }` while another
@@ -505,7 +510,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		const { repo } = f.made;
 		const forge = forges[kind];
 		const refuse = async (why) => {
-			// A claim that could not be marked keeps its try and its failure, which is the direction that sends nothing. One whose
+			// A claim that could not be marked keeps its round and its failure, which is the direction that sends nothing. One whose
 			// container started at an earlier attempt keeps them too, whatever this says (`counts`, follow-up.mjs).
 			await giveBack(item, jobId).catch(() => {});
 			return { refused: why };
@@ -547,7 +552,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 
 	/**
 	 * A follow-up's container is about to start: written on its claim, which is what a later attempt is judged by and what
-	 * makes it a try. Throws where it was not written, and the container then does not start: a run nothing says happened
+	 * makes it a round. Throws where it was not written, and the container then does not start: a run nothing says happened
 	 * would be sent again, and its push would read as someone else's.
 	 */
 	async function noteStarted(data, { jobId = null } = {}) {

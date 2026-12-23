@@ -85,6 +85,7 @@ export const OWN_SHAPES = Object.freeze([
 	// A fork, roadmap drive's note, and a request another job carries or one for a date it cannot hold.
 	"Fork of run `{}`, {} entry `{}`, using `{}` on `{}`. The original attempt is preserved.",
 	"pi-dispatch's roadmap drive started a run on this issue: it is in Now of project {}'s roadmap, and drive's real starts are on for that project. A person put it there; drive starts nothing else.",
+	"A person ended this task here, so pi-dispatch closes this pull request without merging it, and issue #{} with it. The branch stays as it is.",
 	"pi-dispatch did not start a second job for this dated request. When its date came, job `{}` for the same flow on this item was already queued or running, so the request was joined to it.",
 	"pi-dispatch did not start a job for this request: it asks to start more than {} days from now, further out than this deployment holds a request. Use a nearer date, or ask again closer to it.",
 ]);
@@ -110,7 +111,7 @@ const PATTERNS = Object.freeze([
 	// What a run kept for its reviewer (artifacts-comment.mjs `artifactsCommentText`).
 	new RegExp(`^pi-dispatch (?:kept \\d+ files? from job \`[^\`]{1,200}\` for its reviewer:|kept no file from job \`[^\`]{1,200}\`\\.|on the files of job \`[^\`]{1,200}\`:)(?: - \`[A-Za-z0-9._-]{1,64}\` \\([^()]{1,20}\\))*(?: - \\d+ files?, [0-9.]+ (?:B|KB|MB) in all| - \\d+ files?, unknown size in all)?(?: \\d+ (?:file was|files were) not kept: (?:${Object.values(ARTIFACT_DROP_TEXT).map(literal).join("|")})\\.)*(?: Open them on the run page: \\S{1,2048}| Open them on the console's page for job \`[^\`]{1,200}\`\\.)?$`),
 	// A pull request that no longer merges (follow-up-start.mjs `conflictComment`).
-	/^This pull request no longer merges into the default branch at [0-9a-f]{1,12}\. pi-dispatch (?:sends it back to its job once (?:the open question on this work is answered|the To do on this work is reported)\.|sends it back to the job that made the change \((?:try \d+ of \d+|once more, as a person asked)\)\.|does not send it back to its job(?: again)?: it needs a person\.)$/,
+	/^This pull request no longer merges into the default branch at [0-9a-f]{1,12}\. pi-dispatch (?:sends it back to its job once (?:the open question on this work is answered|the To do on this work is reported)\.|sends it back to the job that made the change \((?:(?:round|try) \d+ of \d+|once more, as a person asked)\)\.|does not send it back to its job(?: again)?: it needs a person\.)$/,
 	// What came of a To do (question-todo.mjs `todoTrailComment`): a console token's name and fixed words, and nothing the person wrote.
 	/^Reported (?:done by [a-z0-9][a-z0-9._-]{0,31}|by [a-z0-9][a-z0-9._-]{0,31} as something that cannot be done), from the operator console\. What they reported with it goes to pi and is not shown here\.$/,
 	// A request a job that just ended took (duplicate-notice.mjs).

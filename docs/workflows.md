@@ -371,7 +371,7 @@ Work goes from a goal to a merged change through pieces pi-dispatch already has.
 names them as one straight line, so an automation's page can show where its tasks are and how each stage did:
 
 ```text
-plan -> build -> checks -> review -> repair (at most 3 tries, back to checks) -> land
+plan -> build -> checks -> review -> repair (at most 3 rounds, back to checks) -> land
 ```
 
 | Stage | What runs | Set by |
@@ -385,7 +385,7 @@ plan -> build -> checks -> review -> repair (at most 3 tries, back to checks) ->
 
 **What it is.** Every stage is a boxed job or a fact of the forge. Nothing runs on the host but the decisions between
 them, which pi-dispatch already makes: when the next job runs, in which box, at what spend. The one loop is repair, which
-goes back to the checks and is bounded by its tries, by never sending the same failure twice, and by the task's dollar limit.
+goes back to the checks and is bounded by its rounds, by never sending the same failure twice, and by the task's dollar limit.
 Each stage's configuration is a field of the reviewed trigger, so there is no new file and no new trust boundary.
 
 **What it is not: no pipeline engine.** There is no `run.workflow`, no file of stages, no branches, no parallel stages and
@@ -427,7 +427,7 @@ checks, once the head stayed the same for two looks), so a red build buys no rev
 job image that declares `reviewFindings`, goes on the task's work record, where operators read it on the run page and the board;
 no comment is posted on the forge. Where the task has a finish line, [Done means](work.md#when-a-task-is-done), the review judges by that alone, and what it
 finds beside it becomes an issue of its own. A rejection with findings is the repair stage's too: one follow-up of the cause `review`,
-counting toward the same 3 tries, and the same findings twice go to a person. Under a merge grant the grant's review is this
+counting toward the same rounds, and the same findings twice ask a person [how the task should end](follow-ups.md#how-a-task-ends). Under a merge grant the grant's review is this
 one, and its approval is one of the grant's conditions; an approval merges nothing by itself.
 
 **On an automation's page.** Its chain draws the six stages as this automation's fields set them, a stage that is not

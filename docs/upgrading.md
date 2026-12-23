@@ -220,6 +220,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
+| An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -1468,6 +1469,31 @@ a setting:
 | The job image | Rebuild it to have reviews judge by the lines. An image from before gives every run the lines, writes none, and reviews as it did. |
 | Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
 | Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
+
+#### A task gets rounds, and then asks once how it should end (#1568)
+
+Three things change without a setting:
+
+- **Follow-ups count for the task and not for each pull request**: still three unless the automation says so, but a comment or an answer no longer gives the next
+  pull request new ones. Only the label put on again, or the roadmap's start, does ([what counts](follow-ups.md#what-counts-as-a-round)).
+- **A task whose follow-ups stopped asks how it should end**, in place of Try once more ([how a task ends](follow-ups.md#how-a-task-ends)). One that stopped before the
+  upgrade asks at once: its record already says why it stopped.
+- **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
+  the worker's host, and a verdict from this release or later.
+
+Close this task closes a pull request and an issue with the jobs' own account, on GitHub and Forgejo: a GitHub App needs Issues and Pull requests, read and
+write, which it has for its jobs. These are the forges' documented calls, and no lab of ours has made them.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `triggers.json` | `run.followUp.maxTries` takes 1 to 5. 4 and 5 need file version 24, so an older worker holds every job while it reads such a file, and an older receiver or poller keeps the triggers it had. Upgrade every host first. |
+| Job data | A task's last round and one of more than three rounds are version 28, which an older worker holds (`newer-release`) until an upgraded one takes it. No other job moves. |
+| Work records | No version moves. `followUps` gains `end`, and each entry of `sent` how many checks or findings it went back for (`n`) and `end` on a last round. The lane facts gain `end`. An earlier worker that writes the record leaves `end` out: the task then asks again. |
+| Merge gate state | A stored review gains `base` and `by`, a commit and a sha256 of what it judged by. An earlier release passes over both. |
+| Run reasons | New `merge-review-same-change`, on a review that no container ran for. |
+| Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
+| Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
+| Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
 
 ### 5.8.1
 

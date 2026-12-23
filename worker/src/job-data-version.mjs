@@ -18,7 +18,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 27;
+export const JOB_DATA_VERSION = 28;
 
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
@@ -105,7 +105,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	mergeReview: (review) => review !== null && typeof review === "object" && review.subject?.stage === true ? 27 : 1,
 	// Issue #1310: a follow-up for a review's findings, at 27. An older worker rebuilds no follow-up of the cause `review` and
 	// refuses the job at its queue; stamped, it waits for a worker that tells the job what the reviewer found.
-	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.cause === "review" ? 27 : 1,
+	// Issue #1568: a task's last round, which says how a person ended it (`end`), and a follow-up of more than three rounds, at 28. An
+	// older worker rebuilds neither: the one would run as any follow-up, told nothing of what it is for, and the other is refused.
+	followUp: (followUp) => followUp === null || typeof followUp !== "object" ? 1 : followUp.end !== undefined || followUp.of > 3 ? 28 : followUp.cause === "review" ? 27 : 1,
 });
 
 /** The field that carries the version. */

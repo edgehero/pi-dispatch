@@ -115,7 +115,7 @@ test("where drive's real starts are on, the preview is the yellow one and names 
   assert.ok(out.summary.includes("Drive starts tasks 1 and 2 by itself, one at each update of the roadmap, with Fix api issues. No label is added"));
   // Its follow-ups stop where the task's limit, $6.00, is reached: four tasks, $24.00, a run holding $2.00 when it starts.
   assert.match(out.summary.at(-1), /up to \$2\.00 when it starts\. With its follow-ups and reviews one task may cost up to \$6\.00: \$24\.00 for the 4\. A start lost to a crash may cost that again/);
-  // A run and three tries of $2.00, with a merge grant's review of $0.30 after each: $9.20 a task.
+  // A run and three rounds of $2.00, with a merge grant's review of $0.30 after each: $9.20 a task.
   assert.equal(goalTaskMostMicros({ capMicros: 2_000_000, review: { maxCostUsd: "0.30" }, follow: { mode: "on", maxTries: 3, capMicros: 2_000_000, maxItemMicros: null } }), 9_200_000);
   assert.equal(goalTaskMostMicros({ capMicros: null, review: null, follow: null }), null, "no limit names no amount");
 });

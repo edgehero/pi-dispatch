@@ -14,6 +14,7 @@ import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, defe
 import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
 import { FOLLOW_UP_HELD } from "../src/follow-up.mjs";
 import { conflictComment } from "../src/follow-up-start.mjs";
+import { closeComment } from "../src/task-end.mjs";
 import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "../src/held-settle.mjs";
 import { CAPABILITY_GATES } from "../src/image-preflight.mjs";
 import { STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
@@ -87,6 +88,7 @@ const NAMED = {
 	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
 	"processor.mjs: approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet })": [tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, ...["issue", "pull_request"].flatMap((type) => [false, true].map((set) => tables.parkedComment({ type }, { set })))],
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
+	"task-end.mjs: closeComment(number)": [closeComment(131)],
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
 	"inbox-settle.mjs: STEER_LATE_REPLY": [STEER_LATE_REPLY],
 	"index.mjs: sentence": [DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment(9e9), deferredStartJoinedComment(jobId)],

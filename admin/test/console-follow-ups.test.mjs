@@ -61,9 +61,9 @@ test("turning follow-ups on from shadow is a paid preview: what each may cost, w
   assert.equal(out.free, false, "drawn as paid");
   assert.deepEqual(out.extra, { atOnce: false }, "and never confirmed by the page itself");
   assert.equal(button("trigger-follow-up", out), "Turn on for up to $2.00 each");
-  assert.equal(out.costNote, "Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies: at most $6.00 for 3 tries a pull request. A start lost to a crash may cost that again. One task stops at $6.00.");
+  assert.equal(out.costNote, "Each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies: at most $6.00 for 3 rounds a task. A start lost to a crash may cost that again. One task stops at $6.00.");
   const text = out.summary.join("\n");
-  assert.match(text, /^Turn follow-ups on for trigger row 1\nFrom shadow to on, for failed checks and merge conflicts, at most 3 tries a pull request\n/);
+  assert.match(text, /^Turn follow-ups on for trigger row 1\nFrom shadow to on, for failed checks and merge conflicts, at most 3 rounds a task\n/);
   assert.match(text, /In shadow it would have sent 3 in the last 7 days: 2 for failed checks, 1 for a conflict/);
   assert.match(text, /Audited as trigger-edit/);
   assert.equal(actionNamed("trigger-follow-up").undo(out), "Back to shadow");
@@ -125,7 +125,7 @@ test("the cost is the smallest of the three limits, and what cannot be read or i
   assert.equal(button("trigger-follow-up", unread), "Turn on at a cost not known");
   const { maxCostUsd, followUp, ...run } = FOLLOW_ENTRY.run;
   const none = await world({ on: FOLLOW_ENTRY.on, run: { ...run, followUp: { mode: "off" } } }).follow({ mode: "on" });
-  assert.match(none.costNote, /nothing limits what one may cost: no limit is set here, on the automation or for this deployment\. At most 3 tries a pull request\. No limit for one task, at most 20 runs\./);
+  assert.match(none.costNote, /nothing limits what one may cost: no limit is set here, on the automation or for this deployment\. At most 3 rounds a task\. No limit for one task, at most 20 runs\./);
   assert.equal(button("trigger-follow-up", none), "Turn on with no dollar limit");
   assert.equal(deploymentCapOf({ rm: { readSettingsView: () => ({ invalid: "x" }) }, paths: {}, env: {} }), undefined);
   assert.deepEqual(eachUnder({ micros: 1, from: "own" }, 2), { micros: 1, from: "own" });
@@ -147,7 +147,7 @@ test("the file's own loader refuses what it would not load, and the form what no
   const form = { mode: "on", form: true, checks: true, conflict: true, maxTries: 3, maxItemUsd: "6.00" };
   for (const [over, words] of [
     [{ checks: undefined, conflict: undefined }, /choose failed checks, merge conflicts or both/],
-    [{ maxTries: 4 }, /must be 1 to 3/],
+    [{ maxTries: 6 }, /must be 1 to 5/],
     [{ maxCostUsd: "two" }, /what each may cost must be an amount in dollars/],
     [{ maxItemUsd: "-1" }, /what one task may cost in all must be an amount in dollars/],
     // What the loader would say names a file's fields; the form says it in its own words, before the loader is asked.
@@ -174,7 +174,7 @@ test("a session kept on a label's trigger turns follow-ups on, so the field's ow
   const { resume, followUp, ...run } = FOLLOW_ENTRY.run;
   const w = world({ on: FOLLOW_ENTRY.on, run });
   const set = (key, value, entry = w) => entry.ctx.a.fileForms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(entry.entryNow()), key, value }, { surface: "console", role: "operator" });
-  assert.match(set("resume", true).summary.join("\n"), /This widens what its jobs may do\. Starts: follow-ups are on\. A pull request its jobs open that goes red .* at most 3 tries a pull request, each a paid run/);
+  assert.match(set("resume", true).summary.join("\n"), /This widens what its jobs may do\. Starts: follow-ups are on\. A pull request its jobs open that goes red .* at most 3 rounds a task, each a paid run/);
   // One that says off keeps them off, and a field that has nothing to do with them says nothing of them.
   const off = world({ on: FOLLOW_ENTRY.on, run: { ...FOLLOW_ENTRY.run, followUp: { mode: "off" } } });
   for (const out of [set("image", "ghcr.io/acme/pi-job:5.6.0"), set("image", "ghcr.io/acme/pi-job:5.6.0", off)]) assert.doesNotMatch(out.summary.join("\n"), /follow-ups/i);
@@ -182,7 +182,7 @@ test("a session kept on a label's trigger turns follow-ups on, so the field's ow
 
 test("a trigger's own job cap caps its follow-ups, so a raise of it says what each may then cost", () => {
   const at = (run) => followUpSettingsOf(rm.normalizeTriggerForDisplay({ on: FOLLOW_ENTRY.on, run: { ...FOLLOW_ENTRY.run, followUp: undefined, ...run } }));
-  assert.equal(followUpCapText(at({}), at({ maxCostUsd: "3.00" })), "Its follow-ups, paid runs that start by themselves, may each cost up to $3.00 too, where it was $2.00: at most $9.00 for 3 tries a pull request. A start lost to a crash may cost that again.");
+  assert.equal(followUpCapText(at({}), at({ maxCostUsd: "3.00" })), "Its follow-ups, paid runs that start by themselves, may each cost up to $3.00 too, where it was $2.00: at most $9.00 for 3 rounds a task. A start lost to a crash may cost that again.");
   assert.match(followUpCapText(at({}), at({ maxCostUsd: undefined })), /lose this limit too, where each could cost up to \$2\.00/);
   assert.equal(followUpCapText(at({}), at({ maxCostUsd: "1.00" })), null, "a lower cap raises nothing");
   const own = { mode: "on", maxCostUsd: "1.00" };
@@ -204,7 +204,7 @@ test("a project's switch: off at once and free, back on a paid preview that name
   assert.deepEqual(loaded(), { followUps: false, rest: before.rest }, "its roadmap and its council as they were");
   const on = await w.project(true);
   assert.deepEqual([on.free, on.extra.atOnce], [false, false]);
-  assert.match(on.summary.join("\n"), /1 automation sends them: row 1 \(3 tries a pull request, up to \$2\.00 each\)/);
+  assert.match(on.summary.join("\n"), /1 automation sends them: row 1 \(3 rounds a task, up to \$2\.00 each\)/);
   assert.match(on.costNote, /^Each holds 1 job slot and up to \$2\.00 before its first token/);
   assert.equal(button("project-follow-ups", on), "Turn on for up to $2.00 each");
   assert.equal((await w.confirm("project-follow-ups", on)).ok, true);
@@ -264,7 +264,7 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.match(panel(page, "p-wae-follow"), /name="maxItemUsd"[^>]*value="\$6\.00"/);
   const viewer = String(await followPage({ role: "viewer" }));
   assert.doesNotMatch(viewer, /data-action="trigger-follow-up"/);
-  assert.match(textOf(viewer), /For failed checks and merge conflicts At most 3 tries a pull request, both together Each may cost \$2\.00, the automation's limit One task in all \$6\.00 Last 30 days 3 sent, 2 turned green Came to a person 1 ?, after the same checks failed again/);
+  assert.match(textOf(viewer), /For failed checks and merge conflicts At most 3 rounds a task Each may cost \$2\.00, the automation's limit One task in all \$6\.00 Last 30 days 3 sent, 2 turned green Came to a person 1 ?, after the same checks failed again/);
   assert.doesNotMatch(textOf(viewer), /comes to you|Came to you/, "nothing comes to a viewer");
   assert.doesNotMatch(String(await followPage({ readOnly: true })), /data-action="trigger-follow-up"/);
   assert.doesNotMatch(String(await followPage({ role: "agent" })), /Follow-ups/);
@@ -273,9 +273,9 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="p-wa1-follow" data-panel><div/);
 });
 
-test("the four reasons are the worker's own list and words, for as many tries as the automation allows", () => {
+test("the four reasons are the worker's own list and words, for as many rounds as the automation allows", () => {
   assert.deepEqual(followUpStopsList(1).map((s) => s.why), [...FOLLOW_UP_STOPS]);
-  assert.equal(followUpStopsList(1)[0].lead, "After 1 try");
+  assert.equal(followUpStopsList(1)[0].lead, "After 1 round");
   for (const s of followUpStopsList(3)) assert.equal(s.rest, FOLLOW_UP_STOP_WORDS[s.why].rest);
 });
 
@@ -298,7 +298,7 @@ test("an opted-out project that loses a member, or is deleted, says which automa
   assert.deepEqual([out.free, out.danger], [false, false]);
   assert.equal(out.costNote, (await w.project(true)).costNote, "the switch's own sum");
   const text = out.summary.join("\n");
-  assert.match(text, /^Edit project web\n[^]*\nFollow-ups are on again for github:acme\/api: the project opted out of them\n1 automation sends them: row 1 \(3 tries a pull request, up to \$2\.00 each\)/);
+  assert.match(text, /^Edit project web\n[^]*\nFollow-ups are on again for github:acme\/api: the project opted out of them\n1 automation sends them: row 1 \(3 rounds a task, up to \$2\.00 each\)/);
   assert.equal(button("project-edit", out), "Change it, follow-ups on for up to $2.00 each");
   assert.equal((await w.confirm("project-edit", out)).ok, true);
   const loaded = () => parseProjects(fs.readFileSync(w.paths.projectsFile, "utf8"), "projects.json").map((p) => [p.id, p.members, p.followUps]);
@@ -364,14 +364,14 @@ test("the projects funnel refuses any writer that would end an opt-out and does 
 
 // ---- what a limit, a kept session and a changed deployment come to --------------------------------------------------------------
 
-test("a task's limit under the limit of one try starts none, by the worker's own judge: the preview and the page say so and promise no cost", async () => {
-  // This deployment's smaller limit does not help: the worker counts a try at the trigger's own.
+test("a task's limit under the limit of one round starts none, by the worker's own judge: the preview and the page say so and promise no cost", async () => {
+  // This deployment's smaller limit does not help: the worker counts a round at the trigger's own.
   const entry = followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: undefined });
   const env = { PI_MAX_COST_USD: "1.00" };
   const form = { mode: "on", form: true, checks: true, conflict: true, maxTries: 3 };
   const out = await world(entry, { env }).follow({ ...form, maxItemUsd: "$4.00" });
   assert.deepEqual([out.free, out.costNote, button("trigger-follow-up", out)], [true, null, "Change them"]);
-  const said = "None will start: one task may cost $4.00 in all, and one try is counted at $5.00, the automation's limit";
+  const said = "None will start: one task may cost $4.00 in all, and one round is counted at $5.00, the automation's limit";
   assert.ok(out.summary.includes(said), out.summary.join("\n"));
   const at = (run, followUp) => followUpSettingsOf(rm.normalizeTriggerForDisplay({ on: FOLLOW_ENTRY.on, run: { ...FOLLOW_ENTRY.run, ...run, followUp: { mode: "on", ...followUp } } }));
   // One rule: what a page calls a limit none fits is what every look of the worker stops at, over an item that cost nothing yet.
@@ -383,10 +383,10 @@ test("a task's limit under the limit of one try starts none, by the worker's own
   const page = textOf(String(await followPage({ entry: followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "4.00" }) })));
   assert.ok(page.includes(`${said}.`), page);
   assert.ok(!page.includes("Each is a paid run"), "and no sum of what none of them costs");
-  // Raised again past one try, they start: paid, with its cost. And so does the automation's own limit brought under the task's.
+  // Raised again past one round, they start: paid, with its cost. And so does the automation's own limit brought under the task's.
   const back = await world(followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "4.00" })).follow({ ...form, maxItemUsd: "6.00" });
-  assert.deepEqual([back.free, /at most \$6\.00 for 3 tries/.test(back.costNote)], [false, true], back.costNote);
-  assert.match(followUpCapText(at({ maxCostUsd: "5.00" }, { maxItemUsd: "4.00" }), at({ maxCostUsd: "2.00" }, { maxItemUsd: "4.00" })), /can start now: each up to \$2\.00, at most \$4\.00 for 3 tries/);
+  assert.deepEqual([back.free, /at most \$6\.00 for 3 rounds/.test(back.costNote)], [false, true], back.costNote);
+  assert.match(followUpCapText(at({ maxCostUsd: "5.00" }, { maxItemUsd: "4.00" }), at({ maxCostUsd: "2.00" }, { maxItemUsd: "4.00" })), /can start now: each up to \$2\.00, at most \$4\.00 for 3 rounds/);
   assert.match(followUpCapText(at({ maxCostUsd: "2.00" }, { maxItemUsd: "4.00" }), at({ maxCostUsd: "5.00" }, { maxItemUsd: "4.00" })), /^None will start/);
   // A project turned back on names no automation whose follow-ups cannot start.
   const off = world(followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "4.00" }), { projects: [{ id: "web", members: ["github:acme/web"], followUps: false }] });
@@ -401,7 +401,7 @@ test("a key that makes the automation one that can have follow-ups is a paid Con
   assert.deepEqual([kept.free, button("trigger-run-set", kept)], [false, "Change it, follow-ups on with no dollar limit"]);
   assert.match(kept.costNote, /nothing limits what one may cost/);
   const capped = await set(world({ on: FOLLOW_ENTRY.on, run: { ...bare, maxCostUsd } }, { env: { PI_MAX_COST_USD: "1.25" } }), "resume", true);
-  assert.match(capped.costNote, /up to \$1\.25 before .* at most \$3\.75 for 3 tries a pull request\. A start lost to a crash may cost that again\. No limit for one task, at most 20 runs\./);
+  assert.match(capped.costNote, /up to \$1\.25 before .* at most \$3\.75 for 3 rounds a task\. A start lost to a crash may cost that again\. No limit for one task, at most 20 runs\./);
   // Several runs an event have none, and one again has.
   const many = world({ on: FOLLOW_ENTRY.on, run: { ...bare, maxCostUsd, resume: true, replicas: 3 } });
   const one = await set(many, "replicas", null);
@@ -467,9 +467,9 @@ test("what off leaves running stands in the banner's small line, counted as the 
   assert.match(banner, /^ ?Follow-ups are off for web Changed by ops\. Audit row 7 ?\. The 1 follow-up that runs now goes on\. Undo: Turn follow-ups on again for web\./);
 });
 
-test("a task's limit of exactly one try starts none once the task cost anything, which the preview and the page say; it is still a paid change", async () => {
+test("a task's limit of exactly one round starts none once the task cost anything, which the preview and the page say; it is still a paid change", async () => {
   const entry = followEntry({ maxCostUsd: "5.00" }, { mode: "shadow", maxItemUsd: "5.00" });
-  const said = "None will start once a task cost anything: one task may cost $5.00 in all, and one try is counted at all of it";
+  const said = "None will start once a task cost anything: one task may cost $5.00 in all, and one round is counted at all of it";
   const out = await world(entry).follow({ mode: "on" });
   assert.deepEqual([out.free, out.summary.includes(said)], [false, true], out.summary.join("\n"));
   assert.ok(textOf(String(await followPage({ entry: followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "5.00" }) }))).includes(`${said}.`));
@@ -477,7 +477,7 @@ test("a task's limit of exactly one try starts none once the task cost anything,
   assert.doesNotMatch(more.summary.join("\n"), /None will start/);
 });
 
-test("an automation's own limit lowered until a try fits its task's limit starts follow-ups, so that Confirm is paid, names the cost and is held to it", async () => {
+test("an automation's own limit lowered until a round fits its task's limit starts follow-ups, so that Confirm is paid, names the cost and is held to it", async () => {
   const entry = followEntry({ maxCostUsd: "5.00" }, { mode: "on", maxItemUsd: "4.00" });
   const w = world(entry, { env: { PI_MAX_COST_USD: "1.50" } });
   w.ctx.a.triggerEnvironment = createTriggerEnvironmentActions({ paths: w.paths, env: { PI_EGRESS: "0" }, now: () => NOW });
@@ -485,7 +485,7 @@ test("an automation's own limit lowered until a try fits its task's limit starts
   const out = await edit("2.00");
   assert.equal(out.refusal, undefined, out.refusal);
   assert.deepEqual([out.free, button("trigger-environment-edit", out)], [false, "Change it, follow-ups on for up to $1.50 each"]);
-  assert.match(out.costNote, /up to \$1\.50 before .* at most \$4\.00 for 3 tries/);
+  assert.match(out.costNote, /up to \$1\.50 before .* at most \$4\.00 for 3 rounds/);
   assert.match(out.summary.join("\n"), /can start now: each up to \$2\.00/);
   const before = fs.readFileSync(w.paths.triggersPath, "utf8");
   w.ctx.a.env = {};
@@ -645,7 +645,7 @@ test("a press that applies at once opens and scrolls nothing on its way, and the
 });
 
 test("a change a person confirmed lands the same way, whatever the page and whatever it cost; one of which only some was made, from its Reload", async () => {
-  for (const [state, action, url] of [["task-follow-stopped.operator", "follow-up-again", "/tasks/github%3Aacme%2Fweb%23704"], ["trigger-follow-up-shadow.operator", "trigger-follow-up", "/automation/triggers/0"], ["fleet-running.operator", "retry-failed", "/fleet"]]) {
+  for (const [state, action, url] of [["task-follow-stopped.operator", "task-end", "/tasks/github%3Aacme%2Fweb%23704"], ["trigger-follow-up-shadow.operator", "trigger-follow-up", "/automation/triggers/0"], ["fleet-running.operator", "retry-failed", "/fleet"]]) {
     const page = fs.readFileSync(new URL(`./fixtures/console/panels/${state}.html`, import.meta.url), "utf8");
     const w = runConsoleScript(CONSOLE_SCRIPT, page, { url, scrollY: 900 });
     w.submit(w.document.querySelectorAll(`form[data-action="${action}"]`).find((f) => !f.hasAttribute("data-at-once")));
@@ -751,9 +751,9 @@ test("the sums read once, over the items the automation's runs worked on; a read
   assert.equal(followUpLastText({ ...FOLLOW_TOTALS, partial: true }), "at least 3 sent, 2 turned green");
   assert.equal(followUpLastText({ unread: true }), "not known: the work records could not be read");
   assert.equal(followUpCameText({ unread: true }), "not known");
-  assert.equal(followUpCameText({ ...FOLLOW_TOTALS, stopped: { "follow-up-cap": 2, "follow-up-repeat": 1 } }), "3: 2 after its last try, 1 after the same checks failed again");
+  assert.equal(followUpCameText({ ...FOLLOW_TOTALS, stopped: { "follow-up-cap": 2, "follow-up-repeat": 1 } }), "3: 2 after its last round, 1 after the same checks failed again");
   assert.equal(followUpShadowText({ ...FOLLOW_TOTALS, partial: true }), "In shadow it would have sent none in the last 7 days, in what could be read");
-  assert.equal(followUpCostText({ each: { micros: 1_000_000, from: "own" }, maxTries: 1, itemMicros: null }), "Each holds 1 job slot and up to $1.00 before its first token, in each dollar window that applies: at most $1.00 for 1 try a pull request. A start lost to a crash may cost that again. No limit for one task, at most 20 runs.");
+  assert.equal(followUpCostText({ each: { micros: 1_000_000, from: "own" }, maxTries: 1, itemMicros: null }), "Each holds 1 job slot and up to $1.00 before its first token, in each dollar window that applies: at most $1.00 for 1 round a task. A start lost to a crash may cost that again. No limit for one task, at most 20 runs.");
 });
 
 // ---- a project's board in short -------------------------------------------------------------------------------------------------

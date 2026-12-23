@@ -1,4 +1,4 @@
-import { FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_UNABLE } from "../../src/follow-up.mjs";
+import { FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_UNABLE, TASK_ENDED } from "../../src/follow-up.mjs";
 import { makeFollowUps } from "../../src/follow-up-start.mjs";
 import { makeFollowUpAsks } from "../../src/follow-up-asks.mjs";
 import { applyLookFacts, lookAt } from "../../src/pr-look.mjs";
@@ -17,7 +17,7 @@ export const BOT = 2;
 export const PERSON = 3;
 export const ITEM = "forgejo:acme/web#12";
 /** The words each state may give: a test that meets another one fails, and docs/follow-ups.md explains exactly these. */
-const WHYS = { held: FOLLOW_UP_HELD, unable: FOLLOW_UP_UNABLE, stopped: [...FOLLOW_UP_STOPS, "person"], "would-stop": FOLLOW_UP_STOPS };
+const WHYS = { held: FOLLOW_UP_HELD, unable: FOLLOW_UP_UNABLE, stopped: [...FOLLOW_UP_STOPS, TASK_ENDED, "person"], "would-stop": FOLLOW_UP_STOPS };
 let commits = 0;
 export const sha = () => (++commits).toString(16).padStart(40, "0");
 

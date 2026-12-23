@@ -187,7 +187,7 @@ def projectsettings_page():
     loads = wcard("What its runs load", wt([("", False), ("build3", False), ("mini1", False)], [
         ["AGENTS.md and docs/", "at each run&#39;s base", "the same"], ["Skills", "frontend-fix, triage", "the same"], ["Extensions", "pi-lint 1.4.2", "pi-lint 1.4.1: differs"]]), id_="p-wps-loads")
     opts = [("The model relay (#1311)", "a job holds a job token, never the key; counts first on each host", True),
-            ("Follow-ups (#1309)", "pi fixes its own failed checks and conflicts, up to 3 tries", True),
+            ("Follow-ups (#1309)", "pi fixes its own failed checks and conflicts, a few rounds a task", True),
             ("Draft a fix (#1314)", "a run drafts a sentence for an automation&#39;s instructions; a person adds it", True),
             ("Custom views get a snapshot (#1329)", "a view an agent drew receives api&#39;s numbers in its sealed frame", True),
             ("An agent may switch merging back to shadow (#1315)", "it only narrows; a person turns shadow off", False)]

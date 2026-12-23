@@ -269,8 +269,8 @@ test("the operator's board is the card's: what pi does, its step bar and limit; 
   const work = lane(page, "work");
   assert.match(work, /Changing the date formatter<\/span><\/p><div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="step 3 of 5">/);
   assert.match(work, /<div class="tk__meta"><span>14m<\/span><span>limit <span title="[^"]+">\$2\.00<\/span><\/span><\/div>/);
-  assert.match(work, /Fixing 2 failed checks on PR #167<\/span><\/p><div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="follow-up 1 of 3">/, "a red pull request's job says what it went back for, and its try");
-  assert.match(await drawTasks({ query: "view=list" }), /Fixing 2 failed checks on PR #167<small>follow-up 1 of 3<\/small>/, "and in the list");
+  assert.match(work, /Fixing 2 failed checks on PR #167<\/span><\/p><div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="round 1 of 3">/, "a red pull request's job says what it went back for, and its round");
+  assert.match(await drawTasks({ query: "view=list" }), /Fixing 2 failed checks on PR #167<small>round 1 of 3<\/small>/, "and in the list");
   const s = await tasksSnapshot();
   const plain = await drawTasks({ snapshot: { ...s, active: s.active.map(({ followUp: _followUp, ...row }) => row) } });
   assert.match(lane(plain, "work"), /Reading what the tests say<\/span><\/p><div class="tk__prog">[^]*phase 1 of 3/, "any other run whose skill declares no steps: its phases");
@@ -315,19 +315,19 @@ test("a red pull request says where it goes: back to pi and until when, in line 
   const page = await drawTasks({ snapshot: s, fleet: tasksFleet(s, { titles: {} }) });
   const line = lane(page, "line");
   for (const words of ["Goes back to pi for 2 failed checks on PR #801, once its other checks end", "Goes back to pi for 2 failed checks on PR #802, once a machine is free", "Goes back to pi for a conflict on PR #803, in a moment"]) assert.ok(line.includes(words), words);
-  assert.match(line, /<span>follow-up 2 of 3<\/span><span>6m in line<\/span>/, "its own job's wait, found by the scan of the queues");
+  assert.match(line, /<span>round 2 of 3<\/span><span>6m in line<\/span>/, "its own job's wait, found by the scan of the queues");
   const says = (ref, ...words) => { const card = cardIn(page, ref); for (const w of words) assert.ok(card.includes(w), `${ref}: ${w}: ${card}`); };
-  says("web#704", "2 of 9 checks failed on PR #804.", "Stopped: PR #804 is still red after 3 tries.", "Try once more", "Stop following");
-  says("web#705", "2 of 9 checks failed on PR #805.", "Stopped: PR #805 failed the same checks again.", "Try once more");
+  says("web#704", "2 of 9 checks failed on PR #804.", "Stopped: PR #804 is still red after 3 rounds.", "Choose how it ends", 'href="/tasks/github%3Aacme%2Fweb%23704#p-wt-ask"');
+  says("web#705", "2 of 9 checks failed on PR #805.", "Stopped: PR #805 failed the same checks again.", "Choose how it ends");
   assert.ok(!cardIn(page, "web#705").includes("Merge on"), "a gate that left it for its failed checks asks nobody to merge it");
   says("web#706", "Stopped: someone else pushed to PR #806.", "Stop following");
-  assert.ok(!cardIn(page, "web#706").includes("Try once more"), "the branch is theirs: a comment or the label hands it back");
+  assert.ok(!cardIn(page, "web#706").includes("Choose how it ends"), "the branch is theirs: a comment or the label hands it back");
   says("web#707", "Follow-ups are recorded on this forge and not sent yet");
   says("web#708", "may not write to the repository");
   says("web#710", "Its last run was refused for the setup", "The job image this job runs is not present");
   const list = await drawTasks({ snapshot: s, query: "view=list" });
-  assert.match(list, /Goes back to pi for 2 failed checks on PR #802, once a machine is free<small>follow-up 2 of 3<\/small>/);
-  for (const role of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawTasks({ snapshot: s, ...role }), /follow-up-(?:again|stop|resume)/, "a person's acts, on a console that takes changes");
+  assert.match(list, /Goes back to pi for 2 failed checks on PR #802, once a machine is free<small>round 2 of 3<\/small>/);
+  for (const role of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawTasks({ snapshot: s, ...role }), /data-action="(?:task-end|follow-up-)/, "a person's acts, on a console that takes changes");
   const viewer = await drawTasks({ snapshot: s, role: "viewer", query: openOf("github:acme/web#702") });
   assert.match(lane(viewer, "line"), /Goes back to pi for 2 failed checks, once a machine is free/);
   assert.ok(!panel(viewer, "p-wb-board").includes("PR #8"));
@@ -365,14 +365,14 @@ test("a setup refusal says what is so of it: refused or failed, met again by the
   assert.match(later, /<b>A setup problem<\/b> · 9m/);
 });
 
-test("the open task says its follow-up: what it does and its try, and where the rest stand", async () => {
+test("the open task says its follow-up: what it does and its round, and where the rest stand", async () => {
   const side = await sideOf({ query: openOf("github:acme/api#165") });
-  assert.match(side, /<b>Fixing 2 failed checks on PR #167<\/b> · follow-up 1 of 3 · 3m/);
+  assert.match(side, /<b>Fixing 2 failed checks on PR #167<\/b> · round 1 of 3 · 3m/);
   assert.match(side, /<dt>Follow-ups<\/dt><dd>1 of 3, running<\/dd>/);
   const s = await followedSnapshot();
   const record = { item: "github:acme/web#704", type: "issue", project: "web", runs: [], spentMicros: 0, followUps: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3, since: ago(MIN), sent: 3, wouldSend: 0 } };
   const stopped = await sideOf({ snapshot: s, record, query: openOf("github:acme/web#704") });
-  assert.match(stopped, /Stopped: PR #804 is still red after 3 tries\.[^]*<dt>Follow-ups<\/dt><dd>stopped<\/dd>/);
+  assert.match(stopped, /Stopped: PR #804 is still red after 3 rounds\.[^]*<dt>Follow-ups<\/dt><dd>stopped<\/dd>/);
 });
 
 test("a running row carries its follow-up from the job's data in numbers alone, and an agent's board no more than that", async () => {
@@ -483,7 +483,7 @@ test("a viewer's board: the same lanes and counts, references, facts and numbers
   const board = panel(viewer, "p-wb-board");
   for (const word of ["<form", "<button", "Date format for exports", "Changing the date formatter", "Reading what the tests say", "PR #167", "Per API key", "pi suggests", "Raise this task", "Which site", "Support issue 88", "btn"]) assert.ok(!board.includes(word), word);
   assert.match(board, /step 3 of 5: Change the code/, "a declared step's name is the skill file's");
-  assert.match(board, /Fixing 2 failed checks, follow-up 1 of 3/, "a follow-up's facts are pi-dispatch's own, without the pull request's name");
+  assert.match(board, /Fixing 2 failed checks, round 1 of 3/, "a follow-up's facts are pi-dispatch's own, without the pull request's name");
   assert.match(board, /A person decides this\. Only an operator sees the rest\./);
   assert.match(board, /checks running, 4 of 9 done/);
   assert.match(board, /And 1 question from an automation that is always on/);

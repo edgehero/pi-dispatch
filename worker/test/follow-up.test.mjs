@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { FOLLOW_AGAIN_NONE, FOLLOW_AGAIN_NOW, FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_UNABLE, TRY_AGAIN_REFUSALS, checksSignature, conflictSignature, cutBytes, followAgainNow, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayTryAgain, validateFollowUp } from "../src/follow-up.mjs";
+import { FOLLOW_AGAIN_NONE, FOLLOW_AGAIN_NOW, FOLLOW_UPS_KEPT, FOLLOW_UP_ACTS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_STOP_WORDS, FOLLOW_UP_SUMMARY_BYTES, FOLLOW_UP_TRIES_MAX, FOLLOW_UP_UNABLE, TASK_ENDS, TASK_END_REFUSALS, TASK_END_ROUNDS, TASK_END_STOPS, checksSignature, conflictSignature, cutBytes, followAgainNow, followUpChecksOf, followUpDeliveryId, followUpOfJob, followUpPolicyOf, followUpTries, isFixable, judgeFollowUp, mayEndTask, taskEndOf, taskEndsOffered, validateFollowUp } from "../src/follow-up.mjs";
 import { parseTriggers, triggersFileVersionFor } from "../src/triggers.mjs";
 import { followUpsOptedOut, parseProjects, projectsFingerprint, projectsVersionFor } from "../src/projects.mjs";
 
@@ -10,7 +10,7 @@ import { followUpsOptedOut, parseProjects, projectsFingerprint, projectsVersionF
 const AT = Date.UTC(2026, 11, 13, 12);
 const HEAD = "a".repeat(40);
 const TIP = "b".repeat(40);
-const load = (entry) => parseTriggers(JSON.stringify({ triggers: [entry] }), "/t.json")[0];
+const load = (entry, version = undefined) => parseTriggers(JSON.stringify({ version, triggers: [entry] }), "/t.json")[0];
 const LABEL = { type: "label", any: ["pi:fix"] };
 const RUN = { kind: "forgejo", flow: "fix", resume: true };
 const entry = (run = {}, on = LABEL) => ({ on, run: { ...RUN, ...run } });
@@ -22,9 +22,12 @@ test("run.followUp: every field has its range and its default, and the loader ke
 	for (const [followUp, says] of [
 		["on", /must be an object/], [[], /must be an object/], [{ mode: "yes" }, /mode must be off, shadow, on/], [{ tries: 2 }, /followUp\.tries is not a field/],
 		[{ on: [] }, /on must list/], [{ on: ["checks", "checks"] }, /on must list/], [{ on: ["review"] }, /on must list/], [{ on: "checks" }, /on must list/],
-		[{ maxTries: 0 }, /maxTries must be an integer from 1 to 3/], [{ maxTries: 4 }, /maxTries/], [{ maxTries: 2.5 }, /maxTries/],
+		[{ maxTries: 0 }, /maxTries must be an integer from 1 to 5/], [{ maxTries: 6 }, /maxTries/], [{ maxTries: 2.5 }, /maxTries/],
 		[{ maxCostUsd: "0" }, /maxCostUsd/], [{ maxCostUsd: "2.01" }, /at most run\.maxCostUsd/], [{ maxItemUsd: "-1" }, /maxItemUsd/],
 	]) assert.throws(() => load(entry({ maxCostUsd: "2.00", followUp })), says, JSON.stringify(followUp));
+	// Issue #1568: a task's rounds, 1 to 5. A loader of a release before it knows 3 at most, and refuses the whole file: 4 and 5 move its version.
+	const versionOf = (maxTries) => triggersFileVersionFor({ triggers: [entry({ followUp: { maxTries } })] });
+	assert.deepEqual([1, 2, 3, 4, 5].map((n) => [load(entry({ followUp: { maxTries: n } }), versionOf(n)).run.followUp.maxTries, versionOf(n)]), [[1, 1], [2, 1], [3, 1], [4, 24], [5, 24]]);
 	assert.throws(() => load(entry({ followUp: { maxItemUsd: "6" } })), /maxItemUsd needs run\.followUp\.maxCostUsd or run\.maxCostUsd/, "a limit nothing could ever be judged against");
 });
 
@@ -109,7 +112,7 @@ test("docs/follow-ups.md says where they act as the code has it, and its field t
 		assert.ok(stops.split("\n").some((row) => row.startsWith(`| [\`${why}\`]`) && row.includes(`| **${lead(3)}**${rest}`)), why);
 		assert.match(came, /^(?:after|at) /, "how it came to a person");
 	}
-	assert.equal(FOLLOW_UP_STOP_WORDS["follow-up-cap"].lead(1), "After 1 try");
+	assert.equal(FOLLOW_UP_STOP_WORDS["follow-up-cap"].lead(1), "After 1 round");
 	const fields = doc.slice(doc.indexOf("| Field | Meaning | When absent |"), doc.indexOf("It is accepted on label"));
 	assert.deepEqual([...fields.matchAll(/^\| `([A-Za-z]+)` \|/gm)].map((m) => m[1]), ["mode", "on", "maxTries", "maxCostUsd", "maxItemUsd"]);
 	const example = JSON.parse(/```json\n([^]*?)```/.exec(doc)[1]);
@@ -182,7 +185,7 @@ test("a red pull request of the job's own is sent back once, and nothing is said
 
 test("never past another's push: the head must be the commit the last run left", () => {
 	assert.equal(says(record({ pr: { ...record().pr, head: TIP } })), "stopped follow-up-head-taken");
-	// It is asked before anything that could otherwise send: a new failure, tries left, a person's Try once more for that head.
+	// It is asked before anything that could otherwise send: a new failure, rounds left, one a person asked for at that head.
 	assert.equal(says(record({ pr: { ...record().pr, head: TIP }, followUps: { again: { pr: 40, head: TIP, at: AT } } })), "stopped follow-up-head-taken");
 });
 
@@ -202,7 +205,7 @@ test("never the same failures twice, whatever the head, the pull request or the 
 	assert.deepEqual([flying.word, flying.why, flying.sig, flying.try], ["held", "in-flight", "other", 1], "one that still runs is not a repeat yet, and is what is under way");
 });
 
-test("at most three tries, both causes together, the runs of a review trigger counted, and a new pull request buys none", () => {
+test("at most three rounds a task, all causes together, the runs of a review trigger counted, and neither an answer nor a new pull request buys one", () => {
 	const review = (n, over = {}) => ({ runId: `v${n}`, cause: "start", reviewOf: 40, endedAt: AT - 400_000, outcome: "completed", final: true, ...over });
 	const base = record().runs;
 	assert.equal(says(record({ followUps: { sent: [sent(1), sent(2, { cause: "conflict" }), sent(3)] } })), "stopped follow-up-cap");
@@ -210,14 +213,21 @@ test("at most three tries, both causes together, the runs of a review trigger co
 	assert.equal(says(record({ runs: [...base, review(1), review(2, { outcome: "policy" })], followUps: { sent: [sent(1)] } })), "send", "a review run refused before it started used no try");
 	assert.equal(says(record({ runs: [...base, review(1, { reviewOf: 39 }), review(2, { reviewOf: 39 })], followUps: { sent: [sent(1)] } })), "send", "reviews of another pull request");
 	assert.equal(says(record({ followUps: { sent: [sent(1)] } }), { ...ON, maxTries: 1 }), "stopped follow-up-cap");
-	// The agent closes its pull request and opens another from the same branch after each try.
+	assert.equal(says(record({ followUps: { sent: [sent(1), sent(2), sent(3)] } }), { ...ON, maxTries: FOLLOW_UP_TRIES_MAX }), "send", "as many as its automation says, five at most");
+	assert.equal(says(record({ followUps: { sent: [1, 2, 3, 4, 5].map((n) => sent(n)) } }), { ...ON, maxTries: FOLLOW_UP_TRIES_MAX }), "stopped follow-up-cap");
+	// The agent closes its pull request and opens another from the same branch after each round.
 	const replaced = record({ pr: { ...record().pr, number: 43 }, followUps: { sent: [sent(1), sent(2, { pr: 41 }), sent(3, { pr: 42 })] } });
 	assert.equal(followUpTries(replaced), 3);
 	assert.equal(says(replaced), "stopped follow-up-cap");
-	// Until someone asks for a run: the next pull request then has its own three.
-	const asked = { ...replaced, runs: [...base, { runId: "r2", cause: "comment", endedAt: AT - 100, final: true, outcome: "completed" }] };
-	assert.equal(followUpTries(asked), 0);
-	assert.equal(says(asked), "send");
+	// Issue #1568: what a person says on the way goes on with the same task, and gives it no new rounds.
+	const after = (cause, over = {}) => ({ ...replaced, ...over, runs: [...base, { runId: "r2", cause, endedAt: AT - 100, final: true, outcome: "completed" }] });
+	for (const cause of ["answer", "comment"]) assert.equal(followUpTries(after(cause)), 3, cause);
+	// Until someone starts the task anew: the next pull request then has its own three, and this one's stay used.
+	for (const cause of ["start", "drive"]) {
+		assert.equal(followUpTries(after(cause)), 0, cause);
+		assert.equal(says(after(cause)), "send");
+	}
+	assert.equal(followUpTries({ ...record({ followUps: { sent: [sent(1), sent(2)] } }), runs: after("start").runs }), 2, "on the same pull request a label starts no new count");
 	// A follow-up's own run and a merge review are no one's asking.
 	assert.equal(followUpTries({ ...replaced, runs: [...base, { runId: "j3", cause: "follow-up", endedAt: AT - 100 }, { runId: "m", cause: "review", endedAt: AT - 50 }] }), 3);
 });
@@ -232,7 +242,7 @@ test("a follow-up that ended at pickup without a run uses no try and is no repea
 	assert.equal(says(record({ followUps: { sent: Array.from({ length: FOLLOW_UPS_KEPT }, (_, i) => unrun(i)) } })), "stopped follow-up-cap", "so a failure gone by each pickup and back after it ends there");
 });
 
-test("maxItemUsd counts what the item cost and the next job's whole cap, and stops a person's Try once more too", () => {
+test("maxItemUsd counts what the item cost and the next job's whole cap, and stops a round a person asks for too", () => {
 	const policy = { ...ON, maxItemMicros: 3_000_000 };
 	assert.equal(says(record({ spentMicros: 1_000_000 }), policy), "send", "1 spent and 2 more is 3");
 	assert.equal(says(record({ spentMicros: 1_000_001 }), policy), "stopped follow-up-item-spend");
@@ -254,34 +264,58 @@ test("a stop holds until a run someone asked for ended after it, though the chec
 	assert.equal(says(stopped({ runs: [{ runId: "v", cause: "start", reviewOf: 40, endedAt: AT - 30_000, final: true, outcome: "completed" }] })), "send", "a review asked for a run");
 	assert.equal(says(stopped({ runs: [{ runId: "j1", cause: "follow-up", endedAt: AT - 30_000, final: true }] })), "stopped follow-up-repeat", "its own follow-up asks nothing");
 	assert.equal(says(record({ followUps: { off: { at: AT } } })), "stopped person");
-	assert.equal(says(record({ followUps: { off: { at: AT }, again: { pr: 40, head: HEAD, at: AT } } })), "stopped person", "Stop following beats a Try once more");
+	assert.equal(says(record({ followUps: { off: { at: AT }, again: { pr: 40, head: HEAD, at: AT } } })), "stopped person", "Stop following beats a round someone asked for");
 });
 
-test("a person's Try once more goes past the tries and a repeated failure, for that pull request at that head and no other, and only once", () => {
+test("a round a person asks for goes past the rounds and a repeated failure, for that pull request at that head and no other", () => {
 	const used = [sent(1, { sig: SIG }), sent(2), sent(3)];
 	const again = { pr: 40, head: HEAD, at: AT };
 	const verdict = judgeFollowUp(record({ followUps: { sent: used, stopped: { why: "follow-up-cap", pr: 40, at: AT - 1 }, again } }), ON, { at: AT });
 	assert.deepEqual([verdict.word, verdict.again, verdict.try, verdict.of], ["send", true, 4, 3]);
 	assert.equal(says(record({ followUps: { sent: used, again: { ...again, head: TIP } } })), "stopped follow-up-repeat");
 	assert.equal(says(record({ followUps: { sent: used, again: { ...again, pr: 41 } } })), "stopped follow-up-repeat");
-	const at = (state, over = {}) => mayTryAgain(record({ ...over, followUps: { sent: used, state, ...over.followUps } }));
-	assert.deepEqual(at({ word: "stopped", why: "follow-up-cap" }), { ok: true });
-	assert.deepEqual(at({ word: "stopped", why: "follow-up-repeat" }), { ok: true });
+});
+
+test("how a task ends is asked once, where its rounds ended, and offers what can still be done", () => {
+	const used = [sent(1, { sig: SIG }), sent(2), sent(3)];
+	const at = (state, over = {}, choice = null) => mayEndTask(record({ ...over, followUps: { sent: used, state, ...over.followUps } }), choice);
+	const stopped = (why) => ({ word: "stopped", why });
+	const cap = stopped("follow-up-cap");
+	for (const why of TASK_END_STOPS) assert.deepEqual(at(stopped(why)), { ok: true }, why);
+	const again = { pr: 40, head: HEAD, at: AT };
 	for (const [what, got, why] of [
-		["someone else pushed", at({ word: "stopped", why: "follow-up-head-taken" }), "follow-up-head-taken"],
-		["the item's limit", at({ word: "stopped", why: "follow-up-item-spend" }), "follow-up-item-spend"],
+		["someone else pushed", at(stopped("follow-up-head-taken")), "follow-up-head-taken"],
 		["nothing stopped", at({ word: "held", why: "in-flight" }), "not-stopped"],
-		["already asked", at({ word: "stopped", why: "follow-up-cap" }, { followUps: { again } }), "asked"],
-		["Stop following", at({ word: "stopped", why: "person" }, { followUps: { off: { at: 1 } } }), "person"],
-		["it closed", at({ word: "stopped", why: "follow-up-cap" }, { pr: { ...record().pr, state: "merged" } }), "not-open"],
+		["a round asked for before this release", at(cap, { followUps: { again } }), "asked"],
+		["its last round asked for", at(cap, { followUps: { again, end: { choice: "last", pr: 40, head: HEAD, at: AT } } }), "asked"],
+		["Stop following", at(stopped("person"), { followUps: { off: { at: 1 } } }), "person"],
+		["it closed", at(cap, { pr: { ...record().pr, state: "merged" } }), "not-open"],
 	]) assert.deepEqual(got, { ok: false, why }, what);
-	// The twentieth: a look would refuse it, so asking does too, and what it says is the twenty and no tries, which may be unused.
+	// What each stop leaves: no round past the task's limit or the twenty, no merge of what does not merge, and a close always.
 	const twenty = { followUps: { sent: Array.from({ length: FOLLOW_UPS_KEPT }, (_, i) => sent(i, { unrun: true })) } };
-	assert.equal(followUpTries(record(twenty)), 0);
-	assert.deepEqual(at({ word: "stopped", why: "follow-up-cap" }, twenty), { ok: false, why: "item-limit" });
-	assert.match(TRY_AGAIN_REFUSALS["item-limit"], new RegExp(`\\b${FOLLOW_UPS_KEPT}\\b`));
-	assert.doesNotMatch(TRY_AGAIN_REFUSALS["item-limit"], /tries/);
-	assert.deepEqual(Object.keys(TRY_AGAIN_REFUSALS).sort(), ["asked", "follow-up-head-taken", "follow-up-item-spend", "item-limit", "not-open", "not-stopped", "person"], "a sentence for each word it answers");
+	for (const [what, over, why, no] of [
+		["the task's limit", {}, "follow-up-item-spend", Object.fromEntries(TASK_END_ROUNDS.map((c) => [c, "follow-up-item-spend"]))],
+		["the twenty", twenty, "follow-up-cap", Object.fromEntries(TASK_END_ROUNDS.map((c) => [c, "item-limit"]))],
+		["a conflict", { mergeable: "conflict" }, "follow-up-cap", { merge: "conflict" }],
+		["three rounds", {}, "follow-up-cap", {}],
+	]) for (const choice of TASK_ENDS) assert.deepEqual(at(stopped(why), over, choice), no[choice] === undefined ? { ok: true } : { ok: false, why: no[choice] }, `${what}: ${choice}`);
+	// Once: after it nothing goes back, whatever fails, and only what ends it on the forge is left to say.
+	const ended = (end, over = {}) => ({ ...over, followUps: { state: stopped("ended"), end: { pr: 40, head: HEAD, at: AT - 5, ...end } } });
+	for (const choice of TASK_END_ROUNDS) {
+		const over = ended({ choice, jobId: "j4" });
+		assert.equal(says(record({ ...over, followUps: { ...over.followUps, sent: [sent(1)] } })), "stopped ended", choice);
+		assert.deepEqual(["last", "smaller", "own", null].map((c) => at(stopped("ended"), over, c).why), ["ended", "ended", "ended", "ended"]);
+		assert.deepEqual(["merge", "close"].map((c) => at(stopped("ended"), over, c).ok), [true, true], "what its last round left is theirs to merge or to close");
+	}
+	assert.deepEqual(TASK_ENDS.map((c) => at(stopped("ended"), ended({ choice: "merge", done: AT }), c).ok), [false, false, false, false, false]);
+	assert.deepEqual(TASK_ENDS.map((c) => at(stopped("ended"), ended({ choice: "close", refused: 403 }), c).ok), [false, false, false, true, true], "one the forge refused may be asked again");
+	// Until someone starts the task anew on another pull request: that is another task's work.
+	const other = record({ pr: { ...record().pr, number: 43 }, runs: [...record().runs, { runId: "r9", cause: "start", endedAt: AT - 1, final: true, outcome: "completed" }], ...{ followUps: { end: { choice: "merge", pr: 40, head: HEAD, at: AT - 5 } } } });
+	assert.equal(taskEndOf(other), null);
+	assert.equal(says(other), "send");
+	assert.match(TASK_END_REFUSALS["item-limit"], new RegExp(`\\b${FOLLOW_UPS_KEPT}\\b`));
+	assert.deepEqual(Object.keys(TASK_END_REFUSALS).sort(), ["asked", "conflict", "ended", "follow-up-head-taken", "follow-up-item-spend", "item-limit", "not-open", "not-stopped", "person"], "a sentence for each word it answers");
+	assert.deepEqual(TASK_END_STOPS.map((why) => taskEndsOffered({ why }).suggested), ["last", "smaller", null], "each round found something else, the last one found the same, none may be paid for");
 });
 
 test("an item never forgets what it was sent: past the entries its record keeps nothing goes, a person's ask included", () => {
@@ -315,7 +349,8 @@ test("a job's followUp is rebuilt from closed fields and bounded: nothing else r
 	assert.deepEqual(followUpOfJob(good), { cause: "checks", try: 1, of: 3, pullRequest: 40, head: HEAD, checks: [{ name: "test", conclusion: "failure", url: "u", summary: "s" }] });
 	const conflict = { cause: "conflict", try: 4, of: 3, pullRequest: 40, head: HEAD, base: TIP, checks: [] };
 	assert.deepEqual(followUpOfJob(conflict), conflict);
-	for (const bad of [null, [], {}, { ...good, cause: "review" }, { ...good, try: 0 }, { ...good, of: 4 }, { ...good, head: "main" }, { ...good, checks: [] }, { ...good, base: TIP }, { ...good, pullRequest: undefined }, { ...good, pullRequest: "40" }, { ...good, pullRequest: 0 }, { ...conflict, base: undefined }]) assert.equal(followUpOfJob(bad), null, JSON.stringify(bad));
+	for (const bad of [null, [], {}, { ...good, cause: "review" }, { ...good, try: 0 }, { ...good, of: 6 }, { ...good, end: "merge" }, { ...good, end: null }, { ...good, head: "main" }, { ...good, checks: [] }, { ...good, base: TIP }, { ...good, pullRequest: undefined }, { ...good, pullRequest: "40" }, { ...good, pullRequest: 0 }, { ...conflict, base: undefined }]) assert.equal(followUpOfJob(bad), null, JSON.stringify(bad));
+	for (const end of TASK_END_ROUNDS) assert.deepEqual([followUpOfJob({ ...conflict, end }).end, followUpOfJob({ ...good, end }).end], [end, end], "how a person ended the task, where the round is its last");
 	const mixed = [...Array.from({ length: 25 }, (_, i) => ({ name: `c${i}`, conclusion: "cancelled" })), { name: "test", conclusion: "failure" }];
 	assert.deepEqual([followUpChecksOf(mixed)[0].name, followUpChecksOf(mixed).length], ["test", 20], "the one that broke is told first, never cut behind the cancelled ones");
 	const many = followUpChecksOf(Array.from({ length: 40 }, (_, i) => ({ name: `n${i}`.repeat(200), conclusion: "<b>", summary: "é".repeat(5_000) })));

@@ -554,9 +554,9 @@ export function needsOf(s, { now = null, held = false } = {}) {
   // Issue #1298: a wait only a person can clear is one to fix, as a resident's need is.
   const waits = waitsNeedingAPerson(s, now);
   // Issue #1309: and the tasks of the board's Needs you lane that nobody asked about, each one need (`raisedCardsOf`): a merge its
-  // gate left is one to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
+  // gate left and how a task ends are ones to decide, the others are to fix. A read that asked for no lanes (`work` absent) says nothing of them.
   const raised = raisedCardsOf(s, { questions: asked, failedRows });
-  const merges = raised.filter((card) => raisedKindOf(card) === "merge-left").length;
+  const merges = raised.filter((card) => ["merge-left", "task-end", "task-ended"].includes(raisedKindOf(card))).length;
   const fix = failedJobs + failingHosts.length + residents.length + waits.length + raised.length - merges;
   // Issue #1357: the roadmaps that wait for a person (the snapshot's `roadmapsWaiting`, counts and a time), one need each.
   // A snapshot without the field has no project that keeps one.

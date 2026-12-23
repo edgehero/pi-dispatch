@@ -204,7 +204,7 @@ export function projectRecent(v) {
 export const PROJECT_DEFAULTS_WORDS = Object.freeze({
   title: "Defaults this project opts out of",
   followUps: "Follow-ups",
-  followUpsWhat: "pi fixes its own failed checks and conflicts, up to 3 tries",
+  followUpsWhat: "pi fixes its own failed checks and conflicts, a few rounds a task",
   foot: "On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.",
 });
 

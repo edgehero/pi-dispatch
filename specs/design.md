@@ -9429,6 +9429,8 @@ decision model is still refused under a cap as `unboundable`.
 
 ## DES-WORK-LANES
 
+- **AMENDED 2026-12-23 (#1568): how a person ended a task stands over what is wrong with it.** An open pull request its person chose to merge as it is is in Ready to merge with its checks red or its review's rejection standing, unless it is a draft or conflicts: that is what they
+  decided over. One they closed waits in line until the look closed it, and is theirs again where the forge refused. Before the merge gate's own "left", since the answer is about that too. A task whose rounds ended, and one whose last round left something, stay in Needs you.
 - **AMENDED 2026-12-21 (#1310): a review's rejection.** An open pull request whose follow-ups go back for a review's findings is in
   line, as a red one is while its follow-up goes, and one whose follow-ups stopped for them (the same findings twice) is a person's,
   in Needs you. Any other rejection (an older job image's, which names no finding, or one in shadow) stands in review, where its
@@ -9572,7 +9574,7 @@ decision model is still refused under a cap as `unboundable`.
   follow-up beside it would be a second run on one item.
 - **The limit is judged with the dearer cap.** A job in line runs under the cap it was queued with, so a trigger's cap lowered
   since would let it past the item's limit.
-- **The state is the record's, written with its compare-and-set.** A claim carries the signature, the try and the job id it
+- **The state is the record's, written with its compare-and-set.** A claim carries the signature, the round and the job id it
   will have, before the job exists, so a crash leaves a claim the next look queues under the same id, and BullMQ answers an id
   it holds. A job whose claim is not on the record ends at pickup. REJECTED: the queue alone as the guard, whose ids are
   forgotten after 31 days and say nothing of a signature; a key family of its own, which an item's expiry would not take
@@ -9589,12 +9591,12 @@ decision model is still refused under a cap as `unboundable`.
   runs (a follow-up going on as its recovery pushes under another job's id), whether the pull request only lags its branch,
   and whether the push is the worker's own and its run not on the record yet. A start that finds the branch moved asks whose
   push it was first: the worker's own, left by a run that crashed, is a change to judge anew.
-- **Three tries, and no way round them.** Counted per pull request, as the issue has it, and also since the last run someone
-  asked for, whatever the pull request: the agent owns its branch and could open a new pull request after each try. The
+- **Three rounds, and no way round them.** Counted for the task (AMENDED 2026-12-23, #1568, `DES-TASK-ENDS`; it was per pull request and since the last run someone
+  asked for): the agent owns its branch and could open a new pull request after each one. The
   failed pairs alone would not stop it either, since it may rename its checks. The record keeps 20 entries and sends
   nothing past them, so a forgotten signature never reads as a new one. Those 20 are also the bound on follow-ups that end
-  at pickup, which use no try: an item gets 20 in all, refused ones and every pull request's counted. A person
-  asking for one more there is refused with those words (`item-limit`), since the tries may be unused.
+  at pickup, which use no round: an item gets 20 in all, refused ones and every pull request's counted. A person
+  asking for one more there is refused with those words (`item-limit`), since the rounds may be unused.
 - **A stop holds until someone asks for a run, or the roadmap's drive starts one.** REJECTED: judging each look afresh, by which a person who was handed the
   work would be raced by a job because a check failed in another way an hour later.
 - **Only checks that say the change is broken** (`failure`, `error`, `timed_out`, `startup_failure`) start one, and only they are
@@ -9606,14 +9608,14 @@ decision model is still refused under a cap as `unboundable`.
 - **No merge permission on a follow-up**, though its trigger holds `run.mayMerge`. CHOSEN, the narrower reading of "a follow-up
   merges nothing", and decided so on 2026-12-13; drive's start carries it, by the owner's decision for drive, where a person's say-so stands behind each
   start. The skew check knows the job left it out on purpose.
-- **Try once more goes past the tries and a repeated failure, and nothing else.** CHOSEN, and decided so on 2026-12-13: not past `maxItemUsd`, a person's own
+- **A round a person asks for goes past the count and a repeated failure, and nothing else** (Try once more until 2026-12-23, since then the task's last round, #1568). CHOSEN, and decided so on 2026-12-13: not past `maxItemUsd`, a person's own
   number in a reviewed file, and not past someone else's push, where a comment or the label hands the branch back through
   the gate that admits it. It writes the record; a worker's look starts the job, so asking can start nothing a look would
   refuse.
-- **A follow-up that found nothing to do gives its signature and its try back.** Its own checks refused it at pickup, or its
+- **A follow-up that found nothing to do gives its signature and its round back.** Its own checks refused it at pickup, or its
   issue had closed, and nothing ran: a question asked and answered while it waited must not cost the failure its one job.
   REJECTED: the same for any other refusal, a spent budget say, which would queue and refuse one every five minutes, with a
-  comment each time, for as long as it held; that one keeps its try, and the item goes to a person, who may ask for one more.
+  comment each time, for as long as it held; that one keeps its round, and the item goes to a person, who says how it ends.
 - **Who labelled the issue does not count, its author does** (decided 2026-12-13): an issue by someone who may not write gets no
   follow-up though a maintainer labelled it, and neither does one pi-dispatch's own App opened, whose permission a forge
   says is none. The gate's own check, and the one person no later event replaces. AMENDED 2026-12-13 (#1358): an issue the
@@ -9661,7 +9663,7 @@ decision model is still refused under a cap as `unboundable`.
 - **A person's asks (2026-12-14, #1309)**. The console writes the ask and the worker's look does the rest. REJECTED: queueing the
   follow-up from the console, which holds no forge credential and so cannot ask who pushed or whether the author may write, and would
   be a second way past the claim. The preview runs the worker's own judgement over the record as the ask would leave it
-  (`tryAgainVerdict`), so what a look would drop in silence a person is told before the Confirm. The button stands where the stop is
+  (`endRoundVerdict`), so what a look would drop in silence a person is told before the Confirm. The button stands where the stop is
   said: in what the task needs where that is what it needs, else on the page's own line for it, never in both. THE LOOK IS SCHEDULED
   BEFORE THE ASK IS WRITTEN, and once more after it: an ask is a paid job to come, so it is written only for an item a look is sure to
   come to. REJECTED: writing first and taking it back where no look could be scheduled, since the same Valkey that did not answer the
@@ -11653,6 +11655,32 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   runs as the request it is where it binds nothing.
 - **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `INT-QUESTION-STATE-CONTRACT`,
   `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`.
+
+## DES-TASK-ENDS
+
+A task's rounds are one count, and past it a person ends the task with one answer that the worker carries out (issue #1568, 2026-12-23, `REQ-TASK-ROUNDS`).
+
+- **Decision**: the existing follow-up machinery counts rounds for the task; the question is worked out from the record's own stop and stored nowhere; the answer is one value on the record, `followUps.end`; a round it asks for goes through every check an
+  ordinary one passes; and what needs the forge is done by the next look, since the console holds no forge credential.
+- **Why pi-dispatch asks and not pi.** pi would need a run to ask it, at the moment the task has no more runs, and would ask in its own interest. The question is the same for every task, so its words and its choices are fixed and cost nothing.
+- **Why one count for the task.** Counted for each pull request, and again after each comment, three was not a bound: the runs a person had to look at grew with every answer they gave. The label is how a person says that the work starts again.
+- **Why the field keeps the name `maxTries`.** Its meaning is what it was, and a second name for it would need both read for a year. The pages and the guides call it rounds.
+- **Why the last round's review gets a list.** The whole change was reviewed in each round before it. A review of all of it once more is what found something new each time. One line for each finding, in the finish line's own place, needs no other image and no other verdict (`INT-CONTAINER-JOB-INPUTS`, version 3). It is
+  handed over with no digest, so it marks nothing on the task's own lines.
+- **Why Merge it now merges nothing.** `CONST-MERGE-NEVER-AUTOMATIC`: a merge is a person's on the forge, or a grant's by its own rules. The answer moves the card to Ready to merge at once and saves what was found.
+- **Why a security finding gets no issue here either.** For the finish line's reason: an issue may be read by more people than the task's page.
+- **Why the ends without a round run before the follow-ups are judged.** The look that carries them out has read the pull request a moment before, and holds the item's lease, so two hosts do not do it twice. A close waits for a running job: its push would go to a branch whose pull request nobody has open.
+- **Why the comment is claimed and the close is not.** A comment said twice is noise, and one left unsaid is a smaller harm. Closing what is closed changes nothing, so it is asked for again until the forge says one or the other.
+- **Why the suggestion is a rule.** What a person is told to pick must be something a test can hold. The last round finding the same again is evidence that another will too, so the part it cannot do comes out.
+- **Why git decides that a change is the same.** `git merge-tree` of the reviewed head and the new base, over the base the review had, gives a tree; it is this head's tree or it is not. A patch id leaves out line numbers and whitespace, so a hunk put at another
+  place with the same lines around it reads as the same change, and an approval must not be carried by that. A forge's own word (`synchronize`, a merge commit's parents) says how the head came to be and not what is in it.
+- **Why the verdict stores what it judged by.** An approval by other lines or before a person settled something is no approval by these. One sha256 over both (`reviewedBy`) is compared, and the lines of a last round differ by construction.
+- **Rejected**: a fourth choice of "keep going" (it is what the task already did); an answer pi writes for the person; closing by a label or a comment that a job could imitate; asking again after the last round, which makes the question another loop; a count that starts again with each answer; skipping the review whenever only
+  a merge commit was added (a merge commit can hold any change); a patch id.
+- **Residuals**: the two closing calls and the opening of issues from this path are written from the forges' documented APIs and were not made against a live forge; two changes that merge cleanly may still not work together, which the head's own checks and no review say; a job told to change nothing else may do so all
+  the same, and its review, which looks at the findings alone, would call that `breaks` or not see it: a merge grant's floor, its paths and its checks still hold for that head; an older worker that writes the record drops `end`, and the task asks again; git before 2.40 has no
+  `--merge-base` there, and every head is reviewed.
+- **Traces to**: `REQ-TASK-ROUNDS`, `DES-FOLLOW-UPS`, `DES-FINISH-LINE`, `DES-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-MERGE-NEVER-AUTOMATIC`
 
 ## DES-FINISH-LINE
 
@@ -28140,3 +28168,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-22 (#1566, a set of questions) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, NEW dated bullet "Everything a run asks is one question": one record and one text answer for several questions, what was rejected (a record a question, a set as named choices, a suggestion sent for a question nobody opened, a cap on rounds) and what is left. **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet: one form of the one answer action, a suggestion told from an answer by a box of its own, the board leading to the task. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: why a set takes no version. **UNCHANGED, checked**: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` (a set's commands are a To do's kind). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |

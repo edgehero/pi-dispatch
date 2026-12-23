@@ -3106,6 +3106,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1568), how a task ends** (`REQ-TASK-ROUNDS`, the WorkQuestions card's How should this task end?). Where a task's rounds ended and nothing else waits on it, its page
+  shall ask that in place of its request: each round, oldest first, with what it went back for and what that cost, what is left, what the review found folded for an operator, and the ways it can still end, one of them
+  marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
+  state after it, and what the last round left stands in Needs you with the pull request and Close this task, and no question. A viewer reads the rounds and how many things are left, with no pull request's number, no finding and no
+  control (`admin/test/console-task-end.test.mjs`). The Edit tab's Follow-ups and New automation's chain take the rounds a task gets, 1 to 5.
 - **AMENDED 2026-12-23 (#1568), when a task is done** (`REQ-FINISH-LINE`, the WorkQuestions card's Done means). The task's page shall list its lines, in every lane, above what is
   settled on it, each marked as the last review that judged by them left it, in words too, with who set them; no mark and no claim before a review.
   Each finding on a run's page and the board shall say what it holds the change back for, of a review that judged by the lines.
@@ -5920,6 +5925,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-23 (#1568), how a task ends** (`task-end`, fields `item`, `choice`, `lines` and `was`): says once how a task whose rounds ended is finished
+  (`REQ-TASK-ROUNDS`). A person's alone. `last`, `smaller` and `own` are paid and previewed with what the round may cost, held to it at the Confirm; `merge` and `close` are free,
+  and `close` is previewed as destructive. The preview judges by the worker's own rule (`mayEndTask`, `endRoundVerdict`, over the live triggers and projects files) and refuses with its reason whatever a look
+  would drop in silence. `own` takes the lines and `was` as Set Done means does and sets them before the round is asked for; where the round could then not be asked for, both are said. No inverse. A
+  Confirm that is refused shall leave no ask, whatever failed. No page a job wrote may ask for it (`admin/test/console-task-end.test.mjs`, `console-follow-up-asks.test.mjs`, `console-actions.test.mjs`).
+- **AMENDED 2026-12-23 (#1568), New automation's rounds** (`automation-add`, fields `roundsOn` and `rounds` in `trigger`): on a label automation, 1 to 5, which sets `run.resume` and, for a number other than
+  3, `run.followUp.maxTries`. The preview says it as the paid runs nobody asks for that it starts, how many a task gets and what each may cost.
 - **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
   none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
   nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
@@ -5980,12 +5992,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
   automations, what each may cost, a paid Confirm; and it is a person's alone, so a tool, the fleet chat and a kept page are refused
   it while any other edit stays theirs to propose. No writer of the file ends one without naming the members (`writeProjects`), and
   a starter's Undo keeps a project that opted out since. Acceptance: `admin/test/console-follow-ups.test.mjs`,
-  `console-actions.test.mjs`, `starter-apply.test.mjs`, `worker/test/projects.test.mjs`. **AMENDED 2026-12-14**: `follow-up-again`,
-  `follow-up-stop` and `follow-up-resume` (field `item`) are `REQ-FOLLOW-UPS`' "On a task", audited under their own names. An answer
+  `console-actions.test.mjs`, `starter-apply.test.mjs`, `worker/test/projects.test.mjs`. **AMENDED 2026-12-14**:
+  `follow-up-stop` and `follow-up-resume` (field `item`) are `REQ-FOLLOW-UPS`' "On a task", audited under their own names, and `task-end` (AMENDED 2026-12-23, #1568, below) stands in place of `follow-up-again`. An answer
   marked `paid` is never confirmed by the page, whatever its `atOnce`. What such a press leaves going, the follow-ups that run now,
   shall stand in the banner's small line, counted, and only where one runs or that could not be read. A trigger's own job cap
-  (`trigger-environment-edit`) moved so that a try first fits its task's limit starts follow-ups too, so that Confirm is paid and
-  names their cost; a task's limit of exactly one try shall say that none starts once the task cost anything. `host-restore`'s preview
+  (`trigger-environment-edit`) moved so that a round first fits its task's limit starts follow-ups too, so that Confirm is paid and
+  names their cost; a task's limit of exactly one round shall say that none starts once the task cost anything. `host-restore`'s preview
   shall name the automations that start follow-ups again once an older triggers file and projects file are back.
 
 - **AMENDED 2026-12-13 (#1357), an answer says what is true, and can be taken back.** `answer-withdraw` (fields `jobId` and
@@ -9048,8 +9060,8 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   mergeability until their labs. The This work panel, `dispatch_work` and the lanes are later pieces of #1309. **PARTIAL**
   (2026-12-13, issue #1309 part 4, closed items): a waiting job whose item closed is dropped at pickup, free ("Closed
   items stop costing" below). **PARTIAL** (2026-12-13, issue #1309 part 3, follow-ups): the record says where an item's
-  follow-ups stand (`REQ-FOLLOW-UPS`), and the Tasks board and the task's own page say it (#1357), with a person's Try once
-  more and Stop following (LANDED 2026-12-14, #1309). A running job whose item closed says so on the board's card and
+  follow-ups stand (`REQ-FOLLOW-UPS`), and the Tasks board and the task's own page say it (#1357), with a person's Stop
+  following (LANDED 2026-12-14, #1309) and how the task ends (2026-12-23, #1568). A running job whose item closed says so on the board's card and
   on the task's page, with Cancel (2026-12-13, #1357, part 4), when the close came after the job was asked for: a job
   asked for after it (its queue time at least `ITEM_CLOSE_SKEW_MS` past the close; a retry keeps its first queue time, a
   recovery takes its base run's `recoveryOfCreatedAt`) or started by a close trigger is not said to, and the continuation
@@ -9139,11 +9151,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     conclusion) pairs a job can do something about, or of `conflict` and the default branch's tip. One sent before, for this
     or an earlier pull request of the item, is never sent again. A check that was only cancelled beside the failed one
     does not move it.
-  - **At most `maxTries` (3) a pull request**, both causes together, the runs of a review trigger on it counted. A pull request the
-    job opens in place of its last one gets no new tries until a run someone asked for, or the roadmap's drive started, ended on the item.
-  - **One that ended at pickup without a run uses no try and leaves its failure unsent**, since nothing was left for it or it was
+  - **At most `maxTries` rounds a task** (AMENDED 2026-12-23, #1568: 1 to 5, 3 when absent; it was 3 a pull request), every cause together, the
+    runs of a review trigger on its pull request counted. An answer or a comment of a person's gives no new rounds, and neither does a pull request the job
+    opens in place of its last one: only a run its label or the roadmap's drive started, once another pull request is the item's.
+  - **One that ended at pickup without a run uses no round and leaves its failure unsent**, since nothing was left for it or it was
     turned off, or its issue had closed. The bound is 20 follow-ups an item, these and every pull request's counted, so a
-    failure that is gone by each pickup and back after it ends there. One that any other limit refused keeps its try, and
+    failure that is gone by each pickup and back after it ends there. One that any other limit refused keeps its round, and
     the item goes to a person.
   - **Only a whole set that says the change is broken.** Checks still running beside a failed one are waited for, two hours at
     most. A set of only cancelled, approval-waiting, stale or warning checks starts nothing.
@@ -9166,15 +9179,14 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   how many were sent for it, so two looks, two workers or a worker that died between the two queue one job.
 - **Handed to a person**, with one of four reasons: `follow-up-cap`, `follow-up-repeat`, `follow-up-item-spend`,
   `follow-up-head-taken`. A stop holds until a run someone asked for, or the roadmap's drive started, ended on the item after it, one that no limit refused; the run
-  after an approval that its deadline declined is nobody's (`expiry`) and lifts none. **Try once more** sends one
-  past the tries or past a repeated failure, at the head the person saw, with every other check standing; it is refused
-  after someone else's push, past `maxItemUsd` and for an item sent 20, and dropped after an hour. **Stop following** holds until it is taken back.
+  after an approval that its deadline declined is nobody's (`expiry`) and lifts none. The first three ask how the task should end (`REQ-TASK-ROUNDS`, AMENDED 2026-12-23, #1568, in place of Try once more).
+  **Stop following** holds until it is taken back.
 - **What cannot be read starts nothing**, and the record says what: whose push it was, whether the author may write, whether a
   person is asked, the queues, the triggers file.
-- **No model-callable tool** writes `run.followUp`, the opt-out, or either of the two asks.
+- **No model-callable tool** writes `run.followUp`, the opt-out, or any of a person's asks.
 - **A person sets them on the console (AMENDED 2026-12-13, #1309)**, in the WorkAutomation, WorkAutomationEdit and
   WorkProjectSettings cards' words. A label trigger's page shall say what its follow-ups are by the worker's own rule
-  (`followUpPolicyOf`): the mode that holds, the causes, the tries, what each may cost (the smallest of its own cap, the trigger's
+  (`followUpPolicyOf`): the mode that holds, the causes, the rounds, what each may cost (the smallest of its own cap, the trigger's
   and the deployment's, and whose it is, "not known" where the deployment's could not be read and "no limit" where there is none), what
   one item may cost, the four reasons they stop in the worker's words (`FOLLOW_UP_STOP_WORDS`), and over 30 days how many were
   sent, how many left their pull request green, what shadow would have sent and how many items stopped and why. A sum over a history or
@@ -9186,7 +9198,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   the triggers that send them on its forges and their cost. A field that makes a trigger one that can have follow-ups
   (`run.resume` set, `run.replicas` taken away) shall say in its own preview that it starts them and what each may cost, behind a paid
   Confirm. Every sum shall say that a start lost to a crash may cost that again (a job has a second start, and its limit holds for
-  each), and with no `maxItemUsd` that a task has no limit, at most 20 runs. Where `maxItemUsd` is under the cap one try is counted at
+  each), and with no `maxItemUsd` that a task has no limit, at most 20 runs. Where `maxItemUsd` is under the cap one round is counted at
   by the worker's own judge (`followUpFits`, the trigger's cap and never this deployment's), the preview and the page shall say that
   none will start, and promise no cost. Where they are on, the page shall say without any press that each is a paid run that starts by
   itself, how many at most and what they come to. A Confirm shall write nothing where what each may cost rose since its preview (a
@@ -9195,23 +9207,20 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   agent reads the settings in its copy of a trigger and from `dispatch_triggers`, right and whole (the mode, the causes, the limits:
   no secret); its page draws no card of them. A setting the loader refuses shall be said as not loaded, never shown as the default.
 - **On a task (LANDED 2026-12-14, #1309)**, on its card, in Needs you and on its page, in the WorkTask and WorkNeedsYou cards' words: going
-  back to pi and which try, one more asked for, stopped and why, in shadow with the way to turn them on, or why none can go; every
-  role, where these sentences name a viewer no pull request, whose number its task's facts show as they did. One past the tries is
-  "once more, as a person asked", never a try of the automation's, and a task that had the most runs one ever gets says that and not its
-  tries. Each stop says why a person has it, from the worker's one list (`FOLLOW_UP_STOP_WORDS`, a conflict's own words for a conflict),
-  what the task cost over them against its limit, and, where no try can help, what starts a run and what Stop following does. Where
-  they stopped at the tries or at a repeated failure a person has **Try once
-  more** (`follow-up-again`): the preview judges by the worker's own rule (`tryAgainVerdict`, over the live triggers and projects files)
-  and refuses with its reason whatever a look would drop in silence; it names the failure, the commit and the cost, and its Confirm
-  writes the ask and starts nothing. A Confirm that is refused shall leave no ask, whatever failed. **Stop following**
+  back to pi and which round, one more asked for, stopped and why, in shadow with the way to turn them on, or why none can go; every
+  role, where these sentences name a viewer no pull request, whose number its task's facts show as they did. One past the rounds is
+  "once more, as a person asked", or the last round (#1568), never a round of the automation's, and a task that had the most runs one ever gets says that and not its
+  rounds. Each stop says why a person has it, from the worker's one list (`FOLLOW_UP_STOP_WORDS`, a conflict's own words for a conflict),
+  what the task cost over them against its limit, and, where someone else pushed, what starts a run and what Stop following does. Where
+  its rounds ended the task asks how it should end (`REQ-TASK-ROUNDS`, AMENDED 2026-12-23, #1568, in place of Try once more, `follow-up-again`). **Stop following**
   (`follow-up-stop`) applies at once; **Follow it again** (`follow-up-resume`) is its Undo. It shall never
   be free or say so, since what the forge does next may be sent. Its preview shall hold two sentences, each true in every state. The first is what stands
   now, by the worker's own rule over the last look, the last follow-up's place on its queue, a recovery's id among its own, and the files
   (`followAgainNow`), or which of these was not read, and what that look could not tell (`followUpUntold`: the pull request, whose it is, its checks,
-  whether it merges, the commit it does not merge into), which a Try once more that finds nothing wrong says too. It shall promise no look and nothing that others do next;
+  whether it merges, the commit it does not merge into), which a last round that finds nothing wrong says too. It shall promise no look and nothing that others do next;
   whether a look can come is known once the Confirm asked for it, so its banner says where none does. The second is what
-  each follow-up may cost from now on, and all of them at most (`followAgainCostText`), one under way at the limit it was queued with. A Confirm shall write nothing where either is another sentence by then. After it the task says its stop and never that a person stopped it. A Try once more whose
-  look could not be had after the ask was written is said as not known, never as asked for. All three are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
+  each follow-up may cost from now on, and all of them at most (`followAgainCostText`), one under way at the limit it was queued with. A Confirm shall write nothing where either is another sentence by then. After it the task says its stop and never that a person stopped it. An ask whose
+  look could not be had after it was written is said as not known, never as asked for. All of them are a person's alone. An item with an ask on it is in the lane In line. A question beside failed
   checks, a conflict or both says so wherever it is drawn, and the two are one need. Acceptance:
   `admin/test/console-follow-up-asks.test.mjs`, `console-follow-again-walk.test.mjs` (both sentences held against the worker's own engine, the
   world moving on at random), `console-actions.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/work-lanes.test.mjs`.
@@ -9220,7 +9229,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Acceptance**: Given a red check on a job's own pull request, in mode on, one job is queued that resumes the session on
   `pi/issue-<n>` and is told which checks failed, names fenced; a second look, a second worker and a crash after the claim
   queue no other. Given the same failure after it, nothing starts and the record says `follow-up-repeat`; given three
-  tries, `follow-up-cap`; given a fork's, a person's or another branch's pull request, or a person's push, nothing ever
+  rounds of its task, `follow-up-cap`; given a fork's, a person's or another branch's pull request, or a person's push, nothing ever
   starts. Given an open question on the issue, it waits and a conflict is still said. Given a forge, a store or a file that
   does not answer, nothing starts. Given any of these between the claim and the pickup, the job ends with nothing checked,
   minted, reserved or posted, and the same failure may be sent again, 20 follow-ups an item at most. Given any of these
@@ -10993,6 +11002,37 @@ Everything that follows a park is UNCHANGED, checked.
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
 
+## REQ-TASK-ROUNDS
+
+A task goes back to pi a few times at most, then asks a person once how it should end, and ends (issue #1568, 2026-12-23).
+
+- **Statement**: The worker shall count the rounds of a task as one number (`REQ-FOLLOW-UPS`, "At most `maxTries` rounds a task"), and where they are used, where a round found nothing new, or where the next would pass what the task may cost, it shall send nothing
+  more and the console shall ask one question: how the task should end. After the answer the task shall not ask again and nothing of it goes back by itself.
+- **Where it is asked**: `follow-up-cap`, `follow-up-repeat` and `follow-up-item-spend`, in mode on, on the job's own open pull request. Not at `follow-up-head-taken`, where a person has the work, and not after Stop following. pi-dispatch asks it and pi does not: it costs no run and no model reads it.
+- **The answers**:
+  - `last`: one follow-up past the count, for what is left, told so and to change nothing else. Where it was for a review's findings, the review of what it pushed is handed one line for each of them in place of the finish line, and judges by those alone; the finish line's marks stay as the
+    review before left them. A run someone asks for after it is reviewed as every run is.
+  - `smaller`: one follow-up told to take what is left out of the change, and to show the split before it changes anything: by its question where the automation lets it ask, else as a comment on the pull request.
+  - `own`: the person's lines become the task's finish line (`REQ-FINISH-LINE`), and one follow-up works to them.
+  - `merge`: no run. Each finding the last review left at that head becomes an issue of its own, once, but for one it held back for security, which stays on the task's page. The item is in the lane Ready to merge, whatever its checks and its review say, while its pull request is open, no draft and
+    does not conflict. pi-dispatch merges nothing for it and no merge grant judges otherwise than it did.
+  - `close`: no run. The pull request and then the issue are closed on the forge, with one comment, claimed before it is posted; not while a job of the item waits or runs. No answer from the forge is asked again at each look for an hour, a refusal is written down with its status, and the
+    person may ask once more. One that merged meanwhile is left as it is.
+- **What is offered**: a round not at the item's limit nor for an item sent 20, a merge not on a conflict, a close always. The suggestion is a rule: a smaller change after a repeat, else one last round. A merge over failed checks or over a finding about security or safety shall be said to be advised against.
+- **A round that did not run ended nothing.** One dropped because the head moved, it could not go or an hour passed, one given up before it was queued, and one that ended at its pickup before its container started put the question back.
+- **What the last round leaves** is a person's: they may still say `merge` or `close`, and nothing asks them.
+- **A new start is a new task.** Where the label or the roadmap's drive starts the item anew and another pull request is its, the count and the question start again.
+- **The same change is reviewed once.** Where a head's tree is, to the byte, git's own merge of a head that the same review judged with this head's base, over the base that one had, by the same finish line and the same settled answers, that verdict shall be this head's: stored for it, noted on the item with what
+  it found, with no container and no reservation (`merge-review-same-change`). Anything git or the forge does not answer is reviewed.
+- **Not here**: the chain on the task's page (#1568); GitLab and Azure DevOps, whose follow-ups are in shadow and whose tasks are never asked; a split into issues that pi-dispatch makes itself; an answer from the forge's own comments.
+- **Rationale**: a task that is sent back for each new thing a review finds comes back for as long as someone looks. A person was then offered one more of the same, and nothing ended it. One question with the ways out in it does.
+- **Acceptance**: Given three rounds for three different failures, the item is in Needs you and one answer is taken; a second is refused. Given `last`, one job goes that is told it is the last, and whatever its checks, its review or a later run say, no other goes and nobody is asked. Given that round for findings, its review gets those lines
+  and a later comment's run does not. Given `merge`, one issue is opened for each finding but the one about security, though two looks come and though the person merged first, and the item is ready to merge. Given `close`, the pull request and the issue are closed once, after a 502 again and after a 403 not. Given a pickup that finds nothing left,
+  the question stands. Given a merge or a rebase of the default branch alone, no second review runs, and given one byte more, it does (`worker/test/task-end.test.mjs`, `worker/test/follow-up.test.mjs`, `worker/test/follow-up-start.test.mjs`, `worker/test/merge-review-same-change.test.mjs`, `worker/test/found-issues.test.mjs`,
+  `worker/test/new-task-forges.test.mjs`, `admin/test/console-task-end.test.mjs`, `admin/test/console-actions.test.mjs`).
+- **Traces to**: `REQ-FOLLOW-UPS`, `REQ-FINISH-LINE`, `REQ-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`, `DES-TASK-ENDS`, `CONST-TRIGGER-AUTHOR-GATE`,
+  `CONST-MERGE-NEVER-AUTOMATIC`
+
 ## REQ-FINISH-LINE
 
 A task has one finish line, its runs work to it, and its reviews judge by it alone (issue #1568, 2026-12-23).
@@ -11021,7 +11061,7 @@ A task has one finish line, its runs work to it, and its reviews judge by it alo
   (`REQ-DELEGATED-MERGE`), so nobody's own list merges what they asked for.
 - **It costs no run**: lines that cannot be read or kept are logged by a code; the run starts with the issue's own where it has them, and a review judges as it did without any.
 - **Kept** 35 days after the last run or review that read them.
-- **Not here**: the three rounds, the question how a task should end and the chain of #1568; a run on a folder; a second review of a head whose lines changed since; a check that the lines say what the issue asks.
+- **Not here**: the three rounds and the question how a task should end, which are `REQ-TASK-ROUNDS` (2026-12-23); the chain of #1568; a run on a folder; a second review of a head whose lines changed since; a check that the lines say what the issue asks.
 - **Rationale**: a review that is asked whether it would merge a change finds something new in each round. The change grew, the task came back, and what was asked for had been done for days. A line that
   only a person moves ends that, and nothing found is lost.
 - **Acceptance**: Given an issue with a list under one of the four names, its run and its review get those lines and pi is not offered the tool. Given none, the first completed run's list stands, whichever of two
@@ -15881,3 +15921,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-22 (#1566, a set of questions) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a run asks everything it needs in one park, `questions` under `PI_REQUEST_QUESTIONS`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet "A set of questions": one record, one answer as one text, a suggestion never an answer, a question back, who decides it, and that a council's vote on each question is not built. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY` (l), `REQ-TERMINAL-CHAT`, `REQ-FLEET-CHAT` and `REQ-PARKED-ANSWERER` AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-ANSWER-WITHDRAW` (a set's answer is one job), `REQ-PROJECT-COUNCIL` (no question in words is voted on), `REQ-APPROVAL-GATES` (an approval holds no set), `REQ-RESIDENT-SERVICES` (a page asks one question). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
+| 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |

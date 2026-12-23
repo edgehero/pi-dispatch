@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FOUND_MAX, finishDigest, finishOf, finishText } from "../src/finish-line.mjs";
-import { foundBody, foundTitle, makeFoundIssues } from "../src/found-issues.mjs";
+import { FOUND_MAX, finishDigest, finishOf, finishText, finishWith } from "../src/finish-line.mjs";
+import { foundBody, foundTitle, leftBody, makeFoundIssues } from "../src/found-issues.mjs";
 import { makeWorkReviewNote } from "../src/work-record.mjs";
 
 /** Issue #1568 (REQ-FINISH-LINE): what a review found beside a task's finish line becomes an issue of its own, at most once each. */
@@ -31,7 +31,7 @@ function harness({ start = LIST, makeItem = null, error = null, of = ITEM } = {}
 		return makeItem === null ? { number: ++number } : makeItem(state.made.length);
 	} });
 	const after = (over = {}) => found.after({ subject: SUBJECT, head: HEAD, pullRequest: 140, verdict: "approve", runId: "gh-review-1", at: AT, judged: { digest: finishDigest(LIST), holds: {}, outside: [] }, ...over });
-	return { state, after };
+	return { state, after, left: found.left };
 }
 
 test("each is written down first, asked of the forge once, and links its issue; the review's lines are marked", async () => {
@@ -60,10 +60,29 @@ test("a refusal and an answer that does not say are kept as what they are, and n
 	}
 });
 
-test("no list, no verdict, a full list and a store that fails ask the forge for nothing", async () => {
+test("a task with no list keeps them beside an empty one, which a run, the issue or a person may still write", async () => {
+	const { state, after } = harness({ start: null });
+	await after({ judged: { digest: null, holds: {}, outside: [outside("a")] } });
+	assert.deepEqual([state.finish.lines, state.finish.judged, state.finish.found.map((f) => [f.key, f.state])], [[], undefined, [["a", "made"]]]);
+	for (const by of ["pi", "issue", "person"]) assert.deepEqual([finishWith(state.finish, { lines: ["One"], by, at: AT }).lines, finishWith(state.finish, { lines: ["One"], by, at: AT }).found.length], [["One"], 1], by);
+});
+
+test("what a review left open on a change a person merges as it is becomes issues too, and says so", async () => {
+	const { state, left } = harness();
+	await left({ item: ITEM, kind: "github", repo: "acme/api", pullRequest: 140, runId: "gh-review-3", findings: [outside("a"), outside("b")] });
+	await left({ item: ITEM, kind: "github", repo: "acme/api", pullRequest: 140, runId: "gh-review-3", findings: [outside("a"), outside("b")] });
+	assert.deepEqual(state.made.map((m) => [m.member, m.title]), [["github:acme/api", "About a"], ["github:acme/api", "About b"]], "once each, however often a look comes back to it");
+	assert.equal(state.made[0].body, leftBody({ line: "About a.", task: "#131", change: "#140" }));
+	assert.match(state.made[0].body, /^The review of #140 found this while pi worked on #131, and a person chose to merge that change as it is\.\n/);
+	const down = harness({ error: "ECONNRESET" });
+	await assert.rejects(down.left({ item: ITEM, kind: "github", repo: "acme/api", pullRequest: 140, runId: "r", findings: [outside("a")] }), "whoever asked comes back to it");
+	assert.equal(down.state.made.length, 0);
+});
+
+test("no verdict, no item, a full list and a store that fails ask the forge for nothing", async () => {
 	const judged = { digest: finishDigest(LIST), holds: {}, outside: [outside("a")] };
 	const full = { ...LIST, found: Array.from({ length: FOUND_MAX }, (_, i) => ({ key: `k${i}`, line: "x", runId: "g", at: AT, state: "unknown" })) };
-	for (const [options, over] of [[{ start: null }, {}], [{}, { verdict: null }], [{}, { subject: { ...SUBJECT, target: null } }], [{}, { judged: null }], [{ start: full }, {}]]) {
+	for (const [options, over] of [[{}, { verdict: null }], [{}, { subject: { ...SUBJECT, target: null } }], [{}, { judged: null }], [{ start: full }, {}]]) {
 		const { state, after } = harness(options);
 		await after({ judged, ...over });
 		assert.equal(state.made.length, 0, JSON.stringify([Object.keys(options), over]));

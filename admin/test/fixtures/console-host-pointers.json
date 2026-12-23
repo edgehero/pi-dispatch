@@ -48,6 +48,7 @@
         "panels/setup-readonly",
         "panels/starter-readonly",
         "panels/task-council-read-only",
+        "panels/task-end-read-only",
         "panels/task-finish-read-only",
         "panels/task-folder-change-read-only",
         "panels/task-folder-kept-read-only",

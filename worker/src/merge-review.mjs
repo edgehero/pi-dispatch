@@ -21,7 +21,13 @@
  * work record (`onReview`, work-record.mjs `makeWorkReviewNote`). An image that declares `reviewFindings` is asked for findings
  * (`/job/merge-review.json` version 2) and its `merge_verdict` returns them; an older image gets version 1 and its verdict carries
  * none, which nothing reads as a rejection with findings. Issue #1568: an image that declares `reviewFinishLine` is handed the task's
- * finish line, where it has one, and judges by it (version 3). A review refused, failed or ended with no verdict stores
+ * finish line, where it has one, and judges by it (version 3). After a task's last round that list is what the round was sent for and
+ * nothing else (task-end.mjs).
+ *
+ * THE SAME CHANGE IS REVIEWED ONCE (issue #1568, `sameChange`). A round that only brought the default branch in leaves a head no review
+ * saw and a change one did. Where git's own merge of the reviewed head and the new base is this head's tree to the byte, by the same
+ * review and the same lists, that verdict stands for this head: it is stored as this review's, and no container starts. A conflict
+ * someone resolved, a file more or a verdict from before this release is reviewed as ever. A review refused, failed or ended with no verdict stores
  * none, and the gate leaves the pull request `review-missing`. A review that never settles (its worker lost mid-container,
  * a store write that failed) is ended by the gate's deadline look, `MERGE_REVIEW_DEADLINE_MS` after it was asked, which
  * stores no verdict first; a review picked up after that is not run.
@@ -47,6 +53,11 @@ const GIT_MS = 120_000;
 const MERGE_VERDICT_BYTES = 32 * 1024;
 // Issue #1409: and its thinking level, model routing that holds the review as it holds the trigger's own jobs.
 export const REVIEW_CARRIED = Object.freeze(["image", "backend", "models", "fallbackModels", "modelSelection", "maxSubscriptionUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "thinkingLevel"]);
+
+/** How many earlier reviews of an item are asked whether this head is still their change: each may cost a fetch. */
+const SAME_CHANGE_TRIES = 2;
+/** What a review judged by, as one word: what people settled and the lines it was handed. Two reviews with other lists are two. */
+export const reviewedBy = ({ settled, lines }) => createHash("sha256").update(JSON.stringify([settled, lines])).digest("hex");
 
 /** Whether queue data is a merge review, its reference or the local job it resolved to (a deferral may persist either). */
 export const isMergeReview = (data) => data?.kind === MERGE_REVIEW_KIND || (data?.kind === "local" && data?.purpose === MERGE_REVIEW_KIND && data?.mergeReview !== undefined);
@@ -132,7 +143,7 @@ export function reviewPrompt({ flow, base, head, pullRequest, settled = 0, lines
  * The review runtime. `mint(repo)` answers a read-only token for that one repository (a throw is retried); `store` is the
  * merge gate store's; `enqueueStep(step, subject)` queues the gate's next look.
  */
-export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, onJudged = async () => {}, settledOn = async () => [], finishOn = async () => ({ lines: [], digest: null, found: [] }), redact = (text) => text, now = () => Date.now(), log = () => {} }) {
+export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, onJudged = async () => {}, settledOn = async () => [], finishOn = async () => ({ lines: [], digest: null, found: [] }), reviewedBefore = async () => [], redact = (text) => text, now = () => Date.now(), log = () => {} }) {
 	/** The reference resolved against the file now: the local job, or the result that ends it (recorded as missing). */
 	async function resolve(data) {
 		const ref = reviewReferenceOf(data);
@@ -211,21 +222,6 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		fs.mkdirSync(outboxDir, { recursive: true });
 		// Issue #1231: the subject's forge mints the token and names the clone URL (GitHub when a reference predates forges).
 		const forge = ref.subject.kind ?? "github";
-		const token = await mint(ref.subject.repo, forge);
-		const helper = askpass();
-		try {
-			// env-internal PATH: the worker's own search path, so the review's fetch finds git's helpers (`git-upload-pack`).
-			const clean = hostCloneEnvironment({ home: join(helper.dir, "home"), path: env.PATH });
-			const run = (args, net = false) => git(workspace, hardenedCloneArgs(args), { timeout: GIT_MS, env: net ? { ...clean, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token } : clean });
-			await run(["init", "-q"]);
-			await run(["remote", "add", "origin", remoteUrlFor(ref.subject.repo, forge)]);
-			await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", ref.base, ref.head], true);
-			await run(["checkout", "-q", "--detach", ref.head]);
-		} finally {
-			fs.rmSync(helper.dir, { recursive: true, force: true });
-		}
-		const pi = await materialize({ gitDir: workspace, sha: ref.base, destDir: jobDir });
-		if (pi?.outcome === "policy") return pi;
 		// Issue #1568: what people settled on the change's own item, so that no review asks for the other answer. In the event file,
 		// as data, and never in the prompt, which holds no words of anyone's.
 		const item = reviewedItemOf(ref.subject, ref.pullRequest);
@@ -234,12 +230,35 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		const findings = can(REVIEW_FINDINGS_CAPABILITY);
 		// And what the task is done by, for an image whose tool judges by it. An older image reviews as it did: told to judge by the list
 		// alone, it could name what is beside it only as a reason to reject.
-		const finish = item === null || !findings || !can(REVIEW_FINISH_CAPABILITY) ? { lines: [], digest: null, found: [] } : await finishOn(item);
+		const finish = item === null || !findings || !can(REVIEW_FINISH_CAPABILITY) ? { lines: [], digest: null, found: [] } : await finishOn(item, ref.head);
 		const lines = finish.lines.length;
+		const by = reviewedBy({ settled, lines: finish.lines });
+		const token = await mint(ref.subject.repo, forge);
+		const helper = askpass();
+		let same = null;
+		try {
+			// env-internal PATH: the worker's own search path, so the review's fetch finds git's helpers (`git-upload-pack`).
+			const clean = hostCloneEnvironment({ home: join(helper.dir, "home"), path: env.PATH });
+			const run = (args, net = false) => git(workspace, hardenedCloneArgs(args), { timeout: GIT_MS, env: net ? { ...clean, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token } : clean });
+			await run(["init", "-q"]);
+			await run(["remote", "add", "origin", remoteUrlFor(ref.subject.repo, forge)]);
+			await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", ref.base, ref.head], true);
+			same = await sameChange({ ref, by, before: item === null ? [] : await reviewedBefore(item), run });
+			if (same === null) await run(["checkout", "-q", "--detach", ref.head]);
+		} finally {
+			fs.rmSync(helper.dir, { recursive: true, force: true });
+		}
+		if (same !== null) {
+			const judged = lines === 0 || same.findings === undefined ? null : { digest: finish.digest, holds: same.holds ?? {}, outside: [] };
+			await settle(ref, same.verdict, null, same.findings, judged, by);
+			return policy("merge-review-same-change");
+		}
+		const pi = await materialize({ gitDir: workspace, sha: ref.base, destDir: jobDir });
+		if (pi?.outcome === "policy") return pi;
 		fs.writeFileSync(join(jobDir, "prompt.md"), reviewPrompt({ ...ref, flow: job.flow, settled: settled.length, lines, found: finish.found.length }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "event.json"), JSON.stringify({ source: MERGE_REVIEW_KIND, repository: { full_name: ref.subject.repo }, pullRequest: ref.pullRequest, head: ref.head, base: ref.base, ...(settled.length > 0 ? { settled } : {}), ...(lines > 0 ? { doneMeans: finish.lines, ...(finish.found.length > 0 ? { found: finish.found } : {}) } : {}) }), { mode: 0o444 });
 		fs.writeFileSync(join(jobDir, "merge-review.json"), `${JSON.stringify({ version: lines > 0 ? 3 : findings ? 2 : 1, head: ref.head, ...(lines > 0 ? { lines } : {}) })}\n`, { mode: 0o444 });
-		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
+		return { workspace, jobDir, outboxDir, sha: ref.head, materialised: pi.written ?? [], workspaceReadOnly: true, findings, by, ...(lines > 0 ? { finish: { lines, digest: finish.digest } } : {}) };
 	}
 
 	/**
@@ -268,8 +287,31 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 				if (got !== null) { verdict = raw.verdict; findings = got.findings; judged = { digest: prepared.finish.digest, holds: got.holds, outside: got.outside }; }
 			}
 		} catch {}
-		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged);
+		await settle(ref, verdict, verdict === null ? (completed === true ? "no-verdict" : "not-completed") : null, findings, judged, prepared.by);
 		return { verdict, ...(findings !== undefined && { findings: findings.length }) };
+	}
+
+	/**
+	 * The newest review of this item whose change this head still is, `{ verdict, findings?, holds? }`, or null. `before` is what the item's
+	 * work record says was reviewed, newest first; what each judged, and by what, is the gate store's, under the same review's key for its
+	 * head. Whatever git or a forge does not answer is no match: a review costs money, and a wrong match a change nobody read.
+	 */
+	async function sameChange({ ref, by, before, run }) {
+		const key = headKeyOf(ref);
+		if (key === null) return null;
+		for (const was of before.filter((v) => SHA.test(v?.head ?? "") && v.head !== ref.head).slice(0, SAME_CHANGE_TRIES)) {
+			const review = await store.reviewOf(`${key.slice(0, -ref.head.length)}${was.head}`);
+			if (review === null || review.verdict === null || review.verdict !== was.verdict || review.by !== by || !SHA.test(review.base ?? "")) continue;
+			// A rejection is its findings: one whose words are gone, or that an older image never had, is asked for again.
+			if (was.verdict === "reject" && !(Array.isArray(was.findings) && was.findings.length > 0)) continue;
+			try {
+				await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", review.base, was.head], true);
+				const tree = (await run(["rev-parse", "--verify", `${ref.head}^{tree}`])).trim();
+				const merged = (await run(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${review.base}`, was.head, ref.base])).trim();
+				if (SHA.test(tree) && merged === tree) return was;
+			} catch {}
+		}
+		return null;
 	}
 
 	/** A review refused or failed before its collect: no verdict, so the gate leaves the pull request for a person. */
@@ -282,9 +324,9 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 	// Only the settle whose verdict was stored queues the look: a later one (a refused hook after collect, a review that
 	// ended after its deadline) would judge the run again over a decision already made. An automation's own review has no
 	// look to queue. Either goes on the item's work record, once, with what it found (issue #1310).
-	async function settle(ref, verdict, reason, findings = undefined, judged = null) {
+	async function settle(ref, verdict, reason, findings = undefined, judged = null, by = undefined) {
 		const at = now();
-		const review = { v: 1, head: ref.head, verdict, reason, at };
+		const review = { v: 1, head: ref.head, verdict, reason, at, ...(verdict !== null && by !== undefined && { base: ref.base, by }) };
 		const ran = reviewRan(verdict, reason);
 		const key = headKeyOf(ref);
 		const stage = ref.subject.stage === true;

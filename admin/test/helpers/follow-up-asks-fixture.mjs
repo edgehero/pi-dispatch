@@ -10,7 +10,7 @@ const FAILING = [{ name: "test", conclusion: "failure" }];
 export const SIG = checksSignature(FAILING);
 export const sentOne = (i, over = {}) => ({ sig: `${i}`.repeat(64), cause: "checks", pr: 540, head: `${i}`.repeat(40), try: i, jobId: `gh-follow-up-${i}`, at: NOW - (10 - i) * 3_600_000, queued: true, passed: true, ...over });
 
-/** A task whose job's own pull request is red after its 3 tries: `follow-up-cap`, handed to a person. */
+/** A task whose job's own pull request is red after its 3 rounds: `follow-up-cap`, handed to a person. */
 export function stopped(over = {}, followUps = {}) {
   return {
     ...emptyWorkRecord(ITEM, NOW - 86_400_000), lookedAt: NOW - 30_000, type: "issue", project: "web", itemState: "open", spentMicros: 3_000_000,
@@ -34,7 +34,7 @@ export function memoryAsks(record, over = {}) {
     async schedule() { held.looks += 1; return "ok"; },
     ...over,
   };
-  const { again, stop, resume } = makeFollowUpAsks({ store, now: () => NOW });
+  const { end, stop, resume } = makeFollowUpAsks({ store, now: () => NOW });
   // As the fleet reader says it: no follow-up of the task waits or runs, unless `last` says so.
-  return { held, asks: { read: async () => ({ record: held.record }), last: async () => over.last ?? { state: "gone" }, again, stop, resume } };
+  return { held, asks: { read: async () => ({ record: held.record }), last: async () => over.last ?? { state: "gone" }, end, stop, resume } };
 }

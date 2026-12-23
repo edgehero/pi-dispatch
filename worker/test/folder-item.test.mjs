@@ -22,7 +22,7 @@ test("every reader of a reference takes it, and every one that asks a forge does
 	assert.deepEqual(await makeWorkStore({ redis: never }).joinPullRequest("github:acme/web#1", ITEM), { error: "item-invalid" });
 	assert.deepEqual(await makeWorkStore({ redis: never }).schedule(ITEM, "github", NOW, "ops"), { error: "item-invalid" });
 	const asks = makeFollowUpAsks({ store: { update: () => assert.fail("a follow-up asked for") } });
-	assert.equal((await asks.again({ item: ITEM, pullRequest: 1, head: "a".repeat(40) })).why, "item-invalid");
+	assert.equal((await asks.end({ item: ITEM, choice: "last", pullRequest: 1, head: "a".repeat(40) })).why, "item-invalid");
 });
 
 test("a run of a task is on that task, and a run in a folder on its folder, whatever the folder is called", () => {
