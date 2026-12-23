@@ -91,8 +91,9 @@ async function sandboxControlClosers(captured) {
 	// Issue #1293 (PR 6c): with the consumer, a person's pi update and model canary, each the worker's bounded child behind
 	// a spawner of its own that joins shutdown (it ends its child gracefully), and the stop's bounded wait for an upgrade's
 	// install in flight, built only where requests are taken; and (issue #1322, PR 11) the minute publish of this host's
-	// backups and its last backup or restore, whose timer stops with the worker.
-	return 2 + hostRequests.length * 5 + watches.length;
+	// backups and its last backup or restore, whose timer stops with the worker; and (issue #1361) what a machine is asked to do
+	// about itself, one closer for its two children and a rename's last step.
+	return 2 + hostRequests.length * 6 + watches.length;
 }
 
 function parseLines(chunks) {

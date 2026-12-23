@@ -1463,3 +1463,12 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 	};
 }
+
+/** The open questions' records, or null where not every one was read by this build. */
+export async function openQuestions(store) {
+	const open = await store.openIds(1000);
+	if (!open?.ok || open.total > open.ids.length) return null;
+	const got = open.ids.length === 0 ? { ok: true, records: new Map() } : await store.readMany(open.ids);
+	if (!got?.ok || [...got.records.values()].some((r) => r?.newer === true)) return null;
+	return [...got.records.values()].filter((r) => r !== null);
+}

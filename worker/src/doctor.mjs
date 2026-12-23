@@ -342,6 +342,8 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// STRICTLY `=== true`, so only the CLI's own flag arms it: a truthy string from a caller that forwarded an
 		// option bag runs nothing. The fs, PID-liveness and nonce are seams so the sequence is driven without Docker.
 		live = false,
+		// Issue #1361: the one venue `--live` reads back, by its name in PI_BACKENDS; null for every one.
+		venue: liveVenue = null,
 		// The granted browser action publishes observations without starting/sweeping probe containers (#774).
 		setupReadOnly = false,
 		// Issue #683: `--openshell`, the openshell venue's lines (doctor-openshell.mjs), strictly `=== true` as `live`.
@@ -543,6 +545,14 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 	seams.spawnEnv = shellVars;
 	seams.serviceEnv = resolveDoctorEnv(venueEnv, seams.serviceEnvFile);
 	const env = seams.serviceEnv.env;
+	if (live === true && liveVenue !== null) {
+		let venues = [];
+		try { venues = parseBackendList(env.PI_BACKENDS); } catch { /* the checks below name a list that does not parse */ }
+		if (!venues.includes(liveVenue)) {
+			out(`pi-dispatch doctor: ${JSON.stringify(liveVenue)} is no venue of this host's PI_BACKENDS (${venues.join(", ")})\n`);
+			return 2;
+		}
+	}
 
 	let checks = await collectChecks(venueEnv, seams);
 	let failed = render(checks, out);
@@ -580,17 +590,18 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		// Each venue's results are rendered BEFORE the next venue announces its containers, so what podman is about to
 		// start never lands between local's announcement and local's verdicts.
 		const liveSeams = { ...seams, liveFs, isAlive, pid, nonce, ...(now ? { now } : {}), ...(delay ? { delay } : {}) };
-		if (facts.localUsed !== false) {
+		const only = (name) => liveVenue === null || liveVenue === name;
+		if (facts.localUsed !== false && only("local")) {
 			const read = await liveChecks(env, liveSeams, facts);
 			liveRendered.push(...read);
 			if (render(read, out)) failed = true;
 		}
-		if (facts.podman) {
+		if (facts.podman && only("podman")) {
 			const read = await podmanLiveChecks(env, liveSeams, facts);
 			liveRendered.push(...read);
 			if (render(read, out)) failed = true;
 		}
-		const displays = await displayChecks(env, liveSeams, facts);
+		const displays = await displayChecks(env, liveSeams, facts, liveVenue);
 		liveRendered.push(...displays);
 		if (render(displays, out)) failed = true;
 	}
@@ -13097,11 +13108,11 @@ export function dockerRunVia(spawn, timeoutMs = 5000, { bin = "docker" } = {}) {
 }
 
 /** Optional, image-specific graphical checks. No fixAction: a failure cannot authorize changing image or isolation. */
-export async function displayChecks(env, seams, facts) {
+export async function displayChecks(env, seams, facts, only = null) {
 	let venues;
 	try { venues = parseBackendList(env.PI_BACKENDS); } catch { return []; }
 	const size = doctorJobSize(env);
-	const targets = displayTargets({ image: facts.jobImage ?? jobImageOf(env).image, venues, routes: facts.imageRoutes ?? [] });
+	const targets = displayTargets({ image: facts.jobImage ?? jobImageOf(env).image, venues, routes: facts.imageRoutes ?? [] }).filter((t) => only === null || t.venue === only);
 	const { spawn, liveFs, pid = process.pid, nonce = randomBytes(6).toString("hex"), isAlive = defaultIsAlive, out = () => {}, jobUserIdentity: ids = {} } = seams;
 	const binOf = ({ venue }) => venue === "podman" ? "podman" : venue.startsWith("openshell") && env.PI_OPENSHELL_ENGINE === "podman" ? "podman" : "docker";
 	return checkDisplays({

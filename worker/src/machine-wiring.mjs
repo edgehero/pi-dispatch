@@ -1,0 +1,196 @@
+/**
+ * The real parts of what a machine is asked to do about itself (issue #1361), put together once for the worker (`start.mjs`)
+ * and once for `pi-dispatch machine finish`. No rule lives here: each is its operation's own module's.
+ */
+import { spawn as nodeSpawn } from "node:child_process";
+import * as nodeFs from "node:fs";
+import { homedir } from "node:os";
+import { makeRedisClient, parseConnection } from "./connection.mjs";
+import { makeDockerExec, recordPull } from "./disk-docker.mjs";
+import { keptRuns } from "./disk-keeping.mjs";
+import { openQuestions } from "./question-record.mjs";
+import { publishRedactor, secretValuesIn } from "./doctor-results.mjs";
+import { makeDoctorSpawner } from "./doctor-spawner.mjs";
+import { runWithInput } from "./endpoint-grants.mjs";
+import { detachedManagerOf } from "./host-backup.mjs";
+import { hostRetryKey } from "./host-lost.mjs";
+import { managerOf } from "./host-operations.mjs";
+import { makeReleaseLookup, readUpgradeRecord } from "./host-upgrade.mjs";
+import { publishedJobId } from "./live-jobs.mjs";
+import { MACHINE_BOUND } from "./machine-contract.mjs";
+import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
+import { readJournal } from "./machine-journal.mjs";
+import { boundHere, boundInValkey, mergeBound, nameTaken } from "./machine-names.mjs";
+import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
+import { makeProxyOperations } from "./machine-proxy.mjs";
+import { finishRename, finishRenameOnce, makeRename, renameAtStart } from "./machine-rename.mjs";
+import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart } from "./machine-retire.mjs";
+import { hostQueueName, makeQueue } from "./queue.mjs";
+import { acquireSetupLockNamingStale } from "./setup-lock.mjs";
+import { parseTriggersDocument } from "./triggers.mjs";
+
+const COMMAND_MS = 15_000;
+const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
+const once = (events, rest) => makeDoctorSpawner({ intervalMs: 0, events: { overlapped: `${events}_overlapped`, spawnFailed: `${events}_failed`, finished: `${events}_finished` }, ...rest });
+
+/** The runtimes a deployment's venues use here, by their CLI. */
+const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker"] : []), ...(config.backends.includes("podman") ? ["podman"] : [])];
+
+/**
+ * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
+ */
+export function wireMachine({ config, env, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, workers, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, questions, folderTasks, proxyJobs, now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+	const host = config.workerName;
+	const run = runner(spawnFn, env);
+	const bins = runtimesOf(config);
+	const open = (name) => makeQueue(connection(), { name, metaWrite: false });
+	const openOwn = () => open(hostQueueName(host));
+	const execs = Object.fromEntries(bins.map((bin) => [bin, makeDockerExec({ bin, env })]));
+	const pulls = once("image_pull", { cliPath, cwd: deployDir, env, log, spawnFn });
+	const checks = once("venue_check", { cliPath, cwd: deployDir, env, log, spawnFn });
+	const secrets = () => secretValuesIn(env);
+	const valkeyHere = () => valkeyIsHere({ url: config.valkeyUrl ?? env.VALKEY_URL ?? "", home, fs, run, bins });
+	const receiverState = async () => {
+		if (!receiver) return "not-ours";
+		const planned = await receiver.plan();
+		return ["missing-service", "missing-receiver"].includes(planned?.refusal) ? "none" : !planned || planned.refusal ? "not-ours" : "restart";
+	};
+	/** What is bound here: this machine's own files and Valkey's, each of which must have been read. */
+	const bound = async () => {
+		const mine = residents();
+		const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { fs }) : [];
+		if (mine === null || kept === null) throw new Error("what is bound here was not read");
+		const running = (runningJobs() ?? []).map((j, i) => publishedJobId(j?.id) ?? `unnamed-${i + 1}`);
+		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, sandboxes: kept.map((r) => r.name), connections: await connections() }));
+	};
+	const under = () => readJournal(deployDir, { fs });
+	const shared = { host, named: config.workerNameDeclared === true, managed, dir: deployDir, fs, valkeyHere, bound, lock, now, log };
+	const finish = () => launchFinish({ dir: deployDir, execPath: process.execPath, cliPath, env, platform, uid, managed, ...(launch ? { launch } : {}) });
+	let draining = null;
+	const drain = () => {
+		draining ??= drainForRetire({
+			dir: deployDir, fs, openOwn, launch: finish, now, log,
+			stopTaking: () => supervisor()?.hold?.("machine-retire"),
+			finished: () => Promise.all(workers().filter(Boolean).map((w) => w.whenCurrentJobsFinished?.(false))),
+			stray: async () => Number(await redis.hlen(hostRetryKey(host))) > 0,
+			giveUp: () => restart.schedule({ mode: "now" }),
+		}).catch((error) => log("machine_retire_failed", { code: typeof error?.code === "string" ? error.code : "error" }));
+	};
+	const world = { dir: deployDir, home, fs, run, bins, platform, uid };
+	const operations = {
+		rename: makeRename({
+			...shared, manager: managerOf(platform), env: envFile, restart, receiver: receiverState, consoleHere: consoleInstalled,
+			taken: (name) => nameTaken(redis, name, { open }),
+			automations: () => {
+				try { return parseTriggersDocument(fs.readFileSync(config.triggersFile, "utf8"), config.triggersFile).triggers.filter((t) => t?.run?.worker === host).length; } catch { return 0; }
+			},
+		}),
+		retire: makeRetire({
+			...shared, manager: managerOf(platform), proxies: () => proxiesHere(world), timer: () => ["linux", "darwin"].includes(platform) && metricsTimerNow({ platform, home, fs }).on === true,
+			receiverHere: async () => (await receiverState()) !== "none", consoleHere: consoleInstalled, service: workerInstalled, begin: () => { setTimeout(drain, 250); },
+			// env-internal PATH: the operator's own command search path, to find systemd-run.
+			detached: () => detachedManagerOf({ platform, managed, path: env?.PATH }) !== null,
+		}),
+		"image-pull": makeImagePull({
+			host, dir: deployDir, own, venues: bins, env: envFile, lock, now, log, spawner: pulls,
+			back: () => readUpgradeRecord({ deployDir, fs })?.from ?? null,
+			published: makeReleaseLookup({ deployDir, env }),
+			held: () => disk?.guard?.held?.() === true,
+			imageId: async (tag) => {
+				if (!execs.docker) return null;
+				const got = await execs.docker(["image", "inspect", "--format", "{{.Id}}", tag]);
+				return got.code === 0 ? got.stdout.trim() : null;
+			},
+			present: async (bin, ref) => {
+				const got = await execs[bin](["image", "inspect", "--format", "{{.Id}}", ref]);
+				return got.code === 0 ? true : /no such image|image not known/i.test(got.stderr) ? false : null;
+			},
+			recorded: (ref) => recordPull({ spawn: (b, a, opts) => spawnFn(b, a, { ...opts, env }), dir: deployDir, ref }),
+		}),
+		...makeProxyOperations({ host, dir: deployDir, home, armed: config.egress, proxy: config.egressProxy, bins, jobs: proxyJobs, lock, fs, log, now, run: (fn, bin, args, input, opts) => runWithInput((b, a, o) => fn(b, a, { ...o, env }), bin, args, input, opts), spawnFn }),
+		"service-log": makeServiceLog({ host, dir: deployDir, platform, fs, spawnFn, secrets, redactor: publishRedactor }),
+		"venue-check": makeVenueCheck({ host, venues: config.backends, cliPath, spawner: checks, now, log }),
+		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
+	};
+	let finishing = null;
+	return {
+		operations,
+		changing: () => { const got = under(); return got.unread === true || got.journal !== null; },
+		/** At a start, once the worker is made: what a journal says is left to do. */
+		start() {
+			const { journal } = under();
+			if (journal?.op === "retire" && journal.host === host) drain();
+			if (journal?.op === "rename" && journal.to === host) {
+				finishing = finishRename({ dir: deployDir, redis, open, fs, log, afterwards: async () => {
+					if (!receiver || (await receiverState()) !== "restart") return;
+					const planned = await receiver.plan();
+					if (!planned.refusal) await receiver.apply(planned);
+				} });
+			}
+		},
+		/** Its two children end with the worker, and a rename's last step stops where it is: the next start goes on. */
+		close: () => Promise.all([pulls.close(), checks.close(), finishing?.close()]),
+	};
+}
+
+/** Before a worker is built: whether it may take jobs, `"hold"` where this machine is being retired. */
+export async function machineBeforeWorker({ config, deployDir, connection, fs = nodeFs, log = () => {} }) {
+	if (!config.workerNameDeclared) return "go";
+	const openOwn = () => makeQueue(connection(), { name: hostQueueName(config.workerName), metaWrite: false });
+	return (await retireAtStart({ dir: deployDir, fs, host: config.workerName, openOwn, log })) === "go-on" ? "hold" : "go";
+}
+
+/** `pi-dispatch worker`'s first step: a rename that was cut short (`renameAtStart`), judged before anything of the worker is built. */
+export function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {} }) {
+	if (readJournal(dir, { fs }).journal?.op !== "rename") return "none";
+	return renameAtStart({ dir, workerName: env.PI_WORKER_NAME ?? "", env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log });
+}
+
+/**
+ * `pi-dispatch machine finish`: the rest of a retirement or a rename, in the deployment folder. `env` is the deployment's own, resolved by
+ * the caller. Answers the exit code: 0 done, 1 not all of it (the same command goes on), 2 nothing to finish here.
+ */
+export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(), home = homedir(), platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, spawnFn = nodeSpawn, backends = ["local", "podman"], service = () => import("./service.mjs"), moduleDir, out = () => {}, now = Date.now, log = () => {} }) {
+	const { journal, unread } = readJournal(dir, { fs });
+	if (unread) { out("The record of what was under way does not read (.pi-dispatch-machine.json). Look at it before anything else.\n"); return 2; }
+	if (journal === null) { out("Nothing to finish: no rename and no retirement is under way in this folder.\n"); return 2; }
+	if (journal.op === "rename" && env.PI_WORKER_NAME !== journal.to) { out(`${journal.from} is taking the name ${journal.to}. Its worker does that when it starts again: pi-dispatch service restart\n`); return 1; }
+	const locked = acquireSetupLockNamingStale(dir);
+	if (locked.refusal) { out(`Another change of this deployment holds its lock (${locked.refusal}). Try again when it is done.\n`); return 1; }
+	const run = runner(spawnFn, shellEnv);
+	const bins = [];
+	for (const bin of backends.includes("podman") ? ["docker", "podman"] : ["docker"]) if ((await run(bin, ["ps", "-q"])).code === 0) bins.push(bin);
+	const world = { dir, home, fs, run, bins, platform, uid };
+	const { runService, serviceUnitState } = await service();
+	const serviceDeps = { env: shellEnv, cwd: dir, platform, euid: uid, home, ...(moduleDir ? { moduleDir } : {}) };
+	const state = () => serviceUnitState({ which: "worker", platform, home, euid: uid, env: shellEnv });
+	const redis = makeRedisClient(env.VALKEY_URL, { failFast: true });
+	const open = (name) => makeQueue(parseConnection(env.VALKEY_URL, { failFast: true }), { name, metaWrite: false });
+	try {
+		if (journal.op === "rename") {
+			const ended = await finishRenameOnce({ dir, redis, open, fs, log });
+			out(ended ? `${journal.from} is ${journal.to} now, and nothing goes by the old name.\n` : "A job still runs under the old name. Run pi-dispatch machine finish again when it is over.\n");
+			return ended ? 0 : 1;
+		}
+		// The last word before anything goes: this is never the machine that holds Valkey.
+		const here = await valkeyIsHere({ url: env.VALKEY_URL, home, fs, run, bins });
+		if (here !== false) { out(here ? "This machine holds Valkey, so it is not retired.\n" : "Whether this machine holds Valkey was not told, so nothing was removed.\n"); return 1; }
+		const got = await finishRetire({
+			dir, fs, redis, open, now, log,
+			workerRuns: async () => (await state()).running === true,
+			removeWorker: () => removeWorker({ state, runService, serviceDeps, world }),
+			removeProxies: () => removeProxies(world),
+			removeTimer: () => removeTimer(world),
+		});
+		if (got.waits) { out(`${journal.host} still waits for the jobs it runs. Its worker goes on by itself.\n`); return 1; }
+		for (const { step, state: how } of got.steps) out(`${how === "failed" ? "not done" : how === "nothing" ? "nothing to do" : "done"}: ${step}\n`);
+		out(got.ok ? `${journal.host} is retired. Its folder, its images and its logs are left where they are.\n` : "Not all of it is done. Run pi-dispatch machine finish again to go on.\n");
+		return got.ok ? 0 : 1;
+	} catch (error) {
+		out(`It stopped: ${typeof error?.code === "string" ? error.code : "Valkey did not answer"}. Run pi-dispatch machine finish again to go on.\n`);
+		return 1;
+	} finally {
+		redis.disconnect?.();
+		locked.release();
+	}
+}

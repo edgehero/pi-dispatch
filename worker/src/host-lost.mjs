@@ -11,6 +11,8 @@ export const HOST_FAULT_CAUSES = Object.freeze(["runtime-not-answering", "disk-f
 export const hostRetryKey = (host) => `host:retry:${host}`;
 /** The machines that ever had one, a set, so that a reader that is not that machine finds its rows too. */
 export const HOST_RETRY_HOSTS_KEY = "host:retry-hosts";
+/** When this machine was last seen not well, for the worker that starts after the one that saw it. */
+export const faultKey = (host) => `host:fault:${host}`;
 const bornOf = (job) => (Number.isSafeInteger(job?.timestamp) ? job.timestamp : 0);
 /** A job of a queue, by its id and its birth: the end of its three keys, and its row's field. */
 export const lostField = (queue, job) => `${queue}:${job.id}:${bornOf(job)}`;

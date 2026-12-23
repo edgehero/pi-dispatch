@@ -653,6 +653,8 @@ export async function runService(argv = [], deps = {}) {
 		// This dependency is internal; no environment variable or start flag grants authority.
 		hostSetup: values["host-setup"] || (values.console && deps.setupConsoleGrant === true),
 		setupExpected: deps.setupExpected,
+		// Issue #1361: a machine that leaves the fleet keeps Valkey's units where they are, whatever else goes.
+		keepValkey: deps.keepValkey === true,
 		// The operator's env-setup script, or null for the shipped default. Null is load-bearing: with no
 		// seam configured every render below is byte-identical to what it produced before issue #209.
 		envSetup: null,
@@ -1868,7 +1870,7 @@ async function doUninstall(ctx) {
 	// The podman venue's Quadlet units (issue #430), removed with the worker, or on their own when `up` installed them
 	// and no worker unit was ever written. Decided by what EXISTS, not by today's PI_BACKENDS: an operator who dropped
 	// podman from the list still has the units, and they are still this tool's to remove.
-	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" ? ALL_QUADLET_FILES.filter((q) => ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
+	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" ? ALL_QUADLET_FILES.filter((q) => !(ctx.keepValkey && (q === QUADLET_FILES.valkey || q === QUADLET_FILES.valkeyNetwork)) && ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
 	// No user manager to talk to (`sudo -iu`, round 3 D3, measured): every `systemctl --user` below would fail, and the
 	// old code ignored the exits, printed success with exit 0, and left the worker and the stack running with a
 	// dangling default.target.wants link. Refused before anything is touched, whenever this run would talk to it.

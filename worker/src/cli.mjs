@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { automationName } from "./automation-name.mjs";
 import { TRIGGER_LOADER_ENV_KEYS, loadConfig, workerName } from "./config.mjs";
-import { EXIT_POLICY, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
+import { EXIT_POLICY, EXIT_WORKER_RESTART, installRejectionPrinter, installStdoutPipeGuard } from "./exit-code.mjs";
 import { isEntryModule } from "./entry.mjs";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
@@ -53,9 +53,10 @@ const KILL_SWITCH_QUEUE_MIN_MS = 100;
 const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch init         scaffold .env + triggers.json + pause-windows.json + pi-packages.json + subscriptions.json here
-  pi-dispatch doctor [--json] [--fix] [--live] [--openshell] [--secrets] [--no-publish] [--check-pools --cap-usd AMOUNT]
+  pi-dispatch doctor [--json] [--fix] [--live [--venue=NAME]] [--openshell] [--secrets] [--no-publish] [--check-pools --cap-usd AMOUNT]
                            preflight Docker, Valkey, the job image, and your provider key; --fix offers to run each fix (y/N per action);
                            --live reads the backend declarations back off short-lived real containers (shown in docker ps while they run);
+                           --venue=NAME holds --live to one venue this host runs jobs on (local, podman, openshell);
                            --openshell says whether this host is ready for the openshell venue (run anyway once PI_BACKENDS names it);
                            --secrets resolves each project secret bundle here and prints its variable names, never values;
                            every run publishes its checks to Valkey for the console and the panel (labels with paths
@@ -72,6 +73,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
   pi-dispatch auth <status|login CONNECTION|logout CONNECTION|usage CONNECTION|trial CONNECTION>
                            manage host-owned subscription authentication, see docs/subscription-auth.md
+  pi-dispatch machine finish
+                           go on with a rename or a retirement of this machine that a person asked for and that was cut short
   pi-dispatch import-pi    stage your host pi setup (models/skills/persona) into a global overlay
                            [--no-extensions] [--with-packages] [--no-host-packages]
                            [--packages-file <path>] [--from <agentDir>] [--to <overlayDir>]
@@ -233,6 +236,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 			}
 			publishBy = { worker: true, every: hours };
 		}
+		// Issue #1361: `--venue=NAME` holds the live read-backs to one venue; a name that is none of this host's is refused.
+		const venueFlag = flags.find((f) => f.startsWith("--venue"));
+		const venue = venueFlag === undefined ? null : venueFlag.slice("--venue=".length);
+		if (venueFlag !== undefined && (!venueFlag.startsWith("--venue=") || !flags.includes("--live"))) {
+			writeErr("pi-dispatch doctor: --venue=NAME goes with --live and names one venue\n");
+			return 2;
+		}
 		// Issue #1108: `--check-pools --cap-usd <amount>`, the paid pool check, after doctor's own lines (whose free key read
 		// it leaves to speak for the candidates it covers). Its exit code is the worse of the two.
 		if (flags.includes("--check-pools")) {
@@ -242,11 +252,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 				writeErr(`pi-dispatch doctor: ${cap.problem}\n`);
 				return 2;
 			}
-			const doctorCode = await runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
+			const doctorCode = await runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), venue, openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
 			const checkCode = await runCheckPools(flags, env, { write, writeErr });
 			return Math.max(doctorCode ?? 0, checkCode);
 		}
-		return runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
+		return runDoctor(env, { json: flags.includes("--json"), fix: flags.includes("--fix"), live: flags.includes("--live"), venue, openshell: flags.includes("--openshell"), secrets: flags.includes("--secrets"), publish: !flags.includes("--no-publish"), publishBy });
 	}
 
 	if (cmd === "up") {
@@ -306,6 +316,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	}
 
 	if (cmd === "worker") {
+		// Issue #1361: a rename that was cut short is finished or put back first; where that changed the name, the service manager
+		// starts this process again with it (exit 75, exit-code.mjs).
+		const { renameBeforeStart } = await import("./machine-wiring.mjs");
+		const renamed = renameBeforeStart({ env, dir: cwd, log: (event, fields) => write(`${JSON.stringify({ event, ...fields })}\n`) });
+		if (renamed === "restart") return EXIT_WORKER_RESTART;
 		const { startWorker } = await import("./start.mjs");
 		await startWorker(env);
 		return 0; // the worker keeps the process alive until SIGTERM
@@ -314,6 +329,16 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "service") {
 		const { runService } = await import("./service.mjs");
 		return runService(argv.slice(1), { env });
+	}
+
+	if (cmd === "machine") {
+		// Issue #1361: what is left of a rename or a retirement this machine began, and nothing where none was begun.
+		if (argv[1] !== "finish" || argv.length !== 2) { writeErr("usage: pi-dispatch machine finish\n"); return 2; }
+		const deployment = cliDeploymentEnv(env, ["VALKEY_URL", "PI_BACKENDS", "PI_WORKER_NAME"], { cwd });
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		if (typeof deployment.env.VALKEY_URL !== "string") { writeErr("pi-dispatch machine finish: no VALKEY_URL here; run it in the deployment folder\n"); return 2; }
+		const { runMachineFinish } = await import("./machine-wiring.mjs");
+		return runMachineFinish({ env: deployment.env, shellEnv: env, dir: cwd, out: write, now: () => Number(now()), log: () => {} });
 	}
 
 	if (cmd === "backup" || cmd === "restore") {

@@ -136,6 +136,8 @@ export function queueKeyOf(q, type) {
 
 /** A job's own hash in queue `q`: BullMQ keys it by the bare id under the queue's prefix. */
 export const jobKeyOf = (q, jobId) => queueKeyOf(q, jobId);
+/** The lock a worker renews while it runs that job: gone a lock's length after the worker is (issue #1361). */
+export const jobLockKeyOf = (q, jobId) => queueKeyOf(q, `${jobId}:lock`);
 
 /**
  * The fields of a job's own hash this project reads, as job.js `fromJSON` reads them: its kind (`name`), its data, its

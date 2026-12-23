@@ -47,7 +47,9 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	// Issue #1293 (PR 5): a sealed value may name a provider's API key slot too; a plain one only the registry's keys.
 	const entry = secret ? envKeyOrSlotOf(key) : envKeyOf(key);
 	if (!entry) return refused("key-unknown");
-	if (entry.class === "never") return refused("key-never");
+	// Issue #1361: the machine's own name has one door, a rename (`machine-rename.mjs`), which moves what goes by it.
+	const rename = origin === "rename" && key === "PI_WORKER_NAME" && op === "env-set";
+	if (entry.class === "never" && !rename) return refused("key-never");
 	if (entry.class === "local" && origin !== "child") return refused("key-local");
 	if (entry.secret && !secret) return refused("key-secret");
 	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");

@@ -18,6 +18,7 @@ import { hostRetryKey, parseLost } from "./host-lost.mjs";
 import { makeHostOutage } from "./host-outage.mjs";
 import { IMAGE_RECORD_FILE, forgetImages, readImageRecord } from "./image-record.mjs";
 import { NEW_TASK_SETTLED } from "./new-task.mjs";
+import { openQuestions } from "./question-record.mjs";
 import { isSandboxTombstone, readRetained, sandboxDeadline } from "./sandbox-store.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { VALKEY_VOLUME } from "./valkey-auth.mjs";
@@ -52,15 +53,6 @@ export function keptRuns(sandboxDir, { fs = nodeFs } = {}) {
 		out.push({ name, manifest, whole: manifest !== null });
 	}
 	return out;
-}
-
-/** The open questions' records, or null where not every one was read by this build. */
-async function openQuestions(store) {
-	const open = await store.openIds(1000);
-	if (!open?.ok || open.total > open.ids.length) return null;
-	const got = open.ids.length === 0 ? { ok: true, records: new Map() } : await store.readMany(open.ids);
-	if (!got?.ok || [...got.records.values()].some((r) => r?.newer === true)) return null;
-	return [...got.records.values()].filter((r) => r !== null);
 }
 
 /** Whether a kept run's folder is one of `runs`' own: the run's, one of its attempts' or a recovery's of it. */

@@ -267,6 +267,8 @@
     "./sandbox-prepare": "./src/sandbox-prepare.mjs",
     "./sandbox-prepare-requests": "./src/sandbox-prepare-requests.mjs",
     "./host-requests": "./src/host-requests.mjs",
+    "./machine-names": "./src/machine-names.mjs",
+    "./machine-retire": "./src/machine-retire.mjs",
     "./host-labels": "./src/host-labels.mjs",
     "./backup-record": "./src/backup-record.mjs",
     "./host-seal": "./src/host-seal.mjs",

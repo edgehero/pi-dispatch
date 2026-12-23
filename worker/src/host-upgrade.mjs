@@ -291,6 +291,17 @@ export async function consoleServiceHere({ service, platform = process.platform,
 	} catch { return false; }
 }
 
+/**
+ * Whether the registry has `release` of pi-dispatch (issue #1361, for a job image's pull): `{ version }`, `{ missing: true }` or
+ * `{ failed: true }`, by this node's own npm.
+ */
+export function makeReleaseLookup({ deployDir, env = {} }) {
+	const found = npmBesideNode();
+	if (!found) return async () => ({ failed: true });
+	const npm = makeNpmRunner({ cli: found.cli, env: npmEnvOf(env) });
+	return (release) => viewOf(npm, WORKER, release, { cwd: deployDir, registry: null });
+}
+
 export function makeHostUpgrade({
 	host,
 	deployDir,

@@ -142,7 +142,8 @@ import { startSandboxPrepareWorker } from "./sandbox-prepare-requests.mjs";
 import { startHostRequestsWorker } from "./host-requests.mjs";
 import { HOST_SEAL_KEY_FILE, hostSealOpener, loadHostSealKey } from "./host-seal.mjs";
 import { makeGithubAppHook } from "./github-app-hook.mjs";
-import { egressOps, makeHostOperations, receiverOps } from "./host-operations.mjs";
+import { egressOps, makeHostOperations, receiverOps, runningJobRows } from "./host-operations.mjs";
+import { machineBeforeWorker, wireMachine } from "./machine-wiring.mjs";
 import { makeCronFire, makeResidentLog, makeTriggersCopy, makeTriggersRestore } from "./host-elsewhere.mjs";
 import { gitDirty, localRepoProblem } from "./git-dirty.mjs";
 import { readFlowGate } from "./flow-gate.mjs";
@@ -1305,6 +1306,8 @@ export async function startWorker(
 		// listeners below hand it, since the harness's client is closed by the time a test drives one.
 		finishModelAttempt: finishModelAttemptFn = finishModelAttempt,
 		finishModelSelection: finishModelSelectionFn = finishModelSelection,
+		wireMachine: wireMachineFn = wireMachine,
+		machineBeforeWorker: machineBeforeWorkerFn = machineBeforeWorker,
 	} = {},
 ) {
 	const config = loadConfigFn(env);
@@ -4717,6 +4720,8 @@ export async function startWorker(
 		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
 	});
 	await diskKeeping.guard.first();
+	// Issue #1361: a machine that is being retired takes no job from its first moment on.
+	const machineStart = config.hostRequests ? await machineBeforeWorkerFn({ config, deployDir: process.cwd(), connection: valkeyConn, log }) : "go";
 	const worker = createWorkerFn({
 		liveProcessors,
 		endpointSlots,
@@ -5311,6 +5316,7 @@ export async function startWorker(
 	// Before its first fetch: a machine whose disk is full takes no job at all.
 	madeWorker = worker;
 	diskKeeping.guard.attach();
+	if (machineStart === "hold") worker.consumerSupervisor?.hold?.("machine-retire");
 
 	// FROM HERE TO THE RETURN, THE WORKER IS LIVE AND THE BOOT CAN STILL REFUSE (issue #299). The
 	// Worker starts consuming at construction, so everything below runs beside a paid drain --
@@ -5413,6 +5419,27 @@ export async function startWorker(
 				log,
 				now,
 			};
+			const hostRestart = makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], stop: () => worker.stop(), log });
+			const hostReceiver = setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null;
+			const hostEnvFile = { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) };
+			const unitHere = async (which) => (await service()).serviceUnitState({ which, env });
+			// Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): what this machine is asked to do about itself, put together in
+			// machine-wiring.mjs from what is held here.
+			const machine = wireMachineFn({
+				config, env, redis, connection: valkeyConn, deployDir, cliPath: cliEntry, own: WORKER_VERSION, uid, managed: env.PI_SERVICE_MANAGED === "1", restart: hostRestart, receiver: hostReceiver, envFile: hostEnvFile, disk: diskKeeping, now, log,
+				supervisor: () => worker.consumerSupervisor,
+				workers: () => [worker, worker.hostWorker],
+				runningJobs: () => worker.runningJobs?.list?.() ?? [],
+				lock: () => acquireSetupLockNamingStale(deployDir),
+				consoleInstalled: async () => { const seen = await unitHere("console"); return seen.installed === true || seen.system !== false; },
+				workerInstalled: async () => { const seen = await unitHere("worker"); return seen.installed ? null : seen.system !== false ? "foreign-service" : "missing-service"; },
+				residents: () => { const entries = residentEntriesNow(); return entries === null ? null : Object.values(entries).filter((entry) => entry.worker === config.workerName).map((entry) => entry.name); },
+				connections: async () => (subscriptions ? (await subscriptions.auth.status()).filter((row) => row.ownerHost === config.workerName).map((row) => row.id) : []),
+				questions: questionStore,
+				folderTasks: folderTaskStore,
+				proxyJobs: () => runningJobRows(worker.runningJobs?.list?.() ?? [], Number(now())),
+			});
+			extraClosers.push({ close: () => machine.close() });
 			const operations = makeHostOperations({
 				host: config.workerName,
 				doctor: () => doctorRuns,
@@ -5423,19 +5450,19 @@ export async function startWorker(
 					const record = typeof raw === "string" ? parseDoctorRecord(raw) : null;
 					return record ? { at: record.at, byWorker: record.by?.worker === true } : null;
 				},
-				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], stop: () => worker.stop(), log }),
+				restart: hostRestart,
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				// env-internal PI_SERVICE_MANAGED: the shipped units set it (systemd Environment=, launchd EnvironmentVariables,
 				// nssm AppEnvironmentExtra) to say a service manager runs this process and starts it again after exit 75; never a
 				// deployment key, so a worker a person started by hand refuses a restart nothing would follow.
 				managed: env.PI_SERVICE_MANAGED === "1",
-				receiver: setupPlatform ? receiverOps({ serviceDeps, planService: async (argv, deps) => (await service()).planServiceSetup(argv, deps), runService: async (argv, deps) => (await service()).runService(argv, deps) }) : null,
+				receiver: hostReceiver,
 				egress: setupPlatform ? egressOps({ ctx: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, env, serviceDeps }, planEgress: async (ctx) => (await egressSetup()).planSetupEgress(ctx), applyEgress: async (plan, ctx) => (await egressSetup()).applySetupEgress(plan, ctx) }) : null,
 				// The PR 11 lab: a lock a process that is gone holds is said as such (`setup-lock-stale`), never removed here.
 				lock: () => acquireSetupLockNamingStale(deployDir),
 				// Issue #1293 (PR 4, INT-ENV-REGISTRY): this host's `.env` and settings overlay, changed when a person asks. The
 				// boot check is this worker's own loadConfig, asked of the environment it would start with.
-				envFile: { dir: deployDir, fs: nodeFs, uid, platform: process.platform, processEnv: env, bootCheck: (next) => loadConfigFn(next) },
+				envFile: hostEnvFile,
 				settingsPath: () => resolvePath(deployDir, config.settingsFile),
 				settingsUnder: () => config,
 				// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the seal opener, and this host's GitHub App for its webhook secret.
@@ -5485,6 +5512,8 @@ export async function startWorker(
 				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir) }),
 				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
 				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
+				machine: machine.operations,
+				changing: machine.changing,
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
@@ -5533,6 +5562,7 @@ export async function startWorker(
 			// Issue #1293 (PR 6c): a stop waits, bounded, for an upgrade's install in flight and never signals its npm
 			// (`untilUpgradeDone` says why); the closers run together, so this costs a stop nothing where none installs.
 			extraClosers.push({ close: () => untilUpgradeDone(operations, CHILD_STOP_GRACE_MS) });
+			machine.start();
 			const hostRequests = startHostRequestsWorkerFn({ connection: valkeyConn(), host: config.workerName, operations, now, log });
 			settleCloseOf(hostRequests, { closeBoundMs: SANDBOX_CONTROL_CLOSE_BOUND_MS });
 			extraClosers.push(hostRequests);

@@ -34,7 +34,7 @@
  */
 import { CUT_SHORT_EXITS } from "./disk-docker.mjs";
 import { isForgeKind } from "./forges.mjs";
-import { HOST_FAULT_CAUSES, HOST_RETRY_HOSTS_KEY, hostRetryKey, lostClaimKey, lostField, lostRows, parseLost, replaceLost } from "./host-lost.mjs";
+import { HOST_FAULT_CAUSES, HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey, lostClaimKey, lostField, lostRows, parseLost, replaceLost } from "./host-lost.mjs";
 import { STALLED_FAILED_REASON } from "./index.mjs";
 import { CONTAINER_EXIT_UNKNOWN, RECORD_REASON_RE, WORKER_ERROR } from "./record-reason.mjs";
 
@@ -53,8 +53,6 @@ export const HOST_RETRY_LIST_MAX = 200;
 /** Why a job that waited does not run again: its day is over, nothing shows that it was cut short, or a person said so. */
 export const HOST_WAIT_ENDS = Object.freeze(["host-wait-expired", "host-cut-unproven", "operator-cancel"]);
 const [NOT_ANSWERING, DISK_FULL] = HOST_FAULT_CAUSES;
-/** When this machine was last seen not well, for the worker that starts after the one that saw it. */
-const faultKey = (host) => `host:fault:${host}`;
 const ranKey = (job) => `host:ran:${lostField(job.queueName, job)}`;
 const slotKey = (job) => `host:retry-slot:${lostField(job.queueName, job)}`;
 const RAN_TTL_S = 2 * 86_400;
