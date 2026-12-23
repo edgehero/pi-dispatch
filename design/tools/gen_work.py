@@ -1879,16 +1879,16 @@ def system_page():
                          ("mini2", "6s", "ok", "done", "Doctor: 14 passing", "Its own queue: 0 waiting, 1 running")]) + "</ul>")
     mcard = wcard("Machines", f'<ul class="wf-machs">{mrow}</ul>{health}<a class="link" href="#">Fleet</a>', sub="3 · 5 of 9 slots busy", id_="p-ws-machines")
     row = lambda p, r, w, b: f'<li><span class="wf-line__t">{ptag(p)}<a class="link code" href="#">{r}</a></span><span>{w}</span>{b}</li>'
-    lines = (fold("For a free slot", f'<ul>{row("api", "gh-6a21", "build3 has no free job slot.", btn("Cancel", "danger"))}</ul>', sub="1") +
-             fold("For another run", f'<ul>{row("web", "gh-d4f0", "Chained after gh-b3d7; starts when its folder is free.", btn("Chain", "ghost"))}</ul>', sub="1") +
-             fold("On a time or a check", f'<ul>{row("ops", "gh-77c1", "Held until 03:00 UTC. Held 1h.", btn("Start now", "paid"))}</ul>', sub="1"))
+    lines = (fold("Waiting for a free slot", f'<ul>{row("api", "gh-6a21", "build3 has no free job slot.", btn("Cancel", "danger"))}</ul>', sub="1") +
+             fold("Waiting for another run to finish", f'<ul>{row("web", "gh-d4f0", "Chained after gh-b3d7; starts when its folder is free.", btn("Chain", "ghost"))}</ul>', sub="1") +
+             fold("Waiting on a time or a check", f'<ul>{row("ops", "gh-77c1", "Held until 03:00 UTC. Held 1h.", btn("Start now", "paid"))}</ul>', sub="1"))
     nxt = nexts([("pause", "Next pause: billing", "22:00 to 06:00 UTC, from its pause window"), ("clock", "nightly-tidy", "03:00 UTC tomorrow"), ("clock", "pm-weekly", "Mon 06:00 UTC")])
     qcard = wcard("In line", f'<div class="wf-line">{lines}</div><p class="wf-sys__l">Waiting longest, 1h: gh-77c1, held until a time.</p><h3 class="wf-h3">Scheduled next</h3>{nxt}{fold("What each queue holds", props([("Shared", "0"), ("build3", "1 waiting"), ("mini1", "2 delayed"), ("mini2", "0")]))}', sub="3 jobs", id_="p-ws-line")
     spend = wcard("Limits", f"""<div class="wf-meters">{meterrow("Paid today", "the deployment", 0.6, "$15.04", "$25.00", hold=None)}
   {meterrow("Paid this week", "the deployment", WEEK_USD / 120, f"${WEEK_USD:.2f}", "$120.00", hold=None)}
   {meterrow("Jobs today", "refused from 80%", 0.62, "31", "50")}{meterrow("Jobs this week", "refused from 80%", 0.49, "98", "200")}</div>
   {fold("Every other limit", f'<div class="wf-meters">{meterrow("Jobs this month", "refused from 80%", 0.27, "214", "800")}{meterrow("Tokens today", "every job", 0.38, "3.8M", "10M", hold=None)}{meterrow("web, paid this week", "a project", 0.26, "$10.40", "$40.00", hold=None)}{meterrow("claude-sonnet-5-5, paid this week", "a model", 0.4, "$12.00", "$30.00", hold=None)}{meterrow("acme/api, jobs today", "a limit of its own", 0.5, "6", "12", hold=None)}</div>', sub="5")}
-  <p class="wf-sys__l">The soft hold: at 80% of a job-count window new starts are refused. It <a class="link" href="#">refused 2 today</a>. Dollar caps refuse at the cap.</p>
+  <p class="wf-sys__l">The soft hold: past 80% of a job-count window new starts are refused, not held. It <a class="link" href="#">refused 2 today</a>. Dollar caps refuse at the cap.</p>
   <p class="wf-sys__l">On plans: Claude Max needs signing in again · ChatGPT Pro has met no limit · Google AI Ultra: monthly allowance available.</p>
   <a class="link" href="#">Spend</a>""", id_="p-ws-limits")
     stop = wcard("Pause everything", f"""<p class="wf-say">Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too: labeler&#39;s forge token is withdrawn first.</p>
@@ -1899,7 +1899,7 @@ def system_page():
         ("spend", "Spend", "what it cost, by project and model"), ("config", "Settings", "secrets, connections, access")])
     deeper = wcard("Go deeper", f'<div class="wf-tpls wf-tpls--4">{links}</div>', id_="p-ws-deeper")
     inner = (head("System", "How the factory runs. You only need this page when something is wrong.") +
-             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 5 jobs are running, 3 are in line, and $15.04 of today&#39;s $25.00 is spent.</span></p>' +
+             f'<p class="wf-sysbig tone-attention" id="p-ws-state" data-panel><span class="dot"></span><span><b>Running, with 3 problems.</b> 5 jobs are running, 3 are in line, and $15.04 of today&#39;s $25.00 is spent or held.</span></p>' +
              wcard("Needs a look", probs, sub="3", id_="p-ws-problems") +
              f'<div class="wf-grid3">{mcard}{qcard}{spend}</div>' + deeper + stop + sys_states())
     return wshell("System", ["System"], inner, tab="System")
@@ -2363,7 +2363,7 @@ README = {
 """,
 "WorkSystem": f"""System: how the factory runs, in one page, for when something is wrong or you want the machinery.
 
-{P}
+**Built (#1360).** The page at `/system`, in these panels and this order. As built, the sentence counts jobs, the word every page of the machinery uses; a fold of In line is titled in the worker's own words for a wait; a limit that is full or past the soft hold stands outside Every other limit; and the soft hold's line is on the job counts alone, since the worker refuses dollars at the cap.
 
 **How a person uses it.**
 - **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read.

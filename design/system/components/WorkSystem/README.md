@@ -1,6 +1,6 @@
 System: how the factory runs, in one page, for when something is wrong or you want the machinery.
 
-**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
+**Built (#1360).** The page at `/system`, in these panels and this order. As built, the sentence counts jobs, the word every page of the machinery uses; a fold of In line is titled in the worker's own words for a wait; a limit that is full or past the soft hold stands outside Every other limit; and the soft hold's line is on the job counts alone, since the worker refuses dollars at the cap.
 
 **How a person uses it.**
 - **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read.

@@ -1725,7 +1725,9 @@ input.cst-n { width: 76px; }
 .wf-line li:first-child { border-top: 0; }
 .wf-line__t { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; font-weight: 650; }
 .wf-line__t > * { min-width: 0; overflow-wrap: anywhere; }
-.wf-line .code { white-space: normal; overflow-wrap: anywhere; }
+.wf-line .code, .wf-mach .code { white-space: normal; overflow-wrap: anywhere; }
+.wf-mach .btn, .wf-line .btn { height: auto; min-height: 30px; padding-block: 5px; white-space: normal; text-align: left; }  /* a machine's name may be 64 letters: its button wraps in its card */
+.wf-props dt .code { letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: anywhere; }  /* a queue's name is an identifier: as it is written */
 .wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1180px) { .wf-grid3 { grid-template-columns: minmax(0, 1fr); } .wf-tpls--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
