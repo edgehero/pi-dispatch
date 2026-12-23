@@ -11,7 +11,8 @@ PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` a
         "**What is settled is built (#1568):** `p-wq-settled` stands on every task's page that has answers, as `p-wt-settled`. "
         "**Done means is built (#1568):** `p-wq-done` stands on every task's page that has a finish line, as `p-wt-done`. "
         "**How a task ends is built (#1568):** `p-wq-end` stands on its task's page, in place of the request, as `p-wt-ask`. "
-        "**Planned (#1567, #1568):** the paused sandbox and answers for the project's other tasks. "
+        "**The paused sandbox is built (#1567):** `p-wq-pause` stands under its question, in `p-wt-ask`, and on the task's working card once the run goes on. "
+        "**Planned (#1568):** answers for the project's other tasks. "
         "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
         "and no long pause with a lock.")
 
@@ -100,7 +101,7 @@ def questions_page():
     keep = btn("Keep a day longer", "")
     pause = wcard("The line under a question", '<ul class="wq-lines">' + "".join([
         line("Paused", "parked", "pi keeps its place for 23h 34m", "Its sandbox is paused: no CPU, no job slot, no model cost. It wakes when you send.", keep),
-        line("Gave its turn", "parked", "pi keeps its place for 23h 34m", "web runs one task at a time, so the next one goes first. pi wakes when it is its turn again.", keep),
+        line("Gave its turn", "parked", "pi keeps its place for 23h 34m", "Another job has its turn, so that one goes first. pi wakes when it is its turn again.", keep),
         line("Holds a lock", "refused", "pi keeps its place for 12 minutes", "It holds staging-stack, and 2 jobs wait for it. After 15 minutes the sandbox closes and the lock is free. Your answer then starts a new run.", btn("Free it now", "")),
         line("Asleep", "idle", "pi keeps its place for 19h", "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.", keep),
         line("Time is over", "attention", "Your questions stay open", "The sandbox is closed. Your answer starts a new run on the same branch, with every earlier answer."),
@@ -125,7 +126,7 @@ def questions_page():
         state_tile("decide", "At its limit", "One more round could pass the $6.00 this task may cost. Raise that under Follow-ups on its automation, and it goes on from there. Merge it now and Close this task stay.", ""),
         state_tile(None, "Its last round is asked for", "The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.", btn("Stop following", "ghost")),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
-        state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
+        state_tile("ask", "A restart while paused", "A worker that stops closes its paused sandboxes. Your questions stay open, and your answer starts a new run.", ""),
         state_tile("ask", "From an older image", "One question at a time, as today.", ""),
         state_tile(None, "As a viewer", "3 questions wait, for 26m. No words, no choices.", "")), id_="p-wq-states")
     inner = head("Questions", "pi asks everything at once, keeps its place while you think, and a task ends after three rounds.") + one + three + submit + settled + again + end + pause + done + states
@@ -155,7 +156,7 @@ README14 = {
                         "- **A suggestion is not an answer.** pi's is picked first, and counts once a person presses Use this answer. Take pi's suggestions takes them all and stops at the first question that has none.\n"
                         "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks (planned, #1568). One Send, one preview, one audit row. Beside the board and in Needs you the set is one item that leads here.\n"
                         "- **What is settled** (#1568): every answer on the task with when it was given, the newest first, on its page in every lane. Later runs and reviews get them. pi's next question on one of them is refused before anybody sees it, unless it says what changed, and that line then stands first in the request. Let pi ask again takes one off: one preview, free. An approve or a decline on a pull request settles nothing, since the next push may bring something new.\n"
-                        "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"
+                        "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, up to 7 days in all, and Free it now closes one that holds a lock. A question whose run could not wait says why, and that its answer starts a new run.\n"
                         "- **How should this task end?** (#1568): asked once, by pi-dispatch and not by pi, where the task's rounds are used (1 to 5, 3 unless its automation says so), a round found nothing new, or the next would pass what the task may cost. It shows each round, what it went back for and what it cost, and what is left. Then the ways out: one last round for what is left alone; a smaller change; merge it now, where what the review left becomes issues, but no security finding; a finish line in the person's words, for one last round by it; and Close this task beside Send. One is suggested by a plain rule: a smaller change where the last round found the same again, else one last round. A round is not offered at the task's limit, nor a merge on a conflict, and each says why. A merge with failed checks or a finding about security or safety says that pi-dispatch advises against it. Nothing merges by itself for it. After the answer the task does not ask again: it merges, or it closes. A viewer reads the rounds and how many things are left.\n"
                         "- **Done means** (#1568): the finish line, up to 20 lines, on the task's page in every lane. The issue's own list under Done when is it, and else pi writes up to 8 lines in its first run, once. A person's lines go before both, and no run changes them. A review judges the change by these lines alone and says which one is not true. What it finds beside them becomes an issue of its own, once each, and holds the change back only where it breaks something that works, or affects security or safety. Change these lines sets them: one preview, free, with Undo.\n"
                         "- **Every state**: one question, part answered, a question back, a settled thing asked again, what is settled as a viewer, Done means before anybody wrote it, as a viewer and with an issue that was not opened, how it ends at the task's limit and once its last round is asked for, answered on the forge, a restart while paused, an older image, as a viewer.",
