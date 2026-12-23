@@ -151,7 +151,9 @@ Only a person can sign in or out. No agent can, and neither can the fleet chat.
 
 **An app of your own.** Some vendors register nobody by themselves. The sign-in then asks for a client id and secret: create
 an OAuth app at the vendor, give it the return address `http://127.0.0.1:47264/callback`, and enter its id and secret when
-asked. Both stay on that machine. If the vendor's page says it does not know the app any more, press **Sign out** and sign in again.
+asked. Both stay on that machine.
+
+If the vendor's page says it does not know the app any more, your own or not, press **Sign out** and sign in again.
 
 What these vendors' public pages said on 23 December 2026. No sign-in to a real vendor was tested for this release:
 

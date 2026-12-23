@@ -10307,7 +10307,7 @@ decision model is still refused under a cap as `unboundable`.
     a renewal is looked for every minute.
   - **The token is asked for at the pickup and again right before the container starts**, held to the same binding. Between the two
     lie the money gates and the clone, long enough for a sign-out; a change there is an attempt that never started, refunded, and
-    the next one says why. The first is held to the entry the job's document was made from too, so no token travels beside an
+    the next one says why (on a job's last attempt the run says only `container-never-started`). The first is held to the entry the job's document was made from too, so no token travels beside an
     address it was not granted for.
   - **A job whose token ends never starts unless its renewal is armed**: without the drop it would pay to be stopped. That throws
     as infrastructure, where a subscription falls back to the wall clock.

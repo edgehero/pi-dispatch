@@ -3396,7 +3396,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// is said to the record (`noteActivity`), `limits.why`.
 		const activityLimits = deps.activityLimits ?? null;
 		// Issue #1264: each token as the host holds it now. A clone and the money gates lie between the pickup's answer and here, long
-		// enough for a renewal or a sign-out; one that is gone costs this attempt nothing, and the next one says why.
+		// enough for a renewal or a sign-out; one that is gone costs this attempt nothing, and the next one, where
+		// there is one, says why.
 		if (mcpHeld.length > 0) {
 			const read = await mcpGrants(mcpSignIn, { grants: mcpHeld });
 			if (read.ok !== true) throw new InfraRetry("an MCP sign-in changed before the container started", { reason: "container-never-started", budgetReserved: true, provider: job.provider ?? null, model: job.model ?? null });
