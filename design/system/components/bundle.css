@@ -1884,7 +1884,8 @@ input.cst-n { width: 76px; }
   .wt--runs .wr-took { grid-area: 4 / 3; text-align: right; }
   .wt--kept, .wt--kept tbody { display: block; }
   .wt--kept thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .wt--kept tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .wt--kept .wt__t, .wt--kept .wt__r, .wt--runs .wt__t, .wt--runs .wr-by .wt__r { min-width: 0; }  /* its place in the block bounds it: a floor of its own ran under the text beside it */
+  .wt--kept tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) fit-content(45%); gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
   .wt--kept td { display: block; padding: 0; border: 0; }
   .wt--kept td:first-child { grid-area: 1 / 1; }
   .wt--kept .kl-file { grid-area: 1 / 2; }
