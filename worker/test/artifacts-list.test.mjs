@@ -7,7 +7,8 @@ import { EventEmitter } from "node:events";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { artifactLimitsOf, collectArtifacts } from "../src/artifacts.mjs";
 import {
-	ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_LOOK_MS, ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_REPLY_MAX,
+	ARTIFACTS_LIST_AHEAD_MS, ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY, ARTIFACTS_LIST_END_MS, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_LOOK_MS, ARTIFACTS_LIST_MAX,
+	ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_LIST_READ_MS, ARTIFACTS_LIST_STUCK_MAX, ARTIFACTS_READ_MS, ARTIFACTS_REPLY_MAX,
 	ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_MAX, ARTIFACTS_REQUEST_PREFIX, keptOrder, listKeptFiles, readHostArtifactsList, readHostArtifactsManifest, serveArtifacts,
 } from "../src/artifacts-channel.mjs";
 import { serveArtifacts as serve563 } from "./fixtures/artifacts-5.6.3/artifacts-channel.mjs";
@@ -97,6 +98,8 @@ const served = async (store, fn, extra = {}) => {
 
 test("the list's bounds are pinned by their numbers", () => {
 	assert.deepEqual([ARTIFACTS_LIST_MAX, ARTIFACTS_LIST_NAMES_MAX, ARTIFACTS_LIST_LOOK_MS, ARTIFACTS_LIST_FOLDERS_MAX, ARTIFACTS_LIST_BYTES_MAX, ARTIFACTS_LIST_CONCURRENCY], [100, 100000, 2500, 2000, 33554432, 1]);
+	assert.deepEqual([ARTIFACTS_LIST_READ_MS, ARTIFACTS_LIST_END_MS, ARTIFACTS_LIST_STUCK_MAX, ARTIFACTS_LIST_AHEAD_MS], [4000, 4500, 2, 60000]);
+	assert.ok(ARTIFACTS_LIST_LOOK_MS < ARTIFACTS_LIST_READ_MS && ARTIFACTS_LIST_READ_MS < ARTIFACTS_LIST_END_MS && ARTIFACTS_LIST_END_MS < ARTIFACTS_READ_MS, "each time inside the next, and all of them inside its reader's wait");
 });
 
 test("a store the real collector wrote is listed over the channel: whose, name, size, type, when kept and until when, and nothing else", async () => {
@@ -110,7 +113,7 @@ test("a store the real collector wrote is listed over the channel: whose, name, 
 	]);
 	await served(store, async ({ redis, clients, published }) => {
 		const got = await readHostArtifactsList({ redis, host: "worker-a" });
-		assert.deepEqual(got, { list: { more: false, cut: false, unread: 0, entries: [
+		assert.deepEqual(got, { list: { more: false, cut: false, unread: 0, ahead: 0, entries: [
 			{ resident: "triage", name: "today.html", size: 12, type: "text/plain", at: iso(T0 + MIN), until: null },
 			{ run: "gh:1", name: "report.txt", size: 10, type: "text/plain", at: iso(T0), until: iso(T0 + 30 * 24 * 60 * MIN) },
 			{ resident: "triage", name: "old.html", size: 12, type: "text/plain", at: iso(T0 - MIN), until: iso(T0 + 9 * MIN), left: true },
@@ -149,7 +152,7 @@ test("a file a request named is left out whole unless the request says operator,
 	run(store, "all-asked", T0 - MIN, [file("secret-plan.png", { type: "image/png", request: true })], { requestUnread: true });
 	await served(store, async ({ redis, published }) => {
 		const viewer = await readHostArtifactsList({ redis, host: "worker-a", limit: 1 });
-		assert.deepEqual(viewer, { list: { more: false, cut: false, unread: 0, entries: [{ run: "asked", name: "open.txt", size: 12, type: "text/plain", at: iso(T0), until: iso(T0 + 30 * 24 * 60 * MIN) }] } }, "not even `more` tells of one");
+		assert.deepEqual(viewer, { list: { more: false, cut: false, unread: 0, ahead: 0, entries: [{ run: "asked", name: "open.txt", size: 12, type: "text/plain", at: iso(T0), until: iso(T0 + 30 * 24 * 60 * MIN) }] } }, "not even `more` tells of one");
 		assert.doesNotMatch(published.at(-1).body, /private|secret-plan|all-asked|request/);
 		const operator = await readHostArtifactsList({ redis, host: "worker-a", operator: true });
 		assert.deepEqual(operator.list.entries.map((e) => [e.run, e.name, e.request ?? false]), [["asked", "open.txt", false], ["asked", "private.png", true], ["all-asked", "secret-plan.png", true]]);
@@ -158,7 +161,7 @@ test("a file a request named is left out whole unless the request says operator,
 	// A host that sends one anyway, to a reader that did not ask as an operator: the whole answer is refused.
 	const { redis } = bus();
 	const entry = { run: "asked", name: "private.png", size: 1, type: "image/png", at: iso(T0), until: null, request: true };
-	await fakeHost(redis, "worker-a", { list: { entries: [entry], more: false, cut: false, unread: 0 } });
+	await fakeHost(redis, "worker-a", { list: { entries: [entry], more: false, cut: false, unread: 0, ahead: 0 } });
 	assert.deepEqual(await readHostArtifactsList({ redis, host: "worker-a" }), { error: "artifacts-unreadable" });
 	assert.equal((await readHostArtifactsList({ redis, host: "worker-a", operator: true })).list.entries.length, 1);
 });
@@ -202,7 +205,7 @@ test("a residents' store or a store that is a link is not read through; no store
 	const link = join(tempDir("pi-artifacts-list-"), "store");
 	symlinkSync(real, link);
 	await served(link, async ({ redis }) => assert.deepEqual(await readHostArtifactsList({ redis, host: "worker-a" }), { error: "artifacts-unreadable" }));
-	await served(join(real, "nowhere"), async ({ redis }) => assert.deepEqual(await readHostArtifactsList({ redis, host: "worker-a" }), { list: { entries: [], more: false, cut: false, unread: 0 } }));
+	await served(join(real, "nowhere"), async ({ redis }) => assert.deepEqual(await readHostArtifactsList({ redis, host: "worker-a" }), { list: { entries: [], more: false, cut: false, unread: 0, ahead: 0 } }));
 	assert.equal(existsSync(join(real, "nowhere")), false, "a list writes nothing");
 });
 
@@ -276,11 +279,11 @@ test("a list looks at every folder's time before it reads one, and says \"any\" 
 	}
 	// The look has a time of its own: past it the list goes on with what it saw, and says any file may be missing.
 	let clock = 0;
-	const late = store([...many.slice(0, 100), "newest"], { at }, () => { clock += 100; });
+	const late = store([...many.slice(0, 100), "newest"], { at }, () => { clock += 80; });
 	const slow = await listKeptFiles({ fs: late.fs, storeDir: "/s", limit: 5, now: () => clock });
 	assert.equal(slow.cut, "any");
 	assert.ok(slow.entries.length === 5 && !slow.entries.some((e) => e.run === "newest"));
-	assert.equal(late.opened.length, 32, "at 100 ms a look, 16 at once, the time was up after the second lot");
+	assert.equal(late.opened.length, 32, "at 80 ms a look, 16 at once, the time was up after the second lot");
 	const quick = await listKeptFiles({ fs: store([...many.slice(0, 100), "newest"], { at }).fs, storeDir: "/s", limit: 1, now: () => clock });
 	assert.deepEqual([quick.entries[0].run, quick.cut], ["newest", false]);
 	// Residents' folders are read first, so where they fill the bound a run is left out however new it is.
@@ -288,7 +291,10 @@ test("a list looks at every folder's time before it reads one, and says \"any\" 
 	const full = store([...residents, "newest"], { at: (n) => (n === "newest" ? T0 + MIN : T0), resident: new Set(residents) });
 	assert.equal((await listKeptFiles({ fs: full.fs, storeDir: "/s", limit: 1 })).cut, "any");
 	const fits = store([...residents.slice(1), "newest"], { at: (n) => (n === "newest" ? T0 + MIN : T0), resident: new Set(residents.slice(1)) });
-	assert.equal((await listKeptFiles({ fs: fits.fs, storeDir: "/s", limit: 1 })).cut, "older", "one run was left out, and every resident was read");
+	assert.equal((await listKeptFiles({ fs: fits.fs, storeDir: "/s", limit: 1 })).cut, "any", "every resident was read and no run, the newest file's among them");
+	assert.equal(fits.opened.length, ARTIFACTS_LIST_FOLDERS_MAX);
+	const one = store([...residents.slice(2), "newest", "r9"], { at: (n) => (n === "newest" ? T0 + MIN : T0), resident: new Set(residents.slice(2)) });
+	assert.equal((await listKeptFiles({ fs: one.fs, storeDir: "/s", limit: 1 })).cut, "older", "the newest run was read, and an older one was not");
 });
 
 test("a page of the longest entries fits a reply many times over, and a request with the longest cursor fits its bound", async () => {
@@ -309,13 +315,13 @@ test("a list's request is held to its shape, and the reader refuses one before a
 	const store = tempDir("pi-artifacts-list-");
 	run(store, "a", T0, [file("a.txt")]);
 	const id = nonce(1);
-	const good = { id, op: "list", limit: 5 };
+	const good = { id, op: "list", limit: 5, asOf: iso(T0 + MIN) };
 	const after = { at: iso(T0), run: "a", name: "a.txt" };
 	await served(store, async ({ redis, published }) => {
 		assert.ok((await ask(redis, "worker-a", good)).list);
 		assert.ok((await ask(redis, "worker-a", { ...good, after })).list);
 		for (const bad of [
-			{ id, op: "list" }, { ...good, limit: 0 }, { ...good, limit: 101 }, { ...good, limit: 1.5 }, { ...good, limit: "5" }, { ...good, run: "a" }, { ...good, resident: "triage" },
+			{ id, op: "list", limit: 5 }, { ...good, asOf: T0 }, { ...good, asOf: "now" }, { ...good, limit: 0 }, { ...good, limit: 101 }, { ...good, limit: 1.5 }, { ...good, limit: "5" }, { ...good, run: "a" }, { ...good, resident: "triage" },
 			{ ...good, path: "/etc" }, { ...good, operator: false }, { ...good, operator: 1 }, { ...good, after: null }, { ...good, after: "a" }, { ...good, after: { ...after, run: "../a" } },
 			{ ...good, after: { ...after, name: "../a" } }, { ...good, after: { ...after, at: "yesterday" } }, { ...good, after: { ...after, at: "2026-99-99T00:00:00Z" } }, { ...good, after: { ...after, resident: "triage" } },
 			{ ...good, after: { at: iso(T0), name: "a.txt" } }, { ...good, after: { ...after, sha256: SHA } },
@@ -344,9 +350,132 @@ test("one list at a time, the next is host-busy, and a run's files are still ser
 	}, { fs });
 });
 
+/** `fsp`, with `hung(path)` calls that nothing answers until `free()`, after which none hangs; `asked` counts them. */
+function hangs(hung) {
+	let on = true;
+	const held = [];
+	const asked = [];
+	const until = (path, go) => {
+		if (!on || !hung(path)) return go();
+		asked.push(path);
+		return new Promise((resolve) => held.push(resolve)).then(go);
+	};
+	return { asked, free: () => { on = false; for (const go of held.splice(0)) go(); }, fs: { ...fsp, lstat: (p) => until(p, () => fsp.lstat(p)), opendir: (p) => until(p, () => fsp.opendir(p)), open: (p, f) => until(p, () => fsp.open(p, f)) } };
+}
+
+test("a slow disk is read for as long as its reader waits, and the answer says which files can be missing", async () => {
+	const store = tempDir("pi-artifacts-list-");
+	for (let i = 0; i < 40; i++) run(store, `r${i}`, T0 - i * MIN, [file("f.txt")]);
+	const slow = (ms) => {
+		let clock = 0;
+		// The look is quick, and each lot of sixteen manifests takes `ms`.
+		return { now: () => clock, fs: { ...fsp, open: (p, f) => { clock += ms / 16; return fsp.open(p, f); } } };
+	};
+	const two = await listKeptFiles({ ...slow(3000), storeDir: store });
+	assert.deepEqual([two.entries.length, two.cut, two.entries[0].run], [32, "older", "r0"], "no lot is begun past the bound");
+	const all = await listKeptFiles({ ...slow(1000), storeDir: store });
+	assert.deepEqual([all.entries.length, all.cut], [40, false]);
+	// Two residents before the runs, and the time up with the first lot: the runs' newest was read, so the oldest are missing.
+	for (const name of ["one", "two"]) resident(store, name, [file("p.txt", { changedAt: iso(T0 - 99 * MIN), leftAt: null, keepUntil: null })]);
+	const some = await listKeptFiles({ ...slow(5000), storeDir: store });
+	assert.deepEqual([some.entries.length, some.entries[0].run, some.cut], [16, "r0", "older"]);
+	for (let i = 0; i < 14; i++) resident(store, `more${i}`, []);
+	const none = await listKeptFiles({ ...slow(5000), storeDir: store });
+	assert.deepEqual([none.entries.map((e) => e.resident), none.cut], [["one", "two"], "any"], "no run was read");
+});
+
+test("a disk call that never returns ends its list in time with what was read, frees its place, and is not asked again until it answers", { timeout: 20_000 }, async () => {
+	const store = tempDir("pi-artifacts-list-");
+	for (let i = 0; i < 20; i++) run(store, `r${String(i).padStart(2, "0")}`, T0 - i * MIN, [file("f.txt")]);
+	const disk = hangs((p) => p.includes("/r17/"));
+	await served(store, async ({ redis }) => {
+		const read = () => readHostArtifactsList({ redis, host: "worker-a" });
+		const first = await read();
+		assert.deepEqual([first.list?.entries.length, first.list?.cut], [16, "older"], "the lot before it");
+		// Its place is free, and what hangs is passed by: every other file, and one more folder that could not be read.
+		for (let again = 0; again < 5; again++) {
+			const { list } = await read();
+			assert.deepEqual([list.entries.length, list.cut, list.unread], [19, false, 1]);
+		}
+		assert.equal(disk.asked.length, 1, "one call hangs, however many lists were asked for");
+		disk.free();
+		await tick(20);
+		const whole = await read();
+		assert.deepEqual([whole.list.entries.length, whole.list.unread], [20, 0], "read again once the disk answered");
+	}, { fs: disk.fs, listEndMs: 150 });
+});
+
+test("a store that hangs is asked once and then refused at once, and so is one with two calls open; a file is still served beside it", { timeout: 20_000 }, async () => {
+	const store = tempDir("pi-artifacts-list-");
+	for (const id of ["a", "b", "c"]) run(store, id, T0, [file("f.txt")]);
+	const unreadable = { error: "artifacts-unreadable" };
+	for (const [hung, calls] of [[(p) => p === store, 1], [(p) => p === join(store, "a") || p === join(store, "b"), 2]]) {
+		const disk = hangs(hung);
+		await served(store, async ({ redis }) => {
+			const read = () => readHostArtifactsList({ redis, host: "worker-a" });
+			assert.deepEqual(await read(), unreadable, "no folder's time is known, so there is nothing to answer with");
+			const at = performance.now();
+			for (let again = 0; again < 5; again++) assert.deepEqual(await read(), unreadable);
+			assert.ok(performance.now() - at < 700, "none of the five waited its time out");
+			assert.equal(disk.asked.length, calls);
+			assert.equal((await readHostArtifactsManifest({ redis, host: "worker-a", jobId: "c" })).manifest.jobId, "c");
+			disk.free();
+			await tick(20);
+			assert.equal((await read()).list.entries.length, 3);
+		}, { fs: disk.fs, listEndMs: 150 });
+	}
+});
+
+test("a time still to come tops no list: it stands behind every other, is counted, and pages follow on", async () => {
+	const store = tempDir("pi-artifacts-list-");
+	run(store, "real", T0 - 5 * MIN, [file("a.txt")]);
+	run(store, "old", T0 - 500 * MIN, [file("a.txt")]);
+	run(store, "minute", T0 + MIN, [file("a.txt")]);
+	run(store, "past-it", T0 + MIN + 1, [file("a.txt"), file("asked.png", { request: true })]);
+	run(store, "y9999", Date.parse("9999-01-01T00:00:00Z"), [file("a.txt")], { keepUntil: null });
+	await served(store, async ({ redis }) => {
+		const read = (over) => readHostArtifactsList({ redis, host: "worker-a", asOf: T0, ...over });
+		const { list } = await read();
+		assert.deepEqual(list.entries.map((e) => e.run), ["minute", "real", "old", "y9999", "past-it"], "a minute ahead is two clocks that are never equal");
+		assert.equal(list.ahead, 2, "and nothing tells of the file its request named");
+		assert.equal((await read({ operator: true })).list.ahead, 3);
+		const seen = [];
+		let after = null;
+		for (let page = 0; page < 9; page++) {
+			const { list: got } = await read({ limit: 1, after });
+			seen.push(...got.entries.map((e) => e.run));
+			if (!got.more) break;
+			after = { at: got.entries[0].at, run: got.entries[0].run, name: got.entries[0].name };
+		}
+		assert.deepEqual(seen, ["minute", "real", "old", "y9999", "past-it"]);
+	});
+});
+
+test("folders whose own time is still to come are read after the rest, and where one is left out any file can be missing", async () => {
+	const none = () => { throw Object.assign(new Error("no"), { code: "ENOENT" }); };
+	// Runs in this fs alone: r0 the newest, and `ahead` of them from a clock in the year 9999.
+	const fake = (count, ahead) => ({
+		async lstat(p) {
+			const m = /\/(r|f)(\d+)$/.exec(p);
+			if (p !== "/s" && !m) none();
+			return { isDirectory: () => true, isSymbolicLink: () => false, mtimeMs: !m ? 0 : m[1] === "f" ? 253_370_764_800_000 : T0 - Number(m[2]) * MIN };
+		},
+		async opendir() { return (async function* () { for (let i = 0; i < ahead; i++) yield { name: `f${i}` }; for (let i = 0; i < count; i++) yield { name: `r${i}` }; })(); },
+		async open(p) {
+			const text = Buffer.from(JSON.stringify({ v: 1, jobId: p.split("/").at(-2), createdAt: p.includes("/f") ? "9999-01-01T00:00:00.000Z" : iso(T0), keepUntil: null, files: [file("f.txt")], dropped: {} }));
+			return { stat: async () => ({ isFile: () => true, size: text.length }), read: async (b, off, len, pos) => ({ bytesRead: text.copy(b, off, pos, Math.min(text.length, pos + len)) }), close: async () => {} };
+		},
+	});
+	const read = (count, ahead) => listKeptFiles({ fs: fake(count, ahead), storeDir: "/s", limit: 1, asOf: T0, now: () => 0 });
+	const crowd = await read(5, ARTIFACTS_LIST_FOLDERS_MAX);
+	assert.deepEqual([crowd.entries[0].run, crowd.cut], ["r0", "any"], "two thousand of them do not crowd out the five that are real");
+	assert.equal((await read(ARTIFACTS_LIST_FOLDERS_MAX + 1, 0)).cut, "older");
+	assert.equal((await read(5, 3)).cut, false);
+});
+
 test("an answer that breaks one rule is refused whole; another shape is ignored; a silent host is unavailable; nothing throws", async () => {
 	const e = (name, extra = {}) => ({ run: "a", name, size: 1, type: "text/plain", at: iso(T0), until: null, ...extra });
-	const list = (entries, extra = {}) => ({ list: { entries, more: false, cut: false, unread: 0, ...extra } });
+	const list = (entries, extra = {}) => ({ list: { entries, more: false, cut: false, unread: 0, ahead: 0, ...extra } });
 	const read = async (reply, args = {}) => {
 		const { redis, clients } = bus();
 		await fakeHost(redis, "worker-a", reply);
@@ -373,6 +502,8 @@ test("an answer that breaks one rule is refused whole; another shape is ignored;
 		["a size below zero", list([e("a", { size: -1 })])],
 		["a time that is none", list([e("a", { at: "2026-13-45T99:00:00Z" })])],
 		["a count below zero", list([], { unread: -1 })],
+		["files ahead that are no count", list([], { ahead: true })],
+		["a time to come before the rest", list([e("a", { at: iso(T0 + 9 * MIN) }), e("b")]), { asOf: T0 }],
 		...[true, "newer", null, undefined].map((cut) => [`a bound of no known word: ${cut}`, list([], { cut })]),
 		["no list at all", { list: null }],
 	]) assert.deepEqual(await read(reply, args ?? {}), unreadable, why);
@@ -403,6 +534,8 @@ test("the order is the newest first, then whose, then the name", () => {
 	const e = (at, whose, name) => ({ at: iso(at), ...whose, name });
 	const sorted = [e(T0, { run: "b" }, "a"), e(T0, { run: "a" }, "b"), e(T0, { run: "a" }, "a"), e(T0, { resident: "zed" }, "z"), e(T0 + 1, { run: "z" }, "z")].sort(keptOrder);
 	assert.deepEqual(sorted.map((x) => `${x.run ?? x.resident}/${x.name}`), ["z/z", "zed/z", "a/a", "a/b", "b/a"]);
+	const clocks = [e(T0 + 3 * MIN, { run: "c" }, "a"), e(T0 + 2 * MIN, { run: "b" }, "a"), e(T0 - MIN, { run: "a" }, "a")];
+	assert.deepEqual(clocks.toSorted((a, b) => keptOrder(a, b, T0 + MIN)).map((x) => x.run), ["b", "a", "c"], "by the reader's clock");
 });
 
 const valkeyUrl = process.env.VALKEY_TEST_URL;
