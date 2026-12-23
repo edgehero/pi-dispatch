@@ -363,6 +363,36 @@ test("status reports a failed owned consumer beside a fresh heartbeat without ch
 	assert.ok(status.consumers[0].rows.every((c) => typeof c.queue === "string"));
 });
 
+test("status names a machine that takes no job because of its disk, and says so when that was not read (#1422)", { skip: needsDeps }, async () => {
+	const at = 1_800_000_000_000;
+	const volumes = [{ id: "docker", read: true, free: 1, total: 100 }];
+	const record = (hold) => JSON.stringify({ v: 1, at, settings: { low: 15, critical: 5, cacheHours: 72 }, state: hold ? "nothing-left" : "ok", hold, volumes, usage: null, images: null, last: null });
+	const run = async (mget) => {
+		let output = "";
+		const asked = [];
+		const code = await main(["status", "--valkey-url", "redis://127.0.0.1:6379"], {}, {
+			now: () => new Date(at), write: (text) => { output += text; }, valkeyRefusal: async () => null,
+			controlClients: {
+				makeRedisClient: () => ({
+					on() {}, disconnect() {}, async smembers() { return ["build3", "mini1"]; }, async scan() { return ["0", []]; }, async pttl() { return 90000; },
+					async hgetall(key) { return { name: key.endsWith("mini1") ? "mini1" : "build3", routes: "true", startedAt: String(at), beatAt: String(at) }; },
+					async eval() { return [0, 0]; }, mget: (...keys) => { asked.push(...keys); return mget(keys); },
+				}),
+				makeQueue: (_connection, { name }) => ({ name, client: { async zrange() { return []; } }, async isPaused() { return false; }, async getJobCounts() { return { waiting: 0, active: 0, paused: 0, delayed: 0, failed: 0 }; }, async close() {} }),
+			},
+		});
+		assert.equal(code, 0);
+		assert.deepEqual(asked, ["host:disk:build3", "host:disk:mini1"]);
+		return JSON.parse(output);
+	};
+	const hold = { cause: "disk", scope: "host", reason: "disk-critical", since: at - 60_000, volumes: ["docker"] };
+	const held = await run(async (keys) => keys.map((k) => record(k.endsWith("mini1") ? hold : null)));
+	assert.deepEqual(held.diskHolds, [{ host: "mini1", reason: "disk-critical", since: new Date(at - 60_000).toISOString(), volumes: ["docker"] }]);
+	assert.equal(held.pausedState, false, "no queue is paused for it");
+	assert.equal("diskHolds" in (await run(async (keys) => keys.map(() => null))), false, "a fleet with room says nothing new");
+	assert.equal((await run(async () => { throw new Error("down"); })).diskHolds, null, "not read is never none");
+});
+
 // Issue #970: `status` reads the pollers' heartbeats and judges this host's triggers file beside them.
 const POLL_AT = 1_800_000_000_000;
 // #970's own edit: a cron trigger with neither run.flow nor run.command, which every reader refuses.

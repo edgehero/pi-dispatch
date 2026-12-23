@@ -52,6 +52,7 @@ import { PODMAN_BOOT_REFUSING_CAUSES, makePodmanInfoReader, decidePodmanJobUser,
 import { openshellSetupOf, venuesOf } from "./backends.mjs";
 import { GATEWAY_TOML_WHERE, OPENSHELL_BREW_INSTALL, OPENSHELL_DEFAULT_GATEWAY_NAME, OPENSHELL_GATEWAY_UNIT, OPENSHELL_LOCAL_GATEWAY_HOST, OPENSHELL_LOCAL_GATEWAY_PORT, OPENSHELL_LOCAL_GATEWAY_URL, OPENSHELL_NO_WINDOWS, OPENSHELL_RELEASE_URL, OPENSHELL_TESTED_VERSION, gatewayTomlFor, judgeGatewayStatus } from "./openshell-cli.mjs";
 import { jobImageFrom, logsDirPath, settingsFilePath } from "./config.mjs";
+import { recordPull } from "./disk-docker.mjs";
 import { jobImageFix, pullOffered, registryQualified } from "./image-ref.mjs";
 import { DEFAULT_EGRESS_PROXY, egressArmed as egressArmedFn, egressProxyName } from "./egress.mjs";
 import { ENV_WRITER_FS, ENV_VALUE_UNWRITABLE, envKeyIsBlank, envValueShown, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
@@ -355,6 +356,8 @@ export async function runUp(argv = [], deps = {}) {
 	// Issue #523: the image the worker will run as its deployment default, resolved as the worker resolves it, from where
 	// the service reads it. Both image steps below check (and offer to pull) this image and no other.
 	const jobImage = deploymentJobImage({ env, fs, envPath: join(cwd, ".env"), platform });
+	// Issue #1422: an official image `up` itself pulls into Docker is one a later cleaning may remove, once nothing names it.
+	const recorded = (ref) => recordPull({ spawn, dir: cwd, ref, fs });
 	if (jobImage.skip) out(`⚠ ${jobImage.skip}\n`);
 	if (jobImage.note) out(`⚠ ${jobImage.note}\n`);
 
@@ -398,7 +401,7 @@ export async function runUp(argv = [], deps = {}) {
 
 	// (b) the default job image. Presence first, so the happy path re-run prompts for nothing. Issue #1040: that read is
 	// bounded too, and a daemon that stopped answering it stops `up` here, as the `docker version` gate above does.
-	if ((await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs }))?.unanswered) return cannotContinue(out, "docker");
+	if ((await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded }))?.unanswered) return cannotContinue(out, "docker");
 
 	}
 
@@ -440,7 +443,7 @@ export async function runUp(argv = [], deps = {}) {
 	// after this asks that engine again: going on there would only meet its next read, and the next with no bound of its
 	// own (the egress step's on docker, the stack step's on podman) would hang where this one was bounded.
 	if (openshellReady) {
-		const step = { jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs };
+		const step = { jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded };
 		const pulled = openshell.imageEngine === "docker" ? await dockerImageStep(step) : openshell.imageEngine === "podman" ? await podmanImageStep(step) : undefined;
 		const read = pulled?.unanswered ? pulled : await openshellImageCapsStep({ engine: openshell.engine, venues, jobImage, spawn, out, summary, timeoutMs: dockerStepTimeoutMs });
 		if (read?.unanswered) {
@@ -1595,12 +1598,12 @@ function cannotContinue(out, bin) {
  * #707). The presence read is bounded at `timeoutMs` (issue #1040), and `{ unanswered }` comes back when docker did not
  * answer it.
  */
-async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs }) {
+async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded }) {
 	if (jobImage.skip) {
 		summary.push(["job image", "not checked: which image the worker runs is unknown (see above)"]);
 		return;
 	}
-	if (!jobImage.isDefault) return overrideImageStep({ bin: "docker", jobImage, spawn, out, yes, prompt, summary, timeoutMs });
+	if (!jobImage.isDefault) return overrideImageStep({ bin: "docker", jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded });
 	const presenceArgs = ["image", "inspect", LOCAL_IMAGE];
 	const presence = await runCmdQuery(spawn, "docker", presenceArgs, { timeoutMs });
 	if (presence.timedOut) return imageReadUnanswered(out, "docker", presenceArgs, timeoutMs);
@@ -1623,6 +1626,7 @@ async function dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, tim
 			out("✗ docker tag failed — continuing; doctor below will re-check the image\n");
 			summary.push(["job image", `pulled, but tagging as ${LOCAL_IMAGE} FAILED — re-run the tag command by hand`]);
 		} else {
+			await recorded(UPSTREAM_IMAGE);
 			out(`✓ pulled and tagged ${LOCAL_IMAGE}\n`);
 			summary.push(["job image", `pulled ${UPSTREAM_IMAGE} and tagged it ${LOCAL_IMAGE}`]);
 		}
@@ -1701,7 +1705,7 @@ function jobImageMeaning(value) {
  * inspect` on docker, `image exists` on podman) is bounded at `timeoutMs` (issue #1040), and `{ unanswered }` comes back
  * when it overran.
  */
-async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summary, timeoutMs }) {
+async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summary, timeoutMs, recorded = async () => {} }) {
 	const { image, from } = jobImage;
 	const podman = bin === "podman";
 	const row = podman ? "podman job image" : "job image";
@@ -1734,6 +1738,7 @@ async function overrideImageStep({ bin, jobImage, spawn, out, yes, prompt, summa
 		out(`✗ ${bin} pull failed: continuing; doctor below will re-check the image\n`);
 		summary.push([row, `pull of ${image} FAILED: re-run \`pi-dispatch up\`, or pull it by hand`]);
 	} else {
+		await recorded(image);
 		out(`✓ pulled ${image}${podman ? " into this account's Podman store" : ""}\n`);
 		summary.push([row, `pulled ${image}`]);
 	}

@@ -1,4 +1,6 @@
 import { diskSpaceChecks } from "./disk-space.mjs";
+import { diskKeepingChecks, readDiskRecord } from "./disk-doctor.mjs";
+import { recordPull } from "./disk-docker.mjs";
 import { triggersPath } from "./triggers-path.mjs";
 import { consumerHealthOf, consumerHealthText } from "./consumer-health.mjs";
 import { readConsumerStatus } from "./consumer-status.mjs";
@@ -326,6 +328,8 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 		readSubscriptionQuota,
 		// Issue #1394: the named locks' read (`defaultReadNamedLocks`). Undefined means the default, which reads the real Valkey.
 		readNamedLocks,
+		// Issue #1422: this host's disk record (`defaultReadDiskRecord`). Undefined means the default, which reads the real Valkey.
+		readDiskRecord: readDiskRecordFn,
 		// Issue #1248: the merge identity's reads of GitHub and Forgejo, replaced in the tests as `collectChecks` replaces them.
 		mergeNetwork,
 		forgejoMergeNetwork,
@@ -529,7 +533,7 @@ export async function runDoctor(shellVars = process.env, deps = {}) {
 						return { ...(await valkeyAuthState(url, { context, withoutPassword })), passwordSet: Boolean(sent.password), from: sent.from };
 					}
 				: null;
-	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
+	const seams = { setupReadOnly: setupReadOnly === true, ...(subscriptionFactory ? { subscriptionFactory } : {}), ...(modelProposals ? { modelProposals } : {}), secrets: secrets === true, ...(bundleSpawn ? { bundleSpawn } : {}), ...(secretSpawn ? { secretSpawn } : {}), openshell: openshell === true, ...(openshellRun ? { openshellRun } : {}), cwd, out, spawn, probeValkey, valkeyAuth: valkeyAuthSeam, readHosts, ...(modelCatalog ? { modelCatalog } : {}), ...(piModelLoader ? { piModelLoader } : {}), ...(dollarKeysExist ? { dollarKeysExist } : {}), ...(readAppliedSplit ? { readAppliedSplit } : {}), ...(readModelCooldowns ? { readModelCooldowns } : {}), ...(readCapacity ? { readCapacity } : {}), ...(readResidents ? { readResidents } : {}), ...(readDollarRecords ? { readDollarRecords } : {}), ...(readDollarCounters ? { readDollarCounters } : {}), ...(readSubscriptionQuota ? { readSubscriptionQuota } : {}), ...(readNamedLocks ? { readNamedLocks } : {}), ...(readDiskRecordFn ? { readDiskRecord: readDiskRecordFn } : {}), ...(mergeNetwork ? { mergeNetwork } : {}), ...(forgejoMergeNetwork ? { forgejoMergeNetwork } : {}), ...(olderStateFindings ? { olderStateFindings } : {}), ...(consoleProbe ? { consoleProbe } : {}), fileExists, nodeVersion, mkdir, chmod, rm, agentDir, platform, home, providerOracle, facts, jobUserIdentity, stat, passwd, readUnit, readEnvFile: readEnvFileShared, observationFs, flowFs, jobsDirFs, jobsDirUid, valkeyOwner: valkeyOwnerSeam, isAlive, pid, runTimeouts, live: live === true, wallClock, totalMemory, ...(readRunRecords ? { readRunRecords } : {}), venueChecks, userName, proxyFilesExist, proxyFileIsDirectory, ...(includeNeeds ? { includeNeeds } : {}), ...(declaredEndpoints ? { declaredEndpoints } : {}), ...(readOverlayFile ? { readOverlayFile } : {}), ...(lstatOverlayFile ? { lstatOverlayFile } : {}), ...(hostAddresses ? { hostAddresses } : {}), ...(readProxyConf ? { readProxyConf } : {}), ...(readPackagedConf ? { readPackagedProxyConf: readPackagedConf } : {}), ...(readPodmanService ? { readPodmanService } : {}), ...(envUntrusted ? { envUntrusted: true } : {}), serviceEnvFile: envValues === null ? null : serviceEnvFileOf(envValues, envPath, serviceEnvLoader(platform)) };
 	seams.readDiskSpace = deps.readDiskSpace;
 	// Issue #471: every other service key, resolved ONCE for the whole run (the fix pass's re-collect and `--live` judge the
 	// same resolution). THE RULE (PR #474's round cap, after three rounds of trust patches): no program doctor starts is
@@ -925,7 +929,7 @@ export const CLI_SERVICE_KEYS = Object.freeze({
 const CLI_KEY_NAMES = [...new Set(Object.values(CLI_SERVICE_KEYS).flat())];
 // A Set, since issue #707 made two of the worker's keys (PI_OPENSHELL_ENGINE, PI_OPENSHELL_GATEWAY) venue keys too: each
 // key once, in the order it is first named.
-export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
+export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "PI_DISK_LOW_PERCENT", "PI_DISK_CRITICAL_PERCENT", "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
 
 /** Issue #471 (gate round 1): what a service manager gives every service itself, so a `.env` need not carry it. */
 const AMBIENT_SERVICE_KEYS = Object.freeze(["TMPDIR", "TEMP", "XDG_RUNTIME_DIR", "HOME"]);
@@ -2315,6 +2319,7 @@ export async function collectChecks(shellVars, seams) {
 							const pulled = await runCmd(spawn, "docker", ["pull", "ghcr.io/edgehero/pi-job:latest"], runTimeouts.pull);
 							if (pulled.code !== 0) return { ok: false, note: pulled.ended === "timeout" ? `docker pull did not finish within ${Math.round(runTimeouts.pull / 60000)} minutes` : "docker pull failed" };
 							if ((await runCmd(spawn, "docker", ["tag", "ghcr.io/edgehero/pi-job:latest", "pi-job:latest"], runTimeouts.cmd)).code !== 0) return { ok: false, note: "docker tag failed" };
+							await recordPull({ spawn, dir: cwd, ref: "ghcr.io/edgehero/pi-job:latest" });
 							return { ok: true };
 						},
 					},
@@ -5362,6 +5367,12 @@ export async function collectChecks(shellVars, seams) {
 
 	section("dirs");
 	checks.push(...await diskSpaceChecks(env, { cwd, read: seams.readDiskSpace }));
+	// Issue #1422: what this host's worker last read of its disk, what it would remove and why the rest stays. A Valkey that
+	// did not answer has its own line above.
+	if (seams.publishTo?.url) {
+		const record = await (seams.readDiskRecord ?? defaultReadDiskRecord)(seams.publishTo.url, seams.publishTo.name).catch(() => undefined);
+		if (record !== undefined) checks.push(...diskKeepingChecks(record));
+	}
 	// Issue #918: the worker refuses to start while a private endpoint folder lies inside a path a job container can see,
 	// or is a symlink (start.mjs, `privateFoldersInsideJobPaths`), so this is a FAILURE naming the folder and the path.
 	// Judged on the job paths the WORKER reads (`envelopeJobPaths`: `PI_TRIGGERS_FILE` as the service reads it, never a
@@ -10872,6 +10883,11 @@ export async function withDoctorClient(url, fn, { connectTimeoutMs = DOCTOR_VALK
 			// a release that failed has stopped mattering
 		}
 	}
+}
+
+/** Issue #1422: this host's disk record's default read (`readDiskRecord`); it rejects where the Valkey did not answer. */
+async function defaultReadDiskRecord(url, name) {
+	return withDoctorClient(url, (client) => boundedOp(readDiskRecord(client, name), DOCTOR_VALKEY_OP_TIMEOUT_MS));
 }
 
 /** A command's reply, or a rejection after `ms` (the client is dropped by `withDoctorClient` either way). */

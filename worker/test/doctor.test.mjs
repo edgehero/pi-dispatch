@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { parseDiskRecord } from "../src/disk-guard.mjs";
 import { test } from "node:test";
 import { readPackagedGrantHelper } from "../src/egress-conf-copy.mjs";
 import assert from "node:assert/strict";
@@ -225,6 +226,29 @@ test("doctor reads free space for the resolved stores through its injected reade
 		assert.match(text(), new RegExp(`${key} filesystem: 10 MiB available to this account of 100 MiB`));
 	}
 	assert.match(text(), /below 15% free/);
+});
+
+test("doctor says what this host's worker would remove from its disk, and why it starts no job (#1422)", async () => {
+	const now = Date.parse("2026-12-23T12:00:00Z");
+	const record = parseDiskRecord(JSON.stringify({
+		v: 1, at: now, settings: { low: 15, critical: 5, cacheHours: 72 }, state: "nothing-left", hold: { cause: "disk", scope: "host", reason: "disk-critical", since: now - 60_000, volumes: ["docker"] },
+		volumes: [{ id: "jobs", read: true, free: 50e9, total: 100e9 }, { id: "docker", read: true, free: 3e9, total: 100e9 }],
+		usage: [{ id: "build-cache", bytes: 9e9, removable: 4e9 }, { id: "sandboxes", bytes: null, removable: null }, { id: "valkey", bytes: 5e6, removable: 0 }],
+		images: { remove: [{ name: "pi-job:5.6.0", why: "superseded" }], more: 2, kept: { "named-trigger": 1, previous: 1 } }, last: null,
+	}));
+	const read = async (seam) => {
+		const { out, text } = capture();
+		const asked = [];
+		await runDoctor({ PI_EGRESS: "0", PI_WORKER_NAME: "mini1" }, { out, spawn: fakeSpawn({ ...green, "gh auth status": 0 }), fileExists: () => false, nodeVersion: "22.19.0", readDiskRecord: async (url, name) => { asked.push(name); return seam(); } });
+		assert.deepEqual(asked, ["mini1"]);
+		return text();
+	};
+	const said = await read(() => record);
+	assert.match(said, /This machine starts no new job: its disk is nearly full \(Docker's own disk: 3\.0 GB free of 100 GB \(3%\)\), since 2026-12-23T11:59:00\.000Z\. It cleans up by itself, and starts jobs again above 15% free/);
+	assert.match(said, /build cache 9\.0 GB \(4\.0 GB may go\), kept sandboxes not read, Valkey 5 MB/);
+	assert.match(said, /job images it would remove: pi-job:5\.6\.0 and 2 more; it keeps 1 because an automation names it, 1 because it is the version before/);
+	assert.match(await read(() => null), /what this machine would clean up is not known: its worker has published no reading/);
+	assert.doesNotMatch(await read(() => { throw new Error("down"); }), /clean up|starts no new job/, "a Valkey that did not answer has its own line");
 });
 
 test("doctor disk observations use paths from the service .env, including artifacts (#1422)", async () => {
@@ -11701,7 +11725,7 @@ test("doctor's .env reads pass ONE allowlist and ONE loader mapping (#453 gate 3
 	// round 1 the Valkey opt-in, the TMPDIR the default jobs root lives under, and the worker's name.
 	// Issue #471: and every other key the service reads that doctor judges, the worker's and the receiver's.
 	// Issue #707: the openshell venues' two keys are venue keys too, so each key is named once, where it first appears.
-	assert.deepEqual([...SERVICE_ENV_KEYS], [...new Set(["PI_BACKENDS", "PI_EGRESS", "PI_EGRESS_PROXY", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "VALKEY_URL", "PI_VALKEY_SHARED", "VALKEY_PASSWORD", "PI_VALKEY_PORT", "PI_PROVIDER", "PI_MODEL", "GITHUB_AUTH_SOURCE", "GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_APP_PRIVATE_KEY", "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...new Set(Object.values(CLI_SERVICE_KEYS).flat())])]);
+	assert.deepEqual([...SERVICE_ENV_KEYS], [...new Set(["PI_BACKENDS", "PI_EGRESS", "PI_EGRESS_PROXY", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_DISK_LOW_PERCENT", "PI_DISK_CRITICAL_PERCENT", "VALKEY_URL", "PI_VALKEY_SHARED", "VALKEY_PASSWORD", "PI_VALKEY_PORT", "PI_PROVIDER", "PI_MODEL", "GITHUB_AUTH_SOURCE", "GITHUB_APP_ID", "GITHUB_APP_INSTALLATION_ID", "GITHUB_APP_PRIVATE_KEY_PATH", "GITHUB_APP_PRIVATE_KEY", "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...new Set(Object.values(CLI_SERVICE_KEYS).flat())])]);
 	for (const key of ["PI_JOB_IMAGE", "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_BACKEND_FLOOR", "PI_SECRET_PROFILES", "PI_SECRET_RESOLVER_ROOTS", "PI_WAIT_PROFILES", "PI_WAIT_AFTER_MAX_MS", "PI_SANDBOX_RETENTION_HOURS", "PI_ALLOWED_MODELS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "AZURE_ORG_URL", "AZURE_WEBHOOK_MODE", "WEBHOOK_SECRET", "RECEIVER_PORT", "GITHUB_PAT_VAR"]) {
 		assert.ok(SERVICE_ENV_KEYS.includes(key), `${key}, which issue #471 lists, is a service key`);
 	}
@@ -13969,6 +13993,8 @@ test("BY SHAPE: every function of doctor.mjs that opens a Valkey client is the d
 		defaultReadResidents: "readResidents",
 		// Issue #1394: the named locks' read.
 		defaultReadNamedLocks: "readNamedLocks",
+		// Issue #1422: this host's disk record's read.
+		defaultReadDiskRecord: "readDiskRecord",
 	};
 	// Each call of what makes a client or dials the Valkey's address, by the top-level function it is written in.
 	const opens = new Set();

@@ -61,7 +61,7 @@ test("doctor measures each configured store separately and warns strictly below 
 	assert.deepEqual(checks.map((c) => c.ok), [true, false, false, true]);
 	assert.equal(checks[1].warn, true);
 	assert.match(checks[1].label, /14 MiB available to this account of 100 MiB \(14\.0% free\); below 15% free/);
-	assert.match(checks[1].fix, /does not clean up files or pause jobs/);
+	assert.match(checks[1].fix, /below 15% the worker removes what pi-dispatch may remove, and below 5% it starts no new job/);
 	assert.equal(checks[0].fix, undefined);
 	assert.equal(checks.some((c) => c.fixAction), false);
 });
