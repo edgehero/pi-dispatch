@@ -29,20 +29,20 @@ const CHOICES = { key: "limits", cue: "decision", options: "choice", choices: [{
 const four = (picks) => Array(4).fill(picks);
 
 /** One run that waits with `ask`, and the council of its project beside it. The run asks on the issue the council's world knows. */
-async function joined({ ask = ASK, questions = SET, job = {}, ...over } = {}) {
+async function joined({ ask = ASK, questions = SET, job = {}, recover = false, ...over } = {}) {
 	const id = `gh-${randomBytes(6).toString("hex")}`;
 	const repo = `acme/pause-${randomBytes(6).toString("hex")}`;
 	const c = await decideWorld("question", { questions, of: { prefix: questionsOf(id), repo, id: hex("not asked yet") } });
 	c.clock.at = NOW;
-	const w = await pickup({ id, repo, ask, ahead: NOW - 5_000 - Date.now(), job: { target: { type: "issue", number: 131, ...c.given }, maxCostUsd: "2.00", ...job }, ...over, deps: { councilRuntime: { ...c.runtime, afterPark: async () => null }, ...over.deps } });
+	const w = await pickup({ id, repo, ask, ahead: NOW - 5_000 - Date.now(), job: { target: { type: "issue", number: 131, ...c.given }, maxCostUsd: "2.00", ...job }, councilBack: (asked) => c.runtime.giveBack(asked), ...over, deps: { councilRuntime: { ...c.runtime, afterPark: async () => null }, ...over.deps } });
 	c.id = w.id;
 	c.waitsPaused = async (_kind, request) => ["live", "woken"].includes(await w.others.pauses.standing(request.id, request.generation));
 	c.told = [];
 	c.stops = makeCouncilStop({
-		approvals: c.approvals, questions: w.others.store, standing: w.others.pauses.standing, sleep: () => new Promise((resolve) => setTimeout(resolve, 20)),
-		queues: async () => [{ getJob: async (jobId) => (jobId === id ? { id, data: w.job.data, getState: async () => (w.done ? "completed" : "active") } : c.runs.has(jobId) ? { id: jobId, data: {}, getState: async () => "delayed" } : null) }],
+		approvals: c.approvals, questions: w.others.store, standing: w.others.pauses.standing, now: () => c.clock.at, sleep: () => new Promise((resolve) => setTimeout(resolve, 20)),
+		queues: async () => [{ getJob: async (jobId) => (jobId === id ? { id, data: { ...w.job.data, recover }, finishedOn: NOW, getState: async () => (await c.jobState?.()) ?? (w.done ? "completed" : "active") } : c.runs.has(jobId) ? { id: jobId, data: {}, getState: async () => "delayed" } : null) }],
 		remove: async ({ jobId }) => (c.told.push(["remove", jobId]), c.runs.delete(jobId), { ok: true }),
-		cancel: async ({ jobId }) => (c.told.push(["cancel", jobId]), w.controller.abort("operator-cancel"), w.stopNow?.(), { ack: "h" }),
+		cancel: async ({ jobId }) => (c.told.push(["cancel", jobId]), c.dead) ? { timedOut: true } : (w.controller.abort("operator-cancel"), w.stopNow?.(), { ack: "h" }),
 	});
 	void w.result.then(() => (w.done = true), () => (w.done = true));
 	/** The run queued for the council's answer, picked up now. */
@@ -134,6 +134,52 @@ test("a no in the moment a sandbox starts again, before it read the answer, leav
 	await w.result.catch(() => {});
 	assert.deepEqual([w.heard, (await w.record()).state, await misses(c)], [[], "withdrawn", 1]);
 	assert.equal((await queued()).refused, "question-superseded", "and the queued run has nothing to go on with");
+});
+
+test("a no that no host confirmed is looked at again a minute later, and takes nothing back that a person answered since, when the question of the lost run had opened again", { skip }, async () => {
+	for (const ends of ["completed", "follows"]) {
+		const { w, c, id } = await joined({ recover: ends === "follows" });
+		w.reads = false;
+		await w.waits();
+		await c.decide({}, setOutputOf(four(["per-key", "gradual"]), SET));
+		await until("it goes on", () => w.end !== undefined);
+		// Its host is dead: nobody hears the cancel, or its job failed already and what may go on from it is not there.
+		c.dead = true;
+		if (ends === "follows") c.jobState = async () => "failed";
+		assert.match((await no(c)).text, /its stop was not confirmed/, ends);
+		c.jobState = async () => (ends === "follows" ? "failed" : "completed");
+		await w.over();
+		assert.deepEqual([await w.others.runtime.reopenLost(await w.record()), (await w.record()).state], [{ reopened: true }, "open"], ends);
+		assert.equal((await w.answer(setAnswerOf(SET, [{ key: "limit", choice: "per-account" }, { key: "start", choice: "now" }]).text)).answered.record.generation, 1, "under the same generation");
+		c.clock.at += 61_000;
+		await c.runtime.tick();
+		const record = await w.record();
+		assert.deepEqual([record.state, record.answer?.actor.kind, (await c.record()).unstopped, c.told], ["answered", "forge", null, ends === "follows" ? [] : [["cancel", id]]], ends);
+		w.end({ code: 137, aborted: true });
+		await w.result.catch(() => {});
+		const next = await w.queued();
+		assert.deepEqual([next.continuation?.record.id, next.continuation?.record.answer.actor.kind], [w.id, "forge"], "and the run it is queued for goes on with it");
+	}
+});
+
+test("a sandbox that ends unread between the look at its question and the look at its job leaves the refused answer to nobody, and nobody is told that the run had ended", { skip }, async () => {
+	for (const ends of ["completed", "follows"]) {
+		const { w, c, queued } = await joined({ recover: ends === "follows" });
+		w.reads = false;
+		await w.waits();
+		await c.decide({}, setOutputOf(four(["per-key", "gradual"]), SET));
+		await until("it goes on", () => w.end !== undefined);
+		c.jobState = async () => {
+			if (!w.done) {
+				w.end({ code: 137, aborted: true });
+				await w.result.catch(() => {});
+				assert.equal((await w.record()).state, "answered", "it is back with the queued run");
+			}
+			return ends === "follows" ? "failed" : "completed";
+		};
+		assert.match((await no(c)).text, /its run stops/, ends);
+		assert.deepEqual([w.heard, (await w.record()).state, (await queued()).refused, await misses(c)], [[], "withdrawn", "question-superseded", 1], ends);
+	}
 });
 
 test("an answer to a sandbox that waits lands once with the task and once with the project, and the run that goes on is told of the project's too, whoever takes the answer", { skip }, async () => {

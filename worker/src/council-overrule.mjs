@@ -51,16 +51,17 @@ const STOPPED_LOOKS = 20;
  *
  * A RUN THAT WAITED IN ITS SANDBOX (issue #1567) goes on itself, and the one queued for the answer starts nothing: so the run to stop is the one the question's record names,
  * whichever `runId` says. Stopped before it read the answer, it leaves the answer to the queued one, which would go on with what the person said no to: it is taken
- * back there. `standing(id, generation)` is what the sandbox left word of (`makeQuestionPauseStore`).
+ * back there, and looked for once more before anybody says that the run had ended, since it may have come back while its job was looked at. Only the council's own answer is: a
+ * question that opened again keeps its generation, and what a person answers there is theirs. `standing(id, generation)` is what the sandbox left word of (`makeQuestionPauseStore`).
  * `queues()` are every queue a run may stand in, `remove` and `cancel` the operator's own two (cancel-state.mjs), so each of them says it to the council as well.
  */
 export const makeCouncilStop = ({ approvals, questions, queues, remove, cancel, standing = async () => null, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) => {
 	const heard = (got) => { if (got?.error !== undefined) throw new Error("no answer"); return got; };
-	/** A question's answer taken back where no run has it: `{ took, record }`, the record as it is then. */
+	/** The council's answer to a question taken back where no run has it: `{ took, record }`, the record as it is then. */
 	const takeBack = async (request, by) => {
 		const { record } = heard(await questions.read(request.id));
 		if (record?.state !== "answered") return { took: false, record };
-		if (heard(await questions.withdraw({ id: request.id, cause: "operator", generation: request.generation, ...(by === null ? {} : { by }) })).ok === true) return { took: true, record };
+		if (heard(await questions.withdraw({ id: request.id, cause: "operator", actor: "council", generation: request.generation, ...(by === null ? {} : { by }) })).ok === true) return { took: true, record };
 		return { took: false, record: heard(await questions.read(request.id)).record };
 	};
 	const stop = async ({ runId: queued, request, by = null }) => {
@@ -100,6 +101,7 @@ export const makeCouncilStop = ({ approvals, questions, queues, remove, cancel, 
 			// Taken by a worker in between, it is at work. With its decision taken back first it starts nothing.
 			return gone || took ? "stopped" : "unconfirmed";
 		}
+		if (!took && request.kind === "question") took = (await takeBack(request, by)).took;
 		return took ? "stopped" : follows ? "follows" : "ended";
 	};
 	return (asked) => stop(asked).catch(() => "unconfirmed");

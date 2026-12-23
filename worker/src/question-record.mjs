@@ -853,6 +853,8 @@ elseif op == 'withdraw' then
  if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
  -- The policy's generation is exact: a run that asked again since, whatever it asked, asked under the trigger as it is now.
  if p.generation and (p.cause == 'policy' and p.generation ~= r.generation or not stands(r, p.generation)) then return {'refused', 'question-stale'} end
+ -- Issue #1567: an answer of the kind p.actor alone. A question that opened again keeps its generation, so what stands there now may be another's.
+ if p.actor and not (r.state == 'answered' and type(r.answer) == 'table' and type(r.answer.actor) == 'table' and r.answer.actor.kind == p.actor) then return {'refused', 'question-stale'} end
  -- Issue #1470: a To do somebody holds was ordered all the same, so a changed trigger ends it only once its day came. Judged
  -- here, in the step a hold is written in: one that landed after the sweep looked stands.
  if p.cause == 'policy' and r.state == 'open' and heldNow(r) then return {'refused', 'question-held'} end
@@ -1414,12 +1416,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/**
 		 * `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. `lost` (issue
 		 * #1357): the job a claimed question's new run had, for an operator's withdraw of one whose job is gone (`taken`).
+		 * `actor` (issue #1567): only an answer nobody took yet that this kind gave (`council`), judged in the step that withdraws it.
 		 */
-		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null } = {}) => {
+		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null, actor = null } = {}) => {
 			if (!QUESTION_CLOSE_CAUSES.withdrawn.includes(cause) || cause === "cancel" || typeof by !== "string" || by.length > 200 || (cause === "flow" && (!word(flow, 200) || !instant(startedAt))) || (generation !== null && !Number.isSafeInteger(generation))) return Promise.resolve({ refused: "withdraw-invalid" });
 			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
 			if (lost !== null && (cause !== "operator" || !RUN_ID.test(lost))) return Promise.resolve({ refused: "withdraw-invalid" });
-			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}) }, fenceOf(fence), { job: lost !== null });
+			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}), ...(actor !== null ? { actor } : {}) }, fenceOf(fence), { job: lost !== null });
 		},
 		/**
 		 * Issue #1436: end the question whose answer the waiting job `jobId` carries, as that job is cancelled: an answered

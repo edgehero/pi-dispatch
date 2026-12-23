@@ -70,9 +70,9 @@ export const until = async (what, ready) => {
 /**
  * One pickup of a job that asks. `budget: false` is a host whose budget is off. The clock is the real one, moved on by `w.ahead`. `redis` is
  * the Valkey this worker sees, `over` what its store, its pauses or its runtime answer instead, and `w.second` what the container after a sleep
- * does. `ask` is what it asks and `job` its data over the one here, on the item `repo`; `ahead` moves the clock from the start. The job stands in Valkey as BullMQ keeps it, over once this pickup is.
+ * does. `councilBack` is its runtime's, `ask` what it asks and `job` its data over the one here, on the item `repo`; `ahead` moves the clock from the start. The job stands in Valkey as BullMQ keeps it, over once this pickup is.
  */
-export async function pickup({ budget = true, timeoutMs = 60_000, settings = {}, redis: seen = valkey, over = () => ({}), deps = {}, rule = {}, worker = {}, repo = `org/wiring-${randomBytes(6).toString("hex")}`, id = `gh-${randomBytes(6).toString("hex")}`, ask = { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, job: more = {}, ahead = 0 } = {}) {
+export async function pickup({ budget = true, timeoutMs = 60_000, settings = {}, redis: seen = valkey, over = () => ({}), deps = {}, rule = {}, worker = {}, councilBack = null, repo = `org/wiring-${randomBytes(6).toString("hex")}`, id = `gh-${randomBytes(6).toString("hex")}`, ask = { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, job: more = {}, ahead = 0 } = {}) {
 	const w = { ahead, settledFor: [], fleet: false, restarting: false, waiting: [], reads: true, did: [], stops: [], left: [], enqueued: [], comments: [], heard: [], second: () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: null, turns: 2 }), controller: new AbortController(), settings: { provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 1, softHoldPct: null, ...settings } };
 	const now = () => Date.now() + w.ahead;
 	const queueName = `q-${id}`;
@@ -81,7 +81,7 @@ export async function pickup({ budget = true, timeoutMs = 60_000, settings = {},
 	// Its trigger as the file has it: what `job` says of a cap is the trigger's own word.
 	const entry = more.maxCostUsd === undefined ? ENTRY : { ...ENTRY, run: { ...ENTRY.run, maxCostUsd: more.maxCostUsd } };
 	const runtimeOf = (of, waits) => makeQuestionRuntime({
-		store: of, now, host: "h", pauses: waits, checkPolicy: () => ({ ok: true, entry, index: 0 }), comment: async (_job, said) => void w.comments.push(said),
+		store: of, now, host: "h", pauses: waits, councilBack, checkPolicy: () => ({ ok: true, entry, index: 0 }), comment: async (_job, said) => void w.comments.push(said),
 		enqueueContinuation: async (record, fields) => (w.enqueued.push({ ...fields, id: questionContinuationJobId(record) }), { jobId: questionContinuationJobId(record) }),
 	});
 	Object.assign(store, over({ store, pauses, w }).store);
