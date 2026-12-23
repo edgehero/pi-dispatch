@@ -1,6 +1,7 @@
 import { makeChainTotals } from "./chain-view.mjs";
-import { readConsumerStatus } from "@edgehero/pi-dispatch/consumer-status";
-import { consumerHealthOf } from "@edgehero/pi-dispatch/consumer-health";
+import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispatch/consumer-status";
+import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
+import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
@@ -5901,8 +5902,9 @@ export function createFleetReader(
     const answered = !fleet?.unreachable && Array.isArray(fleet?.hosts);
     // The last await of this read: the health of the consumers the rows it read publish, one bounded round trip per
     // queue they name. From here to the return nothing is awaited.
-    const health = answered ? await readConsumerStatus(redis, fleet.hosts, { now: nowFn }) : null;
-    const fresh = answered ? fleet.hosts.map((h, i) => ({ ...h, consumerHealth: { state: health[i].state, rows: health[i].rows } })) : null;
+    // Issue #1422: and which of them hold their new jobs for their own disk, one read for all. Not read is no hold said.
+    const [health, holds] = answered ? await Promise.all([readConsumerStatus(redis, fleet.hosts, { now: nowFn }), readDiskHolds(redis, fleet.hosts, { timeoutMs: CONSUMER_READ_TIMEOUT_MS })]) : [null, null];
+    const fresh = answered ? fleet.hosts.map((h, i) => ({ ...h, consumerHealth: withDiskHold({ state: health[i].state, rows: health[i].rows }, holds?.find((row) => row.host === h.name)) })) : null;
     if (!answered) {
       fleetDegraded = fleet?.unreachable ?? "registry unreadable";
       fleetPartial = false;

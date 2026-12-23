@@ -515,6 +515,11 @@ test("a host whose running jobs could not be read has no slot drawn free: no dot
   const running = draw(overviewActive, snapshot({ hostBudgets: hosts }));
   assert.match(running, /<b title="mini1">mini1<\/b><span class="sls" role="img" aria-label="mini1: running jobs unreadable"><\/span><span class="end tinted tone-attention"><b class="tinted">running jobs unreadable<\/b><\/span>/);
   assert.match(running, /<p class="kpi"><b>4<\/b><span>in 3 or more slots<\/span><\/p>/, "build3's 2 and mini2's 1, the rest not known, and no total");
+  const holding = { ...hosts[0], consumerHealth: { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } } };
+  const full = draw(overviewHosts, snapshot({ hostBudgets: [holding] }));
+  assert.match(full, /Starts no new job: Docker('|&#39;)s own disk has 3% free/, "issue #1422");
+  assert.match(full, />Starts no new job</, "and the card says it where every machine does");
+  assert.doesNotMatch(draw(overviewHosts, snapshot({ hostBudgets: [holding, hosts[0]] })), />Starts no new job</);
   const card = draw(overviewHosts, snapshot({ hostBudgets: hosts }));
   assert.ok(card.includes('aria-label="mini1: running jobs unreadable"></span>') && card.includes(JOBS_UNREAD_TEXT));
   assert.ok(!card.includes("mini1: 0 running"));

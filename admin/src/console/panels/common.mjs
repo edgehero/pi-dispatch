@@ -1386,6 +1386,9 @@ function capMicrosOf(record) {
  */
 export const BEAT_FRESH_MS = MIN;
 
+/** Whether every machine of a registry read whole holds its new jobs for its own disk (issue #1422): nothing is paused, and nothing starts. */
+export const everyHostHolds = (s) => s?.queue?.fleetDegraded ? false : Array.isArray(s?.hostBudgets) && s.hostBudgets.length > 0 && s.hostBudgets.every((h) => Boolean(h?.consumerHealth?.hold));
+
 /**
  * Who drains the queue (issue #710): `{ count, online, connected, staleBeats, none }`.
  *

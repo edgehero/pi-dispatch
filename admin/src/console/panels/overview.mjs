@@ -49,6 +49,7 @@ import { explainWait, partsHtml as waitPartsHtml, topReasons, waitActionsOf, wai
  * note lead the hosts panel; the count and dollar windows are Caps, under the UTC sentence; the active jobs' table with
  * its progress stays on Fleet, and Running here counts them in each host's slots.
  */
+import { consumerHealthText } from "@edgehero/pi-dispatch/consumer-health";
 import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, doctorStale, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
@@ -63,7 +64,7 @@ import { FORGE_LABELS, docsHref, outcomeKey, queueErrorsOf, recordReason, shortR
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_WAIT_WORDS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
+import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, waitBucketOf, waitingFloor, waitingPausedUnread, RUN_ID_RE, ageText, beatAgeOf, beatFresh, canAct, count, durText, hostsUnread, killSwitchUnreadForms, pausedStateUnknown, unaskedQueuesText, moneyHtml, overlayRefused, residentQuestionHref, residentWordsOf, shownPath, timeHtml, workersOnline, everyHostHolds, hostOperation, upgradeLeverCtx, exactTimeHtml, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
@@ -1865,7 +1866,7 @@ export const overviewHosts = overviewPanel("Hosts", (s, view) => {
   const q = s.queue ?? {};
   const w = workersOnline(s);
   const hosts = hostsOf(s);
-  const state = q.pausedState ? ui.chip("Paused", { status: "attention", icon: "pause" }) : q.pausedPartial ? ui.chip(`Partly paused: ${pausedText(s)}`, { status: "attention", icon: "pause" }) : null;
+  const state = q.pausedState ? ui.chip("Paused", { status: "attention", icon: "pause" }) : q.pausedPartial ? ui.chip(`Partly paused: ${pausedText(s)}`, { status: "attention", icon: "pause" }) : everyHostHolds(s) ? ui.chip("Starts no new job", { status: "attention", icon: "pause" }) : null;
   // Fleet's rule (`panels/fleet.mjs`): Pause fleet unless the whole fleet is paused, Resume fleet once any of it is,
   // and BOTH whenever some queue's state is not known (issue #1035, `pausedStateUnknown`: a queue Valkey answered
   // with an error, no queue read, a registry not read whole). With every queue that was read running and one errored,
@@ -1906,7 +1907,7 @@ export const overviewHosts = overviewPanel("Hosts", (s, view) => {
     // A note in a tone carries its glyph, as the doctor's line does, so the tone is never the only cue.
     const note = (text) => html`<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })}${text}</span>`;
     const own = erroredByHost.get(h.name) ?? null;
-    const x = [doctorLine(s, h.name), hostQueueLine(hq), own === null ? null : note(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`), h.jobsUnreadable === true ? note(JOBS_UNREAD_TEXT) : null, skew === null ? null : note(skew), h.noExpiry === true ? note(HOST_NO_EXPIRY_TEXT) : null].filter(Boolean);
+    const x = [h.consumerHealth?.hold ? note(consumerHealthText(h.consumerHealth)) : null, doctorLine(s, h.name), hostQueueLine(hq), own === null ? null : note(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`), h.jobsUnreadable === true ? note(JOBS_UNREAD_TEXT) : null, skew === null ? null : note(skew), h.noExpiry === true ? note(HOST_NO_EXPIRY_TEXT) : null].filter(Boolean);
     return html`<li class="hostrow">${beat}<span class="hostrow__n"><b>${h.name}</b><span>${venuesText(h)}</span></span>${slotDots(h.name, sl)}${ageCell}<span class="hostrow__p">${act ? hostPause(hq, h.name) : null}</span><span class="hostrow__x">${x}</span></li>`;
   });
   const list = rows.length > 0 ? html`<ul class="hosts">${rows}</ul>` : q.fleetDegraded ? null : html`<p class="muted">${HOSTS_EMPTY.body}</p>`;
