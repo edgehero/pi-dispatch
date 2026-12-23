@@ -5619,7 +5619,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     for it and disqualifying for a trigger. Reachability, and now lifetime, are per-surface decisions.
   - **The injection boundary holds by placement, not by filtering.** Raw container `.log` output is
     untrusted agent-adjacent text and **never enters LLM context** — only the fixed-enum, PII-free `.json`
-    run records may; the `.log` is overlay-viewer-only. The LIVE_TAIL view **preserves** exactly this
+    run records may; the `.log` is shown in the overlay viewer and, since #1360, to an operator on the console who asked
+    (`INT-CONSOLE-RUN-LOG`). The LIVE_TAIL view **preserves** exactly this
     boundary: the injected `deps.tailLog` seam renders `.log` bytes in-overlay only — never a tool result,
     never model context — and the USED_API surface stays the three pi members, because `tailLog` is an
     internal overlay dependency injected through the existing `custom` seam, not a pi member. The live
@@ -5875,7 +5876,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
     `DES-JOB-OUTBOX-CHAINING` canonised applies symmetrically here, so the browser view is a written
     artifact and refresh is the page reloading a re-written file, never a connection.
   - *Raw `.log` bytes in the insights page* (written for the static export, and as true of the console's page), the `.log` is untrusted, PII-bearing text whose boundary
-    is placement (overlay-viewer-only), not filtering; an escaped copy in a durable file outside the
+    is placement (overlay-viewer-only; since #1360 also one operator's route that keeps nothing, `DES-OPERATOR-CONSOLE`),
+    not filtering; an escaped copy in a durable file outside the
     overlay would trade that structural defence for an HTML-escaping promise, the one trade this
     design refuses everywhere else.
   - **SUPERSEDED by `DES-OPERATOR-CONSOLE` (issue #640)** for the web panel, kept as written: the console is a web
@@ -17526,7 +17528,7 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   - **Code evidence**: worker/src/backend-openshell.mjs -> stageRun (`at.facts`), collectRun (`withFacts`);
     worker/src/index.mjs -> carryLiveSkip (`openshellRan`); worker/src/run-history.mjs -> recordedOpenshell,
     OPENSHELL_RULE_HOSTS_MAX, buildRecord; admin/src/read-model.mjs -> recordOpenshell, openshellCountsText,
-    openshellHostsText, modelRunRecord; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts ->
+    openshellHostsText, modelRunRecord; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts ->
     renderRunDetail; worker/test/run-record-openshell.test.mjs, backend-openshell.test.mjs,
     backend-openshell-bind.test.mjs; admin/test/secret-profiles-view.test.mjs; .github/scripts/openshell-conformance.mjs,
     openshell-bind-conformance.mjs.
@@ -18767,7 +18769,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   only in a detail view, never in a list, and never in a viewer's `/api/state`. The audit page is operator only,
   because its rows name people, session digests and refused hostnames. A test walks every page as a viewer with
   hostile fixture values. #641 showed no transcript and no `.log`; #643 adds the live transcript on the run page,
-  under the same rule (below). No page shows a `.log`.
+  under the same rule (below). No page's own markup holds a line of a `.log`; since #1360 an ended run's page has a button
+  that asks for its end (`INT-CONSOLE-RUN-LOG`).
 - **The live transcript** (issue #643, `REQ-LIVE-TRANSCRIPT`, `DES-LIVE-TRANSCRIPT-STREAM`): the run page
   (`/run?id=`) gains a "Live transcript" section for the operator role. A viewer sees a sentence that transcripts are
   shown to operators only, and nothing of the stream. A run with no stream says it is not published, expired or not
@@ -19625,7 +19628,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   secretProfilesView, resolverRootsStatus, realPathOrNull, SECRET_RESOLVE_REASONS, PROFILE_SOURCE_TEXT,
   PROFILE_ROOTS_TEXT, secretProfileFacts, renderSecretProfilesView, recordOpenshell, recordSecretsProfile, hostRowOf,
   modelRunRecord; admin/src/write-plans.mjs -> resolverRootsJudgement; admin/src/console/panels/config.mjs ->
-  profileUse; admin/src/console/panels/run.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
+  profileUse; admin/src/console/panels/run-ended.mjs -> openshellRows; admin/src/dashboard.ts -> profilesSection,
   renderRunDetail; admin/src/secrets-command.ts;
   admin/test/secret-profiles-view.test.mjs.
 - **Remembered devices (ADDED 2026-11-08, #849).** Two credentials, because the alternative fails: a durable `pdc_session` would be wiped by a second deployment on loopback (cookies ignore ports, and its 303 clears any well-formed unknown cookie) and by
@@ -20135,6 +20138,25 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
     names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
+    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused.
+    ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
+    brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
+    transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
+    queue that could not be read does not hold the page back, since a record is written only at an end; Outcome then says that
+    the queue could not be read. THE HEAD'S CRUMBS, TITLE AND BUTTONS ARE PANELS, since they change as the run ends. The transcript's box
+    stands in What pi did's frame and outside its panel, so no update touches it. A fact is said once in full: Outcome says what came of
+    the task, the side what it took. Departures from the card: the sidebar lights Runs, since the address is Runs'; the question,
+    the workspace, the merge gate and Actions stand on the page, which the card does not draw, and Run again leads to Actions,
+    whose preview says the cost. The bar's line is at 70% of the job's cap, where the agent is warned: a run's cap has no soft
+    hold.
+    - **The raw log.** Read on a press, never drawn with the page, so no page's data, stream or chat read can carry it, by
+      construction and not by a filter. THIS MACHINE'S FILE ALONE (`OQ-044`). THE CONSOLE BLANKS OUT MORE THAN THE TERMINAL
+      DOES, since whoever reads in a terminal holds the machine: it reads the deployment's `.env` for the values at each request,
+      because the console's own environment holds none of its provider keys. That was measured: over the real program a deployment's
+      model key passed while only the console's environment was asked. A `.env` that cannot be read shows no log. REJECTED: asking the worker of another machine, which would
+      put raw output on Valkey; an audit row, which transcripts and kept files do not write either; refusing it on a read-only
+      console, whose promise is that nothing can be changed there.
   - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
     stylesheet alone (`sandbox-css.mjs` is gone). WHAT CAN BE DONE WITH A WORKSPACE STANDS IN ONE PLACE, the card its row opens
     (`?id=&host=`): the old page had a picker, and drew each workspace's command and pin in its row as well. The list keeps the
@@ -22556,7 +22578,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   worker/src/image-preflight.mjs (`PROGRESS_STEPS_CAPABILITY`), worker/src/start.mjs, image/runner/src/progress-steps.mjs,
   image/runner/src/report-progress.mjs, image/runner/run-job.mjs, image/Dockerfile, image/verify-image.sh,
   image/runner/test/fixtures/progress-steps-smoke.mjs, admin/src/read-model.mjs (`withDeclaredSteps`, `modelRunRecord`), admin/src/skill-steps-words.mjs,
-  admin/src/console/panels/run.mjs (`declaredSteps`).
+  admin/src/console/panels/run-parts.mjs (`declaredSteps`).
 
 ## DES-SKILLS-PAGE
 
@@ -22677,7 +22699,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   constants), worker/src/live-transcript.mjs (`makeLiveTranscriptOpener`'s `toolLogTtlMs`, `contentText`, `skillNoteOf`),
   worker/src/start.mjs (`mirrorWindowMs`), admin/src/read-model.mjs (`readToolLog`, `parseToolLog`, the fleet reader's
   `toolLog`, `readSkillsUsedMany`), admin/src/console/pages.mjs (`toolLogRead`, the project read),
-  admin/src/console/panels/run.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
+  admin/src/console/panels/run-ended.mjs (`failedCallsKept`, `skillsUsedRow`), admin/src/console/panels/project.mjs
   (`projectSkillsUsedRow`), admin/src/console/run-api.mjs (`toolLogOf`), admin/src/project-view.mjs (the window's
   `jobIds`).
 
@@ -28257,3 +28279,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
+| 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |

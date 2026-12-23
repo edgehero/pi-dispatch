@@ -461,6 +461,19 @@ with a port and opens no terminal, and may show nothing. Links without a port op
 egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
 uses, before it starts anything; an earlier one leaves that to docker or podman.
 
+### An ended run's page in the one layout, and its raw log
+
+The page of a run that has ended is drawn anew (#1360, [the page of an ended run](console.md#the-page-of-an-ended-run)), at the
+address it had. Everything it said is on it, most of it folded at its side, and a link to an old card by its anchor lands on
+what took its part. A run at work, waiting for a person or refused before it started has the page it had. It needs the console
+alone, and nothing new is stored.
+
+**Where a worker runs with `PI_CAPTURE_JOB_LOGS=1`, know that an operator of the console on that same machine can now read the
+end of a run's raw log in the browser**, also of runs from before the upgrade and on a read-only console. Until now it took a
+terminal there. No viewer and no agent token can, and the deployment's own secrets and known token shapes are blanked out, but
+a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
+apart from the capture: a machine that captures none shows none.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0

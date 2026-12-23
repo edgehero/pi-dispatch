@@ -2345,7 +2345,8 @@ adversarial passes did.
 
 - **Status**: **RESOLVED 2026-10-16 (issue #643): ship.** A running job's transcript is published, redacted and
   capped, to Valkey, and the console's run page and the `/dispatch` panel read it from there for a run on any host.
-  The raw log stays on its host, as before. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
+  The raw log stays on its host, as before; since #1360 the console of that very host reads its end to an operator who asks
+  (`INT-CONSOLE-RUN-LOG`), and a run of another host names the host. Opened 2026-10-14 (issue #640); #641 checked it and showed no transcript.
 - **Decision** (`DES-LIVE-TRANSCRIPT-STREAM`, `INT-LIVE-TRANSCRIPT-STREAM`, `REQ-LIVE-TRANSCRIPT`):
   - **What ships**: the transcript only (what the agent said, the tools it called with their arguments, and their
     results), never the raw `.log`, and never the model's thinking. The worker tails the job's pi session file and
@@ -3544,3 +3545,4 @@ adversarial passes did.
 | 2026-12-13 (#1357, a task's page) | **`OQ-051` AMENDED**, words only, still OPEN: the card that shows the locked step is `WorkTask` now, and the rules' page draws it. |
 | 2026-12-19 (#1397, Google AI Ultra card) | `OQ-064` AMENDED, still OPEN: compare the card's weekly estimate with the grant lifetime on a real account. |
 | 2026-12-20 (#1359 row 11, work on other machines) | **`OQ-063` AMENDED**, still OPEN: the four host requests of work on other machines and what a writer of Valkey can ask with each: a triggers file written over a host's own (bound by a plan's digest, the lock and the host's loader, the replaced file kept), a kept file put back (only over the copy), a run started (held to every gate of a Fire now on the host's own console, its hourly allowance included) and a log read (its lines in Valkey for two minutes, never in the events stream). |
+| 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |

@@ -2777,6 +2777,61 @@ under Limit, with what is left to stop its run.
 The settings page reads `maxTurns` set to `none` as No limit, and says that it holds for a run whose automation sets no number
 of its own, while always-on automations, reviews and follow-ups use 30 turns.
 
+### The page of an ended run
+
+A run's page has one address from start to end. While the run is at work, waits for a person or was refused before it
+started, the page is the live one the sections below describe. Once the run has ended and nothing of its job goes on (no
+retry in line under the same id, no recovery at work), the page draws what an attempt left behind, and a page that was open
+meanwhile turns into it by itself:
+
+- **The title** is the task's, with Tasks and the task in the line above it, for an operator; a viewer reads the task's
+  short name. A run on no issue or pull request is titled with its id. **Open the task** and **Run again** stand beside it; the second leads to
+  Actions, where the preview says what it costs before anything starts.
+- **Outcome**: why it ended and what to do where it did not complete, then the pull request, its checks at the head, its
+  review and whether it is merged, from the task's [work record](work.md). Which files it changed and whether the first
+  pass was enough are not recorded yet, and the two rows say so (#1308). **Merge** opens the pull request on its forge: a
+  person merges it there.
+- **This work** and **The review**, as below.
+- **What pi did**: the steps its skill declares, or the phases pi named, then folded the calls and turns, the failed tool
+  calls kept after the transcript is gone, the `pi-dispatch chat` command that goes on with its session (or why there is
+  none) and the transcript.
+- **What the agent could read**, an operator's: where the model key came from, the variables of a secret bundle by name,
+  each its value or a placeholder where the venue tells, the name the automation's own secret took from the bundle, and
+  folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
+  endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311).
+- **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
+- **About this attempt**, at the side: the task, the attempt, what started it, how long it took, turns, model and cost, and
+  folded under them:
+  - **Tokens and dollars**: calls, tokens and cache for each model, where the credential came from, the token split, the
+    job's cap with a line at 70%, where the agent is warned, and what the cost settled on. A floor is written with ≥.
+  - **Limits it ran under**: turns, dollars and time, what the time limits stood on (idle, stall, a ceiling), the last step
+    and the last activity seen, and whether each 70% warning went out ([job limits](job-limits.md)).
+  - **Memory and size**: the peak against the size given, memory pressure, swap and what the host offered.
+  - **Related runs**: its parent and children, how deep it stands, refused children, replicas, forks and recoveries.
+  - **Under the hood**: ids, host, times, exit code, session and plan, what each model role took and which were left out,
+    and the raw log.
+  - **What it loaded**, as [What a run loaded](#what-a-run-loaded) says.
+
+A viewer's page has no cost, secrets, sandbox, transcript or raw log, and says so at its top. A part the console could not
+read says that, and is never drawn as empty. Old links to a panel of this page (`#p-cost`) lead to the part that holds it now.
+
+#### The raw log
+
+Under **Under the hood** an operator can read the end of what the run's container printed: **Read its last 200 lines**. It is
+the file a worker writes where `PI_CAPTURE_JOB_LOGS=1` is set there (off by default), the one `/dispatch logs` reads.
+
+- It is read only when somebody presses, on the machine this console runs on, and only of a run that machine captured. A run of
+  another host names that host: the file does not travel. A run nothing was captured of says so.
+- Operators only, on a read-only console too, since reading it changes nothing. No viewer, no agent token, no model, no tool,
+  no fleet chat and no page's data ever holds a line of it, and neither does the audit log or the console's own output.
+- At most the last 200 lines within the file's last 256 KB, each cut at 4,096 characters. It is shown as text, with control,
+  terminal and text-direction characters taken out, and the browser is told to keep no copy.
+- The values the deployment's `.env` and the console's environment hold under a secret's name, known token shapes and private keys
+  are blanked out. `/dispatch logs` blanks nothing. **A secret that only the job held**, such as a bundle's, with no known shape **can still stand
+  in it**, as can issue text and what people wrote.
+
+`GET /api/run-log?id=<run>` is the address behind the button: plain text for an operator's session, and 403 for everybody else.
+
 ### The run page's outcome
 
 A run's page starts with an **Outcome** panel, the same for a viewer and an operator: the outcome word (completed,
@@ -2832,7 +2887,7 @@ phase chapters or no-progress stripes and three recent steps. A lost attempt wit
 **Recovering** and **Failed, continuing**, with a link to the recovery. Recovery policy ends read failed, an operator
 cancel reads cancelled and a park reads awaiting input in the banner, transcript end and stream status alike.
 
-An ended run has its record, cost, per-model usage, resources, session and chain facts. A run refused before it
+An ended run's page is [its own](#the-page-of-an-ended-run). A run refused before it
 started collapses the unused panels into one sentence, explains the host rule and offers Fleet and an eligible re-run.
 A viewer banner explains the hidden transcript, phase names, notes, failure details and actions; no form or command
 is sent to a viewer. Every reason shown on this page must be a reason token, so an older worker's error text is hidden.
@@ -2878,7 +2933,8 @@ is what ran.
 
 **Where to read it:**
 
-- **A run's page**, in the **Loaded** card under the Run card. Its top line says whether everything the trigger asks for
+- **A run's page**, folded as **What it loaded** at the side of an ended run, open where something needs a look, and in the
+  **Loaded** card under the Run card of any other. Its top line says whether everything the trigger asks for
   loaded, or names what did not, with a button to where that is fixed. Under it is one line per kind: pi and its image,
   the model, extensions, skills, MCP servers and tools, plus **Prompt additions** when their source hashes were
   recorded. A fold holds each item and where it came from, what was left out,
@@ -2893,7 +2949,7 @@ is what ran.
   ([One project](#one-project)).
 - **Sandboxes**, in **What is in the shell** and **What pi can load in the shell** ([Opening a sandbox](#opening-a-sandbox)).
 - **`GET /api/run`**, as `run.loaded` and `run.outcomeNote` ([The state API](#the-state-api)).
-- **Which skills it used**, an operator's: the Loaded card's **Used** line names each skill whose file the agent read,
+- **Which skills it used**, an operator's: its **Used** line names each skill whose file the agent read,
   with where it came from, the flow's marked. It says "none" when the job's runner said it read none, and "not known"
   for a job image of an earlier release (which says nothing of skills), a run with the live transcript off, or one past
   the record's lifetime. A repository's skill names are said here, as an operator reads them in the transcript; a
@@ -3021,12 +3077,12 @@ The `/dispatch` panel's running rows show the same, with the phase name clipped.
 
 ### Which key a run spent
 
-A run's **Model usage** card has a **Credential** row: where its main model got its key. "the trigger's declared key
+An ended run's **Tokens and dollars** and the **Model usage** card of any other have a **Credential** row: where its main model got its key. "the trigger's declared key
 OPENAI_API_KEY" is a key the trigger named in `run.secrets` (an answer draft says "the answer rule's", a question grouping
 "the zeroTouch block's"), "the host's key" a key in the worker's environment, "the host's pi login" a key from pi's
 `auth.json` on the host, "a subscription connection" a connection's access, and "no key (keyless)" a keyless endpoint
 ([secrets](secrets.md#the-provider-key-as-a-run-secret)). It names the variable and never its value. The row is on an
-operator's run page; a viewer's run page draws no Model usage card, as it draws no Cost or Secrets panel. `/api/run`
+operator's run page; a viewer's run page draws neither, as it draws no cost and no secrets. `/api/run`
 carries it as `mainCredential`: to an operator with the variable's name, to a viewer and an agent token as the word alone,
 since neither is shown a secret's name; `dispatch_runs` gives the word alone. A run refused before its container
 started, one whose container never started (the runtime's never-started exit, with nothing spent), and one an earlier
@@ -3035,7 +3091,7 @@ release recorded, show no row.
 ### A run's artifacts
 
 A forge job may leave files in `/artifacts` (a screenshot of what it ran, a test report, a log), and the worker keeps
-them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page's **Artifacts** card lists them: each
+them for `PI_ARTIFACTS_RETENTION_DAYS` ([artifacts](artifacts.md)). The run page's **Kept files** (**Artifacts** while the run is at work) lists them: each
 name opens the file, an image is drawn small under its name and opens whole, text opens inside the console
 ([A kept file inside the console](#a-kept-file-inside-the-console)), and anything else downloads. A file that was not kept is one line with its reason. **Viewers see this card and can open the files**, since
 the evidence is for a pull request's reviewer; text files were cleaned of the job's secrets, images and other files were
@@ -3207,7 +3263,7 @@ or not started yet."
   kept. An operator's alone.
 - **Operators only.** A viewer sees a sentence saying transcripts are shown to operators, and nothing of the text.
 - **It is the transcript, not the raw log.** The model's thinking is not shown, and a job's `.log`
-  (`PI_CAPTURE_JOB_LOGS`) still stays on its host and is shown by no page.
+  (`PI_CAPTURE_JOB_LOGS`) stays on its host, where an operator can read its end from the run's page ([the raw log](#the-raw-log)).
 - **Secrets are taken out before it leaves the worker**: the job's own tokens and keys, and anything shaped like a
   known token, read `[redacted]`. A secret the agent re-encoded is not caught, and issue text and tool output are
   shown on purpose ([`SECURITY.md`](../SECURITY.md)).

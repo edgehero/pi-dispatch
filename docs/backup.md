@@ -549,7 +549,8 @@ accounts but writable by yours alone. A unit installed by an earlier release set
 that Debian 13 gives a user with a group of their own (and so the systemd user manager that runs the unit) they come
 out 664, writable by that group too (measured on Debian with the user manager at 002; nothing that reads them refuses
 them for it). Install the unit again, as doctor says, to close that. The run records are PII free by construction. The
-raw container logs are not: with `PI_CAPTURE_JOB_LOGS=1` that directory holds issue and comment text. If that matters
+raw container logs are not: with `PI_CAPTURE_JOB_LOGS=1` that directory holds issue and comment text, and whatever secret a
+job printed (the console blanks out what it knows as it shows a log; the file keeps it). If that matters
 on your host, `chmod 700 ~/.pi-dispatch`, the same thing `docs/sessions.md` tells you to do for the transcript store.
 
 ## Moving a deployment, or changing where state lives

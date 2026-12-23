@@ -1934,7 +1934,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   spends **within** the cap (`reserveBudget`, consumer-side), it does not widen it (`CONST-BUDGET-BEFORE-TOKENS`). The
   injected-`dispatch_run` residual is bounded by structure, not undo — folder allowlist, committed
   per-flow opt-in, dirty refusal, no spend knobs, per-hour rate limit, and the daily cap
-  (`DES-ADMIN-VIA-PI-EXTENSION`). Raw `.log` output is overlay-only, so untrusted container text never
+  (`DES-ADMIN-VIA-PI-EXTENSION`). Raw `.log` output is shown in the overlay and, since #1360, to an operator on the console
+  (`INT-CONSOLE-RUN-LOG`), never by a tool, so untrusted container text never
   enters model context (`CONST-ISSUE-TEXT-IS-DATA`, one layer down).
 - **Traces to**: `DES-ADMIN-VIA-PI-EXTENSION`, `DES-AI-TRIGGER-FLOW-GATE`, `DES-JOB-OUTBOX-CHAINING`,
   `CONST-ISSUE-TEXT-IS-DATA`, `CONST-BUDGET-BEFORE-TOKENS`, `REQ-DURABLE-RUN-HISTORY`,
@@ -2084,6 +2085,18 @@ and edit/delete refusal facts. Resolver declarations remain person-only via OPER
 writes retain their existing interactive confirmation. This adds no unattended policy from #766.
 
 ## REQ-CONSOLE-SECURITY
+
+- **AMENDED 2026-12-24 (#1360), a run's raw log.** Raw container output (`PI_CAPTURE_JOB_LOGS`) shall reach a signed-in
+  operator who asked for it, on the console of the machine that captured it, and nobody and nothing else: `GET /api/run-log`
+  (`INT-CONSOLE-RUN-LOG`), an operator's route that a viewer and an agent token are refused with 403. No page, page's data, state
+  document, event stream, tool, fleet chat, audit row or line of this server's own output shall hold a line of it, nor its size;
+  an operator's page holds only whether this machine has it. A read-only console shall serve it, since read-only
+  bars changes and this changes nothing, as `/dispatch logs` reads the same file with no switch that narrows it. It
+  is not audited, as a transcript and a kept file are not. What is read is bounded and one regular file, never a link; the
+  deployment's own secrets, the known token shapes and private keys are blanked out before a line is cut, and where the deployment's `.env`
+  is there and cannot be read no log is shown. A secret that only the job held and that has no known shape is NOT caught, and
+  the page says so where it is asked for. Acceptance: `admin/test/console-run-log.test.mjs` and, over the real program and
+  real HTTP, `admin/test/console-run-log.integration.test.mjs`.
 
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
   this console: `trigger-fire-elsewhere`, `triggers-copy`, `triggers-put-back` and `resident-log-read`, each a person's alone
@@ -2930,6 +2943,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/helpers/script-dom.mjs`. This supersedes the older run-markup exception in clause (l).
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
+
+- **AMENDED 2026-12-24 (#1360), an ended run's page from its card.** At a run's one address, a run that has ended and of whose
+  job nothing goes on shall be drawn as the WorkRun card draws it: Outcome (`p-wr-outcome`), The review and This work, What pi did
+  (`p-wr-did`) with the failed tool calls, the terminal's chat command and the transcript folded, for an operator What the agent could read (`p-wr-could`) with its
+  sandbox folded, Kept files (`p-artifacts`), and About this attempt (`p-wr-props`) with tokens and dollars, the limits it ran
+  under, memory and size, related runs, Under the hood and what it loaded folded. A run at work, one that asked a person, one
+  refused before it started, one whose job is in line again under its id and one a recovery goes on from keep the page they had;
+  every part of a page asks one rule (`runEnded`). A page open while its run ends shall become the ended page by its live update,
+  and be then what a reload draws. Every fact, sentence, action and address the page had shall stay, and a link to an old panel
+  by its anchor shall land on what took its part. A part that could not be read says so, and the pill is then Not live. What no
+  record holds yet names its issue: the change and the first pass (#1308), what the forge token could reach and an automation's
+  own secrets by name (#1311). Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
+  `console-run-outcome.test.mjs`, `console-loaded.test.mjs`, `console-addresses.test.mjs`, `console-page-deadline.test.mjs`,
+  the goldens `run-ended*` and the WorkRun card's ledger.
 
 - **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
@@ -7328,7 +7355,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **Scope**: the worker's live file and publisher (`DES-LIVE-TRANSCRIPT-STREAM`), the stream
   (`INT-LIVE-TRANSCRIPT-STREAM`), the read model's readers, the panel's LIVE_TAIL and the console's run page and
   transcript route (`DES-OPERATOR-CONSOLE`). Phase and step progress is #644's (`REQ-RUN-PROGRESS`), read off the same file. The raw log stays host-local as
-  before (`PI_CAPTURE_JOB_LOGS`). Reads of the transcript are not audited (considered in
+  before (`PI_CAPTURE_JOB_LOGS`; since #1360 its host's own console reads its end to an operator, `INT-CONSOLE-RUN-LOG`). Reads of the transcript are not audited (considered in
   `DES-LIVE-TRANSCRIPT-STREAM`).
 - **Why**: the console shows every run's record fleet-wide but nothing of what a run is doing; the raw log exists
   only when captured and only on its host, and before this only resume jobs wrote a transcript. Watching the agent
@@ -16025,3 +16052,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, its #1360 bullet: a port in use refuses before a network or a container, not before a pin, which was wrong; NEW what the preview also says (`0.0.0.0` inside the shell, an open shell that cannot be told) and "Not read is never "not set"" (the terminal targets, the browser terminals, a record of another host's attempt). **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the pill goes by the mark of those reads. |
+| 2026-12-24 (#1360, an ended run's page and its raw log) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: an ended run's page from the WorkRun card, when a run counts as ended, the swap by a live update, and what waits for #1308 and #1311. **`REQ-CONSOLE-SECURITY` AMENDED**, NEW top bullet: who may read a run's raw log on the console, what is taken out of it, what is not, and why a read-only console serves it and no audit row names it. `REQ-LIVE-TRANSCRIPT` and the admin extension's requirement name the new reader, words only; no tool gained anything. |

@@ -97,7 +97,8 @@ chose to keep it on.
 
 `/dispatch logs <id>` for a job that ran elsewhere now says so by name, rather than reporting no captured
 log as though none had been taken. The bytes are on that machine and this panel deliberately cannot reach
-them.
+them. The console's page of an ended run is the same ([the raw log](console.md#the-raw-log)): an operator reads the end of a
+log the console's own machine captured, and a run of another host names that host.
 
 **The live transcript is shared, and that is a choice you can undo.** Since #643 each worker publishes a
 running job's transcript (what the agent said, the tools it called, and what they returned) to Valkey,
