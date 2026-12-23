@@ -2366,7 +2366,7 @@ README = {
 **Built (#1360).** The page at `/system`, in these panels and this order. As built, the sentence counts jobs, the word every page of the machinery uses; a fold of In line is titled in the worker's own words for a wait; a limit that is full or past the soft hold stands outside Every other limit; and the soft hold's line is on the job counts alone, since the worker refuses dollars at the cap.
 
 **How a person uses it.**
-- **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read.
+- **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read. While a pause window for everything is on, it opens with "Paused now: everything until" its end, in yellow, and says what the window holds. A person's own pause, and no worker online, come before it.
 - **Needs a look**: each problem, what it stops, and how to fix it. The same problems Home's line of health counts.
 - **Machines**: each with its slots and what is wrong. A fold holds each one's beat, doctor result, own queue and pause.
 - **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: every pause that is on, a pause of everything first, the pause that starts next within a week, and the next three schedules, with how many are overdue; then what each queue holds.
