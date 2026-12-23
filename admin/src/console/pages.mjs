@@ -1553,6 +1553,8 @@ export const PAGE_READS = Object.freeze({
 
 /** How long an automation's page waits for what its follow-ups did (issue #1309): one command over its items' records. */
 export const FOLLOW_UPS_READ_MS = 2_500;
+/** How long the Runs page waits for its question groups in all: what its other reads take where Valkey does not answer. */
+export const RUNS_ASKS_READ_MS = 4_000;
 
 /**
  * Issue #1167: how many of the runs a resident's living page names are checked for a link on one load, and how long an
@@ -2084,8 +2086,12 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (!reads.includes("questionGroups")) return;
     if (who?.live === true) { data.asksKept = true; return; }
     if (who?.role !== "operator") return;
+    // Its steps follow one another, each with a bound of two seconds. They are a side card's, so on a Valkey that does not
+    // answer they end with the page's other reads, in Zero touch's own words, rather than hold the page to its deadline.
+    const spare = deadline.within(Infinity) - RUNS_ASKS_READ_MS;
+    const asksWithin = (ownMs) => Math.max(1, Math.min(within(ownMs), deadline.within(Infinity) - spare));
     let got = null;
-    try { got = typeof deps.zeroTouch === "function" ? await drawn(() => deps.zeroTouch({ windowDays: 7, project: null, scopeId: null, role: "operator", within })) : null; } catch { got = null; }
+    try { got = typeof deps.zeroTouch === "function" ? await drawn(() => deps.zeroTouch({ windowDays: 7, project: null, scopeId: null, role: "operator", within: asksWithin })) : null; } catch { got = null; }
     data.zeroTouch = zeroTouchView(got, { role: "operator", windowDays: 7, nowMs: now });
   };
   const zeroTouchRead = async () => {
@@ -3395,7 +3401,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       // The host the query names is where the run's record may be when the fleet's mirror has let it go, as a run
       // page's `historyHost` is (the Artifacts card names it in the link for a file another host keeps).
       const run = await runByIdOf(q.id, { historyHost: q.host ?? null });
-      if (!run?.record) { data.artifactEntry = { state: run?.missing === true ? "no-run" : "unread" }; return; }
+      if (!run?.record) {
+        // Files outlive their run's record where a host keeps them longer (issue #1271: its list still names them), so the
+        // manifest is asked for by itself: this host's store, then the host the link names. Who may open a file is the
+        // manifest's own word, with a record or without: the mark of a file a request named is written with the file, and a
+        // manifest from before there was one is of a run whose request could name none (INT-ARTIFACTS-STORE-CONTRACT, #1405).
+        const kept = await drawn(() => deps.fleet.artifacts(q.id, { host: q.host ?? null, artifacts: { kept: 1, bytes: 0, dropped: {} } }, { within, ask: true }));
+        const gone = run?.missing === true;
+        if (kept?.state !== "kept" && kept?.state !== "elsewhere") { data.artifactEntry = { state: gone && kept?.state === "expired" ? "no-run" : "unread" }; return; }
+        const entry = entryOf(kept);
+        if (entry.host === null && typeof deps.selfHost === "function") entry.host = deps.selfHost();
+        data.artifactEntry = { ...entry, record: gone ? "gone" : "unread" };
+        return;
+      }
       const got = await drawn(() => deps.fleet.artifacts(q.id, run.record, { within, ask: true }));
       // A run whose record holds no kept file has none to show; the host it ran on is the record's.
       const entry = got === null ? { state: "missing", host: run.record.host ?? null } : entryOf(got);

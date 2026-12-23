@@ -558,7 +558,21 @@ test("Questions runs keep asking is an operator's: a viewer's panel says so and 
     const html = String(runsAsks(viewOf({ role, data: { zeroTouch: z } })));
     for (const bad of ["SECRET-NAME", "gh-secret", "acme/web", "7 runs", "9 questions"]) assert.ok(!html.includes(bad), `${role}: ${bad}`);
     assert.ok(html.includes("for operators"));
+    assert.ok(html.includes("Rates, causes, streaks and fixes are under"));
+    assert.match(html, /<a class="link" href="\/runs\/zero-touch">Zero touch<\/a>/);
+    assert.ok(!html.includes("shown here"), "nothing of it is on this page");
   }
+});
+
+test("the question groups end with the page's other reads where Valkey does not answer: their steps share four seconds, whatever each may take", async () => {
+  let clock = 0;
+  const deadline = { ms: 6_000, clock: () => clock, timers: { setTimeout: () => 0, clearTimeout: () => {} } };
+  const given = [];
+  // Zero touch's own steps, each waiting its whole bound: the first has one of its own, the rest ask for what is left.
+  const zeroTouch = async ({ within }) => { clock += 2_000; for (let i = 0; i < 3; i++) { const ms = within(2_000); given.push(ms); clock += ms; } return { state: "not-started" }; };
+  const data = await loadPageData("runs", parsePageQuery("runs", new URLSearchParams()).query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 0 }, zeroTouch, deadline }, { role: "operator" });
+  assert.deepEqual(given, [2_000, 1, 1]);
+  assert.equal(data.zeroTouch.state, "not-started", "and what it says is drawn, not cut");
 });
 
 test("Delivered names the issue that measures it, and shows no number (#1308, #1360)", () => {

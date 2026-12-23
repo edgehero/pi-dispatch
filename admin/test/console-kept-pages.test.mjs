@@ -21,7 +21,7 @@ const entry = (run, at, over = {}) => ({ run, name: "a.txt", size: 5, type: "tex
 const listOf = (entries, over = {}) => ({ list: { entries, more: false, cut: false, unread: 0, ...over } });
 
 /** A reader named mini1 over its own store, `live` the registry's other hosts, `answers` what each says when asked. */
-function deployment({ live = [], answers = {}, registry = null, records = [], artifactsDir = undefined } = {}) {
+function deployment({ live = [], answers = {}, registry = null, records = [], artifactsDir = undefined, manifests = {} } = {}) {
   const root = tempDir("pi-console-kept-");
   const dir = join(root, "artifacts");
   const logs = join(root, "logs");
@@ -39,15 +39,16 @@ function deployment({ live = [], answers = {}, registry = null, records = [], ar
       const said = answers[host];
       return typeof said === "function" ? said({ limit, after, operator, n: asked.filter((a) => a.host === host).length }) : said ?? { error: "host-unavailable" };
     },
+    readHostArtifactsManifestFn: async ({ host, jobId }) => (manifests[jobId] ? { manifest: manifests[jobId] } : { error: "host-unavailable" }),
     artifactsWaitFn: async (ms) => { waits.push(ms); },
     nowFn: () => T0,
   });
   /** A run's folder as the collector leaves it. */
-  const put = (jobId, at, files, until = null) => {
+  const put = (jobId, at, files, until = null, over = {}) => {
     const run = join(dir, jobId);
     mkdirSync(join(run, "files"), { recursive: true });
     const listed = files.map((f) => ({ size: 5, sha256: "a".repeat(64), type: "text/plain", scrubbed: true, ...(typeof f === "string" ? { name: f } : f) }));
-    writeFileSync(join(run, "manifest.json"), JSON.stringify({ v: listed.some((f) => f.request) ? 2 : 1, jobId, createdAt: iso(at), keepUntil: until, files: listed, dropped: {} }));
+    writeFileSync(join(run, "manifest.json"), JSON.stringify({ v: listed.some((f) => f.request) ? 2 : 1, jobId, createdAt: iso(at), keepUntil: until, files: listed, dropped: {}, ...over }));
     return run;
   };
   return { reader, put, dir, asked, waits };
@@ -105,11 +106,11 @@ test("the pages behind the first hold every file once, and two hosts' files the 
 test("each host that gave no list is named with why, and one that is busy is asked again", async () => {
   const d = deployment({ live: ["mini1", "a", "b", "c", "d", "e"], answers: {
     a: { error: "host-unavailable" }, b: { error: "host-busy" }, c: { error: "host-earlier" }, d: { error: "artifacts-unreadable" },
-    e: ({ n }) => (n === 1 ? { error: "host-busy" } : listOf([entry("gh-9", T0)], { cut: true, unread: 2 })),
+    e: ({ n }) => (n === 1 ? { error: "host-busy" } : listOf([entry("gh-9", T0)], { cut: "any", unread: 2 })),
   } });
   const got = await d.reader.keptFiles();
   assert.deepEqual(got.hosts.map((h) => [h.name, h.state, h.why ?? null]), [["mini1", "read", null], ["a", "unread", "no-answer"], ["b", "unread", "busy"], ["c", "unread", "earlier"], ["d", "unread", "unreadable"], ["e", "read", null]]);
-  assert.deepEqual([got.hosts[5].cut, got.hosts[5].unread], [true, 2]);
+  assert.deepEqual([got.hosts[5].cut, got.hosts[5].unread], ["any", 2]);
   assert.deepEqual(named(got), ["e:gh-9/a.txt"]);
   assert.equal(d.asked.filter((a) => a.host === "b").length, HOST_ARTIFACT_BUSY_WAITS_MS.length + 1);
   // This host's own store: a file where its folder should be is unread, a folder not made yet keeps nothing.
@@ -196,6 +197,89 @@ test("who asks is what the reader is told, and an operator's file never reaches 
   assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wkl")), ["p-wkl-list", "p-wkl-hosts"]);
 });
 
+test("nothing is kept is never said where request files were not asked for: a viewer and an operator's fleet chat read one sentence, whether or not there are any", async () => {
+  const mark = { name: "secret-plan.png", type: "image/png", request: true };
+  const d = deployment({ live: ["mini1"] });
+  const none = deployment({ live: ["mini1"] });
+  d.put("gh-1", T0, [mark]);
+  const lists = [await d.reader.keptFiles(), await none.reader.keptFiles()];
+  assert.deepEqual(lists[0], lists[1], "the lists themselves are one and the same");
+  assert.deepEqual([lists[0].requestFiles, (await d.reader.keptFiles({ operator: true })).requestFiles], [false, true]);
+  for (const [query, whole, shown] of [["", KEPT_WORDS.empty, KEPT_WORDS.emptyShown], [`before=${T0}&id=gh-1&name=a.txt`, KEPT_WORDS.emptyBehind, KEPT_WORDS.emptyShownBehind]]) {
+    for (const who of [{ role: "viewer" }, { role: "operator", chat: true }]) {
+      const page = await drawKept({ ...who, query, kept: lists[0] });
+      assert.equal(page, await drawKept({ ...who, query, kept: lists[1] }));
+      assert.ok(says(page, shown) && says(page, KEPT_WORDS.requests), JSON.stringify(who));
+      assert.ok(!says(page, whole) && !/nothing (older )?is kept/i.test(page), JSON.stringify(who));
+    }
+    const operator = await drawKept({ query, kept: { ...KEPT_WHOLE, entries: [] } });
+    assert.ok(says(operator, whole) && !says(operator, shown) && !says(operator, KEPT_WORDS.requests));
+  }
+  // Short of a host, the same holds of its own sentence; and a list with files says it too.
+  for (const who of [{ role: "viewer" }, { role: "operator", chat: true }]) {
+    const part = await drawKept({ ...who, kept: { ...KEPT_WHOLE, entries: [], stopped: ["gone"] } });
+    assert.ok(says(part, KEPT_WORDS.emptyShownPart) && !says(part, KEPT_WORDS.emptyPart));
+    assert.ok(says(await drawKept(who), KEPT_WORDS.requests), JSON.stringify(who));
+  }
+  // What the fleet chat is handed, by the page read itself.
+  const chat = JSON.stringify(await pageForChat({ path: "/runs/kept-pages" }, { pages: await import("../src/console/pages.mjs"), pageDeps: { now: () => NOW, env: {}, fleet: { parkedCount: async () => 0, keptFiles: d.reader.keptFiles } } }, { role: "operator", name: "ops" })).replaceAll("&#39;", "'");
+  assert.ok(chat.includes(KEPT_WORDS.emptyShown) && chat.includes(KEPT_WORDS.requests), chat.slice(0, 600));
+  assert.ok(!chat.includes("secret-plan") && !chat.includes(KEPT_WORDS.empty));
+});
+
+test("a host that stopped at a bound says which files can be missing: the oldest, or any where it did not look at every folder", async () => {
+  const page = (cut) => drawKept({ kept: { ...KEPT_WHOLE, hosts: [{ ...KEPT_WHOLE.hosts[0], cut }] } });
+  const older = await page("older");
+  assert.ok(says(older, "its oldest files may be missing here") && !says(older, "the newest too"));
+  const any = await page("any");
+  assert.ok(says(any, "any of its files may be missing here, the newest too") && !says(any, "oldest"));
+  assert.ok(!says(await page(false), "may be missing"));
+});
+
+test("Open leads to the file for each file of the list, for each role, when the run's record is gone: this host's store and another host's", async () => {
+  const mark = { name: "secret-plan.png", type: "image/png", request: true };
+  const mine = deployment({ live: ["mini1", "mini2"], answers: { mini2: listOf([entry("gh-far", T0 - MIN), entry("gh-far", T0 - MIN, { name: "far-plan.png", request: true })]) }, manifests: {
+    "gh-far": { v: 2, jobId: "gh-far", createdAt: iso(T0 - MIN), keepUntil: null, dropped: {}, files: [{ name: "a.txt", size: 5, sha256: "a".repeat(64), type: "text/plain", scrubbed: true }, { name: "far-plan.png", size: 5, sha256: "b".repeat(64), type: "image/png", scrubbed: false, request: true }] },
+  } });
+  mine.put("gh-near", T0, ["a.txt", mark]);
+  // Every file of a run whose request could not be read is marked, so the mark alone tells who may open it.
+  mine.put("gh-all", T0 - 2 * MIN, [{ ...mark, name: "x.png" }], null, { requestUnread: true });
+  // As `runById` answers: a run nothing holds, and one whose record the host the link names cannot give.
+  const runById = async (id) => (id === "gh-far" ? { unreadable: "the host could not provide this run's record" } : { missing: true });
+  const deps = { now: () => T0, env: {}, fleet: { ...mine.reader, runById }, artifactSettings: () => ({ renderHtml: true, scripts: true }), selfHost: () => "mini1", pins: { read: async () => ({ pins: [], unreadable: 0 }) } };
+  const open = async (role, query) => {
+    const data = await loadPageData("artifact", query, deps, { role });
+    const page = String((await renderPage("artifact", { session: { id: `s-${role}`, name: role, role }, query, data, readOnly: false })).html);
+    return { entry: data.artifactEntry, page };
+  };
+  const listed = {};
+  for (const role of ["operator", "viewer"]) {
+    const { entries } = await mine.reader.keptFiles({ operator: role === "operator" });
+    listed[role] = entries.map((e) => `${e.run}/${e.name}`);
+    for (const e of entries) {
+      const { entry: got, page } = await open(role, { id: e.run, name: e.name, host: e.host === "mini1" ? null : e.host });
+      assert.deepEqual([got.state, got.host, got.record], ["kept", e.host, e.run === "gh-far" ? "unread" : "gone"], `${role} ${e.run}/${e.name}`);
+      assert.ok(!page.includes("No run with this id is kept"));
+      assert.doesNotMatch(page, /action="[^"]*artifact-pin|\bartifact-pin\b/, "a pin is put by the run's record");
+      assert.equal(says(page, "a run whose record is no longer kept"), e.run !== "gh-far");
+      if (role === "viewer") assert.ok(!page.includes("plan.png"), "no word of the file its request named");
+    }
+  }
+  assert.deepEqual(listed.operator, ["gh-near/a.txt", "gh-near/secret-plan.png", "gh-far/a.txt", "gh-far/far-plan.png", "gh-all/x.png"]);
+  assert.deepEqual(listed.viewer, ["gh-near/a.txt", "gh-far/a.txt"]);
+  // What the viewer's list leaves out, the page refuses: the same rule, by the same mark.
+  for (const query of [{ id: "gh-near", name: "secret-plan.png", host: null }, { id: "gh-far", name: "far-plan.png", host: "mini2" }, { id: "gh-all", name: "x.png", host: null }]) {
+    const { entry: got, page } = await open("viewer", query);
+    assert.equal(got.state, "operators", query.id);
+    assert.ok(says(page, "only an operator opens"));
+  }
+  // An id nobody kept is still that; a host that does not answer is not known, and never "no longer kept".
+  assert.equal((await open("viewer", { id: "gh-none", name: "a.txt", host: null })).entry.state, "no-run");
+  const silent = await open("viewer", { id: "gh-none", name: "a.txt", host: "mini2" });
+  assert.equal(silent.entry.state, "elsewhere");
+  assert.ok(says(silent.page, "Not known: no record of this run is kept, and mini2 did not answer in time") && !silent.page.includes("No longer kept:"));
+});
+
 test("a name is text: what a host or a manifest calls itself never becomes markup or an address of its own", async () => {
   // The reader holds each to its charset; the page still escapes what it is handed.
   const evil = '"><img src=x onerror=alert(1)>';
@@ -215,7 +299,7 @@ test("nothing is kept is said only where every host was read whole", async () =>
   const none = (over) => drawKept({ kept: { ...KEPT_WHOLE, entries: [], ...over } });
   const host = (over) => [{ ...KEPT_WHOLE.hosts[0], ...over }];
   assert.ok(says(await none({}), KEPT_WORDS.empty));
-  for (const over of [{ hosts: host({ cut: true }) }, { hosts: host({ unread: 1 }) }, { hosts: [{ name: "mini1", self: true, state: "unread", why: "busy" }] }, { stopped: ["gone"] }, { registry: "unread" }, { registry: "partial" }]) {
+  for (const over of [{ hosts: host({ cut: "older" }) }, { hosts: host({ cut: "any" }) }, { hosts: host({ unread: 1 }) }, { hosts: [{ name: "mini1", self: true, state: "unread", why: "busy" }] }, { stopped: ["gone"] }, { registry: "unread" }, { registry: "partial" }]) {
     const page = await none(over);
     assert.ok(!says(page, KEPT_WORDS.empty), JSON.stringify(over));
     assert.ok(says(page, KEPT_WORDS.emptyPart), JSON.stringify(over));

@@ -71,8 +71,11 @@ export const ARTIFACT_DRAW = Object.freeze({
   "artifact-readonly.operator": () => draw("resident=triage&name=decisions.html&host=mini2", { readOnly: true, pins: pinned({ role: "resident", who: "triage" }) }),
   "artifact-download.operator": () => draw("id=gh-9575&name=trace.zip", { pins: { unread: "ETIMEDOUT" }, artifacts: { ...WITH_REQUEST, requestFiles: [], files: [...RUN_FILES, { name: "trace.zip", size: 4_096, type: "application/octet-stream", sha256: "e".repeat(64), scrubbed: false }] } }),
   // A run nothing keeps a record of, a read that failed, and names with nowhere to break, more of them than are listed.
-  "artifact-no-run.operator": () => draw("id=gh-0000&name=report.html", { run: { missing: true } }),
-  "artifact-unread.viewer": () => draw("id=gh-9575&name=report.html", { role: "viewer", run: { unreadable: true } }),
+  "artifact-no-run.operator": () => draw("id=gh-0000&name=report.html", { run: { missing: true }, artifacts: { state: "expired", counts: {} } }),
+  // Files that outlived their run's record, on this host and on one that does not answer.
+  "artifact-no-record.operator": () => draw("id=gh-9575&name=report.html", { run: { missing: true }, artifacts: { ...WITH_REQUEST, files: [...RUN_FILES, ...Array.from({ length: 6 }, (_, i) => ({ name: `step-${i + 1}.png`, size: 20_480, type: "image/png", sha256: "f".repeat(64), scrubbed: false }))] } }),
+  "artifact-no-record-away.viewer": () => draw("id=gh-9575&name=report.html&host=mini2", { role: "viewer", run: { missing: true }, artifacts: { state: "elsewhere", host: "mini2", why: "not-running" } }),
+  "artifact-unread.viewer": () => draw("id=gh-9575&name=report.html", { role: "viewer", run: { unreadable: true }, artifacts: { state: "unreadable", counts: {} } }),
   "artifact-long-names.operator": () => draw(`id=gh-9575&name=${LONG_NAME}`, { artifacts: { ...WITH_REQUEST, requestFiles: [], files: Array.from({ length: 11 }, (_, i) => ({ name: i === 0 ? LONG_NAME : `${i}-${LONG_NAME.slice(3)}`, size: 9_216, type: "text/plain", sha256: "f".repeat(64), scrubbed: false })) } }),
   // The host that keeps the resident's pages is busy sending other files.
   "artifact-elsewhere.operator": () => draw("resident=triage&name=decisions.html&host=mini2", { pages: { state: "elsewhere", host: "mini2", why: "busy" } }),

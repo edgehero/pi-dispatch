@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c83dd31d6bc1ffaa4aa12d9b8ca2d9e3e256cec1bd1993f57cb59aec232d4a85";
+export const PULSE_CSS_SHA256 = "26118a7cfaa4558f2b4f6040cbe6b4d168de6de7782856a0e1b59150233ba68a";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1900,7 +1900,8 @@ input.cst-n { width: 76px; }
   .wt--runs .wr-took { grid-area: 4 / 3; text-align: right; }
   .wt--kept, .wt--kept tbody { display: block; }
   .wt--kept thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .wt--kept tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .wt--kept .wt__t, .wt--kept .wt__r, .wt--runs .wt__t, .wt--runs .wr-by .wt__r { min-width: 0; }  /* its place in the block bounds it: a floor of its own ran under the text beside it */
+  .wt--kept tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) fit-content(45%); gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
   .wt--kept td { display: block; padding: 0; border: 0; }
   .wt--kept td:first-child { grid-area: 1 / 1; }
   .wt--kept .kl-file { grid-area: 1 / 2; }

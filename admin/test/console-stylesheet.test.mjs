@@ -44,7 +44,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "c83dd31d6bc1ffaa4aa12d9b8ca2d9e3e256cec1bd1993f57cb59aec232d4a85", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "26118a7cfaa4558f2b4f6040cbe6b4d168de6de7782856a0e1b59150233ba68a", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -832,6 +832,10 @@ test("the Runs, Kept pages and kept page rules (issue #1360): the search pill's 
   assert.deepEqual([id.width, id["max-width"], id["white-space"], id["overflow-wrap"]], ["max-content", "12ch", "normal", "anywhere"]);
   for (const short of ["gh-e9a0", "gh-a91e", "cron:nightly"]) assert.ok(short.length <= 12, short);
   assert.ok("gh-1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6-r2".length <= 4 * 12);
+  // On a phone no cell keeps the floor it has in the table, and a host takes under half of its line: a long name of an always-on
+  // automation, or a long host, wraps in its own place instead of running under the text beside it.
+  assert.deepEqual(bundleRule(".wt--kept .wt__t, .wt--kept .wt__r, .wt--runs .wt__t, .wt--runs .wr-by .wt__r", { phone: true }), { "min-width": "0" });
+  assert.equal(bundleRule(".wt--kept tr", { phone: true })["grid-template-columns"], "22px minmax(0, 1fr) fit-content(45%)");
   for (const sel of [".wt--runs .wf-ptag", ".wf-lines li", ".wt--kept .code"]) assert.equal(bundleRule(sel)["overflow-wrap"], "anywhere", sel);
   // On a phone each run and each file is a block of its own whose every cell has its place: a cell with none would be put
   // wherever the grid had room.

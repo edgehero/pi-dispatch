@@ -63,8 +63,8 @@ test("the read: a run's file by its manifest entry once the record is read, a re
   const remote = await load({ id: "gh-9575", name: "after.png", host: null }, fleetOf({ artifacts: { state: "kept", counts: RECORD.artifacts, files: FILES, dropped: {}, keepUntil: null, host: "mini2" } }));
   assert.deepEqual([remote.artifactEntry.state, remote.artifactEntry.host, remote.artifactEntry.remote], ["kept", "mini2", true]);
   assert.deepEqual((await load({ id: "gh-9575", name: "gone.txt", host: null })).artifactEntry, { state: "missing", host: null });
-  assert.deepEqual((await load({ id: "gh-1", name: "a.txt", host: null }, fleetOf({ run: { missing: true } }))).artifactEntry, { state: "no-run" });
-  assert.deepEqual((await load({ id: "gh-1", name: "a.txt", host: null }, fleetOf({ run: { unreadable: true } }))).artifactEntry, { state: "unread" });
+  assert.deepEqual((await load({ id: "gh-1", name: "a.txt", host: null }, fleetOf({ run: { missing: true }, artifacts: { state: "expired", counts: {} } }))).artifactEntry, { state: "no-run" });
+  assert.deepEqual((await load({ id: "gh-1", name: "a.txt", host: null }, fleetOf({ run: { unreadable: true }, artifacts: { state: "expired", counts: {} } }))).artifactEntry, { state: "unread" });
   assert.deepEqual((await load({ id: "gh-9575", name: "a.txt", host: null }, fleetOf({ artifacts: { state: "expired", counts: {}, host: "mini2" } }))).artifactEntry, { state: "expired", host: "mini2" });
   assert.deepEqual((await load({ id: "gh-9575", name: "a.txt", host: null }, fleetOf({ artifacts: { state: "elsewhere", counts: {}, host: "mini2", why: "busy" } }))).artifactEntry, { state: "elsewhere", host: "mini2", why: "busy" });
   assert.deepEqual((await load({ id: "gh-9575", name: "a.txt", host: null }, fleetOf({ artifacts: { state: "unreadable", counts: {} } }))).artifactEntry, { state: "unread" });

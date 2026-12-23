@@ -6078,7 +6078,7 @@ export function createFleetReader(
     const answers = await Promise.all([own(), ...others.map(theirs)]);
     const hosts = names.map((name, i) => {
       const { list, why } = answers[i];
-      return { name, self: i === 0, ...(list ? { state: "read", cut: list.cut === true, unread: list.unread } : { state: "unread", why }) };
+      return { name, self: i === 0, ...(list ? { state: "read", cut: list.cut, unread: list.unread } : { state: "unread", why }) };
     });
     // Each host sent its own first page behind the cursor, so the first page of them all is in what they sent.
     const all = answers.flatMap(({ list }, i) => (list ? list.entries.filter((e) => operator || e.request !== true).map((e) => ({ ...e, host: names[i] })) : []));
@@ -6097,6 +6097,7 @@ export function createFleetReader(
       stopped = [...new Set((w?.runs ?? []).filter((r) => (recordedArtifacts(r?.artifacts)?.kept ?? 0) > 0).map((r) => r.host))].filter((h) => typeof h === "string" && WORKER_NAME_RE.test(h) && !names.includes(h)).sort((a, b) => a.localeCompare(b));
     } catch { /* the page's fixed sentence says that a host not running is not asked */ }
     return {
+      requestFiles: operator,
       entries,
       next: more && last ? { at: last.at, ...(Object.hasOwn(last, "run") ? { run: last.run } : { resident: last.resident }), name: last.name } : null,
       hosts,
@@ -8211,12 +8212,14 @@ export function createFleetReader(
     artifacts: keptFilesOf,
     // One page of every file the deployment's hosts keep, newest first (issue #1271, the Kept pages list), at most
     // `KEPT_FILES_PAGE` behind `after` (`{ at, run | resident, name }`): this host's store read here, every other host the live
-    // registry names asked over its artifacts channel, all of them at once. `{ entries, next, hosts, stopped, registry }`:
+    // registry names asked over its artifacts channel, all of them at once. `{ requestFiles, entries, next, hosts, stopped,
+    // registry }`:
+    //   - `requestFiles`, whether the files a request named were asked for: without them, what is not here may still be kept;
     //   - `entries`, each as the channel sends it with `host`, the host that answered, never one the entry says itself;
     //   - `next`, the cursor of the page behind it, or null;
-    //   - `hosts`, every host that was to be read, this one first: `state` `read`, with `cut` (it keeps more than it looks
-    //     through) and `unread` (folders it could not read), or `unread` with `why`: `no-answer`, `busy`, `earlier` (a release
-    //     from before the list), `unreadable` or `not-asked` (past `KEPT_FILES_HOSTS_MAX`);
+    //   - `hosts`, every host that was to be read, this one first: `state` `read`, with `cut` (it keeps more than it reads:
+    //     `older`, or `any` where it did not look at every folder) and `unread` (folders it could not read), or `unread` with
+    //     `why`: `no-answer`, `busy`, `earlier` (a release from before the list), `unreadable` or `not-asked` (past `KEPT_FILES_HOSTS_MAX`);
     //   - `stopped`, hosts whose runs kept files lately and that the registry does not name now;
     //   - `registry`, `read`, `partial` (a row not read and not named) or `unread`: which hosts there are is then not known.
     // The files a request named (issue #1405) only where `operator` is true. `{ unreadable: true }` where the read itself

@@ -40,7 +40,6 @@ import { runModelWhereText } from "../../pool-cost-words.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 import { pageMarks, projectSlot, runMark, slotOf } from "./overview.mjs";
 import { wfCard } from "./home.mjs";
-import { ZERO_TOUCH_WORDS } from "./zero-touch.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
 
@@ -524,6 +523,7 @@ export const RUNS_ASIDE_WORDS = Object.freeze({
   deliveredWaits: "Waits for #1308",
   deliveredText: "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task's own page says what became of its pull request.",
   asks: "Questions runs keep asking",
+  viewer: "The questions runs keep asking are for operators. Rates, causes, streaks and fixes are under",
   draftWaits: "Waits for #1314",
   draftText: "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.",
   note: "Groups show a name, counts and run links, never the question text: read that on a run's page. Each question of a set counts on its own.",
@@ -564,7 +564,7 @@ export function runsAsksModel(view) {
 export function runsAsks(view) {
   const W = RUNS_ASIDE_WORDS;
   const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
-  if (view.role !== "operator") return wfCard({ title: W.asks, sub: "for operators", body: line(ZERO_TOUCH_WORDS.viewer) });
+  if (view.role !== "operator") return wfCard({ title: W.asks, sub: "for operators", body: html`<p class="wf-sys__l">${W.viewer} <a class="link" href="${hrefOf("zero-touch")}">Zero touch</a>.</p>` });
   const m = runsAsksModel(view);
   const link = html`<a class="link" href="${`${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`}">Zero touch</a>`;
   const rows = m.groups.map((g) => html`<li><div class="wzt-q__h"><span><b>${g.name ?? "Similar questions, not named yet"}</b><small>${g.repo ?? g.project ?? "Repository not known"} · ${plural(g.asked.runs, "run")}, ${plural(g.asked.questions, "question")}${g.status === "fixed" ? " · a fix is in" : ""}</small></span></div><p>${g.asked.runIds.map((id, i) => html`${i > 0 ? " " : null}<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`)}${g.asked.runs > g.asked.runIds.length ? ` and ${count(g.asked.runs - g.asked.runIds.length)} more` : null}</p></li>`);

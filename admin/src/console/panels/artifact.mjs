@@ -86,6 +86,13 @@ function elsewhereText(host, why) {
   return `${where} did not answer in time, or runs an earlier version that cannot send files; reload to ask again.`;
 }
 
+/** The same where no record says that the run kept a file: only the link does, so nothing is promised. */
+function recordlessText(e) {
+  const where = e.host ?? "the host the link names";
+  const why = { "not-running": "is not running now", busy: "is busy sending other files" }[e.why] ?? "did not answer in time, or runs an earlier version that cannot send files";
+  return `Not known: ${e.record === "gone" ? "no record of this run is kept" : "this run's record could not be read"}, and ${where} ${why}. Reload to ask again.`;
+}
+
 /** Why there is no file to show, in a sentence, or null for one that is kept. */
 function whyNotText(e, subject) {
   if (e === null || !ARTIFACT_PAGE_STATES.includes(e.state) || e.state === "unread") return "Not known: this file could not be read on this load; reload to ask again.";
@@ -93,7 +100,7 @@ function whyNotText(e, subject) {
   if (e.state === "missing") return `No longer kept: ${e.host ?? "this host"} keeps no file of this name for ${subject.resident ?? subject.id}.`;
   if (e.state === "expired") return `No longer kept: ${e.host ?? "this host"} removed this run's files after its retention (PI_ARTIFACTS_RETENTION_DAYS).`;
   if (e.state === "operators") return e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT;
-  if (e.state === "elsewhere") return elsewhereText(e.host, e.why);
+  if (e.state === "elsewhere") return e.record === undefined ? elsewhereText(e.host, e.why) : recordlessText(e);
   return null;
 }
 
@@ -145,7 +152,7 @@ function besideHtml(e, subject, host, now) {
   };
   const said = (f) => html`${artifactSizeText(f.size)}${times(f)}${f.request !== true ? "" : e.requestUnread === true ? ", operators only" : ", named by its request: operators only"}`;
   const more = files.length - ARTIFACT_BESIDE_MAX;
-  const all = subject.resident !== undefined ? hrefOf("resident", { name: subject.resident }) : `/run?id=${encodeURIComponent(subject.id)}`;
+  const all = subject.resident !== undefined ? hrefOf("resident", { name: subject.resident }) : e.record === "gone" ? hrefOf("kept-pages") : `/run?id=${encodeURIComponent(subject.id)}`;
   return html`<h3 class="wf-h3">Kept with it</h3><ul class="wf-next">${files.slice(0, ARTIFACT_BESIDE_MAX).map((f) => html`<li>${ui.icon(glyph(f), { size: "sm" })}<span><a class="link" href="${artifactPageHref(subject, f.name, host)}">${f.name}</a><small>${said(f)}</small></span></li>`)}</ul>${more > 0 ? html`<p class="wf-sys__l"><a class="link" href="${all}">${count(more)} more ${more === 1 ? "file" : "files"}</a></p>` : null}`;
 }
 
@@ -158,8 +165,9 @@ function pinOf(view, e) {
   const read = view.data?.pins;
   if (!read || read.unread || !Array.isArray(read.pins)) return { words: "not known: the pins could not be read", control: null };
   const pin = read.pins.find((p) => p.id === id) ?? null;
-  if (pin === null) return { words: "no", control: pinControl(view, where) };
-  return { words: `${pinnedBy(pin)}, on every console's Home`, control: canAct(view) ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin from Home", kind: ["sm", "ghost"], icon: "minus" }) : null };
+  // A pin is put by the run's record (pin-actions.mjs), so a file whose run has none any more offers no Pin.
+  if (pin === null) return e.record === undefined ? { words: "no", control: pinControl(view, where) } : { words: "no: a pin needs its run's record", control: null };
+  return { words: `${pinnedBy(pin)}, on every console's Home`, control: canAct(view) ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin from Home", kind: ["sm"], icon: "pie" }) : null };
 }
 
 const MODE_WORDS = Object.freeze({ scripts: "scripts on", drawn: "scripts off", text: "HTML off, shown as its text" });
@@ -171,7 +179,7 @@ export function artifactSide(view) {
   const kept = e?.state === "kept";
   const subject = subjectOf(q);
   const run = subject.resident === undefined;
-  const whose = run ? html`<span><a class="link code" href="${`/run?id=${encodeURIComponent(q.id ?? "")}`}">${q.id}</a>, a run</span>` : html`<span><a class="link" href="${hrefOf("resident", { name: subject.resident })}">${subject.resident}</a>, always on</span>`;
+  const whose = run && e?.record === "gone" ? html`<span><span class="code">${q.id}</span>, a run whose record is no longer kept</span>` : run ? html`<span><a class="link code" href="${`/run?id=${encodeURIComponent(q.id ?? "")}`}">${q.id}</a>, a run</span>` : html`<span><a class="link" href="${hrefOf("resident", { name: subject.resident })}">${subject.resident}</a>, always on</span>`;
   const host = e?.host ?? q.host ?? null;
   const changed = kept && typeof e.changedAt === "string" ? Date.parse(e.changedAt) : NaN;
   const until = !kept ? null : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? exactTimeHtml(Date.parse(e.keepUntil)) : run ? "no end set" : "while it is there";
