@@ -18120,7 +18120,7 @@ unreadable evidence remains unknown, and all bounds are named rather than hiding
 
 - **Sandbox paths (#771)**: Operators may see explicitly configured deployment and executable paths in Fleet sandbox mapping editors/exports and constructed terminal command boxes. This exception exists so the person can inspect exactly what Enter will run. It does not admit paths to viewer output, unrelated page regions, telemetry or audit rows.
 
-- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs`. Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status. Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
+- **Extension (#771)**: `outLink`'s HTTP(S)-only rule has one checked exception: the canonical opener URL from `opener-protocol.mjs` (since #1360 with at most one checked port). Generic custom schemes remain refused. The Sandboxes tab and all sandbox commands, links, preparation results and live-shell observations are operator-only across pages, panels, APIs and streams. The console only reads publications and submits confirmed requests; it never invokes a runtime or starts a shell. Shared commands serve Run, Host, Trigger and Sandboxes pages. The visual system remains generator-first, with a SandboxesScreen ledger and Built status (WorkSandboxes since #1360). Its WebSocket rejection remains in force; the separate-origin gateway exception is recorded below.
 
 - **Adopted gateway exception (#754, decision before implementation)**: `OQ-050` admits the separate process in
   `DES-SANDBOX-GATEWAY-ATTACH-ONLY`. The console may own a person-only launch intent, same-token step-up and bounded
@@ -20135,6 +20135,15 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
     names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
+    stylesheet alone (`sandbox-css.mjs` is gone). WHAT CAN BE DONE WITH A WORKSPACE STANDS IN ONE PLACE, the card its row opens
+    (`?id=&host=`): the old page had a picker, and drew each workspace's command and pin in its row as well. The list keeps the
+    one act a row is for. A ROW A SHELL STANDS ON SAYS ATTACH, since a second open is refused by the host. THE PORT IS LEFT OUT OF
+    THE LIVE DATA'S KEY (`dataQueryOf`): it chooses what is said of a workspace that is read already. The page the browser
+    gateway sends a person to draws its shells first and wide (`SANDBOX_CHOOSE_LAYOUT`). Departures from the card: Host for the
+    card's machine; the kept list names no task, since a host publishes none, and the opened workspace takes it from its run's
+    record. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
+    Valkey reads, for a word the record holds.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
     draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
@@ -23654,6 +23663,27 @@ file is the last problem, after every one the card orders. No golden draws it: t
   `INT-SANDBOX-SESSIONS-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `OQ-050`.
 
 ## DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL
+
+- **A port in the link (AMENDED 2026-12-23, #1360).** The link gains one optional field, `publish`, on the open verb. It is a
+  NUMBER AND NEVER AN ARGUMENT: `worker/src/sandbox-publish.mjs` reads a port or two, gives the one way to write them, and is
+  the single rule the console, the opener's builder, the opener's parser and the host's CLI each apply. A field holding
+  `80 --network host`, an address, a range or a protocol is no port there, so nothing of what was typed reaches an argv but the
+  digits the rule wrote. THE PARSER HOLDS THE WHOLE LINK TO ONE SHAPE and to the bytes the builder would write, so a second
+  `publish`, one on attach, `03000` or another field refuses the link. That is also why an earlier opener cannot drop the port
+  and open without it: its pattern ends after the host. Checked against v5.8.1's own pattern. It then opens no terminal; on
+  Linux, where the desktop runs the handler with no window, nothing is seen, so the page and the upgrade notes say to install the
+  opener again rather than that it will say so.
+  - **The console decides on what the host published, and not known is a no** (`admin/src/sandbox-port.mjs`): a link that the
+    host would refuse is not drawn, and the reason stands where the port was typed. It cannot see whether a port is taken, or the
+    policy a prepared workspace was prepared under, and says that the host checks them.
+  - **The host asks whether the port is taken** by listening on `127.0.0.1` at it for a moment (`hostPortInUse`), before a pin or a
+    container; only "address in use" is a yes, and any other failure leaves the answer to the runtime. Measured on macOS: a
+    listener on `127.0.0.1` is seen, one on every address is not, since macOS lets both stand. Not measured on Linux.
+  - REJECTED: the port as a preview the server writes down, since the preview then needs a record of what is only a link; a
+    link that opens at once from the field, which leaves no place to say whose `127.0.0.1` it is; publishing on a shell that is
+    open, which no runtime can do; a switch that turns the egress policy off for one shell, which would be a way round it from a
+    browser; and the console carrying the port to the person's computer, which would put it on the path of what the shell
+    serves. An SSH forward is the person's own, so the page gives its command.
 
 - **As built (#771)**: The per-user opener imports a versioned Fleet mapping into a protected local file. The scheme handler validates before opening a terminal helper. That helper shows the full argv and waits for Enter, then spawns the constructed argv; it does not evaluate shell input. SSH uses absolute Node/CLI paths and explicit deployment loading. A separate `pi-sandbox-prepare@<host>` BullMQ control worker reuses lock/retry machinery but never enters paid `pi-jobs` processing, run history or budget/slot ledgers. Prepared IDs reconcile against immutable request/manifest fingerprints. The session monitor binds lease and End to a nonce and immutable runtime container ID, survives detach and owns eventual guarded network cleanup. Existing host telemetry supplies one cached inventory projection, additionally published with a bounded lifetime for offline-host evidence. No new zero-touch cause is introduced.
 
@@ -28218,3 +28248,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": what a list over 100,000 folders was measured to take, by both who measured and under which conditions; that a list ends in time, and what a disk that never answers costs; a time still to come; a link is about the host it names; Back without a record. **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: the file route's order, the named host in place of this host's store first. |
 | 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
+| 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, NEW bullet "A port in the link": one rule for a port on every side, the link held to one shape, why an earlier opener cannot open without it, the host's question whether the port is taken and what that was measured to see, and what was rejected. **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Sandboxes from its card", and the opener's exception names the port. **UNCHANGED, checked**: `DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-SANDBOX-GATEWAY-ATTACH-ONLY` (neither opens nor publishes differently). |

@@ -2931,6 +2931,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
+  what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
+  live where the terminal targets' own read failed, which the page now says beside how a sandbox opens.
+
 - **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
   WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
   (`p-wrs-delivered`: a tile naming #1308 and no number) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
@@ -3930,7 +3934,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/src/loaded-words.mjs` (`DES-OPERATOR-CONSOLE`) and from the record's `loaded` (`INT-RUN-HISTORY-FILE-CONTRACT`),
   never from today's triggers file, because a host's overlay, its staged packages and the repository each change on their
   own: the run page's Loaded card and outcome banner ((c)), the Runs list and Only problems ((b1), (b5)), a project's
-  What its runs load ((g7)) and, here, Sandboxes' What opens. **What opens** gains a row, pi and what it loads, a sentence
+  What its runs load ((g7)) and, here, Sandboxes' What opens (What is in the shell since #1360). **What opens** gains a row, pi and what it loads, a sentence
   in one column. It says first that a shell has no overlay: `worker/src/sandbox.mjs` mounts no `/opt/pi-global`, so pi
   started there loads only the workspace's own `.pi/`, and a line that led with what the run loaded would promise tools
   the shell does not have. Then what the run itself loaded, linked to it, from its record (`sandboxRunLine`), or that
@@ -12232,6 +12236,35 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-SANDBOX-FROM-THE-CONSOLE
 
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card, and a port from the console.** `/runs/sandboxes` shall be drawn as the
+  WorkSandboxes card draws it, live and for operators alone, in five panels: the workspace that was opened (`p-wsb-one`),
+  every kept one (`p-wsb-kept`), a fresh one (`p-wsb-fresh`), the shells open now (`p-wsb-open`) and how one opens
+  (`p-wsb-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
+  host: an address that names only the id, where two hosts keep one, opens neither and names both. A workspace a shell stands
+  on is attached to, never opened a second time; one past its window offers Pin and no opener link. "None is kept" is said
+  only where every host's list was read whole.
+  - **Publish a port.** An operator shall be able to name one port, or two as `host:container`, on an opened workspace, see
+    what it would do, and only then follow a link that opens the shell with it published. The port is bound to `127.0.0.1` of
+    the workspace's own host and to nothing else, and no field takes an address. The preview says whose `127.0.0.1` that is, and
+    where the host is reached by SSH the command that brings the port to the person's computer. The preview is an address
+    (`publish`), so any page can link to it: it draws a link and does nothing.
+  - **Refused, with the reason and with no link or command that carries the port**: what is not a port
+    (`canonicalPublish`); a host whose last publication does not say its egress policy is off, which counts not known, old and
+    unreadable as on; and a workspace a shell is open on, since a port is published only when a shell starts.
+  - **Each side refuses by itself.** The opener's link may carry `publish`, on the open verb alone, in the one way it is
+    written; the opener reads it again and refuses anything else, and an opener from before it refuses the longer link and
+    opens no terminal. The host's CLI reads it again, asks its own egress policy again and refuses a port something already
+    listens on at its `127.0.0.1` before it pins or starts anything (`publish-port-in-use`).
+  - The paused sandboxes of #1567 are not here: their place is a panel of their own after Open now, since nobody can open a shell
+    in one.
+  - **Acceptance**: `admin/test/console-sandboxes.test.mjs` (what is a port; each refusal and that no link or command on the
+    page carries one; the preview's link and its command; an address of one id on one host; Pin and End naming the exact
+    object; every panel empty for a viewer and an agent), `worker/test/opener.test.mjs` (the link's one form, a smuggled
+    argument, a second port, a port on attach, and a released opener's own pattern refusing it), `worker/test/sandbox.test.mjs`
+    and `sandbox-cli.test.mjs` (the policy, a port in use, nothing pinned or started), and
+    `.github/scripts/console-sandboxes-browser.mjs` (typed, previewed and refused in a real browser, with nothing asked of a
+    host).
+
 - **IMPLEMENTED (2026-11-02, #793)**: Operator-only `p-workspace` precedes run
   facts: completed try, failed reproduce, parked inspect before answering, unreopenable/swept/expired prepare,
   running steer, and nothing for a container never started. Current running/recovery and parked facts take
@@ -12249,7 +12282,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 - **Status**: **BUILT** (2026-10-30, issue #771). The CLI, worker control transport, opener and operator-only console
   implement the acceptance surface below. The design is `DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL`; the card is
-  `design/legacy/components/SandboxesScreen`.
+  `design/system/components/WorkSandboxes` since #1360 (`design/legacy/components/SandboxesScreen` before).
 - **Statement**: An operator shall be able to open, from the console, a kept run's sandbox and a sandbox prepared for
   a repository with no run, **in their own terminal**. The console itself neither starts a container nor opens a
   shell. It hands the command to an opener on the operator's computer, which types the command into a terminal and
@@ -12265,7 +12298,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **The opener.** `pi-dispatch opener install` registers a `pi-dispatch-open://` handler for the current user on
   the operator's computer.
   - A link carries a verb from a closed list, an id in the run-id charset or the prepared sandbox's `sb-` charset,
-    and a host name. It never carries a secret, a path or a command string. The verbs are:
+    and a host name, and to open a shell at most one checked port (#1360, above). It never carries a secret, a path or a command string. The verbs are:
     - open a kept sandbox;
     - attach to an open one. This types the command today's refusal of a second open already names
       (`docker attach pi-sandbox-<id>`, or `podman attach` on the podman venue).
@@ -15982,3 +16015,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1586, #1587, pause windows) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, Scope and Acceptance: a window over everything defers a dispatcher's decision and a workflow's step, which asked as a job with no scope and so were under none; and a window is on while its zone's clock shows a time inside it, also on the night that clock changes, where its end was up to an hour out. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a deferred decision holds and spends nothing), `REQ-DISPATCHERS` (a decision's and a step's own checks come before and after it as they did). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
+| 2026-12-23 (#1360, Sandboxes, and a port from the console) | **`REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**, NEW top bullet "Sandboxes from its card, and a port from the console", with its acceptance: five panels, a workspace is of an id and a host, a port typed and previewed before its link, what refuses it, and that the console, the opener and the host each refuse by themselves; "The opener" says the link may carry one port. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one bullet that points to it, and the pill where the terminal targets could not be read. **UNCHANGED, checked**: `REQ-RESURRECTABLE-SANDBOX` (a port was always bound to `127.0.0.1` and refused under an armed policy; both are as they were), `REQ-SANDBOX-BROWSER-GATEWAY` (its links, its chooser and who may use them), `REQ-CONSOLE-SECURITY` (nothing is written, and the page stays an operator's). |

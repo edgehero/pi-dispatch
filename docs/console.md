@@ -2891,7 +2891,7 @@ is what ran.
   same.
 - **A project's page**, in **What its runs load**: the last 7 days' records, and whether they differ from host to host
   ([One project](#one-project)).
-- **Sandboxes**, in **What opens** ([Opening a sandbox](#opening-a-sandbox)).
+- **Sandboxes**, in **What is in the shell** and **What pi can load in the shell** ([Opening a sandbox](#opening-a-sandbox)).
 - **`GET /api/run`**, as `run.loaded` and `run.outcomeNote` ([The state API](#the-state-api)).
 - **Which skills it used**, an operator's: the Loaded card's **Used** line names each skill whose file the agent read,
   with where it came from, the flow's marked. It says "none" when the job's runner said it read none, and "not known"
@@ -3822,12 +3822,20 @@ Two limits, so that you can judge them. A package has no lockfile, so its depend
 
 ### Opening a sandbox
 
-The **Sandboxes** tab under Runs (`/runs/sandboxes`) is for operators only. It shows kept workspaces from every host,
-the host and opening time of live shells, and a form to prepare a fresh workspace without a run. Viewers cannot open
-the tab, its event stream or the opener configuration export. Private inventory and shell registrations do not join
-`/api/state`.
+The **Sandboxes** tab under Runs (`/runs/sandboxes`) is for operators only. Viewers cannot open the tab, its event stream
+or the opener configuration export. Private inventory and shell registrations do not join `/api/state`. It has:
 
-**What opens** names the image and the workspace, and says what pi can load in the shell. A shell has no overlay, so
+- **Kept workspaces**: what every host still keeps, with whose it is, its host and venue, and until when. Each has **Open in
+  Terminal**, **Attach in Terminal** where a shell is open on it, or **Preview pin** where its window has passed. A list that
+  is old, cannot be read or is cut short is said by host, and "none" is said only where every list was read whole.
+- **One workspace**, when you click its name: its run and that run's task, its image, network and deadline, what is in the
+  shell, Pin, the command to copy, and **Publish a port**. Two hosts can keep a workspace of one id (a run tried again on
+  another host): an address that names only the id opens neither and asks which host you mean.
+- **A fresh one, without an attempt**: a clone prepared from nothing, below.
+- **Open now**: who opened each shell, on which host and when, who drives and watches it in the browser, Attach, and End.
+- **How it opens**: the opener with its install, how each host is reached, and the browser gateway.
+
+**What is in the shell** says what pi can load there. A shell has no overlay, so
 pi started there loads only the workspace's own `.pi/`, whatever the run loaded. The line says that first, then what the
 run itself loaded, from its record, linked to it, or that its record could not be read. It names pi's version from the run's
 record, or from the host where the sandbox's image is the one that host started on. A kept older image and a trigger's own
@@ -3843,10 +3851,23 @@ decided at its base commit ([What a run loaded](#what-a-run-loaded), and
 [what the host's publication says](global-pi-overlay.md#what-a-run-loaded-and-where-to-read-it)).
 
 On a desktop, **Open in Terminal** follows a credential-free `pi-dispatch-open://` link naming only an `open` or
-`attach` verb, workspace id and host. The locally installed opener checks its own approved host configuration and
+`attach` verb, workspace id and host, and to open a shell at most one port. The locally installed opener checks its own approved host configuration and
 opens a terminal with the command shown. **Nothing runs until you press Enter.** The copied command stays available;
 on a phone it is the opening route. Without JavaScript the commands stay selectable, and navigation and **Review
 settings** remain ordinary GET forms. Writes require JavaScript for Preview and Confirm.
+
+**Publish a port** reaches a server you start in the shell. Type a port on an opened workspace: `3000`, or `8080:3000` for
+port 3000 of the shell on port 8080 of the host. **Preview the port** opens nothing: it says where the port will answer, and
+offers **Open with port 3000** and the same command to copy. The port is always bound to `127.0.0.1` of the host that keeps
+the workspace, never to its network. That is that host's own `127.0.0.1`, not your browser's: where the host is reached by
+SSH, the preview gives the `ssh -N -L` command that brings the port to your computer.
+
+The page draws no link with a port, and says why, when what you typed is not a port, when a shell is open on the workspace
+already (a port is published only when a shell starts), and when the host's egress policy is on or the host has published no
+current settings. The policy is on by default, and a shell then joins a network that publishes nothing
+([Publishing a port](sandbox.md#publishing-a-port)). The console cannot see whether something on the host already uses the
+port, or which network a prepared workspace was prepared with: the host checks both, and your terminal says so and opens
+nothing.
 
 Set each host's terminal target on its Fleet host page: an SSH host or `user@host` (use an SSH config alias for a port),
 the worker account's absolute Node and CLI paths, the absolute deployment directory, and POSIX or PowerShell. The console stores this file at `PI_SANDBOX_HOSTS_FILE` or `<deployment>/sandbox-hosts.json`. The desktop opener uses its own private copy. Leave the
@@ -3856,8 +3877,7 @@ not supply a runtime executable or credential in the link. PowerShell commands a
 These operator command/configuration regions show absolute paths because they are part of the command being approved.
 
 Download the credential-free host configuration, inspect it, and register the opener on your computer. The command is
-folded below Open in Terminal ("Or on the host"), since it installs the handler on your own computer, which no host can
-do for you:
+folded under **Install the opener**, since it installs the handler on your own computer, which no host can do for you:
 
 ```sh
 pi-dispatch opener install --config sandbox-hosts.json

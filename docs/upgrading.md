@@ -449,6 +449,18 @@ frame a kept page runs in and what it may ask for.
 that runs an earlier worker is named on the page as one that cannot list what it keeps; its files still open from their run's
 page. An earlier console never asks for the list. Nothing new is stored in Valkey or on disk.
 
+### Sandboxes in the one layout, and a port from the console
+
+**Runs > Sandboxes** has its workspaces in one list, and each opens on a card of its own with everything that can be done with
+it (#1360, [Opening a sandbox](console.md#opening-a-sandbox)). Its address and every action are as they were, and a link to one
+of the old cards by its anchor lands on what took its part.
+
+New on it is **Publish a port**. To use it, **install the opener again on each computer you open sandboxes from**
+(`pi-dispatch opener install --config sandbox-hosts.json` with this release): an opener of an earlier release refuses a link
+with a port and opens no terminal, and may show nothing. Links without a port open with either. The host must run with its
+egress policy off, as `--publish` always needed. A host of this release also refuses a port that something there already
+uses, before it starts anything; an earlier one leaves that to docker or podman.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0

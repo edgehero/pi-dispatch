@@ -213,6 +213,18 @@ publish refusal even when the sandbox is already running or its job user cannot 
 does not take, because pinning happens just before the shell opens. Drop the flag, or set `PI_EGRESS=0`,
 and those speak for themselves again.
 
+**A host port that is taken is said, and nothing opens.** Before it pins or starts anything, the command asks whether
+something on this host already listens on `127.0.0.1` at that port, and refuses naming the port and how to give another. It
+asks that one address: a server that listens on every address of the host may leave `127.0.0.1` free (it does on macOS), and
+then docker or podman decides.
+
+**From the console** an operator types the port on a kept workspace's card under **Runs > Sandboxes** and sees what it would
+do before there is a link ([Opening a sandbox](console.md#opening-a-sandbox)). The console draws that link only where the host
+last said its egress policy is off. The opener on your computer checks the port again, and the host checks the port and its
+policy again. With `--deployment`, as every link from the console opens, the policy is the one in that deployment's `.env`:
+`PI_EGRESS=0` in your own shell does not change it. A prepared workspace opens with the network it was prepared with, so one
+prepared while the policy was on takes no port; prepare it again after turning the policy off.
+
 **Always bound to `127.0.0.1`.** An explicit bind address is refused rather than honoured — there is no
 flag that puts a container full of agent-written code on your LAN. Ports exist only while the sandbox
 does; nothing is published by a job container, ever.
@@ -450,7 +462,7 @@ so only Remove all reaches it. The console starts no sandbox.
 
 ## From the console
 
-Operators can select **Runs → Sandboxes**, or use **Open in Terminal** on a kept run. The console submits no shell command. A checked `pi-dispatch-open://` link opens a helper in your own terminal; it shows the complete command and waits for Enter. Cancel or close the helper to do nothing. The link contains a fixed verb, sandbox ID and host, never a command, path or credential.
+Operators can select **Runs → Sandboxes**, or use **Open in Terminal** on a kept run. The console submits no shell command. A checked `pi-dispatch-open://` link opens a helper in your own terminal; it shows the complete command and waits for Enter. Cancel or close the helper to do nothing. The link contains a fixed verb, sandbox ID and host, and to open a shell at most one checked port to publish, never a command, path or credential. The opener reads that port again and refuses a link whose port is not one number, or two as `host:shell`. An opener of an earlier release refuses a link with a port and opens no terminal, so it never opens the shell without the port. Install the opener again from this release to use one.
 
 Configure the host in Fleet with its SSH target, deployment directory and absolute Node/CLI paths. Export the mapping and explicitly install it on your computer (the console folds this command below Open in Terminal, since no host can install a handler on your computer for you):
 
