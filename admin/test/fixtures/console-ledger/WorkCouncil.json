@@ -1,7 +1,7 @@
 {
   "card": "WorkCouncil",
   "pr": 1240,
-  "words": "b45b42778204f67729d1192b9969bd040be1b965fe2d457ae31f8b6833eabf87",
+  "words": "901627324d7c5724a5562f282d73551b2d4996a5649eb32b71a3c52ac7d2d215",
   "elements": [
     {"el":"p-wco-request","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilRequest","golden":["panels/council.operator","panels/council.viewer"],"shows":["The request it judged","Priority","2 blocks, 2 choices, 3 details, 2 images, 3 links"],"reason":"api#131 opens its task, where it is answered; a run's and an automation's name wait for #1359 and #1360, so Started by names the run and the issue"},
     {"el":"p-wco-votes","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilVotes","golden":["panels/council.operator","panels/council.viewer","panels/council-voting.operator"],"shows":["3 members, 2 rounds","claude-opus-5-5"],"reason":"a choice stands in the request's own words, capital and all; a vote's cost has three decimals, since a tenth of a cent is much of one"},

@@ -1,7 +1,7 @@
 {
   "card": "WorkProjectSettings",
   "pr": 1309,
-  "words": "b1644334cdfc0ee4c68860dc594469c36c607e0db04f489afb82e3928608a3cb",
+  "words": "0ee7ef697c8e1df33c5e719edace0246812dab9ee0c176a9f5d6ab24457abb92",
   "elements": [
     {"el":"p-wps-defaults","kind":"panel","status":"new","as":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#projectDefaults","golden":["project.operator","project.viewer","panels/project-opted-out.operator"],"shows":"Defaults this project opts out of","reason":"built on today's project settings, in that page's card"},
     {"el":"Defaults this project opts out of: the relay, follow-ups, Draft a fix, the custom view snapshot, an agent switching merging back to shadow; on unless the project turns one off","kind":"readme","status":"new","panel":"p-proj-defaults","source":"admin/src/console/panels/project.mjs#PROJECT_DEFAULTS_WORDS","holds":"a few rounds a task","golden":["panels/project-opted-out.operator"],"shows":["Follow-ups","pi fixes its own failed checks and conflicts, a few rounds a task","aria-checked=\"false\""],"reason":"follow-ups alone: the relay (#1311), Draft a fix (#1314), the snapshot (#1329) and merging back to shadow (#1315) are no setting yet, and each adds its row when it is built"},

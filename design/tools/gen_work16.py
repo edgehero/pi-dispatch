@@ -52,8 +52,10 @@ def chain_page():
     rows = "".join(chain_row(*r) for r in [
         ("pi builds it", "The first run.", [("now", "step 3 of 5"), L, L, L, M]),
         ("pi has a question", "The question stands under the line. It uses no round.", [("you", "3 questions"), L, L, L, M]),
-        ("A test failed", "It goes back to pi, never to you. The same goes for a test that nobody ran.", [("now", "round 1 of 3"), ("back", "2 of 9 failed"), L, L, M]),
+        ("A test failed", "It goes back to pi, never to you. The same goes for a missing test.", [("now", "round 1 of 3"), ("back", "2 of 9 failed"), L, L, M]),
         ("The reviewer found something", "Back to pi, for those things alone.", [("now", "round 2 of 3"), ("done", "9 of 9 passed"), ("back", "1 thing"), L, M]),
+        ("A test for a person", "A To do under the line asks for it.", [("done", "once"), ("done", "9 of 9 passed"), ("you", "a test for a person"), ("skip", "nothing to decide"), M]),
+        ("Approved, with that test open", "Its merge grant left it to you.", [("done", "once"), ("done", "9 of 9 passed"), ("done", "a test for a person"), ("you", "a test for a person"), ("later", "by its merge grant")]),
         ("It waits in line", "It says what for, and since when.", [("now", "in line, 6m"), ("back", "2 of 9 failed"), L, L, M]),
         ("The rounds are used", "You are asked once how it should end (WorkQuestions).", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("you", "how should it end?"), M]),
         ("No tests and no review", "A step the repository or the automation does not have is dashed.", [("done", "once"), ("skip", "no checks here"), ("skip", "not switched on"), ("skip", "nothing to decide"), ("you", "yours, on GitHub")]),
@@ -226,11 +228,11 @@ README16 = {
                     "- **One line of five steps**, first on a task's page, in place of the line about its lane. Each step says one short thing: done, now, waits for you, sent it back, later, or dashed where nothing in it is needed.\n"
                     "- **Why it came back** is one sentence under it, with the rounds and what the task cost. The rounds themselves are folded.\n"
                     "- **You** is a step of its own and nearly always dashed. It lights up for a protected file, a gate, or how the task should end. A question stands at the step it came from.\n"
-                    "- **A failed or missing test goes back to pi**, never to a person.\n"
+                    "- **A failed or missing test goes back to pi**, never to a person. A test only a person can do stands at Review as `a test for a person`.\n"
                     "- **When something is yours**, the request stands right under the line, as on every task today.\n"
                     "- **An automation that holds a secret** (#1569): follow-ups go in a new run, without the earlier conversation. Off until a person switches it on. The run says so.\n"
                     "- **Its automation went while it waited** (#1542): the task did not start, nothing was spent, and one button starts it again.\n"
-                    "- **Every state**: pi builds it, pi has a question, a test failed, the reviewer found something, in line, the rounds are used, no tests and no review, merged, closed.",
+                    "- **Every state**: pi builds it, pi has a question, a test failed, the reviewer found something, a test for a person, in line, the rounds are used, no tests and no review, merged, closed.",
                     ["p-wtc-chain", "p-wtc-yours", "p-wtc-states", "p-wtc-words", "p-wtc-secret", "p-wtc-gone"],
                     "The work record of the item: its runs, the checks and the review of the newest commit, its rounds, the merge gate's word and what waits for a person (#1568). Whether a job's automation is still the one that queued it (#1542).",
                     "A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.\n\n"

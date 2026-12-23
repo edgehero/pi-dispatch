@@ -209,6 +209,7 @@ def projectsettings_page():
         ("Which word do our pages use for a customer: account or client?", "Account, everywhere", "30 Sep 09:39", "api-docs#88")])
     settled = wcard("Settled for the whole project", say("Later runs and reviews of every task here work by these answers. pi can&#39;t ask one of them again, unless it says what changed since.") +
                     f'<ul class="wq-check">{kept}</ul>', id_="p-wps-settled", sub="3 answers")
+    settled = settled.replace("</ul>", "</ul>" + note("What a new answer takes off is named before you confirm it: This replaces project api&#39;s answer, for the same question, or Project api&#39;s list is full, so its oldest goes."))
     network = wcard("Network", props([("Allows", "nothing beyond everyone&#39;s list"), ("Blocks", "nothing"), ("Refused today", "4 requests, from 2 hosts")]) +
                     acts(btn("Change on Fleet &gt; Network", "ghost", "chev-r")) + note("api&#39;s lists apply to all its automations and tasks; a block here wins over every allow (#1416)."), id_="p-wps-network")
     delete = wcard("Delete api", say("Refused while the scoped limit, the secret bundle api-test or an envelope floor names it. Remove those first.", "attention", "fix") +

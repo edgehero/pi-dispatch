@@ -254,8 +254,12 @@ def run_page():
         state_tile(None, "Its checks first", "The review waits until every check of the head has passed. A head whose checks fail is not reviewed: the checks go back to pi, and no review is paid for."),
         state_tile(None, "No checks on this repository", "It starts once the head has stayed the same for two looks."),
         state_tile("fix", "Not reviewed", "The review stopped at its $0.30 before it gave a verdict. That is no rejection: the pull request waits for a person, as with no review."),
-        state_tile(None, "Follow-ups are off", "A rejection and its findings stand here, and the pull request waits for a person."),
-        state_tile(None, "As a viewer", "Rejected, 3 findings, round 1 of 3. Never a key or a line of it."),
+        state_tile("fix", "Rejected, and it stays here", "A test the pipeline can run is missing; its follow-ups are off, so nothing goes back to pi. The pull request waits for a person, and nothing merges it by itself.", more=findings([("no-test", "No test holds the reset. <small>A test the pipeline can run is missing</small>")])),
+        state_tile("todo", "A test for a person", "Asked with a To do; the merge is yours, also once it is done.", more='<h3 class="wf-h3">Tests for a person · 1</h3>' + findings([("press-button", "Press the reset button for five seconds: the light should go green.")])),
+        state_tile("todo", "A test for a person, on an approved change", "Asked with a To do; no merge grant merges this change while it is open."),
+        state_tile("todo", "A test for a person, in its other words", "Asked once the rest is done. Or reported already, so the merge is yours. Or asked 3 times, so not again; but no To do could be left; and nobody asks for it: do it before you merge. Or not asked by this review, once a newer one followed."),
+        state_tile("fix", "A test for a person is still open", "The merge gate leaves the change to you. Its row The tests for a person are done says No: one is still open. Or it says Not known: not every test of this task is on record for this commit. Test the change yourself, then merge it."),
+        state_tile(None, "As a viewer", "Rejected, 3 findings, round 1 of 3. Never a key or a line of it. Of a test: 1 test for a person."),
         state_tile(None, "No review", "Its automation has none, so this panel is not drawn. <a class='link' href='#'>Add one on the automation</a>.")])}</div>""", id_="p-wr-review-states", sub="other tasks, drawn here")
     notes = ["the exports table and its query", "exports came back in insertion order", "sorted by created date, newest first",
              "214 passed", "#523, with 2 screenshots"]

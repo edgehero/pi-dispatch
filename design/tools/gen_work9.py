@@ -134,6 +134,7 @@ def todo_panel(id_="p-wny-todo"):
             ["Nobody reports it", "gone from Needs you after 30 days", "it closes as a question does, and starts nothing; one that waits for a day never closes before that day"],
             ["A comment on the forge", "nothing changes", "it does not settle a To do: the issue says where to report it"],
             ["For one person", "every operator&#39;s Needs you, with For sam on it", "any of them may report it; pi-dispatch sends no message to anyone about it, sam included"],
+            ["From a review", "its task: The review of #529 at 3f2a1c9 found a test that only a person can do, and nothing else to change", "Done says what it does for the merge: The merge of this change stays yours, or After that a merge grant may merge this change"],
             ["From an always-on automation", "in full on its page; a row and a card elsewhere", "the report reaches its inbox, and no run starts"],
             ["As a viewer", "Needs you: how many steps are done, and its day", "nothing of what to do, its cost or whom it is for, and no buttons or ticks"]]) +
         '<h3 class="wf-h3">As a viewer reads it</h3>' + f'<ul class="nys">{as_viewer(t)}</ul>' +

@@ -1586,6 +1586,7 @@ def task_states(id_="p-wt-states"):
                    btn("Choose how it ends", "", "chev-r")),
         state_tile("decide", "The same findings again", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it asks how the task should end (#1310). What it found is under the question.",
                    btn("Choose how it ends", "", "chev-r")),
+        state_tile("todo", "A test for a person", "web#521: a test for a person, asked with a To do; the merge is yours, also once it is done. On a card: a test for a person, reported, or a test for a person, nobody asked.", ""),
         state_tile("decide", "Its last round is over", "web#521: 1 finding is left on PR #529. Merge it on GitHub, or close the task. Nothing goes back to pi, and it does not ask again.", btn("Close this task", "")),
         state_tile("ready", "Merges as it is", "web#521: what its last review left became issues of their own. You merge it on GitHub.", ""),
         state_tile(None, "Closing", "pi-dispatch closes its pull request and its issue at the next look, without merging, with one comment that says so.", ""),

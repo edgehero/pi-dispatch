@@ -124,6 +124,7 @@ def questions_page():
         state_tile(None, "Done means, as a viewer", "3 lines. 2 of 3 were true at its last review. An operator reads them.", ""),
         state_tile("fix", "Its issue was not opened", "The forge did not take it, or gave no answer. The line stays under Done means and says so, and nobody asks twice.", ""),
         state_tile("decide", "At its limit", "One more round could pass the $6.00 this task may cost. Raise that under Follow-ups on its automation, and it goes on from there. Merge it now and Close this task stay.", ""),
+        state_tile(None, "Merge it now", "pi-dispatch opens an issue for each finding, and one for the open test for a person. You merge it on GitHub: pi-dispatch merges nothing for this.", ""),
         state_tile(None, "Its last round is asked for", "The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.", btn("Stop following", "ghost")),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
         state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
