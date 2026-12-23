@@ -1183,6 +1183,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	const refundLedgers = async (at) => {
 		try {
 			await releaseLedgers(redis, held, { now });
+			deps.noteRunSlot?.(false);
 			return true;
 		} catch (releaseError) {
 			log("budget_release_failed", { at, code: releaseError?.code ?? null });
@@ -3111,6 +3112,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 			slotCarried = claim === "carried";
 			slotOwnedByRun = true;
+		} else if ((await deps.hostRetrySlot?.()) === true) {
+			// Issue #1422: this attempt follows one its machine lost, whose container had started: that one's slot is still
+			// counted in every ledger it was reserved in, so the job is not counted twice.
+			slotCarried = true;
 		}
 		globalLedger = { scope: null, keyPrefix: null, caps, softHoldPct, reason: null };
 		let counted;
@@ -3123,6 +3128,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await refundLedgers("reserve-fault");
 			throw error;
 		}
+		if (counted.allowed) deps.noteRunSlot?.(true);
 		if (!counted.allowed) {
 			// Every ledger BEFORE the refusing one gives its slot back, last first: a ledger that did not issue the
 			// refusal gives back. Without this, an exhausted global window drains every arriving scope's and project's own

@@ -1175,6 +1175,23 @@ test("a NON-config throw after the reserve still keeps its slot and still throws
 	assert.equal(redis.decrCalls, 0, "an untagged throw releases nothing");
 });
 
+test("issue #1422: the attempt after one the machine lost goes on under its run slot, and says when it holds one of its own", async () => {
+	const held = [];
+	const { deps: d } = deps({ hostRetrySlot: async () => true, noteRunSlot: (on) => held.push(on) });
+	const result = await runJob(ghJob, d);
+	assert.equal(d.redis.incrCalls, 0, "the job is not counted twice");
+	assert.equal(result.budgetReserved, true, "the slot it carries is held");
+	const full = deps({ redis: fakeRedis(10), hostRetrySlot: async () => true });
+	assert.equal((await runJob(ghJob, full.deps)).outcome, "completed", "its slot is already in the full day");
+	const anew = deps({ redis: fakeRedis(10), hostRetrySlot: async () => false });
+	assert.equal((await runJob(ghJob, anew.deps)).reason, "over-budget", "one that holds none is counted, and the cap holds");
+	held.length = 0;
+	const never = deps({ noteRunSlot: (on) => held.push(on), runContainer: async () => { throw new InfraRetry("x", { reason: "container-never-started" }); } });
+	await assert.rejects(() => runJob(ghJob, never.deps));
+	assert.deepEqual(held, [true, false], "taken, then given back");
+	assert.equal(never.deps.redis.decrCalls, 1);
+});
+
 test("container-never-started (spawn fault) after reserving RELEASES the slot, still throws InfraRetry", async () => {
 	const redis = fakeRedis();
 	const { deps: d } = deps({

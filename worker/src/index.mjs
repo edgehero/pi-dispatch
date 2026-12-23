@@ -2605,6 +2605,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
 				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				// Issue #1422: whether this attempt goes on under the run slot of one the machine lost (host-outage.mjs).
+				...(deps?.hostRetrySlot ? { hostRetrySlot: () => deps.hostRetrySlot(job) } : {}),
+				...(deps?.noteRunSlot ? { noteRunSlot: (held) => void deps.noteRunSlot(job, held) } : {}),
 				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
 				// Issue #1308: the tip the run starts from, for its outcome. Handed the queue's own job, whose id and data name the run.
 				...(deps?.outcomes ? { noteOutcomeStart: () => void deps.outcomes.noteStart(job) } : {}),
@@ -3562,6 +3565,8 @@ export function makeLiveProcessors() {
 			}
 			return null;
 		},
+		/** The jobs whose processor runs in this process, each with the attempt it is: `[{ job, attempt }]`. */
+		list: () => [...active].map(([job, { attempt }]) => ({ job, attempt })),
 		cancel(job, reason) {
 			const entry = active.get(job);
 			if (!entry) return false;

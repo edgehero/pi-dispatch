@@ -417,6 +417,9 @@ export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired"
 // lands verbatim in the service log through the adapter's stdout fallthrough. The worker log already
 // holds the truncated reason on the job_failed line beside it.
 export const FAILED_COMMENT = "Failed: an error stopped this job and it will not be retried further. Ask the operator to check the worker log.";
+// Issue #1422: the machine's failure, not the task's (host-outage.mjs). No label, no retry and no operator is asked for: it
+// goes again by itself, once, and a second failure is an ordinary one with its own comment.
+export const HOST_FAULT_COMMENT = "Stopped by the machine it ran on, not by this task: Docker did not answer there, or its disk had no room. It goes back in line by itself, once, when the machine is well again.";
 // Issue #458 (PR #463 round 2): a job that never started because the podman venue's rootless network keeper did not
 // hold says so, since the generic line sends an operator to a log that only says the job failed. Fixed text keyed by
 // the fixed reason token, never the error's own words: a forge comment carries nothing a host read produced.
