@@ -556,12 +556,14 @@ export function noticesShort(report) {
 
 /**
  * The kept workspace Sandboxes was opened for (`sandboxPicked`, the id and host its query names), where the report
- * holds a row for it: the card that says what its run loaded is drawn for that row alone.
+ * holds one row for it: the card that says what its run loaded is drawn for that row alone. Two hosts' workspaces of one
+ * id draw neither (issue #1360), and a prepared one has no run to quote.
  */
 const pickedWorkspace = (d) => {
   const want = d.sandboxPicked;
   if (want === null || typeof want !== "object" || typeof want.id !== "string") return false;
-  return (Array.isArray(d.sandboxes?.hosts) ? d.sandboxes.hosts : []).some((h) => (!want.host || h?.name === want.host) && (Array.isArray(h?.rows) ? h.rows : []).some((r) => (r?.id ?? r?.jobId) === want.id));
+  const found = (Array.isArray(d.sandboxes?.hosts) ? d.sandboxes.hosts : []).filter((h) => !want.host || h?.name === want.host).flatMap((h) => (Array.isArray(h?.rows) ? h.rows : []).filter((r) => (r?.id ?? r?.jobId) === want.id));
+  return found.length === 1 && found[0].prepared !== true;
 };
 
 /**
@@ -761,10 +763,11 @@ const PAGE_UNREAD = Object.freeze({
     // of the kept workspace the page was opened for; and the hosts' doctor runs, on the card of a sandbox being
     // prepared (`plan`). On a page without that card nothing says so, and the pill is the page's.
     if ((d.sandboxRunUnread === true && pickedWorkspace(d)) || (unreached(hostLoadsOf(d)) && Boolean(d.sandboxes?.plan))) return true;
-    // Two reads that answer in words: the gateway's where its read failed (`pages.mjs`; a registry it refuses says
+    // Reads that answer in words: the gateway's where its read failed (`pages.mjs`; a registry it refuses says
     // something else), and the report's where the deployment's configuration could not be read (`sandbox-data.mjs`;
-    // a triggers file that does not exist, or a host that published no settings, says something else).
-    return [d.browserGateways?.problem, d.sandboxes?.refusal].some((words) => /could not be read/.test(String(words ?? "")));
+    // a triggers file that does not exist, or a host that published no settings, says something else),
+    // and the terminal targets' (issue #1360), which this page alone draws the refusal of.
+    return [d.browserGateways?.problem, d.sandboxes?.refusal, d.sandboxHostsProblem].some((words) => /could not be read/.test(String(words ?? "")));
   },
   host: (d) => {
     // The host panel's own rule, which it draws for a host with no row alone: there the run records are all that can

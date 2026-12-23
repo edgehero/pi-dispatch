@@ -1,93 +1,255 @@
-/** SandboxesScreen: private operator facts and confirmed control requests, never a browser shell (#771). */
+/**
+ * Runs > Sandboxes (issue #771; in the one layout since issue #1360: the WorkSandboxes card), `/runs/sandboxes`, an
+ * operator's page: private facts and confirmed control requests, never a browser shell. Five panels:
+ *   - `p-wsb-one`, the workspace its row opened (`?id=&host=`): whose it is, its image and network, what is in the shell,
+ *     Pin, the command and Publish a port; and what became of a preparation (`?request=`). Empty until one is opened;
+ *   - `p-wsb-kept`, every workspace the hosts published, and what stands in the way of a whole list, by host;
+ *   - `p-wsb-fresh`, a clone prepared without a run: its settings, what they come to, and Prepare;
+ *   - `p-wsb-open`, the shells open now, who drives and watches each, Attach, the browser's route and End;
+ *   - `p-wsb-how`, the opener and its install, how each host is reached, and the gateway.
+ * The paused sandboxes of #1567 get a panel of their own after `p-wsb-open`: nobody can open a shell in one, so they are no
+ * kept workspace.
+ *
+ * TWO HOSTS CAN KEEP A WORKSPACE OF ONE ID (a retry that moved). Every link, form and refusal here is of an id AND its host;
+ * an address that names only the id opens neither and says who keeps one.
+ *
+ * NOTHING HERE OPENS A SHELL. A link hands the opener on the reader's own computer a verb, an id, a host and at most one
+ * checked port, and the opener shows the whole command and waits for Enter. The port's preview is a plain address
+ * (`?publish=`), so another page can link to it: it draws a link and does nothing.
+ */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
-import { sandboxLinks, sandboxBrowserLink, sandboxDriverLine } from "../sandbox-links.mjs";
-import { exactTimeHtml, ageText, hostLoadsOf, noticesShort, SHELLS_SHOWN } from "./common.mjs";
+import { hrefOf } from "../addresses.mjs";
+import { quoteSandboxArg } from "@edgehero/pi-dispatch/sandbox-hosts";
+import { openerInstallFold, sandboxBrowserLink, sandboxCopy, sandboxDriverText, sandboxNativeLink } from "../sandbox-links.mjs";
+import { SHELLS_SHOWN, ageText, exactTimeHtml, hostLoadsOf, noticesShort, targetLink } from "./common.mjs";
 import { LOADED_WORDS, hostLoadsRow, hostPiFor, sandboxPreparedLine, sandboxRunLine } from "../../loaded-words.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { sandboxFreshRows } from "../../trigger-gets-view.mjs";
+import { sandboxPort } from "../../sandbox-port.mjs";
+import { foldHtml } from "../needs-you.mjs";
+import { wfCard } from "./home.mjs";
 
 export const SANDBOX_WORDS = Object.freeze({
+  sub: "A shell on what a run left behind, or on a fresh clone: a job’s image and isolation, no credentials and no agent.",
+  subChoose: "Choose an already-open shell on the workspace host. No sandbox starts here.",
   unavailable: "Sandbox information could not be read. Reload to try again; an unread host is not an empty host.",
   empty: "No kept workspace was published. A worker publishes its retained workspaces while it is running.",
-  noShells: "No live sandbox shell was registered. A shell whose terminal stopped answering disappears when its short lease expires. An expired registration is not proof the container stopped; inspect its host if the terminal ended unexpectedly.",
+  rows: "A name opens what is in it, its command to copy, its pin and Publish a port.",
+  noShells: "No live sandbox shell was registered.",
+  noShellsWhy: "A shell whose terminal stopped answering leaves this list when its short lease expires. That is no proof its container stopped: inspect its host.",
+  noneReadable: "No readable shell is in this bounded view. The incomplete registrations above prevent an exact empty count.",
+  shellsUnread: "Open shells could not be read. Reload to try again.",
+  venue: "Its venue has no sandbox shell, so it cannot be reopened here.",
+  oneShell: "One shell per workspace at a time. End asks the terminal that opened it to close that exact shell and keeps the workspace.",
+  terminal: "Your terminal opens with the command typed in and waits for Enter. The link carries no command and no secret. On a phone, copy the command.",
+  gateway: "For a shell that is already open, on an enrolled host. Each opening needs your current operator token again; one driver, who can turn on Let operators watch for up to 3 others. In a window wider than 760 pixels.",
   // Issue #1293 (PR 6c, section D): why no switch here. Enabling the gateway needs its own HTTPS address and certificate
   // on the host, and its enrollment names the origins this console takes a sign-in from, so no browser may switch it on
   // (REQ-SANDBOX-BROWSER-GATEWAY).
-  browser: "A separate gateway can attach to an already-open sandbox. It is off by default and enabled by hand per host. Enabling it needs its own HTTPS address and certificate on that host, and changes the addresses this console takes a sign-in from, so no browser can switch it on. Open in Terminal and copy-command support remain available.",
+  browser: "It is off by default and enabled by hand per host. Enabling it needs its own HTTPS address and certificate on that host, and changes the addresses this console takes a sign-in from, so no browser can switch it on.",
+  browserStart: "The browser never starts a container: first open a kept or prepared workspace in your own terminal. Only one browser window drives a shell at a time. Closing it keeps the sandbox, and what you type there is not recorded.",
+  port: "To reach a server you start in the shell.",
   noScript: "Preparing, pinning, ending a shell and saving terminal targets require JavaScript for Preview and Confirm. Commands remain selectable and the settings form works without JavaScript.",
 });
+
 const report = (v) => v.data?.sandboxes;
 const allowed = (v) => v.role === "operator";
 const acts = (v) => allowed(v) && !v.readOnly;
-const rows = (v) => (report(v)?.hosts ?? []).flatMap((h) => (h.rows ?? []).map((r) => ({ ...r, host: h.name, hostStale: h.stale, retentionHours: h.retentionHours })));
-const card = (title, body, sub = null, end = null) => ui.card({ title, sub, body, end });
-const stamp = (ms) => Number.isFinite(ms) ? exactTimeHtml(ms) : "not published";
+const hostsOf = (v) => report(v)?.hosts ?? [];
 const rowId = (r) => r.id ?? r.jobId;
-const canOpen = (r) => !String(rowId(r)).startsWith("sha256:") && r.canOpen !== false && ["local", "podman"].includes(r.v ?? r.backend);
+const rows = (v) => hostsOf(v).flatMap((h) => (h.rows ?? []).map((r) => ({ ...r, host: h.name })));
+const venueOf = (r) => r.v ?? r.backend;
+const canOpen = (r) => !String(rowId(r)).startsWith("sha256:") && r.canOpen !== false && ["local", "podman"].includes(venueOf(r));
+const past = (r, now) => Number.isFinite(r.until) && r.until <= now;
 const selected = (v) => report(v)?.selected ?? {};
-const facts = (plan) => ui.facts([
-  ["Image", plan.image ?? "not published"],
-  ["Size", plan.size ? `${plan.size.memMiB} MiB, ${plan.size.cpuCenti / 100} CPU` : "not published"],
-  ["Network", plan.egress?.armed ? "The host's job allowlist through its egress proxy" : "Open bridge, egress policy off"],
-  ["Credentials", "None in the shell"],
-]);
-const links = (v, r, verb = "open", compact = false) => sandboxLinks({ id: rowId(r), host: r.host, verb, compact, config: v.data?.sandboxHosts });
-const retention = (r, now) => html`${r.pin ? "Pinned" : "Kept"}${Number.isFinite(r.until) ? html` until ${stamp(r.until)}${r.until <= now ? " (past its window; pin before opening)" : html`, ${ageText(r.until - now)} left`}` : ": deadline not published"}`;
+const line = (body, status = false) => html`<p class="wf-sys__l"${status ? html` role="status"` : null}>${body}</p>`;
+const attention = (body) => html`<p class="wf-sys" role="status"><span class="dot tone-attention"></span><span class="wf-say">${body}</span></p>`;
+const refused = (body) => html`<p class="wf-say tone-attention" role="status">${ui.mark("fix", { beside: true })} <span>${body}</span></p>`;
+const props = (pairs) => html`<dl class="wf-props">${pairs.map(([k, value]) => html`<div><dt>${k}</dt><dd><span>${value}</span></dd></div>`)}</dl>`;
+const lines = (items) => html`<ul class="wf-lines">${items.map(([k, value]) => html`<li><b>${k}</b>: ${value}</li>`)}</ul>`;
+const oneHref = (r, extra = {}) => `${hrefOf("sandboxes")}?${new URLSearchParams({ id: rowId(r), host: r.host, ...extra })}`;
+const hostHref = (name) => `/fleet/host?${new URLSearchParams({ name })}`;
+const runHref = (id) => `/run?${new URLSearchParams({ id })}`;
+
+/** Whether a shell stands registered on this workspace: it is attached to then, since a second one is refused. */
+const shellOn = (v, r) => (report(v)?.sessions ?? []).some((s) => s.host === r.host && s.id === rowId(r));
+/** Open in Terminal, or Attach in Terminal where a shell is open already. */
+const goLink = (v, r, kind) => sandboxNativeLink({ icon: "terminal", id: rowId(r), host: r.host, kind, ...(shellOn(v, r) ? { verb: "attach", label: "Attach in Terminal" } : {}) });
+/** Until when, and how long that is: a pin said as one, and a window that has passed as what must come first. */
+const until = (r, now) => html`${!Number.isFinite(r.until) ? "not published" : html`${exactTimeHtml(r.until)}, ${past(r, now) ? "past its window: pin it to open it" : `${ageText(r.until - now)} left`}`}${r.pin && !past(r, now) ? ", pinned" : null}`;
+const pinForm = (v, r, kind = ["sm"], icon = null) => (acts(v) && canOpen(r) ? ui.actForm({ action: "sandbox-pin", hidden: [["host", r.host], ["id", rowId(r)]], label: "Preview pin", kind, ...(icon === null ? {} : { icon }) }) : null);
+const notReady = (title, sub = null) => wfCard({ title, sub, body: line(SANDBOX_WORDS.unavailable, true) });
+
+// ---- the workspace that was opened -------------------------------------------------------------------------------------
+
+/** What became of a preparation this page was opened for. */
+function requestState(v) {
+  const s = report(v)?.request;
+  if (!s) return null;
+  const ready = s.state === "ready";
+  const made = ready && s.result ? { id: s.result.id, host: s.result.host ?? s.host } : null;
+  const body = html`<span class="code">${s.result?.id ?? s.id}</span> on ${s.host ?? "its host"}. ${s.message ?? s.reason ?? (ready ? "No container has started. Open it from your terminal." : "Reload to read the worker's result.")}`;
+  const act = made ? html`${sandboxNativeLink({ ...made, icon: "terminal" })}${ui.btn({ kind: "sm", href: oneHref(made), label: "Show it" })}` : ui.btn({ kind: "sm", href: `${hrefOf("sandboxes")}?${new URLSearchParams({ request: s.id, host: s.host ?? selected(v).host ?? "" })}`, label: "Refresh request" });
+  return html`${ui.banner({ status: ready ? "ok" : ["refused", "failed"].includes(s.state) ? "attention" : "running", title: ready ? "Your sandbox is ready" : `Sandbox request ${s.state}`, body, actions: act })}${made ? sandboxCopy({ ...made, config: v.data?.sandboxHosts, list: true }) : null}`;
+}
+
+/** Whose 127.0.0.1 the port is on, and how to reach it from the reader's own computer where that is another one. */
+function portPlace(v, host, ports) {
+  const hosts = v.data?.sandboxHosts?.hosts;
+  const target = hosts && Object.hasOwn(hosts, host) ? hosts[host].target : undefined;
+  if (target === null) return html`${host} is this computer, as its terminal target says, so open <span class="code">http://127.0.0.1:${ports.host}</span> here.`;
+  const away = html`That is ${host}’s own 127.0.0.1, not this browser’s, unless this browser runs on ${host}.`;
+  if (typeof target !== "string") return html`${away} ${host} has no terminal target yet, which its links need too. <a class="link" href="${hostHref(host)}">Set it</a>.`;
+  const tunnel = ["ssh", "-N", "-L", `${ports.host}:127.0.0.1:${ports.host}`, "--", target].map(quoteSandboxArg).join(" ");
+  return html`${away} To reach it from here, also run <span class="code">${tunnel}</span> on this computer and open <span class="code">http://127.0.0.1:${ports.host}</span>.`;
+}
+
+/** Publish a port: the field, and once a port is given its preview or why it is refused. */
+function publishPort(v, r) {
+  const raw = v.query?.publish ?? null;
+  const host = hostsOf(v).find((h) => h.name === r.host);
+  const out = raw === null ? null : sandboxPort({ raw, host, id: rowId(r), sessions: report(v)?.sessions ?? [] });
+  const form = html`<form method="get" action="${hrefOf("sandboxes")}" class="wf-cardform" data-live-hold><input type="hidden" name="id" value="${rowId(r)}"><input type="hidden" name="host" value="${r.host}"><div class="wf-fields">${ui.field({ label: "Port", id: "sb-port", control: ui.input({ id: "sb-port", name: "publish", value: raw ?? "", code: true, required: true, placeholder: "3000", maxlength: 11, autocomplete: "off", spellcheck: false }), hint: `3000, or 8080:3000 for port 3000 of the shell on ${r.host}’s 8080.` })}</div><div class="tk__acts">${ui.btn({ type: "submit", label: "Preview the port", kind: "sm" })}</div></form>`;
+  let said = null;
+  if (out?.refusal) said = refused(out.refusal);
+  else if (out) {
+    said = html`<div class="confirm"><p class="confirm__h">${ui.icon("globe")}Open ${rowId(r)} with port ${String(out.ports.container)} published</p><ul class="wf-lines"><li>Port ${String(out.ports.container)} of the shell answers on <b>127.0.0.1:${String(out.ports.host)} of ${r.host}</b>, and on none of its other addresses.</li><li>${portPlace(v, r.host, out.ports)}</li><li>If something on ${r.host} already uses ${String(out.ports.host)}, the terminal says so and opens nothing. The host checks its egress policy again too.</li>${r.prepared ? html`<li>It opens with the network it was prepared with: if the egress policy was on then, the host refuses the port.</li>` : null}<li>An opener from an earlier release refuses this link and opens no terminal. Install the opener of this release to use it.</li></ul><div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: rowId(r), host: r.host, publish: out.port, label: `Open with port ${out.ports.container}`, kind: ["sm", "primary"] })}<a class="link" href="${oneHref(r)}">Without a port</a></div>${sandboxCopy({ id: rowId(r), host: r.host, config: v.data?.sandboxHosts, publish: out.port, list: true })}</div>`;
+  }
+  return { drawn: out !== null && !out.refusal, body: html`<h3 class="wf-h3">Publish a port</h3>${line(html`${SANDBOX_WORDS.port} It is bound to 127.0.0.1 of ${r.host} and never to its network, and only where ${r.host}’s egress policy is off.`)}${form}${said}` };
+}
+
+/** The network a shell of `r` would open on, from what its host published; a prepared one keeps the network it was prepared with. */
+function networkOf(v, r) {
+  if (r.prepared) return "as it was prepared, from its host’s egress policy then";
+  const h = hostsOf(v).find((x) => x.name === r.host);
+  if (!h || h.stale || h.unreadable || typeof h.settings?.egress !== "boolean") return "not known: its host published no current settings";
+  return h.settings.egress ? "a job’s allowlist, through the host’s egress proxy" : "open: the host’s egress policy is off";
+}
+
+/** The task a run was for, from its record, or that it is not known. */
+function taskOf(v) {
+  const record = v.data?.sandboxRun ?? null;
+  if (record !== null) return targetLink(record, v.env ?? null);
+  return v.data?.sandboxRunUnread === true ? "not known: the run’s record could not be read" : "not known: no record of the run is kept";
+}
+
+function workspace(v, r) {
+  const id = rowId(r), open = canOpen(r), gone = past(r, v.now);
+  const clone = r.kind === "local" ? "its original host folder" : isForgeKind(r.kind) ? "its retained clone" : "the workspace recorded in its kept manifest";
+  const pi = hostPiFor(hostLoadsRow(hostLoadsOf(v.data), r.host), r.image);
+  const loads = r.prepared ? sandboxPreparedLine(pi) : sandboxRunLine(v.data?.sandboxRun ?? null, id, { pi, unread: v.data?.sandboxRunUnread === true });
+  const port = open && !gone ? publishPort(v, r) : null;
+  const facts = [
+    r.prepared ? ["Whose", "prepared, without a run"] : ["Attempt", html`<a class="link code" href="${runHref(id)}">${id}</a>`],
+    ...(r.prepared ? [] : [["Task", taskOf(v)]]),
+    ["Host", `${r.host}, ${venueOf(r)}`], ["Kept until", until(r, v.now)],
+    ["Image", r.image ? html`<span class="code">${r.image}</span>` : "as recorded in its kept manifest"], ["Network", networkOf(v, r)], ["Credentials", "none, on purpose"],
+  ];
+  // One solid button: Open in Terminal, or the one that opens with the port while that preview stands.
+  const go = open && !gone ? goLink(v, r, port.drawn ? ["sm"] : ["sm", "primary"]) : null;
+  const what = foldHtml("What is in the shell", html`${lines([["/workspace", html`${clone}.`], ["/job", "read only, with the retained job inputs."], ["pi and what it loads", wordsHtml(loads, { now: v.now ?? v.data?.now ?? null })], ["Processes", "none until you start them."]])}<p>${LOADED_WORDS.sandboxFoot}</p>`);
+  return html`${props(facts)}${open ? html`<div class="tk__acts">${go}${pinForm(v, r, gone ? ["sm", "primary"] : ["sm", "ghost"], "clock")}</div>${gone ? line("Its window has passed, so its host opens it only once it is pinned, and may remove it before that.") : null}` : line(SANDBOX_WORDS.venue)}${what}${open && !gone ? html`${sandboxCopy({ id, host: r.host, verb: shellOn(v, r) ? "attach" : "open", config: v.data?.sandboxHosts, list: true })}${port.body}` : null}`;
+}
+
+export function sandboxOne(v) {
+  if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const id = v.query?.id ?? null, asked = requestState(v);
+  if (id === null && asked === null) return null;
+  const close = html`<a class="link" href="${hrefOf("sandboxes")}">Close</a>`;
+  if (id === null) return wfCard({ title: "The sandbox you asked for", end: close, body: asked });
+  // With no report the kept list says it, once, for the page.
+  if (!report(v)) return null;
+  const found = rows(v).filter((r) => rowId(r) === id && (!v.query?.host || r.host === v.query.host));
+  if (found.length === 1) return wfCard({ title: html`${found[0].prepared ? "A prepared workspace" : id} on ${found[0].host}`, sub: found[0].prepared ? null : "the image, workspace and isolation the run kept", end: close, body: html`${asked}${found[0].prepared ? line(html`<span class="code">${id}</span>`) : null}${workspace(v, found[0])}` });
+  const whole = !(report(v).more > 0) && hostsOf(v).every((h) => !h.stale && !h.unreadable && !(h.more > 0));
+  const body = found.length > 1
+    ? html`${line("More than one host keeps a workspace of this id. They are not the same one: open the one you mean.")}<ul class="wf-lines">${found.map((r) => html`<li><a class="link" href="${oneHref(r)}">On ${r.host}</a>, kept until ${until(r, v.now)}</li>`)}</ul>`
+    : line(html`${v.query?.host ? `${v.query.host} published no kept workspace of this id.` : "No host published a kept workspace of this id."} ${whole ? "Its host may have removed it when its time ended, or may not have published it yet." : "What the hosts published is not whole, so it may be missing from it."}`, true);
+  return wfCard({ title: html`<span class="code">${id}</span>`, end: close, body: html`${asked}${body}` });
+}
+
+// ---- kept workspaces ---------------------------------------------------------------------------------------------------
+
+/** What stands in the way of a whole list, a line for each host. */
+function publications(data) {
+  return html`${data.more > 0 ? attention(`At least ${data.more} more hosts have inventory beyond this bounded view. Inspect the fleet before treating this list as complete.`) : null}${(data.hosts ?? []).map((h) => {
+    if (h.unreadable) return attention(html`<b>${h.name}</b>: publication unreadable. What it keeps is not known.`);
+    const more = h.more > 0 ? html`${h.name} has at least ${h.more} more retained workspaces than it published. <span class="code">pi-dispatch sandbox --list</span> there names them all.` : null;
+    if (h.stale) return attention(html`<b>${h.name}</b>: publication stale${Number.isFinite(h.ageMs) ? `, ${ageText(h.ageMs)} old` : null}. Its list may be out of date; inspect this host before opening. ${more}`);
+    return more === null ? null : attention(more);
+  })}`;
+}
+
+function keptRow(v, r) {
+  const act = !canOpen(r) ? html`<span class="muted">No sandbox shell on its venue.</span>` : past(r, v.now) ? pinForm(v, r) : goLink(v, r, "sm");
+  return html`<tr><td>${ui.icon("box", { size: "sm" })}</td><td class="kl-file"><span class="wt__t"><b><a class="sk-name code" href="${oneHref(r)}">${rowId(r)}</a></b><small>${r.prepared ? "prepared, without a run" : "a run’s"}</small></span></td><td class="kl-host"><span class="wt__r">${r.host}<small>${venueOf(r)}</small></span></td><td class="kl-until">${until(r, v.now)}</td><td class="kl-open">${act}</td></tr>`;
+}
+
+export function sandboxKept(v) {
+  if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const data = report(v);
+  if (!data) return notReady("Kept workspaces");
+  const all = rows(v);
+  const read = hostsOf(v).filter((h) => !h.unreadable && !h.stale && Number.isFinite(h.ageMs));
+  const table = all.length === 0 ? null : html`<div class="wt-wrap"><table class="wt wt--kept" aria-label="Kept workspaces"><thead><tr><th scope="col"><span class="sr">Kind</span></th><th scope="col">Workspace</th><th scope="col">Host</th><th scope="col">Kept until</th><th scope="col"><span class="sr">Open</span></th></tr></thead><tbody>${all.map((r) => keptRow(v, r))}</tbody></table></div>`;
+  // Nothing is kept is said only where every host's list was read whole.
+  const whole = !(data.more > 0) && hostsOf(v).every((h) => !h.unreadable && !h.stale && !(h.more > 0));
+  const none = all.length > 0 ? null : line(whole ? SANDBOX_WORDS.empty : "No kept workspace is in what was read. What the hosts above keep is not known.");
+  const ages = read.length === 0 ? null : line(`Published: ${read.map((h) => `${h.name} ${h.ageMs < 60_000 ? "just now" : `${ageText(h.ageMs)} ago`}`).join(", ")}.`);
+  return wfCard({ title: "Kept workspaces", sub: "what each host still keeps", body: html`${publications(data)}${table}${all.length > 0 ? line(SANDBOX_WORDS.rows) : none}${ages}` });
+}
+
+// ---- a fresh one -------------------------------------------------------------------------------------------------------
+
+/** What a person calls the trigger picked here (issue #1359), where its entry has a name; null otherwise. */
+const calledOf = (v, s) => { const called = (report(v)?.options ?? []).find((o) => o.index === s.index)?.called; return typeof called === "string" && called !== `trigger ${s.index + 1}` ? called : null; };
 /** The CLI's preparation of the selected sandbox: folded below Prepare (issue #1293), and below the read-only line where the page offers none (PR 6). */
 const prepareArgv = (s) => ["pi-dispatch", "sandbox", "--new", s.repo, "--ref", s.ref, "--as", String(s.index), ...(s.pin ? ["--pin"] : [])];
 const asIndexText = (v, s) => `The CLI’s --as takes a zero-based file index: ${calledOf(v, s) ?? `trigger row ${s.index + 1}`} is index ${s.index}.`;
-/** What a person calls the trigger picked here (issue #1359), where its entry has a name; null otherwise. */
-const calledOf = (v, s) => { const called = (report(v)?.options ?? []).find((o) => o.index === s.index)?.called; return typeof called === "string" && called !== `trigger ${s.index + 1}` ? called : null; };
-const pinForm = (v, r) => acts(v) && canOpen(r) ? ui.actForm({ action: "sandbox-pin", hidden: [["host", r.host], ["id", rowId(r)]], label: "Preview pin", icon: "clock" }) : null;
-function state(v) {
-  const s = report(v)?.request;
-  if (!s) return null;
-  const success = s.state === "ready";
-  return ui.banner({ status: success ? "ok" : ["refused", "failed"].includes(s.state) ? "attention" : "running", title: success ? `Sandbox ${s.result?.id ?? s.id} is ready` : `Sandbox request ${s.state}`, body: html`<span class="code">${s.id}</span> on ${s.host ?? "its host"}. ${s.message ?? s.reason ?? (success ? "No container has started. Open it from your terminal." : "Reload to read the worker's result.")}`, actions: success && s.result ? links(v, { ...s.result, id: s.result.id, host: s.result.host ?? s.host }, "open", true) : ui.btn({ href: `/runs/sandboxes?${new URLSearchParams({ request: s.id, host: s.host ?? selected(v).host ?? "" })}`, label: "Refresh request" }) });
-}
 
-export function sandboxFromRun(v) {
-  if (!allowed(v) || v.query?.gatewaySelect) return null;
-  const all = rows(v);
-  const id = v.query?.id;
-  const picked = all.find((r) => rowId(r) === id && (!v.query?.host || r.host === v.query.host));
-  const pickerHost = v.query?.host ?? selected(v).host ?? all[0]?.host ?? "";
-  const picker = html`<form method="get" action="/runs/sandboxes" data-live-hold class="sx-picker">${ui.field({ label: "Workspace host", id: "sb-workspace-host", control: ui.select({ id: "sb-workspace-host", name: "host", value: pickerHost, options: [{ value: "", label: "Choose a host" }, ...(report(v)?.hosts ?? []).map((h) => ({ value: h.name, label: h.name }))] }) })}${ui.field({ label: "Kept workspace", id: "sb-workspace", control: ui.select({ id: "sb-workspace", name: "id", value: id ?? "", options: [{ value: "", label: "Choose a workspace" }, ...all.filter((r) => !pickerHost || r.host === pickerHost).map((r) => ({ value: rowId(r), label: `${rowId(r)} on ${r.host}${r.prepared ? " (prepared)" : ""}` }))] }) })}${ui.btn({ type: "submit", label: "Show workspace" })}</form>`;
-  if (!report(v)) return card("From a run", html`<p role="status">${SANDBOX_WORDS.unavailable}</p>`);
-  if (!picked) return card("From a run", html`${state(v)}${v.data?.sandboxHostsProblem ? html`<p role="status">${v.data.sandboxHostsProblem}</p>` : null}${picker}<p class="card__sub">${all.length ? "Choose a kept workspace, or open Sandboxes from a run page." : SANDBOX_WORDS.empty}</p>`, "the image, workspace and isolation the run kept");
-  const workspace = picked.kind === "local" ? "Its original host folder" : isForgeKind(picked.kind) ? "Its retained clone" : "The workspace recorded in its kept manifest";
-  // Issue #800: one column, because this row is a sentence and three narrow columns would split it mid-word.
-  const piVersion = hostPiFor(hostLoadsRow(hostLoadsOf(v.data), picked.host), picked.image);
-  const loads = picked.prepared ? sandboxPreparedLine(piVersion) : sandboxRunLine(v.data?.sandboxRun ?? null, rowId(picked), { pi: piVersion, unread: v.data?.sandboxRunUnread === true });
-  const what = ui.facts([["Image", picked.image ?? "As recorded in its kept manifest"], ["/workspace", workspace], ["/job", "Read only, with the retained job inputs"], ["pi and what it loads", wordsHtml(loads, { now: v.now ?? v.data?.now ?? null })], ["Processes", "None until you start them"], ["Credentials", "None, on purpose"], ["Network", "The host's current job egress policy"]], { cols: 1 });
-  return card("From a run", html`${state(v)}${v.data?.sandboxHostsProblem ? html`<p role="status">${v.data.sandboxHostsProblem}</p>` : null}${picker}<div class="sx-run">${ui.tile("ok", { icon: "box" })}<div><p class="sx-run__t"><span class="code">${rowId(picked)}</span>${picked.project ? ui.ptag(picked.project) : null}${picked.prepared ? ui.chip("Without a run") : null}</p><p class="sx-run__s">${picked.host} ${ui.vtag(picked.v ?? picked.backend)}. ${retention(picked, v.now)}</p></div></div><h3 class="sx-h3">What opens</h3>${what}<p class="sx-small">${ui.icon("info", { size: "sm" })}<span>${LOADED_WORDS.sandboxFoot}</span></p><h3 class="sx-h3">How it opens</h3>${canOpen(picked) ? html`<div class="sx-ch sx-ch--on"><div class="sx-ch__h">${ui.icon("terminal", { size: "sm" })}<b>In your terminal</b><span class="sx-rec sandbox-opener">recommended</span></div><p class="sx-ch__s">Your terminal opens with the command typed in and waits for Enter. The link holds no secret. On a phone, copy the command.</p>${links(v, picked)}</div><div class="sx-foot"><p>${ui.icon("info", { size: "sm" })}<span>The shell uses a job's isolation and network. A published host port is refused while egress is on. Pinning uses this host's configured pin window.</span></p>${pinForm(v, picked)}</div>` : html`<p>This venue has no sandbox shell. Its workspace cannot be reopened here.</p>`}`, "the same image, workspace and isolation as the run");
+function sourceNote(data) {
+  if (!data?.fromRun) return null;
+  const at = data.sourceRun?.historicalIndex;
+  return line(html`Preparing from <a class="link" href="${runHref(data.fromRun)}">${data.fromRun}</a>. The ref starts at HEAD because the record holds no created pull request. ${at !== null && at !== undefined ? `Its historical trigger row was ${at + 1}; that does not prove the current row's identity.` : "Its original trigger identity is unavailable."} Choose the current trigger explicitly.${String(data.sourceRun?.backend).startsWith("openshell") ? " Its original OpenShell venue cannot prepare a sandbox; deliberately choose a compatible local or podman trigger." : ""}`);
 }
 
 export function sandboxNew(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const title = "A fresh one, without an attempt", sub = "a fresh clone, with a trigger’s image and a job’s isolation";
   // Issue #844: with no report the triggers and hosts to choose from are not known, so no form offers an empty choice.
-  if (!report(v)) return card("Without a run", html`<p role="status">${SANDBOX_WORDS.unavailable}</p>`, "a fresh clone with a trigger's image and a job's isolation");
-  const s = selected(v), data = report(v), options = data?.options ?? [];
-  const repositories = [...new Set(options.map((o) => o.repo).filter(Boolean))];
-  const triggers = options;
-  const hostOptions = (data?.hosts ?? []).filter((h) => !h.unreadable && !h.stale && h.settings && (!data?.eligibleHosts || data.eligibleHosts.includes(h.name))).map((h) => ({ value: h.name, label: `${h.name}, ${h.settings.defaultBackend ?? "venue not published"}` }));
+  if (!report(v)) return notReady(title, sub);
+  const s = selected(v), data = report(v), options = data.options ?? [];
+  const hostOptions = hostsOf(v).filter((h) => !h.unreadable && !h.stale && h.settings && (!data.eligibleHosts || data.eligibleHosts.includes(h.name))).map((h) => ({ value: h.name, label: `${h.name}, ${h.settings.defaultBackend ?? "venue not published"}` }));
   const fields = [
     ui.field({ label: "Repository", id: "sb-repo", control: ui.input({ id: "sb-repo", name: "repo", value: s.repo ?? "", placeholder: "owner/repository", required: true, autocomplete: "off", spellcheck: false }) }),
-    ui.field({ label: "As the jobs of", id: "sb-trigger", control: ui.select({ id: "sb-trigger", name: "index", value: s.index === undefined ? "" : String(s.index), options: [{ value: "", label: "Choose a trigger" }, ...triggers.map((o) => ({ value: String(o.index), label: o.label }))] }), hint: "Its image, size and egress are shown below, rather than chosen here." }),
+    ui.field({ label: "As the jobs of", id: "sb-trigger", control: ui.select({ id: "sb-trigger", name: "index", value: s.index === undefined ? "" : String(s.index), options: [{ value: "", label: "Choose a trigger" }, ...options.map((o) => ({ value: String(o.index), label: o.label }))] }), hint: "Its image, size and network come with it, and are shown below." }),
     ui.field({ label: "Start from", id: "sb-ref", control: ui.input({ id: "sb-ref", name: "ref", value: s.ref ?? "HEAD", code: true, required: true, autocomplete: "off", spellcheck: false }), hint: "HEAD means the default branch. Enter a branch, tag, full commit SHA, or pr:42 for a pull request." }),
     ui.field({ label: "Host", id: "sb-host", control: ui.select({ id: "sb-host", name: "host", value: s.host ?? "", options: [{ value: "", label: "Choose a host" }, ...hostOptions] }), hint: "The worker checks the trigger and its own policy again before cloning." }),
     ui.field({ label: "Keep it", id: "sb-pin", control: ui.select({ id: "sb-pin", name: "pin", value: s.pin ? "1" : "0", options: [{ value: "0", label: "Host's retention window" }, { value: "1", label: "Host's pin window" }] }) }),
   ];
-  const plan = data?.plan;
-  const source = data?.fromRun ? html`<p class="sx-p">Preparing from <a class="link" href="${`/run?${new URLSearchParams({ id: data.fromRun })}`}">${data.fromRun}</a>. The ref starts at HEAD because the record holds no created pull request. ${data.sourceRun?.historicalIndex !== null && data.sourceRun?.historicalIndex !== undefined ? `Its historical trigger row was ${data.sourceRun.historicalIndex + 1}; that does not prove the current row's identity.` : "Its original trigger identity is unavailable."} Choose the current trigger explicitly.${String(data.sourceRun?.backend).startsWith("openshell") ? " Its original OpenShell venue cannot prepare a sandbox; deliberately choose a compatible local or podman trigger." : ""}</p>` : null;
-  const form = html`${source}<form method="get" action="/runs/sandboxes" data-live-hold>${data?.fromRun ? html`<input type="hidden" name="fromRun" value="${data.fromRun}">` : null}<div class="sx-form">${fields}</div><div class="sx-form-end">${ui.btn({ type: "submit", label: "Review settings" })}</div></form>`;
+  const plan = data.plan;
+  const form = html`${sourceNote(data)}<form method="get" action="${hrefOf("sandboxes")}" class="wf-cardform" data-live-hold>${data.fromRun ? html`<input type="hidden" name="fromRun" value="${data.fromRun}">` : null}<div class="wf-fields">${fields}</div><div class="tk__acts">${ui.btn({ type: "submit", label: "Review settings", kind: "sm" })}</div></form>`;
+  const noscript = html`<noscript>${line(SANDBOX_WORDS.noScript)}</noscript>`;
+  if (!plan) return wfCard({ title, sub, body: html`${form}${line(data.refusal ?? "Choose a repository, its trigger, a ref and a host, then review their settings.", true)}${noscript}` });
+  const facts = props([
+    ["Image", html`<span class="code">${plan.image ?? "not published"}</span>`],
+    ["Size", plan.size ? `${plan.size.memMiB} MiB, ${plan.size.cpuCenti / 100} CPU` : "not published"],
+    ["Network", plan.egress?.armed ? "a job’s allowlist, through the host’s egress proxy" : "open: the egress policy is off"],
+    ["Kept", `${plan.pin ? `pinned for ${plan.pinDays} days` : `for ${plan.retentionHours} hours`}, on ${plan.host}`],
+  ]);
   // A fresh sandbox has no run to quote: what a job of that trigger would load on that host, or that this is unknown.
-  const fresh = plan ? html`${ui.facts(sandboxFreshRows({ hostLoads: hostLoadsOf(v.data), host: plan.host, triggerIndex: s.index, called: calledOf(v, s) ?? undefined, flow: data?.flow ?? null, flowBasis: data?.flowBasis ?? null, mcp: data?.mcp ?? [], withholdsPackages: data?.withholdsPackages === true, excludes: data?.excludes ?? [], image: plan.image }).map(([label, parts]) => [label, wordsHtml(parts)]), { cols: 1 })}<p class="sx-small">${ui.icon("info", { size: "sm" })}<span>${LOADED_WORDS.freshFoot}</span></p>` : null;
-  const preparation = plan ? html`<h3 class="sx-h3">Given by the trigger, not chosen here</h3>${facts(plan)}${fresh}<p class="sx-p">${plan.pin ? `Pinned for ${plan.pinDays} days` : `Kept for ${plan.retentionHours} hours`}, on ${plan.host}. The worker clones on that host with a credential for this repository, then drops it. No container starts, no model runs, no dollars are spent and no run slot is taken.</p>${acts(v) ? html`${ui.actForm({ action: "sandbox-prepare", hidden: [["repo", s.repo], ["index", s.index, "int"], ["ref", s.ref], ["host", s.host], ["pin", Boolean(s.pin), "json"]], label: "Preview preparation", kind: ["primary"], icon: "plus" })}${ui.fallback([prepareArgv(s)], { host: asIndexText(v, s) })}` : html`<p class="card__sub">This console is read-only, so it prepares nothing.</p>${ui.fallback([prepareArgv(s)], { host: asIndexText(v, s) })}`}` : html`<p class="sx-p" role="status">${data?.refusal ?? "Choose a repository, its trigger, a ref and a host, then review their settings."}</p>`;
-  return card("Without a run", html`${form}${preparation}<noscript><p class="card__sub">${SANDBOX_WORDS.noScript}</p></noscript>`, "a fresh clone with a trigger's image and a job's isolation");
+  const loads = foldHtml("What pi can load in the shell", html`${lines(sandboxFreshRows({ hostLoads: hostLoadsOf(v.data), host: plan.host, triggerIndex: s.index, called: calledOf(v, s) ?? undefined, flow: data.flow ?? null, flowBasis: data.flowBasis ?? null, mcp: data.mcp ?? [], withholdsPackages: data.withholdsPackages === true, excludes: data.excludes ?? [], image: plan.image }).map(([label, parts]) => [label, wordsHtml(parts)]))}<p>${LOADED_WORDS.freshFoot}</p>`);
+  const cli = ui.fallback([prepareArgv(s)], { host: asIndexText(v, s) });
+  const costs = html`${line(`The worker clones on ${plan.host} with a credential for this repository, then drops it.`)}${line("No container starts, no model runs, no dollars are spent and no run slot is taken.")}`;
+  const act = acts(v)
+    ? html`<div class="tk__acts">${ui.actForm({ action: "sandbox-prepare", hidden: [["repo", s.repo], ["index", s.index, "int"], ["ref", s.ref], ["host", s.host], ["pin", Boolean(s.pin), "json"]], label: "Preview preparation", kind: ["sm", "primary"], icon: "plus" })}</div>`
+    : line("This console is read-only, so it prepares nothing.");
+  return wfCard({ title, sub, body: html`${form}<h3 class="wf-h3">Given by the trigger, not chosen here</h3>${facts}${loads}${costs}${act}${cli}${noscript}` });
 }
+
+// ---- open now ----------------------------------------------------------------------------------------------------------
 
 /**
  * Why the cleanup notices are not whole (issue #988, `noticesShort`): their read did not answer, or the list is cut at
@@ -98,35 +260,56 @@ const NOTICES_NOTE = Object.freeze({
   cut: `More cleanup notices are kept than the first ${SHELLS_SHOWN} this list holds. Inspect the host if a terminal ended unexpectedly.`,
   rows: "A cleanup notice does not parse and is left out. Inspect the host if a terminal ended unexpectedly.",
 });
-const noticesNote = (data) => {
-  const why = noticesShort(data);
-  return why === null ? null : html`<p role="status">${NOTICES_NOTE[why]}</p>`;
-};
+const NOTICE_WHY = Object.freeze({
+  "network-kept": "The sandbox network was kept because cleanup could not be confirmed. Inspect this host’s runtime and network before removing either.",
+  "network-cleanup-failed": "Sandbox network cleanup failed. Inspect this host’s runtime and egress network before retrying cleanup.",
+  "runtime-unreadable": "The runtime could not be read. An expired shell registration does not prove the container stopped. Inspect this host before reopening or cleaning it.",
+});
+
+function shellItem(v, s) {
+  const driver = sandboxDriverText(v, s);
+  const end = acts(v) && !v.query?.gatewaySelect ? ui.actForm({ action: "sandbox-end", hidden: [["host", s.host], ["id", s.id], ["nonce", s.nonce], ["containerId", s.containerId]], label: "Preview End", kind: ["sm", "danger"] }) : null;
+  return html`<li>${ui.icon("terminal", { size: "sm" })}<span><b><span class="code">${s.id}</span> on ${s.host}</b><small>Opened by ${s.by ?? "the terminal operator"} on ${s.venue}. Open since ${Number.isFinite(s.since) ? exactTimeHtml(s.since) : "not published"}${Number.isFinite(s.since) && s.since <= v.now ? `, ${ageText(v.now - s.since)}` : null}.</small>${driver === null ? null : html`<small>${driver}</small>`}<div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach in Terminal" })}${sandboxBrowserLink(v, s)}${end}</div>${sandboxCopy({ id: s.id, host: s.host, verb: "attach", config: v.data?.sandboxHosts, list: true })}</span></li>`;
+}
 
 export function sandboxOpen(v) {
   if (!allowed(v)) return null;
-  const data = report(v), sessions = (data?.sessions ?? []).filter((s) => !v.query?.gatewaySelect || s.host === v.query.host);
-  const incomplete = !data || data.sessionsUnavailable || data.sessionsMore > 0 || data.sessionsUnreadable > 0;
-  const notices = (data?.notices ?? []).filter((n) => !v.query?.gatewaySelect || n.host === v.query.host).map((n) => html`<p class="sx-p" role="status">${ui.icon("attention", { size: "sm" })} ${n.host}, ${n.id}: ${{ "network-kept": "The sandbox network was kept because cleanup could not be confirmed. Inspect this host’s runtime and network before removing either.", "network-cleanup-failed": "Sandbox network cleanup failed. Inspect this host’s runtime and egress network before retrying cleanup.", "runtime-unreadable": "The runtime could not be read. An expired shell registration does not prove the container stopped. Inspect this host before reopening or cleaning it." }[n.reason] ?? "Sandbox cleanup needs inspection on this host."} <a class="link" href="${`/fleet/host?${new URLSearchParams({ name: n.host })}`}">Inspect host</a>.</p>`);
+  const data = report(v), choosing = v.query?.gatewaySelect === true;
   // Issue #844: no report is no shell list, so neither "0 shown" nor "no shell was registered" is said of it.
-  if (!data) return card("Open now", html`<p role="status">${SANDBOX_WORDS.unavailable}</p>`);
-  if (v.query?.gatewaySelect && !v.data?.browserGateways?.enabledHosts?.includes(v.query.host)) return card("Open now", html`<p role="status">The browser gateway is not enabled for ${v.query.host}, so there is no shell to choose here. <a class="link" href="/runs/sandboxes">Return to Sandboxes</a>.</p>`);
-  return card("Open now", html`${v.query?.gatewaySelect ? html`<p class="sx-p">Choose an already-open shell on ${v.query.host}. Each browser opening needs your current operator token. <a class="link" href="/runs/sandboxes">Return to Sandboxes</a>.</p>` : null}${notices}${noticesNote(data)}${data?.sessionsMore > 0 || data?.sessionsUnreadable > 0 ? html`<p role="status">The registered shell list is incomplete: at least ${data.sessionsMore ?? 0} more and ${data.sessionsUnreadable ?? 0} unreadable registrations.</p>` : null}${data?.sessionsUnavailable ? html`<p role="status">Open shells could not be read. Reload to try again.</p>` : sessions.length ? html`<ul class="sx-opens">${sessions.map((s) => html`<li class="sx-open"><span class="dot tone-running"></span><div class="sx-open__b"><p class="sx-open__t"><span class="code">${s.id}</span>${ui.vtag(s.venue)}</p><p class="sx-open__s">${s.host}, opened by ${s.by ?? "the terminal operator"}. Open since ${stamp(s.since)}.</p>${sandboxDriverLine(v, s)}<div class="sx-open__a">${links(v, s, "attach", true)}${sandboxBrowserLink(v, s)}${acts(v) && !v.query?.gatewaySelect ? ui.actForm({ action: "sandbox-end", hidden: [["host", s.host], ["id", s.id], ["nonce", s.nonce], ["containerId", s.containerId]], label: "Preview End", kind: ["sm", "danger"], icon: "cancel" }) : null}</div></div></li>`)}</ul>` : html`<p>${data?.sessionsMore > 0 || data?.sessionsUnreadable > 0 ? "No readable shell is in this bounded view. The incomplete registrations above prevent an exact empty count." : SANDBOX_WORDS.noShells}</p>`}<p class="sx-small">${ui.icon("info", { size: "sm" })}<span>One shell per workspace at a time. End asks the terminal that opened it to close the shell and keeps the workspace. What you type is not recorded.</span></p>`, null, ui.badge(incomplete ? "attention" : "running", `${sessions.length} ${incomplete ? "shown" : "open"}`));
+  if (!data) return notReady("Open now");
+  const back = html`<a class="link" href="${hrefOf("sandboxes")}">Return to Sandboxes</a>`;
+  if (choosing && !v.data?.browserGateways?.enabledHosts?.includes(v.query.host)) return wfCard({ title: "Open now", body: line(html`The browser gateway is not enabled for ${v.query.host}, so there is no shell to choose here. ${back}.`, true) });
+  const here = (x) => !choosing || x.host === v.query.host;
+  const sessions = (data.sessions ?? []).filter(here);
+  const short = data.sessionsMore > 0 || data.sessionsUnreadable > 0, unread = Boolean(data.sessionsUnavailable), why = noticesShort(data);
+  const notices = (data.notices ?? []).filter(here).map((n) => attention(html`<b>${n.host}, ${n.id}</b>: ${NOTICE_WHY[n.reason] ?? "Sandbox cleanup needs inspection on this host."} <a class="link" href="${hostHref(n.host)}">Inspect host</a>.`));
+  const body = html`${choosing ? line(html`Choose an already-open shell on ${v.query.host}. Each browser opening needs your current operator token. ${back}.`) : null}${notices}${why === null ? null : attention(NOTICES_NOTE[why])}${short ? attention(`The registered shell list is incomplete: at least ${data.sessionsMore ?? 0} more and ${data.sessionsUnreadable ?? 0} unreadable registrations.`) : null}${unread ? attention(SANDBOX_WORDS.shellsUnread) : sessions.length ? html`<ul class="wf-next">${sessions.map((s) => shellItem(v, s))}</ul>` : short ? line(SANDBOX_WORDS.noneReadable) : html`${line(SANDBOX_WORDS.noShells)}${line(SANDBOX_WORDS.noShellsWhy)}`}${line(SANDBOX_WORDS.oneShell)}`;
+  return wfCard({ title: "Open now", sub: unread ? null : `${sessions.length} ${short || why !== null ? "shown" : "open"}`, body });
 }
 
-export function sandboxKept(v) {
-  if (!allowed(v) || v.query?.gatewaySelect) return null;
-  const data = report(v), all = rows(v);
-  return card("Kept workspaces", html`${data?.more > 0 ? html`<p role="status">At least ${data.more} more hosts have inventory beyond this bounded view. Inspect the fleet before treating this list as complete.</p>` : null}${!data ? html`<p role="status">${SANDBOX_WORDS.unavailable}</p>` : html`${(data.hosts ?? []).filter((h) => h.stale || h.unreadable).map((h) => html`<p class="sx-p" role="status">${h.name}: ${h.unreadable ? "publication unreadable" : "publication stale; inspect this host before opening"}. Its list is incomplete.</p>`)}${all.length ? html`<ul class="sx-kepts">${all.map((r) => html`<li class="sx-kept${canOpen(r) ? "" : " sx-kept--no"}"><p class="sx-kept__t"><a class="code" href="${`/runs/sandboxes?${new URLSearchParams({ id: rowId(r), host: r.host })}`}">${rowId(r)}</a>${r.project ? ui.ptag(r.project) : null}${r.prepared ? ui.chip("Without a run") : null}</p><p class="sx-kept__s">${r.host} ${ui.vtag(r.v ?? r.backend)}. ${retention(r, v.now)}${!canOpen(r) ? ". This venue has no sandbox shell." : null}</p>${canOpen(r) ? html`<div class="sx-kept__actions">${links(v, r, "open", true)}${pinForm(v, r)}</div>` : null}</li>`)}</ul>` : html`<p>${SANDBOX_WORDS.empty}</p>`}${(data.hosts ?? []).filter((h) => h.more > 0).map((h) => html`<p class="sx-p">${h.name} has at least ${h.more} more retained workspaces. Inspect its full list with pi-dispatch sandbox --list.</p>`)}`}`, "what each host still keeps");
+// ---- how one opens -----------------------------------------------------------------------------------------------------
+
+/** How the opener reaches each host the console knows of: its SSH target, this computer, or that none is set. */
+function reach(v) {
+  const config = v.data?.sandboxHosts?.hosts;
+  if (!config) return line("Not known: this console handed on no terminal targets.", true);
+  const names = [...new Set([...hostsOf(v).map((h) => h.name), ...Object.keys(config)])];
+  if (names.length === 0) return line("No host is known here yet. A host's own page in Fleet sets its SSH target, deployment folder and paths.");
+  return html`<ul class="wf-lines">${names.map((name) => {
+    const set = Object.hasOwn(config, name) ? config[name] : null;
+    return html`<li><b>${name}</b>: ${set === null ? "no terminal target yet, so the opener cannot reach it." : set.target === null ? "this computer, without SSH." : html`<span class="code">${set.target}</span>`} <a class="link" href="${hostHref(name)}">${set === null ? "Set it" : v.readOnly ? "See it" : "Change it"}</a></li>`;
+  })}</ul>`;
 }
 
-export function sandboxBrowser(v) {
+export function sandboxHow(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
-  const gateway = v.data?.browserGateways;
-  const count = gateway?.enabledHosts?.length ?? 0;
-  // Nothing was read of the gateway or the inventory: no count, and no chip that says how it stands.
+  const gateway = v.data?.browserGateways, enrolled = gateway?.enabledHosts ?? [];
+  // Nothing was read of the gateway or the inventory: how it stands is not known, and no count is given.
   const unknown = !gateway && !report(v);
-  return card("In this browser", html`<p class="sx-p">${SANDBOX_WORDS.browser}</p>${gateway?.problem ? html`<p class="sx-p" role="status">${gateway.problem}</p>` : html`<p class="sx-p">${count ? `${count} ${count === 1 ? "host is" : "hosts are"} enrolled.` : unknown ? "Not known: whether a host is enrolled could not be read." : "No host is enrolled in this console. Ask the host operator to configure the optional gateway."}${count ? html`<span class="sandbox-opener"> Choose Open in browser beside a registered shell in Open now.</span>` : null}</p>`}<p class="sx-p">Each opening needs your current operator token again. Only one browser window attaches at a time. Closing it keeps the original sandbox; what you type is not recorded.</p><p class="sx-p">First open a kept or prepared workspace in your own terminal. The browser never starts a container.</p><p class="sx-p">Browser terminals require a window wider than 760 pixels. On a phone, copy the command for your own terminal.</p>${v.readOnly ? html`<p class="sx-p">This console is read-only, so browser attachment is unavailable.</p>` : null}`, "optional, separate gateway", unknown ? null : ui.chip(count ? "Enabled per host" : "Off by default", { status: count ? "ok" : "idle", icon: "shield" }));
+  const stands = gateway?.problem ? attention(gateway.problem) : line(enrolled.length ? html`${enrolled.length} ${enrolled.length === 1 ? "host is" : "hosts are"} enrolled: ${enrolled.join(", ")}.<span class="sandbox-opener"> Open in browser stands beside a registered shell in Open now.</span>` : unknown ? "Not known: whether a host is enrolled could not be read." : "No host is enrolled in this console. Ask the host operator to configure the optional gateway.");
+  const way = (glyph, title, text) => html`<li>${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
+  const install = html`<p>Once, on your own computer. It trusts its own copy of the hosts’ settings, so download and install again after one changes; a link cannot change them.</p><p><a class="link" href="/api/sandbox-hosts" download="sandbox-hosts.json">Download opener hosts</a></p>${openerInstallFold()}`;
+  return wfCard({ title: "How it opens", body: html`<ul class="wf-next">${way("terminal", "In your own terminal", SANDBOX_WORDS.terminal)}${way("globe", "In the browser, through the gateway", SANDBOX_WORDS.gateway)}</ul>${stands}${v.data?.sandboxHostsProblem ? attention(html`<b>Terminal targets</b>: ${v.data.sandboxHostsProblem}`) : null}${v.readOnly ? line("This console is read-only, so browser attachment is unavailable.") : null}${foldHtml("Install the opener", install)}${foldHtml("How each host is reached", reach(v))}${foldHtml("The gateway", html`<p>${SANDBOX_WORDS.browser}</p><p>${SANDBOX_WORDS.browserStart}</p>`)}` });
 }
 
-export const SANDBOX_PANELS = Object.freeze([["p-sb-run", sandboxFromRun], ["p-sb-new", sandboxNew], ["p-sb-open", sandboxOpen], ["p-sb-kept", sandboxKept], ["p-sb-browser", sandboxBrowser]]);
+export const SANDBOX_PANELS = Object.freeze([["p-wsb-one", sandboxOne], ["p-wsb-kept", sandboxKept], ["p-wsb-fresh", sandboxNew], ["p-wsb-open", sandboxOpen], ["p-wsb-how", sandboxHow]]);

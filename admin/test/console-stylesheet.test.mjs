@@ -96,7 +96,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "sandboxes", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "fleet", "resident", "chat", "host", "venue"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "fleet", "resident", "chat", "host", "venue"]);
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
@@ -110,7 +110,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|sandboxes|insights(?:-budget-split|-capacity|-breakdown)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:project|project-roadmap|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|insights(?:-budget-split|-capacity|-breakdown)?|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });

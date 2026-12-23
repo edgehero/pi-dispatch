@@ -73,8 +73,8 @@
       "el": "p-loaded-sandbox",
       "kind": "panel",
       "status": "new",
-      "as": "p-sb-run",
-      "source": "admin/src/console/panels/sandboxes.mjs#sandboxFromRun",
+      "as": "p-wsb-one",
+      "source": "admin/src/console/panels/sandboxes.mjs#sandboxOne",
       "golden": [
         "panels/sandbox-loaded-run.operator"
       ],
@@ -89,7 +89,7 @@
       "el": "p-loaded-sandbox-fresh",
       "kind": "panel",
       "status": "new",
-      "as": "p-sb-new",
+      "as": "p-wsb-fresh",
       "source": "admin/src/console/panels/sandboxes.mjs#sandboxNew",
       "golden": [
         "panels/sandbox-loaded-fresh.operator",
@@ -416,8 +416,8 @@
       "el": "In a sandbox, What opens gains one row: a shell has no overlay",
       "kind": "readme",
       "status": "new",
-      "panel": "p-sb-run",
-      "source": "admin/src/console/panels/sandboxes.mjs#sandboxFromRun",
+      "panel": "p-wsb-one",
+      "source": "admin/src/console/panels/sandboxes.mjs#sandboxOne",
       "golden": [
         "panels/sandbox-loaded-run.operator"
       ],
@@ -427,7 +427,7 @@
       "el": "A fresh sandbox says what a job of the trigger would load on that host, or that this is unknown",
       "kind": "readme",
       "status": "new",
-      "panel": "p-sb-new",
+      "panel": "p-wsb-fresh",
       "source": "admin/src/console/panels/sandboxes.mjs#sandboxNew",
       "golden": [
         "panels/sandbox-loaded-unknown.operator"
@@ -442,7 +442,7 @@
       "el": "Its Flow row says where a job there would find the trigger's flow, and reads unknown where that run answered for another version of the triggers file",
       "kind": "readme",
       "status": "new",
-      "panel": "p-sb-new",
+      "panel": "p-wsb-fresh",
       "source": "admin/src/trigger-gets-view.mjs#SANDBOX_FRESH_WORDS",
       "holds": "its last doctor run answered for another version of the triggers file",
       "golden": [

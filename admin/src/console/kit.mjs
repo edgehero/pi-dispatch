@@ -1138,11 +1138,11 @@ export function questionWithdrawForm({ questionId, generation, label = "Withdraw
  * a page may carry. `btn` (a `btn` kind or a list of them, as `btn` takes) draws the link as that button instead, as
  * the SetupScreen card draws "What triggers can do" beside its primary: a ghost button, the same link otherwise.
  */
-export function outLink({ href, label, code = false, btn: kind = null }) {
+export function outLink({ href, label, code = false, btn: kind = null, icon: glyph = null }) {
   const kinds = kind === null ? [] : Array.isArray(kind) ? kind : [kind];
   for (const k of kinds) if (!BTN_KINDS.includes(k)) throw new RangeError(`kit.outLink: unknown button kind ${JSON.stringify(k)} (one of ${BTN_KINDS.join(", ")})`);
   const cls = kind === null ? classes("link", code && "code") : classes("btn", ...kinds.map((k) => `btn--${k}`), code && "code");
-  return html`<a class="${cls}" href="${outHrefOf(href, "outLink")}" rel="noreferrer noopener" target="_blank">${label}</a>`;
+  return html`<a class="${cls}" href="${outHrefOf(href, "outLink")}" rel="noreferrer noopener" target="_blank">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</a>`;
 }
 
 /**

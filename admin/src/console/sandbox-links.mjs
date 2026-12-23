@@ -26,42 +26,45 @@ export function sandboxBrowserLink(view, shell, { kind = null } = {}) {
 export const OPENER_INSTALL_ARGV = Object.freeze(["pi-dispatch", "opener", "install", "--config", "sandbox-hosts.json"]);
 export const openerInstallFold = () => ui.fallback([[...OPENER_INSTALL_ARGV]], { host: "On this computer, not a host: it installs the handler Open in Terminal uses, from the opener hosts file, which no host can do for you." });
 
+/** This host's own spelling of the command, for a terminal already on it: what the fold shows where no target is set. */
+const localArgv = (id, verb, publish) => ["pi-dispatch", "sandbox", id, ...(verb === "attach" ? ["--attach"] : []), ...(publish === null ? [] : ["--publish", publish])];
+
 /**
- * The Workspace row's command, folded below its Open in Terminal (issue #1293: buttons, not commands), without an extra
- * opener or install guide. A PowerShell host's remote script sits in a fold of its own above it.
+ * A workspace's or a shell's command, folded below its Open in Terminal (issue #1293: buttons, not commands), without an
+ * extra opener or install guide. The remote script sits in a fold of its own above it; in a list (`list`) only a PowerShell
+ * host's, whose command alone cannot be read, and where no target is set the way to set one is named. `publish` is the port
+ * of the link it stands under (issue #1360), so the command and the link open the same thing.
  */
-export function sandboxCopy({ id, host, verb = "open", config = null } = {}) {
+export function sandboxCopy({ id, host, verb = "open", config = null, publish = null, list = false, lead = null } = {}) {
   let command = null;
-  if (config) { try { command = sandboxCommand(config, { verb, id, host }); } catch { /* The host-local command remains selectable. */ } }
-  const local = ["pi-dispatch", "sandbox", id, ...(verb === "attach" ? ["--attach"] : [])];
-  return html`<aside data-sandbox-command>${command?.remoteScript ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null}${ui.fallback([command?.argv ?? local], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.` })}</aside>`;
+  if (config) { try { command = sandboxCommand(config, { verb, id, host, ...(publish === null ? {} : { publish }) }); } catch { /* The mapping needs repair; the host-local command remains selectable. */ } }
+  return html`<aside data-sandbox-command>${lead}${command?.remoteScript && (!list || config?.hosts?.[host]?.shell === "powershell") ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null}${ui.fallback([command?.argv ?? localArgv(id, verb, publish)], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded.${list ? " Set its terminal target in Fleet for the remote command." : ""}` })}</aside>`;
 }
 
-export function sandboxNativeLink({ id, host, verb = "open" } = {}) {
-  try { return html`<span class="sandbox-opener">${ui.outLink({ href: buildSandboxOpenUrl({ verb, id, host }), label: "Open in Terminal", btn: "sm" })}</span>`; }
+/** The opener's link as a button, or null for an id, a host or a port no link can hold. */
+export function sandboxNativeLink({ id, host, verb = "open", publish = null, label = "Open in Terminal", kind = "sm", icon = null } = {}) {
+  try { return html`<span class="sandbox-opener">${ui.outLink({ href: buildSandboxOpenUrl({ verb, id, host, ...(publish === null ? {} : { publish }) }), label, btn: kind, icon })}</span>`; }
   catch { return null; }
 }
 
-/** Native registration.by names the opener; only the separately authenticated room identifies a browser driver. */
-export function sandboxDriverLine(view, shell) {
-  const facts = view.data?.browserGateways;
-  const driver = facts?.drivers?.find((s) => s.host === shell?.host && s.id === shell?.id && s.containerId === shell?.containerId && s.nonce === shell?.nonce);
-  if (!driver) return facts?.partial ? html`<p class="sx-open__s" role="status">Browser driver and watcher status could not be read.</p>` : null;
-  return html`<p class="sx-open__s">${driver.by} is driving in the browser${driver.watching ? ", and lets operators watch." : ". Watching is off."}${driver.watchers?.length ? html` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}${facts?.partial ? " Other browser status could not be read." : ""}</p>`;
+const driverOf = (view, shell) => view.data?.browserGateways?.drivers?.find((s) => s.host === shell?.host && s.id === shell?.id && s.containerId === shell?.containerId && s.nonce === shell?.nonce) ?? null;
+
+/** Who drives a shell in the browser and who watches; null where nobody does. Native registration.by names the opener; only the separately authenticated room identifies a browser driver. */
+export function sandboxDriverText(view, shell) {
+  const partial = Boolean(view.data?.browserGateways?.partial), driver = driverOf(view, shell);
+  if (driver === null) return partial ? html`Browser driver and watcher status could not be read.` : null;
+  return html`${driver.by} is driving in the browser${driver.watching ? ", and lets operators watch." : ". Watching is off."}${driver.watchers?.length ? html` Watching now: ${driver.watchers.map((w) => w.name).join(", ")}.` : null}${partial ? " Other browser status could not be read." : ""}`;
 }
 
-export function sandboxLinks({ id, host, verb = "open", config = null, compact = false } = {}) {
-  let href;
-  try { href = buildSandboxOpenUrl({ verb, id, host }); } catch { return html`<p class="card__sub">The sandbox id or host is not usable. Inspect this workspace on its host.</p>`; }
-  let command = null;
-  if (config) {
-    try { command = sandboxCommand(config, { verb, id, host }); } catch { /* The mapping needs repair; the host-local command still works. */ }
-  }
-  const local = ["pi-dispatch", "sandbox", id, ...(verb === "attach" ? ["--attach"] : [])];
-  const opener = html`<span class="sandbox-opener">${ui.outLink({ href, label: "Open in Terminal", btn: compact ? ["sm"] : "primary" })}</span>`;
-  const remoteDetails = command?.remoteScript && config?.hosts?.[host]?.shell === "powershell" ? html`<details><summary>Remote command</summary><pre class="code">${command.remoteScript}</pre></details>` : null;
-  // Issue #1293 (PR 6): the command is folded below Open in Terminal, never beside it as a second way in; the opener's
-  // install below that, for the computer that has none yet.
-  const fold = ui.fallback([command?.argv ?? local], { host: command?.argv ? `For ${host}, using its saved deployment settings.` : `Run on ${host} as the worker account, with its sandbox settings loaded. Set its terminal target in Fleet for the remote command.` });
-  return html`<aside data-sandbox-command>${opener}${remoteDetails}${compact ? fold : html`${fold}<p class="card__sub">Open in Terminal uses the opener installed once on this computer. It checks its own saved hosts, types the command and waits for Enter.</p>${openerInstallFold()}`}</aside>`;
+/** The same as a line of the run page's Workspace row. */
+export function sandboxDriverLine(view, shell) {
+  const text = sandboxDriverText(view, shell);
+  return text === null ? null : html`<p class="sx-open__s"${driverOf(view, shell) === null ? html` role="status"` : null}>${text}</p>`;
+}
+
+/** Open in Terminal with its command folded below it, for a row of a list (the host page's kept workspaces). */
+export function sandboxLinks({ id, host, config = null } = {}) {
+  const link = sandboxNativeLink({ id, host });
+  if (link === null) return html`<p class="card__sub">The sandbox id or host is not usable. Inspect this workspace on its host.</p>`;
+  return sandboxCopy({ id, host, config, list: true, lead: link });
 }

@@ -45,7 +45,6 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   ModelsScreen: 780,
-  SandboxesScreen: 771,
   RunWorkspace: 790, RunWorkspaceStates: 790,
   RunLoaded: 800, LoadedStates: 800, ProjectLoads: 800,
   SecretsScreen: 751, ConnectionsScreen: 784, ProjectDetail: 751, UpdatesScreen: 790, DevicesScreen: 849,
@@ -114,7 +113,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // WorkZeroTouch card, which took the ZeroTouch cards (#777).
   WorkSystem: 1360, WorkZeroTouch: 1360,
   // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
-  WorkRuns: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
+  WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,

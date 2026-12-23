@@ -6,9 +6,6 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { EDGE_SLACK, chromeLaunchArgs, findChrome, measureSource, widthVerdict } from "./console-width-check.mjs";
-// A card's phone corners are the page's phone layout, served up to PAGE_PHONE_MAX beside the sidebar (#1356); the native
-// opener is the device's, hidden at a phone's 760 px.
-import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { parseSandboxOpenUrl } from "../../worker/src/opener-protocol.mjs";
 import { startSandboxBrowserFixture, SANDBOX_BROWSER_TOKENS } from "../../admin/test/helpers/sandbox-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
@@ -86,15 +83,16 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate(path);
       await until("document.querySelector('[data-action=sandbox-prepare]')");
-      const m = await evaluate(`(()=>{const b=getComputedStyle(document.body);const links=[...document.querySelectorAll('a[href^="pi-dispatch-open:"]')];return {width:document.documentElement.scrollWidth,canvas:b.getPropertyValue('--canvas').trim(),fontReady:document.fonts.status,font:b.fontFamily,cardRadius:getComputedStyle(document.querySelector('.card')).borderRadius,links:links.map(a=>({href:a.href,visible:a.getClientRects().length>0})),browserLinks:[...document.querySelectorAll('.sandbox-browser')].map(a=>({href:a.href,visible:a.getClientRects().length>0,target:a.target,rel:a.rel})),csp:window.__sandboxCsp};})()`);
+      const m = await evaluate(`(()=>{const b=getComputedStyle(document.body);const links=[...document.querySelectorAll('a[href^="pi-dispatch-open:"]')];return {width:document.documentElement.scrollWidth,canvas:b.getPropertyValue('--canvas').trim(),fontReady:document.fonts.status,font:b.fontFamily,cardRadius:getComputedStyle(document.querySelector('.wf-card')).borderRadius,links:links.map(a=>({href:a.href,visible:a.getClientRects().length>0})),browserLinks:[...document.querySelectorAll('.sandbox-browser')].map(a=>({href:a.href,visible:a.getClientRects().length>0,target:a.target,rel:a.rel})),csp:window.__sandboxCsp};})()`);
       assert.ok(m.width <= width + 1, `Sandboxes ${theme} ${width} overflowed to ${m.width}`);
-      assert.equal(m.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(m.fontReady, "loaded"); assert.equal(m.cardRadius, width <= PAGE_PHONE_MAX ? "22px" : "26px"); assert.deepEqual(m.csp, []);
-      const factWidths = await evaluate("[...document.querySelectorAll('.fact dd')].filter(e=>e.textContent.trim()).map(e=>e.getBoundingClientRect().width)");
+      assert.equal(m.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(m.fontReady, "loaded"); assert.equal(m.cardRadius, "26px"); assert.deepEqual(m.csp, []);
+      const factWidths = await evaluate("[...document.querySelectorAll('.wf-props dd')].filter(e=>e.textContent.trim()).map(e=>e.getBoundingClientRect().width)");
+      assert.ok(factWidths.length >= 8, "the opened workspace's facts and the plan's are drawn");
       assert.ok(factWidths.every((w) => w >= 80), `Sandboxes ${width}: readable fact values, minimum ${Math.min(...factWidths)}px`);
       assert.ok(m.links.length >= 3); for (const link of m.links) { parseSandboxOpenUrl(link.href); assert.equal(link.visible, width > 760); }
-      const browserExplanation = await evaluate("document.querySelector('#p-sb-browser').innerText");
+      const browserExplanation = await evaluate("document.querySelector('#p-wsb-how').innerText");
       assert.ok(browserExplanation.includes("760 pixels") && browserExplanation.includes("copy the command"));
-      assert.equal(browserExplanation.includes("Choose Open in browser beside"), width > 760, "the phone explains its copy fallback instead of directing people to a hidden control");
+      assert.equal(browserExplanation.includes("Open in browser stands beside"), width > 760, "the phone explains its copy fallback instead of directing people to a hidden control");
       assert.equal(m.browserLinks.length, 1, "only the live shell receives a browser CTA; kept/prepared workspaces keep their native route");
       assert.equal(m.browserLinks[0].visible, width > 760);
       assert.equal(new URL(m.browserLinks[0].href).pathname, "/sandbox/gateway/launch");
@@ -117,8 +115,8 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
       else delete fixture.browserView.problem;
       await navigate(path);
       assert.equal(await evaluate("document.querySelectorAll('.sandbox-browser').length"), 0);
-      assert.ok(await evaluate("document.querySelectorAll('a[href^=\"pi-dispatch-open:\"]').length>=3 && document.querySelectorAll('[data-sandbox-command]').length>=3"), "gateway failure never removes native openers or commands");
-      assert.ok(await evaluate(`document.querySelector('#p-sb-browser').innerText.includes(${JSON.stringify(state === "off" ? "No host is enrolled" : "could not be read")})`));
+      assert.ok(await evaluate("document.querySelectorAll('a[href^=\"pi-dispatch-open:\"]').length>=3 && document.querySelectorAll('[data-sandbox-command]').length>=2"), "gateway failure never removes native openers or commands");
+      assert.ok(await evaluate(`document.querySelector('#p-wsb-how').innerText.includes(${JSON.stringify(state === "off" ? "No host is enrolled" : "could not be read")})`));
       assert.equal(fixture.effects.queued.length, 0); assert.equal(fixture.effects.ended.length, 0);
       await shot(`sandboxes-browser-${state}-${theme}-1024`);
     }
@@ -135,7 +133,7 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
       fixture.advance();
       await navigate(state === "long-names" ? `/runs/sandboxes?${new URLSearchParams({ id: longId, host: "mini1", repo: "owner/" + "repository-with-a-long-name-".repeat(5), index: "0", ref: "HEAD" })}` : `/runs/sandboxes?${new URLSearchParams({ id: originalId, host: "mini1", request: requestId })}`);
       const identifier = state === "long-names" ? longId : requestId;
-      const identifierSelector = state === "long-names" ? "#p-sb-kept a.code" : "#p-sb-run .banner__s .code";
+      const identifierSelector = state === "long-names" ? "#p-wsb-kept a.code" : "#p-wsb-one .banner__s .code";
       assert.equal(await evaluate(`document.querySelector(${JSON.stringify(identifierSelector)})?.textContent`), identifier, "the complete identifier remains visible, without shortening the counterexample");
       const measured = await evaluate(measureSource(width, EDGE_SLACK));
       const verdict = widthVerdict(measured, width);
@@ -173,50 +171,63 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     // Response headers precede the first applied panel. Prove that application before retaining field identities.
     fixture.inventory.hosts[0].settings.image = "pi-job:initial-sse-ready";
     await fixture.refresh();
-    await until("document.querySelector('#p-sb-new')?.innerText.includes('pi-job:initial-sse-ready')");
+    await until("document.querySelector('#p-wsb-fresh')?.innerText.includes('pi-job:initial-sse-ready')");
     await evaluate("window.__sbRef=document.querySelector('#sb-ref');window.__sbRepo=document.querySelector('#sb-repo')");
     await type("#sb-repo", "acme/draft"); await type("#sb-ref", "feature/draft");
     fixture.inventory.hosts[0].settings.image = "pi-job:live-refresh";
     await fixture.refresh();
-    await until("document.querySelector('#p-sb-new .held')");
+    await until("document.querySelector('#p-wsb-fresh .held')");
     assert.deepEqual(await evaluate("({ref:document.querySelector('#sb-ref').value,repo:document.querySelector('#sb-repo').value,sameRef:window.__sbRef===document.querySelector('#sb-ref'),sameRepo:window.__sbRepo===document.querySelector('#sb-repo'),focus:document.activeElement===window.__sbRef})"), { ref: "feature/draft", repo: "acme/draft", sameRef: true, sameRepo: true, focus: true });
-    await click("#p-sb-kept h2");
+    await click("#p-wsb-kept h2");
     assert.equal(await evaluate("window.__sbRef===document.querySelector('#sb-ref') && document.querySelector('#sb-ref').value==='feature/draft'"), true, "dirty draft survives leaving its field");
     await shot("sandboxes-live-held");
-    await type("#sb-repo", "acme/web"); await type("#sb-ref", "HEAD"); await click("#p-sb-kept h2");
-    await until("!document.querySelector('#p-sb-new .held') && document.querySelector('#p-sb-new').innerText.includes('pi-job:live-refresh')");
+    await type("#sb-repo", "acme/web"); await type("#sb-ref", "HEAD"); await click("#p-wsb-kept h2");
+    await until("!document.querySelector('#p-wsb-fresh .held') && document.querySelector('#p-wsb-fresh').innerText.includes('pi-job:live-refresh')");
     assert.equal(await evaluate("window.__sbRef===document.querySelector('#sb-ref')"), false, "reverted unfocused draft takes the newest actual SSE panel");
-    // Set a real native option and its input/change events, like selectOption in browser drivers. Driving
-    // the operating system's popup through CDP is platform dependent; the following GET remains a real click.
-    const workspace = await evaluate("(()=>{const e=document.querySelector('#sb-workspace');window.__sbWorkspace=e;e.focus();e.value=[...e.options].find(o=>o.value.startsWith('sb-')).value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return e.value})()");
-    assert.notEqual(workspace, "gh-9575", "another native option is selected before applying it");
+    // A port being typed holds the opened workspace's panel, and a row opens another workspace: its document is a real one,
+    // held open here, so what is read of the new page is read of the new page.
+    await type("#sb-port", "8080:30");
+    const workspace = fixture.inventory.hosts[0].rows.find((r) => r.id.startsWith("sb-")).id;
     const pickedWorkspace = fixture.inventory.hosts[0].rows.find((r) => r.id === workspace);
-    assert.ok(pickedWorkspace);
     const originalWorkspaceImage = fixture.inventory.hosts[0].rows[0].image;
     fixture.inventory.hosts[0].rows[0].image = "pi-job:picker-live-refresh";
     pickedWorkspace.image = "pi-job:reviewed-workspace";
-    await fixture.refresh(); await until("document.querySelector('#p-sb-run .held')");
-    assert.equal(await evaluate("window.__sbWorkspace===document.querySelector('#sb-workspace') && document.activeElement===window.__sbWorkspace"), true, "live update preserves the focused native picker");
-    assert.equal(await evaluate("document.querySelector('#sb-workspace').value"), workspace);
-    await click("#p-sb-kept h2");
-    assert.equal(await evaluate("window.__sbWorkspace===document.querySelector('#sb-workspace')"), true, "unapplied select choice remains held after blur");
-    const reviewedWorkspace = `new URLSearchParams(location.search).get('id')===${JSON.stringify(workspace)} && document.querySelector('#p-sb-run')?.innerText.includes('pi-job:reviewed-workspace')`;
+    await evaluate("window.__sbPort=document.querySelector('#sb-port')");
+    await fixture.refresh(); await until("document.querySelector('#p-wsb-one .held')");
+    assert.equal(await evaluate("window.__sbPort===document.querySelector('#sb-port') && document.activeElement===window.__sbPort && window.__sbPort.value==='8080:30'"), true, "a live update keeps the port being typed");
+    const reviewedWorkspace = `new URLSearchParams(location.search).get('id')===${JSON.stringify(workspace)} && document.querySelector('#p-wsb-one')?.innerText.includes('pi-job:reviewed-workspace')`;
     const documentGate = fixture.holdWorkspaceDocument(workspace);
     try {
-      await click("#p-sb-run form[method=get] button");
-      await until(`new URLSearchParams(location.search).get('id')===${JSON.stringify(workspace)} && document.readyState==='loading' && !document.querySelector('#p-sb-run')`);
+      await click(`#p-wsb-kept a[href*="${workspace}"]`);
+      await until(`new URLSearchParams(location.search).get('id')===${JSON.stringify(workspace)} && document.readyState==='loading' && !document.querySelector('#p-wsb-one')`);
       const response = await documentGate.started;
       assert.equal(response.status, 200); assert.equal(response.csp, SECURITY_HEADERS["content-security-policy"]);
       assert.equal(await evaluate(`Boolean(${reviewedWorkspace})`), false, "the exact destination predicate waits while its real document is still parsing");
     } finally { documentGate.release(); }
     await until(reviewedWorkspace);
+    // Issue #1360: a port, typed and previewed. While the host's egress policy is on there is a reason and no link; off, one
+    // link, whose port the opener's own parser reads. The preview is a GET: nothing is asked of a host.
+    stage = "publish a port";
+    const portLinks = async () => (await evaluate("[...document.querySelectorAll('a[href^=\"pi-dispatch-open:\"]')].map(a=>a.href)")).map(parseSandboxOpenUrl).filter((l) => l.publish !== undefined);
+    const settings = fixture.inventory.hosts[0].settings, egress = settings.egress;
+    settings.egress = true; fixture.advance();
+    await navigate(`/runs/sandboxes?${new URLSearchParams({ id: workspace, host: "mini1" })}`);
+    await type("#sb-port", "8080:3000"); await click("#p-wsb-one form[method=get] button");
+    await until("location.search.includes('publish=8080%3A3000') && document.querySelector('#p-wsb-one')?.innerText.includes('egress policy is on')");
+    assert.deepEqual(await portLinks(), [], "no link carries a port the host would refuse");
+    settings.egress = false; fixture.advance();
+    await navigate(`/runs/sandboxes?${new URLSearchParams({ id: workspace, host: "mini1", publish: "8080:3000" })}`);
+    assert.deepEqual(await portLinks(), [{ verb: "open", id: workspace, host: "mini1", publish: "8080:3000" }]);
+    assert.match(await evaluate("document.querySelector('#p-wsb-one .confirm').innerText"), /127\.0\.0\.1:8080 of mini1/);
+    await shot("sandboxes-port");
+    settings.egress = egress;
     assert.equal(fixture.effects.queued.length, 0, "reviewing GET choices dispatches no host work");
     fixture.inventory.hosts[0].settings.image = originalImage;
     fixture.inventory.hosts[0].rows[0].image = originalWorkspaceImage;
     fixture.advance();
     await navigate(path);
     stage = "preparation";
-    await type("#sb-ref", "pr:42"); await click("#p-sb-new form[method=get] button");
+    await type("#sb-ref", "pr:42"); await click("#p-wsb-fresh form[method=get] button");
     await until("location.search.includes('pr%3A42') && document.querySelector('[data-action=sandbox-prepare]')");
     assert.equal(await evaluate("document.querySelector('[data-action=sandbox-prepare] input[name=ref]').value"), "pr:42");
     await click("[data-action=sandbox-prepare] button"); await until("document.querySelector('[data-confirm]') && !document.querySelector('[data-confirm]').disabled");
@@ -264,7 +275,7 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     assert.equal(warm.status, 200);
     keeperReader = warm.body.getReader();
     let warmText = "";
-    while (!warmText.includes('"id":"p-sb-open"')) {
+    while (!warmText.includes('"id":"p-wsb-open"')) {
       const part = await keeperReader.read();
       assert.equal(part.done, false, "the second real stream remains subscribed to the warm view");
       warmText += new TextDecoder().decode(part.value);
@@ -275,7 +286,7 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     // Deliberately do not advance the clock: both the view and its five-second data cache are warm.
     const freshDocument = await fetch(fixture.origin + path, { headers: { cookie } }).then((r) => r.text());
     assert.match(freshDocument, /network was kept/);
-    const firstOpen = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Network.eventSourceMessageReceived" && m.params.eventName === "panel" && JSON.parse(m.params.data).id === "p-sb-open", "first new Sandboxes shell panel");
+    const firstOpen = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Network.eventSourceMessageReceived" && m.params.eventName === "panel" && JSON.parse(m.params.data).id === "p-wsb-open", "first new Sandboxes shell panel");
     const streamResponse = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Network.responseReceived" && m.params.response.url.startsWith(fixture.origin + "/api/events?page=sandboxes"), "new primary Sandboxes subscription");
     firstOpen.catch(() => {}); streamResponse.catch(() => {});
     await navigate(path);
@@ -284,8 +295,8 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     assert.equal(firstFrame.params.requestId, (await streamResponse).params.requestId, "the first panel belongs to the new primary subscription");
     assert.match(JSON.parse(firstFrame.params.data).html, /network was kept.*incomplete.*No readable shell/s, "the FIRST stream panel must preserve fresh HTTP facts; a later repair cannot excuse stale replay");
     await evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
-    assert.match(await evaluate("document.querySelector('#p-sb-open').innerText"), /network was kept.*incomplete.*No readable shell/s);
-    assert.equal(await evaluate("document.querySelectorAll('#p-sb-open [data-action=sandbox-end]').length"), 0);
+    assert.match(await evaluate("document.querySelector('#p-wsb-open').innerText"), /network was kept.*incomplete.*No readable shell/s);
+    assert.equal(await evaluate("document.querySelectorAll('#p-wsb-open [data-action=sandbox-end]').length"), 0);
     assert.deepEqual(await evaluate("window.__sandboxCsp"), []);
     assert.equal(keeperSignal.aborted, false, "the keeper survived the complete stale-replay counterexample");
     keeperAbort.abort(); await keeperReader.cancel().catch(() => {}); keeperReader = null; keeperAbort = null;
@@ -295,13 +306,13 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate(path);
     assert.equal(await evaluate("document.querySelector('[data-copy]').hidden"), true);
     assert.match(await evaluate("document.body.innerText"), /require JavaScript/);
-    await type("#sb-ref", "feature/no-js"); await click("#p-sb-new form[method=get] button"); await until("location.search.includes('feature%2Fno-js')");
+    await type("#sb-ref", "feature/no-js"); await click("#p-wsb-fresh form[method=get] button"); await until("location.search.includes('feature%2Fno-js')");
     assert.equal(fixture.effects.queued.length, 1); await shot("sandboxes-no-javascript");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
     stage = "read-only";
     const writableFixture = fixture;
     mkdirSync(join(work, "readonly")); extraFixture = await startSandboxBrowserFixture(join(work, "readonly"), { readOnly: true, browser: true }); fixture = extraFixture;
-    await login("operator"); await navigate(path); assert.equal(await evaluate("document.querySelectorAll('[data-action]').length"), 0); assert.equal(await evaluate("document.querySelectorAll('.sandbox-browser').length"), 0); assert.ok(await evaluate("document.querySelector('#p-sb-browser').innerText.includes('1 host is enrolled')")); await shot("sandboxes-readonly");
+    await login("operator"); await navigate(path); assert.equal(await evaluate("document.querySelectorAll('[data-action]').length"), 0); assert.equal(await evaluate("document.querySelectorAll('.sandbox-browser').length"), 0); assert.ok(await evaluate("document.querySelector('#p-wsb-how').innerText.includes('1 host is enrolled')")); await shot("sandboxes-readonly");
     await extraFixture.close(); extraFixture = null; fixture = writableFixture;
     stage = "viewer";
     await login("viewer"); await navigate("/runs"); assert.equal(await evaluate("!!document.querySelector('a[href=\"/runs/sandboxes\"]')"), false);

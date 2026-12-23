@@ -145,7 +145,7 @@ export const NOT_THE_PILLS = [
   [/The console could not read the deployment's data; this is the page as it was last seen\./g, "the live stream's own banner, in every page and hidden until the stream says a read failed"],
   [/The retained workspace list is unreadable or was not published by this worker\./g, "what a host published about itself"],
   [/(?:Memory|CPU): budget not known yet or unreadable\./g, "what a host published about itself"],
-  [/[A-Za-z0-9._-]+: publication unreadable\. Its list is incomplete\./g, "what a host published about itself: its own sandbox inventory"],
+  [/[A-Za-z0-9._-]+ ?: publication unreadable\. What it keeps is not known\./g, "what a host published about itself: its own sandbox inventory"],
   [/Its doctor result cannot be read|Its published result cannot be read \(a worker of another version may have written it\)\./g, "what a host published about itself: a doctor result this console's reader refuses"],
   [/The host's running-job list is unreadable\./g, "what a host published about itself: its list of running jobs"],
   [/CPU reserve [^.]{0,60}?: unreadable/g, "what a host published about itself: its runtime's CPU reserve"],

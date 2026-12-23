@@ -244,15 +244,17 @@ const OLD_PANELS_1360 = Object.freeze({
   system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
   runs: { "p-filters": "p-wrs-find", "p-summary": "p-wrs-list", "p-runs": "p-wrs-list" },
   artifact: { "p-artifact": "p-wkp-page" },
+  sandboxes: { "p-sb-run": "p-wsb-kept", "p-sb-new": "p-wsb-fresh", "p-sb-open": "p-wsb-open", "p-sb-kept": "p-wsb-kept", "p-sb-browser": "p-wsb-how" },
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
 });
 
-test("issue #1360: System, Runs, Zero touch and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
+test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  assert.deepEqual([hrefOf("system"), hrefOf("runs"), hrefOf("zero-touch"), hrefOf("artifact"), hrefOf("kept-pages")], ["/system", "/runs", "/runs/zero-touch", "/runs/kept", "/runs/kept-pages"]);
+  assert.deepEqual([hrefOf("system"), hrefOf("runs"), hrefOf("zero-touch"), hrefOf("artifact"), hrefOf("kept-pages"), hrefOf("sandboxes")], ["/system", "/runs", "/runs/zero-touch", "/runs/kept", "/runs/kept-pages", "/runs/sandboxes"]);
   for (const [name, moved] of Object.entries(OLD_PANELS_1360)) {
-    for (const role of ["operator", "viewer"]) {
+    // Sandboxes is an operator's page: a viewer's answer there holds no panel, old or new.
+    for (const role of name === "sandboxes" ? ["operator"] : ["operator", "viewer"]) {
       const page = readFileSync(new URL(`./fixtures/console/${name}.${role}.html`, import.meta.url), "utf8");
       for (const [id, now] of Object.entries(moved)) {
         assert.equal(OLD_PANEL_ANCHORS[id], now, id);

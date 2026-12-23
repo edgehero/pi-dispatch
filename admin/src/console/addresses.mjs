@@ -342,6 +342,12 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-summary": "p-wrs-list",
   "p-runs": "p-wrs-list",
   "p-artifact": "p-wkp-page",
+  // Issue #1360: Sandboxes' cards of #771. The workspace picker is the list itself, whose rows open one.
+  "p-sb-run": "p-wsb-kept",
+  "p-sb-new": "p-wsb-fresh",
+  "p-sb-open": "p-wsb-open",
+  "p-sb-kept": "p-wsb-kept",
+  "p-sb-browser": "p-wsb-how",
   // Issue #1360: Zero touch's cards of #777.
   "p-zt-rate": "p-wzt-numbers",
   "p-zt-streak": "p-wzt-numbers",

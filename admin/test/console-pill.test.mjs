@@ -83,9 +83,9 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // And its doctor results, behind the same two cards.
     ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-host: .*Newest failing doctor check could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.
-    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-sb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
     // The browser terminals, where the console's read of them threw.
-    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-sb-browser: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
+    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-wsb-how: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.
     ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-hostrow: .*This host's run records could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
     // The waiting jobs, which the reader asks for in one pipeline.
@@ -196,7 +196,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "The console could not read the deployment's data; this is the page as it was last seen\\.",
     "The retained workspace list is unreadable or was not published by this worker\\.",
     "(?:Memory|CPU): budget not known yet or unreadable\\.",
-    "[A-Za-z0-9._-]+: publication unreadable\\. Its list is incomplete\\.",
+    "[A-Za-z0-9._-]+ ?: publication unreadable\\. What it keeps is not known\\.",
     "Its doctor result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
     "The host's running-job list is unreadable\\.",
     "CPU reserve [^.]{0,60}?: unreadable",
@@ -217,7 +217,7 @@ test("the words of a failed read and the sentences that are never the pill's are
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
   assert.equal(saysUnread("Heartbeat not read this time: the host registry was read in part"), true);
   assert.equal(saysUnread("The host registry was read in part: some hosts' rows did not answer in time, so those hosts are as they were last seen."), true);
-  assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. Its list is incomplete."), false);
+  assert.equal(saysUnread("MCP server linear did not answer in time. build3: publication unreadable. What it keeps is not known."), false);
   // Issue #1405: what a run's worker could not read, and nothing looser: a request the console could not read is the pill's.
   assert.equal(saysUnread("4 files are for an operator only: this run's request could not be read, so which of them it shows is not known."), false);
   assert.equal(saysUnread("the request could not be read"), true);

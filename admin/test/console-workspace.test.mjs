@@ -113,7 +113,7 @@ test("real live-panel rendering keeps selector links scoped through cache sharin
   const subscribe = (res, q) => hub.subscribe({ res, sessionId: "session", session: { name: "ops", role: "operator" }, page: "sandboxes", query: q });
   subscribe(normal, parsePageQuery("sandboxes", "host=mini1").query); subscribe(selected, query); const close = subscribe(same, parsePageQuery("sandboxes", "host=mini1&gatewaySelect=1").query);
   await hub.tick(); await new Promise((resolve) => setImmediate(resolve));
-  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-sb-open").at(-1)?.html;
+  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-wsb-open").at(-1)?.html;
   assert.ok(open(normal), normal.text());
   assert.match(open(normal), /other-host-shell/); assert.match(open(normal), /target="_blank"/);
   assert.doesNotMatch(open(selected), /other-host-shell/); assert.match(open(selected), /target="_self"/);

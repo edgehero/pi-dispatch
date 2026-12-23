@@ -43,7 +43,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
   WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
-  WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
   WorkRunActions: "Planned by #1360, part of #1352: a run's steer, inbox, re-run and fork; its ledger arrives when it is built.",
   WorkSettingsEdit: "Planned by #1362, part of #1352: every setting as a control; its ledger arrives when it is built.",
@@ -54,6 +53,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkHostRetire: "Planned by #1361, part of #1352: retiring or renaming a machine; its ledger arrives when it is built.",
   WorkUpgrade: "Planned by #1361, part of #1352: upgrading the fleet in order; its ledger arrives when it is built.",
   WorkConnectionsEdit: "Planned by #1362, part of #1352: Settings > Connections as forms; its ledger arrives when it is built.",
+  SandboxesScreen: "Replaced by WorkSandboxes, #1360, whose ledger accounts for it; its folder goes with the last of design/legacy.",
   ZeroTouchScreen: "Replaced by WorkZeroTouch, #1360, whose ledger accounts for it; its folder goes with the last of design/legacy.",
   ZeroTouchPhone: "Replaced by WorkZeroTouch at phone width, #1360; its folder goes with the last of design/legacy.",
   ZeroTouchViewer: "Replaced by WorkZeroTouch as a viewer, #1360; its folder goes with the last of design/legacy.",
@@ -94,7 +94,7 @@ const dirs = (root) => readdirSync(root, { withFileTypes: true }).filter((entry)
 const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 const CARDS = Object.freeze({
   ModelsScreen: { page: "models", path: "/spend/models" },
-  SandboxesScreen: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
+  WorkSandboxes: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },
   WorkRuns: { page: "runs", path: "/runs", live: true },
   WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
