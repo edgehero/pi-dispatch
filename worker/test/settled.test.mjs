@@ -150,6 +150,10 @@ test("an answer kept for the whole project: the source word says what an entry i
 	assert.deepEqual(replacedBy([kept, other], wideOf(photo)), []);
 	assert.deepEqual(replacedBy([kept, other], wideOf({ ...mine, answer: "Per account" })), []);
 	assert.deepEqual(replacedBy([kept, other], wideOf({ ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", answer: "Per account" })), [{ entry: kept, why: "same" }]);
+	// The same words are the same question, however they are written, as the runner reads them; marks alone are no words.
+	const loud = (question) => replacedBy([kept, other], wideOf({ ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", question, answer: "Per account" })).map((r) => r.why);
+	assert.deepEqual([loud(`${kept.question.toUpperCase()} ?!`), loud(kept.question.split(" ").slice(1).join(" "))], [["same"], []]);
+	assert.deepEqual(replacedBy([{ ...kept, question: "?" }], wideOf({ ...mine, id: "eeeeeeeeeeeeeeee-1", question: "!" })), []);
 	const full = Array.from({ length: SETTLED_MAX }, (_, i) => wideOf({ ...mine, id: `${"ab".repeat(8)}-${i + 2}`, question: `Question ${i}?` })[0]);
 	assert.deepEqual(replacedBy(full, wideOf({ ...mine, question: "One more?" })), [{ entry: full[0], why: "full" }]);
 	// The prompt says where each comes from.
