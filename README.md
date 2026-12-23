@@ -219,8 +219,8 @@ back. You are out of the loop for that work, and still in charge of what ships.
 <sub>Sample data. Nothing moves a project for you: the number tells you, and you decide.</sub>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-zero-touch.png?v=2026-12-12.3" alt="The Zero touch page: how often runs needed a person, what the cause was, and which projects run without help">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-23">
+  <img src="docs/images/console/console-zero-touch.png?v=2026-12-23" alt="The Zero touch page: how often runs needed a person, how long they waited for one, the questions they keep asking, and whether each fix helps">
 </picture>
 
 Out of the loop does not mean out of control. The spending limits hold with nobody watching and every job stays in its
