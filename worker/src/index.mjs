@@ -2606,6 +2606,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
 				...(deps?.checkFollowUp ? { checkFollowUp: (j) => deps.checkFollowUp(j, { attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
+				// Issue #1308: the tip the run starts from, for its outcome. Handed the queue's own job, whose id and data name the run.
+				...(deps?.outcomes ? { noteOutcomeStart: () => void deps.outcomes.noteStart(job) } : {}),
 				// Issue #502: the skew check must see `models` as the job ARRIVED, not as `effectiveJobOf` filled it from
 				// PI_ALLOWED_MODELS, or a trigger list a stale receiver dropped would read as present and the job would run on
 				// the deployment's list. Only when the wiring supplies the check, so a bare processor keeps the default.
@@ -3208,6 +3210,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				throw error;
 			}
+		}
+		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last
+		// attempt keeps a look that read nothing, so the run's next look still comes.
+		if (job.data?.kind === "outcome") {
+			const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+			await deps.outcomes?.step(job.data.outcome ?? {}, { last: (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts });
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 		}
 		// Issue #1501: a console answer or a person's report of a To do (`answersOnly`) starts no container. The processor's
 		// question step binds it or refuses it, and either way the job ends there, free. So it is answered here, before every

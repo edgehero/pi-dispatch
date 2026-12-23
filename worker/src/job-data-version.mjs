@@ -89,7 +89,8 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
 	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
 	// Issue #1358: and a draft of a task, at 24.
-	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : kind === "task-draft" ? 24 : 1,
+	// Issue #1308: and a look at what became of a run's work, at 28, for the gate's own reason.
+	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : kind === "task-draft" ? 24 : kind === "outcome" ? 28 : 1,
 	// Issue #1358: the start a person's confirm of New task made, at 23. `startedBy` was one word, drive's, which the field
 	// table's 18 stands for; a worker of that release reads this one as no start it knows.
 	startedBy: (by) => by === "new-task" ? 23 : 1,

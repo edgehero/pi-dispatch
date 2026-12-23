@@ -203,7 +203,7 @@ import { makeOnFailure } from "./on-failure.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -227,6 +227,8 @@ import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
+import { makeOutcomeStore } from "./outcome-store.mjs";
+import { OUTCOME_SWEEP_MS, makeOutcomeFollower } from "./outcome-follow.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
@@ -2473,6 +2475,8 @@ export async function startWorker(
 	// Issue #834: the merge gate and its review, made once the shared queue is (below); a run that ends before then queues no gate.
 	let mergeGate = null;
 	let mergeReview = null;
+	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
+	let outcomes = null;
 	let taskDrafts = null;
 	let folderTasks = null;
 	// What holds a folder while a job or an Apply writes in it, over this host's workers (issue #1358).
@@ -2552,7 +2556,10 @@ export async function startWorker(
 		// for an attempt the queue retries or a recovery continues). Not awaited; `afterRun` never rejects.
 		const attemptsAllowed = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
 		const retried = (!result && error instanceof InfraRetry && record.attempt < attemptsAllowed) || record.reason === "recovery-enqueued";
-		if (!retried && record.outcome === "completed") void mergeGate?.afterRun({ job, record });
+		const gate = !retried && record.outcome === "completed" ? mergeGate?.afterRun({ job, record }) : null;
+		// Issue #1308: every run whose outcome is final, however it ended, has its work followed. After the record, which stays
+		// as it was written, and beside the gate, whose pinned tip it copies. Not awaited; `afterRun` never rejects.
+		if (isFinalOutcome({ job, result, error })) void outcomes?.afterRun({ job, record, gate });
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -2882,6 +2889,15 @@ export async function startWorker(
 	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: async (looked) => followUps.consider({ ...looked, record: await taskEnds.consider(looked) }), now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
+	// Issue #1308: what became of a forge run's work. The same reads and the same forges as the look above, and nothing that
+	// merges; a step is one job of the shared queue, put there when it is due.
+	outcomes = makeOutcomeFollower({
+		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
+		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
+	});
+	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
+	outcomeTicker.unref?.();
+	void outcomes.sweep();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
 	void dispatcherRuntime.reconcile({ jobState: async (eventId) => { const job = await runtimeQueue.getJob(dispatcherDecisionJobId(eventId)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_reconcile_unavailable", {}));
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
@@ -4784,6 +4800,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1308: a look at what became of a run's work, answered before any slot too, and the mark of a run's start.
+			outcomes,
 			// Issue #1240: a project's council, asked by a park, resolved at pickup, counted after its container.
 			councilRuntime,
 			// Issue #1358: a draft of a task, resolved at pickup and collected after its container.

@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { instantOf, newOutcome } from "../src/outcome-record.mjs";
+import { OUTCOME_SCRIPTS } from "../src/outcome-store.mjs";
+import { OUTCOME_PARTIALS, computeOutcomes, outcomeCostOf, outcomeTriggerOf, outcomes30dOf, readOutcomes } from "../src/outcomes.mjs";
+import { READ_SCRIPT } from "../src/run-mirror.mjs";
+import { TOUCH_SCRIPTS } from "../src/touch-state.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 20, 12);
+const W = "acme/web";
+const A = "acme/api";
+const head = (n) => String(n).padStart(40, "a").replace(/[^0-9a-f]/g, "a");
+const day = (d, h = 10) => NOW - d * DAY - 12 * HOUR + h * HOUR;
+
+/*
+ * 20 runs on 12 pull requests over two hosts: `alpha` keeps its records in this host's files, `beta` in the run mirror.
+ *
+ *   pull request   runs (billed dollars)                 ended as                              hours open to merge
+ *   web #1         r1 0.40, its review 0.05              merged at r1's head, stable           2
+ *   web #2         r2 0.30, r3 0.20                      merged at r3's head, stable; touched  6
+ *   web #3         r4 0.50, r5 0.10 (pushed nothing)     merged at r4's head, reverted         4
+ *   web #4         r6 0.25                               merged by the grant, checks failed    1
+ *   web #5         r7 0.70                               closed
+ *   web #6         r8 0.08                               open
+ *   web #7         r9 0.60                               merged after another push, watching; touched   10
+ *   api #1         r10 0.12, r11 0.13                    merged at r11's head, stable          24
+ *   api #2         r12 0 billed, 0.90 on a subscription  merged at r12's head, not known after 3
+ *   api #3         r13 0.09                              closed
+ *   api #4         r14 0.11                              merged at r14's head, stable          5
+ *   api #5         r15 0.06, r16 0.04                    open
+ *   none           r17, r18 completed and changed nothing; r19 failed, r20 stopped by policy, nothing pushed
+ *
+ * By hand: 12 opened, 8 merged, 2 closed, 2 open. Merge share 8 / 10. First pass web 1, 3, 4 and api 2, 4: 5 / 8. Hours in
+ * order 1 2 3 4 5 6 10 24: the median is 4.5. Billed on the merged ones 0.45 + 0.50 + 0.60 + 0.25 + 0.60 + 0.25 + 0 + 0.11
+ * = 2.76, over 8 = 0.345; on subscriptions 0.90 / 8 = 0.1125. No touch: 8 less web 2 and web 7 = 6. Completed with no change:
+ * r5 and r18 by `fix`, r17 by `triage`.
+ */
+const run = (n, forge, repo, over = {}) => ({ n, forge, repo, host: n % 2 ? "alpha" : "beta", usd: 0, flow: "fix", model: "opus", project: repo === W ? "shop" : "back", outcome: "completed", at: day(20 - n), ...over });
+const RUNS = [
+	run(1, "github", W, { usd: 0.4, pr: 1, delivery: "merged", hours: 2, after: "stable" }),
+	run(2, "github", W, { usd: 0.3, pr: 2, delivery: "moved", hours: 6, after: "stable", opened: day(18) }),
+	run(3, "github", W, { usd: 0.2, pr: 2, delivery: "merged", hours: 6, after: "stable", opened: day(18), flow: "answer" }),
+	run(4, "github", W, { usd: 0.5, pr: 3, delivery: "merged", hours: 4, after: "reverted", opened: day(16) }),
+	run(5, "github", W, { usd: 0.1, pr: 3, delivery: "merged", hours: 4, after: "reverted", opened: day(16), change: "none", firstPass: null, headOf: 4 }),
+	run(6, "github", W, { usd: 0.25, pr: 4, delivery: "merged", hours: 1, after: "checks-failed", by: "grant", cron: "nightly" }),
+	run(7, "github", W, { usd: 0.7, pr: 5, delivery: "closed" }),
+	run(8, "github", W, { usd: 0.08, pr: 6, delivery: "open", model: "haiku" }),
+	run(9, "github", W, { usd: 0.6, pr: 7, delivery: "moved", hours: 10, after: "watching", model: "haiku", at: day(4), opened: day(4) }),
+	run(10, "forgejo", A, { usd: 0.12, pr: 1, delivery: "moved", hours: 24, after: "stable", opened: day(10) }),
+	run(11, "forgejo", A, { usd: 0.13, pr: 1, delivery: "merged", hours: 24, after: "stable", opened: day(10) }),
+	run(12, "forgejo", A, { usd: 0.9, notional: 0.9, pr: 2, delivery: "merged", hours: 3, after: "unknown" }),
+	run(13, "forgejo", A, { usd: 0.09, pr: 3, delivery: "closed" }),
+	run(14, "forgejo", A, { usd: 0.11, pr: 4, delivery: "merged", hours: 5, after: "stable" }),
+	run(15, "forgejo", A, { usd: 0.06, pr: 5, delivery: "open", opened: day(5) }),
+	run(16, "forgejo", A, { usd: 0.04, pr: 5, delivery: "open", opened: day(5) }),
+	run(17, "github", W, { usd: 0.02, change: "none", delivery: "none", flow: "triage" }),
+	run(18, "forgejo", A, { usd: 0.03, change: "none", delivery: "none" }),
+	run(19, "github", W, { usd: 0.01, change: "none", delivery: "none", outcome: "failed", at: day(1, 8) }),
+	run(20, "github", W, { usd: 0.01, change: "none", delivery: "none", outcome: "policy", at: day(1, 9) }),
+];
+const idOf = (r) => (r.cron ? `repeat:${r.cron}:${r.at - 60_000}` : `run-${r.n}`);
+const recordOf = (r) => ({
+	jobId: idOf(r), kind: r.forge, target: r.cron ? r.repo : `${r.repo}#${100 + r.n}`, flow: r.flow, outcome: r.outcome, reason: null, exitCode: 0, provider: "anthropic", model: r.model, project: r.project, host: r.host,
+	triggerIndex: r.cron ? null : r.n % 2, triggerType: r.cron ? null : "label", jobCreatedAt: new Date(r.at - 12 * 60_000).toISOString(), startedAt: new Date(r.at - 10 * 60_000).toISOString(), endedAt: new Date(r.at).toISOString(),
+	// A host with a dollar window settled its runs; the other has only what its meter counted.
+	tokens: { cost: r.usd, ...(r.notional ? { costNotional: r.notional } : {}) }, ...(r.host === "alpha" ? { dollars: { reservedMicros: 0, settledMicros: Math.round((r.usd - (r.notional ?? 0)) * 1e6) } } : {}),
+});
+const REVIEW = { jobId: "merge-review-1", kind: null, purpose: "merge-review", target: `${W}#1`, outcome: "completed", exitCode: 0, host: "beta", tokens: { cost: 0.05 }, startedAt: new Date(day(19, 11)).toISOString(), endedAt: new Date(day(19, 11)).toISOString() };
+const RECORDS = [...RUNS.map(recordOf), REVIEW];
+const outcomeOf = (r) => {
+	const opened = r.opened ?? r.at - 5 * 60_000;
+	const isMerged = r.delivery === "merged" || r.delivery === "moved";
+	const at = instantOf(Math.min(NOW, r.at + DAY));
+	return {
+		...newOutcome({ runId: idOf(r), kind: r.forge, repo: r.repo, branch: r.cron ? "schedule" : "issue", endedAt: r.at, head: head(r.headOf ?? r.n), requests: 5 }),
+		change: r.change ?? "pushed", pullRequest: r.pr ?? null, openedAt: r.pr ? instantOf(opened) : null, delivery: r.delivery,
+		...(isMerged ? { mergedAt: instantOf(opened + r.hours * HOUR), mergeSeenAt: instantOf(Math.min(NOW, r.at + DAY)), mergeCommit: head(900 + r.pr), mergedBy: r.by ?? "other", firstPass: r.firstPass === undefined ? r.delivery === "merged" : r.firstPass, after: r.after } : {}),
+		looks: [{ step: "look-0", at: instantOf(r.at), read: true }, { step: "delivery-1d", at, read: true }],
+	};
+};
+const OUTCOMES = RUNS.map(outcomeOf);
+const EVENTS = [{ v: 1, id: "1".repeat(64), type: "touch", runId: "run-2", cause: "question-answer", at: day(18, 11) }, { v: 1, id: "2".repeat(64), type: "touch", runId: "run-9", cause: "rerun", at: day(4, 11) }];
+const covered = { fromMs: NOW - 60 * DAY, touchFromMs: NOW - 60 * DAY };
+const report = (over = {}) => computeOutcomes({ outcomes: OUTCOMES, records: RECORDS, events: EVENTS, nowMs: NOW, coverage: covered, ...over });
+const HAND = {
+	runs: 20, completed: 18, noChange: 3, unread: 0, pullRequests: 12, merged: 8, closedUnmerged: 2, open: 2, mergeShare: 0.8, firstPass: 5, firstPassUnknown: 0, firstPassShare: 0.625, timeToMergeMs: 4.5 * HOUR, timeToMergeUnknown: 0,
+	mergedBilledMicros: 2_760_000, costPerMergedMicros: 345_000, notionalPerMergedMicros: 112_500, costUnknown: 0, mergedNoTouch: 6, touchUnknown: 0, reverted: 1, checksFailed: 1, stable: 4, watching: 1, afterUnknown: 1, partial: false, reasons: [],
+};
+
+test("#1308 every number of the table reconciles with the hand count over 20 runs, 12 pull requests and two hosts", () => {
+	const got = report();
+	assert.deepEqual(got.totals, HAND);
+	assert.deepEqual(got.coverage, { requestedFromMs: NOW - 30 * DAY, fromMs: NOW - 30 * DAY, toMs: NOW, partial: false, reasons: [], unfollowed: 0 });
+	assert.equal(new Set(RECORDS.map((r) => r.host)).size, 2);
+	assert.deepEqual(outcomes30dOf(got.totals, got.coverage), { pullRequests: 12, merged: 8, closedUnmerged: 2, open: 2, firstPass: 5, reverted: 1, noChange: 3, mergedNoTouch: 6, costPerMergedMicros: 345_000, complete: true });
+});
+
+test("#1308 split by project, repository, trigger, flow and model, and the same numbers asked for one at a time", () => {
+	const { groups } = report();
+	const by = (name, pick) => Object.fromEntries(groups[name].map((g) => [g.key, pick(g)]));
+	assert.deepEqual(by("flow", (g) => [g.runs, g.noChange]), { fix: [18, 2], answer: [1, 0], triage: [1, 1] });
+	assert.deepEqual(by("repository", (g) => [g.pullRequests, g.merged, g.closedUnmerged, g.open, g.costPerMergedMicros]), { "github:acme/web": [7, 5, 1, 1, 480_000], "forgejo:acme/api": [5, 3, 1, 1, 120_000] });
+	assert.deepEqual(by("project", (g) => g.pullRequests), { shop: 7, back: 5 });
+	assert.deepEqual(by("trigger", (g) => g.runs), { "rule:0": 9, "rule:1": 10, "cron:nightly": 1 });
+	assert.deepEqual(by("model", (g) => [g.merged, g.open]), { "anthropic/opus": [7, 1], "anthropic/haiku": [1, 1] });
+	const answer = groups.flow.find((g) => g.key === "answer");
+	assert.deepEqual([answer.merged, answer.firstPass, answer.costPerMergedMicros, answer.mergedNoTouch], [1, 0, 500_000, 0], "a pull request is judged by all of its runs, whichever one the split shows");
+	for (const [name, key] of [["project", "shop"], ["repository", "forgejo:acme/api"], ["trigger", "cron:nightly"], ["flow", "triage"], ["model", "anthropic/haiku"]]) {
+		const { key: _key, ...numbers } = groups[name].find((g) => g.key === key);
+		assert.deepEqual(report({ filters: { [name]: key } }).totals, numbers, `${name} ${key}`);
+	}
+	assert.equal(report({ filters: { project: "~" } }).totals.runs, 0);
+});
+
+test("#1308 a shorter window counts the runs that ended in it, and a pull request with every run it had", () => {
+	const got = report({ windowDays: 7 });
+	assert.deepEqual([got.totals.runs, got.totals.pullRequests, got.totals.merged, got.totals.open, got.totals.partial], [8, 3, 2, 1, false]);
+	assert.deepEqual(got.pulls.map((p) => p.key).sort(), ["forgejo:acme/api!4", "forgejo:acme/api!5", "github:acme/web!7"]);
+	const only = computeOutcomes({ outcomes: OUTCOMES.slice(1, 3), records: RECORDS, events: EVENTS, nowMs: day(17, 11), windowDays: 7, coverage: { fromMs: day(18, 0), touchFromMs: day(18, 0) } });
+	assert.deepEqual([only.totals.costPerMergedMicros, only.totals.reasons], [500_000, ["window-cut"]]);
+	assert.throws(() => report({ windowDays: 14 }), TypeError);
+});
+
+test("#1308 unknown is never zero and never a success: each gap leaves its number out, counts it, and makes the report partial", () => {
+	const change = (n, over) => OUTCOMES.map((o, i) => (i === n - 1 ? { ...o, ...over } : o));
+	const drop = (id) => RECORDS.filter((r) => r.jobId !== id);
+	const lost = report({ records: drop("run-14") }).totals;
+	assert.deepEqual([lost.costUnknown, lost.mergedBilledMicros, lost.costPerMergedMicros, lost.partial], [1, 2_650_000, Math.round(2_650_000 / 7), true]);
+	assert.ok(lost.reasons.includes("run-records-missing") && lost.reasons.includes("costs-unknown"));
+	const unpriced = report({ records: RECORDS.map((r) => (r.jobId === "run-14" ? { ...r, tokens: null } : r)) }).totals;
+	assert.deepEqual([unpriced.costUnknown, unpriced.reasons], [1, ["costs-unknown"]]);
+	const unread = report({ outcomes: change(14, { delivery: "unknown", pullRequest: null, openedAt: null, mergedAt: null, mergeCommit: null, mergedBy: null, firstPass: null, after: null }) }).totals;
+	assert.deepEqual([unread.unread, unread.merged, unread.reasons.includes("outcomes-unread")], [1, 7, true]);
+	const stale = report({ outcomes: change(8, { looks: [...OUTCOMES[7].looks, { step: "delivery-7d", at: instantOf(NOW), read: false }] }) }).totals;
+	assert.deepEqual([stale.open, stale.reasons], [2, ["outcomes-unread"]], "an open one whose last look failed may have been merged since");
+	const cut = report({ coverage: { fromMs: day(18, 9.99), touchFromMs: 0 } }).totals;
+	assert.ok(cut.reasons.includes("window-cut"));
+	const older = report({ outcomes: change(14, { openedAt: instantOf(NOW - 70 * DAY) }) }).totals;
+	assert.deepEqual([older.firstPassUnknown, older.costUnknown, older.reasons.includes("pull-requests-cut")], [1, 1, true], "a pull request older than the records may have had runs nobody can see");
+	const push = report({ outcomes: change(1, { change: "unknown", firstPass: null }) }).totals;
+	assert.deepEqual([push.firstPass, push.firstPassUnknown, push.firstPassShare], [4, 1, 4 / 7]);
+	const touch = report({ coverage: { ...covered, touchFromMs: NOW - 10 * DAY } }).totals;
+	// The index reaches back 10 days: r11, r12 and r14 of api 1, 2 and 4, but api 1's first run (r10) began before it. So api 2
+	// and api 4 are known to have none, and web 1, 3, 4 and api 1 are not known; web 2 and web 7 are touched whatever it covers.
+	assert.deepEqual([touch.mergedNoTouch, touch.touchUnknown, touch.reasons], [2, 4, ["touches-unknown"]]);
+	const none = computeOutcomes({ outcomes: OUTCOMES.slice(16, 18), records: RECORDS.slice(16, 18), nowMs: NOW, coverage: covered }).totals;
+	assert.deepEqual([none.mergeShare, none.firstPassShare, none.timeToMergeMs, none.costPerMergedMicros, none.partial], [null, null, null, null, false], "no decided pull request has no share");
+	for (const totals of [lost, unread, stale, cut, older, touch]) for (const reason of totals.reasons) assert.ok(OUTCOME_PARTIALS.includes(reason), reason);
+});
+
+test("#1308 a run nobody followed is said, and one that never started, lost its attempt or judged another's is not one", () => {
+	const missing = report({ outcomes: OUTCOMES.filter((o) => o.runId !== "run-17") });
+	assert.deepEqual([missing.coverage.unfollowed, missing.totals.reasons], [1, ["runs-not-followed"]]);
+	assert.equal(report({ outcomes: OUTCOMES.filter((o) => o.runId !== "run-17"), filters: { project: "back" } }).coverage.unfollowed, 0);
+	const more = (over) => report({ records: [...RECORDS, { ...recordOf(RUNS[0]), jobId: "other", ...over }] }).coverage.unfollowed;
+	assert.equal(more({}), 1);
+	for (const over of [{ exitCode: null }, { reason: "recovery-enqueued" }, { purpose: "council" }, { kind: "local" }, { kind: "gitlab" }, { endedAt: new Date(NOW - 60_000).toISOString() }]) assert.equal(more(over), 0, JSON.stringify(over));
+});
+
+test("#1308 what a run cost: its settled dollars, else its meter's less what a subscription paid, else not known; a lost attempt counts", () => {
+	assert.deepEqual(outcomeCostOf({ dollars: { settledMicros: 5 }, tokens: { cost: 1, costNotional: 0.5 } }), { billed: 5, notional: 500_000 });
+	assert.deepEqual(outcomeCostOf({ tokens: { cost: 1, costNotional: 0.25 } }), { billed: 750_000, notional: 250_000 });
+	assert.deepEqual(outcomeCostOf({ tokens: {} }), { billed: null, notional: 0 });
+	const lost = { ...recordOf(RUNS[13]), reason: "recovery-enqueued", tokens: { cost: 1 }, dollars: undefined };
+	const ended = { ...recordOf(RUNS[13]), jobId: "run-14.r1", recoveryOf: "run-14" };
+	const got = report({ records: [...RECORDS.filter((r) => r.jobId !== "run-14"), lost, ended], outcomes: OUTCOMES.map((o) => (o.runId === "run-14" ? { ...o, runId: "run-14.r1" } : o)) });
+	assert.equal(got.pulls.find((p) => p.key === "forgejo:acme/api!4").billedMicros, 1_110_000);
+	assert.equal(outcomeTriggerOf({ jobId: "repeat:nightly:1700000000000.r1", recoveryOf: "repeat:nightly:1700000000000" }), "cron:nightly");
+	const twin = report({ outcomes: [...OUTCOMES, { ...outcomeOf(RUNS[0]), runId: "twin", repo: `forgejo:${W}`, kind: "forgejo" }], records: [...RECORDS, { ...recordOf(RUNS[0]), jobId: "twin", kind: "forgejo" }] });
+	assert.equal(twin.pulls.find((p) => p.key === "github:acme/web!1").billedMicros, null, "a review that may be of either forge's pull request is nobody's to add");
+});
+
+/** Valkey as the three stores read it: one host's runs in the mirror, the outcomes and the touches. */
+function storesOf({ outcomes = OUTCOMES, mirrored = RECORDS.filter((r) => r.host === "beta"), since = NOW - 60 * DAY, touches = EVENTS, down = null } = {}) {
+	const bodies = new Map([...mirrored.map((r) => [`runs:rec:${r.jobId}`, r]), ...outcomes.map((o) => [`outcome:run:${o.runId}`, o]), ...touches.map((e) => [`touch:event:${e.id}`, e])]);
+	return {
+		async eval(script) {
+			if (script === OUTCOME_SCRIPTS.READ) { if (down === "outcomes") throw new Error("down"); return [since === null ? [] : ["since", String(since)], 1, outcomes.flatMap((o) => [o.runId, String(Date.parse(o.endedAt))])]; }
+			if (script === TOUCH_SCRIPTS.READ) return [["since", String(NOW - 60 * DAY)], touches.map((e) => e.id), 0, 1];
+			if (script === READ_SCRIPT) return [mirrored.length, String(NOW - 60 * DAY), null, String(NOW - 60 * DAY), 1, mirrored.flatMap((r) => [r.jobId, String(Date.parse(r.endedAt))])];
+			throw new Error("unexpected script");
+		},
+		async mget(...keys) { return keys.map((k) => (bodies.has(k) ? JSON.stringify(bodies.get(k)) : null)); },
+	};
+}
+function alphaFiles(records = RECORDS.filter((r) => r.host === "alpha")) {
+	const dir = join(tempDir("outcomes-read-"), "logs");
+	mkdirSync(dir);
+	for (const r of records) writeFileSync(join(dir, `${r.jobId.replaceAll(":", "_")}.json`), JSON.stringify(r));
+	return dir;
+}
+
+test("#1308 read from the stores: this host's files and the other host's mirror give the same hand count", async () => {
+	const read = (over = {}, stores = {}) => readOutcomes({ redis: storesOf(stores), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW, ...over });
+	const got = await read();
+	assert.equal(got.state, "ready");
+	assert.deepEqual(got.totals, HAND);
+	const cut = await read({ windowDays: 90 });
+	assert.deepEqual([cut.coverage.fromMs, cut.totals.reasons], [NOW - 60 * DAY, ["window-cut"]], "a window longer than the history");
+	assert.equal((await read({}, { since: null, outcomes: [] })).state, "not-started");
+	const down = await read({}, { down: "outcomes" });
+	assert.deepEqual([down.state, down.totals.partial, down.totals.mergeShare], ["unavailable", true, null]);
+	assert.equal((await read({ enabled: false })).state, "off");
+	assert.equal((await read({ redis: null })).state, "unavailable");
+	const alone = await readOutcomes({ redis: storesOf({ mirrored: [] }), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW });
+	assert.deepEqual([alone.totals.pullRequests, alone.totals.reasons.includes("run-records-missing")], [12, true], "the other host's outcomes are there; what its runs cost is not");
+});

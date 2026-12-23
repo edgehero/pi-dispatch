@@ -21,7 +21,7 @@
  */
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, egressEnabled, forwardEnvList,
-	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled,
+	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
 	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
@@ -185,6 +185,7 @@ const ENTRIES = {
 	PI_LIVE_TRANSCRIPTS: key(W, "Whether each running job's transcript is published to Valkey for the console to show live.", { parse: on(liveTranscriptsEnabled), exact: true }),
 	PI_RUN_PROGRESS: key(W, "Whether each running job's turns, steps and tool are published for the console to show.", { parse: on(runProgressEnabled), exact: true }),
 	PI_LOG_RETENTION_DAYS: key(WR, "How many days run records are kept; 0 keeps them.", { parse: on((env) => nonNegativeInt(env, "PI_LOG_RETENTION_DAYS", 30)), exact: true }),
+	PI_OUTCOMES: key(W, "Whether what became of each forge run's work is followed: its pull request, checks and merge.", { parse: on(outcomesEnabled), exact: true }),
 	PI_LIFECYCLE_FEED: key(WR, "Whether the job lifecycle feed is written in the logs folder.", { parse: on(lifecycleFeedEnabled), exact: true }),
 	PI_LIFECYCLE_RECEIPTS: key(W, "Whether the worker also records GitHub label receipts in the local lifecycle feed. Requires the feed to be enabled.", { parse: on(receiptMirrorEnabled), exact: true }),
 	PI_CONSOLE_AUDIT_RETENTION_DAYS: key(W, "How many days the console's audit trail is kept; 0 keeps it.", { parse: on((env) => nonNegativeInt(env, "PI_CONSOLE_AUDIT_RETENTION_DAYS", 30)), exact: true }),
