@@ -214,7 +214,7 @@ test("issue #1567: where the queued run is over by the time the answer comes bac
 });
 
 test("issue #1567: while Valkey says nothing, a stop, a cancel and the time limit each end the container within a moment, waiting or going on", { skip, timeout: 60_000 }, async () => {
-	for (const [when, how] of [["waits", "stop"], ["goes on", "stop"], ["goes on", "limit"]]) {
+	for (const [when, how] of [["waits", "stop"], ["waits", "cancel"], ["goes on", "stop"], ["goes on", "cancel"], ["goes on", "limit"]]) {
 		const proxy = await freezingProxy(valkeyUrl());
 		const redis = await clientAt(proxy.url);
 		try {
@@ -229,7 +229,7 @@ test("issue #1567: while Valkey says nothing, a stop, a cancel and the time limi
 			if (w.read) w.read();
 			await new Promise((resolve) => setTimeout(resolve, 1_200));
 			const from = Date.now();
-			if (how === "stop") w.controller.abort("shutdown");
+			if (how !== "limit") w.controller.abort(how === "stop" ? "shutdown" : "operator-cancel");
 			await until("it is ended", () => (when === "waits" ? w.did.at(-1) === "kill" : w.stops.length === 1));
 			assert.ok(Date.now() - from < 4_000, `${when}, ${how}: ${Date.now() - from} ms`);
 			w.end?.({ code: 137, aborted: true });
