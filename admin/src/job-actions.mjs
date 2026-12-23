@@ -61,7 +61,7 @@ import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
-import { cancelLost, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
+import { cancelLost, lostJobsOf, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
@@ -1226,6 +1226,8 @@ export async function queuedAlready(queues, match) {
         if (jobs.length > ALREADY_PER_STATE) cut = true;
         for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) hits.push(job);
       });
+      // Issue #1422: one that waits for its machine is in none of those states, and runs once more.
+      for (const job of await lostJobsOf(q)) if (match(job, "waiting")) hits.push(job);
     }
     hits.sort((x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0));
     if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null };
