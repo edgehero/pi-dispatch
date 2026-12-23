@@ -648,6 +648,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		residentMax: residentMaxFrom(env),
 		// REQ-RESURRECTABLE-SANDBOX. `||` (not `??`) so an empty string falls back, matching logsDir.
 		sandboxDir: env.PI_SANDBOX_DIR || defaultSandboxDir(env),
+		// Whether an operator chose it: a chosen folder that is not there may be on a disk that is not mounted (`keptRuns`).
+		sandboxDirSet: Boolean(env.PI_SANDBOX_DIR),
 		// Hours a finished run's directory stays re-openable. NOTE THE SENTINEL, which is the OPPOSITE of
 		// logRetentionDays' and sessionsTtlDays': 0 means the feature is OFF (nothing is retained, cleanup
 		// is the `rm` it always was), NOT keep-forever. There is deliberately no keep-forever value -- a

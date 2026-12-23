@@ -82,6 +82,7 @@ test("a source that does not read whole says which, and nothing else", async () 
 	// Missing is not empty: the disk it is on may not be mounted.
 	assert.deepEqual(await readReferences(base(site({ triggers: false }))), { unread: "triggers" });
 	assert.deepEqual(await readReferences(base(t, { sandboxDir: join(t.dir, "none") })), { unread: "sandboxes" });
+	assert.equal((await readReferences(base(t, { sandboxDir: join(t.dir, "none"), sandboxDirSet: false }))).unread, undefined);
 	for (const half of ["", '{"jobId":"a","ima', "[]", null]) {
 		const u = site({ manifests: { a: {} } });
 		if (half === null) rmSync(join(u.sandboxDir, "a", SANDBOX_MANIFEST));
@@ -119,7 +120,9 @@ test("the split says what may go, and says null where it did not read", async ()
 	for (const use of ["build-cache", "job-images", "docker-other"]) assert.deepEqual([none[use].bytes, none[use].removable === 0 ? null : none[use].removable], [null, null], use);
 	assert.equal(none.sandboxes.removable, null);
 	assert.deepEqual(Object.keys(await read({ docker: null, plan: null })), ["sandboxes", "run-files"], "no Docker venue, no Docker rows");
-	assert.equal(keptRuns(join(s.dir, "none")), null);
+	assert.equal(keptRuns(join(s.dir, "none")), null, "a folder somebody chose: its disk may not be mounted");
+	assert.deepEqual(keptRuns(join(s.dir, "none"), { set: false }), [], "the default one is made by the first run that is kept");
+	assert.equal(keptRuns(s.triggersPath, { set: false }), null, "no folder at all is still not read");
 });
 test("a survey names exactly what a clean up would take, and what it could not read", async () => {
 	const s = site({ manifests: { a: { jobId: "a", createdAt: OLD }, b: { jobId: "b", createdAt: OLD, keepUntil: "2027-01-01T00:00:00Z" } } });

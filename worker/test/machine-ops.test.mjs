@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishRedactor } from "../src/doctor-results.mjs";
+import { releaseBefore, writeUpgradeRecord } from "../src/host-upgrade.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerFiles, metricsTimerNow, officialImageOf } from "../src/machine-ops.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -188,4 +189,12 @@ test("metrics-timer: never over a unit that is not ours, never without a manager
 	const got = await broken.op.apply({ on: true, everyMin: 5 }, (await broken.op.plan({ on: true, everyMin: 5 })).digest);
 	assert.deepEqual([got.state, got.reason], ["partial", "process-failed"]);
 	assert.deepEqual(readdirSync(join(broken.home, ".config", "systemd", "user")), []);
+});
+
+test("the release a machine may go back to is the worker's own of its last upgrade", async () => {
+	const w = pullWorld();
+	assert.equal(releaseBefore({ deployDir: w.dir }), null);
+	const list = (version) => [{ name: "@edgehero/pi-dispatch-admin", version: "1.0.0" }, { name: "@edgehero/pi-dispatch", version }];
+	writeUpgradeRecord({ deployDir: w.dir, from: list("5.7.0"), to: list("5.8.0"), at });
+	assert.equal(releaseBefore({ deployDir: w.dir }), "5.7.0");
 });

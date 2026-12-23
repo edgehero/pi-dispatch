@@ -72,7 +72,7 @@ export function makeRename({ host, named, managed, manager, dir, env, fs, valkey
 				if (got.digest !== expected) return refused("plan-stale");
 				if (restart.underWay()) return refused("restarting");
 				try {
-					writeJournal(dir, { v: 1, op: "rename", from: host, to: input.to, at: Number(now()), by: meta.by, tried: false }, { fs });
+					writeJournal(dir, { v: 1, op: "rename", from: host, to: input.to, at: Number(now()), by: meta.by, tried: false, lock: locked?.text }, { fs });
 				} catch { return refused("unavailable"); }
 				const wrote = writeEnvChange(got.planned, env);
 				if (wrote.state !== "applied") {
@@ -100,13 +100,13 @@ export function renameAtStart({ dir, workerName, env, fs, lock = () => ({ releas
 	if (!journal || journal.op !== "rename") return "none";
 	if (workerName === journal.to) return "go-on";
 	const locked = lock();
-	if (locked?.refusal) return "none";
+	if (locked?.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: locked.refusal }); return "none"; }
 	try {
 		const back = journal.tried || workerName !== journal.from;
 		const planned = planNameChange(env, back ? journal.from : journal.to);
-		if (planned.refusal) return "none";
+		if (planned.refusal) { log("machine_rename_waits", { from: journal.from, to: journal.to, why: planned.refusal }); return "none"; }
 		if (!back) {
-			writeJournal(dir, { ...journal, tried: true }, { fs });
+			writeJournal(dir, { ...journal, tried: true, lock: locked?.text }, { fs });
 			const wrote = planned.unchanged ? { state: "unchanged" } : writeEnvChange(planned, env);
 			log("machine_rename_again", { from: journal.from, to: journal.to, state: wrote.state });
 			return wrote.state === "applied" || wrote.state === "unchanged" ? "restart" : "none";

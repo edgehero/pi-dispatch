@@ -5,6 +5,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
 import { makeDockerExec, recordPull } from "./disk-docker.mjs";
 import { keptRuns } from "./disk-keeping.mjs";
@@ -15,18 +16,18 @@ import { runWithInput } from "./endpoint-grants.mjs";
 import { detachedManagerOf } from "./host-backup.mjs";
 import { hostRetryKey } from "./host-lost.mjs";
 import { managerOf } from "./host-operations.mjs";
-import { makeReleaseLookup, readUpgradeRecord } from "./host-upgrade.mjs";
+import { makeReleaseLookup, releaseBefore } from "./host-upgrade.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { MACHINE_BOUND } from "./machine-contract.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
-import { readJournal } from "./machine-journal.mjs";
+import { freeJournalLock, readJournal, writeJournal } from "./machine-journal.mjs";
 import { boundHere, boundInValkey, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
 import { finishRename, finishRenameOnce, makeRename, renameAtStart } from "./machine-rename.mjs";
 import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart } from "./machine-retire.mjs";
 import { hostQueueName, makeQueue } from "./queue.mjs";
-import { acquireSetupLockNamingStale } from "./setup-lock.mjs";
+import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 const COMMAND_MS = 15_000;
@@ -58,7 +59,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 	/** What is bound here: this machine's own files and Valkey's, each of which must have been read. */
 	const bound = async () => {
 		const mine = residents();
-		const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { fs }) : [];
+		const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { set: config.sandboxDirSet, fs }) : [];
 		if (mine === null || kept === null) throw new Error("what is bound here was not read");
 		const running = (runningJobs() ?? []).map((j, i) => publishedJobId(j?.id) ?? `unnamed-${i + 1}`);
 		return mergeBound(MACHINE_BOUND, await boundInValkey(redis, host, { open, questions: () => openQuestions(questions), tasks: () => folderTasks.rows() }), boundHere({ running, residents: mine, sandboxes: kept.map((r) => r.name), connections: await connections() }));
@@ -93,7 +94,7 @@ export function wireMachine({ config, env, redis, connection, deployDir, cliPath
 		}),
 		"image-pull": makeImagePull({
 			host, dir: deployDir, own, venues: bins, env: envFile, lock, now, log, spawner: pulls,
-			back: () => readUpgradeRecord({ deployDir, fs })?.from ?? null,
+			back: () => releaseBefore({ deployDir, fs }),
 			published: makeReleaseLookup({ deployDir, env }),
 			held: () => disk?.guard?.held?.() === true,
 			imageId: async (tag) => {
@@ -142,6 +143,7 @@ export async function machineBeforeWorker({ config, deployDir, connection, fs = 
 
 /** `pi-dispatch worker`'s first step: a rename that was cut short (`renameAtStart`), judged before anything of the worker is built. */
 export function renameBeforeStart({ env, dir = process.cwd(), fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, log = () => {} }) {
+	if (freeJournalLock(dir, { fs, uid })) log("machine_lock_freed", {});
 	if (readJournal(dir, { fs }).journal?.op !== "rename") return "none";
 	return renameAtStart({ dir, workerName: env.PI_WORKER_NAME ?? "", env: { dir, fs, uid, platform, processEnv: env, bootCheck: () => {} }, fs, lock: () => acquireSetupLockNamingStale(dir), log });
 }
@@ -154,9 +156,11 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 	const { journal, unread } = readJournal(dir, { fs });
 	if (unread) { out("The record of what was under way does not read (.pi-dispatch-machine.json). Look at it before anything else.\n"); return 2; }
 	if (journal === null) { out("Nothing to finish: no rename and no retirement is under way in this folder.\n"); return 2; }
-	if (journal.op === "rename" && env.PI_WORKER_NAME !== journal.to) { out(`${journal.from} is taking the name ${journal.to}. Its worker does that when it starts again: pi-dispatch service restart\n`); return 1; }
+	freeJournalLock(dir, { fs, uid });
 	const locked = acquireSetupLockNamingStale(dir);
+	if (locked.refusal === "setup-lock-stale") { out(`The process that held this deployment's lock is gone. Remove ${join(dir, SETUP_LOCK_FILE)}, then run pi-dispatch machine finish again.\n`); return 1; }
 	if (locked.refusal) { out(`Another change of this deployment holds its lock (${locked.refusal}). Try again when it is done.\n`); return 1; }
+	if (journal.op === "rename" && env.PI_WORKER_NAME !== journal.to) { locked.release(); out(`${journal.from} is taking the name ${journal.to}. Its worker does that when it starts again: pi-dispatch service restart\n`); return 1; }
 	const run = runner(spawnFn, shellEnv);
 	const bins = [];
 	for (const bin of backends.includes("podman") ? ["docker", "podman"] : ["docker"]) if ((await run(bin, ["ps", "-q"])).code === 0) bins.push(bin);
@@ -167,6 +171,9 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 	const redis = makeRedisClient(env.VALKEY_URL, { failFast: true });
 	const open = (name) => makeQueue(parseConnection(env.VALKEY_URL, { failFast: true }), { name, metaWrite: false });
 	try {
+		// Not into a journal the worker still writes: it waits for its jobs, and this run then does nothing.
+		const fresh = readJournal(dir, { fs }).journal;
+		if (fresh && (fresh.op === "rename" || fresh.drained || !(await state()).running)) writeJournal(dir, { ...fresh, lock: locked.text }, { fs });
 		if (journal.op === "rename") {
 			const ended = await finishRenameOnce({ dir, redis, open, fs, log });
 			out(ended ? `${journal.from} is ${journal.to} now, and nothing goes by the old name.\n` : "A job still runs under the old name. Run pi-dispatch machine finish again when it is over.\n");

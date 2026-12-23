@@ -29,8 +29,9 @@ export function acquireSetupLock(deployment, { fs = nodeFs, uid = process.geteui
 	catch { return { refusal: "setup-busy" }; }
 	// A dead process does not prove the file still belongs to that process: two reap callers
 	// could unlink a new winner's lock. Leave crash recovery to a host operator instead, but for the one holder a record
-	// names (issue #1322: a backup or restore run's own pid, `removeSetupLockIfHolds`).
-	return { release() { unlinkIfHolds(path, text, { fs, uid }); } };
+	// names (issue #1322: a backup or restore run's own pid, `removeSetupLockIfHolds`; issue #1361: a machine's journal, which
+	// has this very `text`, `removeDeadSetupLock`).
+	return { text, release() { unlinkIfHolds(path, text, { fs, uid }); } };
 }
 
 /** Unlink `path` only where it is still exactly `text`, this account's and closed: never a link, never another's lock. */
@@ -75,6 +76,9 @@ export function removeSetupLockIfHolds(deployment, text, { fs = nodeFs, uid = pr
 	return identity ? unlinkIfHolds(join(identity.path, SETUP_LOCK_FILE), text, { fs, uid }) : false;
 }
 
+/** What a lock's file holds, and so what a record may name. */
+export const isSetupLockText = (v) => typeof v === "string" && /^[1-9][0-9]{0,9}:[a-f0-9]{32}$/.test(v);
+
 /** Whether a process of this pid runs (signal 0; refused for permission is a live one). */
 const pidLive = (pid) => {
 	try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
@@ -90,4 +94,14 @@ export function acquireSetupLockNamingStale(deployment, { alive = pidLive, ...op
 	if (held?.refusal !== "setup-busy") return held;
 	const holder = setupLockHolder(deployment, opts);
 	return holder && !alive(holder.pid) ? { refusal: "setup-lock-stale" } : held;
+}
+
+/**
+ * Remove the lock a record names by its whole text, where the process that took it is gone (issue #1361: a worker that was ended
+ * in the middle of a rename or a retirement). True where it went. This process's own pid is a dead holder's too: a pid comes again.
+ */
+export function removeDeadSetupLock(deployment, text, { alive = pidLive, self = process.pid, ...opts } = {}) {
+	const holder = isSetupLockText(text) ? setupLockHolder(deployment, opts) : null;
+	if (holder?.text !== text || (holder.pid !== self && alive(holder.pid))) return false;
+	return removeSetupLockIfHolds(deployment, text, opts);
 }

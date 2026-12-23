@@ -62,7 +62,7 @@ export function makeRetire({ host, named, managed, manager, dir, fs, valkeyHere,
 				if (got.state) return got;
 				if (got.digest !== expected) return refused("plan-stale");
 				const at = Number(now());
-				try { writeJournal(dir, { v: 1, op: "retire", host, jobs: input.jobs, until: at + input.deadlineMin * 60_000, at, by: meta.by }, { fs }); } catch { return refused("unavailable"); }
+				try { writeJournal(dir, { v: 1, op: "retire", host, jobs: input.jobs, until: at + input.deadlineMin * 60_000, at, by: meta.by, lock: locked?.text }, { fs }); } catch { return refused("unavailable"); }
 				log("machine_retire", { host, by: meta.by, jobs: input.jobs });
 				begin();
 				return { state: "applied", reason: "ready", effects: ["start-retire", "stop-worker"], plan: got.plan };

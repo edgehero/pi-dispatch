@@ -34,14 +34,15 @@ const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
  * The kept runs of `sandboxDir`: `[{ name, manifest, whole }]`, `whole` false for one whose manifest is missing or does not
- * read; null where the folder, which the worker makes as it starts, is not there or could not be read for a moment.
+ * read; null where the folder could not be read. The first run that is kept makes it, so the default one that is not there holds
+ * nothing. A folder the operator chose (`set`) that is not there is not read: its disk may not be mounted.
  */
-export function keptRuns(sandboxDir, { fs = nodeFs } = {}) {
+export function keptRuns(sandboxDir, { set = true, fs = nodeFs } = {}) {
 	let names;
 	try {
 		names = fs.readdirSync(sandboxDir);
-	} catch {
-		return null;
+	} catch (error) {
+		return !set && error?.code === "ENOENT" ? [] : null;
 	}
 	const out = [];
 	for (const name of names) {
@@ -74,13 +75,13 @@ export async function sandboxHoldsNow({ questions, now }) {
 }
 
 /** What names an image now (`namedImages`' parts), or `{ unread }` with the part that did not read. */
-export async function readReferences({ jobImage, triggersPath, sandboxDir, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
+export async function readReferences({ jobImage, triggersPath, sandboxDir, sandboxDirSet, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
 	let doc = { triggers: [], residents: {} };
 	if (triggersPath) {
 		// Missing too, always: its disk may be mounted later than the worker starts.
 		try { doc = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath); } catch { return { unread: "triggers" }; }
 	}
-	const kept = sandboxDir ? keptRuns(sandboxDir, { fs }) : [];
+	const kept = sandboxDir ? keptRuns(sandboxDir, { set: sandboxDirSet, fs }) : [];
 	if (kept === null || kept.some((r) => !r.whole)) return { unread: "sandboxes" };
 	const queued = [];
 	try {
@@ -118,10 +119,10 @@ export async function readReferences({ jobImage, triggersPath, sandboxDir, queue
 }
 
 /** The split a person reads: what each use takes, and what of it may go. A part not read is null, never 0. */
-export async function readUsageNow({ plan, docker, cacheHours, sandboxDir, retentionHours, runDirs, holds, clock = () => performance.now(), fs = nodeFs }) {
+export async function readUsageNow({ plan, docker, cacheHours, sandboxDir, sandboxDirSet, retentionHours, runDirs, holds, clock = () => performance.now(), fs = nodeFs }) {
 	const until = clock() + USAGE_BUDGET_MS;
 	const total = (rows) => (rows.some((n) => n === null) ? null : rows.reduce((a, b) => a + b, 0));
-	const kept = sandboxDir ? keptRuns(sandboxDir, { fs }) : [];
+	const kept = sandboxDir ? keptRuns(sandboxDir, { set: sandboxDirSet, fs }) : [];
 	const rows = [];
 	for (const run of kept ?? []) rows.push({ ...run, bytes: await treeBytes(join(sandboxDir, run.name), { until, clock }) });
 	let may = null;
@@ -167,7 +168,7 @@ export function makeDiskKeeping({
 		return (await Promise.all(rows.map((r) => queueOf(r.queue).getJob(r.id)))).filter(Boolean);
 	};
 	const record = () => readImageRecord(deployDir);
-	const references = () => readReferences({ jobImage: config.jobImage, triggersPath, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
+	const references = () => readReferences({ jobImage: config.jobImage, triggersPath, sandboxDir: config.sandboxDir, sandboxDirSet: config.sandboxDirSet, queues, questions, lostJobs, folderTasks, newTasks });
 	const readPlan = docker ? () => readImagePlan({ docker, record, references, deployment: deploymentOf(deployDir, config.workerNameDeclared ? host : "", { fs }) }) : null;
 	// What this deployment uses is said on its Docker by every plan (`exchange`). So one is made as a file changes that says what
 	// it uses: the triggers, the projects, and the image list, which `up` and `doctor --fix` write after a pull.
@@ -204,7 +205,7 @@ export function makeDiskKeeping({
 		].filter((p) => typeof p.path === "string" && p.path !== ""),
 		sandboxHolds: holds,
 		forget: (gone) => { forgetImages({ dir: deployDir, gone }); },
-		readUsage: ({ plan }) => readUsageNow({ plan, docker, cacheHours: settings.cacheHours, sandboxDir: config.sandboxDir, retentionHours: config.sandboxRetentionHours, runDirs: [config.logsDir, config.artifactsDir].filter(Boolean), holds }),
+		readUsage: ({ plan }) => readUsageNow({ plan, docker, cacheHours: settings.cacheHours, sandboxDir: config.sandboxDir, sandboxDirSet: config.sandboxDirSet, retentionHours: config.sandboxRetentionHours, runDirs: [config.logsDir, config.artifactsDir].filter(Boolean), holds }),
 		publish: (row) => redis.set(diskKey(host), JSON.stringify(row), "EX", DISK_TTL_S),
 		readHeld: async () => parseDiskHeld(await redis.get(diskHeldKey(host))),
 		writeHeld: (row) => redis.set(diskHeldKey(host), JSON.stringify(row), "EX", DISK_HELD_TTL_S),
@@ -237,7 +238,7 @@ export function makeDiskKeeping({
 		async survey() {
 			const plan = readPlan ? await readPlan() : { remove: [], keep: [] };
 			let sandboxes = null;
-			const kept = config.sandboxDir ? keptRuns(config.sandboxDir) : [];
+			const kept = config.sandboxDir ? keptRuns(config.sandboxDir, { set: config.sandboxDirSet }) : [];
 			try {
 				const held = await holds();
 				sandboxes = kept === null ? null : kept.filter((r) => !held(r.name, r.manifest) && !(r.manifest && sandboxDeadline(r.manifest, config.sandboxRetentionHours).source === "pin")).map((r) => r.name).sort();

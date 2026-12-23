@@ -110,6 +110,9 @@ export function readUpgradeRecord({ deployDir, fs = nodeFs } = {}) {
 	} catch { return null; }
 }
 
+/** The release the last upgrade replaced here, whose job image may be pulled again (issue #1361), or null. */
+export const releaseBefore = (at) => readUpgradeRecord(at)?.from.find((p) => p.name === WORKER)?.version ?? null;
+
 /** Write the record before anything is installed: private, created whole and renamed into place. */
 export function writeUpgradeRecord({ deployDir, from, to, at, fs = nodeFs, random = () => createHash("sha256").update(`${process.pid}:${at}:${Math.random()}`).digest("hex").slice(0, 12) }) {
 	const path = join(deployDir, UPGRADE_RECORD_FILE);
