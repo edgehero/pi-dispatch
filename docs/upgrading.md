@@ -1452,9 +1452,9 @@ Release numbers come from the git tags.
 
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | NEW, all in `host:*`: `host:disk:<host>`, `host:disk-held:<host>`, `host:retry:<host>`, `host:retried:*`, `host:retry-slot:*`, `host:ran:*`, `host:fault:<host>` ([backup](backup.md)). They expire by themselves. An earlier release does not read them. |
+| Valkey keys | NEW, all in `host:*`: `host:disk:<host>`, `host:disk-held:<host>`, `host:retry:<host>`, `host:retry-hosts`, `host:retried:*`, `host:retry-slot:*`, `host:ran:*`, `host:fault:<host>` ([backup](backup.md)). They expire by themselves. An earlier release does not read them. |
 | `.pi-dispatch-images.json` | NEW, in the deployment folder: the images this machine may remove. Deleting it is safe: nothing goes until it is written again. |
-| A Docker volume `pi-dispatch-images-*` | NEW, one a deployment, empty: its labels say which images the deployment uses. Deleting it is safe: the worker makes it again within an hour. |
+| A Docker volume `pi-dispatch-images-*` | NEW, one a deployment, empty: its labels say which images the deployment uses. Delete only that of a deployment that is gone. Without it, another deployment on that Docker can remove an image this one names, until the worker writes it again (within an hour, or as its triggers change). |
 | Run records | A record gains `hostWait` while its job waits for its machine; an earlier release ignores it. |
 | Job data, triggers file | UNCHANGED, checked. A job that goes back in line is the same job with its next attempt. |
 | Mixed versions | A worker of an earlier release cleans nothing and holds nothing. It does not read `host:retry-slot:*`: a job given back that it takes from the shared queue is counted a second time against the limit on runs. A `disk-clean` or `image-adopt` request to one is refused as unknown. |

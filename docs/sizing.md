@@ -70,13 +70,13 @@ disks every five minutes, and at Docker's own disk too, and cleans up by itself.
 ticked. An image you built, or pulled by hand, stays until you tick it, and so does anything of another program. An image
 stays as long as an automation (also one that is switched off), a resident, a kept sandbox, a job in line, an open question or `PI_JOB_IMAGE` names it, or
 a container uses it, also a stopped one. If Docker, the triggers file, the kept sandboxes or the queue could not be read, or a file of
-them is missing, no image goes.
+them is missing, no image goes. If you have no triggers file at all, no image goes either: write one with an empty list, `{ "version": 1, "triggers": [] }`.
 
 Each thing goes only for the full disk it is on: a full logs disk removes no sandbox. After each clean-up the worker rests 15 minutes.
 
 **Two deployments on one Docker** leave each other's images alone. Each keeps a small empty volume on that Docker
-(`pi-dispatch-images-...`) that says which images it uses, up to an hour old. An image both pulled goes for neither. Remove the volume of a
-deployment that is gone, or its images stay for ever.
+(`pi-dispatch-images-...`) that says which images it uses, written again within half a minute after your triggers, projects or pulled images change. An image both pulled goes for
+neither. Remove the volume of a deployment that is gone, or its images stay for ever. Never remove that of one that still runs.
 
 **Below 5% or 10 GB free**, whichever is less, this machine starts no new job. Running jobs finish, and jobs in line wait or go to another
 machine. No queue is paused. It starts jobs again by itself a quarter above that limit, at least 2 GB above it, also after a restart in between.
@@ -93,6 +93,11 @@ Each disk has its own numbers:
 | 60 GB | 9 GB | 3 GB | 5 GB |
 | 20 GB | 3 GB | 1 GB | 3 GB |
 | 10 GB | 1.5 GB | 0.5 GB | 1.5 GB |
+
+The limit is always under the clean-up mark. If your settings ask for more, it starts at four fifths of that mark, and doctor says so.
+
+After `docker system prune -a` Docker may have no image left to measure its disk with. A machine that held its jobs then keeps
+holding them, and doctor asks you to pull the job image. If Docker or Podman does not answer for a whole day, its disk holds no job any more.
 
 On a disk under 20 GB, 2 GB above the limit would be more than the clean-up asks for. There jobs start again at the clean-up mark, 15%.
 
@@ -123,7 +128,8 @@ machine stopped it, and the job goes back in line **once**, by itself, when Dock
 
 **Only when the machine did cut it short.** A container can finish its work, and push it, while Docker is away. When Docker is back, the
 worker looks: a container that still runs is stopped, and one that Docker says was killed counts too. Where nothing shows it, the
-job does not run again. Its issue says so, and you decide.
+job does not run again. Its issue says so, and you decide. A job that you killed or cancelled, that ran out of time or out of
+memory, never runs again by this.
 
 It keeps the run it was counted for, so a limit on runs counts it once. If it fails that way again, it ends as failed. After a day without
 its machine it ends as failed too, also when Docker is still down. Until then its page says "Waits for its machine", and you
