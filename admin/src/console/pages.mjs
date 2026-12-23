@@ -79,7 +79,7 @@ import { folderMember } from "@edgehero/pi-dispatch/folder-tasks";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { mergeGateKeyOf } from "../merge-gate-view.mjs";
 import { builtinClassifierRefs } from "@edgehero/pi-dispatch/model-catalog";
-import { councilDoor, uncappedHere } from "../council-door.mjs";
+import { councilDoor, repliesHere, uncappedHere } from "../council-door.mjs";
 import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, ageText, beatAgeOf, canAct, changesOffered, hostPartCase, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
@@ -2965,6 +2965,16 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.councilTally = await askedOr(() => deps.fleet.councils.tallyOf(project).catch(() => null), null);
     if (project.council.mode === "decide" && typeof deps.fleet.councils.standingOf === "function") data.councilStands = await askedOr(() => deps.fleet.councils.standingOf(project).catch(() => null), null);
   };
+  // Issue #1241: whether the run that went on by the council on this page waits, works or has ended, a recovery of it among them: what a person can still do about it
+  // hangs on that. Null where nothing says so.
+  const councilWentRead = async () => {
+    const settled = data.councils?.council?.person === null ? data.councils.council.settled ?? null : null;
+    if (settled === null || who?.role === "agent") return;
+    const mine = (row) => typeof row?.jobId === "string" && row.jobId.replace(/\.r[1-9]$/, "") === settled.runId;
+    if ((Array.isArray(data.snapshot?.active) ? data.snapshot.active : []).some(mine)) data.councilWent = "works";
+    else if ((Array.isArray(data.snapshot?.waiting?.rows) ? data.snapshot.waiting.rows : []).some(mine)) data.councilWent = "waits";
+    else if (typeof deps.fleet?.runById === "function") data.councilWent = await askedOr(() => runByIdOf(settled.runId).then((run) => (run?.record ? "ended" : null)).catch(() => null), null);
+  };
   // Issue #1241: what councils settled by themselves on the task open here, for its story, and the council whose settle let this run go on. No agent is told a choice.
   const taskCouncilsRead = async () => {
     if (who?.role === "agent" || !reads.includes("taskRequests") || typeof boardQuery?.open !== "string" || typeof deps.fleet?.councils?.settledOn !== "function") return;
@@ -2975,6 +2985,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const record = data.run?.record ?? null;
     if (name !== "run" || who?.role === "agent" || (record !== null && record.startedBy !== "council") || typeof deps.fleet?.councils?.ofRun !== "function") return;
     data.runCouncil = await askedOr(() => deps.fleet.councils.ofRun(record?.recoveryOf ?? q.id).catch(() => null), null);
+    // Whether a reply on its issue arrives: this page holds no copy of the triggers file, so its one question of it is answered here.
+    if (typeof data.runCouncil?.request?.item === "string" && typeof deps.paths?.triggersPath === "string") data.runCouncilReplies = repliesHere({ triggersPath: deps.paths.triggersPath, fs: deps.fs ?? nodeFs, members: [data.runCouncil.request.item] });
   };
   // Issue #1240: what the councils of the projects that have one settled lately, or would have, on Needs you. What each was asked and
   // its choices in words are an operator's, and a read-only console's hold no choice: its votes stand as keys there.
@@ -3488,6 +3500,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostCapacityRead, locksRead, subscriptionsRead, runsPageRead, windowRead, recordReads,
     transcriptRead, inboxRead, insightsRead, auditRead, parkedCountRead, residentReads, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
+  await councilWentRead();
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
   // places from it read two keys it was never handed as two reads that failed: an agent's unknown run id answered

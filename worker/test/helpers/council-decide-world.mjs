@@ -68,6 +68,7 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 				feed: (event, fields) => { w.feed.push([event, fields]); },
 				audit: { append: (row) => { if (w.auditFails) throw new Error("disk full"); w.audit.push(row); } },
 				enqueue: async (which, request) => { if (w.queueFails) throw new Error("queue"); w.adds++; const id = which === "approval" ? approvalCouncilJobId(request) : questionContinuationJobId(request, request.answer.actor.kind); if (!w.runs.has(id)) w.runs.set(id, request); },
+				replyWay: (which, request) => { if (w.replyWay instanceof Error) throw w.replyWay; w.wayAsked = [which, request.kind]; return w.replyWay ?? null; },
 				comment: async (_which, _request, text) => { if (w.commentFails) throw new Error("forge"); w.comments.push(text); },
 			},
 		};

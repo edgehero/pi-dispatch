@@ -292,23 +292,25 @@ zero. Let it decide less, or change a cap, and it stays what it was.
 
 **When it settles one**, the issue gets one comment, in fixed words:
 
-> The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. Reply here to steer it.
+> The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. To say no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.
 
-A question's choice goes with the label it had. Where the automation takes no reply while a run works (`run.steer`), the last sentence says how to stop the
-run instead: in the console, or with `pi-dispatch cancel` and its id.
+A question's choice goes with the label it had. A question says `/choose` and another of its keys. The phrase is the one of the forge's comment
+trigger (`on.phrase`), and without it no comment on an issue reaches pi-dispatch at all. Two cases end otherwise: where a reply goes to the working run as a message (`run.steer`), the
+comment says so too, and where no comment trigger hears a reply, it says only how to stop the run: in the console, or with `pi-dispatch cancel` and its id.
 
 The run is the one that asked, with the same automation, the same limits and the same rights, no more. It reads that no person decided. The run's
 record, the audit file and every page say that the council did it. It is not counted as [a touch](console.md), since nobody was needed.
 
 **You are always first.** Answer before it settles and your answer is the one. Afterwards:
 
-- **say no, however you like**: steer the run, stop it, take the decision back before the run starts, answer `/decline` or another `/choose` on the issue, or close
+- **say no, however you like**: steer the run, stop it, take the decision back before the run starts, reply on the issue with your comment phrase followed by `/decline` or another `/choose`, up to 35 days after, or close
   the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run, and the reply you get says
   whether it stops, had ended already, or could not be reached. In that last case it is told to stop again every minute until it has ended. That holds for a run that goes on after its host was lost (`run.recover`) as well. One thing to know: while a run works that takes replies (`run.steer`), all you write on the issue goes to that run as a steer, a `/decline` too. It counts as a miss, and to
-  stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. Other words on the issue ("no, wait") do what any comment there does, and count against nothing
+  stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. A plain "no" on the issue, or "no, wait", counts for nothing: with the phrase it does what any comment there does, without it nothing reads it
 - **every answer of yours counts**, not only these: where the council left a request to you and you chose otherwise than it would have, that is a miss too
 - **at eight of its newest ten or fewer it stops by itself**: it is back in `shadow`, the page says so, and only you turn it on again, once it meets the bar anew
-- **turn it off** whenever you like, with **Back to shadow** on the project's Settings, without a confirm. That holds for every request it has not settled yet. Without the console: set `"mode": "shadow"` or
+- **turn it off** whenever you like, with **Back to shadow** on the project's Settings, without a confirm. That holds for every request it has not settled yet. Switching an
+  automation off does not do this: [what it had begun goes on](triggers.md#a-name-and-switching-one-off), so a question or a raise it left open may still be settled by the council, and its run goes on. Back to shadow stops that. Without the console: set `"mode": "shadow"` or
   `"off"` for the project in `projects.json`. The worker reads that within a minute, and setting it back to `decide` does not turn the switch on again
 
 **It goes on only so far by itself.** Whatever the requests say, councils settle at most three requests on one issue in 35 days, raises and questions together, and

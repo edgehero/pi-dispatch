@@ -8,9 +8,9 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { COUNCIL_BAR, COUNCIL_SETTLES } from "@edgehero/pi-dispatch/council-count";
-import { councilRunMicros, hostsWithoutCouncils, uncappedTriggers } from "@edgehero/pi-dispatch/council-decide";
+import { commentTriggerOf, councilRunMicros, hostsWithoutCouncils, uncappedTriggers } from "@edgehero/pi-dispatch/council-decide";
 import { councilOn, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
-import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { listed } from "./words.mjs";
 import { projectAt, projectPlan, projectsPlanned } from "./write-plans.mjs";
@@ -43,6 +43,16 @@ export function uncappedHere({ triggersPath, capMicros, fs }) {
 export function runMicrosHere({ triggersPath, capMicros, fs, settings }) {
   try {
     return councilRunMicros(parseTriggersDocument(String(fs.readFileSync(triggersPath, "utf8")), triggersPath).triggers, { capUsd: capMicros() === null ? null : formatMicros(capMicros()), mandate: settings.mandate });
+  } catch {
+    return null;
+  }
+}
+/** Whether a reply on an issue of the project's repositories arrives: `all` where each of their forges has a comment trigger, `some`, `none`, or null where nobody can say. */
+export function repliesHere({ triggersPath, fs, members }) {
+  try {
+    const entries = entriesAsWritten(parseTriggersDocument(String(fs.readFileSync(triggersPath, "utf8")), triggersPath).triggers);
+    const heard = [...new Set(members.map((member) => member.split(":")[0]))].map((forge) => commentTriggerOf(entries, forge) !== null);
+    return heard.every(Boolean) ? "all" : heard.some(Boolean) ? "some" : "none";
   } catch {
     return null;
   }
@@ -111,14 +121,15 @@ export function costLine({ council, runMicros }) {
     : `At most $${formatMicros(runMicros * COUNCIL_SETTLES.project)} in 24 hours: ${COUNCIL_SETTLES.project} runs, none over $${formatMicros(runMicros)}, the highest limit of an automation it may settle for. ${day}`;
 }
 /** What letting it decide means, said before a person confirms. */
-export function decideLines(project, { runMicros = null } = {}) {
+export function decideLines(project, { runMicros = null, replies = null } = {}) {
   const members = project.council.members.length;
   return [
     `When all ${members} members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked`,
     `At most ${COUNCIL_SETTLES.item} requests on one issue in 35 days, and ${COUNCIL_SETTLES.project} of ${project.id} in 24 hours. The rest come to you`,
     costLine({ council: project.council, runMicros }),
     "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
-    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or answer otherwise on the issue, up to 35 days after",
+    `Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works${replies === "none" ? "" : `, or${replies === "some" ? ", where its forge has a comment trigger," : ""} reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after`}`,
+    replies === "none" ? "No comment trigger hears a reply on its issues, so the console and pi-dispatch cancel are how you stop that run" : 'A plain "no" on the issue counts for nothing',
     `At ${COUNCIL_BAR.agreed - 1} of its newest ${COUNCIL_BAR.requests} or fewer it is back in shadow by itself`,
     "Settled requests stay on Needs you for 7 days, each with its council run",
     `For requests asked from now on. Kept in ${FILE}, with a switch in Valkey`,
@@ -129,7 +140,7 @@ export function decideLines(project, { runMicros = null } = {}) {
  * The plan of `on` (let it decide) or back to shadow, over the projects file as it is now: `{ plan }` with the file's change, or with `writes: false` where the file says it already and
  * the switch alone is written; `{ refusal }` or `{ unchanged }`. `door` is `councilDoor`'s answer for `on`.
  */
-export function planCouncilDecide({ project: id, on, stands, door = [], runMicros = null, paths, env, fs }) {
+export function planCouncilDecide({ project: id, on, stands, door = [], runMicros = null, replies = null, paths, env, fs }) {
   const at = projectAt(paths, id, fs);
   if (at.refusal) return { refusal: at.refusal };
   const { cur } = at;
@@ -140,7 +151,7 @@ export function planCouncilDecide({ project: id, on, stands, door = [], runMicro
   if (!on && council.mode !== "decide" && stands?.mode !== "decide" && stands?.live !== true) return { unchanged: `${cur.id}'s council does not decide` };
   const mode = on ? "decide" : council.mode === "decide" ? "shadow" : council.mode;
   const title = on ? `Let ${cur.id}'s council decide` : `Put ${cur.id}'s council back in shadow`;
-  const lines = on ? decideLines(cur, { runMicros }) : ["Every request comes to you again, from this moment on, those it has not settled yet among them", "Its record stays, and what it settled stands", `Kept in ${FILE}, and its switch in Valkey is off`];
+  const lines = on ? decideLines(cur, { runMicros, replies }) : ["Every request comes to you again, from this moment on, those it has not settled yet among them", "Its record stays, and what it settled stands", `Kept in ${FILE}, and its switch in Valkey is off`];
   const extra = { project: cur.id, on, writes: council.mode !== mode, n: stands?.n ?? 0 };
   if (!extra.writes) return { plan: { title, summary: lines, ...extra } };
   const { mutate, judged } = withMode({ cur, mode, paths, env, fs });

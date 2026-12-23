@@ -57,7 +57,9 @@ agents read it, so keep anything private out of it.
 What it had begun goes on as if nothing changed: jobs in line run, a job you gave a date runs on that date, questions and
 approvals wait for their answers, a [To do](questions.md#a-to-do) can be held, comes back on its day and is reported, and
 [follow-ups](follow-ups.md) and a merge grant's later looks go on for its pull requests. To stop those too, cancel the runs, or
-stop the follow-ups on their task.
+stop the follow-ups on their task. A question or a raise it left open may also still be settled by a project's
+[council that decides](council.md), with nobody asked, and then its run goes on: **Back to shadow** on that project's
+Settings stops it.
 
 - **Comments while a comment trigger is off** go on with what was begun, on issues and pull requests, under the rules the
   trigger had: one with its phrase still reaches a run that [takes comments](steering.md), whichever trigger started it, and

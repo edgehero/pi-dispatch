@@ -134,6 +134,9 @@ export const SETTLED_BY = (over = {}) => {
   const got = ended(voting(opened({ ...RAISE, council: DECIDING })), { votes: agreed("approve", "likely"), classed: classed("money", 0.94) });
   return { record: { ...got, outcomes: ["settled"], settled: { at: got.endedAt + 2000, runId: LET_GO_ON }, ...over }, text: RAISE_TEXT };
 };
+/** A deployment whose comment trigger hears a reply on the issue, and one where the run it let go on works. */
+export const HEARD = Object.freeze({ triggers: { triggers: [{ index: 1, type: "comment", phrase: "@pi", forge: "github", flow: "fix" }] } });
+export const AT_WORK = Object.freeze({ ...HEARD, active: [{ jobId: LET_GO_ON, host: "mini1", startedAt: ago(10_000) }] });
 /** A person's no to it, in the way `how`. */
 export const SAID_NO = (how = "cancelled", over = {}) => SETTLED_BY({ person: { choice: null, by: "person", at: ago(5 * MIN), ended: how, agreed: false }, ...over });
 /** One it would have settled, and something moved first (`why`). */
@@ -210,8 +213,10 @@ const CARD_STATES = Object.freeze({
   // An approval all three agreed on, in shadow, before and after the person decided.
   "council-would.operator": () => drawCouncil({ councils: [WOULD()] }),
   // Let decide by a person (#1241): what it settled, each way a person's no ends, a stop nobody confirmed, and one that something moved before.
-  "council-settled.operator": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING }),
-  "council-settled.viewer": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, role: "viewer" }),
+  "council-settled.operator": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: AT_WORK }),
+  "council-settled.viewer": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, role: "viewer", snapshot: AT_WORK }),
+  // Three days on, its run has ended: nothing is left to steer or stop, and a reply still counts.
+  "council-settled-ended.operator": () => drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: HEARD }),
   "council-said-no.operator": () => drawCouncil({ councils: [SAID_NO()], council: DECIDING }),
   "council-unconfirmed.operator": () => drawCouncil({ councils: [SAID_NO("declined", { unstopped: { at: ago(5 * MIN) } })], council: DECIDING }),
   "council-kept.operator": () => drawCouncil({ councils: [KEPT_BACK()], council: DECIDING }),

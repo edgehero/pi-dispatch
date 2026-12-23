@@ -10,13 +10,16 @@ import { test } from "node:test";
 import { removeQueuedJob, requestCancel } from "../src/cancel-state.mjs";
 import { parseConnection } from "../src/connection.mjs";
 import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES } from "../src/council-count.mjs";
-import { councilOf, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
+import { commentTriggerOf, councilNoWords, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
 import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
 import { makeCouncilStop } from "../src/council-overrule.mjs";
 import { questionKeys } from "../src/question-record.mjs";
 import { makeQuestionRuntime } from "../src/question-runtime.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
+import { entriesAsWritten, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
+import { reloadTriggers } from "../../receiver/src/config.mjs";
+import { filter } from "../../receiver/src/filter.mjs";
 import { askOf, councilSettledComment } from "../src/council-settle.mjs";
 import { readCouncilStatus } from "../src/council-status.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
@@ -718,14 +721,62 @@ test("the issue closed while the council's run worked: a person was done with it
 	}
 });
 
+/** What the receiver's own filter makes of `body` as a comment on the item of `w`, under a triggers file with one label rule and, where `comment` is not null, that comment trigger. */
+function received(w, comment, body) {
+	const triggersPath = join(tempDir("pi-council-reply-"), "triggers.json");
+	const { off, ...run } = comment ?? {};
+	const entries = [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", awaitInput: true } }, ...(comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...run }, ...(off && { off }) }])];
+	const text = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: entries });
+	writeFileSync(triggersPath, text);
+	const cfg = {};
+	assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
+	const got = filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: w.repo }, issue: { number: 131, title: "T", body: "B", labels: [] }, comment: { body, author_association: "MEMBER" } }, cfg, 1, `reply-${++deliveries}`);
+	return { got, rule: commentTriggerOf(entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers), "github") };
+}
+
+test("the reply the comment asks for arrives: through the receiver's own filter, heard as a no; the same words without the phrase do not (issue #1241)", { skip }, async () => {
+	for (const kind of ["approval", "question"]) for (const comment of [{}, { steer: true }, { resume: true }, { off: true }]) {
+		const what = JSON.stringify([kind, comment]);
+		const w = await decideWorld(kind);
+		w.replyWay = councilReplyWay(received(w, comment, "x").rule, { steer: true });
+		assert.equal(w.replyWay, comment.steer === true ? "steer" : "reply", what);
+		await w.decide();
+		const [, asks, further] = /pi-dispatch comment phrase followed by (\/[a-z]+)( and another of the keys the question names)?\. /.exec(w.comments[0]);
+		const words = further ? `${asks} per-account` : asks;
+		for (const dropped of [words, "Stop, use per account"]) assert.deepEqual([received(w, comment, dropped).got.enqueue, received(w, comment, dropped).got.reason], [false, "no-trigger-phrase"], what);
+		const { got } = received(w, comment, `@pi ${words}`);
+		assert.equal(got.enqueue, true, what);
+		// While the run works a trigger that steers hands it to that run; in every other moment it is a job, which the worker hears as a no.
+		assert.equal(got.job.steerMode !== undefined, comment.steer === true, what);
+		assert.equal((await w.runtime.personSays({ job: { ...got.job, id: "gh-reply", kind: "github" } })).word, "overruled", what);
+		assert.equal(await misses(w), 1, what);
+	}
+});
+
+test("with no comment trigger, or where nobody can say whether there is one, the comment promises no reply and names the console (issue #1241)", { skip }, async () => {
+	for (const way of [null, new Error("the triggers file could not be read")]) {
+		const w = await decideWorld("question");
+		const none = received(w, null, "@pi /choose per-account");
+		assert.deepEqual([none.got.enqueue, councilReplyWay(none.rule, { steer: true })], [false, null], "no reply would arrive");
+		w.replyWay = way;
+		await w.decide();
+		assert.match(w.comments[0], /The run resumes as [^ ]+\. To take over, stop it in the console or with `pi-dispatch cancel [^ ]+`\.$/);
+	}
+	// The word of a no is the one its request takes.
+	assert.deepEqual([councilNoWords(["approve", "decline"], "approve"), councilNoWords(["approve", "decline"], "decline"), councilNoWords(["per-key", "per-account"], "per-key")], ["/decline", "/approve", "/choose"]);
+});
+
 test("the one comment: the choice with its label, as text no forge reads anything into, and how a person takes over where no reply reaches the run", () => {
 	const base = { project: "billing", choice: "keep-old", agreed: 3, of: 3, runId: "gh-council-3c90a1b2c3d4" };
-	assert.equal(councilSettledComment({ ...base, choice: "approve", steer: true }), "The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. Reply here to steer it.");
+	const said = "The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. ";
+	assert.equal(councilSettledComment({ ...base, choice: "approve", way: "reply", no: "/decline" }), `${said}To say no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.`);
+	assert.equal(councilSettledComment({ ...base, choice: "approve", way: "steer", no: "/choose" }), `${said}To say no, reply with this repository's pi-dispatch comment phrase followed by /choose and another of the keys the question names. While the run works it reads that as a message and goes on: stop it in the console or with \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
+	assert.equal(councilSettledComment({ ...base, choice: "approve" }), `${said}To take over, stop it in the console or with \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
 	for (const [label, shown] of [["Rename every column now", "keep-old, `Rename every column now`"], ["@owner `x`\n[a](http://b) <img>", "keep-old, `@owner x [a](http://b) <img>`"], ["y".repeat(90), `keep-old, \`${"y".repeat(40)}\``], ["`` ‮", "keep-old"], [null, "keep-old"]]) {
-		for (const steer of [true, false]) {
-			const text = councilSettledComment({ ...base, label, steer });
+		for (const way of ["steer", "reply", null]) {
+			const text = councilSettledComment({ ...base, label, way });
 			assert.ok(text.startsWith(`The council of project billing settled this request: ${shown} (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. `), text);
-			assert.ok(text.endsWith(steer ? " Reply here to steer it." : " To take over, stop it in the console or with `pi-dispatch cancel gh-council-3c90a1b2c3d4`."));
+			assert.equal(/Reply here|reply with this repository's pi-dispatch comment phrase/.test(text), way !== null, text);
 			assert.equal(text.split("\n").length, 1);
 			assert.equal(isOwnComment(text), true, "and a later council on that item knows it for pi-dispatch's");
 		}

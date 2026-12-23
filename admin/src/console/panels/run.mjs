@@ -1468,7 +1468,7 @@ function letGoOnHtml(view) {
   if (recordOf(view) || c === null) return null;
   if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
   const n = c.members.length;
-  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose <span class="code">${c.would ?? "-"}</span>. ${sayNoText("it", { waits: view.data?.chat?.jobState !== "active" && !view.data?.activeRun })}</p>`;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose <span class="code">${c.would ?? "-"}</span>. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
 }
 
 export function runSummary(view) {

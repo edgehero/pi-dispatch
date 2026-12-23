@@ -9316,6 +9316,14 @@ test("issue #1241: a council that decides is handed the projects file as it is o
 			const before = added.length;
 			await assert.rejects(async () => settling.enqueue("question", live), /the triggers file could not be read/);
 			assert.equal(added.length, before);
+			// What a reply on the item comes to: the run as it was queued, beside the comment trigger the file has now. A file nobody can read throws.
+			const way = (comment, over = {}) => {
+				writeFileSync(triggers, JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...comment } }] }));
+				return ["question", "approval"].map((kind) => settling.replyWay(kind, kind === "question" ? { ...asked, continueJob: { ...asked.continueJob, ...over } } : { ...request, resumeJob: { ...request.resumeJob, ...over } }));
+			};
+			assert.deepEqual([way(null, { steer: true }), way({}, { steer: true }), way({ steer: true }), way({ steer: true }, { steer: true }), way({ kind: "gitlab", steer: true }, { steer: true })], [[null, null], ["reply", "reply"], ["reply", "reply"], ["steer", "steer"], [null, null]]);
+			writeFileSync(triggers, "{");
+			assert.throws(() => settling.replyWay("approval", request));
 			await settling.comment("approval", request, "The one sentence.");
 			await settling.comment("question", asked, "The other.");
 			assert.deepEqual(posted.map((args) => args.find((arg) => typeof arg === "string" && arg.startsWith("The "))), ["The one sentence.", "The other."]);

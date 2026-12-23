@@ -11252,8 +11252,10 @@ phrase-free reply.
     last it saw in its logs folder (`councils/seen.json`): a Valkey that does not know it went back, or wrote more since than is kept, and then every switch closes (`restored`) and the next 24 hours have no room (`council-restored.mjs`). `pi-dispatch restore` marks it
     itself. A worker whose folder is new believes what it finds.
   - **Once.** The council's own job settles right after its votes, and nothing else ever does. A settled request's one run is queued again under its own id
-    until it is claimed; its one comment is posted at most once: "The council of project <id> settled this request: <choice>, `<its label>` (<n> of <n>). The run resumes as <run>.
-    Reply here to steer it.", or where its trigger has no `steer`, how to stop it. The label is cut to 40 characters, on one line, in a code span. The audit file has a row before the write and one after it (`councils/YYYY-MM.jsonl`); a settle that cannot be recorded does not happen.
+    until it is claimed; its one comment is posted at most once: "The council of project <id> settled this request: <choice>, `<its label>` (<n> of <n>). The run resumes as <run>. To say
+    no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended." The end is
+    the way a reply really goes (`councilReplyWay`, from the forge's comment trigger, an off one among them, and the run's own `steer`): a question says `/choose` and another
+    key, a run that reads replies as messages adds that it goes on and how to stop it, and where no comment trigger hears a reply only that is said. The label is cut to 40 characters, on one line, in a code span. The audit file has a row before the write and one after it (`councils/YYYY-MM.jsonl`); a settle that cannot be recorded does not happen.
   - **Who decided is the council, everywhere**: the request's own store, the run record (`startedBy: "council"`, `question.by`, the approval's actor), what the resumed
     agent is told, and the touch index, where its wait ends `council-settled` and no touch is counted: no person answered, accepted or changed anything. `pi-dispatch status` (`councils`), doctor and the job
     lifecycle feed (`settled`, `switched`) say it too. Status (`councilsThatNeverStart`) and doctor also name each council, in any mode, that its own cap never lets start, with the amount it needs.
@@ -11261,7 +11263,10 @@ phrase-free reply.
   draws the press, its preview and its Confirm: the bar, every live worker of a release that lets a council settle (`hostsWithoutCouncils`), and no automation that may go on at no dollar cap (`uncappedTriggers`); nothing unread ever
   opens it. The preview is a danger one and says the two ceilings, that the runs are paid, every way to say no and when it goes back by itself. `decide` goes into the file first and the switch opens after it, so a half is shadow, and the act
   says which half there is. Back is at once: the switch first, which holds for every settle not yet written. A change of the settings that makes another council of one that decides writes `shadow` with it, and no Undo leads to decide. The pages say of a settled
-  request that nobody was asked, with the run that went on, how a person said no and whether that run is known to have stopped: Needs you for 7 days, the council's own page, the task's page and story, and the run's page. A council
+  request that nobody was asked, with the run that went on, how a person said no and whether that run is known to have stopped: Needs you for 7 days, the council's own page, the task's page and story, and the run's page. What a person can still
+  do is told by what that run does: cancel it while it waits, steer or stop it while it works, and once it has ended only the reply that still counts, for 35 days; each says that the reply needs the
+  comment phrase and that a plain "no" counts for nothing, and promises none where no comment trigger hears one. A request an automation that was switched off since left open may still be settled, since begun
+  work goes on (`REQ-TRIGGERS-VALIDATED`): its switch-off preview says so where a project's council decides, with Back to shadow as what stops it. A council
   that went back by itself is named on Needs you for 7 days, while its file still says `decide`. No agent is told a choice, a run or whether a press is open.
 - **Acceptance (#1241)**: on a real Valkey and for both kinds, each thing a settle stands on is moved by hand while the members vote, after the count and at the last
   read, and each leaves the request to its person; in the moment before the write a person, a deadline, an End, a closed issue, a switch turned off and a record taken over each win;

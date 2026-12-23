@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { councilJobId } from "@edgehero/pi-dispatch/council-record";
 import { councilSettledComment } from "../../worker/src/council-settle.mjs";
@@ -24,6 +26,7 @@ import { overviewPage } from "./helpers/follow-up-goldens.mjs";
 import { raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1240 and #1239 (REQ-PROJECT-COUNCIL, REQ-OPERATOR-CONSOLE-SCREENS, REQ-CONSOLE-SECURITY (l)): what a council made of a
 // request, wherever the request is: why it came to a person, the Council fold, the choice it advises, what a council has now and is
@@ -434,8 +437,8 @@ test("what a council settled by itself says that no person was asked, with the r
   assert.ok(panel(html, "p-wrq-settled").includes(`href="/run?id=${WENT_ON}"`));
   // What it says on the issue is the worker's own sentence, up to how a person takes over.
   const row = data.councilsSettled.rows[0];
-  const posted = councilSettledComment({ project: "api", choice: row.would, agreed: 3, of: 3, runId: WENT_ON, steer: true });
-  assert.ok(own.includes(posted.replace(" Reply here to steer it.", "")), `${posted} in ${own}`);
+  const posted = councilSettledComment({ project: "api", choice: row.would, agreed: 3, of: 3, runId: WENT_ON });
+  assert.ok(own.includes(posted.slice(0, posted.indexOf(" To take over"))), `${posted} in ${own}`);
   // A viewer reads the same with keys, and an agent no choice, no run and no project.
   const viewer = said((await drawWith("parked", "", { world, role: "viewer" })).html, "p-wrq-settled");
   assert.ok(viewer.includes("approve, 3 of 3 nobody was asked Its votes nobody: its run went on at 14:42") && viewer.includes("comes to a person again"), viewer);
@@ -471,7 +474,7 @@ test("a council is said to be back in shadow only where its file still lets it d
 test("a task whose request a council settled says that nobody was asked while its run works, and its story keeps it and a person's no", async () => {
   const page = async (item, opts = {}) => (await drawWith("task", `item=${encodeURIComponent(`github:acme/${item}`)}`, opts)).html;
   const html = await COUNCIL_REQUEST_DRAW["task-council-settled.operator"]();
-  assert.ok(said(html, "p-wt-states").includes("Settled by the council 3 of 3 chose approve, so pi went on at 14:42 UTC without asking you. Steer or stop its run, answer otherwise on the issue or close it, and it counts against the council. Its votes"), said(html, "p-wt-states"));
+  assert.ok(said(html, "p-wt-states").includes("Settled by the council 3 of 3 chose approve, so pi went on at 14:42 UTC without asking you. Steer or stop its run, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain \"no\" there counts for nothing. Its votes"), said(html, "p-wt-states"));
   assert.ok(said(html, "p-wt-story").includes("api's council settled what pi asked, 3 of 3, and its run went on"), said(html, "p-wt-story"));
   assert.ok(said(await COUNCIL_REQUEST_DRAW["task-council-settled.viewer"](), "p-wt-states").includes("without asking a person."));
   const world = await decidedWorld({ more: [settledBy({ name: "api-118", item: "api#118", hours: 20, no: "steered" })] });
@@ -511,13 +514,13 @@ test("Home says in one line what councils settled in the last day with nobody as
 
 test("a run in line that a council let go on says so on its task and its own page, with the Cancel there is for it and not a steer", async () => {
   const html = await COUNCIL_REQUEST_DRAW["task-council-line.operator"]();
-  assert.ok(said(html, "p-wt-states").includes("without asking you. Cancel its run, answer otherwise on the issue or close it, and it counts against the council."), said(html, "p-wt-states"));
+  assert.ok(said(html, "p-wt-states").includes("without asking you. Cancel its run, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain \"no\" there counts for nothing."), said(html, "p-wt-states"));
   assert.match(html, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const queued = await drawPanelState("run-let-go-on-queued.operator");
-  assert.ok(said(queued, "p-outcome").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it, answer otherwise on the issue or close it, and it counts against the council."), said(queued, "p-outcome"));
+  assert.ok(said(queued, "p-outcome").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council."), said(queued, "p-outcome"));
   assert.match(queued, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const working = await drawPanelState("run-let-go-on-working.operator");
-  assert.ok(said(working, "p-outcome").includes("Steer or stop it, answer otherwise on the issue or close it, and it counts against the council.") && working.includes('data-action="cancel-active"'));
+  assert.ok(said(working, "p-outcome").includes("Steer or stop it, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council.") && working.includes('data-action="cancel-active"'));
   assert.ok(said(working, "p-run").includes("Let go on by api's council: 3 of 3 chose approve, and no person answered"));
   const viewer = await drawPanelState("run-let-go-on-working.viewer");
   assert.ok(said(viewer, "p-outcome").includes("api's council let it go on") && !viewer.includes("data-action=\"cancel-"));
@@ -547,6 +550,14 @@ test("a run a council let go on names that council, the run that goes on after i
   assert.equal((await drawn({ jobId: "gh-council-118", startedBy: "person" })).data.runCouncil, undefined);
   // With no record yet it waits or works, and the page says it there, for whoever can still say no.
   for (const [role, want] of [["operator", council.id], ["viewer", council.id], ["agent", undefined]]) assert.equal((await loadPageData("run", { id: "gh-council-118" }, { now: () => NOW, fleet: { councils: read.councils, snapshot: async () => world.snapshot, runById: async () => ({ missing: true }) } }, { role })).runCouncil?.id, want, role);
+  // Whether a reply on its issue arrives is read off the triggers file, a comment trigger that is off among them, and only for such a run.
+  const triggersPath = join(tempDir("pd-1241-replies-"), "triggers.json");
+  const replies = async (text) => {
+    if (text !== null) writeFileSync(triggersPath, typeof text === "string" ? text : JSON.stringify({ version: 21, triggers: text }));
+    return (await loadPageData("run", { id: "gh-council-118" }, { now: () => NOW, paths: { triggersPath }, fleet: { councils: read.councils, snapshot: async () => world.snapshot, runById: async () => ({ missing: true }) } }, { role: "operator" })).runCouncilReplies;
+  };
+  const comment = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
+  assert.deepEqual([await replies(null), await replies([comment]), await replies([{ ...comment, off: true }]), await replies([{ ...comment, run: { ...comment.run, kind: "gitlab" } }]), await replies("{")], [null, "all", "all", "none", null]);
   asked.splice(2);
   assert.deepEqual(asked, ["gh-council-118", "gh-council-118"], "neither an agent's page nor a person's run asks for one");
 });

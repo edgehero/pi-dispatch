@@ -145,7 +145,7 @@ export function taskStates(view) {
     const n = count(settled.members.length);
     const votes = html`<a class="link" href="${councilHref(settled.project, settled.id)}">Its votes</a>`;
     said.push(settled.person === null
-      ? tile({ mark: READY_MARK, title: TASK_WORDS.settled, text: html`${n} of ${n} chose <span class="code">${settled.would}</span>, so pi went on at ${clockHtml(settled.settled.at, view.now)} without asking ${operator ? "you" : "a person"}. ${sayNoText("its run", { waits: card.lane === "line" })}`, acts: votes })
+      ? tile({ mark: READY_MARK, title: TASK_WORDS.settled, text: html`${n} of ${n} chose <span class="code">${settled.would}</span>, so pi went on at ${clockHtml(settled.settled.at, view.now)} without asking ${operator ? "you" : "a person"}. ${sayNoText(view, settled, { state: card.lane === "line" ? "waits" : "works" })}`, acts: votes })
       : tile({ mark: settled.unstopped === null ? NO_MARK : FIX_MARK, title: settled.unstopped === null ? "A person said no to the council" : "Its stop was not confirmed", text: settled.unstopped === null ? `They ${saidNoText(settled)}.` : "A person said no, and no machine has said that the run stopped. It is told again every minute until it has ended.", acts: votes }));
   }
   const pr = card?.pr ?? record?.pr ?? null;

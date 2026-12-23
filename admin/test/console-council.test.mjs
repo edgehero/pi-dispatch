@@ -13,7 +13,7 @@ import { dataUnread } from "../src/console/panels/common.mjs";
 import { councilHref, councilLead, councilViewerText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { agreed, API_COUNCIL, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { agreed, API_COUNCIL, AT_WORK, HEARD, LET_GO_ON, SETTLED_BY, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
 // behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
@@ -555,4 +555,29 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
   assert.ok(lanes.includes("Two issues wait for it.") && !lanes.includes(WHY), "the other's reason stands: which one was flagged is known here");
   const unread = await lanesOf({ reads: { ofRoadmap: async () => { throw new Error("ECONNREFUSED"); } } });
   assert.ok(unread.includes("api#170") && !unread.includes(WHY), "nor on a lane where the councils themselves did not answer and the count did");
+});
+
+test("what a council settled is told by what its run does now: steer or stop only while it works, cancel while it waits, and once it has ended what still counts (issue #1241)", async () => {
+  const over = (record) => ({ runById: async () => ({ record }) });
+  const tile = async (snapshot, given = {}) => said(await drawCouncil({ councils: [SETTLED_BY(given.record ?? {})], council: DECIDING, snapshot, ...given }), "p-wco-states");
+  const reply = 'reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain "no" there counts for nothing.';
+  assert.ok((await tile(AT_WORK)).includes(`Steer or stop its run, ${reply}`));
+  const row = { jobId: LET_GO_ON, state: "waiting" };
+  assert.ok((await tile({ ...HEARD, waiting: { rows: [row] } })).includes(`Cancel its run, ${reply}`));
+  // A run whose host was lost goes on under a name of its own, and its first job has a record already.
+  assert.ok((await tile({ ...HEARD, active: [{ jobId: `${LET_GO_ON}.r1`, host: "mini2" }] })).includes(`Steer or stop its run, ${reply}`));
+  const ended = await tile(HEARD);
+  assert.ok(ended.includes('Its run has ended, so what it did stands. A reply on the issue with the comment phrase and /decline still counts against the council, up to 35 days after it settled. A plain "no" there counts for nothing.'), ended);
+  assert.doesNotMatch(ended, /[Ss]teer|stop its run|close the issue/);
+  // Past those days, and with no comment trigger on its forge, no reply counts, and none is promised.
+  const late = await tile(HEARD, { record: { settled: { at: COUNCIL_NOW - COUNCIL_KEPT_MS - 1, runId: LET_GO_ON } } });
+  assert.match(late, /Its run has ended, so what it did stands\. /);
+  assert.doesNotMatch(late, /reply/i);
+  const other = { triggers: { triggers: [{ ...HEARD.triggers.triggers[0], forge: "gitlab" }] } };
+  assert.doesNotMatch(await tile(other), /A reply on the issue/);
+  assert.ok((await tile({ ...other, active: AT_WORK.active })).includes("Steer or stop its run or close the issue, and it counts against the council. No comment trigger hears a reply on the issue."));
+  // A run nobody could read is neither.
+  assert.ok((await tile(HEARD, { over: over(null) })).includes(`If its run has not ended, steer or stop it, ${reply}`), await tile(HEARD, { over: over(null) }));
+  // Another word where the council itself declined.
+  assert.ok((await tile(AT_WORK, { record: { would: "decline" } })).includes("with the comment phrase and /approve,"));
 });

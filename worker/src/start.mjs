@@ -226,7 +226,7 @@ import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs"
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
-import { makeCouncilSwitches } from "./council-decide.mjs";
+import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { makeCouncilSeen } from "./council-restored.mjs";
@@ -4521,6 +4521,8 @@ export async function startWorker(
 			audit: makeCouncilAudit({ logsDir: config.logsDir }),
 			feed: (event, fields) => lifecycleFeed.write(event, fields),
 			enqueue: (kind, request) => (kind === "approval" ? enqueueCouncilApproval(request) : enqueueContinuation(request, councilContinuation(request))),
+			// The run as it was queued, and the forge's comment trigger as the file has it at this moment.
+			replyWay: (kind, request) => councilReplyWay(commentTriggerOf(entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers), request.kind), { steer: (kind === "approval" ? councilApprovalFields(request) : councilContinuation(request)).steer === true }),
 			comment: (kind, request, text) => comment(kind === "approval" ? request.resumeJob : continuationFields(request), text),
 		},
 		projects: () => projects.current,

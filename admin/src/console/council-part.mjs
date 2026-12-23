@@ -9,6 +9,8 @@
  */
 import { COUNCIL_QUESTION_MAX } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, COUNCIL_SETTLES, councilClass } from "@edgehero/pi-dispatch/council-count";
+import { councilNoWords } from "@edgehero/pi-dispatch/council-decide";
+import { COUNCIL_KEPT_MS } from "@edgehero/pi-dispatch/council-record";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
 import { listed, shortRef } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
@@ -153,8 +155,30 @@ export const saidNoText = (record) => SAID_NO[record.person?.ended] ?? "said no 
  * and where that was not read nobody says which of the two it is.
  */
 export const councilModeText = (council, stands) => (council.mode !== "decide" ? `${council.mode} mode` : stands === null || stands === undefined ? "set to decide" : `${stands.mode} mode`);
-/** How a person says no to what a council settled while its run waits (`waits`) or works, after the sentence that says it settled it; `it` is how that page names the run. */
-export const sayNoText = (it, { waits = false } = {}) => `${waits ? "Cancel" : "Steer or stop"} ${it}, answer otherwise on the issue or close it, and it counts against the council.`;
+/** Whether a reply on the item of `council` arrives, off the page's copy of the triggers file, or a run page's one answer from it: its forge has a comment trigger, on or off. Null where that was not read. */
+export function replyArrives(view, council) {
+  const run = view?.data?.runCouncilReplies;
+  if (run === "all" || run === "none") return run === "all";
+  const rows = view?.data?.snapshot?.triggers?.triggers;
+  const forge = /^([a-z]+):/.exec(council?.request?.item ?? "")?.[1] ?? null;
+  return !Array.isArray(rows) || forge === null ? null : rows.some((row) => row?.type === "comment" && row.forge === forge);
+}
+/**
+ * How a person says no to what `council` settled, after the sentence that says it settled it (issue #1241). `state` is its run's: `waits`, `works`, `ended`, or null where nobody
+ * read it; `it` is how that page names the run. A reply counts only with the comment phrase and one of the bare answers, so it says both, and only where one arrives.
+ */
+export function sayNoText(view, council, { it = "its run", state = null } = {}) {
+  const reply = replyArrives(view, council);
+  const no = councilNoWords(council?.request?.choices, council?.would);
+  const answer = `with the comment phrase and ${no === "/choose" ? "another /choose" : no}`;
+  const plain = reply ? ' A plain "no" there counts for nothing.' : reply === false ? " No comment trigger hears a reply on the issue." : "";
+  if (state === "ended") {
+    const late = view?.now - (council?.settled?.at ?? 0) > COUNCIL_KEPT_MS;
+    return `Its run has ended, so what it did stands.${reply && !late ? ` A reply on the issue ${answer} still counts against the council, up to 35 days after it settled.${plain}` : ""}`;
+  }
+  const first = state === "waits" ? `Cancel ${it}` : state === null ? "If its run has not ended, steer or stop it" : `Steer or stop ${it}`;
+  return `${first}${reply ? `, reply on the issue ${answer},` : ""} or close the issue, and it counts against the council.${plain}`;
+}
 /** Whether a council settled it by itself, whatever a person did after. */
 export const settledBy = (record) => record?.settled !== null && record?.settled !== undefined;
 

@@ -11831,8 +11831,26 @@ test("issue #1242: the page's form through the real pipeline: a preview in words
   assert.equal(lastWrite(c).outcome, "failed");
 });
 
+test("issue #1241: switching an automation off says which council may still settle what it left open, and how to stop that; nothing where none decides or it asks nothing one could settle", async () => {
+  const said = async ({ run = { awaitInput: true }, mode = "decide" } = {}) => {
+    const w = await decideDeployment();
+    const file = JSON.parse(read(w.d.paths.projectsFile));
+    for (const p of file.projects) if (p.council) p.council.mode = mode;
+    writeFileSync(w.d.paths.projectsFile, JSON.stringify({ ...file, version: 5 }));
+    writeFileSync(w.d.paths.triggersPath, JSON.stringify({ version: 21, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...run } }] }));
+    const c = await start({ paths: w.d.paths, a: w.d.a, env: w.d.a.env });
+    const p = (await c.act("trigger-off", { index: 0 })).json();
+    const done = await c.confirm("trigger-off", p.ticket);
+    assert.equal(done.status, 200, done.text);
+    const line = "A question or a raise it left open may still be settled by web's council, and its run goes on: Back to shadow on the project's Settings stops that";
+    return [p.summary.includes(line), text(String(doneBannerHtml(done.json().change))).includes(line)];
+  };
+  const text = (html) => html.replace(/<[^>]+>/g, "").replace(/&#39;/g, "'");
+  assert.deepEqual([await said(), await said({ mode: "shadow" }), await said({ run: {} }), await said({ run: { awaitInput: true, council: false } }), await said({ run: { resume: true, gates: ["budget-raise"], gateBudgetRaiseUsd: 5, maxCostUsd: 2 } })], [[true, true], [false, false], [false, false], [false, false], [true, true]]);
+});
+
 /** The deployment above with a council that met its bar, the switch the worker's own over a Valkey in this process, and live workers of this release. */
-async function decideDeployment({ missed = 0, hosts = [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }], cap = "2.00" } = {}) {
+async function decideDeployment({ missed = 0, hosts = [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }], cap = "2.00", comment = "github" } = {}) {
   const { fakeCouncilRedis } = await import("../../worker/test/helpers/council-redis.mjs");
   const { councilOf, makeCouncilSwitches } = await import("../../worker/src/council-decide.mjs");
   const { makeCouncilStore } = await import("../../worker/src/council-record.mjs");
@@ -11846,7 +11864,7 @@ async function decideDeployment({ missed = 0, hosts = [{ name: "mini1", jobDataV
   const answer = (name, fn) => async (...args) => { world.calls.push(name); return world.down === true || world.down === name ? (name === "standing" || name === "hosts" ? null : { unread: true }) : fn(...args); };
   d.a.env = { PI_MAX_COST_USD: cap };
   // One automation that asks questions a council could answer, at the deployment's own cap.
-  writeFileSync(d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }] }));
+  writeFileSync(d.paths.triggersPath, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true } }, ...(comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: comment, flow: "fix" } }])] }));
   d.a.fleet.councilSwitch = {
     standing: answer("standing", async (one) => councilStanding({ entry: one, records: world.records, held: (await world.switches.read(one.id)).held, lately: await makeCouncilStore({ redis, now: () => T0 }).settledLately(one.id), now: T0 })),
     hosts: answer("hosts", async () => world.hosts),
@@ -11865,13 +11883,14 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
   assert.equal(p.status, 200, p.text);
   const got = p.json();
   assert.notEqual(got.atOnce, true, "never without a Confirm");
-  assert.deepEqual(got.summary.slice(0, 9), [
+  assert.deepEqual(got.summary.slice(0, 10), [
     "Let web's council decide",
     "When all 2 members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked",
     "At most 3 requests on one issue in 35 days, and 10 of web in 24 hours. The rest come to you",
     "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
     "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
-    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or answer otherwise on the issue, up to 35 days after",
+    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after",
+    'A plain "no" on the issue counts for nothing',
     "At 8 of its newest 10 or fewer it is back in shadow by itself",
     "Settled requests stay on Needs you for 7 days, each with its council run",
     "For requests asked from now on. Kept in projects.json, with a switch in Valkey",
@@ -11879,6 +11898,10 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
   assert.match(got.html, /class="confirm confirm--danger"/);
   assert.match(got.html, /Person only/);
   assert.match(got.html, /Audited as council-decide-on/);
+  // Where no comment trigger hears an issue of its repositories, no reply is promised.
+  const deaf = await decideDeployment({ comment: "gitlab" });
+  const quiet = (await (await start({ paths: deaf.d.paths, a: deaf.d.a, env: deaf.d.a.env })).act("council-decide-on", { project: "web" })).json().summary;
+  assert.deepEqual(quiet.slice(5, 7), ["Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works", "No comment trigger hears a reply on its issues, so the console and pi-dispatch cancel are how you stop that run"]);
   assert.deepEqual([w.mode(), await w.held()], ["shadow", null], "a preview writes nothing");
   const done = await c.confirm("council-decide-on", got.ticket);
   assert.equal(done.status, 200, done.text);

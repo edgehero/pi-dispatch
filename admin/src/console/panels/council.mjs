@@ -240,7 +240,7 @@ function settledTile(view, record, tile) {
   const run = html`<a class="link" href="${hrefTo(view, "run", { id: record.settled.runId })}">Its run</a>`;
   const acts = html`<div class="tk__acts">${run}${record.request.item === null ? null : html` ${itemLink(view, record, `Open ${refText(record)}`)}`}</div>`;
   const went = html`${choiceOf(view, record, record.would)}, ${count(record.members.length)} of ${count(record.members.length)}.`;
-  if (record.person === null) return tile(DONE_MARK, "It settled it", html`${went} Nobody was asked: the run went on at ${clockHtml(record.settled.at, view.now)}, and the council's fixed comment is on ${refText(record)}. ${sayNoText("its run")}`, acts);
+  if (record.person === null) return tile(DONE_MARK, "It settled it", html`${went} Nobody was asked: the run went on at ${clockHtml(record.settled.at, view.now)}, and the council's fixed comment is on ${refText(record)}. ${sayNoText(view, record, { state: view.data?.councilWent ?? null })}`, acts);
   const at = record.person.at === null ? null : html`At ${clockHtml(record.person.at, view.now)} `;
   if (record.unstopped !== null) return tile(FIX_MARK, "Its stop was not confirmed", html`${at === null ? "A person said no" : html`${at}a person said no`}, and no machine has said that the run stopped. It is told again every minute until it has ended.`, acts);
   return tile(NO_MARK, "A person said no to it", html`${at === null ? "They" : html`${at}they`} ${saidNoText(record)}, so it counts as a miss for ${record.project}'s council. It had settled it as ${went}`, acts);

@@ -1283,7 +1283,7 @@ function triggerSwitch(name, off) {
   return {
     ...action,
     // The fleet chat made it alone, so its line names the automation and not the action: a person sees which one rests.
-    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.notes ?? [])] }),
+    tells: (plan) => ({ said: [`${plan.row} is switched off: nothing new starts it until a person switches it on, and jobs it queued before go on`, ...(plan.goesOn ? [plan.goesOn] : []), ...(plan.notes ?? [])] }),
     async preview(body, ctx) {
       const out = await action.preview(body, ctx);
       if (out.policyEvidence === undefined) return out;
@@ -3921,7 +3921,7 @@ const WRITE_RULES = {
   "trigger-delete": { fields: ["index"], danger: true, undo: triggerDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${triggerAt(out)}`, done: (out) => `Deleted ${triggerAt(out)}` },
   // Issue #1359: an automation's Delete, from its History tab. No Undo: its preview holds its lines, to copy back.
   "automation-delete": { fields: ["index", "pageDigest"], danger: true, undo: automationDeleteBack, inverse: none, confirmLabel: (out) => `Delete ${out.plan?.name ?? "it"}`, done: (out) => `Deleted ${out.plan?.name ?? "it"}` },
-  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.notes ?? [])].join(". ") },
+  "trigger-off": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} on again`, inverse: switchBack("trigger-on"), confirmLabel: () => "Switch off", done: (out) => [`Switched off ${out.plan.row}; jobs it queued before go on`, ...(out.plan.goesOn ? [out.plan.goesOn] : []), ...(out.plan.notes ?? [])].join(". ") },
   "trigger-on": { fields: ["index", "pageDigest"], danger: false, undo: (out) => `Switch ${out.plan.row} off again`, inverse: switchBack("trigger-off"), confirmLabel: () => "Switch on", done: (out) => `Switched on ${out.plan.row}; no run was started` },
   "trigger-name": { fields: ["index", "name", "pageDigest"], danger: false, undo: (out) => (out.plan.before === null ? `Take the name off ${out.plan.row} again` : `Call ${out.plan.row} ${out.plan.before} again`), inverse: switchBack("trigger-name", (out) => ({ name: out.plan.before ?? "" })), confirmLabel: (out) => (out.plan?.after === null ? "Take the name off" : "Name it"), done: (out) => (out.plan.after === null ? `Took the name off ${out.plan.row}` : `${out.plan.row.charAt(0).toUpperCase()}${out.plan.row.slice(1)} is called ${out.plan.after}`) },
   "setting-set": { fields: ["key", "value"], danger: false, undo: (out) => settingBack(out, out.plan.key).undo, inverse: (out) => settingBack(out, out.plan.key).inverse, confirmLabel: confirmWord, done: settingDone },

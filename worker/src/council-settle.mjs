@@ -31,7 +31,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { APPROVAL_END_PREFIX } from "./approval-runtime.mjs";
 import { approvalCouncilJobId } from "./approval-state.mjs";
-import { councilModeNow, hostsWithoutCouncils } from "./council-decide.mjs";
+import { councilModeNow, councilNoWords, hostsWithoutCouncils } from "./council-decide.mjs";
 import { choiceShown, COUNCIL_LISTED, councilJobId } from "./council-record.mjs";
 import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { closeIfRestored } from "./council-restored.mjs";
@@ -49,11 +49,17 @@ import { questionContinuationJobId } from "./question-runtime.mjs";
  * moment of the write; `unread` a store that did not answer.
  */
 export const COUNCIL_KEPT = Object.freeze(["fleet", "item", "request", "waits", "before", "item-full", "day-full", "uncapped", "unstarted", "restored", "settings", "switch", "count", "unrecorded", "moved", "unread"]);
+const NO_REPLY = Object.freeze({ "/decline": "/decline", "/approve": "/approve", "/choose": "/choose and another of the keys the question names" });
+const sayNoHere = ({ way, no, runId }) => {
+	const stop = `in the console or with \`pi-dispatch cancel ${runId}\`.`;
+	if (way === null) return `To take over, stop it ${stop}`;
+	return `To say no, reply with this repository's pi-dispatch comment phrase followed by ${NO_REPLY[no]}. ${way === "steer" ? `While the run works it reads that as a message and goes on: stop it ${stop}` : "It counts against the council, and stops the run where that has not ended."}`;
+};
 /**
- * The one comment on the request's item. Closed words, a choice with its label, two counts and a run's id: never a reason, never a name. Where the automation takes no
- * reply while its run works (`steer`), it says how a person takes over instead.
+ * The one comment on the request's item. Closed words, a choice with its label, two counts and a run's id: never a reason, never a name. Its end says how a person
+ * says no, in words that arrive: `way` is what a reply comes to there (`councilReplyWay`), and `no` what the reply says after the phrase (`councilNoWords`).
  */
-export const councilSettledComment = ({ project, choice, label = null, agreed, of, runId, steer }) => `The council of project ${project} settled this request: ${choiceShown(choice, label)} (${agreed} of ${of}). The run resumes as ${runId}. ${steer ? "Reply here to steer it." : `To take over, stop it in the console or with \`pi-dispatch cancel ${runId}\`.`}`;
+export const councilSettledComment = ({ project, choice, label = null, agreed, of, runId, way = null, no = "/decline" }) => `The council of project ${project} settled this request: ${choiceShown(choice, label)} (${agreed} of ${of}). The run resumes as ${runId}. ${sayNoHere({ way, no, runId })}`;
 /** What the run that goes on reads where a person's words would be. It says whose word it is not. */
 export const councilSettledText = ({ project, choice }) => `The council of project ${project} settled this request, and no person did: ${choice}.`;
 
@@ -107,13 +113,15 @@ const maySettle = (record) => record !== null && record.newer !== true && record
  * or move what was judged; `capped(request)` whether the run a question's answer would start, under its
  * trigger as it is now, has a dollar cap, its own or the deployment's; `seen` what this host has seen of Valkey
  * (`makeCouncilSeen`); `feed(event, fields)` writes a line of the job lifecycle feed; `overruled` `makeCouncilOverrule`'s; `audit` `makeCouncilAudit`'s;
- * `enqueue(kind, request)` queues the run that goes on, under its own id; `comment(kind, request, text)` posts on its item.
+ * `enqueue(kind, request)` queues the run that goes on, under its own id; `replyWay(kind, request)` what a reply on its item comes to (`councilReplyWay`), throwing
+ * where nobody can say, and then the comment names the way that always holds; `comment(kind, request, text)` posts on its item.
  */
-export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, comment, now, log }) {
+export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, replyWay, comment, now, log }) {
 	const rowOf = (record, phase, over = {}) => ({
 		v: 1, at: new Date(now()).toISOString(), actor: "council", action: "council-settle", phase, project: record.project, council: record.id,
 		request: { kind: record.request.kind, id: record.request.id, generation: record.request.generation, item: record.request.item }, askedRunId: record.request.runId, ...over,
 	});
+	const wayTo = (kind, request) => { try { return replyWay(kind, request); } catch { return null; } };
 	const voted = (record) => ({ choice: record.would, agreed: record.members.length, of: record.members.length });
 
 	/**
@@ -219,7 +227,7 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 				try { audit.append(rowOf(record, "settled", said)); } catch { log("council_audit_unavailable", { council: record.id }); }
 				feed("settled", { jobId: said.runId, project: record.project, council: record.id, request: kind, ...lifecycleJobFields(jobOf(kind, request)) });
 				const label = kind === "question" ? councilRequestOf(kind, request)?.choices.find((c) => c.key === said.choice)?.label ?? null : null;
-				await Promise.resolve(comment(kind, request, councilSettledComment({ project: record.project, ...said, label, steer: jobOf(kind, request)?.steer === true }))).catch(() => log("council_comment_unavailable", { council: record.id }));
+				await Promise.resolve(comment(kind, request, councilSettledComment({ project: record.project, ...said, label, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) }))).catch(() => log("council_comment_unavailable", { council: record.id }));
 			}
 		}
 		// A person who takes the decision back before its run took it, in the console or from the line, overrules the council however they did it: looked for until

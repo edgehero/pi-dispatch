@@ -1518,7 +1518,7 @@ function longQueuesSnapshot(paused) {
 /** The run cards' states, rendered through the production panel table without transcript text. */
 const LET_GO = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record;
 const LET_GO_WORKING = Object.freeze({ id: WENT_ON, rec: null, chat: { state: "active", mode: "none", jobState: "active" }, activeRun: { target: "acme/api#118", kind: "github", host: "mini1", project: "api", backend: "podman", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5", maxTurns: 40, queue: "pi-jobs", startedAt: new Date(NOW - 12 * MIN).toISOString(), queuedAt: new Date(NOW - 14 * MIN).toISOString(), triggerIndex: 0, triggerType: "label" } });
-const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO });
+const letGoOnQueued = () => runCard({ id: WENT_ON, rec: null, chat: { state: "finished", mode: "none", jobState: "waiting" }, waiting: waitingOf([{ ...WAITING_BY_BUCKET.slot[0], jobId: WENT_ON, target: "acme/api#118", project: "api", queue: "pi-jobs", attemptsMade: 0, stalled: 0, recovery: false, schedulerNext: false }]), runCouncil: LET_GO, runCouncilReplies: "all" });
 async function runCard({ role = "operator", rec = record({ jobId: "gh-pulse", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "comment" }), chat = { state: "finished", mode: "fork", jobState: "completed" }, transcript = { exists: false }, id = null, ...extra } = {}) {
   const data = { now: NOW, env: {}, run: rec ? { record: rec, source: "local" } : { missing: true }, chat, transcript, children: [], childrenSearched: 50, ...extra };
   const result = await renderPage("run", { query: { id: id ?? rec?.jobId ?? "gh-pulse" }, session: role === "operator" ? OPERATOR : VIEWER, data });
@@ -1691,8 +1691,8 @@ const RUN_CARD_STATES = {
   "run-let-go-on.operator": () => runCard({ rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON }).record }),
   "run-let-go-on.viewer": () => runCard({ role: "viewer", rec: record({ jobId: WENT_ON, target: "acme/api#118", project: "api", startedBy: "council", maxTurns: 40, turns: 14, triggerIndex: 0, triggerType: "label" }), runCouncil: settledBy({ name: "api-118", item: "api#118", hours: 1, runId: WENT_ON, no: "steered" }).record }),
   // The same while it works and while it waits in line, which is when a person's no still stops something (#1241).
-  "run-let-go-on-working.operator": () => runCard({ ...LET_GO_WORKING, runCouncil: LET_GO }),
-  "run-let-go-on-working.viewer": () => runCard({ ...LET_GO_WORKING, role: "viewer", runCouncil: LET_GO }),
+  "run-let-go-on-working.operator": () => runCard({ ...LET_GO_WORKING, runCouncil: LET_GO, runCouncilReplies: "all" }),
+  "run-let-go-on-working.viewer": () => runCard({ ...LET_GO_WORKING, role: "viewer", runCouncil: LET_GO, runCouncilReplies: "all" }),
   "run-let-go-on-queued.operator": () => letGoOnQueued(),
   // What both cancels say of such a run: that it is a person's no, and what that does to the council.
   "confirm-cancel-council.operator": async () => {

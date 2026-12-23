@@ -8,7 +8,7 @@
  * Planned by `council-door.mjs`; the switch is the worker's own (`council-decide.mjs`), through the fleet reader's `councilSwitch`.
  */
 import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
-import { councilDoor, planCouncilDecide, runMicrosHere, uncappedHere } from "../council-door.mjs";
+import { councilDoor, planCouncilDecide, repliesHere, runMicrosHere, uncappedHere } from "../council-door.mjs";
 import { projectAt } from "../write-plans.mjs";
 
 export const COUNCIL_DECIDE_ACTION_NAMES = Object.freeze(["council-decide-on", "council-decide-off"]);
@@ -22,7 +22,7 @@ async function standsNow(ctx, project) {
   const [stands, hosts] = await Promise.all([ctx.a.fleet.councilSwitch.standing(at.cur), ctx.a.fleet.councilSwitch.hosts()]);
   const files = { triggersPath: ctx.a.paths.triggersPath, capMicros: () => ctx.a.rm.envelopeJobCap({ settingsFile: ctx.a.paths.settingsFile, env: ctx.a.env ?? {}, fs: ctx.fs }), fs: ctx.fs };
   const uncapped = uncappedHere(files);
-  return { at, stands, door: councilDoor({ project: at.cur, stands, hosts, uncapped }), uncapped, runMicros: at.cur.council ? runMicrosHere({ ...files, settings: at.cur.council }) : null };
+  return { at, stands, door: councilDoor({ project: at.cur, stands, hosts, uncapped }), uncapped, runMicros: at.cur.council ? runMicrosHere({ ...files, settings: at.cur.council }) : null, replies: repliesHere({ ...files, members: at.cur.members }) };
 }
 
 export function councilDecideActions({ fileAction, write, text }) {
@@ -33,8 +33,8 @@ export function councilDecideActions({ fileAction, write, text }) {
       name, kind: name,
       build: async (body, ctx) => {
         const project = id(body);
-        const { stands, door, runMicros } = await standsNow(ctx, project);
-        return planCouncilDecide({ project, on, stands, door, runMicros, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
+        const { stands, door, runMicros, replies } = await standsNow(ctx, project);
+        return planCouncilDecide({ project, on, stands, door, runMicros, replies, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
       },
       target: (ctx) => ctx.a.paths.projectsFile, write,
       keep: (p) => ({ project: p.project, writes: p.writes, n: p.n }),
@@ -43,8 +43,8 @@ export function councilDecideActions({ fileAction, write, text }) {
       ...file, needs: NEEDS, forgetsQuestions: true,
       async preview(body, ctx) {
         const project = id(body);
-        const { stands, door, runMicros } = await standsNow(ctx, project);
-        const got = planCouncilDecide({ project, on, stands, door, runMicros, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
+        const { stands, door, runMicros, replies } = await standsNow(ctx, project);
+        const got = planCouncilDecide({ project, on, stands, door, runMicros, replies, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs });
         if (!got.plan) return got;
         // The file says it already, so the switch is all there is to write.
         const out = got.plan.writes ? await file.preview(body, ctx) : { payload: { kept: { project, writes: false, n: got.plan.n } }, summary: [got.plan.title, ...got.plan.summary, `Audited as ${name}`], plan: got.plan };
