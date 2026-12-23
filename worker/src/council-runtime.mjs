@@ -28,15 +28,18 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { COUNCIL_DECISIONS_MIN, COUNCIL_UNASKED, councilClass, councilLooks, proofAt } from "./council-count.mjs";
 import { councilCounted, councilEnded } from "./council-end.mjs";
-import { commentsDigest, councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
+import { requestsDecided } from "./council-bounds.mjs";
+import { commentsDigest, councilData, councilGiven, councilItem, filesShown, requestReadable } from "./council-context.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { councilModeNow } from "./council-decide.mjs";
 import { makeCouncilOverrule } from "./council-overrule.mjs";
 import { COUNCIL_ASK_MAX, COUNCIL_LISTED, councilId, councilJobId, utcDay } from "./council-record.mjs";
-import { councilItemOf, councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
+import { askedThere, councilTakes, councilWordOf } from "./council-said.mjs";
+import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { COUNCIL_ROADMAP_MAX } from "./council-roadmap.mjs";
 import { councilOn, councilSettingsDigest, councilSetupDigest } from "./council-settings.mjs";
-import { askDigest, councilAfterComment, makeCouncilSettle } from "./council-settle.mjs";
+import { askDigest, councilAfterComment, councilChose, makeCouncilSettle } from "./council-settle.mjs";
+import { COUNCIL_SET_VERSION } from "./council-set.mjs";
 import { closeIfRestored } from "./council-restored.mjs";
 import { readCouncilOutput, votesSoFar } from "./council-output.mjs";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
@@ -164,6 +167,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		const text = outcome.person ? await store.readText(id) : null;
 		const got = await store.update(id, (record) => {
 			if (record.person) return null;
+			if (Array.isArray(record.questions)) return notedSet(record, outcome, text);
 			const choice = outcome.person && record.request.choices.includes(outcome.person.choice) ? outcome.person.choice : null;
 			const person = outcome.person ? { choice, by: "person", at: outcome.person.at ?? now(), ended: null, agreed: null } : { choice: null, by: null, at: outcome.at ?? now(), ended: outcome.ended ?? "unknown", agreed: null };
 			// Decided before the votes were counted, and told only now: the person was first, so nothing here was settled.
@@ -179,13 +183,43 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			// A council still waiting for its slot has nothing left to do. One that votes is ended by its own collect, which reads
 			// this note, and keeps the votes it paid for.
 			const waits = ["pending", "queued"].includes(record.state);
-			return { record: waits ? ended(next, { stop: "unasked" }, { why: "council-taken-over" }) : next, waiting: null, ...(waits ? { open: null } : {}), ...(decides ? { decision } : {}) };
+			return { record: waits ? ended(next, { stop: "unasked" }, { why: "council-taken-over" }) : next, waiting: null, ...(waits ? { open: null } : {}), ...(decides ? { decisions: [decision] } : {}) };
 		});
 		if (got.ok) log("council_request_decided", { council: id, ended: got.record.person.ended, agreed: got.record.person.agreed });
 		// What a person chose beside what this council would have settled counts at once for the switch it may stand on (issue #1241): a council that
 		// decides goes on only while the newest ten say so, and those go on coming in wherever it left a request to its person.
 		if (got.ok && switches !== null) await countBeside(got.record);
 		return got.ok === true;
+	}
+
+	/**
+	 * The same of a set (issue #1566), which a person answers whole: agreed only where they chose on every question what the council would have, so one other choice, or
+	 * their own words, makes it one miss, and so does an answer nobody can hold to its questions (a comment on the forge). One that asks something back has decided nothing yet,
+	 * and counts neither way. Each question they did decide is an earlier decision by itself, since the next run may ask any of them alone.
+	 */
+	function notedSet(record, { person: said = null, at = null, ended: how = null }, text) {
+		const asks = said?.asks === true;
+		const answered = (q) => said?.answers?.find((row) => row.key === q.key) ?? null;
+		const person = said === null ? { choice: null, by: null, at: at ?? now(), ended: how ?? "unknown", agreed: null } : { choice: null, by: "person", at: said.at ?? now(), ended: null, agreed: null, asks };
+		const first = record.state === "finished" && person.at < record.endedAt;
+		const told = first ? { ...record, ...councilCounted(record, { stop: record.stop, race: person.ended === "asked-again" ? "request-changed" : "taken-over" }) } : record;
+		const questions = told.questions.map((q) => {
+			const row = answered(q);
+			const choice = row?.way === "choice" && q.choices.includes(row.choice) ? row.choice : null;
+			return { ...q, chose: said === null || row === null || row.way === null || row.way === "ask" ? null : { choice, agreed: q.would === null ? null : choice === q.would } };
+		});
+		const whole = said !== null && !asks && questions.every((q) => q.would !== null);
+		const next = { ...told, questions, person: { ...person, agreed: whole ? questions.every((q) => q.chose?.agreed === true) : null } };
+		const row = { at: person.at, kind: record.request.kind, gate: null, by: "person", who: said?.who ?? null, runId: record.request.runId, set: record.id };
+		const asked = (words) => clean(redact(words ?? ""), COUNCIL_ASK_MAX) ?? "";
+		const decisions = said === null || (asks && said.answers === null) ? [] : said.answers === null ? [{ ...row, class: null, choice: null, label: null, ask: asked(text?.ask), said: wordsOf(null, said.said) }]
+			: questions.flatMap((q) => {
+				const got = answered(q);
+				if (!["choice", "words"].includes(got?.way)) return [];
+				return [{ ...row, class: councilClass(q.classed), choice: q.chose.choice, label: got.label ?? null, ask: asked(got.question), said: got.way === "words" ? wordsOf(null, got.words) : null }];
+			});
+		const waits = ["pending", "queued"].includes(record.state);
+		return { record: waits ? ended(next, { stop: "unasked" }, { why: "council-taken-over" }) : next, waiting: null, ...(waits ? { open: null } : {}), ...(decisions.length > 0 ? { decisions } : {}) };
 	}
 
 	/** One request this council would have settled and a person decided, into the list its switch stands on. Best effort: every settle reads the records as well. */
@@ -211,7 +245,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		if (!["thin-context", "council-no-files", "request-unreadable"].includes(first.why)) return null;
 		const { notes, decisions, whole, files } = first.knows ?? {};
 		const head = files === 0 ? await headAt(view.source) : null;
-		return (notes === true || settings.notes !== null) && (decisions >= COUNCIL_DECISIONS_MIN || (await known(project)).length >= COUNCIL_DECISIONS_MIN)
+		return (notes === true || settings.notes !== null) && (decisions >= COUNCIL_DECISIONS_MIN || (await known(project)) >= COUNCIL_DECISIONS_MIN)
 			&& (whole === true || requestReadable(view)) && (files !== 0 || (head !== null && head !== first.baseSha)) ? again : null;
 	}
 	/**
@@ -227,8 +261,8 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			return councilModeNow(projectNow(project), held, records).mode;
 		} catch { log("council_switch_unread", { project }); return "shadow"; }
 	}
-	/** A person's own earlier decisions, each with a choice and each question once: what a council settled says nothing of what the person would have. */
-	const known = async (project) => distinctDecisions(await store.decisions(project)).filter((d) => d.choice !== null);
+	/** How many different requests a person decided with a choice, each question once and a set once: what a council settled says nothing of what the person would have. */
+	const known = async (project) => requestsDecided(await store.decisions(project));
 
 	/**
 	 * Put one request to its project's council: the record, and its job unless what is known for free settles it. `base` is the commit
@@ -240,11 +274,11 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		if (projectOf({ kind: view.source.kind, repo: view.source.repo }, projects()) !== project) return null;
 		// The project's files are read at the run's commit, so with none there are none to read.
 		const decisions = await known(project);
-		const knows = { notes: settings.notes !== null, decisions: decisions.length, whole: requestReadable(view), files: base === null ? 0 : null };
+		const knows = { notes: settings.notes !== null, decisions, whole: requestReadable(view), files: base === null ? 0 : null };
 		const mode = await modeFor(view, project, settings);
 		const at = now();
 		const record = {
-			v: 1, id, project, mode, state: "pending",
+			v: view.questions ? COUNCIL_SET_VERSION : 1, id, project, mode, state: "pending",
 			request: { kind: view.kind, id: view.id, generation: view.generation, runId: view.runId, item: view.item, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: view.raiseMicros, ...(view.never === undefined ? {} : { never: view.never }), choices: view.choices.map((c) => c.key), counts: requestCounts(view.fields, { choices: view.choices.length }), ...(change === null ? {} : { change, at: view.at }) },
 			source: { kind: view.source.kind, repo: view.source.repo }, requestDigest: councilRequestDigest(view), settingsDigest: councilSettingsDigest(settings), setup: councilSetupDigest(settings, projectNow(project).members), settles: view.settles === true, ask: view.settles === true ? askDigest(view) : null, knows,
 			members: settings.members.map((m) => ({ role: m.role, model: m.model })), rounds: settings.rounds, capMicros: usd(settings.maxCostUsd), dayMicros: usd(settings.dayUsd), minutes: settings.maxMinutes,
@@ -252,15 +286,17 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			// Each member is asked what the request is before it votes, in shadow as well as where the council decides: what shadow proves is what
 			// would settle. A roadmap's request is a move on a board, whose act is known, and no council settles one.
 			look: councilLooks(mode) && view.kind !== "roadmap", looks: [], votes: [], classed: null, costMicros: null, conditions: [], outcomes: [], lean: null, would: null, person: null,
+			// A set (issue #1566): each question by itself, with no text of it (`councilRecordOf`).
+			...(view.questions ? { questions: view.questions.map((q) => ({ key: q.key, choices: q.choices.map((c) => c.key), vote: q.vote && view.never === undefined, never: q.never ?? null, classable: null, asked: null, classed: null, looks: [], votes: [], conditions: [], outcomes: [], lean: null, would: null, chose: null })) } : {}),
 		};
-		const text = { ask: view.ask, summary: view.fields.summary ?? null, choices: view.choices, reasons: [] };
+		const text = { ask: view.ask, summary: view.fields.summary ?? null, choices: view.choices, reasons: [], ...(view.questions ? { questions: view.questions.map((q) => ({ key: q.key, name: q.name, ask: q.ask, choices: q.choices })) } : {}) };
 		// The issue as the run had it, for the members to read: it may be edited before they do.
 		if (given !== null) text.item = { title: given.title, body: given.body, cut: given.cut };
 		// A reply is already on its way to the run, or the members would know too little to settle anything whatever they said:
 		// both are known for free, so nothing is queued and nothing is spent. The record still says what came of it.
 		const thin = !knows.notes || knows.decisions < COUNCIL_DECISIONS_MIN || !knows.whole || knows.files === 0;
 		// Known before a member is asked: this one is a person's whatever they would say, so nobody is paid to say it.
-		const persons = COUNCIL_UNASKED.includes(view.never);
+		const persons = COUNCIL_UNASKED.includes(view.never) || view.questions?.some((q) => q.vote) === false;
 		const first = taken || persons || thin ? ended(record, { stop: "unasked", race: taken ? "taken-over" : null }, { why: taken ? "council-taken-over" : persons ? "floor" : knows.whole ? "thin-context" : "request-unreadable" }) : record;
 		const opened = await store.open(first, text, { open: first.state === "finished" ? null : at + 60_000, waiting: at + COUNCIL_LOOK_MS });
 		if (!opened) return { council: id };
@@ -379,6 +415,8 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			// In memory only: a deferral that persists the job's data must not write what the members read into the queue.
 			Object.defineProperties(council, {
 				item: { value: view.item === null ? null : view.item.slice(view.item.indexOf(":") + 1) },
+				// Its image has to ask about each question of a set (image-preflight.mjs).
+				set: { value: view.questions !== undefined },
 				project: { value: record.project }, itemDigest: { value: record.itemDigest ?? null },
 				input: { value: { view, settings, baseSha: record.baseSha, look: record.look === true, decisionModel, standing: answers.filter((a) => a.projects.includes(record.project) && a.repo.toLowerCase() === repo).map((a) => ({ title: a.title, text: a.text })) } },
 			});
@@ -424,7 +462,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			Object.defineProperty(job.council, "read", { value: read, configurable: true });
 			Object.defineProperty(job.council, "comments", { value: commentsDigest(item), configurable: true });
 			// Whether a class was asked for at all, which is when one may come back (council-output.mjs).
-			Object.defineProperty(job.council, "asked", { value: input.asks !== null, configurable: true });
+			Object.defineProperty(job.council, "asked", { value: view.questions ? view.questions.map((q) => input.questions.find((row) => row.key === q.key)?.asks != null) : input.asks !== null, configurable: true });
 			Object.defineProperty(job.council, "files", { value: filesShown(data), configurable: true });
 			return { workspace, jobDir, outboxDir, sha: null, materialised: [], workspaceReadOnly: true };
 		},
@@ -449,7 +487,8 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				if (live.race !== null || projectMoved(record)) return null;
 				const startedAt = now();
 				return {
-					record: { ...record, state: "voting", startedAt, deadlineAt: startedAt + record.minutes * 60_000, day, heldMicros: record.capMicros, read: job.council.read ?? null, commentsDigest: job.council.comments ?? null, asked: job.council.asked === true, knows: { ...record.knows, files: job.council.files ?? 0 } },
+					record: { ...record, state: "voting", startedAt, deadlineAt: startedAt + record.minutes * 60_000, day, heldMicros: record.capMicros, read: job.council.read ?? null, commentsDigest: job.council.comments ?? null, asked: Array.isArray(job.council.asked) ? job.council.asked.includes(true) : job.council.asked === true, knows: { ...record.knows, files: job.council.files ?? 0 },
+						...(record.questions ? { questions: record.questions.map((q, i) => ({ ...q, asked: job.council.asked?.[i] === true, classable: job.council.read?.questions?.[i] ?? null })) } : {}) },
 					open: startedAt + record.minutes * 60_000 + COUNCIL_SETTLE_GRACE_MS, hold: record.capMicros, count: 1, day, dayLimit: usd(settingsOf(record.project).dayUsd),
 				};
 			});
@@ -473,7 +512,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			if (id === null) return null;
 			job.council.unfollow?.();
 			if (!containerRan) {
-				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, voted: null, read: null, commentsDigest: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
+				await store.update(id, (record) => (record.state === "voting" ? { record: { ...record, ...(record.questions ? { questions: record.questions.map((q) => ({ ...q, asked: null, classable: null })) } : {}), state: "queued", startedAt: null, deadlineAt: null, heldMicros: 0, voted: null, read: null, commentsDigest: null, knows: { ...record.knows, files: null } }, open: now() + COUNCIL_LOOK_MS, hold: -(record.heldMicros ?? 0), count: -1, day: record.day } : null));
 				return null;
 			}
 			const stored = await store.stored(id);
@@ -498,7 +537,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				// A trigger that changed is its own reason beside the votes; any other race is said by its outcome.
 				const why = moved === "council-trigger-changed" && !record.person ? moved : unread && stop === "lost" ? "council-unavailable" : reason ?? null;
 				return {
-					record: ended(record, { stop, race: late }, { ...knew, votes: output?.votes ?? [], looks: output?.looks ?? [], classed: output?.classed ?? null, costMicros, heldMicros: 0, why }),
+					record: ended(record, { stop, race: late }, { ...knew, votes: output?.votes ?? [], looks: output?.looks ?? [], classed: output?.classed ?? null, ...(output?.questions ? { questions: output.questions } : {}), costMicros, heldMicros: 0, why }),
 					open: null, hold: -(record.heldMicros ?? 0), spend, day: record.day,
 					...(text && output ? { text: { ...text, reasons: output.reasons.map((r) => ({ ...r, text: clean(redact(r.text), 600) ?? "" })) } } : {}),
 				};
@@ -588,27 +627,24 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		async personSays({ job }) {
 			let settledThere = false;
 			try {
-				if (settler === null || job?.trigger?.matched?.type !== "comment" || typeof job.trigger.comment?.body !== "string") return null;
-				// A run that goes on by an answer carries the comment its first run was started by: that one is no answer of now.
-				if (["approvalRequestId", "questionContinuation", "questionAnswer", "recoveryOf", "fork"].some((field) => job[field] !== undefined)) return null;
-				const reply = readReply(job.trigger.comment.body, { phrase: job.trigger.matched.phrase });
-				const said = reply.decision === "approved" ? "approve" : reply.decision === "declined" ? "decline" : reply.choice ?? null;
-				const item = said === null || approvalActor(job)?.kind !== "forge" ? null : councilItemOf(job);
-				if (item === null) return null;
+				const word = settler === null ? null : councilWordOf(job);
+				if (word === null) return null;
+				const { said, reply, item } = word;
 				const ids = await store.settledOn(item);
 				if (ids.length === 0) return null;
 				settledThere = true;
-				const open = await questions.openOnItem(job);
-				const asked = await approvals.find(job);
-				if (open.error || asked.error) return { error: true };
-				if (!open.ok || open.records.length > 0 || !asked.ok || asked.request?.state === "pending") return null;
+				const waits = await askedThere(job, { questions, approvals });
+				if (waits?.error) return { error: true };
+				if (waits) return null;
 				for (const id of ids) {
 					const record = await store.stored(id);
-					if (!record?.settled || !record.request.choices.includes(said)) continue;
+					if (!councilTakes(record, said)) continue;
+					// A set takes no key of its own: `/decline` says no to all of it, and answers none of its questions (issue #1566).
+					const set = Array.isArray(record.questions);
 					// A person's own answer to the question, in words of its keys: settled on the task as any answer is (issue #1568), which the council's never was.
-					if (record.request.kind === "question") await keepAnswer({ job, record, reply });
-					const answer = (word, how) => ({ word, text: councilAfterComment({ project: record.project, choice: record.would, how }) });
-					if (said === record.would) return answer("same", "same");
+					if (record.request.kind === "question" && !set) await keepAnswer({ job, record, reply });
+					const answer = (word, how) => ({ word, text: councilAfterComment({ project: record.project, choice: councilChose(record), how }) });
+					if (!set && said === record.would) return answer("same", "same");
 					// This very comment's no, whose reply never got out: it is told what came of its own, and not that somebody was before it.
 					const delivery = typeof job.trigger.deliveryId === "string" ? job.trigger.deliveryId : null;
 					if (record.person && !record.unstopped) return answer("overruled", delivery !== null && record.saidBy === delivery ? "noted" : "before");
@@ -801,13 +837,18 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 	return api;
 }
 
-/** `/job/council.json` as the runner reads it (`validateCouncilInput`, image/runner/src/council.mjs), for one council. */
+/**
+ * `/job/council.json` as the runner reads it (`validateCouncilInput`, image/runner/src/council.mjs), for one council. A set's (issue #1566) is `version` 2 and names
+ * the questions its members are asked about, each with its own choices and the texts of its own class, null for one that has none: `councilSets` is the image that reads it.
+ */
 export function councilInputOf({ settings, decisionModel = null, view, data, earlier = [], asks = null, look = false }) {
+	const asked = view.questions?.map((q, i) => ({ vote: q.vote, key: q.key, choices: q.choices.map((c) => c.key), asks: decisionModel === null ? null : asks[i] })).filter((q) => q.vote).map(({ vote: _vote, ...row }) => row) ?? null;
 	return {
-		version: 1,
+		version: asked === null ? 1 : 2,
 		members: settings.members.map((m) => { const { provider, model } = splitModelEntry(m.model); return { role: m.role, looksFor: m.looksFor, model: { provider, id: model } }; }),
 		rounds: settings.rounds, limitMs: settings.maxMinutes * 60_000,
 		// No text whole enough to class is no class asked: the decision model is named only beside the text it reads.
-		decisionModel: asks === null ? null : decisionModel, choices: view.choices.map((c) => c.key), asks: decisionModel === null ? null : asks, look, data, earlier,
+		...(asked === null ? { decisionModel: asks === null ? null : decisionModel, choices: view.choices.map((c) => c.key), asks: decisionModel === null ? null : asks } : { decisionModel: asked.some((q) => q.asks !== null) ? decisionModel : null, questions: asked }),
+		look, data, earlier,
 	};
 }

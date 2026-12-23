@@ -8,8 +8,8 @@
  *     mode keeps today's park and writes the record beside it; fresh mode writes the record, and the processor releases
  *     the window and posts the fixed opening comment only when the record OPENED (never on a re-ask).
  *   - `before`: at pickup. A forge comment that answers the newest open fresh question on its item that OPENED before the
- *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds; with `choice`, only
- *     `/choose <key>` naming one of its choices, issue #1165), a console answer naming
+ *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds; with `choice`,
+ *     `/choose <key>` naming one of its choices, issue #1165, or the person's own words, issue #1566), a console answer naming
  *     a record and its generation, or a continuation an answer started. The first answer wins by compare-and-set; the
  *     continuation is queued under a BullMQ id made of the record and its generation, so it exists once; at its own pickup
  *     it checks the record and the live trigger again and claims the record before it runs like any other job. A RETRY of
@@ -34,7 +34,7 @@ import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { approvalActor } from "./approval-policy.mjs";
-import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_GIVEN_BACK_COMMENT, QUESTION_COMMENTS, QUESTION_GIVEN_BACK_COMMENT, REVIEW_TODO_COMMENT, QUESTION_LOST_COMMENT, TODO_GIVEN_BACK_COMMENT } from "./comment-tables.mjs";
 import { ANSWER_TEXT_MAX_BYTES, consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
@@ -43,10 +43,12 @@ import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
+import { ownWordsIn } from "./question-set.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { questionSetText } from "./request-contract.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
+import { reviewOfEntry } from "./review-stage.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
 import { settledEntries } from "./settled.mjs";
 import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
@@ -110,6 +112,9 @@ const startedBy = (job, entry) => runFieldsOf(job) === runFieldsOf(withTriggerNo
  * then no trigger with a merge grant, which no job carries. REJECTED: the first match at the asker's place, which is where a
  * replacement stands; and the nearest in fields, since a guess here is a guess about money.
  *
+ * ONE A REVIEW ASKED (`asker.review`, issue #1573) is its trigger's while that trigger has a review, whether or not its runs ask
+ * questions themselves, and in whichever way.
+ *
  * ITS PLACE ALONE ONLY FOR A RECORD THAT DOES NOT SAY WHO ASKED (no `asker`: an earlier release's), by the digest, the rule it
  * was asked under, and by its job's own fields where that job says what it matched. For any other that would hand the question to whatever
  * stands there now. So a rule whose label or phrase was taken off where it stands asks no more, and its questions are withdrawn.
@@ -130,7 +135,7 @@ export function askerEntryOf(record, loaded) {
 		const asked = { kind: record.kind, flow: asker?.flow ?? laneFlowOf(job), target: record.target, trigger: { matched } };
 		// The trigger's own way of asking, which a question whose conversation could not be saved no longer shows in its mode.
 		const mode = job ? askModeOf(job) : record.mode;
-		const found = entries.flatMap((entry, index) => (entryAskMode(entry) === mode && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
+		const found = entries.flatMap((entry, index) => ((asker?.review === true ? reviewOfEntry(entry) !== undefined : entryAskMode(entry) === mode) && isForgeTriggerOf(entries, entry, asked) ? [{ entry, index }] : []));
 		if (found.length === 1 && found[0].index === at) return found[0];
 		const proven = found.filter(({ entry }) => same(entry));
 		if (found.length > 0) return proven.find(({ index }) => index === at) ?? proven[0] ?? null;
@@ -262,7 +267,8 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
 
 /**
  * The `question` block of a continuation's event.json: the closed words, the private question, the decision, and on a
- * choice question the choice taken with its label (issue #1165). Issue #1470: on a To do what was asked, each step with
+ * choice question the choice taken with its label (issue #1165), or none where the person wrote their own words (issue #1566), which
+ * are the comment. Issue #1470: on a To do what was asked, each step with
  * whether a person ticked it, the day an ordered thing was due, and the report. Never who ticked or reported: the comment on
  * the item says who reported, and a name is of no use to pi. `by: "council"` where no person answered (issue #1241).
  */
@@ -453,9 +459,10 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const reply = readReply(job.trigger?.comment?.body);
 		const decision = record.options === "approve-decline" ? reply.decision : null;
 		if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
-		// Issue #1165: a console answer to a choice question names a choice the question lists at the generation drawn.
+		// Issue #1165: a console answer to a choice question names a choice the question lists at the generation drawn, or
+		// (issue #1566) is the person's own words, which name none.
 		const choice = record.options === "choice" ? reply.choice ?? null : null;
-		if (record.options === "choice" && !listedChoice(record, choice)) return { refused: "question-superseded", record };
+		if (record.options === "choice" && !listedChoice(record, choice) && !ownWordsIn(reply.text)) return { refused: "question-superseded", record };
 		const actor = approvalActor(job);
 		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
 		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor }, found }));
@@ -487,12 +494,14 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		log("question_answer_skipped", { reason: "no-actor" });
 		return pass;
 	}
-	for (const record of candidates) {
+	// Issue #1566: plain words answer the question that asks for words before one that offers choices, where an item has both open.
+	const inOrder = ownWordsIn(reply.text) ? [...candidates.filter((record) => record.options !== "choice"), ...candidates.filter((record) => record.options === "choice")] : candidates;
+	for (const record of inOrder) {
 		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
 		if (record.options === "approve-decline" && reply.decision === null) continue;
-		// Issue #1165: with choice, only `/choose` and a key the question lists binds (never `/approve` or `/decline`), and
-		// `/choose` binds only a choice question: a key it does not list, or any other comment, runs as it would have.
-		if (record.options === "choice" ? !listedChoice(record, reply.choice) : reply.choice !== undefined) continue;
+		// Issue #1165: with choice, `/choose` and a key the question lists binds, and `/choose` binds only a choice question: a
+		// key it does not list runs as it would have, as `/approve` and `/decline` do. Issue #1566: and so do a person's own words.
+		if (record.options === "choice" ? !listedChoice(record, reply.choice) && !ownWordsIn(reply.text) : reply.choice !== undefined) continue;
 		if (reply.text.trim() === "") continue;
 		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
 			log("question_answer_skipped", { reason: "too-long" });
@@ -772,6 +781,28 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				else if (done.error) log("question_withdraw_failed", { code: done.error });
 			}
 			return out;
+		},
+
+		/**
+		 * The To do a review leaves for a test only a person can do (issue #1573, review-todo.mjs): `job` the automation's own job on the
+		 * item, `runId` the run whose change was reviewed, `entry` its automation as the file has it, `ask` the To do. Whether it stands:
+		 * opened now, or open still from a review before. The comment is the one it opens with, and none is posted while it stands.
+		 */
+		async askForReview({ job, runId, entry, ask, at = now() }) {
+			const { matched } = job.trigger;
+			const published = await store.publish({
+				...questionItemOf(job),
+				...(job.projectId !== undefined ? { projectId: job.projectId } : {}),
+				...(job.azure !== undefined ? { azure: job.azure } : {}),
+				flow: job.flow, ...ask, mode: "fresh", runId, at, triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: askModeOf(job) }),
+				asker: { flow: laneFlowOf(job), matched, run: askerRunDigest(entry), review: true }, continueJob: job,
+			});
+			if (!published.ok) {
+				log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
+				return false;
+			}
+			if (published.role === "opened" || published.role === "reopened") await Promise.resolve(comment(itemJob(published.record), REVIEW_TODO_COMMENT)).catch(() => {});
+			return true;
 		},
 
 		/**

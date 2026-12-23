@@ -66,7 +66,7 @@ export function fakeCouncilRedis() {
 			strings.set(keys[0], a[1]);
 			for (const [key, score] of [[keys[1], a[3]], [keys[2], a[4]]]) if (score === "-") z(key).delete(a[2]); else if (score !== "") z(key).set(a[2], Number(score));
 			for (const [field, delta] of [["held", a[5]], ["spent", a[6]], ["councils", a[7]]]) if (delta !== "0") { day.set(field, String(n0(field) + Number(delta))); hashes.set(keys[3], day); }
-			if (a[10] !== "") { z(keys[4]).set(a[10], Number(a[11])); for (const [member, score] of ranked(keys[4])) if (score <= Number(a[12])) z(keys[4]).delete(member); trim(keys[4], Number(a[13])); }
+			if (a[10] !== "") { for (const row of JSON.parse(a[10])) z(keys[4]).set(row, Number(a[11])); for (const [member, score] of ranked(keys[4])) if (score <= Number(a[12])) z(keys[4]).delete(member); trim(keys[4], Number(a[13])); }
 			if (a[15] !== "" && strings.has(keys[5])) strings.set(keys[5], a[15]);
 			if (a[16] === "1") strings.delete(keys[6]);
 			return "ok";

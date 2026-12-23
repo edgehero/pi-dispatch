@@ -88,8 +88,8 @@ export const NEED_WHY = Object.freeze({
   // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
   "question-paused": "pi asked a person and waits in its paused sandbox; the answer goes to it",
   "question-fresh": "pi asked a person and ended; the answer starts a new run of the flow that asked",
-  // Several questions answered together (issue #1566), in either mode: nobody looks at one first (council-request.mjs, the answer rule's `choice-question`).
-  "question-set": "a set of questions is a person's to answer: no council votes on one, and no rule drafts its answers",
+  // Several questions answered together (issue #1566), in either mode, that no council looked at: the answer rule drafts for none (`choice-question`).
+  "question-set": "pi asked these questions together, and no rule drafts the answers to a set",
   // One a person does outside pi-dispatch (issue #1470), in either mode.
   "question-todo": "only a person can do it; pi-dispatch cannot check it, so it takes your word",
   approval: "the action pi asked for needs a person's approval",
@@ -120,6 +120,9 @@ export const needViewerText = (item) => (typeof item.said === "string" ? `${item
 
 /** What an operator reads on a console that takes no change, in place of an item's choices (the card's read-only row). */
 export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are made on one that takes changes.";
+
+/** Who asked, where a run did: pi, or the review of what it made, which left a To do for a test only a person can do (issue #1573). */
+export const askerWord = (p) => (p?.question?.review === true ? "the review" : "pi");
 
 /** Beside Answer where the planner's check of whether this console can take the answer could not be read. */
 export const NEED_CHECK_UNREAD = "Whether it can be answered here could not be read; the next refresh checks again.";

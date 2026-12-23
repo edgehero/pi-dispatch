@@ -26,6 +26,7 @@ import { recordedJobSize } from "./job-size.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { stageLiveFile } from "./live-transcript.mjs";
 import { checkSecretFilesPlacement } from "./secret-files-placement.mjs";
+import { settledForRun, withSettled } from "./settled.mjs";
 import { InfraRetry } from "./processor.mjs";
 
 /**
@@ -224,9 +225,13 @@ export function makePrepareWorkspace({
 			const event = localEventContext(job, queueJobId, findPreviousRun);
 			// The snapshot only for a confirmed portfolio job, and never for a chained child or a manual run, whatever its data
 			// says (the processor's gate already holds both; this keeps a direct caller to the same rule).
+			// Issue #1568: what a person keeps for every run of the folder's project, as data. Not to a handler an event of a forge started, whose
+			// input names no target on purpose, nor to a watch; a command reads it in its event file and its prompt stays its own.
+			const settled = settledFor === null || job.localEvent !== undefined || job.watch ? [] : (await settledFor(null)).settled;
+			const told = settled.length === 0 ? event : { ...event, settled: settledForRun(settled, job.flow) };
 			const snapshot = portfolio === true && typeof portfolioSnapshot === "function" && event.source === "cron" ? { portfolio: () => portfolioSnapshot(job, { queueJobId }) } : typeof roadmap === "string" && typeof roadmapSnapshot === "function" && event.source === "cron" ? { roadmap: { project: roadmap, build: () => roadmapSnapshot(job, roadmap) } } : {};
 			const onCopy = (prepared) => (ofTask && prepared?.outcome !== "policy" ? folderTasks.copy(prepared, job) : prepared);
-			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task, jobDir, event, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
+			return withLiveFile(discardOnPolicy(stampSandbox(await onCopy(await prepareLocal({ folder: job.folder, task: job.command ? task : withSettled(task, settled), jobDir, event: told, secretFilesJobsDir: jobsDir, ...(localWorkspace ? { localWorkspace } : {}), ...(job.watch ? { watch: job.watch, watchDecisionModel: job.watchDecisionModel, watchSecrets } : {}), ...(localPlacement ? { jobPaths: localPlacement.jobPaths, envelopeFile: localPlacement.envelopeFile ?? null, authStoreDir: localPlacement.authStoreDir ?? null, ...(typeof localPlacement.sandboxDir === "string" ? { sandboxDir: localPlacement.sandboxDir } : {}), ...(typeof localPlacement.residentDirectories === "function" ? { residentDirectories: localPlacement.residentDirectories } : {}) } : {}), ...snapshot })), sandbox), jobDir));
 		}
 		const prepare = preparers[job.kind];
 		if (prepare) {

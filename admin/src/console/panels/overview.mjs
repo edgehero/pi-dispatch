@@ -75,7 +75,7 @@ import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
 import { waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -872,7 +872,9 @@ export function needsItemsOf(need, view, projects) {
     // Issue #1566: a set, asked and answered as one: its item says how many questions it holds and names them, and its form is on its task.
     const set = approval || todo || resident ? null : questionSetOf(request);
     const word = todo ? "To do" : set !== null ? setWord(set) : !operator || approval ? null : decision || ["owner-decision", "decision"].includes(p.question?.cue) ? "Decision" : p.question?.options === "free-text" ? "Information needed" : null;
-    const labelOf = (key) => {
+    const labelOf = (key, question) => {
+      // Issue #1566: of a set a choice is named with its question's key.
+      if (question !== undefined) return set?.find((q) => q.key === question)?.choices?.find((c) => c.key === key)?.label ?? key;
       if (gate && key === "approve") return "Approve";
       if (gate && key === "decline") return "Decline";
       const c = choices.find((x) => x.key === key);
@@ -987,7 +989,7 @@ export function needsItemsOf(need, view, projects) {
       // Issue #1495: and whole, which its task's page draws (`needItemHtml`'s full size, within the panel's share: `wholeWithin`),
       // with whether the card's words are cut and where they are read whole; a card keeps the cut words.
       ...(words !== null ? { leadWhole: spoken.text, leadCut: residentWordsOf(spoken.text).cut, ...(/^[a-f0-9]{64}$/.test(p.question?.id ?? "") ? { wholeHref: residentQuestionHref(p.resident, p.question.id) } : {}) } : {}),
-      by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`pi asked in <span class="code">${p.jobId}</span>` : null,
+      by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`${askerWord(p)} asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
       moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? NEED_WHY[todo ? "question-todo" : p.request?.questions > 0 ? "question-set" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(typeof request?.changed === "string" ? { changed: request.changed } : {}), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,

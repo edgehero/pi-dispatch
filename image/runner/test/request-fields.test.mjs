@@ -537,7 +537,7 @@ const SETTLED = [
 ];
 
 test("the tool without the flag is byte for byte what it was and refuses changed; with it both shapes take changed and the words say what is settled", async () => {
-	const SETTLED_WORDS = "What a person answered earlier on this issue or pull request is settled: it is in /job/event.json under settled. Work by it. A question on it is refused, unless changed says in one line which fact behind the answer changed since, or what the answer left open.";
+	const SETTLED_WORDS = "What a person answered earlier on this issue or pull request, or for its whole project, is settled: it is in /job/event.json under settled. Work by it. A question on it is refused, unless changed says in one line which fact behind the answer changed since, or what the answer left open.";
 	assert.equal(REQUEST_SETTLED_WORDS, SETTLED_WORDS);
 	for (const mode of ["resume", "fresh"]) {
 		const registered = (over) => {
@@ -579,6 +579,10 @@ test("a settled question is refused with its answer and parks nothing: by its ke
 	const set = await ask(SET_CALL);
 	assert.equal(set.parked, false);
 	assert.match(set.text, /\n- questions\[0\] \(limit\): "Who does the limit count for\?" was answered on 2026-12-20: Per API key \(per-key\)\n- questions\[1\] \(old-keys\): "Start, Old keys" was answered on 2026-12-22: 1 in February, 2 keep them\n- questions\[2\] \(start\): /, "every settled one at once");
+	// One a person keeps for the whole project is refused the same way, and says that it is.
+	const wide = await ask({ key: "limit", question: "x" }, [{ ...SETTLED[0], for: "project" }]);
+	assert.match(wide.text, /was answered on 2026-12-20 for the whole project: Per API key \(per-key\)\n/);
+	assert.equal((await ask({ key: "limit", question: "x", changed: "They bill per account now." }, [{ ...SETTLED[0], for: "project" }])).parked, true);
 	// With what changed it is asked, and the person reads why.
 	const again = await ask({ key: "limit", question: "Per key or per account?", changed: "Two customers share one key since 21 December." });
 	assert.equal(again.parked, true, again.text);

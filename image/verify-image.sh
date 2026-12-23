@@ -259,6 +259,19 @@ else
 				[ "$rl_code" = 0 ] && echo "$rl_out" | grep -q '^review finish line capability holds$' \
 					|| fail "the image declares 'reviewFinishLine' but its offline finish line proof failed (exit $rl_code): $rl_out"
 				;;
+			reviewMissingTest)
+				# Issue #1573. The claim is that the baked runner arms merge_verdict from the worker's version 4 input, takes whose a missing
+				# test is, and refuses an approval beside one and a word that is neither.
+				rm_job=$(mktemp -d)
+				chmod a+rx "$rm_job"
+				printf '%s\n' '{"version":4,"head":"0123456789abcdef0123456789abcdef01234567","lines":2}' >"$rm_job/merge-review.json"
+				chmod a+r "$rm_job/merge-review.json"
+				rm_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rm_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-missing-test-smoke.mjs 2>&1) && rm_code=0 || rm_code=$?
+				rm -rf "$rm_job"
+				[ "$rm_code" = 0 ] && echo "$rm_out" | grep -q '^review missing test capability holds$' \
+					|| fail "the image declares 'reviewMissingTest' but its offline missing test proof failed (exit $rm_code): $rm_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every
@@ -647,9 +660,9 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 			council)
 				# Issue #1240. The claim is about a JOB: the runner reads the council the worker wrote into the job directory and asks
 				# its members, where a runner that ignores the file would run an agent on the prompt, with the same models and cap. So
-				# the baked run-job.mjs itself runs five councils against a provider on the container's own loopback: the three texts are classed
+				# the baked run-job.mjs itself runs six councils against a provider on the container's own loopback: the three texts are classed
 				# and two models vote twice on the whole request, each under its role, with their result's digest on the signed line;
-				# one round asks each once; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
+				# one round asks each once; a set of two questions gets a vote on both in each call; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
 				# nothing.
 				co_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
 					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/council-smoke.mjs 2>&1) && co_code=0 || co_code=$?
@@ -661,6 +674,11 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				# checks that the label stands beside it, on a runner that reads `look`.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "council_look" /app/image/runner/src/council.mjs 2>/dev/null \
 					|| fail "the image declares 'councilLooks' but its baked runner never asks a council's members what a request is"
+				;;
+			councilSets)
+				# Issue #1566. The same: one of the councils of the `council` proof is about a set of questions.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "readSetVote" /app/image/runner/src/council.mjs 2>/dev/null \
+					|| fail "the image declares 'councilSets' but its baked runner reads no vote on a set of questions"
 				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.

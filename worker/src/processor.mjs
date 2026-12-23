@@ -2,7 +2,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
-import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { OBJECT_ALTERED } from "./git-hardening.mjs";
@@ -503,10 +503,15 @@ function withCanaryLoad(result, facts) {
  * Issue #1241: `/approve`, `/decline` or `/choose` on an item whose request a council settled already, with nothing open there that it would answer. A person has the
  * last word, and these are no request for a run: another choice than the council's stops its run, and neither starts one. The result it ends with, or null for every
  * other job. The worker asks it before every gate of the pickup (index.mjs), since those judge a run: behind them a no waited until the run it says no to had ended.
+ * One that was queued as such a word (`councilWord`) and is none by now ends too: it was never a request, and the item's window did not see it.
  */
 export async function councilSaid(job, deps) {
 	const after = await deps.councilRuntime?.personSays?.({ job });
 	if (after?.error) throw new InfraRetry("council state could not be read", { reason: "container-never-started", budgetReserved: false });
+	if (!after && job.councilWord === true) {
+		await deps.comment?.(job, COUNCIL_LATE_COMMENT);
+		return { outcome: "policy", reason: "council-word-late", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+	}
 	if (!after) return null;
 	await deps.comment?.(job, after.text);
 	return { outcome: "policy", reason: after.word === "same" ? "council-decided" : "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };
@@ -2891,10 +2896,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const stagedJob = job.approvalDecision ? { ...job, trigger: { ...job.trigger, comment: { ...job.trigger?.comment, body: job.approvalDecision.text ?? "" } } } : job;
 		// Issue #1568: every later run of an issue or a pull request gets what people settled on it, the answer this very run takes
 		// with it. Kept as the run is prepared, and never at the answer: that job may end on another host, and this one reads next.
-		const settledItem = deps.settled && job.kind !== "local" && !job.answerDraft ? workItemOf(job.kind, job.repo, job.target) : null;
-		const settledFor = settledItem === null ? null : async (session) => {
-			const { own, entries } = deps.questionRuntime ? await deps.questionRuntime.settles({ job, taken: deps.questionTaken?.record ?? null, session: deps.approvalRequest ? null : session, receivedAt: deps.replyReceivedAt ?? null }) : { own: null, entries: [] };
-			return { settled: await deps.settled.forRun({ item: settledItem, answered: entries }), own };
+		// Under it what a person keeps for the whole project, which a run on no item, a schedule's or a folder's, gets too.
+		const settledItem = job.kind === "local" ? null : workItemOf(job.kind, job.repo, job.target);
+		const settledFor = !deps.settled || job.answerDraft ? null : async (session) => {
+			const { own, entries } = deps.questionRuntime && settledItem !== null ? await deps.questionRuntime.settles({ job, taken: deps.questionTaken?.record ?? null, session: deps.approvalRequest ? null : session, receivedAt: deps.replyReceivedAt ?? null }) : { own: null, entries: [] };
+			return { settled: await deps.settled.forRun({ item: settledItem, scope: job, answered: entries }), own };
 		};
 		// Issue #1568: what the task is done by. The issue's own list counts as the run starts, and where nobody wrote one the run is
 		// asked to, on an issue alone: a pull request is work under way, whose finish line is its issue's.

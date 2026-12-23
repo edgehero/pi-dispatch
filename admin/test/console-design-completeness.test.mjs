@@ -30,7 +30,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkZeroTouch: "Planned by #1314: zero touch in the one layout; its ledger arrives when it is built.",
   WorkLocks: "Built on today's pages by #1394 (Fleet's Locks tab, /fleet/locks, its panels the card's p-wlk ids; the lock on a waiting run; One at a time with on a trigger's page); the one-layout card and its ledger arrive with the shell (#1356).",
   WorkDecisions: "Planned by #1573, in the one layout of #1352: the decisions a goal waits for and the three kinds of Needs you; its parts move into WorkHome, WorkNeedsYou and WorkRoadmap, whose ledgers take them.",
-  WorkChain: "Planned by #1568, in the one layout of #1352: where a task is and why it came back; it replaces the lane's line of WorkTask, whose ledger takes it.",
   WorkDisk: "Planned by #1422, in the one layout of #1352: a machine's disk; a part of WorkHost, its ledger arrives when it is built.",
   WorkAuditLog: "Planned by #1382, in the one layout of #1352: one audit log for people and always-on automations; its ledger arrives when it is built.",
   WorkApproveChange: "Planned by #1571, in the one layout of #1352: a change to a protected file, approved and applied; its ledger arrives when it is built.",
@@ -153,8 +152,9 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it.
-    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults"] : [])].includes(id)).sort(),
+    // Issue #1309: what a project opts out of is the WorkProjectSettings card's panel, on this page until #1363 redraws it, and so is
+    // what a person keeps for the whole project (issue #1568).
+    assert.deepEqual([...mapped].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-headline", ...(card === "ProjectDetail" ? ["p-proj-defaults", "p-proj-settled"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

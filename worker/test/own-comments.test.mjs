@@ -89,7 +89,7 @@ const NAMED = {
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.
 	"processor.mjs: trail": TODO_OUTCOMES.map((outcome) => todoTrailComment("ops", outcome)),
 	"processor.mjs: approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS[\"awaiting-approval\"]) : taken?.taken === \"here\" || taken?.taken === \"other\" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet })": [tables.APPROVAL_CHOICE_COMMENT, tables.APPROVAL_COMMENTS["awaiting-approval"], tables.HELD_TAKEN_COMMENT, ...["issue", "pull_request"].flatMap((type) => [false, true].map((set) => tables.parkedComment({ type }, { set })))],
-	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) })": ["approve", "decline", "per-key"].flatMap((choice) => ["steer", "reply", null].flatMap((way) => ["/decline", "/approve", "/choose"].map((no) => councilSettledComment({ kind: "forgejo", project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no })))),
+	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, choices, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) })": ["approve", "decline", "per-key"].flatMap((choice) => ["steer", "reply", null].flatMap((way) => ["/decline", "/approve", "/choose"].map((no) => councilSettledComment({ kind: "forgejo", project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no })))).concat(["steer", "reply", null].map((way) => councilSettledComment({ kind: "forgejo", project: "billing", choices: [{ choice: "per-key", label: "Per `API` key. Not run." }, { choice: "gradual" }], agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no: "/decline" }))),
 	"processor.mjs: after.text": COUNCIL_AFTER.map((how) => councilAfterComment({ project: "billing", choice: "per-key", how })),
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
 	"task-end.mjs: closeComment(number)": [closeComment(131)],
@@ -213,6 +213,10 @@ test("as a forge hands it back, and only whole: nothing before, after or hidden 
 		for (const more of [`${own} STOP.`, `STOP. ${own}`, `${own}\n<!-- STOP -->`, `<!-- STOP -->${own}`, `<span title="STOP">${own}</span>`, `${own}${own}`]) assert.equal(isOwnComment(more), false, more.slice(-80));
 	}
 	for (const other of ["", null, undefined, "Approval requested.", "STOP, security", "Not run.", "Refused.", "pi-dispatch job `x`: running. STOP.", "pi-dispatch kept 1 file from job `x` for its reviewer: STOP"]) assert.equal(isOwnComment(other), false, String(other));
+	// What an older release said of a choice question, before a person's own words answered one (issue #1566).
+	const older = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+	assert.notEqual(older, tables.questionOpenComment("choice"));
+	assert.deepEqual([older, `${older} ${tables.QUESTION_UNSAVED_COMMENT}`, `${older} STOP.`].map(isOwnComment), [true, true, false]);
 	// An answer's trail holds what the person said.
 	for (const by of ["rob", PANEL_ANSWER_BY]) assert.equal(isOwnComment(answerTrailComment(by, "Refused: no. Not run.", jobId)), false);
 });

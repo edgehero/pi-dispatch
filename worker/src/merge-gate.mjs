@@ -40,7 +40,7 @@ export const MERGE_GATE_REASONS = Object.freeze([
 	"grant-changed", "author-not-writer", "job-not-clean", "task-options", "no-pull-request", "not-job-pull-request", "head-moved", "draft",
 	"no-change", "floor", "rename", "copy", "symlink", "submodule", "binary", "file-off-paths", "too-many-files",
 	"too-many-lines", "merge-identity-missing", "branch-not-ready", "checks-pending", "checks-failed", "checks-none",
-	"review-rejected", "review-missing", "stop-switch", "merge-refused", "unknown",
+	"review-rejected", "review-missing", "test-open", "stop-switch", "merge-refused", "unknown",
 ]);
 /** How long after a run the gate looks again for checks still running, at most, between looks. */
 export const MERGE_GATE_RECHECK_MS = 5 * 60_000;
@@ -143,6 +143,7 @@ export function stageEntryOf(entries, subject) {
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
  * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity. `ownOptions(subject)`
  * says whether the item's task was started with an option of a person's own (issue #1358), null or a throw for not known.
+ * `testOpen(subject, pullRequest, head)` whether a test that only a person can do is open on the task for that head (issue #1573, person-tests.mjs), the same.
  */
 /** How long the gate waits for a review to settle before its deadline look leaves the pull request (issue #834). */
 export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
@@ -150,7 +151,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, testOpen = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const entriesNow = () => entriesAsWritten(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers);
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
@@ -374,6 +375,12 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 					return { outcome: "waiting", step, review: "requested" };
 				}
 			}
+		}
+		// Issue #1573: a test of the task that a person has still to do, whatever this head's review said and whoever asked for that review: read
+		// here, last, where the merge is decided, so no way that led to this look goes round it.
+		if (pr !== null) {
+			const open = await Promise.resolve().then(() => testOpen(subject, pr.number, head)).catch(() => null);
+			if (open !== false) { facts.test = open === true ? "open" : "unknown"; if (open === true) reasons.push("test-open"); else unknown(); }
 		}
 		facts.stop = stop;
 		if (stop === "set") reasons.push("stop-switch");

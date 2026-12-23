@@ -189,6 +189,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
   "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
+  "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),
   "envelope-rebase": rule("person", "Which envelope re-bases the fleet's split is a person's to say, on the budget split."),

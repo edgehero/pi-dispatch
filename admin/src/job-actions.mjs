@@ -39,9 +39,10 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
-import { askStands, makeQuestionStore, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
-import { questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
+import { askStands, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
+import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
 import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
@@ -52,6 +53,7 @@ import { makeCheckQuestionPolicy, withTriggerNow } from "@edgehero/pi-dispatch/p
 import { entryTypeMatches, forgeTriggerMismatch } from "@edgehero/pi-dispatch/trigger-identity";
 import { laneFlowOf } from "@edgehero/pi-dispatch/new-task-job";
 import { targetFor } from "@edgehero/pi-dispatch/run-history";
+import { workItemOf } from "@edgehero/pi-dispatch/work-record";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
@@ -2437,6 +2439,8 @@ export async function planParkedAnswer({
     // the one to answer), and a store that cannot be read refuses, never the later-run rule below.
     const asked = record.reason === "awaiting-input" ? questionRecordOf(record.question) : null;
     let choices = null;
+    let question = null;
+    let picked = null;
     // What it answers, in pi's own words, for the preview to quote (issue #1357): the question's, or the approval's ask.
     let ask = null;
     if (asked !== null) {
@@ -2447,6 +2451,7 @@ export async function planParkedAnswer({
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
       if (isTodo(current.record)) return { refusal: TODO_NO_ANSWER };
       choices = questionChoicesOf(current.record);
+      question = current.record;
       ask = askOf(current.record);
       if (answers !== null) {
         bounded = setAnswerFor(current.record, answers);
@@ -2472,6 +2477,7 @@ export async function planParkedAnswer({
       if (choices === null) return { refusal: `${jobId}'s question takes a written answer, not a choice` };
       const chosen = choices.find((c) => c.key === choice) ?? null;
       if (chosen === null) return { refusal: `${jobId}'s question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again` };
+      picked = chosen;
       bounded = boundAnswerText(`Chosen: ${chosen.key} (${chosen.label})`);
       if (bounded.refusal) return { refusal: bounded.refusal };
     }
@@ -2549,7 +2555,7 @@ export async function planParkedAnswer({
       },
     };
     const drawn = rule.run.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { provider: record.provider, model: record.model } : null;
-    return { ask, plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn }) } };
+    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2637,7 +2643,8 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
  * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
  * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
  * (`approve`, or `decline` with an optional reason in `text`), a `choice` one takes `decision: "choice"` and `choice`, a
- * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), and a `free-text` one
+ * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), or the person's own words in `text`
+ * with no decision (issue #1566), and a `free-text` one
  * takes `text` alone, or `answers` where it is a set (issue #1566, `setAnswerOf`); the text is bounded as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
  * any spend (`questionAnswer: { id, generation }`, the comment body, `console.by`); it is queued without the semantic
  * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
@@ -2671,11 +2678,12 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     const decides = record.options === "approve-decline";
     const chooses = record.options === "choice";
     if (decides && (decision === null || decision === "choice")) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
-    // Issue #1165: a choice question takes one of the choices it lists now, and nothing else does.
-    if (chooses && decision !== "choice") return { refusal: "this question takes one of its choices" };
+    // Issue #1165: a choice question takes one of the choices it lists now, and nothing else does. Issue #1566: or the person's own words.
+    const words = chooses && decision === null && ownWordsIn(text);
+    if (chooses && decision !== "choice" && !words) return { refusal: "this question takes one of its choices, or an answer in your own words that is no /approve, /decline or /choose" };
     if (!decides && !chooses && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
     const chosen = chooses ? (questionChoicesOf(record) ?? []).find((c) => c.key === choice) ?? null : null;
-    if (chooses && chosen === null) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
+    if (chooses && chosen === null && !words) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
     // Issue #1566: a set's answers, judged against the questions this generation holds, as the one text the run reads.
     const set = answers === null ? null : setAnswerFor(record, answers);
     if (set?.refusal) return { refusal: set.refusal };
@@ -2695,7 +2703,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
@@ -2858,7 +2866,9 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     };
     const leftOut = report.outcome === "done" ? Object.entries(questionTodoOf(record).report).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
     const steps = record.todo?.steps?.length ?? 0;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
+    // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
+    const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -3268,6 +3278,16 @@ function answerOfJob(data) {
   return null;
 }
 
+/**
+ * What an answer of a person's settles of its question (issue #1568), for the console to keep for the whole project where they ticked
+ * that: `{ kind, repo, item, entries }`, the entries as the worker keeps them on the task, none for a question asked back. Null for a
+ * decision, which is about the one thing it was asked of, and for a question on no item. Beside a plan, never in it.
+ */
+function settlesOf(record, answer) {
+  const item = record === null || record.options === "approve-decline" ? null : workItemOf(record.kind, record.repo, record.target);
+  return item === null ? null : { kind: record.kind, repo: record.repo, item, entries: settledEntries(record, { ...answer, by: "operator" }) };
+}
+
 /** Short labels for steps and prior answers. A pending decision always shows the whole ask. */
 const ANSWER_SAID_MAX = 140;
 
@@ -3382,7 +3402,8 @@ export async function planAnswerWithdraw({ url, jobId, queue = null, redisFn = m
     if (taken.why !== undefined) return refused(taken.why);
     const draft = consoleDraftOf(answer.data.console);
     const { queue: at, attemptsMade, stalledCounter } = planned.plan;
-    return { plan: { kind: "answer-withdraw", jobId, queue: at, attemptsMade, stalledCounter, ...named, requestId: answer.requestId ?? null, questionId: answer.id ?? null, generation: answer.generation ?? null, drafted: draft?.draftSourceRunId ? draft : null, waits: taken.waits } };
+    const asked = answer.what === "answer" ? consoleQuestionOf(answer.data.console) : answer;
+    return { plan: { kind: "answer-withdraw", jobId, queue: at, attemptsMade, stalledCounter, ...named, requestId: answer.requestId ?? null, questionId: answer.id ?? null, generation: answer.generation ?? null, settles: answer.what !== "approval" && typeof asked?.id === "string" && typeof answer.data.repo === "string" ? { kind: answer.data.kind ?? null, repo: answer.data.repo, id: asked.id, generation: asked.generation } : null, drafted: draft?.draftSourceRunId ? draft : null, waits: taken.waits } };
   })();
   try {
     return await within(work, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));

@@ -63,6 +63,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
+import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
@@ -409,19 +410,19 @@ function normalizedAsk(ask) {
 /** What a match says of the trigger it was on, the words `forgeTriggerMismatch` reads. */
 const ASKER_WORDS = Object.freeze(["type", "action", "label", "phrase"]);
 
-/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
+/** The asker as the record keeps it: `{ flow, matched?, run?, unsaved?, review? }`, `flow` the trigger's own (`laneFlowOf`), `run` what its run was made of (`askerRunDigest`), or null. */
 function normalizedAsker(asker) {
 	if (!isObject(asker) || !word(asker.flow, 200)) return null;
 	if (asker.run !== undefined && (typeof asker.run !== "string" || !/^[a-f0-9]{64}$/.test(asker.run))) return null;
 	const m = asker.matched;
 	if (m !== undefined && (!isObject(m) || !Number.isSafeInteger(m.index) || m.index < 0 || ASKER_WORDS.some((key) => m[key] !== undefined && !word(m[key], 400)))) return null;
-	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}) };
+	return { flow: asker.flow, ...(m !== undefined ? { matched: { index: m.index, ...Object.fromEntries(ASKER_WORDS.filter((key) => m[key] !== undefined).map((key) => [key, m[key]])) } } : {}), ...(asker.run !== undefined ? { run: asker.run } : {}), ...(asker.unsaved === true ? { unsaved: true } : {}), ...(asker.review === true ? { review: true } : {}) };
 }
 
 /**
  * Who asked a record's question (issue #1470): `{ flow, matched?, run?, unsaved? }`, or null for a record that does not say (an earlier
  * release's, or one such a worker asked again). `unsaved`: the conversation of the run that asked could not be kept, so the run
- * its answer starts begins without it.
+ * its answer starts begins without it. `review` (issue #1573): the review of that run's change asked, for a test only a person can do.
  */
 export function questionAskerOf(record) {
 	if (!isObject(record?.asker) || record.asker.askedRunId !== record.askedRunId) return null;
@@ -688,11 +689,14 @@ if op == 'answer' then
   if r.options == 'free-text' and (type(p.text) ~= 'string' or p.text == '') then return {'refused', 'answer-invalid'} end
  elseif type(p.continuation) ~= 'string' or p.continuation == '' then return {'refused', 'answer-invalid'} end
  -- Issue #1165: a choice question takes one of the choices it lists at this generation, and only it takes a choice.
+ -- Issue #1566: or, in place of one, a person's own words. Never a resident's question (its program reads a key), and never a
+ -- council, whose answer is a vote for a choice.
  local chosen = type(p.choice) == 'string' and p.choice ~= '' and p.choice or nil
  if r.options == 'choice' then
   local listed = false
   for _, c in ipairs(type(r.choices) == 'table' and r.choices or {}) do if c.key == chosen then listed = true end end
-  if not listed then return {'refused', 'question-choice-invalid'} end
+  local words = not chosen and r.mode == 'fresh' and type(p.actor) == 'table' and p.actor.kind ~= 'council' and type(p.text) == 'string' and string.find(p.text, '%S') ~= nil
+  if not listed and not words then return {'refused', 'question-choice-invalid'} end
  elseif chosen then return {'refused', 'question-choice-invalid'} end
  if type(p.actor) == 'table' and p.actor.kind == 'council' then
   -- Issue #1241: a project's council answers with no person. Everything it was judged on is compared here, byte for byte, in the step that
@@ -1086,6 +1090,8 @@ export function publicQuestion(record) {
 		// run an answer starts begins without the conversation, which could not be saved.
 		...(record.state === "open" && record.returned ? { returned: { at: record.returned.at, reason: record.returned.reason, ...(record.returned.council === true ? { council: true } : {}) } } : {}),
 		...(questionAskerOf(record)?.unsaved === true ? { unsaved: true } : {}),
+		// Issue #1573: that a review asked it, and not the run.
+		...(questionAskerOf(record)?.review === true ? { review: true } : {}),
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
@@ -1274,7 +1280,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
-		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), a `report` on a To do
+		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation) or, on a fresh one, a
+		 * person's own words in `text` with no `choice` (issue #1566), a `report` on a To do
 		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
 		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
@@ -1315,7 +1322,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/** Issue #1470: take a hold off ("it came early"), so the To do asks again now; none on it is `ok` unchanged. */
 		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
-		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, or one to approve or decline. `judge(record)` is
+		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, one to approve or decline, or a set of
+		 * questions (issue #1566), whose answer is text alone, with no choice. `judge(record)` is
 		 * handed the record as it is stored now and answers at once, with no wait between its answer and the write: null for "a person's",
 		 * or `{ choice, text, continuation, beside }`: the key it chose, the fixed words the run is given, the id of the run that goes on, and what must not
 		 * have moved either, `[{ key, was, next? }]` with `was` the bytes it was read as. Refused `not-settled`, `question-moved` and every refusal of
@@ -1332,9 +1340,11 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (ruling === null || typeof ruling !== "object" || !RUN_ID.test(ruling.continuation ?? "") || typeof ruling.text !== "string" || !Array.isArray(ruling.beside)) return { refused: "not-settled" };
 			const decides = record.options === "approve-decline";
 			const decision = decides ? { approve: "approved", decline: "declined" }[ruling.choice] : "";
-			if (decision === undefined || (!decides && record.options !== "choice")) return { refused: "not-settled" };
+			// One free-text question is answered in words, which no council has: a set alone, each of whose questions has a choice in that text.
+			const set = record.options === "free-text" && questionSetOf(record.request) !== null;
+			if (decision === undefined || (!decides && !set && record.options !== "choice") || (set && ruling.choice !== null)) return { refused: "not-settled" };
 			return decode(await run("answer", id, record, {
-				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
+				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides || set ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
 				seen: sha1(raw), beside: besideOf(ruling.beside),
 			}));
 		}),

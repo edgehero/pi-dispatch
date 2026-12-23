@@ -9,6 +9,7 @@
  *                of its class first, the second time shown the other's first vote; the result file holds the three classes and the four
  *                votes, and the exit line signed with the job's key carries that file's digest
  *   one round    a council of one round asks each member once
+ *   a set        two questions asked together (issue #1566) are read as one text and voted on one by one, both in each member's one call
  *   a flag       a member that flags the request ends the council there, with its one vote
  *   no time      a member that does not answer inside the council's time ends it
  *   no room      under a cap one vote could pass, no request is sent and no result is written
@@ -132,6 +133,15 @@ export async function verifyCouncil(fresh, options = {}) {
 	assert.equal(whole.line.councilDigest, whole.digest, "the line carries the result's digest");
 	const once = await councilJob({ root: fresh(), capMicros: 300_000, votes: [vote(), vote()], input: { ...INPUT, rounds: 1, look: false, decisionModel: null, asks: null }, ...options });
 	assert.deepEqual([once.code, once.requests.length, once.classed.length, once.result.stop, once.result.classed, once.result.votes.map((v) => v.round)], [0, 2, 0, null, null, [1, 1]], "one round, and no class where none is asked for");
+	const PLACES = ["now", "gradual"];
+	const questions = [{ key: "limit", choices: CHOICES }, { key: "start", choices: PLACES }];
+	const { choices: _choices, asks: _asks, ...rest } = INPUT;
+	const both = { ...rest, version: 2, rounds: 1, decisionModel: null, questions: questions.map((q) => ({ ...q, asks: null })), data: { ...INPUT.data, request: { kind: "question", questions: questions.map((q) => ({ key: q.key, question: `QUESTION-OF-${q.key}`, choices: q.choices.map((key) => ({ key, label: `Label of ${key}` })), vote: true })) } } };
+	const { flagged: _flagged, ...row } = vote();
+	const { refers, ...said } = look();
+	const set = await councilJob({ root: fresh(), capMicros: 300_000, votes: [...Array(2).fill({ questions: questions.map((q) => ({ key: q.key, ...said, refers })) }), ...Array(2).fill({ flagged: false, questions: questions.map((q) => ({ key: q.key, ...row, choice: q.choices[0] })) })], input: both, ...options });
+	assert.deepEqual([set.code, set.requests.length, set.result.version, set.result.stop, set.result.looks.map((l) => l.questions.map((q) => [q.key, q.act]))], [0, 4, 2, null, Array(2).fill([["limit", "docs"], ["start", "docs"]])], "each member is asked once what both are");
+	assert.deepEqual(set.result.votes.map((v) => v.questions.map((q) => [q.key, q.choice])), Array(2).fill([["limit", "per-key"], ["start", "now"]]), "and votes once, on each of them");
 	const late = await councilJob({ root: fresh(), capMicros: 300_000, votes: [], slow: true, input: { ...INPUT, limitMs: 1500, look: false, decisionModel: null, asks: null }, ...options });
 	assert.deepEqual([late.code, late.result.stop, late.result.votes.length, late.requests.length], [0, "time", 0, 1], "a council that is out of time ends itself");
 	// One call alone is given ten seconds at least, so only the council's own second and a half lets go before that.

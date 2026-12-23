@@ -156,8 +156,9 @@ deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
 - **What it answers**: the run, or the resident that asks, its item and the question's cue ("Awaiting owner decision"),
   linked to its page, where the question itself is.
 - **The answer, exactly as it will be sent**: one of the question's choices with its label, Approve, Decline with its
-  reason, or the written answer whole, with its line breaks. A question with choices takes one of them and nothing
-  else, and the console checks the choice against the choices the question offers now, as Needs you's own load reads them.
+  reason, or the written answer whole, with its line breaks. A question with choices takes one of them, or your
+  own words, and the console checks a choice against the choices the question offers now, as Needs you's own load reads them. An
+  always-on automation's question takes its choices alone.
 - **Why**, in the chat's own words, from the question's choices and what it read.
 
 For a [To do](questions.md#a-to-do) it writes down what you tell it ("I ordered the batteries of docs#93, they arrive on

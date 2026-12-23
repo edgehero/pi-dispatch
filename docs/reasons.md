@@ -277,6 +277,14 @@ The same, with the choice the council had made. Nothing starts again.
 
 What to do: nothing to fix. The council's comment on the item names the run.
 
+### council-word-late
+
+The same kind of answer, where by the time a worker read it something else had been asked on the item, or what the council settled was
+no longer kept. An answer is for what stood there when it was written, so it answers nothing and starts no run. Several of them start
+none either.
+
+What to do: look at the item. Where something waits for you there now, answer that.
+
 ### council-uncapped
 
 The project's [council](council.md#let-it-decide) had let this run go on, and the worker that took it has no dollar cap for it:
@@ -907,10 +915,11 @@ What to do: rebuild or replace the image with one declaring `mergeReview`. See [
 
 ### job-image-council-unsupported
 
-The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+The image does not declare councils (issue #1240), or not all of what this one needs, so its runner cannot ask a council's members for their votes. A
+[set of questions](council.md#a-set-of-questions) needs `councilSets` too (issue #1566). Nothing was
 spent, and the request waits for a person, as every request does.
 
-What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
 
 ### job-image-task-draft-unsupported
 

@@ -117,6 +117,7 @@ import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachC
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
+import { dropKept, keepAsked, keepNow, keptByAnswer } from "./project-keep.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
@@ -611,7 +612,8 @@ function planned(result) {
   if (result?.refusal) return { refusal: String(result.refusal), ...(Number.isInteger(result.status) ? { status: result.status } : {}) };
   if (result?.unchanged) return { unchanged: String(result.unchanged) };
   if (!result?.plan) return { refusal: "the change could not be planned" };
-  return { plan: result.plan, ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
+  // `settles` (issue #1568): what the answer settles of its question, for a project to keep (project-keep.mjs).
+  return { plan: result.plan, ...(result.settles !== undefined ? { settles: result.settles } : {}), ...(typeof result.ask === "string" ? { ask: result.ask, ...(typeof result.item === "string" ? { item: result.item } : {}) } : {}) };
 }
 
 /**
@@ -718,7 +720,7 @@ const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its
  * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
  * null for their own words, which no council chose. A record that is not read in time says nothing.
  */
-async function councilLines(ctx, asks, key) {
+async function councilLines(ctx, asks, key, rows = null) {
   const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
   const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
   if (record === null || record.taken || typeof record.project !== "string") return [];
@@ -726,7 +728,14 @@ async function councilLines(ctx, asks, key) {
   if (record.state === "voting") {
     return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
   }
-  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  if (record.state !== "finished" || record.mode !== "shadow") return [];
+  // A set counts whole (issue #1566): one other choice, or words of their own, is one miss. One that asks something back counts neither way.
+  if (Array.isArray(record.questions)) {
+    if (rows === null || record.questions.some((q) => q.would === null) || !record.questions.every((q) => rows.some((row) => row?.key === q.key && (row.choice !== undefined || row.words !== undefined)))) return [];
+    const others = record.questions.flatMap((q, i) => (rows.find((row) => row.key === q.key).choice === q.would ? [] : [String(i + 1)]));
+    return [`Counts in ${record.project}'s shadow record: its council would choose ${others.length === 0 ? "the same on every question" : `another on question ${others.join(", ")}, so it counts as a miss`}.`];
+  }
+  if (typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
 }
 /** A preview's lines with the council's before the last, which says how the answer is audited. */
@@ -2501,22 +2510,25 @@ const jobActions = [
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
       const answerText = typeof body.text === "string" ? body.text : "";
       const text = body.decision === "approve" ? "/approve" : body.decision === "decline" ? `/decline${answerText.trim() ? ` ${answerText.trim()}` : ""}` : answerText;
+      const keep = str(body, "keep", { max: 64 }) ?? null;
       const { rm, paths } = ctx.a;
       // `by` is the session's token name, never anything the body says: the trail comment names who answered.
       const got = planned(await rm.planParkedAnswer({ url: paths.valkeyUrl, logsDir: paths.logsDir, jobId, text, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: paths.triggersPath ?? null, ...(body.draftRunId !== undefined ? { draftRunId: str(body, "draftRunId", { required: true, max: 200 }), draftDigest: str(body, "draftDigest", { required: true, max: 64 }) } : {}), ...(await reserveInputsLive(ctx)), fs: ctx.fs, now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
-      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       return {
         target: jobId,
-        payload: { plan: p, says: said },
+        payload: { plan: p, says: said, keep: kept.keep },
         about: said.about,
         reserve: p.reserve ?? null,
         // The answer's digest, never its text: the audit row's afterDigest (INT-CONSOLE-AUDIT-LOG).
         afterDigest: sha256(answer),
-        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, council), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
+        summary: [said.title, ...(said.about === null ? answeredWhere(p) : []), ...beforeLast(said.lines, [...kept.lines, ...council]), ...runFieldsLines(p.approval?.decision === "approved" && p.approval.action === "budget-raise" ? { ...p.runFields, maxCostUsd: p.approval.cap } : p.runFields, p.approval ? "It runs as the original trigger says now" : "It runs as the comment trigger says now")],
         diff: textHtml(answer),
       };
     },
@@ -2541,6 +2553,8 @@ const jobActions = [
           if (!tracked) out.warning = "draft-tracking-incomplete";
         } catch { out.warning = "draft-tracking-incomplete"; }
       }
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
       return out;
     },
   },
@@ -2565,12 +2579,16 @@ const jobActions = [
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
       if (body.decision !== undefined && body.decision !== "" && !["approve", "decline", "choice"].includes(body.decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
-      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
-      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
+      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule). Issue #1566: the
+      // task's form sends the picked choice, or the person's own words, and no decision beside either, so a choice alone is one.
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
+      const keep = str(body, "keep", { max: 64 }) ?? null;
+      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
       const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
+      const kept = await keepAsked(keep, got.settles, ctx);
+      if (kept.refusal) return kept;
       if (typeof p.resident === "string") {
         // Issue #1166: the answer as the resident's file will carry it, its words in the preview alone.
         const said = p.choice ? `/choose ${p.choice.key}` : p.decision === "approved" ? "/approve" : p.decision === "declined" ? `/decline${p.text ? ` ${p.text}` : ""}` : p.text;
@@ -2589,17 +2607,20 @@ const jobActions = [
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       return {
         target: p.id,
-        payload: { plan: p },
+        payload: { plan: p, keep: kept.keep },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision))),
+        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
       };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
-      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
+      return out;
     },
   },
   {
@@ -2636,6 +2657,7 @@ const jobActions = [
           p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
           "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(p.reviewSays === undefined ? [] : [p.reviewSays]),
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
@@ -2747,15 +2769,18 @@ const jobActions = [
       // Issue #1470: a To do is reported, so it is the report that comes back, and the To do that asks again.
       const what = p.todo === true ? "report" : p.said?.label ? "choice" : { approved: "approval", declined: "decline", question: "question" }[p.said?.decision] ?? "answer";
       const said = p.said?.label ?? p.said?.words ?? null;
+      // Issue #1568: and what it kept for the whole project goes with it.
+      const kept = p.todo === true ? null : await keptByAnswer(p.settles, ctx);
       return {
         target: jobId,
-        payload: { plan: p, item },
+        payload: { plan: p, item, kept },
         summary: [
           `Take back ${p.by === ctx.session.name ? "your" : `${p.by}'s`} ${what} on ${item}`,
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
           p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoDayText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          ...(kept === null ? [] : [`It is no longer kept for the whole project ${kept.project} either.`]),
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
           "Audited as answer-withdraw, with your name.",
         ],
@@ -2770,6 +2795,8 @@ const jobActions = [
         const undone = await Promise.resolve().then(() => ctx.a.answerer?.takenBack?.({ runId: plan.drafted.draftSourceRunId, draftRunId: plan.drafted.draftRunId, digest: plan.drafted.draftDigest })).catch(() => false);
         if (undone !== true) out.note = "its draft still counts as sent";
       }
+      const stays = out.ok ? await dropKept(entry.payload.kept, ctx) : null;
+      if (stays !== null) out.note = `${out.note ? `${out.note}, and ` : ""}${stays}`;
       return out;
     },
   },
@@ -3892,7 +3919,7 @@ const WRITE_RULES = {
     done: (out) => `Queued a re-run of ${out.target}`,
   },
   // Issue #1166: a free answer (a resident's question) is no paid act, so its button says what it does, with no reserve.
-  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
+  "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
   "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
@@ -3910,7 +3937,7 @@ const WRITE_RULES = {
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
-  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
+  "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
   "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoDayText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],

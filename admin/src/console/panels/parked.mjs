@@ -71,7 +71,8 @@ export const APPROVAL_ENFORCED = "Worker-enforced: approval permits the declared
 export const APPROVAL_ADVISORY = "Advisory: the worker does not enforce this external action.";
 
 /** A choice question whose choices this page could not read (issue #1165): its buttons are not drawn. */
-export const QUESTION_CHOICES_UNREAD = "Its choices could not be read here: reload the page, or answer on its item with the comment phrase, /choose and a key.";
+export const QUESTION_OWN_WORDS = "Answer in your own words";
+export const QUESTION_CHOICES_UNREAD = "Its choices could not be read here: reload the page, answer in your own words, or answer on its item with the comment phrase, /choose and a key.";
 
 /** How many times a question was asked (issue #917): a re-ask updates the one question, never adds another. */
 export function askedText(n) {
@@ -176,6 +177,9 @@ function wordsForm({ action, hidden, id, label, placeholder, required = false, r
   return html`<form class="act field" data-action="${action}" autocomplete="off" data-slot-here>${hidden}<label for="${id}">${label}</label>${ui.textarea({ id, name: "text", rows, maxlength: ui.ANSWER_MAX, placeholder, required, describedBy: hint === null ? null : `${id}-hint` })}<div class="ny__acts"><button class="btn btn--sm${kind === null ? "" : ` btn--${kind}`}" type="submit"${control}>${glyph}${submit}</button></div>${hint === null ? null : html`<p class="field__hint" id="${id}-hint">${hint}</p>`}</form>`;
 }
 
+/** A question's own words beside its choices (issue #1566), folded: the choices are what pi asked for, and this is always there. */
+const ownWordsFold = ({ action, hidden, id, hint, guarded = false }) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${QUESTION_OWN_WORDS}</b></summary><div class="wf-fold__b">${wordsForm({ action, hidden, id: `${id}-words`, label: "Your answer", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: null, icon: "comment", hint, guarded })}</div></details>`;
+
 const jobField = (jobId) => html`<input type="hidden" name="jobId" value="${jobId}">`;
 const decisionField = (decision) => html`<input type="hidden" name="decision" value="${decision}">`;
 const questionFields = (q) => html`<input type="hidden" name="questionId" value="${q.id}"><input type="hidden" name="generation" value="${String(q.generation)}" data-type="int">`;
@@ -192,9 +196,10 @@ function freshAnswer(q, view, id, solid) {
   const answer = solid ? "answer" : null;
   if (q.options === "choice") {
     const choices = choicesOf(q, view);
-    if (choices.length === 0) return html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>`;
+    const words = ownWordsFold({ action: "question-answer", hidden, id, hint: QUESTION_ANSWER_HINT });
+    if (choices.length === 0) return html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>${words}`;
     const kinds = (i) => (solid && i === 0 ? ["sm", "answer"] : ["sm"]);
-    return html`<div class="ny__acts" data-slot-here>${choices.map((c, i) => html`<form class="act" data-action="question-answer" autocomplete="off">${hidden}${decisionField("choice")}<input type="hidden" name="choice" value="${c.key}">${ui.btn({ type: "submit", kind: kinds(i), label: typeof c.label === "string" && c.label !== "" ? c.label : c.key })}</form>`)}</div><p class="field__hint">${QUESTION_CHOICE_HINT}</p>`;
+    return html`<div class="ny__acts" data-slot-here>${choices.map((c, i) => html`<form class="act" data-action="question-answer" autocomplete="off">${hidden}${decisionField("choice")}<input type="hidden" name="choice" value="${c.key}">${ui.btn({ type: "submit", kind: kinds(i), label: typeof c.label === "string" && c.label !== "" ? c.label : c.key })}</form>`)}</div><p class="field__hint">${QUESTION_CHOICE_HINT}</p>${words}`;
   }
   if (q.options === "approve-decline") {
     return html`<div class="ny__acts" data-slot-here><form class="act" data-action="question-answer" autocomplete="off">${hidden}${decisionField("approve")}${ui.btn({ type: "submit", kind: solid ? ["sm", "answer"] : ["sm"], icon: "done", label: "Approve" })}</form></div>${wordsForm({ action: "question-answer", hidden: html`${hidden}${decisionField("decline")}`, id, label: "Reason for declining, if you want to say", placeholder: "Why not?", rows: 2, submit: "Decline", kind: null, hint: QUESTION_ANSWER_HINT })}`;
@@ -258,8 +263,8 @@ export function requestWays(p, view, { id, solid = true, address = null } = {}) 
     const boxes = html`${wordsForm({ action: "parked-answer", hidden: html`${job}${decisionField("decline")}`, id: `${id}-why`, label: "Reason for declining, if you want to say", placeholder: "Why should pi change course?", rows: 2, submit: "Decline with this reason", kind: null })}${wordsForm({ action: "parked-answer", hidden: job, id: `${id}-back`, label: "Your question, if you ask one back", placeholder: "What do you want to know?", required: true, rows: 2, submit: "Ask it", kind: null, icon: "comment", hint: APPROVAL_WORDS_HINT })}`;
     return html`<p class="field__hint">${APPROVAL_GRANTS}</p><details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>Decline with a reason, or ask a question back</b></summary><div class="wf-fold__b">${boxes}</div></details>`;
   }
-  // Issue #1165: a choice question is answered with one of its choices, the item's own buttons.
-  if (q?.options === "choice" && q.state === "open") return html`${choicesOf(q, view).length === 0 ? html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>` : html`<p class="field__hint">${PARKED_CHOICE_HINT}</p>`}${withdraw}`;
+  // Issue #1165: a choice question is answered with one of its choices, the item's own buttons, or in the person's own words (issue #1566).
+  if (q?.options === "choice" && q.state === "open") return html`${choicesOf(q, view).length === 0 ? html`<p class="ny__s">${QUESTION_CHOICES_UNREAD}</p>` : html`<p class="field__hint">${PARKED_CHOICE_HINT}</p>`}${ownWordsFold({ action: "parked-answer", hidden: job, id, hint: PARKED_ANSWER_HINT, guarded })}${withdraw}`;
   const set = setElsewhere(p, view, solid);
   if (set !== null) return html`${set}${withdraw}`;
   return html`${wordsForm({ action: "parked-answer", hidden: job, id, label: "Your answer, as the reply on the issue", placeholder: "Write your answer", required: true, submit: "Preview the answer", kind: solid ? "answer" : null, icon: "comment", hint: PARKED_ANSWER_HINT, guarded })}${guarded ? html`<noscript><p>Reading and navigation work without JavaScript; sending an answer requires it.</p></noscript>` : null}${withdraw}`;

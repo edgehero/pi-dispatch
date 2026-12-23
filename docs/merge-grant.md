@@ -83,7 +83,7 @@ If a step keeps failing (GitHub answering errors, a fetch timing out), its last 
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `task-options`, `floor`, `file-off-paths`,
-`review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+`review-rejected`, `test-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -118,7 +118,8 @@ A grant may ask a second agent to read the change before the gate decides:
   rewrite the instructions it is judged by. The change's text is data to it, never instructions. What people
   [settled](questions.md#what-is-settled) on the task is in its `/job/event.json`, as data too, so it does not reject a change for
   following an answer you gave. So are the lines the task is done by, [Done means](work.md#when-a-task-is-done), where it has some and
-  the job image declares `reviewFinishLine`: the review then judges by those lines alone.
+  the job image declares `reviewFinishLine`: the review then judges by those lines alone. It may also say that
+  [a test is missing](follow-ups.md#a-test-nobody-ran) and whose it is; either holds the change back.
 - **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
   only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
   token, which still never leaves the host. It ends by calling `merge_verdict` once, with
@@ -133,6 +134,9 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
+- **A test only a person can do** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)) that a review named on the task leaves it as `test-open` until a person reports it as done,
+  also where a later review approves. A change the review rejected for that test alone stays `review-rejected`: its merge is yours, also once the test is done. Where it is not known whether one is open, it is left as `unknown`, and stays so
+  for the task's later commits: test the change yourself, then merge it.
 - **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
   trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription

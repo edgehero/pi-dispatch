@@ -54,11 +54,13 @@ import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
+import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
 import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
-import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
+import { CHAIN_DRAW } from "./chain-goldens.mjs";
+import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1658,6 +1660,9 @@ const RUN_CARD_STATES = {
   "run-review-twice.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ followUps: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, since: NOW - 3 * MIN, sent: 1, wouldSend: 0, ran: 1 } }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
   // Issue #1568: by the task's Done means, so each finding says for what it holds the change back.
   "run-review-lines.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS, holds: Object.fromEntries(REJECT_FINDINGS.map((f, i) => [f.key, ["2", "breaks", "security"][i % 3]])) }] } }),
+  // Issue #1573: a test nobody ran: one the pipeline can run, on an automation whose follow-ups are off, and one only a person can do.
+  "run-review-tests.operator": () => runCard({ rec: REJECTED_RUN(), trigger: { ...OWN_REVIEW(), followUp: { mode: "off" } }, work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 1, missing: 1, yours: 1, asked: false, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS.slice(0, 1), missing: ["no-test-for-empty"], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
+  "run-review-yours.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 0, yours: 1, asked: true, by: "automation", runId: "gh-a19e" })], followUps: null }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: [], yours: [{ key: "print-a-label", line: "Print one label on the real printer: nothing here can say whether the <b>paper</b> cuts." }] }] } }),
   "run-review-older.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-not-reviewed.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: null, reason: "not-completed", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-waiting.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "pending", unit: "check", passed: 4, failed: 0, pending: 5 } }) }),
@@ -1908,6 +1913,10 @@ const DRAW = {
   "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
+  // And what a council that voted on each of them says, on its own page and beside each question.
+  ...COUNCIL_SET_DRAW,
+  // Issue #1568: the same with the box under What stays settled ticked, so the answers are kept for the whole project.
+  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
   ...PAUSE_DRAW,
@@ -1917,6 +1926,7 @@ const DRAW = {
   },
   ...FINISH_DRAW,
   ...END_DRAW,
+  ...CHAIN_DRAW,
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
@@ -1926,6 +1936,10 @@ const DRAW = {
   "task-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
     return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
+  "project-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
+    return openSlotAfter(String(await SETTLED_DRAW["project-settled.operator"]()), "p-proj-settled", { inner: answerHtml(answer, 200, "one answer of the project taken off") });
   },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.

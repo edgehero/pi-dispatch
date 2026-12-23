@@ -8,14 +8,18 @@ import { COUNCIL_PREFIX, utcDay } from "../../src/council-record.mjs";
 import { councilIdentity } from "../../src/council-settings.mjs";
 import { makeQuestionStore, QUESTION_PREFIX, questionKeys } from "../../src/question-record.mjs";
 import { questionContinuationJobId } from "../../src/question-runtime.mjs";
+import { setAnswerOf } from "../../src/question-set.mjs";
+import { questionSetText } from "../../src/request-contract.mjs";
 import { makeSettled } from "../../src/settled.mjs";
 import { makeWorkStore } from "../../src/work-record.mjs";
-import { convention, councilWorld, hex, lookedAt, NOW, outputOf, settingsOf } from "./council-world.mjs";
+import { convention, councilWorld, hex, lookedAt, NOW, outputOf, setOutputOf, settingsOf } from "./council-world.mjs";
 
 const RUN = randomBytes(6).toString("hex");
 const own = new Set();
 /** The members a world put in an index that others use too. */
 const members = [];
+/** A question asked under the names every other reader uses goes again with the rest: one left open starts the sweep of a worker another test builds. */
+const goesAfter = (record) => { const keys = questionKeys(QUESTION_PREFIX); own.add(keys.record(record.id)).add(keys.item(record)); for (const key of [keys.open, keys.due, keys.check]) members.push([key, record.id]); };
 let redis = null;
 let made = 0;
 
@@ -42,9 +46,9 @@ export const agreeOn = (kind) => (kind === "approval" ? outputOf([["approve"], [
 
 /**
  * One request of `kind` waiting in its own store, and the runtime of the worker that asks its council. `switched` false leaves the project with
- * the file's word alone. `live` is one under the names every other reader uses, for what finds a council by itself (a cancel).
+ * the file's word alone. `questions` makes it a set of them (issue #1566), which a person answers with `world.answers(rows)`. `live` is one under the names every other reader uses, for what finds a council by itself (a cancel).
  */
-export async function decideWorld(kind, { settings = settingsOf({ mode: "decide" }), switched = true, live = false, request: over = {} } = {}) {
+export async function decideWorld(kind, { settings = settingsOf({ mode: "decide" }), switched = true, live = false, request: over = {}, questions = null } = {}) {
 	const n = `${RUN}-${++made}`;
 	const project = live ? `api-${n}` : "api";
 	const prefix = live ? COUNCIL_PREFIX : `run:council-decide-${n}:`;
@@ -95,16 +99,16 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 		if (!got.ok) throw new Error(JSON.stringify(got));
 		Object.assign(world, { id: request.requestId, generation: 0, host: request.host, person: (value = "declined", decisionId = "person-1") => world.approvals.decide({ requestId: request.requestId, decisionId, decision: value, actor: { kind: "operator", id: "ops" }, text: "" }) });
 	} else {
-		const got = await world.questions.publish({ ...item, flow: "triage", key: "limits", cue: "decision", options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], mode: "fresh", runId: `gh-${n}`, at: NOW - 5000, text: "Per API key, or per account?", triggerIndex: 2, configDigest: hex("trigger"), continueJob: { ...item, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-1", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs", ...over });
+		const got = await world.questions.publish({ ...item, flow: "triage", key: "limits", cue: "decision", options: "choice", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], mode: "fresh", runId: `gh-${n}`, at: NOW - 5000, text: "Per API key, or per account?", triggerIndex: 2, configDigest: hex("trigger"), continueJob: { ...item, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-1", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs", ...(questions === null ? {} : { options: "free-text", choices: undefined, text: questionSetText(questions), request: { questions } }), ...over });
 		if (!got.ok) throw new Error(JSON.stringify(got));
 		const { id } = got.record;
-		if (live) { const keys = questionKeys(QUESTION_PREFIX); own.add(keys.record(id)).add(keys.item(got.record)); for (const key of [keys.open, keys.due, keys.check]) members.push([key, id]); }
-		Object.assign(world, { id, generation: 1, person: (choice = "per-account", decisionId = "person-1") => world.questions.answer({ id, generation: 1, decisionId, actor: { kind: "operator", id: "ops" }, choice, text: "Chosen", continuation: questionContinuationJobId(got.record) }) });
+		if (live) goesAfter(got.record);
+		Object.assign(world, { id, generation: 1, person: (choice = "per-account", decisionId = "person-1") => world.questions.answer({ id, generation: 1, decisionId, actor: { kind: "operator", id: "ops" }, choice, text: "Chosen", continuation: questionContinuationJobId(got.record) }), answers: (rows, decisionId = "person-1") => world.questions.answer({ id, generation: 1, decisionId, actor: { kind: "operator", id: "ops" }, text: setAnswerOf(questions, rows).text, continuation: questionContinuationJobId(got.record) }) });
 	}
 	const ask = world.ask;
 	world.ask = () => ask({ kind, id: world.id, generation: world.generation });
 	/** Ask, and run the council's job with members that agree, or `output`. */
-	world.decide = async (steps = {}, output = agreeOn(kind)) => { const { council } = await world.ask(); world.council = council; if (live) { for (const key of ["r", "t", "i"]) own.add(`${prefix}${key}:${council}`); for (const key of ["p", "d", "decide"]) own.add(`${prefix}${key}:${project}`); own.add(`${prefix}once:settled:${council}`).add(`${prefix}day:${project}:${utcDay(NOW)}`); for (const key of ["open", "waiting"]) members.push([`${prefix}${key}`, council]); } return world.run(output, steps); };
+	world.decide = async (steps = {}, output = questions === null ? agreeOn(kind) : setOutputOf(Array(4).fill(questions.map((q) => q.choices?.[0]?.key ?? null)), questions)) => { const { council } = await world.ask(); world.council = council; if (live) { for (const key of ["r", "t", "i"]) own.add(`${prefix}${key}:${council}`); for (const key of ["p", "d", "decide"]) own.add(`${prefix}${key}:${project}`); own.add(`${prefix}once:settled:${council}`).add(`${prefix}day:${project}:${utcDay(NOW)}`); for (const key of ["open", "waiting"]) members.push([`${prefix}${key}`, council]); } return world.run(output, steps); };
 	world.request = async () => (kind === "approval" ? (await world.approvals.read(world.id)).request : (await world.questions.read(world.id)).record);
 	/** Who decided the request, `null` while it waits. */
 	world.by = async () => { const request = await world.request(); return request?.decision?.actor?.kind ?? request?.answer?.actor?.kind ?? null; };
@@ -114,6 +118,7 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 			const record = (await world.questions.read(world.id)).record;
 			await world.questions.claim({ id: world.id, generation: world.generation, jobId: record.answer.continuation });
 			const got = await world.questions.publish({ ...item, flow: "triage", key, cue: "decision", options: "choice", choices: record.choices, mode: "fresh", runId: record.answer.continuation, at: world.clock.at, text: text ?? record.text, triggerIndex: 2, configDigest: hex("trigger"), continueJob: record.continueJob, queue: "pi-jobs" });
+			if (live) goesAfter(got.record);
 			world.id = got.record.id;
 			world.generation = got.record.generation;
 			return;

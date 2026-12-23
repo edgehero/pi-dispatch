@@ -6738,6 +6738,13 @@ export function createFleetReader(
         return got.error !== undefined ? { unread: true } : got;
       },
       drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+      // The answers kept for every run of a project, in the same three acts, and one more: a person keeps what they answer.
+      async project(id) {
+        const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : got;
+      },
+      keepForProject: (id, entries, item, replaces) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item, replaces }),
+      dropForProject: (id, ids) => makeWorkStore({ redis }).dropForProject(id, ids),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
     // the question a run waited on; and a person's word to the worker that holds it, true where it was left.

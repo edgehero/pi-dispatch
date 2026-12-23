@@ -1455,13 +1455,13 @@ Upgrade every worker, console, receiver and the job image before you press it.
 | Stored state | What changes and how to move it |
 |---|---|
 | Projects file | A council's `mode` may be `decide`, which makes the file version 5 (the console writes both; by hand, write `"version": 5` too). A worker or console of 5.8.1 refuses such a file: a running worker keeps its last good copy, a restarted one does not start. Any other file keeps its version. |
-| Job data | NEW `byCouncil` on the run that goes on by what a council settled, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
+| Job data | NEW `byCouncil` on the run that goes on by what a council settled, and `councilWord` on a person's bare word about it, version 28. A worker of 5.8.1 leaves such a job (`newer-release`) and an upgraded one takes it. While a worker of 5.8.1 or earlier is live, no council settles anything. |
 | Valkey keys | NEW under `council:*` ([backup.md](backup.md)), only where a council decides: its switch, kept 365 days, what was settled on an item, 35 days, and what a project's councils settled in the last 24 hours. |
 | Shadow records | They start again. How often a council agreed with you counts for one set of rules, and this release has others: each member first says what a request is, the words of a question count up to 300 characters where it was 600, and a request that is not in English, or that leans on its issue as a whole, has no kind. |
 | Cap of a council | Asking each member what a request is costs a little more, and the check before the start counts it. With two or three large models the default of $0.30 is then too little and no council starts, in shadow and in advise mode as well: the Council card, `pi-dispatch status` and doctor name the amount ([what it costs](council.md#what-it-costs)). |
 | Questions and approvals | One may now say that a `council` decided it, and the run that went on says `startedBy: "council"`. A worker or console of 5.7.0 to 5.8.1 reads both, and does not say that no person was asked. A question whose run did not start is a person's again, and its record says that the council's answer was put back. |
-| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
-| Events from a bot | A job keeps `trigger.sender.bot: true` where GitHub says that the sender's account is a bot's, or GitLab gave it the name of one, and a follow-up's `followUp` says whether a person started the run it goes back to. A council settles nothing a person did not start. A receiver or poller of 5.8.1 sends no such mark, and says nothing of its version: upgrade both before a council decides. |
+| Run reasons | NEW `council-overruled` and `council-decided`: a bare `/approve`, `/decline` or `/choose` on an item whose request a council had settled. No run starts for it. NEW `council-word-late`: such a word that was read after something else was asked there; it starts no run either. NEW `council-uncapped`: a run a council let go on, picked up by a worker that knows no dollar cap for it. Its question is open again. |
+| Events from a bot | A job keeps `trigger.sender.bot: true` where GitHub says that the sender's account is a bot's, or GitLab gave it the name of one, and a follow-up's `followUp` says whether a person started the run it goes back to. A council settles nothing a person did not start. A receiver or poller of 5.8.1 sends no such mark, and says nothing of its version: upgrade both before a council decides. One of 5.8.1 also drops a reply that says no within ten minutes of another comment on the issue. |
 | Lifecycle feed | NEW events `settled` and `switched` ([lifecycle-feed.md](lifecycle-feed.md)). A console of 5.8.1 leaves them out. |
 | Zero touch | NEW reason `council-settled` for the end of an approval's wait. It is no touch. A console of 5.8.1 reads that event as missing and says its numbers are partial. |
 | Files in the logs | NEW `councils/YYYY-MM.jsonl`, the audit of what councils did, and `councils/seen.json`, only where a council decides. |
@@ -1474,10 +1474,13 @@ Upgrade every worker, console, receiver and the job image before you press it.
 |---|---|
 | `run:question:q:*` | No version moves. A set is a `free-text` question whose private request gains `questions`, and whose own text is written from them, so an earlier worker, receiver or console reads the record, shows that text and takes an answer in words. |
 | Job data | UNCHANGED, checked. A set's answer is the text a `free-text` answer has always been, in the same field, so a worker of an earlier release takes it. |
+| Choice questions | One asked without a conversation now takes a person's own words too, in the console, in the chats and on the forge. While such a question is open, the next comment with your phrase on its issue or pull request is its answer; before, it started an ordinary run. `/choose`, `/approve` and `/decline` mean what they did. |
 | Job environment | New `PI_REQUEST_QUESTIONS`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release writes none, and a new image then offers no set. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
 | Run records | A request's counts gain `questions`, how many a set held, on a run that asked one. An earlier release reads the record without it. |
-| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. |
-| Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
+| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. A council's own file (`councils/YYYY-MM.jsonl`) names a set's choices as `choices`, each question's key and its choice's. |
+| Council records | A [council](council.md#a-set-of-questions) now votes on each question of a set. The record of such a council is version 2, with what each question came to; every other stays version 1. A worker or console of an earlier release leaves a version 2 record alone and says that a later release wrote it. |
+| Job image | NEW capability `councilSets`. A council of a set on an image without it is refused before it spends (`job-image-council-unsupported`) and the set is yours. A council of one request runs on that image as it did. |
+| Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. A person's own words on a choice question that reach a worker of an earlier release are refused there from the console (`question-superseded`) and the question stays open; from the forge they start an ordinary run, as they did. Upgrade the workers together. |
 | Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
 
 #### What a person answered stays settled (#1568)
@@ -1487,15 +1490,18 @@ A later run of the same issue or pull request can no longer ask what a person an
 answered, except an approve or decline on a pull request. Let such a skill read `settled` in `/job/event.json` first, or say in `changed` what
 is new.
 
+A person can keep an answer [for the whole project](questions.md#an-answer-for-the-whole-project) with a box beside it that is off each time. Until somebody ticks one
+nothing is kept for a project. From then on its runs without an issue, a schedule's and those on a folder among them, get a `settled` list and its section in the prompt too.
+
 | Stored state | What changes and how to move it |
 |---|---|
-| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. |
+| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. NEW `work:sp:<project id>`, the same list for a project, written by the console alone. |
 | `run:question:q:*` | No version moves. A question's private request may gain `changed`, on the question or on one of a set. An earlier release reads the record and does not show the line. |
 | Job input | `/job/event.json` gains `settled` where something is settled on the item, for a review too, and the prompt of a flow's run a section that quotes it. Both are byte for byte what they were where nothing is. |
 | Job environment | New `PI_REQUEST_SETTLED`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and asks as it did; a worker of an earlier release writes none, and a new image then refuses nothing. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
-| Audit log | One new action, `settled-drop`. |
-| Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
-| Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
+| Audit log | Two new actions, `settled-drop` and `settled-project-drop`. The row of an answer does not say whether it was kept for its project; the project's Settings do. |
+| Mixed versions | An answer taken by a worker of an earlier release is not settled. A worker of an earlier release does not read what is kept for a project, so its runs may ask it: upgrade every worker before you tick the box. Nothing else differs. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:s:*` or `work:sp:*`, and the keys expire. |
 
 #### A task has a finish line, and reviews judge by it (#1568)
 
@@ -1521,6 +1527,21 @@ a setting:
 | Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
 | Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
 
+#### A review says whose a missing test is (#1573)
+
+A review that finds a test missing may now say that only a person can do it. The task then asks you with a To do, where the review's rejection sent nothing back before. See
+[a test nobody ran](follow-ups.md#a-test-nobody-ran).
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Job image | NEW capability `reviewMissingTest`. Rebuild derived images on the new base. An image without it names no such test and nothing changes. |
+| Job input | `/job/merge-review.json` is version 4 on an image that declares it. |
+| Work records | No version moves. The record gains `personTests`, `named` or `lost`. A verdict gains `missing`, `yours`, `asked` and `unasked`, counts, a yes or no and a closed word; `work:fd:<item>` gains `missing` and `yours`, the keys and lines of such tests, for operators. An earlier console says of a review that found only a person's test that it named no finding. |
+| `run:question:q:*` | No version moves. The private `asker` of such a To do gains `review`. A worker of an earlier release withdraws it (`question-policy-changed`) where the automation may ask no question itself, so upgrade every worker first. |
+| Valkey keys | NEW `work:pt:<item>` ([backup](backup.md)), beside the work record: the tests only a person can do and their reports, 35 days after the last that read it. It starts empty. |
+| Merge grants | NEW reason `test-open`: a merge grant leaves a change to a person while such a test is open, and `unknown` where that is not known. A worker of an earlier release does not look, so upgrade every worker first. |
+| Rolling back | Report or withdraw the open To dos a review left, and look at the merge grants: an earlier release may merge a change whose test is still open. |
+
 #### A task gets rounds, and then asks once how it should end (#1568)
 
 Three things change without a setting:
@@ -1531,6 +1552,9 @@ Three things change without a setting:
   upgrade asks at once: its record already says why it stopped.
 - **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
   the worker's host, and a verdict from this release or later.
+
+A task's page also starts with **Where it is**: Build, Test, Review, You and Merge, and why it came back ([where a task is](console.md#where-a-task-is)). It takes the place of the card about
+its lane, and of the line Following up. It reads the work records there are, so it needs no upgrade of a worker and it is right for tasks from before the upgrade.
 
 Close this task closes a pull request and an issue with the jobs' own account, on GitHub and Forgejo: a GitHub App needs Issues and Pull requests, read and
 write, which it has for its jobs. These are the forges' documented calls, and no lab of ours has made them.

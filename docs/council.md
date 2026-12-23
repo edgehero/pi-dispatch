@@ -139,11 +139,31 @@ security, or money over a cap, in what a council decides.
 
 A council is asked when a run waits on an [approval](approval-gates.md), or asks a [question](questions.md) whose answers have
 names: `approve-decline` or `choice`. A free text question goes where it always went, to a person or to an
-[answer rule](answer-rules.md). So does a [set of questions](questions.md), always to a person: a council votes on one choice and a set
-is several, so none is asked about it, and one that decides never settles it. Two more never reach a council, whatever its mode, and the
+[answer rule](answer-rules.md). A [set of questions](#a-set-of-questions) it votes on question by question. Two never reach a council, whatever its mode, and the
 council's page says which: a question that says what changed since [you answered it](questions.md#what-is-settled), and whatever is asked while a task asks
 [how it should end](follow-ups.md#how-a-task-ends) or after you said so, the question of its last round among them. No member is asked, nothing is spent, and it
 counts neither for nor against the council. While a council has a question, no answer rule drafts for it.
+
+### A set of questions
+
+A run may ask [up to five questions together](questions.md#a-set-of-questions), and you answer them in one go. The members read all of them in one call and vote
+on each question that has at least two named choices:
+
+- **Each question is judged by itself**: its own votes, its own kind, its own count of [the seven conditions](#how-the-votes-count). The rules on language and on
+  words that point elsewhere are read over each question's own text, each choice's note, why, effect and undo among it.
+- **It settles all of them or none.** Where every question passes all seven, a council that [decides](#let-it-decide) answers the whole set, and the run goes on once.
+  Where one falls short of anything, the whole set is yours.
+- **A question that takes only your own words cannot be voted on, and neither can one that says what changed since you answered it.** A set with such a question
+  is always yours, and the council's page says which question it was and why. The members still vote on the others, as advice.
+- **The votes stand beside each question** where you answer the set. They pick nothing for you and count as no answer, and what pi suggests stays pi's.
+- **One set is one request**: one settle against the caps, one of the newest ten that prove a council. You agreed with it where you chose the same on every
+  question. One other choice, or your own words on one, makes the set one miss. A question back counts neither way.
+- **Say no to a set it settled** with your comment phrase and `/decline`. A set has no `/choose`, since that names one choice. To have it otherwise on one question, stop the
+  run, or decline it, and say what you want: the run may ask you again, and nothing of the council's answer stands as yours.
+- **A flag is for the whole set**, since a member reads it as one text.
+
+An older worker never puts a set to a council, and a job image from before this release is refused before anything is spent. The set is then yours, and the
+council's page says `job-image-council-unsupported`.
 
 The members read:
 
@@ -166,7 +186,7 @@ council is on, pi-dispatch keeps what each request asked and what a person then 
 declined, a free answer): the newest 50, for 90 days, with keys and tokens removed, for operators only. They are sent to the
 members' providers with each later council. Until there are five that name a choice, every council ends as `thin-context`
 before it starts, and costs nothing. Expect that for the first five requests. They are five different ones: the same question
-answered five times is one, its newest answer. A reply that only asks something back is no choice.
+answered five times is one, its newest answer, and a [set of questions](#a-set-of-questions) you answered in one go is one, however many it had. A reply that only asks something back is no choice.
 
 ## When a request has no kind
 
@@ -310,7 +330,7 @@ record, the audit file and every page say that the council did it. It is not cou
 
 - **say no, however you like**: steer the run, stop it, take the decision back before the run starts, reply on the issue with your comment phrase followed by `/decline` or another `/choose`, up to 35 days after, or close
   the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run. It is judged before everything that holds a run back,
-  so one job at a time on the repository, or a wait on the comment trigger, does not keep it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says
+  so one job at a time on the repository, or a wait on the comment trigger, does not keep it, and another comment of the last ten minutes does not swallow it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says
   whether it stops, had ended already, or could not be reached. In that last case it is told to stop again every minute until it has ended. That holds for a run that goes on after its host was lost (`run.recover`) as well. One thing to know: while a run works that takes replies (`run.steer`), all you write on the issue goes to that run as a steer, a `/decline` too. It counts as a miss, and to
   stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. A plain "no" on the issue, or "no, wait", counts for nothing: with the phrase it does what any comment there does, without it nothing reads it
 - **every answer of yours counts**, not only these: where the council left a request to you and you chose otherwise than it would have, that is a miss too
@@ -335,7 +355,8 @@ that knows of councils. If one thing moved, the request waits for you with the v
 the issue). It does not try again later.
 
 **What a council settled is no answer of yours.** It is not under [What is settled](questions.md#what-is-settled) on the task, so a later run may ask you the same thing. The run it lets go on does get what you
-settled there before, like any other. Say `/choose` or `/approve` there yourself, with the council's choice or another, and that is your answer and stays settled. That run is also no new
+settled there before, like any other. Say `/choose` or `/approve` there yourself, with the council's choice or another, and that is your answer and stays settled. Not where the run is at work and takes messages
+(`run.steer`): there your `/choose` is a message to that run, and nothing keeps it as an answer. That run is also no new
 [round](follow-ups.md#what-counts-as-a-round) and gives the task no new ones, and neither does your no to it.
 
 **It never settles**, and you always decide:
@@ -375,15 +396,19 @@ against the project's own [limits](scoped-limits.md) and your deployment's, like
 
 | Members | Usually | At its longest | What it needs to start |
 |---|---|---|---|
-| Claude Haiku 5.5 and Gemini 3.8 Flash, the example above | $0.01 to $0.03 | $0.14 | $0.09 |
-| Claude Haiku 5.5, Gemini 3.8 Flash and GPT-5 mini | $0.02 to $0.04 | $0.24 | $0.13 |
+| Claude Haiku 5.5 and Gemini 3.8 Flash, the example above | $0.02 to $0.04 | $0.26 | $0.17 |
+| Claude Haiku 5.5, Gemini 3.8 Flash and GPT-5.6 Luna: set `"maxCostUsd": "0.35"` | $0.03 to $0.05 | $0.32 | $0.19 |
 | Claude Opus 5.5 and GPT-5.2: set `"maxCostUsd": "1.25"` | $0.09 to $0.20 | $1.21 | $0.66 |
 
-So the default of $0.30 holds two or three small, fast models (Haiku, Flash, mini, nano, luna), and no large one: Claude Sonnet 5.5 alone needs $0.38 at its longest, GPT-5.2
+So the default of $0.30 holds two small, fast models (Haiku, Flash, mini, nano, luna), and no large one: Claude Sonnet 5.5 alone needs $0.38 at its longest, GPT-5.2
 $0.46 and Claude Opus 5.5 $0.75. A cap between the last two columns starts, and can end halfway as `failed`. One below what it needs to start never starts: the **Council**
 card says "No council starts yet" with the amount, and each request comes to you with `cap-reached`. **Preview changes** works this out for your models.
 `pi-dispatch doctor` warns about such a council in any mode, and `pi-dispatch status` names it (`councilsThatNeverStart`), each with the amount: one that never
 starts in `shadow` proves nothing, however long you leave it.
+
+**A [set of questions](#a-set-of-questions) costs more**, since each member answers every question in its one call and each question is classed by itself. For five
+questions the example above needs $0.21 to start and $0.32 at its longest, and the two large models $0.84 and $1.59. **Preview changes** says so where the cap holds
+one question and not five.
 
 ## When a person is faster
 

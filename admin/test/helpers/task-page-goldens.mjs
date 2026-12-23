@@ -105,7 +105,7 @@ export async function taskData(item, { snapshot = null, parked = null, role = "o
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
   const deps = {
     fleet: (fleet ?? ((x) => taskFleet(x)))(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
-    work: { ofItem: async (i) => (records === "unread" ? { unread: true } : Object.hasOwn(records, i) ? { record: records[i] } : { none: true, item: i }), ...(findings !== null && { findingsMany: async () => findings }) },
+    work: { ofItem: async (i) => (records === "unread" ? { unread: true } : Object.hasOwn(records, i) ? { record: records[i] } : { none: true, item: i }), ...(findings !== null && { findingsMany: typeof findings === "function" ? findings : async () => findings }) },
     roadmap: { placeOf: async (_project, i) => ({ lane: i === gh("web", 520) || i === gh("api", 131) ? "now" : null }) },
     ...(drafts === null ? {} : { answerer: drafts }),
     ...(fleetChat === undefined ? {} : { fleetChat }),

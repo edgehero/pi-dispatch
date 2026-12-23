@@ -466,15 +466,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	// Issue #1240: a council's votes, a mode of its own (image/runner/src/council.mjs). An older runner reads no council input
 	// and would run an agent on an empty prompt with the members' models and the council's cap. `also`: `exitAuth`, since the
 	// worker trusts the votes only off the digest on a signed line; and `councilLooks` (issue #1241), since a runner from
-	// before the members are first asked what a request is refuses the input as a whole, after its container started.
+	// before the members are first asked what a request is refuses the input as a whole, after its container started. And for a
+	// set of questions (issue #1566) `councilSets`, since an earlier runner knows one request with its choices and refuses the set the same way.
 	Object.freeze({
 		token: "council",
 		also: Object.freeze(["exitAuth", "councilLooks"]),
+		alsoFor: (job) => (job.council.set === true ? ["councilSets"] : []),
 		needed: (job) => Boolean(job?.council),
 		result: "councilUnsupported",
 		reason: "job-image-council-unsupported",
 		event: "refused_image_council_unsupported",
-		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take \`council\`, \`councilLooks\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare councils, which take \`council\`, \`councilLooks\` and \`exitAuth\`, with \`councilSets\` for a set of questions (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not ask a council's members for their votes. Rebuild the image from a version that has this feature. Not run.`,
 	}),
 ]);
 

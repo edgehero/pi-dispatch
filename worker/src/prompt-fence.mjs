@@ -32,6 +32,8 @@ export function withQuestion(prompt, question) {
 	if (!question || typeof question !== "object") return prompt;
 	const decision = question.decision === "approved" || question.decision === "declined" ? question.decision : null;
 	const choice = typeof question.choice?.key === "string" && QUESTION_CHOICE_KEY_RE.test(question.choice.key) ? question.choice : null;
+	// Issue #1566: a question that offered choices, answered in the person's own words, which are the comment above.
+	const words = question.options === "choice" && choice === null;
 	const outcome = question.report?.outcome === "done" || question.report?.outcome === "cannot" ? question.report.outcome : null;
 	const lines = [
 		"## The question this run continues",
@@ -51,6 +53,7 @@ export function withQuestion(prompt, question) {
 		fenceBlock(String(question.text ?? "")),
 		...(decision ? ["", "### Decision", decision] : []),
 		...(choice ? ["", "### Choice", choice.key, fenceBlock(String(choice.label ?? ""))] : []),
+		...(words ? ["", "### Choice", "none (the person answered in their own words, in the comment quoted above)"] : []),
 		...(outcome ? ["", "### Report", `${outcome} (a person's word: nothing checked that it was done)`] : []),
 	];
 	return `${String(prompt).replace(/\n+$/, "")}\n\n${lines.join("\n")}\n`;

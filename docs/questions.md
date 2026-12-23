@@ -227,9 +227,13 @@ person's own words. Such a reply is read by the agent, as any answer in words is
 every question has an answer.
 
 **What a set does not do.** An [answer rule](answer-rules.md) drafts no answer to one and says `choice-question`, as for a
-choice question. A project's [council](council.md) does not vote on one, as on no question in words, so it comes to you. The
+choice question. The
 [fleet chat](fleet-chat.md#answering-for-you) drafts no card for one and says where to answer it. An
 [always-on automation](#questions-a-resident-asks) asks one question at a time.
+
+**A council votes on each question** that has at least two choices, where the project has [one](council.md#a-set-of-questions). You read its votes beside each question, and they
+count as no answer. One that you let decide settles a whole set or none of it. The answer the run then reads has the same lines, under one that says whose it is:
+`The council of project billing settled these 3 questions, and no person did:`.
 
 A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. The run record says how many questions a set held, and none of their words.
@@ -271,7 +275,31 @@ place. pi-dispatch does not check whether the line is true: it is there so that 
 the last run that read it, at most 25 a task and 48 KB in all, the oldest out first. Operators and the task's own runs and
 reviews read the words, and nobody else.
 
-**Where it does not reach.** Another task does not get the answers, and neither does a run on a folder. A
+### An answer for the whole project
+
+An answer about how a project works, such as which word its pages use for a customer, holds for more than one task. In the console, tick
+**Use it for other web tasks too** beside your answer (under **What stays settled** at Submit, for a set). It is off each time it is drawn, and
+the preview says what is kept, and for which project. From then on every later run of the project's automations, their
+follow-ups and their reviews get it, on any issue, on none (a schedule's run) and on the project's folders, and pi cannot ask it again
+there either. In the list such an answer has `"for": "project"`:
+
+```json
+{ "question": "Which word do our pages use for a customer: account or client?", "answer": "Account, everywhere", "answered": "2026-12-22", "for": "project" }
+```
+
+- **Only a person keeps one**, on the console's own page. A comment on a forge, a [council](council.md), a tool, the fleet chat and a page a job
+  wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
+- **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
+- **It never takes another answer's place without telling you.** In a project's list a question is known by its first line, since two tasks may call two questions by
+  one key. Where the project has another answer to the same question, in capitals or not, or its list is full, the preview names the answer that goes.
+- **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
+  given on keeps it. Taking the answer back before its run started takes it off the project too.
+- **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A
+  new display name changes nothing. A project with a new id starts without them, and those of a deleted one are read by nothing and expire. A repository
+  you move to another project gets that project's answers. A task in no project has no box.
+- **These get none**: an [always-on automation](residents.md), a council's members, and the draft an [answer rule](answer-rules.md) makes.
+
+**Where it does not reach.** Another task does not get what a person settled on this one alone, and neither does a run on a folder. A
 [council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.
@@ -352,6 +380,9 @@ for operators.
 **It becomes urgent by itself.** From one day before the day it is needed by, a To do is High wherever requests are
 ordered, whatever the agent called it, unless it called it Blocking.
 
+**A review can leave one too.** Where a review finds [a test only a person can do](follow-ups.md#a-test-nobody-ran), pi-dispatch asks for it on the task in the
+same way (issue #1573), also where the automation itself may ask nothing. It names the commit, and says whether a merge grant may merge it once you report the test as done. It stands while the automation still has its review.
+
 A To do needs a worker of this release, which writes `PI_REQUEST_TODO` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. An [always-on automation](#questions-a-resident-asks) asks for one on a
 page of version 2 (issue #1462), reported on its page and read from its inbox with no run; a run on a folder asks nothing.
@@ -391,9 +422,10 @@ An answer is an ordinary comment that starts the item's comment trigger, so it p
   Its text without the phrase becomes the new run's input.
 - **Approve or decline**: only `<phrase> /approve` or `<phrase> /decline [reason]` answers it. Any other request on the
   item runs as it would have.
-- **Choice**: only `<phrase> /choose <key>`, alone, with a key the question lists, answers it. `/approve`, `/decline`, a
-  key it does not list and any other request on the item run as they would have, and `/choose` never answers a question
-  of another option.
+- **Choice**: `<phrase> /choose <key>`, alone, with a key the question lists, answers it, and so does the next comment in your
+  own words, as for free text. `/approve`, `/decline` and a `/choose` with a key it does not list run as they would have, and
+  `/choose` never answers a question of another option. Where one asks for words and another offers choices on the same item,
+  your words answer the one that asks for them.
 
 The first answer wins. Once a question is answered it is no longer open, so a later reply on the item answers nothing:
 it runs as the ordinary comment job it is, like any other request. Only a true race gets the fixed comment
@@ -444,8 +476,10 @@ whose default model is on a subscription refused every console answer (`auth-rou
 [A set of questions](#a-set-of-questions) stands on its task's page one question at a time, its choices beside what the picked
 one means, and is sent once every one has an answer ([how it works](console.md#a-set-of-questions-on-its-task)).
 
-A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
-on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
+Every choice question also takes an answer in your own words, in either mode: the last row of its form on the task's page,
+the box under its choices beside the board, or a plain reply on the forge. The run is then told that you chose none and reads
+your words as the answer. A question of an [always-on automation](#questions-a-resident-asks) takes its choices alone, since
+its program reads a key.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
@@ -644,16 +678,16 @@ await_human_input({
 })
 ```
 
-The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
-the question names.
+The worker posts the fixed comment for a choice question: reply with the comment phrase, and `/choose` with one of the keys
+the question names, or your own words.
 
 - **In the console**: the pull request's [task](console.md#a-tasks-page) shows the question with its three choices and
   what each does: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
   token name. A viewer sees that a question waits, and no buttons.
-- **On the forge**: a comment `@pi /choose fix` answers it. `@pi /approve`, `@pi /choose later` (no choice of that
-  key) or any other comment runs as the ordinary comment job it is.
+- **On the forge**: a comment `@pi /choose fix` answers it, and so does `@pi fix it, but on a branch of its own`. `@pi
+  /approve` or `@pi /choose later` (no choice of that key) runs as the ordinary comment job it is.
 - **The new run** reads the answer in `/job/event.json` (trimmed here):
 
   ```json
@@ -671,7 +705,8 @@ the question names.
   ```
 
   and acts on `question.choice.key`. Read the key, not the label: the key is what the person chose, the label only the
-  words the button showed. The prompt's question block says the same, the label fenced as the question is.
+  words the button showed. The prompt's question block says the same, the label fenced as the question is. An answer in
+  somebody's own words has no `choice`: `comment.body` is what they wrote, and the prompt says that they chose none.
 
 In resume mode the same question resumes the saved conversation: a console button sends `Chosen: fix (Fix it in this
 pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule

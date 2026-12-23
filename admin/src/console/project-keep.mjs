@@ -1,0 +1,89 @@
+/**
+ * An answer kept for the whole project (issue #1568, `REQ-SETTLED-ANSWERS`, the WorkQuestions card's Submit): the box beside an answer,
+ * off as it is drawn, that a person ticks to give what they answer to every later run and review of the project's automations.
+ *
+ * A PERSON'S OWN ACT. The console writes the list itself, at the Confirm, once the answer is in line. No worker writes there, so no
+ * council, no comment on a forge and no tool can keep one, and a kept page or the fleet chat that asks for it is refused. The box
+ * names the project the person read, and an item that is another project's by now is refused rather than kept elsewhere.
+ *
+ * IT NEVER TAKES ANOTHER'S PLACE WITHOUT A WORD. A list has one answer to a question, by the question's line, and room for so many: what goes for it is
+ * named in the preview with its answer, and a list that changed since keeps what it has.
+ *
+ * WHAT IS KEPT is what the answer settles on its own task (`settledEntries`), under the same ids: a question asked back keeps nothing, a
+ * decision is about the one thing it was asked of, and taking the answer back takes it off the project again.
+ */
+import { isProjectId, projectOf } from "@edgehero/pi-dispatch/projects";
+import { projectEntries, replacedBy } from "@edgehero/pi-dispatch/settled";
+import { html } from "./html.mjs";
+
+/** The box's words: the card's, for a set and for one question. */
+export const keepWords = (project, many) => `Use ${many ? "them" : "it"} for other ${project} tasks too`;
+/** The box itself, sent as `keep` with the project it names. */
+export const keepBox = (project, many) => html`<label class="wq-keep"><input type="checkbox" name="keep" data-sends="${project}"> ${keepWords(project, many)}</label>`;
+
+const answers = (n) => (n === 1 ? "this answer, and can't ask it again" : `these ${n} answers, and can't ask them again`);
+const refuse = (refusal, status = 409) => ({ refusal, status });
+
+/** The project a task's own reference is in, or null: compared without case, since a reference is kept in lower case and a member as it was written. */
+export function projectOfItem(item, projects) {
+  const scope = String(item).split(/[#!]/)[0].toLowerCase();
+  return (Array.isArray(projects) ? projects : []).find((p) => (Array.isArray(p?.members) ? p.members : []).some((m) => String(m).toLowerCase() === scope))?.id ?? null;
+}
+
+/** The project `scope` (`{ kind, repo }`) is in now, by the projects file this console reads: an id, null for none, or undefined where it was not read. */
+function projectNow(scope, ctx) {
+  const got = ctx.a.rm.readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
+  return Array.isArray(got?.projects) && !got.unreadable && !got.invalid ? projectOf(scope, got.projects) : undefined;
+}
+
+const QUOTED = 160;
+const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu, " ").trim()]; return chars.length <= QUOTED ? chars.join("") : `${chars.slice(0, QUOTED - 1).join("").trimEnd()}…`; };
+/** What goes from the project's list for it, a line each: the question, the task it was answered on, and the answer. */
+const goneLine = (project) => ({ entry, why }) => `${why === "same" ? `This replaces project ${project}'s answer` : `Project ${project}'s list is full, so its oldest goes`}: "${quoted(entry.question)}" was answered "${quoted(entry.answer)}"${entry.item === undefined ? "" : ` on ${entry.item.replace(/^[a-z]+:/, "")}`}.`;
+
+/**
+ * What a person's tick keeps, for the answer's preview: `{ lines, keep }`, both empty without one, or a refusal. `asked` is the project
+ * the box named, null where it was not ticked, and `settles` the planner's reading of the answer.
+ */
+export async function keepAsked(asked, settles, ctx) {
+  if (asked === null) return { lines: [], keep: null };
+  if (!isProjectId(asked)) return refuse("keep must name the project the answer is kept for", 400);
+  if (ctx.asked !== null && ctx.asked !== undefined) return refuse("Only a person keeps an answer for a whole project, on the page that asks the question; nothing was queued", 403);
+  if (settles === null || settles === undefined) return refuse("This answer is about one thing, so it cannot be kept for a whole project; answer without that. Nothing was queued");
+  const project = projectNow(settles, ctx);
+  if (project === undefined) return refuse("The projects file could not be read, so which project this task is in is not known. Nothing was queued", 503);
+  if (project !== asked) return refuse(`This task is ${project === null ? "in no project" : `in project ${project}`} now, not in ${asked}; reload the page and answer again. Nothing was queued`);
+  const n = settles.entries.length;
+  if (n === 0) return { lines: [`Nothing is kept for project ${project}: you ask something back, so nothing is decided yet.`], keep: null };
+  const list = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.project(project)).catch(() => ({ unread: true }));
+  if (!Array.isArray(list?.settled)) return refuse(`What project ${project} keeps already could not be read, so what this would replace is not known. Nothing was queued`, 503);
+  const gone = replacedBy(list.settled, projectEntries(settles.entries, { source: "answer", item: settles.item }));
+  return { lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`, ...gone.map(goneLine(project))], keep: { project, item: settles.item, entries: settles.entries, replaces: gone.map(({ entry }) => entry.id) } };
+}
+
+/** Keep it, once the answer is in line. What stands behind the banner's words where it could not be, or null. */
+export async function keepNow(keep, ctx) {
+  if (keep === null || keep === undefined) return null;
+  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces)).catch(() => ({ error: "error" }));
+  return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : `it is not kept for project ${keep.project}: its list could not be written`;
+}
+
+/**
+ * The answers of `project`'s list that an answer taken back put there: `{ project, ids }`, or null for none. A list that could not be
+ * read names every id the answer can have had, so that they still go.
+ */
+export async function keptByAnswer(settles, ctx) {
+  const project = settles === null || settles === undefined ? null : projectNow(settles, ctx) ?? null;
+  if (project === null || typeof ctx.a.fleet?.settledAnswers?.project !== "function") return null;
+  const id = `${settles.id.slice(0, 16)}-${settles.generation}`;
+  const ids = [id, ...[1, 2, 3, 4, 5].map((n) => `${id}-${n}`)];
+  const got = await ctx.a.fleet.settledAnswers.project(project);
+  return got.unread ? { project, ids } : ((found) => (found.length === 0 ? null : { project, ids: found }))(ids.filter((one) => got.settled.some((e) => e.id === one)));
+}
+
+/** Take them off again, once the answer is taken back (`keptByAnswer`). What stands behind the banner's words where that failed, or null. */
+export async function dropKept(kept, ctx) {
+  if (kept === null || kept === undefined) return null;
+  const gone = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.dropForProject(kept.project, kept.ids)).catch(() => ({ error: "error" }));
+  return gone?.error === undefined ? null : `project ${kept.project} still keeps it: take it off in the project's Settings`;
+}

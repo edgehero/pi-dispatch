@@ -12,6 +12,7 @@
 import { COUNCIL_BAR, COUNCIL_DECISIONS_MIN, COUNCIL_OUTCOMES, COUNCIL_SETTLES, councilBar, councilClass, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { COUNCIL_DAY_KEPT_MS, COUNCIL_LISTED, COUNCIL_STATES, councilId, makeCouncilStore, utcDay } from "@edgehero/pi-dispatch/council-record";
 import { councilModeNow, councilOf, makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
+import { councilParts } from "@edgehero/pi-dispatch/council-set";
 import { councilOn } from "@edgehero/pi-dispatch/council-settings";
 import { requestRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { countCouncilRecord } from "./council-settings-view.mjs";
@@ -124,9 +125,14 @@ export const councilStarted = (record) => record?.startedAt !== null && record?.
 
 /**
  * What kind of thing a request is, by which earlier ones like it are found: the class its three readings agree on, and for a roadmap's
- * request `roadmap`, whatever its words read like (the worker keeps its decisions so). Null where it has none.
+ * request `roadmap`, whatever its words read like (the worker keeps its decisions so). A set of questions (issue #1566) has one where each
+ * question a council voted on is of it. Null where it has none.
  */
-export const councilKindOf = (record) => (record.request.kind === "roadmap" ? "roadmap" : councilClass(record.classed));
+export function councilKindOf(record) {
+  if (record.request.kind === "roadmap") return "roadmap";
+  const kinds = new Set((councilParts(record)?.filter((part) => part.vote) ?? [record]).map((part) => councilClass(part.classed)));
+  return kinds.size === 1 ? [...kinds][0] : null;
+}
 
 /** The earlier choices on requests like `record`'s, made before it was asked: on the same gate, or of the same class. */
 function alikeOf(decisions, record) {

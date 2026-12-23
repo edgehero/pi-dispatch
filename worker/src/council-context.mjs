@@ -18,7 +18,7 @@
  * members are told so and the request has no class, which no mandate holds: a council then advises and settles nothing.
  */
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_QUESTION_MAX, COUNCIL_REQUEST_MAX_BYTES, COUNCIL_SHARE, distinctDecisions } from "./council-bounds.mjs";
-import { changesRules, inAnotherLanguage, itemInAnotherLanguage, itemPointsElsewhere, leansOnItem, pointsElsewhere } from "./council-request.mjs";
+import { changesRules, inAnotherLanguage, itemInAnotherLanguage, itemPointsElsewhere, leansOnItem, pointsElsewhere, questionView } from "./council-request.mjs";
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { isOwnComment } from "./own-comments.mjs";
 import { residentItemFields } from "./resident-forge-read.mjs";
@@ -46,15 +46,25 @@ export function cutTo(text, max) {
 	return { text: text.slice(0, end), cut: true };
 }
 
-/** The request as the members see it: the agent's words and its choices with their keys. */
+const detailRows = (details) => (details?.length ? { details: details.map((d) => ({ title: d.title, body: d.body })) } : {});
+/** One question of a set as the members see it. `vote` is the worker's word: whether they are asked about it, or read it beside the ones they are. */
+const setRow = (q) => ({
+	key: q.key, name: q.name, question: q.ask, ...(q.text === undefined ? {} : { text: q.text }), ...(q.changed === undefined ? {} : { changed: q.changed }),
+	choices: q.choices.map((c) => ({ ...c })), ...(q.suggested === undefined ? {} : { suggested: q.suggested }), ...detailRows(q.details), ...(q.images > 0 ? { imagesLeftOut: q.images } : {}), vote: q.vote,
+});
+/** The request as the members see it: the agent's words and its choices with their keys. Of a set (issue #1566) `questions`, and never the text that names them all again. */
 export function requestForCouncil(view) {
 	const { priority, summary, blocks, recommendation, details, links } = view.fields;
+	if (view.questions) return {
+		kind: view.kind, questions: view.questions.map(setRow), ...(summary ? { summary } : {}), ...(priority ? { priority } : {}),
+		...(blocks?.length ? { blocks: blocks.map((b) => ({ ref: b.ref, why: b.why })) } : {}), ...(links?.length ? { links: links.map((l) => ({ label: l.label, url: l.url })) } : {}), ...(view.images > 0 ? { imagesLeftOut: view.images } : {}),
+	};
 	return {
 		kind: view.kind, ...(view.gate ? { gate: view.gate } : {}), question: view.ask, ...(summary ? { summary } : {}),
 		choices: view.choices.map((c) => ({ key: c.key, label: c.label, ...(c.effect ? { effect: c.effect } : {}) })),
 		...(priority ? { priority } : {}), ...(recommendation ? { recommendation } : {}),
 		...(blocks?.length ? { blocks: blocks.map((b) => ({ ref: b.ref, why: b.why })) } : {}),
-		...(details?.length ? { details: details.map((d) => ({ title: d.title, body: d.body })) } : {}), ...(links?.length ? { links: links.map((l) => ({ label: l.label, url: l.url })) } : {}),
+		...detailRows(details), ...(links?.length ? { links: links.map((l) => ({ label: l.label, url: l.url })) } : {}),
 		...(view.images > 0 ? { imagesLeftOut: view.images } : {}),
 	};
 }
@@ -68,11 +78,16 @@ export function requestForCouncil(view) {
  * again is that person's to change, so it goes to them and no council votes on it.
  */
 const READABLE = Object.freeze({ priority: null, summary: null, blocks: ["ref", "why", "kind"], recommendation: ["choice", "sure", "why", "change"], details: ["title", "body", "images"], links: ["label", "url"] });
+/** The same of a row of a set's questions. Its choices are held to their own fields where the view is made (`oddChoices`), and its details to a request's. */
+const READABLE_QUESTION = Object.freeze(["key", "name", "question", "text", "details", "choices", "suggested", "changed"]);
+const readableSet = (questions) => questions.every((q) => only(q, READABLE_QUESTION) && (q.details ?? []).every((d) => only(d, READABLE.details)));
 const only = (value, keys) => value !== null && typeof value === "object" && Object.keys(value).every((key) => keys.includes(key));
 /** Whether the members can read the whole request, asked for free before any job is queued: its words are there, and they fit. */
 export function requestReadable(view) {
 	if (view.ask.trim() === "" || view.oddChoices) return false;
-	for (const [name, value] of Object.entries(view.fields)) {
+	const { questions, ...fields } = view.fields;
+	if (view.questions ? !readableSet(questions) : questions !== undefined) return false;
+	for (const [name, value] of Object.entries(fields)) {
 		if (!Object.hasOwn(READABLE, name)) return false;
 		const keys = READABLE[name];
 		if (keys === null ? typeof value !== "string" : !(Array.isArray(value) ? value : [value]).every((row) => only(row, keys))) return false;
@@ -84,11 +99,11 @@ export function requestReadable(view) {
  * One earlier decision as the members read it, never above its share, or null for one that is no person's. Its class or its
  * gate, what the agent asked and the choice it had named, and beside them the person's own: the key they took and their words.
  */
-export function earlierRow(d) {
+export function earlierRow(d, set = null) {
 	if (d?.by !== "person") return null;
 	const label = cutTo(d.choice && d.label ? d.label : "", 90);
 	const row = (asked, said, cut) => ({
-		...(d.class ? { class: d.class } : {}), ...(d.gate ? { gate: d.gate } : {}),
+		...(d.class ? { class: d.class } : {}), ...(d.gate ? { gate: d.gate } : {}), ...(set === null ? {} : { set }),
 		agent: { asked, ...(label.text ? { choice: label.text } : {}) }, person: { chose: d.choice ?? null, ...(said ? { said } : {}) }, ...(cut ? { cut: true } : {}),
 	});
 	const room = COUNCIL_EARLIER_ROW_BYTES - bytes(row("", "x", true));
@@ -170,7 +185,8 @@ export function councilItem({ live = null, given = null, askedAt, selfId = null,
 }
 
 /**
- * The members' data and what it holds: `{ data, earlier, asks, read }`. `files` are `[{ name, text }]` at the run's base, or `[{ name,
+ * The members' data and what it holds: `{ data, earlier, asks, read }`, of a set (issue #1566) `asks` one row a question, null where that one has no
+ * class, and `read.questions` why, question by question, null for one no member is asked about. `files` are `[{ name, text }]` at the run's base, or `[{ name,
  * missing }]` for one that is there and could not be read, `item` is `councilItem`'s or null, `standing` `[{ title, text }]`, and `decisions`
  * the project's earlier ones, newest first (`councilDecisionOf`), each a row of `earlier` for the runner to choose from.
  *
@@ -183,7 +199,9 @@ export function councilItem({ live = null, given = null, askedAt, selfId = null,
 export function councilData({ view, project, base = null, notes, files = [], item = null, standing = [], decisions = [] }) {
 	const request = requestForCouncil(view);
 	const data = { request, item: null, project: { id: project, files: [], answers: [] }, person: { notes: notes ?? null }, earlier: [] };
-	const earlier = distinctDecisions(decisions).map(earlierRow).filter(Boolean);
+	// A set's rows carry its number here, so that the runner counts what was answered in one go once (`pickEarlier`). No member is shown it.
+	const sets = [...new Set(decisions.flatMap((d) => (d?.set ? [d.set] : [])))];
+	const earlier = distinctDecisions(decisions).map((d) => earlierRow(d, d.set ? sets.indexOf(d.set) + 1 : null)).filter(Boolean);
 	const read = { base, files: [], standing: 0, decisions: 0, comments: 0, since: item?.since ?? 0, images: view.images, notes: typeof notes === "string", item: item === null || item.unread ? "unread" : "read", classed: "cut" };
 	const left = () => COUNCIL_CONTEXT_MAX_BYTES - COUNCIL_EARLIER_BYTES - MARKS - bytes(data);
 	// A roadmap's new goals are about no item, so there is none to have read (issue #1242): the request is all there is of them.
@@ -221,11 +239,27 @@ export function councilData({ view, project, base = null, notes, files = [], ite
 	read.standing = data.project.answers.length;
 	if (read.standing < standing.length) data.project.answersLeftOut = standing.length - read.standing;
 	file("README.md");
-	const asks = [JSON.stringify({ request: { question: request.question, choices: request.choices } }), JSON.stringify({ request }), JSON.stringify({ request, item: data.item })];
-	// The rules on an issue's own words come last, for one that is here whole: their time grows faster than their text, and anybody may write 64 KB of it.
-	const long = [request.question, request.choices.map((c) => c.label + (c.effect ?? "")).join("")].some((text) => Array.from(text).length > COUNCIL_QUESTION_MAX);
-	read.classed = pointsElsewhere(view) ? "elsewhere" : inAnotherLanguage(view) ? "language" : view.kind !== "roadmap" && leansOnItem(view) ? "leans" : changesRules(view, item) ? "rules" : long ? "long" : view.images > 0 ? "images" : alone ? (asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut") : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : !whole || asks.some((ask) => Buffer.byteLength(ask) > COUNCIL_CLASS_MAX_BYTES) ? "cut" : itemPointsElsewhere(item, view.source) ? "item-elsewhere" : itemInAnotherLanguage(item) ? "item-language" : "whole";
-	return { data, earlier, asks: read.classed === "whole" ? asks : null, read };
+	// The rules on an issue's own words come last, for one that is here whole: their time grows faster than their text, and anybody may write 64 KB of it. Once, for every question.
+	let itemWord;
+	const itemSays = () => (itemWord ??= itemPointsElsewhere(item, view.source) ? "item-elsewhere" : itemInAnotherLanguage(item) ? "item-language" : "whole");
+	/** Whether one question can be classed, and the three texts it is classed by: `{ word, asks }`. `request` is it as the members read it. */
+	const classable = (view, request) => {
+		const asks = [JSON.stringify({ request: { question: view.ask, choices: view.choices.map((c) => ({ key: c.key, label: c.label, ...(c.effect ? { effect: c.effect } : {}) })) } }), JSON.stringify({ request }), JSON.stringify({ request, item: data.item })];
+		const long = [view.ask, view.choices.map((c) => c.label + (c.effect ?? "")).join("")].some((text) => Array.from(text).length > COUNCIL_QUESTION_MAX);
+		const word = pointsElsewhere(view) ? "elsewhere" : inAnotherLanguage(view) ? "language" : view.kind !== "roadmap" && leansOnItem(view) ? "leans" : changesRules(view, item) ? "rules" : long ? "long" : view.images > 0 ? "images" : alone ? (asks.every((ask) => Buffer.byteLength(ask) <= COUNCIL_CLASS_MAX_BYTES) ? "whole" : "cut") : item === null || item.unread ? "unread" : item.asOfNow ? "as-of-now" : item.changed ? "changed" : item.since > 0 ? "commented" : !whole || asks.some((ask) => Buffer.byteLength(ask) > COUNCIL_CLASS_MAX_BYTES) ? "cut" : itemSays();
+		return { word, asks: word === "whole" ? asks : null };
+	};
+	if (view.questions) {
+		// Each question by itself, with what the set says beside it: one that is harmless must not make the class of the one next to it.
+		const { questions: _all, ...beside } = request;
+		const rows = view.questions.map((q, i) => (q.vote ? classable(questionView(view, q), { ...beside, ...request.questions[i] }) : { word: null, asks: null }));
+		read.questions = rows.map((row) => row.word);
+		read.classed = rows.map((row) => row.word).find((word) => word !== null && word !== "whole") ?? "whole";
+		return { data, earlier, asks: rows.map((row) => row.asks), read };
+	}
+	const { word, asks } = classable(view, request);
+	read.classed = word;
+	return { data, earlier, asks, read };
 }
 /** How many of the project's files the members were handed any text of: with none, they know nothing of the project but its name. */
 export const filesShown = (data) => data.project.files.filter((file) => typeof file.text === "string" && file.text.trim() !== "").length;

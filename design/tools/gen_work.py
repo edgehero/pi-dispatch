@@ -1586,6 +1586,7 @@ def task_states(id_="p-wt-states"):
                    btn("Choose how it ends", "", "chev-r")),
         state_tile("decide", "The same findings again", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it asks how the task should end (#1310). What it found is under the question.",
                    btn("Choose how it ends", "", "chev-r")),
+        state_tile("todo", "A test for a person", "web#521: a test for a person, asked with a To do; the merge is yours, also once it is done. On a card: a test for a person, reported, or a test for a person, nobody asked.", ""),
         state_tile("decide", "Its last round is over", "web#521: 1 finding is left on PR #529. Merge it on GitHub, or close the task. Nothing goes back to pi, and it does not ask again.", btn("Close this task", "")),
         state_tile("ready", "Merges as it is", "web#521: what its last review left became issues of their own. You merge it on GitHub.", ""),
         state_tile(None, "Closing", "pi-dispatch closes its pull request and its issue at the next look, without merging, with one comment that says so.", ""),
@@ -2264,13 +2265,13 @@ README = {
 """,
 "WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. What a council settles by itself came with #1241. Where its rounds ended the page asks once how the task should end (#1568, WorkQuestions). Beside a follow-up's state a person has Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. Where it is stands first, in five steps, in place of the line about its lane (#1568, WorkChain). What a council settles by itself came with #1241. Where its rounds ended the page asks once how the task should end (#1568, WorkQuestions). Beside a follow-up's state a person has Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 
 | Page | Panels | When |
 |---|---|---|
-| A task, `/tasks/:item` | `p-wt-props`, `p-wt-story` | always, in every lane |
+| A task, `/tasks/:item` | `p-wtc-chain` (WorkChain), `p-wt-props`, `p-wt-story` | always, in every lane; no steps for a task on a folder |
 | | `p-wt-ask` | while it needs you: a question with its choices, a drafted answer, or an approval |
 | | `p-wt-parts`, `p-wt-journey` | while it needs you, under the request |
 | The same page in another state | `p-wt-approval`, `p-wt-draft`, `p-wt-cannot` | each is what `p-wt-ask` draws for an approval, for a question the answer rule drafted, and for one this console cannot answer |

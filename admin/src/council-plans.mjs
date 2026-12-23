@@ -124,7 +124,7 @@ function planCouncil({ id, paths, env, fs, change, drawn, narrowsOnly = null, li
   const priced = on && (!was || moved.changes.some((c) => ["members", "rounds", "maxCostUsd", "decisionModel"].includes(c.field)));
   const noStart = councilNoStart(after, cost);
   const effects = { stops: was && !on, restarts: was && on && another(before, after), moved: was, undecides };
-  const costs = priced ? councilCostLines(cost, { starts: noStart === null }) : [];
+  const costs = priced ? councilCostLines(cost, { starts: noStart === null, set: councilCostOf(after, { ...models, questions: 5 }) }) : [];
   const lines = [
     ...councilChangeLines(moved, { starts: noStart === null }),
     ...councilIdleLines(after, { classifies: classifiesOf(after.decisionModel, models), starts: noStart === null }),

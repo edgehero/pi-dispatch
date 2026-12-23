@@ -11,18 +11,21 @@ import { removeQueuedJob, requestCancel } from "../src/cancel-state.mjs";
 import { makeProcessor } from "../src/index.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
 import { parseConnection } from "../src/connection.mjs";
+import { makeQueue, enqueueForgeJob } from "../src/queue.mjs";
+import { randomUUID } from "node:crypto";
+import { Worker } from "bullmq";
 import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES, COUNCIL_UNASKED } from "../src/council-count.mjs";
 import { commentTriggerOf, councilNoWords, councilRepliers, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
 import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
 import { makeCouncilStop } from "../src/council-overrule.mjs";
 import { questionKeys } from "../src/question-record.mjs";
-import { questionSetText } from "../src/request-contract.mjs";
 import { makeQuestionRuntime } from "../src/question-runtime.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { entriesAsWritten, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { reloadTriggers } from "../../receiver/src/config.mjs";
 import { filter } from "../../receiver/src/filter.mjs";
+import { COUNCIL_LATE_COMMENT } from "../src/comment-tables.mjs";
 import { askOf, councilSettledComment } from "../src/council-settle.mjs";
 import { readCouncilStatus } from "../src/council-status.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
@@ -187,7 +190,7 @@ const pairs = (list) => Array.from({ length: list.length / 2 }, (_, i) => [list[
 
 test("raises and questions share an item's three, a project has ten in any 24 hours by Valkey's own clock, and twenty at once take no more than there is room for", { skip }, async () => {
 	const w = await decideWorld("question");
-	const take = (over) => w.store.takeSettle({ id: hex(JSON.stringify(over)), project: "api", item: "github:acme/api#1", ask: "x", ...over });
+	const take = (over) => w.store.takeSettle({ id: hex(JSON.stringify(over)), project: "api", item: "github:acme/api#1", asks: [over?.ask ?? "x"], ...over });
 	assert.deepEqual([await take({ ask: "a" }), await take({ ask: "b" }), await take({ ask: "a" }), await take({ ask: "c", item: "github:Acme/API#1" }), await take({ ask: "d" })], ["ok", "ok", "before", "ok", "item-full"], "an item by any spelling");
 	const got = await Promise.all(Array.from({ length: 20 }, (_, i) => take({ ask: `many ${i}`, item: `github:acme/api#${i + 10}` })));
 	assert.equal(got.filter((one) => one === "ok").length, COUNCIL_SETTLES.project - 3);
@@ -206,7 +209,7 @@ test("raises and questions share an item's three, a project has ten in any 24 ho
 	// Through a settle: the day's ten are gone, and the request is its person's with that word on its record.
 	const full = await decideWorld("approval");
 	assert.equal(await full.store.settledLately("api"), 0);
-	for (let i = 0; i < 10; i++) await full.store.takeSettle({ id: hex(`f${i}`), project: "api", item: `github:acme/x#${i}`, ask: `f${i}` });
+	for (let i = 0; i < 10; i++) await full.store.takeSettle({ id: hex(`f${i}`), project: "api", item: `github:acme/x#${i}`, asks: [`f${i}`] });
 	assert.equal((await full.decide()).collected.why, "kept-day-full");
 	assert.equal(await full.store.settledLately("api"), 10);
 	assert.equal(await full.by(), null);
@@ -277,7 +280,7 @@ test("Valkey's data went back: every switch closes, the day counts as spent, and
 	w.saw = lost;
 	assert.equal((await w.decide()).collected.why, "kept-restored");
 	assert.deepEqual([await w.by(), (await w.held()).on, (await w.held()).ended.why, (await w.switches.writes()).slice(0, 2)], [null, false, "restored", [w.saw, lost]]);
-	assert.equal(await w.store.takeSettle({ id: hex("z"), project: "web", item: "github:acme/web#1", ask: "z" }), "day-full", "in every project");
+	assert.equal(await w.store.takeSettle({ id: hex("z"), project: "web", item: "github:acme/web#1", asks: ["z"] }), "day-full", "in every project");
 	await w.runtime.tick();
 	assert.deepEqual(w.audit.filter((row) => row.action === "council-back-to-shadow").map((row) => row.why), ["restored"]);
 	const blind = await decideWorld("question");
@@ -662,26 +665,6 @@ test("what is always a person's is never settled, whatever a deciding council vo
 	}
 });
 
-test("a set of questions is a person's whole: no deciding council is asked about one, and a question that holds one by the time it is settled stays open (issues #1241, #1566)", { skip }, async () => {
-	const questions = [{ key: "limit", name: "Limit", question: "Per API key, or per account?", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], suggested: "per-key" }, { key: "start", name: "Start", question: "When does it start?" }];
-	const w = await decideWorld("question");
-	const before = await redis.keys(`${w.prefix}r:*`);
-	const got = await w.questions.publish({ kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", key: "export", cue: "decision", options: "free-text", mode: "fresh", runId: `gh-set-${more}`, at: NOW - 5000, text: questionSetText(questions), request: { questions }, triggerIndex: 2, configDigest: hex("trigger"), continueJob: { kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-9", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs" });
-	assert.equal(got.ok, true, JSON.stringify(got));
-	assert.deepEqual((await w.questions.read(got.record.id)).record.request.questions, questions, "stored as a set");
-	w.id = got.record.id;
-	assert.equal(await w.ask(), null);
-	assert.deepEqual([await redis.keys(`${w.prefix}r:*`), w.jobs.size, w.runs.size, w.comments, await w.by()], [before, 0, 0, [], null], "no record, no job, no vote, no run and no comment");
-	// Whatever such a record calls itself, no vote on one choice settles it: not one that turned into a set while the members voted, nor at the write itself.
-	for (const moment of ["beforeRead", "beforeWrite"]) {
-		const late = await decideWorld("question");
-		const key = `${late.prefix}q:${late.id}`;
-		late[moment] = async () => { const raw = JSON.parse(await redis.get(key)); await redis.set(key, JSON.stringify({ ...raw, request: { ...raw.request, questions } })); };
-		await late.decide();
-		assert.deepEqual([await late.by(), late.runs.size, late.comments], [null, 0, []], moment);
-	}
-});
-
 test("a council's run that ends before its container started gives the question back with the council's record, whoever saw it end, and one that started never does", { skip }, async () => {
 	const runtimeOf = (w, said, over = {}) => makeQuestionRuntime({ store: w.questions, checkPolicy: () => ({ ok: true }), now: () => w.clock.at, enqueueContinuation: async () => ({}), councilBack: (asked) => w.runtime.giveBack(asked), comment: async (_job, text) => { said.push(text); }, ...over });
 	for (const how of ["refused", "failed", "swept"]) {
@@ -815,7 +798,7 @@ test("the one comment: the choice with its label, as text no forge reads anythin
 /** The real pickup over the council of `w`: `limits` as the limits file has them, the container held open until `release`. */
 function pickup(w, { limits = [], councilRuntime = w.runtime } = {}) {
 	const seen = { started: [], texts: [], records: [], reserved: 0 };
-	const releases = [];
+	const releases = [], onStart = [];
 	const processor = makeProcessor({
 		redis: { incr: async () => ++seen.reserved, decr: async () => 0, expire: async () => {} },
 		cancelJob: () => {}, stopContainer: () => {}, applyConcurrency: () => {}, pauseUntil: () => null,
@@ -823,14 +806,17 @@ function pickup(w, { limits = [], councilRuntime = w.runtime } = {}) {
 		scopedLimits: () => parseScopedLimits(JSON.stringify({ version: 1, limits }), "limits.json"), inFlight: makeInFlight(), now: () => NOW, recordRun: (row) => seen.records.push(row), timeoutMs: 100_000,
 		deps: {
 			councilRuntime, mintToken: async () => "tok", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j" }),
-			runContainer: async (ctx) => { seen.started.push(ctx); await new Promise((resolve) => releases.push(resolve)); return { code: 0, aborted: false, turns: 1 }; },
+			runContainer: async (ctx) => { seen.started.push(ctx); await new Promise((resolve) => { releases.push(resolve); onStart.pop()?.(); }); return { code: 0, aborted: false, turns: 1 }; },
 			cleanup: async () => {}, comment: async (_job, text) => { seen.texts.push(text); }, log: () => {},
 		},
 	});
-	const take = async (id, data) => {
+	// `started`: a job that starts a run is told as that, where its container would hold the test open.
+	const take = async (id, data, { started = false } = {}) => {
 		const moved = [];
 		try {
-			return { result: await processor({ id, name: data.kind, attemptsMade: 0, opts: { attempts: 2 }, timestamp: NOW, data, moveToDelayed: async (until) => moved.push(until) }, "tok", new AbortController().signal), moved };
+			const done = processor({ id, name: data.kind, attemptsMade: 0, opts: { attempts: 2 }, timestamp: NOW, data, moveToDelayed: async (until) => moved.push(until) }, "tok", new AbortController().signal);
+			if (started) onStart.push((ctx) => releases.pop()?.(ctx));
+			return { result: await done, moved };
 		} catch (error) {
 			return { error: error.name, moved };
 		}
@@ -867,6 +853,74 @@ test("a person's no is judged before every gate of the pickup: behind the counci
 		assert.deepEqual(p.seen.records.slice(-1).map((row) => [row.reason ?? row.result?.reason]), [["council-decided"]], "each has its record");
 		p.release();
 		await works;
+	}
+});
+
+/** A queue of its own on the suite's Valkey, and a worker that ends its jobs by hand. */
+async function ownQueue(t) {
+	const connection = parseConnection(url);
+	const queue = makeQueue(connection, { name: `pi-jobs-said-${randomUUID()}` });
+	const worker = new Worker(queue.name, async () => {}, { connection, autorun: false });
+	t.after(async () => { await worker.close(); await queue.obliterate({ force: true }); await queue.close(); });
+	return { queue, end: async (result) => { const token = randomUUID(); const job = await worker.getNextJob(token, { block: false }); await job.moveToCompleted(result, token, false); } };
+}
+
+test("a no is a job of its own beside a request that waits in the item's window, or ended inside it, and one delivery of it is one job and one miss (issue #1241)", { skip }, async (t) => {
+	for (const [kind, no] of KINDS.flatMap((kind) => [[kind, kind === "approval" ? "/decline" : "/choose per-account"]])) for (const ended of [false, true]) {
+		const what = `${kind} ${ended}`;
+		const { queue, end } = await ownQueue(t);
+		const w = await decideWorld(kind, { live: true });
+		await w.decide();
+		assert.equal(await w.by(), "council", what);
+		const send = async (body) => { const { job } = received(w, {}, `@pi ${body}`).got; return { job, got: await enqueueForgeJob(queue, "github", job) }; };
+		const first = await send("also look at the tests");
+		if (ended) await end({ outcome: "completed" });
+		// What asks for a run joins the one there is, as it always did: other words, and a key the settled request never had.
+		for (const body of ["and the docs", "/choose something-else"]) assert.deepEqual([(await send(body)).got].map((r) => [r.deduplicated, r.survivingJobId]), [[true, first.got.jobId]], `${what} ${body}`);
+		const { job, got } = await send(no);
+		assert.deepEqual(got, { jobId: got.jobId, deduplicated: false }, what);
+		assert.deepEqual(await enqueueForgeJob(queue, "github", job), got, "the same delivery again");
+		const waiting = (await queue.getJobs(["waiting"])).map((row) => row.id).sort();
+		assert.deepEqual(waiting, [...(ended ? [] : [first.got.jobId]), got.jobId].sort(), what);
+		const { data } = await queue.getJob(got.jobId);
+		assert.equal(data.dataVersion, 28, "a worker that knows of no council leaves it to one that does");
+		const p = pickup(w);
+		for (let i = 0; i < 2; i++) assert.equal((await p.take(got.jobId, data)).result.reason, "council-overruled", what);
+		assert.deepEqual([w.stopped.length, await misses(w), p.seen.started.length], [1, 1, 0], what);
+	}
+});
+
+test("several such words that are no answer any more by their pickup start no run: each ends with a reason and says so, whether something waits by then or the council's record is gone (issue #1241)", { skip }, async (t) => {
+	for (const how of ["the run asked something new", "what was settled is gone", "the worker asks no councils"]) {
+		const { queue } = await ownQueue(t);
+		const w = await decideWorld("question", { live: true });
+		await w.decide();
+		const jobs = [];
+		for (let i = 0; i < 4; i++) jobs.push(await enqueueForgeJob(queue, "github", received(w, {}, "@pi /choose per-account").got.job));
+		assert.deepEqual([jobs.map((r) => r.deduplicated), new Set(jobs.map((r) => r.jobId)).size], [[false, false, false, false], 4], how);
+		if (how === "the run asked something new") await w.askAgain({ key: "limits-2", text: "And for the old keys?" });
+		const p = pickup(w, how === "the run asked something new" ? {} : { councilRuntime: how === "what was settled is gone" ? { personSays: async () => null } : null });
+		for (const { jobId } of jobs) {
+			const { data } = await queue.getJob(jobId);
+			assert.deepEqual([data.councilWord, data.dataVersion], [true, 28]);
+			const got = await p.take(jobId, data, { started: true });
+			assert.deepEqual([got.result?.outcome, got.result?.reason, got.result?.budgetReserved], ["policy", "council-word-late", false], how);
+		}
+		assert.deepEqual([p.seen.started, p.seen.reserved, p.seen.records.length, await misses(w), w.stopped.length], [[], 0, 4, 0, 0], how);
+		assert.deepEqual([...new Set(p.seen.texts)], [COUNCIL_LATE_COMMENT], how);
+		if (how === "the run asked something new") assert.equal((await w.runtime.personSays({ job: (await queue.getJob(jobs[0].jobId)).data })), null, "and the new question is still open");
+	}
+});
+
+test("a bare word where no council settled anything, or where something waits for it, keeps the window as it was (issue #1241)", { skip }, async (t) => {
+	for (const how of ["nothing was settled", "another item", "a question waits", "a bot's or nobody's"]) {
+		const { queue } = await ownQueue(t);
+		const w = await decideWorld("question", { live: true });
+		if (how !== "nothing was settled") await w.decide();
+		if (how === "a question waits") await w.askAgain({ key: "limits-2", text: "And for the old keys?" });
+		const send = async (body) => { const { job } = received(w, {}, `@pi ${body}`).got; return enqueueForgeJob(queue, "github", { ...job, ...(how === "another item" ? { target: { ...job.target, number: 9 } } : {}), ...(how.startsWith("a bot") ? { trigger: { ...job.trigger, sender: { id: null } } } : {}) }); };
+		const first = await send("also look at the tests");
+		for (const body of ["/choose per-account", "/choose per-key", "/approve", "/decline no"]) assert.deepEqual([await send(body)].map((r) => [r.deduplicated, r.survivingJobId, r.survivor]), [[true, first.jobId, "live"]], `${how} ${body}`);
 	}
 });
 

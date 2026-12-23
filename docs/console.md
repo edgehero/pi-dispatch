@@ -1811,6 +1811,8 @@ first run ended, while the lanes could not be read and after the task left the b
 no task, so they have none. Its head names the title and who opened it (an operator's, and for now GitHub's and Forgejo's:
 [work](work.md)), the project, the reference and how long pi has been on it, with **Open on GitHub** (or its forge) and, while its run takes a message, **Message pi**.
 
+**Where it is** stands first, in [five steps](#where-a-task-is).
+
 **Needs you** is [the Needs you item](#the-needs-you-item) in full: the ask, quoted, with the run that asked; In short;
 why it came to you; the gate and what it allows, for an approval; what pi suggests and what would change its mind; what it
 blocks; what the run spent of its limit. Each part pi wrote ends with "the agent". Under it one form holds every way to
@@ -1823,7 +1825,7 @@ answer, and a box for your own words shows once you pick its row:
 - **An approval**: **Approve** with the limit it gives the one run that goes on, **Decline** with a reason if you want to
   give one, each choice the request named, and **Ask a question back**. The last two and Decline approve nothing.
 - **A question asked without a conversation** ([questions](questions.md)): the same, each starting a new run of the flow
-  that asked. A choice question of this kind takes one of its choices and nothing else.
+  that asked.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
 **The line under a question** says where the sandbox that asked is, on an automation that [lets it wait](questions.md#a-sandbox-that-waits)
@@ -1864,9 +1866,9 @@ forge says which run takes it.
 **The rest of the page.** Its other states are lines at the top, each only while it holds: its issue closed while pi
 works (with Cancel the attempt) or before it started, that a council settled what pi asked without asking you (while the run that goes on by it works), where its follow-ups stand
 ([below](#a-task-whose-follow-ups-stopped)), checks that failed or a pull request that no longer merges while it waits, and what
-could not be read, which is never drawn as nothing. While pi works it shows the
+could not be read, which is never drawn as nothing. While pi works, **Where it is** names the
 step it is on ("Step 3 of 5: Change
-the code") and the whole list, done, now and next; while it waits, what it waits for and Start now or Cancel. **Story** is
+the code") and a card has the whole list, done, now and next; while it waits, it says what it waits for, with Start now or Cancel. **Story** is
 what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it, and what a council settled by itself and a person's no to that. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
 waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
 goes, and the six steps an answer travels, as they are for this request.
@@ -1875,6 +1877,28 @@ A viewer sees the same page without the title, pi's words, the choices and any b
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
 the story's times, the facts, and the steps a skill declares by name. On a read-only console an operator reads the ask and what
 was drafted, and the page says the choices are made on a console that takes changes.
+
+### Where a task is
+
+The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card). One of them is where it stands now.
+
+| Step | What happens there | When it is dashed |
+|---|---|---|
+| Build | pi changes the code. Each time it goes back here is one [round](follow-ups.md#what-counts-as-a-round) | never |
+| Test | the checks of the repository, on the newest commit | the repository has none |
+| Review | a second agent reads the change and judges it by [Done means](#when-a-task-is-done) | its automation has no review |
+| You | only what a person must decide: a protected file, an approval, how the task should end | nothing is yours to decide |
+| Merge | you merge on the forge, or its [merge grant](merge-grant.md) does | it was closed, or it has no pull request |
+
+- A failed check, a rejected review and a pull request that does not merge send the task back to Build, never to you, while it has rounds left.
+- A question stands at the step it came from, and uses no round. A [test only a person can do](follow-ups.md#a-test-nobody-ran) stands at Review, also while you hold it until a day.
+- What pi-dispatch could not read says **not known**. A step that was not looked at is never drawn as done.
+
+One sentence under the steps says what the task waits for or why it came back, with what it cost so far and the task's limit where it has one: "It came back
+once. The reviewer found 3 things, and pi went back for them in round 1 of 3." **Why it came back** lists the rounds, each with what it cost. An operator reads
+there what each review found, where that is still kept. A viewer reads the same steps, counts and amounts, and no finding.
+
+What it needs from you stands right under this card. The board keeps its lanes. A task [on a folder](#on-a-folder) has no steps, since it has no pull request.
 
 ### A set of questions on its task
 
@@ -1894,11 +1918,15 @@ is one item that needs you, called "3 questions" wherever it stands. Home and Ne
 - **Submit** lists every answer with **Change** beside it. **Send 3 answers** opens the preview with the whole text under the
   form. One Confirm sends them as one answer, in one audit row, and starts one run.
 
+Where the project has a [council](council.md#a-set-of-questions), what its members chose stands under each question ("The council: 3 of 3 chose Per API key"), or why it has no
+vote. It picks nothing and counts as no answer. A flagged set shows none of it.
+
 A question without a suggestion says **Yours to decide** and has nothing picked. A suggestion is picked as the page opens and
 counts only once you use it, so nothing is sent that you did not press. An update of the page waits while a set is half
 answered; reloading it drops the answers you had given. A set of one question has no tabs: its choices, and **Send answer**.
 
-A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
+A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked, and a run's page which set of the task's it asked: a
+task that asks in rounds shows there. A viewer
 reads how many questions wait and none of their words.
 
 ### When a task is done
@@ -1921,8 +1949,11 @@ Under what a task needs or does now, its page lists every answer that [stands](q
 again unless it says what changed since. Such a question comes with **What changed** as the first of its facts, or under its question in a
 set. More than eight answers, and an answer over 280 characters, are folded.
 
+Where the task's project keeps answers for [all its tasks](questions.md#an-answer-for-the-whole-project), one line under the list says how
+many hold here too and leads to them.
+
 **Let pi ask again** takes one answer off the list. It opens a preview, costs nothing and starts nothing: the next run may ask the
-question, and a run that works now keeps the answers it started with. There is no undo; your next answer settles it again. A viewer
+question, and a run that works now keeps the answers it started with. Where the project keeps the same answer, the preview says that its runs still get it. There is no undo; your next answer settles it again. A viewer
 reads how many answers stand, and none of their words. A read-only console shows the list without the button.
 
 ### A To do on its task
@@ -1992,7 +2023,7 @@ the review found. Below that the ways it can end stand as in any set of question
 
 - **One last round**: one paid follow-up for what is left and nothing else.
 - **Make it smaller**: one paid follow-up that takes what is left out of the change.
-- **Merge it now**: what the review left becomes issues, and you merge on the forge. It says so where pi-dispatch advises against it:
+- **Merge it now**: what the review left becomes issues, and so does a test only a person can do that nobody did yet, and you merge on the forge. It says so where pi-dispatch advises against it:
   checks that fail, or a finding about security or safety.
 - **Type your own**: a box with what the task [is done by](#when-a-task-is-done), to change. Your lines replace it, and pi gets one last round to
   make them true.
@@ -3357,6 +3388,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
 | A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
+| A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
@@ -5356,6 +5388,15 @@ otherwise: today its [follow-ups](follow-ups.md) (issue #1309). Turning the swit
 back on previews first: which triggers send them on the project's forges, and what each may cost. It is kept in projects.json
 (`followUps: false`), and a fleet whose hosts keep their own copies needs it on each. A viewer reads its state.
 
+### What is settled for a project
+
+**Settled for the whole project**, under what the project opts out of, lists the answers a person kept for
+[all its tasks](questions.md#an-answer-for-the-whole-project) (issue #1568), the newest first: what was asked, when and on which task it was
+answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. A viewer reads how many
+there are, and none of their words. Where they could not be read the card says so.
+
+### What a project's runs load
+
 **What its runs load**, first in the main column, reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or
 "not known" where no run's job image says); Members, under it,
@@ -5459,6 +5500,8 @@ council came to, what a person then chose and what it cost. Choose one to read i
   it chose that is folded under the table, and so is what each member said the request is before anybody voted: what it asks to allow, the language,
   and how many things it leans on were found.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
+- **Of [a set of questions](council.md#a-set-of-questions)** the votes stand in one table, a column for each question, with the reasons under each. The count says of each condition how every question stands, and
+  the page names the question that made the set yours. A viewer reads "Question 2" and never what it is called.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
   before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
   [Settings](council.md#change-it-in-the-console). The issue's text is gone once a council ended.

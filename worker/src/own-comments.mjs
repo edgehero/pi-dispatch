@@ -32,11 +32,14 @@ const ENTITY = Object.freeze({ "&nbsp;": " ", "&#39;": "'", "&apos;": "'", "&quo
 const wordsOf = (text) => String(text ?? "").replace(MARKER, " ").replace(TAG, " ").replace(/&(?:nbsp|#39|apos|quot|lt|gt|amp);/g, (entity) => ENTITY[entity]).replace(/\s+/g, " ").trim();
 
 const stringsOf = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(stringsOf) : []);
+/** What an older release wrote where this one says something else: the opening comment of a choice question took its choices alone until issue #1566. */
+const OLDER = ["This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual."];
 let fixed = null;
 /** Every whole sentence the tables hold, and the reason catalog's, which a refusal nobody else explained is told in (refusal-net.mjs). Made once, on the first ask. */
 const fixedWords = () => (fixed ??= new Set([
 	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => [tables.questionOpenComment(options, { unsaved: true }), tables.questionOpenComment(options, { waits: true })]).flat(),
 	...[{}, { unsaved: true }, { waits: true }].map((how) => tables.questionOpenComment("free-text", { ...how, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
+	...OLDER, ...OLDER.map((text) => `${text} ${tables.QUESTION_UNSAVED_COMMENT}`),
 	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
 ].map(wordsOf).filter((text) => text.includes(" "))));
 
@@ -86,6 +89,10 @@ export const OWN_SHAPES = Object.freeze([
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
+	// The same of a set of questions (issue #1566), settled whole.
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
 	"The council of project {} had settled this request: {}. Nothing starts again.",
 	"The council of project {} had settled this request: {}. A person had overruled it before, so nothing more stops.",
 	"The council of project {} had settled this request: {}. Your no counts against it, and its run stops.",

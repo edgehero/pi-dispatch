@@ -53,7 +53,7 @@ import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { cancellable, hrefTo } from "./overview.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
-import { councilHref, saidNoText, sayNoText } from "../council-part.mjs";
+import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -71,7 +71,7 @@ import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { REVIEW_WORDS, findingsCount, foundBody, rejectionWent, reviewOfAutomation, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
+import { REVIEW_WORDS, askedSaid, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord, yoursCount } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
@@ -875,6 +875,9 @@ export function runQuestion(view) {
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
   const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
+  // Issue #1566: of a set, which one it was of all this task asked under that name: each is another round for a person.
+  const set = asked.role === "ask" && record?.request?.questions !== undefined && Number.isSafeInteger(asked.generation) && Number.isSafeInteger(q?.generation) && q.generation >= asked.generation;
+  const sets = set ? html`<p class="card__sub">${plural(record.request.questions, "question")} at once: set ${count(asked.generation)} of ${count(q.generation)} this task has asked so far.</p>` : null;
   const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
   const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
@@ -889,7 +892,7 @@ export function runQuestion(view) {
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
   const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) })}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
+  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${sets}${asks}${role}${where}${text}${choices}${told}${stop}`);
 }
 
 /**
@@ -1461,7 +1464,7 @@ function letGoOnBy(view) {
   if (r && r.startedBy !== "council") return null;
   const c = view.data?.runCouncil ?? null;
   if (c === null) return r ? "its project's council: no person answered" : null;
-  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose <span class="code">${c.would ?? "-"}</span>, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
+  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose ${choiceHtml(c) ?? "the same"}, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
 }
 
 /** The same at the top of the page of a run that waits or works, which is while a no still stops something, with how a person says it. */
@@ -1470,7 +1473,7 @@ function letGoOnHtml(view) {
   if (recordOf(view) || c === null) return null;
   if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
   const n = c.members.length;
-  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose <span class="code">${c.would ?? "-"}</span>. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose ${choiceHtml(c) ?? "the same"}. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
 }
 
 export function runSummary(view) {
@@ -1884,17 +1887,23 @@ export function runReview(view) {
   const state = (mark, title, text, acts = null) => states.push(html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${acts}</div></article>`);
   if (v.verdict === null) state(ui.mark("fix"), REVIEW_WORDS.notReviewedTitle, `${capitalised(VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back")}. ${REVIEW_WORDS.notReviewed}`);
   else if (n === null) state(ui.mark(), REVIEW_WORDS.olderTitle, `${capitalised(verdictWord(v))}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}`);
-  else if (n === 0 && v.verdict === "reject") state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
+  else if (n === 0 && v.verdict === "reject" && !(v.yours > 0)) state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
   if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: round ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, round ${went.try} of ${went.of}.`);
   else if (went?.word === "twice") {
     // Issue #1568: how the task ends is asked on its own page, once, with everything that is left.
     const acts = operator && canAct(view) && followUpAsksEnd(r.followUps) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("task", { item: r.item })}#p-wt-ask`, kind: ["sm"], icon: "chev-r", label: END_WORDS.choose })}</div>` : null;
     state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
+  // Issue #1573: a rejection that goes nowhere says why, and a test only a person can do says whether that person was asked.
+  // A review that another came after says what it asked itself: where the task went since is the newer one's to say.
+  const newest = (Array.isArray(r.verdicts) ? r.verdicts : []).at(-1) === v;
+  const stays = newest ? rejectionStays(v, r.followUps, t) : null;
+  if (stays !== null) state(ui.mark("fix"), REVIEW_WORDS.staysTitle, `${capitalised([...testsSaid({ missing: v.missing }), stays].join("; "))}. ${REVIEW_WORDS.stays}`);
+  if (v.yours > 0) state(ui.mark("todo"), capitalised(yoursCount(v)), `${capitalised(askedSaid(v, newest ? r.followUps ?? null : undefined).replace(/^(?:and|but) /, ""))}.`);
   // Each a state of its own across the card, not the card's grid of other tasks' states.
-  const lines = states.length === 0 ? null : states;
+  const lines = states.length === 0 ? null : states.length === 1 ? states : html`<div class="wf-stack">${states}</div>`;
   // A viewer reads the word and how many, never a key or a line (the card's As a viewer).
-  const found = n === null || n === 0 ? null : operator ? html`<h3 class="wf-h3">${REVIEW_WORDS.found} · ${count(n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${findingsCount(n)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
+  const found = n === null || n + (v.yours ?? 0) === 0 ? null : operator ? html`<h3 class="wf-h3">${n === 0 ? REVIEW_WORDS.yoursFound : REVIEW_WORDS.found} · ${count(n === 0 ? v.yours : n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${foundCount(v)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
   // Under a grant the review is the grant's too, which its Merging tab draws.
   const merging = Number.isSafeInteger(t?.index) ? hrefOf("trigger-merging", { index: t.index }) : null;
   const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant} ${merging === null ? "merge grant" : html`<a class="link" href="${merging}">merge grant</a>`}.` : null}</p>`;
