@@ -29,6 +29,7 @@ import { drainForRetire, finishRetire, launchFinish, makeRetire, retireAtStart }
 import { hostQueueName, makeQueue } from "./queue.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLockNamingStale } from "./setup-lock.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
+import { deploymentValkeyContext } from "./valkey-endpoint.mjs";
 
 const COMMAND_MS = 15_000;
 const runner = (spawnFn, env) => (bin, args) => runWithInput((b, a, opts) => spawnFn(b, a, { ...opts, env }), bin, args, "", { timeoutMs: COMMAND_MS });
@@ -168,9 +169,14 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 	const { runService, serviceUnitState } = await service();
 	const serviceDeps = { env: shellEnv, cwd: dir, platform, euid: uid, home, ...(moduleDir ? { moduleDir } : {}) };
 	const state = () => serviceUnitState({ which: "worker", platform, home, euid: uid, env: shellEnv });
-	const redis = makeRedisClient(env.VALKEY_URL, { failFast: true });
-	const open = (name) => makeQueue(parseConnection(env.VALKEY_URL, { failFast: true }), { name, metaWrite: false });
+	const context = deploymentValkeyContext({ env: shellEnv, cwd: dir, platform });
+	const redis = makeRedisClient(env.VALKEY_URL, { failFast: true, lazyConnect: true, context });
+	const open = (name) => makeQueue(parseConnection(env.VALKEY_URL, { failFast: true, context }), { name, metaWrite: false });
+	redis.on?.("error", () => {}); // said once below, by its code
 	try {
+		// Nothing goes, the worker's service least of all, while Valkey does not take this run's word.
+		await redis.connect();
+		await redis.ping();
 		// Not into a journal the worker still writes: it waits for its jobs, and this run then does nothing.
 		const fresh = readJournal(dir, { fs }).journal;
 		if (fresh && (fresh.op === "rename" || fresh.drained || !(await state()).running)) writeJournal(dir, { ...fresh, lock: locked.text }, { fs });
@@ -194,7 +200,7 @@ export async function runMachineFinish({ env, shellEnv = env, dir = process.cwd(
 		out(got.ok ? `${journal.host} is retired. Its folder, its images and its logs are left where they are.\n` : "Not all of it is done. Run pi-dispatch machine finish again to go on.\n");
 		return got.ok ? 0 : 1;
 	} catch (error) {
-		out(`It stopped: ${typeof error?.code === "string" ? error.code : "Valkey did not answer"}. Run pi-dispatch machine finish again to go on.\n`);
+		out(`It stopped: ${/^(NOAUTH|WRONGPASS|NOPERM)/.exec(String(error?.message))?.[1] ?? (typeof error?.code === "string" ? error.code : "Valkey did not answer")}. Run pi-dispatch machine finish again to go on.\n`);
 		return 1;
 	} finally {
 		redis.disconnect?.();

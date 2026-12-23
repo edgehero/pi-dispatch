@@ -13,6 +13,7 @@ import { drainForRetire, finishRetire, makeRetire, retireAtStart, retireGone } f
 import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 import { killedAfter } from "./helpers/killed-after.mjs";
+import { runMachineFinish } from "../src/machine-wiring.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361 (INT-HOST-REQUESTS `retire`, DES-MACHINE-LEAVES-NOTHING-UNREAD): on a real Valkey, killed at every step.
@@ -240,4 +241,18 @@ test("a machine that went away: only while its row is gone, its jobs moved, noth
 	assert.equal((await readRetired(redis, m.host)).from, "console");
 	assert.equal((await retireGone({ redis, host: m.host, jobs: "move", by: "alice", open, now: () => at })).state, "applied");
 	await redis.del(hostRetiredKey(m.host));
+});
+
+test("the named command goes the whole way over the real Valkey, by the deployment's own .env", { skip }, async () => {
+	const m = await machine({ jobs: ["a"] });
+	writeJournal(m.dir, journalOf(m, { jobs: "move", drained: true }));
+	const out = [], ran = [];
+	const service = async () => ({ serviceUnitState: async () => ({ installed: ran.length === 0, running: ran.length === 0 }), runService: async (argv, deps) => { ran.push([argv[0], deps.keepValkey]); return 0; } });
+	const none = (bin) => { throw Object.assign(new Error(bin), { code: "ENOENT" }); };
+	const code = await runMachineFinish({ env: { VALKEY_URL: url.replace("127.0.0.1", "lab.invalid"), PI_WORKER_NAME: m.host }, dir: m.dir, home: m.dir, backends: ["local"], spawnFn: none, service, out: (t) => out.push(t) });
+	assert.deepEqual([code, ran], [1, []], "a Valkey that is not reached: the worker's service stays");
+	assert.equal(readJournal(m.dir).journal.op, "retire");
+	const here = await runMachineFinish({ env: { VALKEY_URL: url, PI_WORKER_NAME: m.host }, dir: m.dir, home: m.dir, backends: ["local"], spawnFn: none, service, out: (t) => out.push(t) });
+	assert.deepEqual([here, ran, out.at(-1)], [1, [], "This machine holds Valkey, so it is not retired.\n"], "it was reached and asked: the connection stood before the first word");
+	await m.own.close();
 });

@@ -27389,7 +27389,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   worker's log and `pi-dispatch machine finish` say which file is in the way.
 - **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
   keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
-  ended. Each step may run twice.
+  ended. Each step may run twice. That run sends the `.env`'s password to the `.env`'s own Valkey, which is another machine's
+  (`deploymentValkeyContext`), and removes nothing until that Valkey has answered it.
 - **Valkey is never touched**: neither starts on the machine that holds it, and the worker's service is removed with `keepValkey`, since `pi-dispatch
   service uninstall` takes Valkey's Quadlet with the worker's.
 - **What does not move**: run records, and automations that name the machine in a triggers file. The preview counts the latter.

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { freeJournalLock, readJournal, writeJournal } from "../src/machine-journal.mjs";
 import { renameBeforeStart, runMachineFinish } from "../src/machine-wiring.mjs";
 import { SETUP_LOCK_FILE, acquireSetupLock, removeDeadSetupLock } from "../src/setup-lock.mjs";
+import { deploymentValkeyContext, valkeyPasswordFor } from "../src/valkey-endpoint.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361 (DES-MACHINE-LEAVES-NOTHING-UNREAD): a worker ended in the middle of a rename or a retirement leaves the setup lock
@@ -53,6 +54,27 @@ test("the named command says which file is in its way", async () => {
 		assert.ok(out.join("").includes(`Remove ${w.lock}, then run`), out.join(""));
 	}
 	assert.equal(readJournal(w.dir).journal.op, "rename");
+});
+
+test("the run that finishes sends the .env's password to the .env's own Valkey on another machine, and to no other", () => {
+	const dir = tempDir("machine-lock-");
+	writeFileSync(join(dir, ".env"), "VALKEY_URL=redis://hub:6379\nVALKEY_PASSWORD=0123456789abcdef\n", { mode: 0o600 });
+	const sent = (env, url) => valkeyPasswordFor(url, deploymentValkeyContext({ env, cwd: dir })).password;
+	assert.equal(sent({}, "redis://hub:6379"), "0123456789abcdef");
+	assert.equal(sent({ VALKEY_URL: "redis://hub:6379" }, "redis://hub:6379"), "0123456789abcdef");
+	assert.equal(sent({ VALKEY_URL: "redis://other:6379" }, "redis://other:6379"), null);
+	assert.equal(sent({ VALKEY_PASSWORD: "the shell's own" }, "redis://hub:6379"), "the shell's own");
+	writeFileSync(join(dir, ".env"), "VALKEY_PASSWORD=0123456789abcdef\n", { mode: 0o600 });
+	assert.equal(sent({ VALKEY_URL: "redis://other:6379" }, "redis://other:6379"), null);
+});
+
+test("a Valkey that does not answer: nothing is removed, and the journal stays", async () => {
+	const w = site({ journal: { v: 1, op: "retire", host: "old", jobs: "none", until: 1_800_000_000_000, at: 1_800_000_000_000, by: "ann", drained: true } });
+	const ran = [], out = [];
+	const service = async () => ({ serviceUnitState: async () => ({ installed: true, running: true }), runService: async (argv) => { ran.push(argv); return 0; } });
+	assert.equal(await runMachineFinish({ env: { PI_WORKER_NAME: "old", VALKEY_URL: "redis://127.0.0.1:1" }, dir: w.dir, home: w.dir, backends: ["local"], spawnFn: () => { throw new Error("no program here"); }, service, out: (t) => out.push(t) }), 1);
+	assert.deepEqual([ran, readJournal(w.dir).journal.op, existsSync(w.lock)], [[], "retire", false]);
+	assert.match(out.join(""), /^It stopped: /);
 });
 
 test("a journal with a lock that is none does not read", () => {
