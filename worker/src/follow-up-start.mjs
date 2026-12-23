@@ -19,6 +19,7 @@
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_MACHINE_GONE_MS, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpMachineOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
+import { lostJobsOf } from "./host-lost.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -635,6 +636,8 @@ export function makeItemBusy({ queues, states = JOB_STATES }) {
 				}
 				if (jobs.length >= FOLLOW_UP_JOBS_READ) throw Object.assign(new Error("a queue holds more jobs than were read"), { code: "queue-long" });
 			}
+			// Issue #1422: one that its machine lost is in no state of these, and runs once more.
+			if (states.includes("waiting")) for (const job of await lostJobsOf(queue)) if (String(job.id) !== except && items.has(workItemOf(job.data?.kind, job.data?.repo, job.data?.target))) return true;
 		}
 		return false;
 	};

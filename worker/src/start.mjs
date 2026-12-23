@@ -69,7 +69,7 @@ import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
-import { jobStateNow } from "./host-lost.mjs";
+import { jobIsLive, jobStateNow, lostJobsOf } from "./host-lost.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -2201,7 +2201,7 @@ export async function startWorker(
 	// big to walk in 20 s is skipped (`timeout`) and the run goes on, with its exit checkpoint as the fallback; 60 s of
 	// freeze per checkpoint would be long enough for a provider to drop the stream the agent is waiting on.
 	const forkStore = config.sessionsDir ? createForkStore({ dir: join(config.sessionsDir, ".fork-sources"), now, hostName: durableHost, hostQueue }) : null;
-	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 }, minFree: (total) => checkpointFloor(total, { critical: config.diskCriticalPercent, criticalGb: config.diskCriticalGb }) }) : null;
+	const workspaceCheckpointer = config.checkpointsDir ? makeWorkspaceCheckpointerFn({ storeDir: config.checkpointsDir, now, log, hostName: durableHost, limits: { snapshotTimeoutMs: 20_000 }, minFree: (total) => checkpointFloor(total, { low: config.diskLowPercent, critical: config.diskCriticalPercent, lowGb: config.diskLowGb, criticalGb: config.diskCriticalGb }) }) : null;
 	const runCheckpointer =
 		workspaceCheckpointer && typeof runCheckpointModule?.makeRunCheckpointer === "function"
 			? runCheckpointModule.makeRunCheckpointer({ forkStore, checkpointer: workspaceCheckpointer, redis, hostName: durableHost, hostQueue, now, log })
@@ -3090,7 +3090,7 @@ export async function startWorker(
 	const driveQueues = makeDriveQueues({ every: everyJobQueue, before: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), runs: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers).map((t) => t.run) });
 	const busyRefs = async () => {
 		const queues = await driveQueues();
-		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
+		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999), lostJobsOf(q)]));
 		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
 		const open = await questionStore.openIds(200);
 		if (open?.error) throw Object.assign(new Error("the open questions could not be read"), { code: open.error });
@@ -3191,7 +3191,7 @@ export async function startWorker(
 		const prefixes = cronRunPrefixes(schedule.schedulerId);
 		const ofTrigger = (job) => typeof job?.id === "string" && prefixes.some((prefix) => job.id.startsWith(prefix));
 		const [live, delayed] = await Promise.all([cronQueue.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), cronQueue.getJobs(["delayed"], 0, 999)]);
-		return (live ?? []).some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
+		return [...(live ?? []), ...(await lostJobsOf(cronQueue))].some(ofTrigger) || (delayed ?? []).some((job) => ofTrigger(job) && !job.id.startsWith(`${SCHEDULER_JOB_PREFIX}:`));
 	};
 	roadmapCadence = makeRoadmapCadence({ redis, projects: () => projects.current, served: () => servedSchedules(schedules.current).served, resting: makeRestingRoadmaps(config), store: roadmapStore, readItems: readRoadmapItemsNow, enqueue: (schedule, jobId) => enqueueTriggerRunReporting(cronQueue, schedule, { now: new Date(now()), jobId }), pending: roadmapRunPending, takeAsks: (project) => roadmapAskTaker.take(project), takePlans: (project) => planTaker.take(project), now, log });
 	const roadmapTicker = setInterval(() => void roadmapCadence.tick().catch(() => {}), ROADMAP_TICK_MS);
@@ -5046,8 +5046,7 @@ export async function startWorker(
 				// `removeOnComplete`/`removeOnFail` keep a finished job's hash for `FORGE_JOB_RETENTION_S`, so a
 				// holder that can never wake again would answer "still waiting" for a month. Only a state it can
 				// still be picked up from counts.
-				const state = await held.getState();
-				return state === "delayed" || state === "waiting" || state === "active" || state === "prioritized" || state === "waiting-children";
+				return jobIsLive(queueNamed(queueName), held);
 			},
 			// Issue #1155: each answer for the default venue's own image also refreshes the row's `imageCaps`.
 			imagePreflight: async (job, ...rest) => noteDefaultImage(job, await backends.imagePreflight(job, ...rest)),
@@ -5489,7 +5488,7 @@ export async function startWorker(
 						flowGate: readFlowGate,
 						repoProblem: (folder) => localRepoProblem(folder, { timeoutMs: 2_000 }),
 						dirty: (folder) => gitDirty(folder, { timeoutMs: 6_000 }),
-						already: async (id) => (await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)).some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
+						already: async (id) => [...(await cronQueue.getJobs(["active", "waiting", "prioritized", "delayed", "paused"], 0, 199)), ...(await lostJobsOf(cronQueue))].some((job) => { const run = typeof job?.id === "string" ? cronRunOf(job.id) : null; return run?.kind === MANUAL_JOB_PREFIX && run.id === id; }),
 						latch: async (queue, jobId) => (await redis.set(`trigger-fire:${queue}:${jobId}`, "1", "EX", 120, "NX")) === "OK",
 						enqueue: (schedule, instant) => enqueueTriggerRunReporting(cronQueue, schedule, { now: instant }),
 						queueName: hostQueue ?? QUEUE,
@@ -5761,7 +5760,8 @@ export async function startWorker(
 					onFailed(job, err);
 				};
 				if (err?.hostWait === null || !diskKeeping.outage.candidate(job, err)) return fail();
-				return void waitsForMachine(job, err).catch(() => false).then(async (waits) => {
+				// What the processor did not judge failed before a container was asked for.
+				return void waitsForMachine(job, err, { asked: false }).catch(() => false).then(async (waits) => {
 					if (waits) return;
 					// Its record says that it waits, and it could not be put in line.
 					if (err?.hostWait) await endWaited(job);

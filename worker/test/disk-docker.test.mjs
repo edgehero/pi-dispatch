@@ -189,20 +189,22 @@ test("a command that does not end is killed and says so", async () => {
 });
 
 /** A runtime with `state` of the container (null: not listed), its exit code and the codes its events say it died with. */
-const ending = (state, { exit = "0", died = "", gone = true } = {}) => {
+const ending = (state, { exit = "0", died = "", gone = true, others = "" } = {}) => {
 	const calls = [], removed = [];
 	const cut = makeCutShort({
 		now: () => 2_000_500,
-		execOf: () => async (args) => { calls.push(args); return args[0] === "ps" ? ok(state === null ? "pi-job-ab\texited\n" : `pi-job-a\t${state}\n`) : args[0] === "inspect" ? ok(`${exit}\n`) : ok(died); },
+		execOf: () => async (args) => { calls.push(args); return args[0] === "ps" ? ok(state === null ? "pi-job-ab\texited\n" : `pi-job-a\t${state}\n`) : args[0] === "inspect" ? ok(`${exit}\n`) : ok(died.replace(/^(?=.)/gm, "pi-job-a\t") + others); },
 		containerGone: async (...asked) => { removed.push(asked); return gone; },
 	});
 	return { ask: (venue = "local") => cut("pi-job-a", venue, 1_000_900), calls, removed };
 };
 test("a container that is gone was cut short only where Docker says that a signal ended it", async () => {
-	for (const [died, want] of [["137\n", true], ["143\n", true], ["0\n", false], ["1\n", false], ["", false], ["137\n0\n", false], ["<no value>\n", false]]) assert.equal(await ending(null, { died }).ask(), want, JSON.stringify(died));
+	for (const [died, want] of [["137\n", true], ["143\n", true], ["0\n", false], ["1\n", false], ["", false], ["137\n0\n", false], ["0\n137\n", false], ["<no value>\n", false]]) assert.equal(await ending(null, { died }).ask(), want, JSON.stringify(died));
 	const e = ending(null);
 	await e.ask();
-	assert.deepEqual(e.calls[1], ["events", "--since", "1000", "--until", "2000.500", "--filter", "container=pi-job-a", "--filter", "event=die", "--format", "{{.Actor.Attributes.exitCode}}"], "of this attempt alone");
+	assert.deepEqual(e.calls[1], ["events", "--since", "1000", "--until", "2000.500", "--filter", "container=pi-job-a", "--filter", "event=die", "--format", "{{.Actor.Attributes.name}}\t{{.Actor.Attributes.exitCode}}"], "of this attempt alone");
+	assert.equal(await ending(null, { others: "pi-job-ab\t137\n" }).ask(), false, "Docker filters by the beginning of a name");
+	assert.equal(await ending(null, { died: "137\n", others: "pi-job-ab\t0\n" }).ask(), true);
 	assert.equal(await ending(null, { died: "137\n" }).ask("podman"), false, "Podman is asked of what it lists alone");
 });
 test("one that still runs is removed, and cut short by that unless it ended first", async () => {

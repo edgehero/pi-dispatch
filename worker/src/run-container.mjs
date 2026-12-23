@@ -1624,8 +1624,9 @@ export function makeRunContainer({
 			// Issue #345: an exit that says "never started" is checked against the cidfile BEFORE the network goes, so a
 			// container found running is stopped while its network still exists. Only when the worker did not abort it.
 			// One that wrote anything did start, whatever is left of it: a daemon back within the check has removed it already.
-			if (neverStarted && ((await stopDetached({ spawnFn, cidFile, fs, bin, ...detachedCheck })) || wrote)) {
-				return { ...result, mainCredentialSource, detached: true };
+			let cutShort = false;
+			if (neverStarted && ((await stopDetached({ spawnFn, cidFile, fs, bin, onCut: () => { cutShort = true; }, ...detachedCheck })) || wrote)) {
+				return { ...result, mainCredentialSource, detached: true, ...(cutShort ? { cutShort } : {}) };
 			}
 			// Issue #683: a copying venue brings its outputs back before the processor reads them. Its own throw stands, with the
 			// credential's source on it (issue #998) when that container ran.
@@ -1905,7 +1906,7 @@ export const DETACHED_MIN_STEP_MS = 5_000;
  * but never below `minStepMs`, so the step that runs at the deadline (a `stop` that waited out its grace period, then the
  * `rm -f`) still has time to reach the daemon. Worst case: the deadline plus two of those.
  */
-export async function stopDetached({ spawnFn, cidFile, fs, timeoutMs = DETACHED_CHECK_TIMEOUT_MS, minStepMs = DETACHED_MIN_STEP_MS, now = () => Date.now(), delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), retryMs = 500, run = dockerStep, bin = "docker" }) {
+export async function stopDetached({ spawnFn, cidFile, fs, timeoutMs = DETACHED_CHECK_TIMEOUT_MS, minStepMs = DETACHED_MIN_STEP_MS, now = () => Date.now(), delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), retryMs = 500, run = dockerStep, bin = "docker", onCut = () => {} }) {
 	let id;
 	try {
 		id = String(fs.readFileSync(cidFile, "utf8")).trim();
@@ -1930,7 +1931,9 @@ export async function stopDetached({ spawnFn, cidFile, fs, timeoutMs = DETACHED_
 		await step(["rm", "-f", id]);
 		return false;
 	}
-	await step(["stop", id]);
+	const stopped = await step(["stop", id]);
+	// Issue #1422: what still ran was cut short by this, which Podman, with no word of a container that is gone, cannot say later.
+	if (stopped.code === 0 && line && /^(running|paused)$/i.test(line.slice(id.length + 1).trim())) onCut();
 	await step(["rm", "-f", id]);
 	return true;
 }

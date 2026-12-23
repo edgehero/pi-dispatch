@@ -7732,7 +7732,7 @@ test("issue #1422: a job that waits for its machine is not said to have ended; o
 		keeping = opts;
 		return {
 			guard: { first: async () => void asked.push("first look"), attach: () => void asked.push("held worker"), sweep: async () => {} },
-			outage: { note: async (job, error) => void asked.push(["note", job.id, error.reason]), candidate: (job, err) => err?.reason === "container-exit-unknown", adopt: async (job, err, o = {}) => (asked.push(["adopt", job.id, err?.reason ?? null, o.stalled === true]), waits), ended: () => {}, ran: (job, held) => void asked.push(["slot", job.id, held]), slotKept: async () => true },
+			outage: { note: async (job, error) => void asked.push(["note", job.id, error.reason]), candidate: (job, err) => err?.reason === "container-exit-unknown", adopt: async (job, err, o = {}) => (asked.push(["adopt", job.id, err?.reason ?? null, o.stalled === true, ...(o.asked === undefined ? [] : [o.asked])]), waits), ended: () => {}, ran: (job, held) => void asked.push(["slot", job.id, held]), slotKept: async () => true },
 			start: () => {}, close: async () => {},
 		};
 	};
@@ -7747,7 +7747,7 @@ test("issue #1422: a job that waits for its machine is not said to have ended; o
 	const infra = () => Object.assign(new Error("gone"), { reason: "container-exit-unknown", budgetReserved: true });
 	assert.deepEqual(await failed(lostLockJob("gh-1"), infra()), [], "no failure line and no page while it waits");
 	assert.deepEqual(posted, []);
-	assert.deepEqual(asked.splice(0), [["adopt", "gh-1", "container-exit-unknown", false]]);
+	assert.deepEqual(asked.splice(0), [["adopt", "gh-1", "container-exit-unknown", false, false]], "one the processor never judged failed before a container was asked for");
 	// The day is over: the ordinary end, once.
 	const from = bootLines.length;
 	keeping.giveUp(lostLockJob("gh-1"), {}, "host-wait-expired");
@@ -7849,6 +7849,17 @@ test("issue #1422: nothing that a job's end does happens while it waits for its 
 				await settleDurable();
 				for (let i = 0; i < 50 && ends().length === 0; i++) await new Promise((r) => setTimeout(r, 20));
 				assert.deepEqual(ends(), [["gh-third", "failed", "container-exit-unknown"]]);
+				// The same of one whose lock was lost as it failed: its own record says that it waits, and it does not.
+				feed.lines.length = 0;
+				const fourth = { ...jobs[0], id: "gh-fourth" };
+				captured.recordRun({ job: ran(fourth), error: lost(), startedAt: at, endedAt: at });
+				await settleDurable();
+				assert.deepEqual(ends(), []);
+				handlers.failed(failed(fourth), await stalledError());
+				for (let i = 0; i < 50 && ends().length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+				await settleDurable();
+				assert.deepEqual(ends(), [["gh-fourth", "failed", "container-exit-unknown"]]);
+				assert.equal("hostWait" in JSON.parse(readFileSync(join(logsDir, "gh-fourth.json"), "utf8")), false, "nor does its page say so for ever");
 				// And while a job waits, whoever asks after it is not told that it failed.
 				const job = { ...failed(jobs[0]), getState: async () => "failed" };
 				const row = JSON.stringify({ v: 1, host: "mini1", queue: "pi-jobs", id: "gh-lost", born: LOST_LOCK_CREATED, attemptsMade: 2, at: 1, began: 1, cause: "disk-full", container: "c", venue: "local" });
@@ -9781,4 +9792,11 @@ test("#1308: a booted worker follows what became of every forge run whose outcom
 		if (token === undefined) delete process.env.FORGEJO_TOKEN; else process.env.FORGEJO_TOKEN = token;
 		server.close();
 	}
+});
+
+test("issue #1422, BY SHAPE: every read of the jobs in line that decides whether work is under way counts those that wait for their machine", () => {
+	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	const part = (from, to) => { const i = src.indexOf(from); assert.ok(i !== -1, from); return src.slice(i, src.indexOf(to, i)); };
+	for (const [from, to] of [["const busyRefs = async () => {", "const open = await"], ["const roadmapRunPending = async (schedule) => {", "\n\t};"], ["already: async (id) =>", "latch:"]]) assert.match(part(from, to), /lostJobsOf\)?\(?/, from);
+	assert.match(part("isJobLive: async (id, queueName) => {", "\n\t\t\t},"), /return jobIsLive\(/);
 });

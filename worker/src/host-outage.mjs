@@ -34,13 +34,15 @@
  */
 import { CUT_SHORT_EXITS } from "./disk-docker.mjs";
 import { isForgeKind } from "./forges.mjs";
-import { HOST_FAULT_CAUSES, hostRetryKey, lostClaimKey, lostField, parseLost, replaceLost } from "./host-lost.mjs";
+import { HOST_FAULT_CAUSES, HOST_RETRY_HOSTS_KEY, hostRetryKey, lostClaimKey, lostField, lostRows, parseLost, replaceLost } from "./host-lost.mjs";
 import { STALLED_FAILED_REASON } from "./index.mjs";
 import { CONTAINER_EXIT_UNKNOWN, RECORD_REASON_RE, WORKER_ERROR } from "./record-reason.mjs";
 
 export { HOST_FAULT_CAUSES, hostRetryKey, parseLost } from "./host-lost.mjs";
 export const HOST_RETRY_TTL_S = 35 * 86_400;
 export const HOST_RETRY_GIVE_UP_MS = 24 * 3_600_000;
+/** How long past that day a job's own machine has it to itself; then any worker ends it. */
+export const HOST_RETRY_OTHERS_MS = 5 * 60_000;
 /** The machine must have been well this long: a daemon that comes and goes gets no job back between. */
 export const HOST_WELL_MS = 30_000;
 /** How far back a fault explains a stall: the queue notices one within minutes. */
@@ -69,7 +71,7 @@ const VENUES = new Set(["local", "podman"]);
 const reasonOf = (err) => (typeof err?.reason === "string" && RECORD_REASON_RE.test(err.reason) ? err.reason : WORKER_ERROR);
 
 // The claim and the job's place in the list, together or not at all: a claim alone would lose the job.
-const ADOPT = "if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('HLEN', KEYS[2]) >= tonumber(ARGV[4]) then return 0 end redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3]) redis.call('HSET', KEYS[2], ARGV[2], ARGV[1]) return 1";
+const ADOPT = "if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('HLEN', KEYS[2]) >= tonumber(ARGV[4]) then return 0 end redis.call('SADD', KEYS[3], ARGV[5]) redis.call('EXPIRE', KEYS[3], ARGV[3]) redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3]) redis.call('HSET', KEYS[2], ARGV[2], ARGV[1]) return 1";
 
 const idOf = (job) => lostField(job.queueName, job);
 
@@ -186,13 +188,17 @@ export function makeHostOutage({
 		const mine = stalled || cause !== null ? await lastRun(job) : { slot: false, at: Number.isSafeInteger(job.processedOn) ? job.processedOn : now() };
 		if (mine === null) return null;
 		if ((await read(lostClaimKey(job.queueName, job))) !== null) return null;
-		const fault = cause ?? await faultSince(Math.max(now() - (stalled ? STALL_LOOK_BACK_MS : END_LOOK_BACK_MS), mine.at), at.venue, at.name, stalled);
-		if (!HOST_FAULT_CAUSES.includes(fault)) return null;
-		const reason = stalled ? "stalled" : reasonOf(err);
+		const reason = stalled ? "stalled" : reasonOf(err), signalled = !stalled && CUT_SHORT_EXITS.includes(err?.exitCode);
+		// A client that lost its container is the fault itself, however soon the runtime was back. A signal is the machine's only
+		// where the runtime goes down with it, NOW: a person's kill, a timeout or a kill for memory sends the same one.
+		const since = signalled ? now() : Math.max(now() - (stalled ? STALL_LOOK_BACK_MS : END_LOOK_BACK_MS), mine.at);
+		const fault = cause ?? (reason === DETACHED ? NOT_ANSWERING : await faultSince(since, at.venue, at.name, stalled));
+		if (!HOST_FAULT_CAUSES.includes(fault) || (signalled && fault !== NOT_ANSWERING)) return null;
 		return {
 			v: 1, host, queue: job.queueName, id: String(job.id), born: Number.isSafeInteger(job.timestamp) ? job.timestamp : 0, attemptsMade: job.attemptsMade, at: now(), began: mine.at, cause: fault, container: at.name, venue: at.venue, reason,
 			slotKept: slots.has(idOf(job)) || err?.budgetReserved === true || mine.slot,
-			proven: !stalled && (reason === NEVER_STARTED || !asked || CUT_SHORT_EXITS.includes(err?.exitCode)),
+			// Podman says nothing of a container that is gone; Docker does, and its word stands.
+			proven: !stalled && (reason === NEVER_STARTED || !asked || signalled || (err?.cutShort === true && at.venue !== "local")),
 		};
 	}
 
@@ -204,7 +210,7 @@ export function makeHostOutage({
 		const entry = { ...judged, attemptsMade: job.attemptsMade, at: now() };
 		let took = 0;
 		try {
-			took = await redis.eval(ADOPT, 2, lostClaimKey(entry.queue, job), hostRetryKey(host), JSON.stringify(entry), lostField(entry.queue, job), String(HOST_RETRY_TTL_S), String(HOST_RETRY_LIST_MAX));
+			took = await redis.eval(ADOPT, 3, lostClaimKey(entry.queue, job), hostRetryKey(host), HOST_RETRY_HOSTS_KEY, JSON.stringify(entry), lostField(entry.queue, job), String(HOST_RETRY_TTL_S), String(HOST_RETRY_LIST_MAX), host);
 		} catch {
 			return false;
 		}
@@ -215,9 +221,10 @@ export function makeHostOutage({
 		return true;
 	}
 
-	async function turnOf(field, raw, states) {
+	/** One row's turn. `of`: another machine's, only ever one whose promised day is over, which is anybody's to end. */
+	async function turnOf(field, raw, states, of = host) {
 		const entry = parseLost(raw);
-		const become = (next) => replaceLost(redis, host, field, raw, next);
+		const become = (next) => replaceLost(redis, of, field, raw, next);
 		if (entry === null) return void (await become(null));
 		const queue = queueOf(entry.queue);
 		// The job as it failed, or somebody else has dealt with it: a person's retry, a removal, a later attempt.
@@ -264,9 +271,12 @@ export function makeHostOutage({
 	function drain() {
 		return (draining ??= (async () => {
 			const states = new Map();
-			for (const [field, raw] of Object.entries(await redis.hgetall(hostRetryKey(host)))) {
-				try { await turnOf(field, raw, states); } catch (error) { log("job_give_back_failed", { code: typeof error?.code === "string" ? error.code : "error" }); }
-			}
+			const turn = async (field, raw, of) => {
+				try { await turnOf(field, raw, states, of); } catch (error) { log("job_give_back_failed", { code: typeof error?.code === "string" ? error.code : "error" }); }
+			};
+			for (const [field, raw] of Object.entries(await redis.hgetall(hostRetryKey(host)))) await turn(field, raw, host);
+			// A machine that is gone, or that has another name since, ends none of its own. The row goes to one of them alone.
+			for (const { host: of, field, raw, row } of await lostRows(redis)) if (of !== host && now() - row.at > HOST_RETRY_GIVE_UP_MS + HOST_RETRY_OTHERS_MS) await turn(field, raw, of);
 		})().catch(() => {}).finally(() => { draining = null; }));
 	}
 

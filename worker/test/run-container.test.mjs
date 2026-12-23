@@ -1030,7 +1030,9 @@ test("each step of the detached check is retried while it fails, and every try g
 	const fs = () => cidFs({ "/host/jobs/j1.cid": CID });
 	// stop and rm each refused twice, then answered: three tries of each, not one.
 	const flaky = fake({ ps: [psOf("running")], stop: [{ code: 1, stdout: "" }, { code: 1, stdout: "" }, { code: 0, stdout: "" }], rm: [{ code: 1, stdout: "" }, { code: 1, stdout: "" }, { code: 0, stdout: "" }] });
-	assert.equal(await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...flaky }), true);
+	let cuts = 0;
+	assert.equal(await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...flaky, onCut: () => { cuts++; } }), true);
+	assert.equal(cuts, 1, "it still ran, and this stopped it");
 	assert.deepEqual(flaky.calls.map(([step]) => step), ["ps", "stop", "stop", "stop", "rm", "rm", "rm"]);
 	const created = fake({ ps: [psOf("created")], rm: [{ code: 1, stdout: "" }, { code: 0, stdout: "" }] });
 	assert.equal(await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...created }), false);
@@ -1038,7 +1040,12 @@ test("each step of the detached check is retried while it fails, and every try g
 	// A service that never answers: every try is bounded by what is left, but never below the minimum, and nothing runs
 	// past the deadline except one last stop and one last rm.
 	const down = fake({ ps: [{ code: null, stdout: "" }], stop: [{ code: null, stdout: "" }], rm: [{ code: null, stdout: "" }] });
-	assert.equal(await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...down, timeoutMs: 2_000, minStepMs: 1_000, retryMs: 500 }), true);
+	assert.equal(await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...down, timeoutMs: 2_000, minStepMs: 1_000, retryMs: 500, onCut: () => { cuts++; } }), true);
+	const deaf = fake({ ps: [psOf("running")], stop: [{ code: 1, stdout: "" }], rm: [{ code: 0, stdout: "" }] });
+	await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...deaf, onCut: () => { cuts++; } });
+	const ended = fake({ ps: [psOf("exited")], stop: [{ code: 0, stdout: "" }], rm: [{ code: 0, stdout: "" }] });
+	await mod.stopDetached({ spawnFn: null, cidFile: "/host/jobs/j1.cid", fs: fs(), ...ended, onCut: () => { cuts++; } });
+	assert.equal(cuts, 1, "one that nobody could stop, or that had ended, was not cut short by this");
 	assert.ok(down.calls.every(([, bound]) => bound >= 1_000 && bound <= 2_000), JSON.stringify(down.calls));
 	assert.equal(down.calls[0][1], 2_000, "the first try gets the whole window, not the minimum");
 	assert.equal(down.calls[1][1], 1_400, "a later try gets only what is left of the window (2000 - 100 run - 500 pause)");
@@ -1086,6 +1093,7 @@ test("bin names EVERY job-path spawn: the run, the job network both ways and the
 	};
 	const podman = await drive({ bin: "podman", buildArgs: buildPodmanRunArgs });
 	assert.equal(podman.result.detached, true, "the check ran to its end: ps listed it running, so it was stopped");
+	assert.equal(podman.result.cutShort, true, "and by that cut short (#1422)");
 	const verbs = podman.calls.map((c) => `${c.args[0]} ${c.args[1] ?? ""}`.trim());
 	for (const verb of ["network create", "network connect", "ps -a", "stop", "rm -f", "network disconnect", "network rm"]) {
 		assert.ok(verbs.some((v) => v.startsWith(verb)), `the ${verb} step ran, so its binary is pinned below`);

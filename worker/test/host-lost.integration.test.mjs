@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runCancel } from "../src/cancel-cli.mjs";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
-import { cancelLost, hostRetryKey, jobStateNow, lostClaimKey, lostWaitOf } from "../src/host-lost.mjs";
+import { liveUndatedJob } from "../src/deferred-gate.mjs";
+import { makeItemBusy } from "../src/follow-up-start.mjs";
+import { HOST_RETRY_HOSTS_KEY, cancelLost, hostRetryKey, jobIsLive, jobStateNow, lostClaimKey, lostJobsOf, lostWaitOf } from "../src/host-lost.mjs";
 import { HOST_WELL_MS, makeHostOutage } from "../src/host-outage.mjs";
 import { makeQueue } from "../src/queue.mjs";
 
@@ -25,10 +27,10 @@ async function bench() {
 	b.w = new Worker(name, async () => { b.starts++; if (b.starts === 1) throw Object.assign(new Error("gone"), { name: "InfraRetry", reason: "container-exit-unknown", exitCode: 125, budgetReserved: true }); }, { connection: parseConnection(url), autorun: false, drainDelay: 0.2 });
 	b.w.on("error", () => {});
 	/** One job that fails its last attempt with Docker down, and waits. */
-	b.lose = async (id) => {
+	b.lose = async (id, data = { kind: "local", folder: "/x" }, opts = {}) => {
 		const lost = new Promise((resolve) => b.w.once("failed", async (job, err) => resolve(await b.outage.adopt(job, err))));
 		// Its two attempts, as the queue counts them.
-		const job = await q.add("local", { kind: "local", folder: "/x" }, { jobId: id, attempts: 2 });
+		const job = await q.add("local", data, { jobId: id, attempts: 2, ...opts });
 		await redis.hset(q.toKey(id), "atm", "1");
 		void b.w.run();
 		assert.equal(await lost, true);
@@ -39,6 +41,7 @@ async function bench() {
 	b.close = async () => {
 		await b.w.close();
 		await redis.del(hostRetryKey(host), `host:fault:${host}`, ...b.keys);
+		await redis.srem(HOST_RETRY_HOSTS_KEY, host);
 		await q.obliterate({ force: true });
 		await q.close();
 		redis.disconnect();
@@ -96,5 +99,23 @@ test("a first attempt the processor called off is retried by the queue no more, 
 		await b.well();
 		await done;
 		assert.deepEqual([starts, (await b.q.getJob("c")).attemptsMade], [2, 2]);
+	} finally { await b.close(); }
+});
+
+test("its item is being worked while it waits, for whoever would start another run of it, and no longer once a person cancelled it", { skip }, async () => {
+	const b = await bench();
+	try {
+		const dedupId = "acme/web#7:fix", item = new Set(["github:acme/web#7"]);
+		const job = await b.lose("d", { kind: "github", repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix" }, { deduplication: { id: dedupId, ttl: 600_000 } });
+		const dated = { id: "dated", deduplicationId: `${dedupId}#at` };
+		const busy = makeItemBusy({ queues: async () => [b.q] });
+		const asked = async () => [await jobIsLive(b.q, job), (await lostJobsOf(b.q)).map((j) => j.id), await busy(item), await liveUndatedJob({ queue: b.q, job: dated, dedupId })];
+		assert.deepEqual(await asked(), [true, ["d"], true, "d"]);
+		// Its window is long over as a rule: the wait itself says so.
+		await b.redis.del(b.q.toKey(`de:${dedupId}`));
+		assert.equal(await liveUndatedJob({ queue: b.q, job: dated, dedupId }), "d");
+		assert.equal(await makeItemBusy({ queues: async () => [b.q], states: ["active"] })(item), false, "it does not run now");
+		await cancelLost({ redis: b.redis, queue: b.name, job });
+		assert.deepEqual(await asked(), [false, [], false, null]);
 	} finally { await b.close(); }
 });

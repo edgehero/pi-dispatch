@@ -1217,10 +1217,10 @@ test("exit-1 infra retry KEEPS the slot -- the container ran and spent, so no re
 test("a DETACHED run keeps its slot and retries as container-detached, never refunded as never-started (#345)", async () => {
 	const redis = fakeRedis();
 	const logged = [];
-	const { deps: d } = deps({ redis, runContainer: async () => ({ code: 125, aborted: false, detached: true }), log: (event, fields) => logged.push([event, fields]) });
+	const { deps: d } = deps({ redis, runContainer: async () => ({ code: 125, aborted: false, detached: true, cutShort: true }), log: (event, fields) => logged.push([event, fields]) });
 	await assert.rejects(
 		() => runJob(ghJob, d),
-		(e) => e instanceof InfraRetry && e.reason === "container-detached" && e.exitCode === 125 && e.budgetReserved === true,
+		(e) => e instanceof InfraRetry && e.reason === "container-detached" && e.exitCode === 125 && e.budgetReserved === true && e.cutShort === true,
 	);
 	assert.equal(redis.decrCalls, 0, "the container started, so the slot stays spent even though 125 is a never-started code");
 	assert.ok(logged.some(([e, f]) => e === "container_exit" && f.detached === true));

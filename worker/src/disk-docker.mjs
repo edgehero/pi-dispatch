@@ -291,8 +291,11 @@ export function makeCutShort({ execOf, containerGone, now = () => Date.now() }) 
 		if (state !== undefined && (await containerGone(name, venue, { force: true })) !== true) return null;
 		if (state === "created") return true;
 		if (venue !== "local") return state !== undefined;
-		const died = ended(await exec(["events", "--since", String(Math.floor(since / 1000)), "--until", (now() / 1000).toFixed(3), "--filter", `container=${name}`, "--filter", "event=die", "--format", "{{.Actor.Attributes.exitCode}}"]));
+		const died = ended(await exec(["events", "--since", String(Math.floor(since / 1000)), "--until", (now() / 1000).toFixed(3), "--filter", `container=${name}`, "--filter", "event=die", "--format", "{{.Actor.Attributes.name}}\t{{.Actor.Attributes.exitCode}}"]));
 		// One that ran until this very removal is cut short unless its own end came first.
-		return died === null ? null : died.trim() === "" ? state !== undefined : byExit(died);
+		if (died === null) return null;
+		// Docker's filter also takes a container whose name only begins with this one.
+		const codes = lines(died).map((l) => l.trim().split("\t")).filter(([n]) => n === name).map(([, code]) => code ?? "");
+		return codes.length === 0 ? state !== undefined : codes.every((code) => byExit(code));
 	};
 }

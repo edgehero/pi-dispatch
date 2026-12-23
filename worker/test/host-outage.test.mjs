@@ -3,22 +3,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cancelLost } from "../src/host-lost.mjs";
-import { HOST_RETRY_GIVE_UP_MS, HOST_WELL_MS, hostRetryKey, makeHostOutage, parseLost } from "../src/host-outage.mjs";
+import { HOST_RETRY_GIVE_UP_MS, HOST_RETRY_OTHERS_MS, HOST_WELL_MS, hostRetryKey, makeHostOutage, parseLost } from "../src/host-outage.mjs";
 import { STALLED_FAILED_REASON } from "../src/index.mjs";
 
 function fakeRedis() {
-	const strings = new Map(), hashes = new Map();
+	const strings = new Map(), hashes = new Map(), sets = new Map();
 	const hash = (k) => hashes.get(k) ?? hashes.set(k, new Map()).get(k);
 	return {
 		strings, hash,
 		set: async (k, v) => void strings.set(k, v),
 		get: async (k) => strings.get(k) ?? null,
 		hgetall: async (k) => Object.fromEntries(hash(k)),
+		smembers: async (k) => [...(sets.get(k) ?? [])],
 		hlen: async (k) => hash(k).size,
 		hdel: async (k, f) => Number(hash(k).delete(f)),
 		hget: async (k, f) => hash(k).get(f) ?? null,
-		eval: async (script, n, claim, list, entry, field, _ttl, max) => {
+		eval: async (script, n, claim, list, entry, ...rest) => {
 			if (n === 1) {
+				const [field] = rest;
 				// REPLACE: (list, field, was, next)
 				if (hash(claim).get(list) !== entry) return 0;
 				if (field === "") hash(claim).delete(list);
@@ -26,9 +28,11 @@ function fakeRedis() {
 				return 1;
 			}
 			assert.match(script, /EXISTS/);
+			const hosts = entry, [row, field, , max, host] = rest;
 			if (strings.has(claim) || hash(list).size >= Number(max)) return 0;
-			strings.set(claim, entry);
-			hash(list).set(field, entry);
+			sets.set(hosts, new Set([...(sets.get(hosts) ?? []), host]));
+			strings.set(claim, row);
+			hash(list).set(field, row);
 			return 1;
 		},
 	};
@@ -38,7 +42,7 @@ function world(over = {}) {
 	w.job = { id: "gh-1", queueName: "pi-dispatch", timestamp: 1, processedOn: w.at - 600_000, attemptsMade: 2, finishedOn: w.at, opts: { attempts: 2 }, data: { kind: "github" } };
 	w.stored = { ...w.job, getState: async () => w.state, retry: async (from) => { w.retried.push(from); w.state = "waiting"; } };
 	w.make = () => makeHostOutage({
-		redis: w.redis, host: "mini1", answers: async (venue) => (venue === "podman" ? w.podmanUp !== false : w.up), diskFull: () => w.full,
+		redis: w.redis, host: w.host ?? "mini1", answers: async (venue) => (venue === "podman" ? w.podmanUp !== false : w.up), diskFull: () => w.full,
 		containerOf: (job) => ({ name: `pi-job-${job.id}`, venue: w.venue ?? "local" }),
 		containerGone: async (name, venue, o) => { w.goneAsked.push([name, venue, o]); await w.whileGone?.(); return w.gone; },
 		cutShort: async (...asked) => { w.cutAsked.push(asked); return w.cut; },
@@ -356,4 +360,58 @@ test("a job another worker failed as stalled loses its container here; one this 
 		await v.outage.stopLost(live(v));
 		assert.equal(v.goneAsked.length, 0, JSON.stringify(change));
 	}
+});
+test("a signal is the machine's only where its runtime stopped answering as it fell", async () => {
+	const killed = () => infra({ exitCode: 137 });
+	const w = world();
+	w.full = true;
+	assert.equal(await w.outage.adopt(w.job, killed()), false, "a person's kill of the job that filled the disk");
+	const v = world();
+	v.up = false;
+	await v.outage.look();
+	v.up = true; v.at += 30_000;
+	assert.equal(await v.outage.adopt(v.job, killed()), false, "Docker was away half a minute before");
+	const u = world();
+	u.slept = () => { u.up = false; };
+	assert.equal(await u.outage.adopt(u.job, killed()), true, "a daemon that goes down stops its containers first");
+	assert.equal(u.row().proven, true);
+});
+test("a container that outlived its client is asked about whether or not a fault was seen", async () => {
+	const lost = (over = {}) => infra({ reason: "container-detached", exitCode: 125, ...over });
+	const w = world();
+	w.cut = false;
+	assert.equal(await w.outage.adopt(w.job, lost()), true, "Docker was back within the ten seconds the worker first asks it");
+	await w.outage.drain();
+	assert.deepEqual([w.given, w.retried], [[["gh-1", "host-cut-unproven"]], []]);
+	const v = world();
+	await v.outage.adopt(v.job, lost());
+	await v.well();
+	assert.deepEqual(v.retried, ["failed"], "cut short, so it runs again");
+	// Podman says nothing of a container that is gone, so the worker's own stop of one that still ran is its proof.
+	const p = world();
+	p.venue = "podman"; p.cut = false;
+	await p.outage.adopt(p.job, lost({ cutShort: true }));
+	await p.well();
+	assert.deepEqual([p.retried, p.cutAsked], [["failed"], []]);
+	const d = world();
+	d.cut = false;
+	await d.outage.adopt(d.job, lost({ cutShort: true }));
+	await d.outage.drain();
+	assert.deepEqual(d.given, [["gh-1", "host-cut-unproven"]], "Docker's own word stands above it");
+});
+test("a job whose machine does not come back is ended by one of the others, once", async () => {
+	const w = world();
+	w.up = false;
+	await w.outage.adopt(w.job, infra());
+	const others = ["mini2", "mini3"].map((host) => { w.host = host; return w.make(); });
+	w.up = true;
+	await others[0].drain();
+	w.at += HOST_RETRY_GIVE_UP_MS + 1;
+	await others[0].drain();
+	assert.deepEqual([w.given, w.retried, w.row() === null], [[], [], false], "its own machine first");
+	w.at += HOST_RETRY_OTHERS_MS;
+	await Promise.all(others.map((o) => o.drain()));
+	assert.deepEqual(w.given, [["gh-1", "host-wait-expired"]]);
+	await w.outage.drain();
+	assert.deepEqual([w.given, w.retried, w.row()], [[["gh-1", "host-wait-expired"]], [], null]);
 });

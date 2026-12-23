@@ -9,6 +9,8 @@
 export const HOST_FAULT_CAUSES = Object.freeze(["runtime-not-answering", "disk-full"]);
 /** The jobs that wait for `host`, a hash of rows by `lostField`. */
 export const hostRetryKey = (host) => `host:retry:${host}`;
+/** The machines that ever had one, a set, so that a reader that is not that machine finds its rows too. */
+export const HOST_RETRY_HOSTS_KEY = "host:retry-hosts";
 const bornOf = (job) => (Number.isSafeInteger(job?.timestamp) ? job.timestamp : 0);
 /** A job of a queue, by its id and its birth: the end of its three keys, and its row's field. */
 export const lostField = (queue, job) => `${queue}:${job.id}:${bornOf(job)}`;
@@ -53,6 +55,42 @@ export async function jobStateNow(queue, job) {
 	if (state !== "failed") return state;
 	const redis = await queue.client;
 	return redis && (await lostWaitOf({ redis, queue: queue.name, job })) !== null ? "waiting" : state;
+}
+
+/** Every waiting job's row, of every machine: `[{ host, field, raw, row }]`. */
+export async function lostRows(redis) {
+	const out = [];
+	for (const host of await redis.smembers(HOST_RETRY_HOSTS_KEY)) for (const [field, raw] of Object.entries(await redis.hgetall(hostRetryKey(host)))) {
+		const row = parseLost(raw);
+		if (row !== null) out.push({ host, field, raw, row });
+	}
+	return out;
+}
+
+const UNDER_WAY = new Set(["waiting", "active", "delayed", "prioritized", "paused", "waiting-children"]);
+/**
+ * IS THIS WORK STILL UNDER WAY: asked before anything starts a run of the same work (a dated start, drive, a follow-up, a
+ * repeating start, what holds an approval's or a wait's place). `jobIsLive` for one job, and `lostJobsOf` beside every read of
+ * the jobs in line, since a job that waits for its machine is in none of those lists and runs once more. One a person
+ * cancelled does not, so it keeps nothing back.
+ */
+export async function jobIsLive(queue, job) {
+	const state = await job.getState();
+	if (state !== "failed") return UNDER_WAY.has(state);
+	const redis = await queue.client;
+	const wait = redis ? await lostWaitOf({ redis, queue: queue.name, job }) : null;
+	return wait !== null && !wait.row.cancelled;
+}
+export async function lostJobsOf(queue) {
+	const redis = await queue.client;
+	if (!redis) return [];
+	const out = [];
+	for (const { row } of await lostRows(redis)) {
+		if (row.queue !== queue.name || row.cancelled) continue;
+		const job = await queue.getJob(row.id);
+		if (job && bornOf(job) === row.born) out.push(job);
+	}
+	return out;
 }
 
 /**

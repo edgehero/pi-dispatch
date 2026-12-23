@@ -560,7 +560,7 @@ test("the live undated job at a date: the window's owner while it is live, else 
 	const fakeQueue = ({ owner = null, states = {}, active = [] } = {}) => {
 		const reads = [];
 		const store = new Map(owner ? [["bull:pi-jobs:de:acme/web#7:fix", owner]] : []);
-		return { reads, name: "pi-jobs", toKey: (type) => `bull:pi-jobs:${type}`, client: Promise.resolve({ get: async (k) => store.get(k) ?? null }), getJob: async (id) => (states[id] ? { id, getState: async () => states[id] } : undefined), getJobs: async (types, start, end) => (reads.push([types, start, end]), active) };
+		return { reads, name: "pi-jobs", toKey: (type) => `bull:pi-jobs:${type}`, client: Promise.resolve({ get: async (k) => store.get(k) ?? null, smembers: async () => [] }), getJob: async (id) => (states[id] ? { id, getState: async () => states[id] } : undefined), getJobs: async (types, start, end) => (reads.push([types, start, end]), active) };
 	};
 	const job = { id: "gh-dated" };
 	const dedupId = "acme/web#7:fix";
