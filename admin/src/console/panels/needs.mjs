@@ -152,7 +152,7 @@ function saysOf(it, view) {
   const request = NEED_KINDS[it.kind]?.request === true;
   if (!request) {
     // The kinds a task in a lane is raised for say what they are in their own sentence, as the card's setup problem does.
-    const named = ["setup", "checks-failed", "conflict", "merge-left", "follow-ups-stopped"].includes(it.kind) ? null : word;
+    const named = ["setup", "checks-failed", "conflict", "merge-left", "follow-ups-stopped", "task-end", "task-ended"].includes(it.kind) ? null : word;
     return { says: it.say, notes: [named, it.flagged !== true ? null : operatorOf(view) ? NEED_FLAGGED : FLAGGED_VIEWER_TEXT, it.saysMore ?? null] };
   }
   const draft = it.request ? draftLine(view, it.request) : null;

@@ -186,7 +186,7 @@ def runactions_page():
         state_tile(None, "Fork not on this venue", "openshell keeps no session store.", ""),
         state_tile(None, "Not offered for a re-run", "trigger-skew: the automation changed since this run started.", ""),
         state_tile(None, "Read-only or a viewer", "The console takes no changes, or the run is shown without chat.", "")), id_="p-wra-states")
-    inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · follow-up 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
+    inner = (head("Clear error for expired keys", f'{mark(None)} Attempt gh-5e7a on mini2 · round 1 of 3 · working 3m · turn 4 of 30', end=btn("Cancel", "ghost", "cancel")) +
              f'<div class="wf-cols"><div class="wf-stack"><h3 class="wf-h3">While it runs</h3>{msg}{inbox}{question}</div><div class="wf-stack"><h3 class="wf-h3">After it ends</h3>{rerun}{fork}</div></div>' + states)
     return wshell("Tasks", ["Tasks", "api#165", "Attempt gh-5e7a"], inner)
 

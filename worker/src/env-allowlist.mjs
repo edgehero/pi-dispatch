@@ -537,7 +537,7 @@ export function buildContainerEnv(args) {
  * written, so the word is what reached this container and no gate's guess. run-container hands it to the processor,
  * which puts it on the run record.
  */
-export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false }) {
+export function buildContainerEnvAndSource({ mainCredential = null, secondaryCredential = null, size = DEFAULT_JOB_SIZE, provider, secondaryProvider = null, model, maxTurns, maxTokens, maxCostMicros = null, subscriptionAllowanceMicros = null, jobId, githubToken, forgeKind, forgeHosts = {}, hostEnv, allowGlobalExtensions = true, packagePaths = [], packageCanaryPath = undefined, forwardEnv = [], secrets = {}, secretFilePaths = {}, sessionFile = null, flow = null, command = null, excludeTools = [], excludeExtensions = [], excludeExtensionTools = [], excludeToolsStrict = false, mcpServers = [], awaitInput = false, requestForge = null, approvalGates = null, approvalDecision = null, reportProgress = false, doneMeans = false, roadmapEdit = false, roadmapLists = false, recover = false, recovering = false, steer = false, layout = "mounts", allowedModels = null, auxiliaryModels = null, authFromPi = false, egress = false, egressProxy, agentDir, home = null, readFile = readFileSync, modelEndpoints = null, privateEndpoints = [], exitAuth = false, transcriptStderr = false, steerStdin = false, bundleEnvFile = false, observableRunner = false, fork = null, thinkingLevel = null, runThinkingLevel = null, subscriptionAuth = [], idleMs = null, stallMs = null, timeLimitMs = null, timeLeftMs = null, credentialRefresh = false }) {
 	// The provider credential(s), by pi's expected variable name(s) -- from the worker env, or (when
 	// PI_AUTH_FROM_PI is set and the env has none) host-side from pi's auth.json. Throws (config) if
 	// neither source yields one, which the processor turns into a policy refusal that refunds any reserve
@@ -721,12 +721,18 @@ export function buildContainerEnvAndSource({ mainCredential = null, secondaryCre
 		// Issue #1566: "1" beside PI_REQUEST_FIELDS says this worker reads a set, several questions asked in one call and answered
 		// together (`questions`), so the runner offers one on await_human_input. A flag of its own for PI_REQUEST_SUMMARY's reason.
 		PI_REQUEST_QUESTIONS: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1568: "1" beside PI_REQUEST_FIELDS says this worker keeps what people settled on an item and reads what changed since
+		// (`changed`), so the runner refuses a settled question that does not say so. A flag of its own for PI_REQUEST_SUMMARY's reason.
+		PI_REQUEST_SETTLED: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Human text travels in the existing read-only event file, never the gateway's logged exec argv.
 		PI_APPROVAL_DECISION: approvalDecision ? JSON.stringify({ requestId: approvalDecision.requestId, action: approvalDecision.action, toolCallId: approvalDecision.toolCallId, decision: approvalDecision.decision }) : undefined,
 		// The trigger's run.progress (issue #644): "1" offers the job the report_progress tool. Absent means not armed,
 		// PI_AWAIT_INPUT's rule.
 		PI_REPORT_PROGRESS: reportProgress === true ? "1" : undefined,
+		// Issue #1568: "1" offers the job `done_means`, on an issue whose finish line nobody wrote (finish-line.mjs), and says that this
+		// worker reads the list it hands over. An older runner ignores it, so no image capability gates it.
+		PI_DONE_MEANS: doneMeans === true ? "1" : undefined,
 		// Issue #1254: the processor's decision that this job is of a project whose roadmap jobs may change: "1" offers it
 		// roadmap_move. Absent means not armed. An older runner ignores it, and the job simply asks no moves.
 		PI_ROADMAP_EDIT: roadmapEdit === true ? "1" : undefined,

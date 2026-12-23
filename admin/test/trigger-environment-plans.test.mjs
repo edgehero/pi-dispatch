@@ -2970,7 +2970,7 @@ test("a host that reads an older triggers file or job data refuses the allowance
 test("issue #1309: raising a label trigger's job cap says what its follow-ups may then cost, and a trigger that keeps no session says nothing of them", async () => {
   const raised = async (run) => (await (async (f) => f.service.preview(ask(f, { maxCostUsd: "1.50" }), operator))(fixture({ doc: { triggers: [cron, { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", maxCostUsd: "1.00", ...run } }] } }))).summary?.join("\n") ?? "";
   const said = await raised({ resume: true });
-  assert.match(said, /Its follow-ups, paid runs that start by themselves, may each cost up to \$1\.50 too, where it was \$1\.00: at most \$4\.50 for 3 tries a pull request\./);
+  assert.match(said, /Its follow-ups, paid runs that start by themselves, may each cost up to \$1\.50 too, where it was \$1\.00: at most \$4\.50 for 3 rounds a task\./);
   assert.doesNotMatch(await raised({}), /follow-ups/);
 });
 

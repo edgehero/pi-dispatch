@@ -333,6 +333,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "work") return agentWork(value);
   // Issue #1310: what a review found is a second agent's own words, an operator's alone: an agent reads the counts on `work`.
   if (key === "workFindings" || key === "boardFindings") return undefined;
+  // Issue #1568: what people settled on a task is their own words, read by its runs and reviews and by no agent of a console.
+  if (key === "settled") return undefined;
+  // Nor its finish line, Done means: a person's words, the issue's and what reviews found beside them.
+  if (key === "finishLine") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
   if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;

@@ -22,13 +22,14 @@ import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { STOP_FOLLOWING_DOES, followUpAgainNote, followUpDoingText, followUpFactText, followUpMayAgain, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
+import { STOP_FOLLOWING_DOES, followUpAsksEnd, followUpDoingText, followUpEndLeft, followUpFactText, followUpLeftText, followUpProblemText, followUpSpentText, followUpStartsText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isAsked, isFollowUpJobId, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-words.mjs";
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, findingsHtml, reviewOfAutomation } from "../review-part.mjs";
+import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
@@ -81,10 +82,13 @@ export const TASK_WORDS = Object.freeze({
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
   previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTask cards).
-  tryAgain: "Try once more",
   stopFollowing: "Stop following",
   followAgain: "Follow it again",
   askedAgain: "Goes back to pi once more, as a person asked, in a few minutes",
+  // Issue #1568: how a person ended the task, until a look did its part, and once it did.
+  askedLast: "Goes back to pi for its last round in a few minutes",
+  closing: "pi-dispatch closes its pull request and its issue in a few minutes",
+  asItIs: "to merge as it is",
   message: "Message pi",
   cancel: "Cancel",
   doing: "What pi is doing",
@@ -220,7 +224,7 @@ export function reviewFold(card, view, { title, open = false }) {
   const read = view.data?.boardFindings;
   const reviews = read?.byItem?.[card.item] ?? [];
   const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
-  const body = kept !== null ? findingsHtml(kept.findings) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
+  const body = kept !== null ? findingsHtml(kept.findings, kept.holds) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
   return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(v.count)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
@@ -244,7 +248,9 @@ function reviewLine(card, view) {
 function readyLine(card, view) {
   const pr = pullRequestOf(card, view);
   const gate = card.gate?.outcome === "waiting" ? "its merge gate waits to merge it" : card.gate?.outcome === "would-merge" ? "its merge gate would merge it" : null;
-  const words = [card.review === "approved" ? "approved" : null, gate, checksWords(card.checks)].filter((w) => w !== null);
+  // Issue #1568: what a person chose stands first, for what is still wrong with it is what they chose it over.
+  const chosen = card.followUp?.word === "stopped" && card.followUp.end?.choice === "merge" ? TASK_WORDS.asItIs : null;
+  const words = [chosen, card.review === "approved" ? "approved" : null, gate, checksWords(card.checks)].filter((w) => w !== null);
   return operatorOf(view) ? [...(pr === null ? [] : [pr.label]), ...words].join(" · ") : words.join(", ");
 }
 
@@ -299,7 +305,7 @@ export function doingWords(p, step) {
 /** `step 3 of 5`, and for a viewer the declared step's name after it. */
 export const stepWords = (step) => (step.at === null ? `${count(step.of)} ${step.word}s, none reported yet` : `${step.word} ${count(step.at)} of ${count(step.of)}`);
 
-/** The bar of a running card: how far through its steps the run is, or which of its tries a follow-up is. */
+/** The bar of a running card: how far through its steps the run is, or which of its rounds a follow-up is. */
 function stepBar({ at, of, words }) {
   return html`<div class="tk__prog"><svg class="pbar tone-running" height="6" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="6" rx="3.0"/><rect class="pbar__fill" width="${(Math.min(1, at / of) * 100).toFixed(1)}%" height="6" rx="3.0"/></svg><small>${words}</small></div>`;
 }
@@ -307,7 +313,7 @@ function stepBar({ at, of, words }) {
 /** What went wrong with a card's pull request, for the follow-up words; the pull request named for an operator alone. */
 const wrongOf = (card, view, f, checks = card.checks?.failed) => ({ cause: f?.cause ?? (card.mergeable === "conflict" ? "conflict" : "checks"), checks, findings: f?.findings ?? card.verdict?.count ?? null, pr: operatorOf(view) ? pullRequestOf(card, view)?.label ?? null : null });
 
-/** The follow-up a running card's job is, `{ text, tries }`, or null: the card's words for it, and which try of how many. */
+/** The follow-up a running card's job is, `{ text, tries }`, or null: the card's words for it, and which round of how many. */
 export function followUpOf(card, view) {
   const f = activeRow(view, card.jobs[0])?.followUp ?? null;
   return f === null ? null : { f, text: followUpDoingText(wrongOf(card, view, f, f.checks)), tries: followUpTryText(f) };
@@ -366,7 +372,8 @@ export function waitLine(card, view) {
     const until = row === null ? (resumed ? "in a few minutes" : null) : plainSlot(row) ? "once a machine is free" : row.why === "item-busy" ? "in a moment" : null;
     return { icon: "rerun", text: followUpWaitText(wrongOf(card, view, back), back.why, until), tries: followUpTryText(back), row, ex };
   }
-  if (row === null && isAsked(card.followUp)) return { icon: "rerun", text: TASK_WORDS.askedAgain, row: null, ex: null };
+  if (row === null && isAsked(card.followUp)) return { icon: "rerun", text: card.followUp.end ? TASK_WORDS.askedLast : TASK_WORDS.askedAgain, row: null, ex: null };
+  if (row === null && card.followUp?.end?.choice === "close") return { icon: "hourglass", text: TASK_WORDS.closing, row: null, ex: null };
   if (row === null) return { icon: "hourglass", text: "In line", row: null, ex: null };
   const ex = explainWait(row, waitContextOf(s, view.role, view.now));
   const due = at(row.untilAt) ?? at(row.dueAt);
@@ -511,15 +518,19 @@ function taskCard(card, view, say = sayOf(card, view)) {
 // ---- Needs you ---------------------------------------------------------------------------------------------------------------------
 
 /** What each thing pi-dispatch raises is called over the open task; an operator's and a viewer's, whom nothing is left to. */
-export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), "follow-ups-stopped": Object.freeze(["Follow-ups stopped", "Follow-ups stopped"]), setup: Object.freeze(["A setup problem", "A setup problem"]), "folder-ended": Object.freeze(["Its run is over", "Its run is over"]) });
+export const RAISED_WORDS = Object.freeze({ "merge-left": Object.freeze(["A merge left to you", "A merge left to a person"]), "checks-failed": Object.freeze(["Its checks failed", "Its checks failed"]), conflict: Object.freeze(["It no longer merges", "It no longer merges"]), "follow-ups-stopped": Object.freeze(["Follow-ups stopped", "Follow-ups stopped"]), "task-end": Object.freeze(["How it ends", "How it ends"]), "task-ended": Object.freeze(["Yours to finish", "A person's to finish"]), setup: Object.freeze(["A setup problem", "A setup problem"]), "folder-ended": Object.freeze(["Its run is over", "Its run is over"]) });
 
-/** Each raised kind's own acts on a task whose follow-ups stopped (issue #1309), a person's alone: one more try, and no more. */
+/**
+ * What a person does about a task whose follow-ups stopped (issue #1309): where its rounds ended, they say how it ends on its page
+ * (issue #1568), and what its last round left they may close; where someone else pushed, nothing goes back until they take that back.
+ */
 export function followActs(card, view, solid) {
   if (!canAct(view)) return null;
   const act = (action, label, kind) => ui.actForm({ action, hidden: [["item", card.item]], label, kind, atOnce: action === "follow-up-stop" });
   if (card.followUp?.why === "person") return act("follow-up-resume", TASK_WORDS.followAgain, ["sm", "ghost"]);
-  const again = followUpMayAgain(card.followUp);
-  return html`${again ? act("follow-up-again", TASK_WORDS.tryAgain, solid ? ["sm", "paid"] : ["sm"]) : null}${act("follow-up-stop", TASK_WORDS.stopFollowing, ["sm", "ghost"])}`;
+  if (followUpAsksEnd(card.followUp)) return ui.btn({ href: `${hrefTo(view, "task", { item: card.item })}#p-wt-ask`, kind: solid ? ["sm", "primary"] : ["sm"], icon: "chev-r", label: END_WORDS.choose });
+  if (followUpEndLeft(card.followUp)) return ui.actForm({ action: "task-end", hidden: [["item", card.item], ["choice", "close"]], label: END_WORDS.close, kind: ["sm"] });
+  return act("follow-up-stop", TASK_WORDS.stopFollowing, ["sm", "ghost"]);
 }
 
 /**
@@ -530,24 +541,27 @@ function pullRequestNeed(card, view, solid = true) {
   const operator = operatorOf(view);
   const pr = pullRequestOf(card, view);
   const kind = raisedKindOf(card);
+  const stopped = kind === "follow-ups-stopped" || kind === "task-end";
   const on = operator && pr !== null ? ` on ${pr.label}` : "";
   const lead = kind === "merge-left" ? `Its merge gate left this merge to ${operator ? "you" : "a person"}.`
-    : kind === "follow-ups-stopped" ? followUpStoppedText(card.followUp, { pr: operator && pr !== null ? pr.label : null, findings: card.verdict?.count ?? null })
+    : stopped ? followUpStoppedText(card.followUp, { pr: operator && pr !== null ? pr.label : null, findings: card.verdict?.count ?? null })
+    : kind === "task-ended" ? followUpLeftText(card.followUp, { pr: operator && pr !== null ? pr.label : null, checks: card.checks?.failed ?? null, findings: card.verdict?.count ?? null, forge: pr?.forge ?? FORGE_LABELS[itemParts(card.item)?.kind] })
     : kind === "checks-failed" ? `${cap(checksWords(card.checks) ?? "a check failed")}${on}.` : `${operator && pr !== null ? pr.label : "Its pull request"} no longer merges cleanly.`;
-  const link = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid && kind !== "follow-ups-stopped" ? ["sm", "primary"] : ["sm"] }) : null;
-  const follow = kind === "follow-ups-stopped" || card.followUp?.why === "person" ? followActs(card, view, solid) : null;
-  // At most two controls a card (the WorkNeedsYou card): where one more try may be asked for, the pull request is its task's link.
-  const acts = follow === null ? link : kind === "follow-ups-stopped" && followUpMayAgain(card.followUp) ? follow : html`${link}${follow}`;
-  // Where no try can help, what can, and what the one button does: nothing goes back by itself as it is.
-  const todo = kind !== "follow-ups-stopped" || !canAct(view) ? null : followUpMayAgain(card.followUp)
-    ? html`<b>${TASK_WORDS.tryAgain}</b>, or <b>${TASK_WORDS.stopFollowing}</b> and finish it yourself`
-    : html`finish it yourself; ${lowFirst(followUpStartsText(card.followUp))}. <b>${TASK_WORDS.stopFollowing}</b>: ${STOP_FOLLOWING_DOES}`;
-  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : kind === "follow-ups-stopped" ? stoppedDetail(card, on) : followUpWhyText(card.followUp);
-  if (kind !== "follow-ups-stopped") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
-  const why = followUpWhyYouText(card.followUp);
+  const link = operator && pr?.href ? ui.outLink({ href: pr.href, label: html`${ui.icon("pr", { size: "sm" })}${kind === "merge-left" ? "Merge" : "Open"} on ${pr.forge}`, btn: solid && !stopped ? ["sm", "primary"] : ["sm"] }) : null;
+  const follow = stopped || kind === "task-ended" || card.followUp?.why === "person" ? followActs(card, view, solid) : null;
+  // At most two controls a card (the WorkNeedsYou card): where a person says how it ends, the pull request is its task's link.
+  const acts = follow === null ? link : kind === "task-end" ? follow : html`${link}${follow}`;
+  // Where nothing goes back any more, what helps, and what the one button does.
+  const todo = !canAct(view) ? null
+    : kind === "task-end" ? html`<b>${END_WORDS.choose}</b>, once: a last round, a smaller change, a merge as it is, or a close`
+    : kind === "task-ended" ? html`merge it on its forge, or <b>${END_WORDS.close}</b>`
+    : kind === "follow-ups-stopped" ? html`finish it yourself; ${lowFirst(followUpStartsText(card.followUp))}. <b>${TASK_WORDS.stopFollowing}</b>: ${STOP_FOLLOWING_DOES}` : null;
+  const detail = kind === "merge-left" && Object.hasOwn(MERGE_GATE_REASON_WORDS, card.gate.reason ?? "") ? `${MERGE_GATE_REASON_WORDS[card.gate.reason]}.` : kind === "merge-left" ? null : stopped ? stoppedDetail(card, on) : kind === "task-ended" ? null : followUpWhyText(card.followUp);
+  if (!stopped && kind !== "task-ended") return { kind, lead, detail, why: NEED_WHY[kind], todo, acts };
+  const why = stopped ? followUpWhyYouText(card.followUp) : card.followUp.end?.refused !== undefined ? "a person ended this task with a close, and the forge refused it" : null;
   // Issue #1310: the same findings twice, folded under what stopped it, for an operator.
-  const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" ? "What it found, twice" : "What it found" }) : null;
-  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros), ...(follow !== null && followUpMayAgain(card.followUp) ? { after: followUpAgainNote(card.followUp) } : {}) };
+  const fold = card.followUp?.cause === "review" ? reviewFold(card, view, { title: card.followUp.why === "follow-up-repeat" ? "What it found, twice" : kind === "task-ended" ? "What is left" : "What it found" }) : null;
+  return { kind, lead, detail, why: why ?? NEED_WHY[kind], todo, acts, ...(fold !== null && { fold }), spent: followUpSpentText(card.followUp, card.spentMicros) };
 }
 
 /**

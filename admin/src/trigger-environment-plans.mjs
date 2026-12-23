@@ -55,7 +55,8 @@ import { toolNamesOfRuns } from "./loaded-words.mjs";
 import { collectModelPolicies } from "./models-view.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
-import { followUpCapStarts, followUpCapText } from "./follow-up-words.mjs";
+import { followUpCapStarts, followUpCapText, followUpTriesText } from "./follow-up-words.mjs";
+import { FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { erroredReadWords, normalizeTriggerForDisplay, readScopedLimits, writeInputs } from "./read-model.mjs";
 import { CARD_FIELDS, PAGE_RUN_FIELDS, RUN_OPTION_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, backendRefusal, planTriggerEditCore, progressRefusal, recoverVenueRefusal, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
@@ -1585,7 +1586,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       const fields = plain(rawBody.trigger) ? { ...rawBody.trigger } : null;
       if (fields === null) return refuse("The new automation's fields are missing; fill the form again.");
       const person = {};
-      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd"]) {
+      for (const key of ["name", "maxCostUsd", "maxSubscriptionUsd", "maxCostUsdNone", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds"]) {
         if (fields[key] !== undefined) person[key] = fields[key];
         delete fields[key];
       }
@@ -1602,7 +1603,11 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       // Issue #1310: its own review, a person's, switched on Its chain with its skill and what one may cost; the loader judges it.
       const reviewCap = amount(person.reviewMaxCostUsd);
       const review = person.reviewOn === true ? { flow: typeof person.reviewFlow === "string" ? person.reviewFlow.trim() : person.reviewFlow, ...(reviewCap === undefined || reviewCap === "" ? {} : { maxCostUsd: reviewCap }) } : undefined;
-      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }), ...(review === undefined ? {} : { review }) } };
+      // Issue #1568: how many rounds a task gets, a person's, which its runs keep their session for. Three is what no word means.
+      const rounds = person.roundsOn === true ? person.rounds ?? FOLLOW_UP_TRIES : null;
+      if (rounds !== null && fields.kind !== "label") return refuse("Rounds go with a label automation: only its runs open a pull request that goes back to pi. Switch Repair off, or start it with a label.", 400, null, "rounds");
+      if (rounds !== null && (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > FOLLOW_UP_TRIES_MAX)) return refuse(`Rounds a task must be 1 to ${FOLLOW_UP_TRIES_MAX}`, 400, null, "rounds");
+      entry = { ...(name === null ? {} : { name }), on, run: { ...run, ...(cap === undefined || cap === "" ? {} : { maxCostUsd: cap }), ...(plan === undefined || plan === "" ? {} : { maxSubscriptionUsd: plan }), ...(review === undefined ? {} : { review }), ...(rounds === null ? {} : { resume: true, ...(rounds === FOLLOW_UP_TRIES ? {} : { followUp: { maxTries: rounds } }) }) } };
     }
     // The box a refusal stands under: the one the lines came from, else the field it names.
     const under = (field) => (pasted ? "entry" : field);
@@ -1676,7 +1681,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(turns?.widening ? [turns.widening] : []),
       ...(lifts.dollars ? ["This widens what a run may spend: no dollar cap of its own."] : []),
       // Issue #1310: its own review, said with what each may cost, and as the widening it is: a paid run on each head nobody asks for.
-      ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts nothing on the forge.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
+      ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts no comment on the forge, and what it finds beside a task's Done means becomes an issue of its own.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
+      // Issue #1568: and its rounds, the same way: paid runs nobody asks for, how many a task gets, and that a person then ends it.
+      ...(run.resume === true && !pasted ? [`A pull request of its own that goes red, stops merging${run.review === undefined ? "" : " or is rejected by its review"} goes back to pi in the same session, at most ${followUpTriesText(run.followUp?.maxTries ?? FOLLOW_UP_TRIES)}, up to ${run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : limits.capUsd ? `the deployment's $${limits.capUsd}` : "any amount"} each. After that you say how the task ends.`, "This widens what it may spend: rounds that start with nobody asking."] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
       ...(run.recover === true ? [RECOVER_WIDENS] : []),
@@ -1737,7 +1744,7 @@ export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSO
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });
 /** The controls of New automation's form a refusal can stand under. */
-const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover"]);
+const ADD_FIELDS = Object.freeze(["name", "flow", "backend", "maxTurns", "maxCostUsd", "maxSubscriptionUsd", "labels", "phrase", "action", "reviewState", "number", "once", "id", "pattern", "folder", "task", "repository", "forge", "model", "provider", "progress", "statusComment", "steer", "recover", "rounds"]);
 
 /** The control a refusal of the add's planner or of the file's loader is about, by the field it names (`run.<field>`, `on.<field>` or the field's name first), else none. */
 function fieldOfAdd(refusal) {

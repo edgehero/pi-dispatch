@@ -148,20 +148,21 @@ const COMMENT_RUN = { ...LABEL_RUN, trigger: { matched: { index: 1, type: "comme
 /** What a person does, in pi-dispatch or on the forge: before the press alone, since each is an act of its own after it. */
 const ACTS = {
   "a person asks for a run": (w, d) => { if (w.flight !== null) return; w.flight = d.of([LABEL_RUN, COMMENT_RUN]); w.others = [w.item]; },
-  "Try once more": async (w) => { const { pr } = w.record(); if (pr) await w.asksOf.again({ item: w.item, pullRequest: pr.number, head: pr.head }); },
+  "One last round": async (w, d) => { const { pr } = w.record(); if (pr) await w.asksOf.end({ item: w.item, choice: d.of(["last", "last", "smaller", "own"]), pullRequest: pr.number, head: pr.head }); },
+  "Merge it now, or close it": async (w, d) => { const { pr } = w.record(); if (pr && d.chance(0.3)) await w.asksOf.end({ item: w.item, choice: d.of(["merge", "close"]), pullRequest: pr.number, head: pr.head }); },
   "Stop following": async (w) => { await w.asksOf.stop({ item: w.item }); },
   "the issue closes": (w) => { w.forge.issue.state = "closed"; },
   "the issue opens": (w) => { w.forge.issue.state = "open"; },
   "it merges": (w) => { if (w.forge.pr) Object.assign(w.forge.pr, { state: "merged", closedAt: w.at }); },
   "the pull request closes": (w) => { if (w.forge.pr) Object.assign(w.forge.pr, { state: "closed", closedAt: w.at }); },
   "the triggers file breaks": (w) => { w.fileText = "{"; },
-  "other limits are set": (w, d) => { w.file = [{ ...w.file[0], run: { ...w.file[0].run, maxCostUsd: d.of(["1.00", "2.00", "3.00"]), followUp: { mode: d.chance(0.85) ? "on" : d.of(["off", "shadow"]), on: d.of([["checks"], ["conflict"], ["checks", "conflict"]]), maxTries: d.of([1, 2, 3]), maxItemUsd: d.of(["1.50", "3.40", "5.00", "20.00"]) } } }, ...w.file.slice(1)]; },
+  "other limits are set": (w, d) => { w.file = [{ ...w.file[0], run: { ...w.file[0].run, maxCostUsd: d.of(["1.00", "2.00", "3.00"]), followUp: { mode: d.chance(0.85) ? "on" : d.of(["off", "shadow"]), on: d.of([["checks"], ["conflict"], ["checks", "conflict"]]), maxTries: d.of([1, 2, 3, 5]), maxItemUsd: d.of(["1.50", "3.40", "5.00", "20.00"]) } } }, ...w.file.slice(1)]; },
   "the project opts out": (w, d) => { w.optedOut = d.chance(0.3); },
   "the queue refuses jobs": (w) => { w.enqueueFails = Object.assign(new Error("down"), { code: "ECONNRESET" }); },
   "more checks than one read": (w) => { w.forge.checksOver = true; },
 };
 const BEFORE = [...AFTER, ...AFTER, ...Object.keys(ACTS)];
-/** The same where nothing but the work itself happens, which is how a task comes to its last try. */
+/** The same where nothing but the work itself happens, which is how a task comes to its last round. */
 const WORKED = [...OFTEN, ...OFTEN, "other limits are set"];
 const move = (w, name, d) => (MOVES[name] ?? ACTS[name])(w, d);
 
@@ -179,6 +180,11 @@ async function state(d) {
   const step = async (name) => { path.push(name); await move(w, name, d); };
   const way = d.chance(0.5) ? BEFORE : WORKED;
   for (let i = 0, n = Math.floor(d.next() * 40); i < n; i += 1) await step(d.of(way));
+  // And how a task that came to its last round then ends (issue #1568): said at once, and sometimes with the work going on after it.
+  if (way === WORKED && d.chance(0.7)) {
+    await step(d.chance(0.8) ? "One last round" : "Merge it now, or close it");
+    for (let i = 0, n = Math.floor(d.next() * 8); i < n; i += 1) await step(d.of(OFTEN));
+  }
   await step("Stop following");
   for (let i = 0, n = Math.floor(d.next() * 6); i < n; i += 1) await step(d.of(BEFORE));
   if (w.followUps().off === null) await step("Stop following");
@@ -256,13 +262,13 @@ test(`Follow it again says what is so over ${STATES} states: the worker does at 
     // A file that does not load is said as that, and what is so under it nobody can say.
     const wrong = judged.word === "off" && w.fileText !== null && followUpsOf(record).made !== null ? (/is not known: the triggers file does not load/.test(now) ? null : "not said") : await wrongOf(w, judged, seen());
     if (wrong !== null) broken.push(`NOW is not so: ${wrong}. Seed ${seed}\n  before: ${path.join(", ")}\n  says: ${now}\n  record: ${JSON.stringify({ pr: record.pr, itemState: record.itemState, checks: record.checks, mergeable: record.mergeable, lookedAt: record.lookedAt, followUps: record.followUps })}`);
-    const cost = /^Each follow-up may cost up to \$([0-9.]+) from now on, at most \$([0-9.]+) in all for one (pull request|task)\. A start lost to a crash may cost that again\.$/.exec(out.costNote);
+    const cost = /^Each follow-up may cost up to \$([0-9.]+) from now on, at most \$([0-9.]+) in all for one task\. A start lost to a crash may cost that again\.$/.exec(out.costNote);
     if (cost === null) { assert.match(out.costNote, /^What each follow-up may cost from now on is not known: (the triggers file does not load|no automation that sends follow-ups made its last change)/); continue; }
     const [each, most] = [cost[1], cost[2]].map((usd) => parseUsdMicros(usd, "said"));
     for (let i = 0; i < WALKS; i += 1) {
       restore(w, after);
       const trail = [];
-      const spent = {};
+      let spent = 0;
       const began = new Set();
       for (let s = 0; s < STEPS; s += 1) {
         // Every second walk takes the moves that bring a follow-up on its way.
@@ -274,11 +280,10 @@ test(`Follow it again says what is so over ${STATES} states: the worker does at 
         if (lastJob(w, "active") !== null) began.add(lastJob(w, "active"));
         if (name !== "the running one ends" || job === null) continue;
         ran += 1;
-        const of = cost[3] === "task" ? "task" : job.data.followUp.pullRequest;
-        spent[of] = (spent[of] ?? 0) + w.record().spentMicros - cost0;
+        spent += w.record().spentMicros - cost0;
       }
       for (const job of began) if (capOf(job) > each) broken.push(`ONE COSTS MORE than was said: ${job.data.maxCostUsd} over ${cost[1]}. Seed ${seed}\n  says: ${out.costNote}\n  after: ${trail.join(", ")}`);
-      for (const sum of Object.values(spent)) if (sum > most) broken.push(`ALL COST MORE than was said: ${sum} over ${most}. Seed ${seed}\n  before: ${path.join(", ")}\n  says: ${out.costNote}\n  after: ${trail.join(", ")}`);
+      if (spent > most) broken.push(`ALL COST MORE than was said: ${spent} over ${most}. Seed ${seed}\n  before: ${path.join(", ")}\n  says: ${out.costNote}\n  after: ${trail.join(", ")}`);
     }
   }
   t.diagnostic(JSON.stringify({ ran, said }));

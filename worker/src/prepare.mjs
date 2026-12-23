@@ -116,7 +116,7 @@ export function makePrepareWorkspace({
 	ensureDir(jobsDir);
 	// `pin` (issue #645) is a recovery job's `{ sha, from }`: clone from the checkpoint store at the checkpoint's base
 	// commit (prepare-github.mjs). Forge jobs only; a local job works on its folder in place and has no clone to pin.
-	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false, capabilities = [] } = {}) {
+	return async function prepareWorkspace(job, token, { queueJobId, piVersion = null, jobUser = null, podmanStore = null, portfolio = false, roadmap = null, size = null, mcp = null, pin = null, watchSecrets = null, localWorkspace = null, responseId = false, capabilities = [], settledFor = null, finishFor = null } = {}) {
 		ensureDir(jobsDir);
 		const placement = checkSecretFilesPlacement(job, { jobsDir, globalPiDir });
 		if (placement?.unavailable) throw new InfraRetry("the file secret placement boundary could not be read");
@@ -129,7 +129,7 @@ export function makePrepareWorkspace({
 		// covers the thrown ones, in one place for every kind, rather than in each preparer that can throw.
 		// A retry makes a fresh directory, so nothing is lost by removing this one.
 		try {
-			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities });
+			return await prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor });
 		} catch (error) {
 			// GUARDED: a removal that fails (a busy mount, a permission flipped mid-job) must never replace the error
 			// that is the job's actual outcome. The directory is then left, which is what happened before this catch.
@@ -142,8 +142,10 @@ export function makePrepareWorkspace({
 
 	// `responseId` (issue #1097, the #1094 leftover): the image declares `decisionResponseId`, so a grouping or answer draft
 	// job may ask its runner for each classify answer's provider id (processor.mjs reads the label).
+	// `settledFor` (issue #1568): `(session) => { settled, own }`, what is settled on the job's item once the session it goes on with is known.
+	// `finishFor`: `() => { lines, ask }`, that item's finish line.
 	// `capabilities` (issue #1310): the job image's, which a review reads to ask for findings only of a runner that records them.
-	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities }) {
+	async function prepareInto(job, token, jobDir, { queueJobId, piVersion, jobUser, podmanStore, portfolio, roadmap, size, mcp, pin, watchSecrets, localWorkspace, responseId, capabilities, settledFor, finishFor }) {
 		if (job.questionGrouping) return prepareQuestionGrouping(job, { jobDir, responseId });
 		if (job.modelPoolCheck) return prepareModelPoolCheck(job, { jobDir });
 		// Issue #1097: a dispatcher decision, an empty workspace and the watch decision gate.
@@ -242,6 +244,8 @@ export function makePrepareWorkspace({
 						piVersion,
 						// Only when set, so a preparer injected by a caller that predates it is called exactly as before.
 						...(pin ? { pin } : {}),
+						...(settledFor ? { settledFor } : {}),
+						...(finishFor ? { finishFor } : {}),
 					}),
 					sandbox,
 				),

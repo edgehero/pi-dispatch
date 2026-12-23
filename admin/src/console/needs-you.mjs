@@ -65,6 +65,9 @@ export const NEED_KINDS = Object.freeze({
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
   "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
   "follow-ups-stopped": Object.freeze({ mark: "fix", word: "Follow-ups stopped", request: false, since: "Stopped" }),
+  // Issue #1568: a task whose rounds ended asks once how it ends, and one whose last round left something is a person's to finish.
+  "task-end": Object.freeze({ mark: "decide", word: "How should it end?", request: false, since: "Stopped" }),
+  "task-ended": Object.freeze({ mark: "decide", word: "Yours to finish", request: false, since: "Ended" }),
   "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
   conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
@@ -101,6 +104,8 @@ export const NEED_WHY = Object.freeze({
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
   // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
   "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
+  "task-end": "pi went back as often as it may, and only a person says how it ends",
+  "task-ended": "its last round is over, and nothing goes back to pi any more",
   "checks-failed": "its pull request has a failed check, and nothing runs on it",
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
   setup: "the next run on it meets the same refusal until a person changes the setup",
@@ -348,8 +353,8 @@ function leadHtml(item, { whole = false, compact = false } = {}) {
 export const byAgent = (words) => html`${words} <span class="ny__who">· the agent</span>`;
 
 /**
- * Why you, then the gate, pi suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) the two
- * the agent wrote say so.
+ * What changed since a person settled it (issue #1568), first, since it is why the question is back; then Why you, the gate, pi
+ * suggests or What to do, Blocks and Spent: each only where it is known. In full (`full`) those the agent wrote say so.
  */
 function factsHtml(item, { full = false, now = null } = {}) {
   const pis = (words) => (full ? byAgent(words) : words);
@@ -358,7 +363,7 @@ function factsHtml(item, { full = false, now = null } = {}) {
   const its = author === null ? pis : (words) => (full ? html`${words} <span class="ny__who">· ${author}</span>` : words);
   // Issue #1470: a To do has its steps, its day and its cost outside in place of a suggestion.
   const todo = item.todoOf && item.answered !== true ? todoFacts(item.todoOf.question, item.todoOf.words, { now, act: item.todoOf.act, full, project: item.project, said: its, author }) : [];
-  const facts = [...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
+  const facts = [...(item.changed ? [["What changed", pis(item.changed)]] : []), ...(item.why ? [["Why you", item.why]] : []), ...todo, ...(item.gate ? [["Gate", item.gate]] : []), ...(item.todo ? [["What to do", item.todo]] : item.suggest ? [["pi suggests", pis(item.suggest)]] : []), ...(item.blocks ? [["Blocks", its(item.blocks)]] : []), ...(item.spent ? [["Spent", item.spent]] : [])];
   return facts.length === 0 ? null : html`<dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 

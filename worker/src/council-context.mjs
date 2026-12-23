@@ -63,6 +63,9 @@ export function requestForCouncil(view) {
  * The request fields `requestForCouncil` hands over, each with the keys of its rows. A request that holds anything else holds
  * something its members cannot read, a field of a later release. A detail's pictures they cannot read either, and are told of
  * (`imagesLeftOut`): such a request is voted on as advice and has no class. A block's `kind` is the worker's own word for its ref.
+ *
+ * `changed` (issue #1568) stands here on purpose as nothing the members read: a question a person settled on the task and pi asks
+ * again is that person's to change, so it goes to them and no council votes on it.
  */
 const READABLE = Object.freeze({ priority: null, summary: null, blocks: ["ref", "why", "kind"], recommendation: ["choice", "sure", "why", "change"], details: ["title", "body", "images"], links: ["label", "url"] });
 const only = (value, keys) => value !== null && typeof value === "object" && Object.keys(value).every((key) => keys.includes(key));

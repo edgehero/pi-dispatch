@@ -33,6 +33,7 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
+import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
@@ -6713,9 +6714,35 @@ export function createFleetReader(
         const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
         return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
       },
-      again: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).again(ask),
+      end: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).end(ask),
       stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
       resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
+    },
+    // Issue #1568: what people settled on a task, and one answer taken off it so pi may ask again: `{ settled }` or `{ unread }`, and
+    // `{ dropped }` (null for one that is not there any more) or `{ error }`. A reader of its own, off the `work` service above, for
+    // `workTitles`' reason: a person's words, which only a page that asked for them may hold.
+    settledAnswers: {
+      async read(item) {
+        const got = await withTimeout(makeWorkStore({ redis }).settledOn(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : got;
+      },
+      drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+    },
+    // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's
+    // lines set over them, `{ set }` (false where others stand by now) or `{ error }`.
+    finishLine: {
+      async read(item) {
+        const got = await withTimeout(makeWorkStore({ redis }).finishLineOf(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : { finish: got.finish, digest: finishDigest(got.finish) };
+      },
+      async set(item, { lines, was }) {
+        let set = false;
+        const got = await makeWorkStore({ redis }).changeFinish(item, (current) => {
+          set = finishDigest(current) === was;
+          return set ? finishWith(current, { lines, by: "person", at: Date.now() }) : current;
+        });
+        return got.error !== undefined ? { error: got.error } : { set };
+      },
     },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
     // read (`triggerDetailOf`), whose runs are the ones the page lists; `whole` whether that history reaches back the 30 days.

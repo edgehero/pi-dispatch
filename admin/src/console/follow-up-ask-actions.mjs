@@ -3,19 +3,23 @@
  * cards): three acts of the console's one table, each a person's alone (`action-policy.mjs`), each written to the item's work
  * record by the worker's own operations (`follow-up-asks.mjs`) and to nothing else.
  *
- *   follow-up-again    Try once more: ONE more paid follow-up, past the tries or past a failure sent before, at the commit the
- *                      preview names. A worker's next look sends it, with every check any follow-up passes read again, and drops it
- *                      when the branch moves, when it cannot go, or after an hour.
+ *   task-end           How the task ends (issue #1568, `REQ-TASK-ROUNDS`), once: `choice` one of `TASK_ENDS`. For `last`, `smaller` and `own`
+ *                      ONE more paid follow-up, past the rounds or past a failure sent before, at the commit the preview names: a
+ *                      worker's next look sends it, with every check any follow-up passes read again, and drops it when the branch
+ *                      moves, when it cannot go, or after an hour, and the question then stands again. `own` first sets the task's
+ *                      finish line to the lines typed, over the ones its page was drawn with. `merge` makes what is left into issues,
+ *                      and `close` closes the pull request and the issue: the next look does either, and both cost nothing.
  *   follow-up-stop     Stop following: nothing is sent for this task until someone takes that back. It only stops paid runs, so a
  *                      press applies at once (`atOnce`).
- *   follow-up-resume   Takes a Stop following back. The tries and the failures already sent stay counted.
+ *   follow-up-resume   Takes a Stop following back. The rounds and the failures already sent stay counted.
  *
- * THE PREVIEW JUDGES BY THE WORKER'S RULE (`tryAgainVerdict`, over the live triggers and projects files), so what a look would drop
+ * THE PREVIEW JUDGES BY THE WORKER'S RULE (`mayEndTask`, `endRoundVerdict`, over the live triggers and projects files), so what a look would drop
  * in silence is refused here with its reason: the trigger changed, a project opted out, the task's limit, a failure that is gone.
  * It starts nothing itself: no console holds a forge's credentials, and a start on what a page read would skip what only the look
  * can ask (who pushed, whether the author may write, whether a question is open).
  */
-import { TRY_AGAIN_REFUSALS, followAgainNow, followUpNumbers, followUpPolicyOf, followUpUntold, followUpsOf, mayTryAgain, tryAgainVerdict } from "@edgehero/pi-dispatch/follow-up";
+import { TASK_ENDS, TASK_END_REFUSALS, TASK_END_ROUNDS, endRoundVerdict, followAgainNow, followUpNumbers, followUpPolicyOf, followUpUntold, followUpsOf, mayEndTask } from "@edgehero/pi-dispatch/follow-up";
+import { finishTyped } from "@edgehero/pi-dispatch/finish-line";
 import { entriesAsWritten } from "@edgehero/pi-dispatch/triggers";
 import { followUpsOptedOut } from "@edgehero/pi-dispatch/projects";
 import { isForgeTriggerOf } from "@edgehero/pi-dispatch/trigger-identity";
@@ -23,15 +27,15 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { deploymentCapOf, eachRose, eachUnder, reviewDeploymentCap } from "../follow-up-view.mjs";
 import { FOLLOW_AGAIN_MOVED, FOLLOW_UP_COST_MOVED, FOLLOW_UP_CRASH_TEXT, followAgainCostText, followAgainNowText, followUpCostText, followUpPastText, followUpProblemText, followUpUntoldText, followUpWhyText, lowerFirst } from "../follow-up-words.mjs";
-import { shortRef } from "../words.mjs";
+import { FORGE_LABELS, shortRef } from "../words.mjs";
 import { workItemOfRun } from "../work-view.mjs";
 import { eachCostLabel, goesOn } from "./file-form-actions.mjs";
 
-export const FOLLOW_UP_ASK_ACTION_NAMES = Object.freeze(["follow-up-again", "follow-up-stop", "follow-up-resume"]);
+export const FOLLOW_UP_ASK_ACTION_NAMES = Object.freeze(["task-end", "follow-up-stop", "follow-up-resume"]);
 const UNREAD = "The task's work record could not be read, so nothing was changed. Try again in a moment.";
 const refuse = (refusal, status = 409) => ({ refusal, status });
 
-/** Why nothing goes back where the task's trigger no longer lets it, past what `TRY_AGAIN_REFUSALS` says. */
+/** Why nothing goes back where the task's trigger no longer lets it, past what `TASK_END_REFUSALS` says. */
 const CANNOT = Object.freeze({
   none: "No automation that sends follow-ups made its last change, so there is no job to send it back to. A comment or the label asks for a run.",
   trigger: "The automation that made this change is no longer in the triggers file as it was, so there is no job to send it back to. A comment or the label asks for a run.",
@@ -114,7 +118,7 @@ async function followedAgain(record, ctx) {
 }
 /** Why one more is refused where the rule sends none: the state it found, in the card's words, what no look could tell, or that nothing is wrong any more. */
 function refusedBy(verdict, record, policy) {
-  if (TRY_AGAIN_REFUSALS[verdict?.why] !== undefined) return TRY_AGAIN_REFUSALS[verdict.why];
+  if (TASK_END_REFUSALS[verdict?.why] !== undefined) return TASK_END_REFUSALS[verdict.why];
   if (verdict?.word === "unable") return followUpWhyText(verdict);
   if (record.itemState === "closed") return CANNOT.closed;
   const untold = followUpUntoldText(followUpUntold(record, policy.on));
@@ -126,42 +130,116 @@ const spentText = (record, policy) => `The task cost $${formatMicros(record.spen
 /** What one follow-up may cost: its reserve, or that nothing limits it. */
 const oneCostText = (each) => (each.unread || each.micros === null ? followUpCostText({ each, maxTries: 1, itemMicros: null }) : `It holds 1 job slot and up to $${formatMicros(each.micros)} before its first token, in each dollar window that applies. ${FOLLOW_UP_CRASH_TEXT}`);
 
-const again = {
-  name: "follow-up-again", kind: "follow-up-again", paid: true, bulk: false, movesTask: true, needs: ["fleet", "rm"],
+/** What each round is, first in its preview, and what pi is told to do with what is left. */
+const ROUND_SAID = Object.freeze({
+  last: Object.freeze({ title: "One last round", does: "It fixes what is left and nothing else" }),
+  smaller: Object.freeze({ title: "Make it smaller", does: "It shows what stays and what goes, and then takes what is left out of the change" }),
+  own: Object.freeze({ title: "One last round by your finish line", does: "It works to these lines, and a review judges the change by them alone" }),
+});
+const DIGEST_RE = /^[0-9a-f]{64}$/;
+const FINISH_MOVED = "Done means changed since you read it, so nothing was changed. Read the task again.";
+const FINISH_UNREAD = "What this task is done by could not be read, so nothing was changed. Try again in a moment.";
+
+/** The lines a person typed as the task's own finish line, `{ lines, was, before }`, or a refusal. */
+async function typedFinish(item, { lines, was }, ctx) {
+  if (typeof was !== "string" || !DIGEST_RE.test(was)) return { refuse: refuse("was must name the lines this change is made over", 400) };
+  const typed = finishTyped(lines ?? "");
+  if (typed.refusal !== undefined) return { refuse: refuse(typed.refusal, 400) };
+  if (typed.lines.length === 0) return { refuse: refuse("Write at least one line: what is true once this task is done.", 400) };
+  const got = await ctx.a.fleet.finishLine.read(item);
+  if (got.unread) return { refuse: { ...refuse(FINISH_UNREAD, 503), state: "valkey" } };
+  if (got.digest !== was) return { refuse: refuse(FINISH_MOVED) };
+  return { lines: typed.lines, was, before: got.finish?.lines ?? [] };
+}
+
+/** The preview of a round: what pi goes back for and does, what holds or drops it, and what it may cost. */
+async function previewRound({ item, record, choice, typed }, ctx) {
+  const live = policyOfTask(item, record, ctx);
+  if (live.why) return refuse(CANNOT[live.why]);
+  const verdict = endRoundVerdict(record, live.policy, ctx.now(), choice);
+  if (verdict?.word !== "send" && verdict?.word !== "held") return refuse(refusedBy(verdict, record, live.policy));
+  const own = choice === "own" ? await typedFinish(item, typed, ctx) : null;
+  if (own?.refuse) return own.refuse;
+  const { number, head } = record.pr;
+  const ref = shortRef(item);
+  const left = followUpProblemText({ cause: verdict.cause, checks: record.checks?.failed ?? null, findings: record.verdicts?.at(-1)?.count ?? null, pr: `PR #${number}` });
+  const f = followUpsOf(record);
+  const said = ROUND_SAID[choice];
+  return {
+    target: item,
+    payload: { item, choice, pullRequest: number, head, each: live.each, ...(own !== null && { lines: own.lines, was: own.was }) },
+    plan: { ref, choice, each: live.each },
+    summary: [
+      `${said.title} on ${ref}`,
+      `pi goes back to it once, in the same session, for ${left} at commit ${head.slice(0, 12)}`,
+      said.does,
+      ...(own === null ? [] : [...own.lines.map((line, i) => `${i + 1}. ${line}`), ...own.before.filter((line) => !own.lines.includes(line)).map((line) => `No longer: ${line}`)]),
+      f.state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : verdict.cause === "review" ? "These same findings were" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(f.state, live.policy.maxTries),
+      "After it nothing goes back to pi and this task does not ask again: you merge it or close it",
+      "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
+      "If anything else is pushed first, if it cannot go, or after an hour, it is dropped and the task asks again how it ends",
+      spentText(record, live.policy),
+    ],
+    costNote: oneCostText(live.each),
+  };
+}
+
+/** The preview of a merge as it is or of a close: what the next look does on the forge, and that nobody is asked again. */
+function previewEnd({ item, record, choice }) {
+  const { number, head } = record.pr;
+  const ref = shortRef(item);
+  const forge = FORGE_LABELS[item.slice(0, item.indexOf(":"))] ?? "its forge";
+  const v = (record.verdicts ?? []).findLast((one) => one?.head === head && one.verdict === "reject");
+  const n = Number.isSafeInteger(v?.count) ? v.count : 0;
+  const red = record.checks?.state === "failed";
+  return {
+    target: item,
+    payload: { item, choice, pullRequest: number, head },
+    plan: { ref, choice },
+    // Neither starts a run. A close takes the work off the forge's open lists, and only a person puts it back there.
+    free: true, ...(choice === "close" && { danger: true }),
+    summary: choice === "close"
+      ? [`Close ${ref}`, `At the next look pi-dispatch closes PR #${number} and ${ref} on ${forge}, without merging. The branch stays`, "It says so in one comment on the pull request", "Nothing goes back to pi for this task any more"]
+      : [
+          `Merge ${ref} as it is`,
+          `You merge PR #${number} on ${forge}: pi-dispatch merges nothing for this`,
+          ...(red ? [`${record.checks.failed === 1 ? "A check" : `${record.checks.failed ?? "Some"} checks`} failed on it, so pi-dispatch advises against it`] : []),
+          n > 0 ? `At the next look pi-dispatch opens ${n === 1 ? "an issue for what its last review found" : `an issue for each of the ${n} things its last review found`}, which anyone who reads the repository can read. A security finding gets none and stays on the task's page` : "Its last review left nothing that becomes an issue",
+          "Nothing goes back to pi and this task does not ask again",
+        ],
+  };
+}
+
+const end = {
+  name: "task-end", kind: "task-end", paid: true, mayBeFree: true, bulk: false, movesTask: true, needs: ["fleet", "rm"],
   async preview(body, ctx) {
-    const task = await readTask(body, ctx);
+    const { item: asked, choice, lines, was } = body ?? {};
+    if (!TASK_ENDS.includes(choice)) return refuse(`choice must be one of ${TASK_ENDS.join(", ")}`, 400);
+    const task = await readTask({ item: asked }, ctx);
     if (task.refuse) return task.refuse;
     const { item, record } = task;
-    const may = mayTryAgain(record);
-    if (!may.ok) return refuse(TRY_AGAIN_REFUSALS[may.why] ?? TRY_AGAIN_REFUSALS["not-stopped"]);
-    const live = policyOfTask(item, record, ctx);
-    if (live.why) return refuse(CANNOT[live.why]);
-    const verdict = tryAgainVerdict(record, live.policy, ctx.now());
-    if (verdict?.word !== "send" && verdict?.word !== "held") return refuse(refusedBy(verdict, record, live.policy));
-    const { number, head } = record.pr;
-    const ref = shortRef(item);
-    const what = followUpProblemText({ cause: verdict.cause, checks: record.checks?.failed ?? null, pr: `PR #${number}` });
-    return {
-      target: item,
-      payload: { item, pullRequest: number, head, each: live.each },
-      plan: { ref, each: live.each },
-      summary: [
-        `Try once more on ${ref}`,
-        `pi goes back to it once, in the same session, for ${what} at commit ${head.slice(0, 12)}`,
-        followUpsOf(record).state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(followUpsOf(record).state, live.policy.maxTries),
-        "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
-        "It is dropped when anything else is pushed, when it cannot go, or after an hour",
-        spentText(record, live.policy),
-      ],
-      costNote: oneCostText(live.each),
-    };
+    const may = mayEndTask(record, choice);
+    if (!may.ok) return refuse(TASK_END_REFUSALS[may.why] ?? TASK_END_REFUSALS["not-stopped"]);
+    return TASK_END_ROUNDS.includes(choice) ? previewRound({ item, record, choice, typed: { lines, was } }, ctx) : previewEnd({ item, record, choice });
   },
   async apply(entry, ctx) {
-    const { item, pullRequest, head } = entry.payload ?? {};
+    const { item, choice, pullRequest, head, lines, was } = entry.payload ?? {};
     const task = await readTask({ item }, ctx);
     if (task.refuse) return refusedAtConfirm(task.refuse);
-    if (!costHolds(entry, task.record, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
-    return answerOf(await ctx.a.fleet.followUpAsks.again({ item, pullRequest, head }));
+    if (TASK_END_ROUNDS.includes(choice) && !costHolds(entry, task.record, ctx)) return { invalid: FOLLOW_UP_COST_MOVED };
+    // The lines first: a round that went without them would work to the ones the person just replaced. Where it cannot be asked for
+    // after them they stand all the same, and the answer says so.
+    let set = false;
+    if (choice === "own") {
+      const may = mayEndTask(task.record, choice);
+      if (!may.ok || task.record.pr.number !== pullRequest || task.record.pr.head !== head) return answerOf({ ok: false, why: may.ok ? "moved" : may.why });
+      const got = await ctx.a.fleet.finishLine.set(item, { lines, was });
+      if (got.error !== undefined) return { unreachable: true };
+      if (!got.set) return { invalid: FINISH_MOVED };
+      set = true;
+    }
+    const res = answerOf(await ctx.a.fleet.followUpAsks.end({ item, choice, pullRequest, head }));
+    return res.ok || !set ? res : { invalid: `Done means is set to your lines, and the last round was not asked for. ${res.invalid ?? "Valkey did not answer."}`, partial: true };
   },
 };
 
@@ -230,18 +308,18 @@ function answerOf(got) {
   if (got?.ok === true) return { ok: true };
   if (got?.why === "unreachable") return { unreachable: true };
   if (got?.why === "unsure") return { invalid: ASK_UNSURE, partial: true };
-  return { invalid: ASK_FAILED[got?.why] ?? TRY_AGAIN_REFUSALS[got?.why] ?? "The task's work record was not written; nothing was changed. Preview it again." };
+  return { invalid: ASK_FAILED[got?.why] ?? TASK_END_REFUSALS[got?.why] ?? "The task's work record was not written; nothing was changed. Preview it again." };
 }
 
-export const FOLLOW_UP_ASK_ACTIONS = [again, stop, resume];
+export const FOLLOW_UP_ASK_ACTIONS = [end, stop, resume];
 
 export const FOLLOW_UP_ASK_WRITE_RULES = Object.freeze({
-  "follow-up-again": {
-    fields: ["item"], danger: false,
-    undo: () => "Stop following drops it while no look has sent it, and cancelling its run stops it after that.",
+  "task-end": {
+    fields: ["item", "choice", "lines", "was"], danger: false,
+    undo: (out) => (TASK_END_ROUNDS.includes(out.plan.choice) ? "Stop following drops it while no look has sent it, and cancelling its run stops it after that." : out.plan.choice === "close" ? "Open both again on the forge. pi goes on with the issue once its label or a comment asks for a run." : "None: nothing was merged, and a comment or the label asks for another run."),
     inverse: () => null,
-    confirmLabel: (out) => `Try once more ${eachCostLabel(out.plan.each).replace(/ each$/, "")}`,
-    done: (out) => `One more was asked for on ${out.plan.ref}; the next look at its pull request sends it`,
+    confirmLabel: (out) => (out.plan.choice === "close" ? "Close this task" : out.plan.choice === "merge" ? "Merge it as it is" : `${out.plan.choice === "smaller" ? "Make it smaller" : "One last round"} ${eachCostLabel(out.plan.each).replace(/ each$/, "")}`),
+    done: (out) => (out.plan.choice === "close" ? `${out.plan.ref} closes at the next look` : out.plan.choice === "merge" ? `${out.plan.ref} is ready for you to merge` : `Its last round was asked for on ${out.plan.ref}; the next look at its pull request sends it`),
   },
   "follow-up-stop": {
     fields: ["item"], danger: false,

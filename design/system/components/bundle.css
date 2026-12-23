@@ -1260,6 +1260,7 @@ input.cst-n { width: 76px; }
 .fnd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .fnd li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .fnd code { color: var(--ink-muted); font: 600 12px/16px var(--font-mono); }
+.fnd small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* what a finding holds the change back for, by the task's Done means */
 .wf-fold__b .fnd li, .stt .fnd li { background: var(--surface); }
 .stt .fnd { margin-top: 8px; }
 .tk .wf-fold summary > span { min-width: min-content; overflow-wrap: break-word; }  /* on a lane's card a fold's count keeps its words whole beside a long title */
@@ -1665,11 +1666,28 @@ input.cst-n { width: 76px; }
 .wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-check { margin: 14px 0; }
 .wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-check li > span { flex: 1 1 220px; color: var(--ink-muted); }
-.wq-check li > b { flex: 1 1 220px; }
+.wq-check li > span { flex: 1 1 220px; min-width: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.wq-check li > b { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.wq-check small { display: block; font-size: 12px; line-height: 16px; }  /* when a settled question was answered */
+.wq-check .wf-fold { flex: 1 1 100%; min-width: 0; }
+.wq-done { margin: 10px 0 14px; }
+.wq-done li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-done li > span:last-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.wq-done .ic { display: block; margin-top: 3px; color: var(--ink-muted); }
+.wq-done small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a line the last review found not true yet */
 .wq-step .wq-key > span + .ic, .wq-step--done .wq-key > span { display: none; }  /* a question's number, and a tick in its place once it counts */
 .wq-step--done .wq-key > span + .ic { display: block; }
 .wq-why--wide { margin: 0 0 4px; gap: 8px; }
+.wq-why ul { display: grid; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }  /* what reviews found beside a task's finish line */
+.wq-why li { min-width: 0; }
+.wq-why + .wf-sys__l { margin-top: 12px; }
+.wf-fold__b > .act > .field:has(> .textarea) + .btn { margin-top: 10px; }
+/* The rounds a task had before it asks how it ends (issue #1568), and what is left now. */
+.wq-tag { background: var(--attention-tint); color: var(--attention-ink); }
+.wq-rounds { margin: 0; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-rounds li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.wq-rounds time { color: var(--ink-muted); font-weight: 600; }
+.wq-rounds__now { border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--attention-tint); }
 /* What the picked choice means stands beside the choices: the one at the same place in both lists. Without :has a browser shows
    each of them, one under another. A question with nothing picked says what to do there. */
 .wq-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }

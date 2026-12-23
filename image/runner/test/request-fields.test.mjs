@@ -11,6 +11,7 @@ import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, appr
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
 import { REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
+import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { trackPiRefreshes } from "./helpers/track-pi-refreshes.mjs";
 
@@ -516,11 +517,99 @@ test("a set: one refusal names every broken bound, and a good one rides question
 	}
 });
 
+// Issue #1568: a question a person settled on this item is refused, unless the call says what changed.
+test("PI_REQUEST_SETTLED: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestSettled, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_SETTLED: "" }).requestSettled, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_SETTLED: "1" }).requestSettled, true);
+	assert.equal(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_SETTLED: "1" }).requestSettled, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message), JSON.stringify(env.PI_REQUEST_SETTLED));
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_SETTLED: bad }, /invalid PI_REQUEST_SETTLED/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_SETTLED: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_SETTLED"), "an always-on automation works on no item");
+});
+
+const SETTLED = [
+	{ key: "limit", question: "Who does the limit count for?", answer: "Per API key (per-key)", answered: "2026-12-20" },
+	{ question: "May this change merge before the launch?", answer: "Approved", answered: "2026-12-21" },
+	{ question: "Start, Old keys", answer: "1 in February, 2 keep them", answered: "2026-12-22", covers: [{ key: "start", question: "When may the limit start?" }, { key: "old-keys", question: "What happens to keys nobody used this year?" }] },
+];
+
+test("the tool without the flag is byte for byte what it was and refuses changed; with it both shapes take changed and the words say what is settled", async () => {
+	const SETTLED_WORDS = "What a person answered earlier on this issue or pull request is settled: it is in /job/event.json under settled. Work by it. A question on it is refused, unless changed says in one line which fact behind the answer changed since, or what the answer left open.";
+	assert.equal(REQUEST_SETTLED_WORDS, SETTLED_WORDS);
+	for (const mode of ["resume", "fresh"]) {
+		const registered = (over) => {
+			const tool = createAwaitInput({ mode, choice: true, request: FORGE, summary: true, questions: true, ...over });
+			const api = fakeApi();
+			tool.factories[0].factory(api);
+			return { tool, ask: api.tools[0] };
+		};
+		const off = registered({});
+		assert.doesNotMatch(JSON.stringify([off.ask.description, off.ask.parameters]), /changed|settled/);
+		for (const call of [{ key: "k", question: "Which one?", changed: "x" }, { ...SET_CALL, questions: [{ ...SET_CALL.questions[0], changed: "x" }] }]) {
+			assert.equal((await off.ask.execute("q", call)).content[0].text, requestRefusalText(["changed is not offered here: leave it out."]));
+			assert.equal(off.tool.state.called, false);
+		}
+		const on = registered({ settled: [] });
+		assert.equal(on.ask.description, `${off.ask.description} ${SETTLED_WORDS}`);
+		const { changed, questions, ...rest } = on.ask.parameters.properties;
+		const { questions: before, ...were } = off.ask.parameters.properties;
+		assert.deepEqual(rest, were, "every other field is what it was");
+		assert.equal(changed.type, "string");
+		assert.deepEqual(Object.keys(questions.items.properties), [...Object.keys(before.items.properties), "changed"]);
+		assert.equal((await on.ask.execute("q", { key: "limit", question: "Who does the limit count for?" })).terminate, true, "nothing settled, nothing refused");
+	}
+});
+
+test("a settled question is refused with its answer and parks nothing: by its key, by its line in any flow, and in a set; what changed asks it", async () => {
+	const ask = async (call, settled = SETTLED) => {
+		const tool = createAwaitInput({ mode: "fresh", choice: true, request: FORGE, summary: true, questions: true, todo: true, settled });
+		const api = fakeApi();
+		tool.factories[0].factory(api);
+		const got = await api.tools[0].execute("q", call);
+		return { text: got.content[0].text, parked: got.terminate === true, ask: tool.state.ask, called: tool.state.called };
+	};
+	const refusal = (...lines) => ["Nothing was asked: a person settled this already.", ...lines, "Go on with that answer. If a fact behind it changed since, or it left something open, ask again and say which in changed.", "If this is another question, ask it under another key and in its own words."].join("\n");
+	const byKey = await ask({ key: "limit", question: "Should it be per key after all?" });
+	assert.deepEqual([byKey.text, byKey.parked, byKey.called], [refusal('- the question: "Who does the limit count for?" was answered on 2026-12-20: Per API key (per-key)'), false, false]);
+	const byLine = await ask({ key: "merge-now", question: "## May this change **merge** before the launch\n\nAll checks pass.", options: "approve-decline" });
+	assert.match(byLine.text, /^Nothing was asked[^\n]*\n- the question: "May this change merge before the launch\?" was answered on 2026-12-21: Approved\n/);
+	const set = await ask(SET_CALL);
+	assert.equal(set.parked, false);
+	assert.match(set.text, /\n- questions\[0\] \(limit\): "Who does the limit count for\?" was answered on 2026-12-20: Per API key \(per-key\)\n- questions\[1\] \(old-keys\): "Start, Old keys" was answered on 2026-12-22: 1 in February, 2 keep them\n- questions\[2\] \(start\): /, "every settled one at once");
+	// With what changed it is asked, and the person reads why.
+	const again = await ask({ key: "limit", question: "Per key or per account?", changed: "Two customers share one key since 21 December." });
+	assert.equal(again.parked, true, again.text);
+	assert.deepEqual(again.ask.request, { changed: "Two customers share one key since 21 December." });
+	const setAgain = await ask({ ...SET_CALL, questions: SET_CALL.questions.map((q) => ({ ...q, changed: "The sales team promised one limit an account." })) });
+	assert.equal(setAgain.ask.request.questions[2].changed, "The sales team promised one limit an account.");
+	assert.match((await ask({ ...SET_CALL, changed: "x" })).text, /changed/, "beside a set it says of which question it is not known");
+	// Another question under another key, a short line, the unnamed key and a To do are nobody's settled question.
+	for (const call of [{ key: "where", question: "Where does the limit count?" }, { key: "x", question: "Question\nWho does the limit count for?" }, { question: "Anything else you want in this change?" }, { key: "limit", options: "todo", cue: "action", question: "Set the limit in the provider's console." }]) assert.equal((await ask(call, [...SETTLED, { question: "Question", answer: "y" }])).parked, true, JSON.stringify(call));
+	// The newest answer to one key is the one it reads; a long one is cut and says where the rest is.
+	const newest = await ask({ key: "limit", question: "x" }, [...SETTLED, { key: "limit", question: "And now?", answer: "z".repeat(5000) }]);
+	assert.match(newest.text, /"And now\?" was answered: z{600} \(the rest is in \/job\/event\.json\)/);
+});
+
+test("the settled list is read from the job's event file; none, or one of another shape, settles nothing", () => {
+	const dir = tempDir("settled-");
+	const write = (value) => writeFileSync(join(dir, "event.json"), typeof value === "string" ? value : JSON.stringify(value));
+	assert.deepEqual(readSettled({ jobDir: dir }), [], "no file");
+	write({ settled: [...SETTLED, null, { question: "?" }, { question: "", answer: "x" }] });
+	assert.deepEqual(readSettled({ jobDir: dir }), SETTLED);
+	for (const value of ["{", "null", {}, { settled: {} }]) {
+		write(value);
+		assert.deepEqual(readSettled({ jobDir: dir }), [], JSON.stringify(value));
+	}
+});
+
 test("run-job hands the approval file over only on a completed awaiting-approval exit and signs its digest", () => {
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.match(src, /const requestApproval = cfg\.approvalGates\.length \? createRequestApproval\(cfg\.approvalGates, \{ request: cfg\.requestForge \?\? null, images: cfg\.requestImages === true \}\) : null;/);
 	assert.match(src, /if \(requestApproval && approval && outcome\.code === 0 && outcome\.reason === "awaiting-approval"\) \{\n\t\ttry \{\n\t\t\tapprovalDigest = writeApprovalFile\(\{ sessionFile: cfg\.sessionFile, state: requestApproval\.state, approval \}\);/);
-	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), replaySafe,/);
+	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), replaySafe,/);
 });
 
 // --- a real session through the pinned pi ---

@@ -1254,16 +1254,16 @@ def board_review(id_="p-wb-review"):
         return f'<article class="tk">{top_}<b class="tk__t">{title}</b><p class="tk__say tone-{tone}">{sm(glyph)}<span>{says}</span></p>{body}{m}</article>'
     next_ = tk(top("web", "web#521"), empty, "attention", "pr", "PR #529 · 9 of 9 checks passed · its review is next", meta=["26m"])
     back = tk(top("web", "web#521"), empty, "running", "running", "Fixing 3 findings on PR #529",
-              f'<div class="tk__prog">{pbar(1 / 3, "running", label="follow-up 1 of 3", h=6)}<small>follow-up 1 of 3</small></div>' +
+              f'<div class="tk__prog">{pbar(1 / 3, "running", label="round 1 of 3", h=6)}<small>round 1 of 3</small></div>' +
               fold("The reviewer rejected it", findings(FINDINGS_NO), open_=True, sub="3 findings"), ["4m", "on ChatGPT Pro"])
-    again = need(dict(ref="web#521", p="web", title=empty, mk="fix", kind="Follow-ups stopped", quote=False, verb="Stopped",
+    again = need(dict(ref="web#521", p="web", title=empty, mk="decide", kind="How should it end?", quote=False, verb="Stopped",
                       ask="Stopped: the reviewer found the same 3 things again on PR #529.", run="gh-6c3d", at="15:36", since="3m",
-                      fix="try once more, or stop following", blocks_short="nothing", spent_short="$1.02 of $6.00", btns=[("Try once more", "rerun"), ("Stop following", "")]), "card")
+                      fix="choose how it ends, once", blocks_short="nothing", spent_short="$1.02 of $6.00", btns=[("Choose how it ends", "chev-r")]), "card")
     again = again.replace('<div class="ny__acts">', fold("What it found, twice", findings(FINDINGS_NO), sub="3 findings") + '<div class="ny__acts">')
     ok = tk(top("web", "web#516", "ready"), "Sort exports by date", "ok", "done", "PR #523 · approved by sam · checks passed",
             fold("The reviewer approved it", findings(FINDINGS_OK), sub="2 findings"), ["52m", "on Claude Max"])
     old = tk(top("web", "web#521"), empty, "attention", "pr", "PR #529 · the reviewer rejected it and named no finding: its job image is from before them", meta=["31m"])
-    viewer = f'<article class="tk">{top("web", "web#521")}<p class="tk__say tone-running">{sm("running")}<span>the reviewer rejected it: 3 findings; follow-up 1 of 3</span></p><div class="tk__meta"><span>4m</span></div></article>'
+    viewer = f'<article class="tk">{top("web", "web#521")}<p class="tk__say tone-running">{sm("running")}<span>the reviewer rejected it: 3 findings; round 1 of 3</span></p><div class="tk__meta"><span>4m</span></div></article>'
     cells = [("First its checks, then its review", next_), ("Rejected: back to pi", back), ("The same findings twice: to you", again),
              ("Approved, with findings", ok), ("From an older job image", old), ("As a viewer", viewer)]
     out = "".join(f'<section class="ln" aria-label="{t}"><h3 class="wf-h3">{t}</h3><div class="ln__cards">{c}</div></section>' for t, c in cells)
@@ -1515,18 +1515,20 @@ def task_parts(id_="p-wt-parts"):
         ["6", "<b>Blocks</b>", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
         ["7", "<b>Choices</b>", "the agent", "each with what happens if you choose it; Approve and Decline are the gate&#39;s own", "operators; a viewer reads how many"],
         ["8", "<b>A set of questions</b>", "the agent", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
-        ["9", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
-        ["10", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
-        ["11", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
-        ["12", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
-        ["13", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
-        ["14", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
-        ["15", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"]])
+        ["9", "<b>What changed</b>", "the agent", "why it asks again what a person settled: the fact that changed, or what the answer left open", "operators"],
+        ["10", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
+        ["11", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
+        ["12", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
+        ["13", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
+        ["14", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
+        ["15", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
+        ["16", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"]])
     call = wt([("Field", False), ("Bounds", False), ("What pi reads when it is wrong", False)], [
         [code("priority"), "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
         [code("blocks"), "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
         [code("choices"), "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate&#39;s own."],
         [code("questions"), "a question alone, in words: 1 to 5, each with a name of 20, the question in 200, a text of 600, up to 2 details and up to 4 choices with note, why, effect and undo", "questions[0].suggested names no choice of this question."],
+        [code("changed"), "a question a person settled on this task: one line, up to 280; without it that question is refused, with its answer", "changed is longer than 280 characters."],
         [code("recommendation"), "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
         [code("details"), "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
         [code("summary"), "In short: plain text, up to 16,384 characters; an approval&#39;s is its ask", "summary is longer than 16,384 characters."],
@@ -1537,6 +1539,7 @@ def task_parts(id_="p-wt-parts"):
         ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
         ["The suggestion", "yes", "that there is one", "the choice&#39;s key", "no"],
         ["The questions of a set", "yes", "how many", "how many", "no"],
+        ["What changed", "yes", "no", "no", "no"],
         ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
         ["In short", "yes", "no", "no", "pi posts it itself, as today"],
         ["A To do&#39;s steps, day and cost", "yes", "how many steps are done, and its day", "how many steps are done, and its day", "no"],
@@ -1545,7 +1548,7 @@ def task_parts(id_="p-wt-parts"):
                  fold("Each part", legend, sub="every part says who wrote it; only pi-dispatch&#39;s are facts") +
                  fold("What pi may send", f'<p>{code("await_human_input")} and {code("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>{call}'
                       "<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p>"
-                      "<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>", sub="9 fields, their bounds, what a refusal says") +
+                      "<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>", sub="10 fields, their bounds, what a refusal says") +
                  fold("Where each part goes", goes + "<p>Every text is scrubbed with the run&#39;s own secret redactor and kept in the request&#39;s private state, never in the run record.</p>", sub="operators, viewers, agents, the forge"), id_=id_)
 
 
@@ -1576,13 +1579,16 @@ def task_states(id_="p-wt-states"):
         state_tile("ready", "Answered through the fleet chat", "Answered by ops through the fleet chat, 15:41: the fleet chat drafted it, and ops confirmed it on its card. Only operators read this line.", ""),
         state_tile(None, "On a read-only console", "The ask, In short, Why you, Blocks, Spent, the details and links. No choice, effect, suggestion or vote. This console is read-only: the choices are made on one that takes changes.", ""),
         state_tile("ready", "Settled by the council", "3 of 3 chose Per API key, so pi went on at 15:16 without asking you. Steer or stop its run or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and another /choose. A plain &quot;no&quot; there counts for nothing.", ""),
-        state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, try 1 of 3, within the task&#39;s limit.", ""),
-        state_tile("fix", "Follow-ups stopped: 3 tries", "web#502&#39;s pull request #538 is still red after 3 tries, each time on other checks. pi stops and hands it to you.",
-                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
-        state_tile("fix", "Follow-ups stopped: the same failures", "api#144&#39;s pull request #151 failed the same 2 checks again after the first try. The same failures are never sent twice, so it came to you.",
-                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
-        state_tile("fix", "Follow-ups stopped: the same findings", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it came to you (#1310). What it found is on its run.",
-                   btn("Try once more", "", "rerun") + btn("Stop following", "ghost")),
+        state_tile(None, "Following up", "Checks failed at 4f2a1c0: pi fixes them in the same session, round 1 of 3, within the task&#39;s limit.", ""),
+        state_tile("decide", "Its 3 rounds are used", "web#502&#39;s pull request #538 is still red after 3 rounds, each time on other checks. pi stops and asks once how the task should end (#1568).",
+                   btn("Choose how it ends", "", "chev-r")),
+        state_tile("decide", "The same failures again", "api#144&#39;s pull request #151 failed the same 2 checks again after round 1. The same failures are never sent twice, so it asks how the task should end.",
+                   btn("Choose how it ends", "", "chev-r")),
+        state_tile("decide", "The same findings again", "The second agent that reviews web#521&#39;s pull request #529 rejected it twice for the same 3 things, so it asks how the task should end (#1310). What it found is under the question.",
+                   btn("Choose how it ends", "", "chev-r")),
+        state_tile("decide", "Its last round is over", "web#521: 1 finding is left on PR #529. Merge it on GitHub, or close the task. Nothing goes back to pi, and it does not ask again.", btn("Close this task", "")),
+        state_tile("ready", "Merges as it is", "web#521: what its last review left became issues of their own. You merge it on GitHub.", ""),
+        state_tile(None, "Closing", "pi-dispatch closes its pull request and its issue at the next look, without merging, with one comment that says so.", ""),
         state_tile(None, "Follow-ups in shadow", "billing-ui!406 is on GitLab, where follow-ups stay in shadow until its checks are measured (#1250). It would have asked the job to fix 2 failed checks.", ""),
         state_tile(None, "Ordered", "docs#93: Ordered by ops, 2h ago. It asks again on Sat 12 Dec: Did it arrive? Until then it waits in In line and holds no slot. Follow-ups on this task wait too, until it is reported. Note by ops: order BX-2207.", btn("It came early", "", "done") + btn("Another day", "", "clock") + btn("Take it back", "ghost")),
         state_tile(None, "Moved to another day", "docs#93: Ordered by ops, 2h ago, and moved to Tue 15 Dec by sam. It asks again on Tue 15 Dec: Did it arrive? Who ordered it, when and the note stay.", btn("It came early", "", "done") + btn("Another day", "", "clock") + btn("Take it back", "ghost")),
@@ -1595,7 +1601,7 @@ def task_states(id_="p-wt-states"):
         state_tile(None, "Its issue closed while pi works", "The attempt keeps running unless you cancel it.", btn("Cancel the attempt", "", "cancel")),
         state_tile(None, "Its issue closed before it started", "The waiting attempt was dropped at pickup. Nothing was spent.", ""),
     ])
-    return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 times, never for the same failures twice (#1309). They are on unless the project opts out; on GitLab and Azure DevOps they stay in shadow.</p>', id_=id_)
+    return wcard("This page in its other states", f'<div class="stts">{tiles}</div><p class="wf-sys__l">Follow-ups go back to the job that made the change, on its own pull request, at most 3 rounds a task, never for the same failures twice (#1309). They are on unless the project opts out; on GitLab and Azure DevOps they stay in shadow.</p>', id_=id_)
 
 
 TASK_CSS = """
@@ -2237,7 +2243,7 @@ README = {
 - **What a council advises** stands on its card beside what pi suggests, and is its solid button.
 - **A To do** (#1470), what only a person can do outside pi-dispatch (here docs#93's batteries): its parcel mark, its steps done, the day it is needed by and its cost outside, each only where pi wrote it, with Done… and Remind me, and For sam where it is for one person. Done… and Remind me open its task beside the board, with that choice open. Once ordered it leaves Needs you and waits in In line with its day and who ordered it, holding no slot; its card says that its follow-ups wait too, with It came early, and on that day it is back in Needs you: Did it arrive? Once reported its card says so, and no list offers Done again. A comment on the forge does not settle it.
 - **A question from an automation that is always on** that names an issue or a pull request on a forge is that item's card in Needs you (#1461), with a work record or none, and one task however many ask on it. One that names no item sits under the lane's tasks, in its own words, with Answer and its page: it is no task, so the lane's count leaves it out and a line says so. Either way its answer starts no run and spends nothing.
-- **What a second agent found** (`p-wb-review`, #1310): on an automation with a review, a card in In review says that its review is next once its checks passed. A rejected one goes back to pi: its card is in Working, says how many findings it fixes and which follow-up it is, and folds them, a key and a line each, 10 at most. The same findings twice come to the person in Needs you, with Try once more and Stop following. An approved one folds what it found beside the merge. A job image from before findings gives the word alone, so nothing is sent back and the card says why. Operators alone read a finding; a viewer reads the word and the count. These six cards are drawn alone, not on the board above.
+- **What a second agent found** (`p-wb-review`, #1310): on an automation with a review, a card in In review says that its review is next once its checks passed. A rejected one goes back to pi: its card is in Working, says how many findings it fixes and which round it is, and folds them, a key and a line each, 10 at most. The same findings twice come to the person in Needs you, with the way to say how the task ends (#1568). An approved one folds what it found beside the merge. A job image from before findings gives the word alone, so nothing is sent back and the card says why. Operators alone read a finding; a viewer reads the word and the count. These six cards are drawn alone, not on the board above.
 - **The panel** opens a task beside the board: what pi does now, its facts, the steps its skill declares in its SKILL.md (#1355) with the one pi is on, Message pi and Cancel, its story, and Under the hood (run, machine, model, session) folded.
 - **New task** is at the head of the page and at the foot of In line.
 - **Start now** on a dated task in line (#1336): it skips the date, not the limits.
@@ -2258,7 +2264,7 @@ README = {
 """,
 "WorkTask": f"""One task's page while it needs you: the question, what it blocks, pi's suggestion and the council's vote, the choices with their effects, and the task's story. Under it, the same page when it asks something else, and the answer rule's own page.
 
-**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. What a council settles by itself came with #1241. Beside a follow-up's state a person has Try once more, Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
+**Built (#1357, #1239, #1355, #1240)**, at `/tasks/:item`, with the answer rule at `/parked/rules`. What a council settles by itself came with #1241. Where its rounds ended the page asks once how the task should end (#1568, WorkQuestions). Beside a follow-up's state a person has Stop following and Follow it again (which says what stands now and what each may cost from now on, and is never free), and in shadow the way to its automation, where Turn on shows its cost (#1309). Who opened the item is kept beside its title, so an operator's page says it alone. An item's other states are lines at the top of the page, drawn only when they hold.
 
 **Which panel is where.** The card holds two pages.
 
@@ -2277,7 +2283,7 @@ README = {
 - **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the one pi suggests or the council advises marked; Something else, the last one, opens a box for an answer in your own words once it is picked; on each part the agent wrote, that it did; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
 - **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
 - **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
-- **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (nine fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
+- **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (ten fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
 - **How an answer travels**: six steps, and who moves each on.
 
 **In another state.**
@@ -2285,7 +2291,7 @@ README = {
 - **The preview**, the one part WorkNeedsYou and the run's page draw too: which question it answers, quoted; where the answer is posted, that the session goes on, what the run holds (its own limit, or the approved one), the audit name, and Withdraw, which takes the answer back while its run has not started, so the request waits for you again. After Confirm the page says the answer, who sent it and its audit row, and offers Withdraw; once the run has started there is no undo, since pi has the answer. The terminal route is folded.
 - **pi drafted an answer** (#753, #772): the draft with the sources it cites, why it may draft (the class and whether its sources answer it, each against the rule's 0.80), Open the draft, which fills the answer box, Answer myself, Drop the draft, and Don't draft these, which proposes a narrower rule. Keep it as a standing answer is a tick beside the answer. What Jev decided folds the nine classes.
 - **This question cannot be answered here**: why, and where to answer it instead; where to read it, how often it was resumed, the end of its transcript, and the other reasons it can say this. An approval whose automation changed or moved since pi asked takes no answer here or on the forge: End this request stands in place of every one, as in Needs you (WorkRequests).
-- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, follow-ups stopped after 3 tries, or sooner because the same failures came back or the reviewer found the same again (#1310), in shadow on GitLab, a To do that is ordered or reminded later (#1470), with who said so, its day, their note, its follow-ups waiting until it is reported, and It came early or Done…, Another day, which keeps who ordered it and the note, and Take it back or Show it now; a report in line, with what was sent and Withdraw; a report whose run did not start, with Send it again; one whose day passed; one whose words could not be read; a conflict while it waits, its issue closed while pi works or before it started.
+- **The table of states**: with the council, with Decide now; flagged by the council, with no choice picked; a draft on its way; not answered for you; being answered; answered through the fleet chat, which only operators read; on a read-only console, with no choice, effect, suggestion or vote; settled by the council; and #1309 parts 3 and 4: following up, the 3 rounds of a task used, or sooner the same failures or the same findings again (#1310), each of which asks how the task should end (#1568), its last round over with something left, ready to merge as it is, closing, in shadow on GitLab, a To do that is ordered or reminded later (#1470), with who said so, its day, their note, its follow-ups waiting until it is reported, and It came early or Done…, Another day, which keeps who ordered it and the note, and Take it back or Show it now; a report in line, with what was sent and Withdraw; a report whose run did not start, with Send it again; one whose day passed; one whose words could not be read; a conflict while it waits, its issue closed while pi works or before it started.
 
 **The answer rule's page.** What starts a draft, the job and its $0.05, 30 days of sent, edited, dropped and passed on with their cost, how much it may do in each project (Send without me is locked, OQ-051), what it may draft and never drafts, today's answers sent from a draft, and the rule as its file holds it, read only. A person changes or adds a rule here, after a preview; no tool can. Standing answers are beside it.
 

@@ -48,6 +48,7 @@ import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { questionSetText } from "./request-contract.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
+import { settledEntries } from "./settled.mjs";
 import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { entriesAsWritten, isFreshAskRun } from "./triggers.mjs";
 
@@ -704,6 +705,32 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				else if (done.error) log("question_withdraw_failed", { code: done.error });
 			}
 			return out;
+		},
+
+		/**
+		 * What the run being prepared for `job` settles (issue #1568): `{ own, entries }`, `own` the question it takes the answer to,
+		 * `{ id, generation }` or null, and `entries` (`settledEntries`) what that answer decided. `taken` is a continuation's record,
+		 * whose answer is on it. In resume mode the answer is the reply itself, to the question the saved conversation parked on
+		 * (`session.parkedSource`), as `resumed` closes it once the run started; never a To do's, which no reply settles. Never throws: one that could not be read settles nothing.
+		 */
+		async settles({ job, taken = null, session = null, receivedAt = null } = {}) {
+			const none = { own: null, entries: [] };
+			const of = (record, answer) => ({ own: { id: record.id, generation: record.generation }, entries: settledEntries(record, answer) });
+			try {
+				if (taken !== null) return taken.answer ? of(taken, { words: taken.answer.text ?? "", decision: taken.answer.decision ?? null, choice: chosenOf(taken), at: taken.answer.at, by: taken.answer.actor?.kind }) : none;
+				const source = session?.resume === true && session.parkedSource?.todo !== true ? session.parkedSource : undefined;
+				const body = job?.trigger?.comment?.body;
+				if (!source || typeof body !== "string") return none;
+				const open = await store.openOnItem(job);
+				const record = open.ok ? open.records.find((r) => r.mode === "resume" && !isTodo(r) && r.askedRunId === source.runId) : undefined;
+				if (record === undefined) return none;
+				const reply = readReply(body, { phrase: job.trigger?.matched?.phrase });
+				const chosen = listedChoice(record, reply.choice) ? record.choices.find((c) => c.key === reply.choice) : null;
+				return of(record, { words: reply.text, decision: record.options === "approve-decline" ? reply.decision : null, choice: chosen, at: Number.isSafeInteger(receivedAt) ? receivedAt : now(), by: approvalActor(job)?.kind });
+			} catch {
+				log("settled_unread", { reason: "question" });
+				return none;
+			}
 		},
 
 		/** In resume mode: the run `runId` resumed the transcript `askedRunId` parked, so that run's question is closed. */

@@ -15,6 +15,7 @@ import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, defe
 import { duplicateRequestComment } from "../src/duplicate-notice.mjs";
 import { FOLLOW_UP_HELD } from "../src/follow-up.mjs";
 import { conflictComment } from "../src/follow-up-start.mjs";
+import { closeComment } from "../src/task-end.mjs";
 import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "../src/held-settle.mjs";
 import { CAPABILITY_GATES } from "../src/image-preflight.mjs";
 import { STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
@@ -90,6 +91,7 @@ const NAMED = {
 	"council-settle.mjs: request, councilSettledComment({ project: record.project, ...said, label, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) })": ["approve", "decline", "per-key"].flatMap((choice) => ["steer", "reply", null].flatMap((way) => ["/decline", "/approve", "/choose"].map((no) => councilSettledComment({ kind: "forgejo", project: "billing", choice, label: choice === "per-key" ? "Per `API` key. Not run. (1 of 2)" : null, agreed: 3, of: 3, runId: "gh-council-0123456789ab", way, no })))),
 	"processor.mjs: after.text": COUNCIL_AFTER.map((how) => councilAfterComment({ project: "billing", choice: "per-key", how })),
 	"follow-up-start.mjs: conflictComment({ tip: record.baseTip, verdict, waits, sent })": conflicts,
+	"task-end.mjs: closeComment(number)": [closeComment(131)],
 	"held-settle.mjs: text": [HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY],
 	"inbox-settle.mjs: STEER_LATE_REPLY": [STEER_LATE_REPLY],
 	"index.mjs: sentence": [DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, deferredStartBeyondMaxComment(9e9), deferredStartJoinedComment(jobId)],

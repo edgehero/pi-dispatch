@@ -182,6 +182,10 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
+import { makeFinishLines } from "./finish-line.mjs";
+import { makeFoundIssues } from "./found-issues.mjs";
+import { makeTaskEnds } from "./task-end.mjs";
+import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
@@ -221,7 +225,7 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
+import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
@@ -249,7 +253,7 @@ import { makeFolderApply, serveFolderChanges } from "./folder-apply-operation.mj
 import { makeDraftFolder, makeFolderLook, makeRefusesFolder } from "./folder-look.mjs";
 import { FOLDER_CHANGES_STORE } from "./artifacts-record.mjs";
 import { DISPATCH_RUN_COUNT_SCRIPT } from "./dispatch-run.mjs";
-import { ITEM_LABELERS, ITEM_LINKERS, ITEM_MAKERS } from "./new-task-forges.mjs";
+import { CLOSE_GITHUB_PERMISSIONS, ITEM_CLOSERS, ITEM_LABELERS, ITEM_LINKERS, ITEM_MAKERS } from "./new-task-forges.mjs";
 import { makePlans, planNeedsOf } from "./goal-plan.mjs";
 import { makePlanTaker } from "./goal-plan-taker.mjs";
 import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
@@ -2336,8 +2340,13 @@ export async function startWorker(
 	// Issue #1309 part 3: what a run pushed is noted on its item's record as the run ends, before the look that judges it.
 	// Built with the merge gate's reads below; a run that ends before that (none can) notes nothing.
 	let followUps = null;
+	let taskEnds = null;
 	const noteWorkRun = makeWorkRecorder({ store: workStore, onRun: (ended) => followUps?.afterRun(ended), log, now });
 	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
+	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
+	const settledAnswers = makeSettled({ store: workStore, log });
+	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
+	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2686,6 +2695,9 @@ export async function startWorker(
 	const cloneUrlFor = (repo, kind) => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`);
 	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
 	// the host: the review's container gets none.
+	// Issue #1568: a review that judged by the task's finish line notes what it made of each line, and what it found beside them
+	// becomes issues, opened with the identity that opens a person's new tasks (`makeItemNow`, asked for when one is there).
+	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	mergeReview = makeMergeReview({
 		triggersPath: onceTriggersFile,
@@ -2697,6 +2709,16 @@ export async function startWorker(
 		mint: (repo, kind = "github") => readTokenFor(repo, kind, "the merge review"),
 		remoteUrlFor: (repo, kind = "github") => cloneUrlFor(repo, kind),
 		ownOptions: ownOptionsOn,
+		// Issue #1568: what people settled on the item whose change it reviews.
+		settledOn: (item) => settledAnswers.forReview(item),
+		// And what its task is done by, and what follows from it once the verdict is kept.
+		// After a task's last round, that is what the round was sent for: no digest, so its marks stay the review's before it.
+		finishOn: async (item, head) => {
+			const left = await taskEnds.linesForReview(item, head).catch(() => null);
+			return left === null ? finishLines.forReview(item) : { lines: left, digest: null, found: [] };
+		},
+		reviewedBefore: makeReviewedBefore({ store: workStore }),
+		onJudged: (seen) => foundIssues.after(seen),
 		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
 		onReview: reviewNote,
 		redact: publishRedactor(secretValuesIn(env)),
@@ -2862,7 +2884,16 @@ export async function startWorker(
 		enqueue: (kind, fields) => enqueueLateForgeJob(runtimeQueue, kind, fields),
 		comment: (item, text) => comment(item, text),
 	});
-	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: (looked) => followUps.consider(looked), now, log });
+	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
+	taskEnds = makeTaskEnds({
+		store: workStore, left: (seen) => foundIssues.left(seen), comment: (item, text) => comment(item, text), now, log,
+		busy: makeItemBusy({ queues: everyJobQueue }),
+		close: async ({ kind, repo, ...both }) => {
+			if (!Object.hasOwn(ITEM_CLOSERS, kind)) throw Object.assign(new Error("no closer for this forge"), { notSent: true });
+			return ITEM_CLOSERS[kind]({ request: await forgeWriteRequest(kind, repo, CLOSE_GITHUB_PERMISSIONS) })(repo, both);
+		},
+	});
+	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: async (looked) => followUps.consider({ ...looked, record: await taskEnds.consider(looked) }), now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
@@ -2962,13 +2993,13 @@ export async function startWorker(
 	const readRoadmapItemNow = (member, ref) => readRoadmapItem({ member, ref, readerFor: (kind) => (kind === "github" || config[kind] ? async (repo, target) => ROADMAP_ITEM_READERS[kind]({ request: await forgeRoadmapRequest(kind, repo) })(repo, target) : null) });
 	// What writes on a forge for a person (issues #1294 and #1358): a new issue, and a new task's labels. Nothing is sent before a
 	// request with a credential exists, so a write refused here was never made.
-	const forgeWriteRequest = async (kind, repo) => {
+	const forgeWriteRequest = async (kind, repo, permissions = ROADMAP_MAKE_GITHUB_PERMISSIONS) => {
 		try {
 			if (kind !== "github" && !config[kind]) throw new Error("no credential for this forge");
 			const auth = await ensureAuth(kind);
 			if (!auth) throw new Error(`${kind} auth is unavailable`);
 			if (kind === "github") {
-				const octokit = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { ...ROADMAP_MAKE_GITHUB_PERMISSIONS } }), ...octokitLogOptions(log) }).request;
+				const octokit = new Octokit({ auth: await auth.mintToken({ kind, repo, permissions: { ...permissions } }), ...octokitLogOptions(log) }).request;
 				return (route, params = {}) => octokit(route, { ...params, request: { ...params.request, signal: AbortSignal.timeout(ROADMAP_READ_MS) } });
 			}
 			const token = await auth.mintToken({ kind, repo });
@@ -5002,6 +5033,10 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			// Issue #1568: what people settled on an item, for its later runs.
+			settled: settledAnswers,
+			// And what its task is done by.
+			finishLines,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
 			workingLabel,

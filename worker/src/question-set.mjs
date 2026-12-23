@@ -105,6 +105,49 @@ export function setAnswerSaid(text) {
 	return ASK_RE.test(text) ? { asks: true, questions: null } : null;
 }
 
+/**
+ * What a text `setAnswerOf` wrote answered, question by question (issue #1568): its rows for `questions`, the set it was written
+ * for, `{ n, key, name, question, way, choice?, label?, words? }`, `way` null for one it left open. Null for any other text, a
+ * comment that answers a set among them, and for one that does not fit this set: a line that names another question, a choice the
+ * question does not list, or, where nothing is asked back, a question with no line. A person's further lines are set in, so
+ * every line that is not is one this module wrote, or the text is not its.
+ */
+export function readSetAnswer(questions, text) {
+	const said = setAnswerSaid(text);
+	if (said === null || !Array.isArray(questions) || (!said.asks && said.questions !== questions.length)) return null;
+	const rows = questions.map((q, i) => ({ n: i + 1, key: q.key, name: q.name, question: q.question, way: null }));
+	let own = null;
+	for (const line of text.split("\n").slice(1)) {
+		if (line.startsWith("   ")) {
+			if (own === null) return null;
+			own.words += `\n${line.slice(3)}`;
+			continue;
+		}
+		const [, number] = /^([1-5])\. /.exec(line) ?? [];
+		if (number === undefined) {
+			if (line !== "" && !(said.asks && (line === "Decided already:" || line.startsWith("Ask ")))) return null;
+			own = null;
+			continue;
+		}
+		const row = rows[Number(number) - 1];
+		if (row === undefined || row.way !== null) return null;
+		const rest = line.slice(3);
+		const way = [["words", `${row.name}, in my own words: `], ["ask", `${row.name}, my question: `], ["choice", `${row.name}: `]].find(([, lead]) => rest.startsWith(lead));
+		if (way === undefined || (way[0] === "ask" && !said.asks)) return null;
+		const value = rest.slice(way[1].length);
+		own = null;
+		if (way[0] === "choice") {
+			const choice = (questions[row.n - 1].choices ?? []).find((c) => value === `${c.label} (${c.key})`);
+			if (choice === undefined) return null;
+			Object.assign(row, { way: "choice", choice: choice.key, label: choice.label });
+		} else {
+			Object.assign(row, { way: way[0], words: value });
+			own = row;
+		}
+	}
+	return said.asks || rows.every((row) => row.way !== null) ? rows : null;
+}
+
 /** What `pi-dispatch chat` takes for a set, one line each, as its screen says them. */
 export const SET_COMMANDS = Object.freeze([
 	"/pick 1 per-key takes a choice of question 1, by its key",
@@ -160,6 +203,8 @@ export function setLines(questions, given = {}) {
 		.map((q, i) => [
 			`${i + 1}. ${q.name}: ${q.question}`,
 			...(typeof q.text === "string" && q.text !== "" ? [`   ${setIn(q.text)}`] : []),
+			// Issue #1568: why it asks again what a person settled.
+			...(typeof q.changed === "string" && q.changed !== "" ? [`   What changed: ${setIn(q.changed)}`] : []),
 			...(q.choices ?? []).map((c) => `   ${c.key}: ${c.label}${c.key === q.suggested ? " (pi suggests)" : ""}${c.effect ? `. ${c.effect}` : c.note ? `. ${c.note}` : ""}`),
 			`   ${answered(q)}`,
 		].join("\n"))

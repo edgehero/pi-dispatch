@@ -779,22 +779,22 @@ it there to start it.
 
 ### follow-up-cap
 
-Follow-ups stopped: this pull request used all its tries, the follow-ups sent for it and the runs of a review trigger on
-it together, or its item was sent 20 follow-ups, the most one item ever gets. No further follow-up starts by itself. [Follow-ups](follow-ups.md#when-a-person-takes-over) says what counts.
+Follow-ups stopped: this task used all its rounds, the follow-ups sent for it and the runs of a review trigger on its pull request
+together, or it was sent 20 follow-ups, the most one task ever gets. No further one starts by itself. [Follow-ups](follow-ups.md#what-counts-as-a-round) says what counts.
 
 This and the next three are why following a pull request stopped, on its item's record. A run ends with one only when
 it came true between the moment the follow-up was queued and its pickup. None of them is posted on the item.
 
-What to do: look at what still fails and finish it, or press Try once more for one more paid follow-up, which is not
-offered past those 20. A comment or a label asks for an ordinary run.
+What to do: say [how the task should end](follow-ups.md#how-a-task-ends), on its page: a last paid round, which is not offered past
+those 20, a smaller change, a merge as it is or a close. A comment or a label asks for an ordinary run.
 
 ### follow-up-repeat
 
 Follow-ups stopped: the same checks failed in the same way again after a follow-up was sent for them, or the branch
 still does not merge into the same commit. The same failure is never sent twice.
 
-What to do: read the failed checks on the pull request, since the last run could not fix them. Finish it, or press Try
-once more for one more paid follow-up.
+What to do: read the failed checks on the pull request, since the last run could not fix them, and say
+[how the task should end](follow-ups.md#how-a-task-ends), on its page.
 
 ### follow-up-item-spend
 
@@ -802,8 +802,8 @@ Follow-ups stopped: one more run would pass what its trigger allows to be spent 
 (`run.followUp.maxItemUsd`). What the item cost so far and the next job's whole cap are added up, so it stops before the
 limit, not after it.
 
-What to do: finish it yourself, or raise what one task may cost under Follow-ups on its trigger's page
-(`run.followUp.maxItemUsd`).
+What to do: say [how the task should end](follow-ups.md#how-a-task-ends), on its page, or raise what one task may cost under Follow-ups
+on its trigger's page (`run.followUp.maxItemUsd`).
 
 ### follow-up-head-taken
 
@@ -815,7 +815,7 @@ pushes is followed again.
 ### follow-up-off
 
 Not started: by the time this follow-up was picked up, its trigger or its project no longer sends follow-ups, or a person
-pressed Stop following. This start spent nothing and [used no try](follow-ups.md#refused-when-it-is-picked-up).
+pressed Stop following. This start spent nothing and [used no round](follow-ups.md#refused-when-it-is-picked-up).
 
 What to do: nothing. To have it run, turn follow-ups on again on the trigger or the project.
 
@@ -824,7 +824,7 @@ What to do: nothing. To have it run, turn follow-ups on again on the trigger or 
 Not started: by the time this follow-up was picked up there was nothing left for it. The pull request closed, became a
 draft or no longer fails in the same way, a question waits on the item, its labels no longer fit the trigger's rule, or
 its author may no longer write to the repository. This start spent nothing and
-[used no try](follow-ups.md#refused-when-it-is-picked-up).
+[used no round](follow-ups.md#refused-when-it-is-picked-up).
 
 What to do: nothing. The next look at the pull request says where it stands now, and sends another if it is red again.
 
@@ -2574,6 +2574,14 @@ The trigger no longer grants the run a review (issue #834), so none was made. Th
 by the trigger as it stands.
 
 What to do: Nothing to do: the trigger as it stands decides.
+
+### merge-review-same-change
+
+The pull request's newest commit is the change an earlier review judged with only the default branch brought in (issue #1568), so
+that review's verdict stands for it ([what the same change is](follow-ups.md#the-same-change-is-reviewed-once)). No container
+started, and nothing was spent.
+
+What to do: Nothing to do.
 
 ### merge-review-not-needed
 

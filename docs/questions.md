@@ -93,7 +93,8 @@ Since issue #1356 the tool also takes `summary`: what the agent asks, in a few s
 characters at most, line breaks allowed), which a person reads first, In short, before the question. It is offered only
 where the worker also writes `PI_REQUEST_SUMMARY`, which a worker of this release does wherever it writes
 `PI_REQUEST_FIELDS`; it is judged, cleaned and kept as the other fields are, and an operator alone reads it. An
-approval's summary is `request_approval`'s own argument, as before.
+approval's summary is `request_approval`'s own argument, as before. And since issue #1568 it takes `changed`, on a question a person
+[settled](#what-is-settled) before.
 
 ### Images in a request
 
@@ -134,6 +135,7 @@ tool tells the agent to look for everything a person must decide before it asks,
 | `details` | Longer explanations, as [a request's own](#a-request-that-explains-itself), with [images](#images-in-a-request) | up to 2; body at most 1,500 |
 | `choices` | What a person can pick: `key`, `label`, `note` (what tells it from the others), `why` (why a person would take it), `effect` (what pi does next) and `undo` (what to do if it turns out wrong) | up to 4, or none; `label` at most 40, `note` at most 60, `why` at most 280, `effect` at most 140, `undo` at most 140. All but `key` and `label` may be left out |
 | `suggested` | The key of the choice the agent would take. Left out, the question says that it is yours to decide | one of this question's choices |
+| `changed` | For a question a person [settled](#what-is-settled) before: what changed since | one line, at most 280 |
 
 A set holds at most 4 images in all. `priority`, `blocks`, `links` and `summary` stand beside it as they do beside one
 question; `details` stand with the question each of them explains, never beside the set.
@@ -167,6 +169,48 @@ choice question. A project's [council](council.md) does not vote on one, as on n
 
 A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. The run record says how many questions a set held, and none of their words.
+
+## What is settled
+
+An answer used to reach the one run it started. The next run on the same issue, and the review of its change, knew nothing of it
+and asked the same thing again. Since issue #1568 an answer stands for the whole task: every later run on that issue or pull
+request gets what was asked and answered, and **pi cannot ask it again**.
+
+**What a run gets.** The list is in `/job/event.json`, and the prompt quotes the newest of it as data:
+
+```json
+"settled": [
+  { "key": "limit", "question": "What does the export limit count?", "answer": "Per API key (per-key)", "answered": "2026-12-22" }
+]
+```
+
+A `key` is there for a question of the run's own flow alone, since another flow's `limit` is another question. A
+[merge review](merge-grant.md) of the change gets the same list, so it does not ask for the other answer.
+
+**What is refused.** `await_human_input` refuses a question on something settled before anything waits and before anybody sees it.
+The refusal gives the agent the answer that stands. A question is the same when it has the same key in the same flow, or when its first
+line reads the same in any flow. In a set each question is judged by itself, and the refusal names every settled one. If any is
+settled, nothing of the set is asked: the agent calls again with the questions that are open.
+
+**When it may ask again.** The call says in `changed`, one line of at most 280 characters, which fact behind the answer changed
+since, or what the answer left open. A person reads that first in the request, as **What changed**. The new answer takes the old one's
+place. pi-dispatch does not check whether the line is true: it is there so that you can.
+
+| Settles its question | Does not |
+|---|---|
+| A choice, and an answer in words | A question back: a reply in words that ends in a question mark, or **This is a question for pi** in a set |
+| An approve or a decline on an issue | An approve or a decline on a pull request. It is about the change as it stood, and the next push may bring something new |
+| Each question of a set, when it is answered in the console or the terminal | A [To do](#a-to-do) and its report |
+| A comment that answers a set, as one answer to all its questions | An [approval](approval-gates.md) of a gate, which is for one action of one run |
+
+**To let pi ask again**, press that on [the task's page](console.md#what-is-settled-on-a-task). An answer is kept for 35 days after
+the last run that read it, at most 25 a task and 48 KB in all, the oldest out first. Operators and the task's own runs and
+reviews read the words, and nobody else.
+
+**Where it does not reach.** Another task does not get the answers, and neither does a run on a folder. A
+[council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
+job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
+older image the list is still in the event file and the prompt, and nothing stops the question.
 
 ## A To do
 
@@ -251,7 +295,7 @@ page of version 2 (issue #1462), reported on its page and read from its inbox wi
 ## Asking again, and the caps
 
 One question exists per item, flow and key. A review that asks on every push updates the same question: a new
-generation, one more ask, and no new comment. The fixed comment that says how to answer is posted only when a question
+generation, one more ask, and no new comment. Once a person answered it, it is [settled](#what-is-settled). The fixed comment that says how to answer is posted only when a question
 opens. An item holds at most three open questions per flow (a fourth key replaces the oldest) and eight in all.
 
 Only these can change a question: an answer, which for a To do is a person's report; in resume mode the run that resumed

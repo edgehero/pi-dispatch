@@ -7,7 +7,8 @@ import { parseAzureSubset } from "../../receiver/src/azure-subset.mjs";
 import { ownLabelStart } from "../src/new-task-job.mjs";
 import { azureActorId } from "../src/roadmap-items-azure.mjs";
 import { makeAzureRequest } from "../src/merge-gate-azure-reads.mjs";
-import { ITEM_LABELERS, ITEM_MAKERS } from "../src/new-task-forges.mjs";
+import { ITEM_CLOSERS, ITEM_LABELERS, ITEM_MAKERS } from "../src/new-task-forges.mjs";
+import { FOLLOW_UP_ACTS } from "../src/follow-up.mjs";
 import { makeRefused, newItemRef } from "../src/roadmap-asks.mjs";
 
 // Issue #1358 (REQ-NEW-TASK): what a new task writes on each forge, call by call. Forgejo's answers are its own, recorded on
@@ -108,4 +109,20 @@ test("Azure DevOps: our own label is told by the account's address, as the event
 	assert.equal(ownLabelStart(event("Ann <ann@example.invalid>").job, record), false, "a person's label starts a run as ever");
 	assert.ok(!JSON.stringify(record).includes("example.invalid"));
 	for (const none of [undefined, "", "pi bot", "vstfs:///Framework/IdentityDomain/1"]) assert.equal((await make(none)).actor, undefined, String(none));
+});
+
+// Issue #1568 (REQ-TASK-ROUNDS): a task a person closed. Its documented calls, which no lab has made.
+test("a task is closed on the forges whose follow-ups are sent: its pull request first, unmerged, then its issue as not planned", async () => {
+	assert.deepEqual(Object.keys(ITEM_CLOSERS).sort(), Object.keys(FOLLOW_UP_ACTS).filter((kind) => FOLLOW_UP_ACTS[kind]).sort());
+	const calls = [];
+	await ITEM_CLOSERS.github({ request: async (route, params) => void calls.push([route, params]) })("acme/web", { number: 12, pullRequest: 40 });
+	assert.deepEqual(calls, [
+		["PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { owner: "acme", repo: "web", pull_number: 40, state: "closed" }],
+		["PATCH /repos/{owner}/{repo}/issues/{issue_number}", { owner: "acme", repo: "web", issue_number: 12, state: "closed", state_reason: "not_planned" }],
+	]);
+	const s = script([["PATCH", "/repos/acme/web/pulls/40", {}], ["PATCH", "/repos/acme/web/issues/12", {}]]);
+	await ITEM_CLOSERS.forgejo({ request: s.request })("acme/web", { number: 12, pullRequest: 40 });
+	assert.deepEqual([s.sent.map((c) => c.body), s.left.length], [[{ state: "closed" }, { state: "closed" }], 0]);
+	const no = script([["PATCH", "/repos/acme/web/pulls/40", 403]]);
+	await assert.rejects(ITEM_CLOSERS.forgejo({ request: no.request })("acme/web", { number: 12, pullRequest: 40 }), (error) => error.status === 403, "a refusal of the first asks nothing more");
 });

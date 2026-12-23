@@ -703,8 +703,12 @@ test("What pi may send says the contract's own bounds and refusals", () => {
   const set = requestFieldProblems({ ...good, questions: [{ key: "a", name: "A", question: "A?", suggested: "b" }] }, { kind: "question", options: "free-text", forge: ctx.forge });
   assert.ok(set.includes(says.questions), `${says.questions} in ${JSON.stringify(set)}`);
   assert.deepEqual([REQUEST_PARTS.some(([part]) => part === "A set of questions"), REQUEST_GOES.some(([part]) => part === "The questions of a set")], [true, true]);
+  // Issue #1568: and what changed since a person settled a question.
+  const changed = requestFieldProblems({ ...good, changed: "x".repeat(281) }, { kind: "question", options: "free-text", forge: ctx.forge });
+  assert.ok(changed.includes(says.changed), `${says.changed} in ${JSON.stringify(changed)}`);
+  assert.deepEqual([REQUEST_PARTS, REQUEST_GOES].map((rows) => rows.some(([part]) => part === "What changed")), [true, true]);
   // Issue #1470: a To do is a part of its own in all three, and what a person reports of it.
-  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [15, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
+  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [16, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
   for (const row of REQUEST_GOES) assert.equal(row.length, 5);
   assert.equal(ANSWER_JOURNEY.length, 6);
 });

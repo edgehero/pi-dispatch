@@ -71,19 +71,26 @@ export function findingsFor(read, v) {
   if (read === null || read === undefined || read.unread === true) return { unread: true };
   const reviews = Array.isArray(read.reviews) ? read.reviews : [];
   const kept = reviews.find((r) => r.runId === v?.runId && r.head === v?.head);
-  return kept === undefined ? { gone: true } : { findings: kept.findings };
+  return kept === undefined ? { gone: true } : { findings: kept.findings, ...(kept.holds ? { holds: kept.holds } : {}) };
 }
 
-/** The findings as the card draws them: a key and one line each, escaped. */
-export function findingsHtml(findings) {
-  return html`<ul class="fnd">${(Array.isArray(findings) ? findings : []).map((f) => html`<li><code>${f.key}</code><span>${f.line}</span></li>`)}</ul>`;
+/** What a finding holds a change back for (issue #1568), of a review that judged by the task's Done means: a line of it, or why it counts beside them. */
+export const HOLDS_WORDS = Object.freeze({ breaks: "It breaks something that works today", security: "It affects security", safety: "It affects safety" });
+const holdsText = (word) => HOLDS_WORDS[word] ?? `Not true yet: line ${word} of Done means`;
+
+/** The findings as the card draws them: a key and one line each, escaped, and what each holds the change back for, by key, where the review said so. */
+export function findingsHtml(findings, holds = {}) {
+  return html`<ul class="fnd">${(Array.isArray(findings) ? findings : []).map((f) => {
+    const why = Object.hasOwn(holds, f.key) ? holdsText(holds[f.key]) : null;
+    return html`<li><code>${f.key}</code><span>${f.line}</span>${why === null ? null : html`<small>${why}</small>`}</li>`;
+  })}</ul>`;
 }
 
 /** What stands for the findings: the list, or why it is not drawn. `operator` alone reads them. */
 export function foundBody(read, v, operator) {
   if (!operator) return html`<p class="wf-sys__l">${REVIEW_WORDS.viewerFound}</p>`;
   const got = findingsFor(read, v);
-  if (got.findings) return findingsHtml(got.findings);
+  if (got.findings) return findingsHtml(got.findings, got.holds);
   return html`<p class="wf-sys__l">${got.unread ? REVIEW_WORDS.unread : REVIEW_WORDS.gone}</p>`;
 }
 

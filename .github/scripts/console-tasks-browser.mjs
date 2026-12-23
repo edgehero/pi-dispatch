@@ -99,9 +99,9 @@ const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task
  */
 const LANDS = Object.freeze([
 	{ what: "Home", path: "/", page: "../overview", action: "retry-failed" },
-	{ what: "the board", path: "/tasks?follow", page: "tasks-follow-ups", action: "follow-up-again" },
+	{ what: "the board", path: "/tasks?follow", page: "tasks-follow-ups", action: "follow-up-stop", atOnce: true },
 	{ what: "Needs you", path: "/parked?raised", page: "needs-raised", action: "follow-up-stop", atOnce: true },
-	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "follow-up-again" },
+	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "task-end" },
 	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
 	{ what: "Fleet", path: "/fleet", page: "fleet-running", action: "retry-failed" },
 	{ what: "With the council", path: "/parked?council", page: "needs-council", action: "council-take-over", take: true },

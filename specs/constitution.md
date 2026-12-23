@@ -1022,6 +1022,34 @@ passing, on the record — issue #80.)
   and its output is a verdict with at most 10 findings: the gate reads the verdict as one condition among the others, and
   the findings are an operator's to read on the item's work record. A rejection with findings goes back to the admitted run's
   own job only as a follow-up, under the follow-up clause below.
+  **AMENDED 2026-12-23 (#1568, as decided there):** where the task has a finish line (`REQ-FINISH-LINE`), what its review found beside that line
+  leaves the verdict and is opened as an issue of its own, in the repository the change is in. The review still holds no forge token and
+  writes nothing: the worker opens it, with the identity that opens a new task's issue, once for each finding and at most 20 a task, from the
+  finding's one line, scrubbed and fenced as data. It adds no label and records no person as its opener, so it starts nothing and passes no
+  gate as anyone's: a person's label starts it, under every gate as ever. A finding about security is never opened this way.
+  **Follow-up (#1309, accepted by the owner on 9 Dec):** a follow-up is a continuation of a run this gate already admitted,
+  not a new start: only the worker's look queues it, on the pull request that run opened, when that pull request's checks
+  failed or it no longer merges, and only while the reviewed triggers file and the project still send follow-ups. It is the
+  admitted run's own trigger's job on the same item, in the same session on the branch the worker named, with that
+  trigger's flow, limits, secrets and venue, no token but a job's usual one, and no merge permission. It is never on a
+  fork, never on another pull request, never after anyone but the worker's identity pushed to the branch since the last run
+  there, never twice for the same failure, at most three for a task (AMENDED 2026-12-23, #1568, below), and never beside another job of the item.
+  Before each start, at the claim and again at the job's pickup, everything it stands on is read again, the issue author's
+  write access included, and what cannot be read starts nothing. An attempt after one whose container started is asked the
+  same, but that its own push may have moved the branch and changed what fails. It widens nothing a payload or a model can reach: what failed reaches the job as data
+  (`CONST-ISSUE-TEXT-IS-DATA`) and names no trigger, flow, target or limit. Only a person may ask for one more past the three
+  or past a failure sent before, one at a time, and every other check stands then too. **AMENDED 2026-12-13 (#1358):** where
+  the issue is one the console opened for a signed-in operator (AN OPERATOR START below), that operator's confirm stands for
+  its author's write access, and only there: the note the opening worker wrote on the item's record (`openedFor`) and the
+  author the forge names must both say it. An issue pi-dispatch's account opened any other way still gets none.
+  **AMENDED 2026-12-20 (#1310):** and an issue a goal's plan opened for the operator who confirmed it (A GOAL, below), on the
+  same two conditions: the note the opening host wrote on its record, and the author the forge names.
+  **AMENDED 2026-12-23 (#1568, as decided there):** the count is the task's and no longer its pull request's, three unless the reviewed triggers file says 1 to
+  5, and neither an answer, a comment nor a pull request the job opens in place of the last one starts it again: only the label put on again or the
+  roadmap's start does. Once it is used, or a failure came back, a person is asked once how the task ends. The one more they may ask for is then its
+  last, and after it no follow-up of the task starts at all. Where they end it without one, the worker's look opens the issues of what the review left, under the merge
+  review's clause above, or closes the pull request that this worker's identity opened and the issue it was for, on that person's previewed and audited word alone. Neither starts a run,
+  and neither merges anything (`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED).
   **Council (#1241, the owner's decisions of 5 and 13 Dec, ADDED 2026-12-22):** a project's council that a person let decide may resume a parked run:
   a stage of a run this gate already admitted, not a new start. Only the worker's own step after that council's votes does it, for the
   one request that run waits on, and only while every condition of `REQ-PROJECT-COUNCIL` holds in the step that writes.
@@ -1064,23 +1092,6 @@ passing, on the record — issue #80.)
   - **The residual, accepted with the bar.** A request is written by an agent that read text anybody could write. What bounds what such a
     text can do is the floor, the mandate, the closed list of acts that each member names by itself before its vote, all of them, the rules that take
     a long, a pointing, a leaning or a foreign text out of every mandate, and one about what councils read, over the request and its issue, the bar, the two ceilings, and that a person may overrule or switch off at any time.
-  **Follow-up (#1309, accepted by the owner on 9 Dec):** a follow-up is a continuation of a run this gate already admitted,
-  not a new start: only the worker's look queues it, on the pull request that run opened, when that pull request's checks
-  failed or it no longer merges, and only while the reviewed triggers file and the project still send follow-ups. It is the
-  admitted run's own trigger's job on the same item, in the same session on the branch the worker named, with that
-  trigger's flow, limits, secrets and venue, no token but a job's usual one, and no merge permission. It is never on a
-  fork, never on another pull request, never after anyone but the worker's identity pushed to the branch since the last run
-  there, never twice for the same failure, at most three for a pull request, and never beside another job of the item.
-  Before each start, at the claim and again at the job's pickup, everything it stands on is read again, the issue author's
-  write access included, and what cannot be read starts nothing. An attempt after one whose container started is asked the
-  same, but that its own push may have moved the branch and changed what fails. It widens nothing a payload or a model can reach: what failed reaches the job as data
-  (`CONST-ISSUE-TEXT-IS-DATA`) and names no trigger, flow, target or limit. Only a person may ask for one more past the three
-  or past a failure sent before, one at a time, and every other check stands then too. **AMENDED 2026-12-13 (#1358):** where
-  the issue is one the console opened for a signed-in operator (AN OPERATOR START below), that operator's confirm stands for
-  its author's write access, and only there: the note the opening worker wrote on the item's record (`openedFor`) and the
-  author the forge names must both say it. An issue pi-dispatch's account opened any other way still gets none.
-  **AMENDED 2026-12-20 (#1310):** and an issue a goal's plan opened for the operator who confirmed it (A GOAL, below), on the
-  same two conditions: the note the opening host wrote on its record, and the author the forge names.
   **Watch exception (#735):** a signed collector finding has no human author. An operator-reviewed source/rule pairing may start only a fresh read-only investigation or a bounded deterministic decision container; it may file or update an issue in the reviewed target. Every code-changing job still requires the existing forge author gate. Direct watch fixes and watch outbox chaining are refused. A signature authenticates the collector, never a log line's author.
   **Local-command review exception (#911):** an operator-reviewed GitHub `review_submitted` listener
   with `run.kind:"local"` may add exact `on.reviewAuthors` logins to the ordinary collaborator gate.
@@ -2302,3 +2313,5 @@ passing, on the record — issue #80.)
 | 2026-12-21 (#1310, a review after the checks on any automation) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: from "a merge grant's review" to "a review stage of a run this gate admitted", on the pull request that run opened, once per head and only after that head's checks passed, with no token and no forge write; its findings are an operator's to read, and a rejection goes back only as a follow-up. **`CONST-BUDGET-BEFORE-TOKENS` AMENDED** by one sentence: such a review reserves its cap, at most the automation's, before its first token, as every job does. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked: an approval merges nothing, and a rejection blocks no person. |
 | 2026-12-22 | **`CONST-RETRY-INFRA-ONLY` AMENDED** for the direct OpenAI request denial. Budget, isolation and session constraints UNCHANGED, checked. |
 | 2026-12-22 (#1241, a council that decides) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, NEW clause "Council": a project's council that a person let decide may resume a parked run, inside the floor and the mandate, after its shadow bar and under two ceilings, for a run a person started, with an answer of no association, no right the run before it did not have and nothing a person's answer gives. **`CONST-ISSUE-TEXT-IS-DATA` UNCHANGED in substance, checked**, its questions sentence names a council's answer as data too: what each member says the request is comes back as closed words and two counts, and the run that goes on reads a fixed sentence and the choice's key. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: that run takes a reserve of its own at every gate, and the question each member is asked first is counted in the council's cap before it starts. **`CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: nothing settles again; a settled request's one job is queued again under its own id until it is claimed. **`CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked**: no council is asked about a merge, and the run that goes on merges only as its trigger already could. |
+| 2026-12-23 (#1568, a task's finish line) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its merge review clause: what a review finds beside a task's finish line the worker opens as an issue of its own, once each, with no label and no person as its opener, so it starts nothing. **UNCHANGED, checked**: `CONST-ISSUE-TEXT-IS-DATA` (the lines, the issue's own list and a finding's line reach a run, a review and an issue fenced, as data), `CONST-MERGE-NEVER-AUTOMATIC` (an approval by the finish line is the same one condition of the gate, and a person's review rule on the forge stands), `CONST-TOKEN-SCOPED-PER-JOB` (a review still holds no token), `CONST-BUDGET-BEFORE-TOKENS` (no new paid call). |
+| 2026-12-23 (#1568, a task's rounds and how it ends) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, its follow-up clause: the count is the task's, 1 to 5, and only a new start begins it again; the one more a person asks for is the task's last; and what the worker's look does on the forge where a person ended the task without one. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (Merge it now merges nothing and turns no grant on), `CONST-BUDGET-BEFORE-TOKENS` (a last round reserves as any follow-up does; the other two ends start no run), `CONST-ISSUE-TEXT-IS-DATA` (what a last round is told of the person's choice is fixed words, and the findings stay fenced), `CONST-RETRY-INFRA-ONLY`. |

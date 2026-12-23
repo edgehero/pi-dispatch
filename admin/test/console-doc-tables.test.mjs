@@ -370,6 +370,9 @@ const NOT_IN_THE_TABLE = Object.freeze({
   "Refused: ${": "new",
   "${newer.message}, so nothing was written; add it": "version",
   "the new automation could not be checked": "unreachable",
+  // Issue #1568: its Repair switch and rounds.
+  "Rounds go with a label automation": "new",
+  "Rounds a task must be 1 to": "new",
   "Refused: its name": "field",
 });
 

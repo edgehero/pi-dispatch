@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { finishDigest } from "@edgehero/pi-dispatch/finish-line";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
@@ -11,7 +12,7 @@ import { PAGES, countNeeds, loadPageData } from "../src/console/pages.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
 import { needsPageOf } from "../src/console/panels/needs.mjs";
 import { FOLLOW_UP_STOPS, followUpPolicyOf, judgeFollowUp } from "@edgehero/pi-dispatch/follow-up";
-import { followUpFactText, followUpMayAgain, followUpNthText, followUpStopWhyText, followUpStoppedText, followUpTryText } from "../src/follow-up-words.mjs";
+import { followUpFactText, followUpAsksEnd, followUpNthText, followUpStopWhyText, followUpStoppedText, followUpTryText } from "../src/follow-up-words.mjs";
 import * as rm from "../src/read-model.mjs";
 import * as plans from "../src/write-plans.mjs";
 import { HEAD, ITEM, SIG, memoryAsks, sentOne, stopped } from "./helpers/follow-up-asks-fixture.mjs";
@@ -21,9 +22,10 @@ import { FOLLOWED, NEEDY, TASKS_NOW, drawTasks, tasksSnapshot } from "./helpers/
 import { ASK, TASK_DRAW, followedTask } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-// Issue #1309 part 3: what a person does about a task whose follow-ups stopped. Try once more is one paid run past the limit, so it
-// is previewed with its cost, refused wherever a look would drop it, and starts nothing itself: a worker's next look does, with
-// every check an ordinary follow-up passes. Stop following only stops new runs, so it applies at once.
+// Issue #1309 part 3: what a person does about a task whose follow-ups stopped, and since issue #1568 how it ends, asked once. A last
+// round is one paid run past the limit, so it is previewed with its cost, refused wherever a look would drop it, and starts nothing
+// itself: a worker's next look does, with every check an ordinary follow-up passes. Stop following only stops new runs, so it applies
+// at once.
 
 /** The three actions over a record in memory, the worker's own operations on it, and real files. */
 function world(record = stopped(), { entry = FOLLOW_ENTRY, projects = [{ id: "web", members: ["github:acme/web"] }], env = {}, read = null, ...store } = {}) {
@@ -33,54 +35,56 @@ function world(record = stopped(), { entry = FOLLOW_ENTRY, projects = [{ id: "we
   put(entry);
   fs.writeFileSync(paths.projectsFile, JSON.stringify({ version: projects.some((p) => p.followUps === false) ? 3 : 1, projects }));
   const { held, asks } = memoryAsks(record, store);
-  const fleet = { followUpAsks: { ...asks, ...(read === null ? {} : { read }) }, snapshot: async () => ({ active: [] }) };
+  const finish = { value: null };
+  const finishLine = { read: async () => ({ finish: finish.value, digest: finishDigest(finish.value) }), set: async (_item, { lines, was }) => { if (finishDigest(finish.value) !== was) return { set: false }; finish.value = { lines, by: "person", at: NOW, found: [] }; return { set: true }; } };
+  const fleet = { finishLine, followUpAsks: { ...asks, ...(read === null ? {} : { read }) }, snapshot: async () => ({ active: [] }) };
   const ctx = { a: { rm, plans, paths, env, fleet }, fs, session: { role: "operator", name: "ops" }, deps: {}, now: () => NOW };
-  const preview = (name, item = ITEM) => actionNamed(name).preview({ item }, ctx);
+  const preview = (name, item = ITEM, more = {}) => actionNamed(name).preview({ item, ...(name === "task-end" && { choice: "last" }), ...more }, ctx);
   const confirm = (name, out) => actionNamed(name).apply({ payload: out.payload, target: out.target }, ctx);
-  return { ctx, held, put, preview, confirm, button: (name, out) => actionNamed(name).confirmLabel(out) };
+  return { ctx, held, finish, put, preview, confirm, button: (name, out) => actionNamed(name).confirmLabel(out) };
 }
 const text = (out) => out.summary.join("\n");
 
-test("Try once more is one paid run past the tries: its preview names the cost, the commit and what may still hold or drop it, and a Confirm only asks; a look sends it", async () => {
+test("one last round is one paid run past the rounds: its preview names the cost, the commit and what may still hold or drop it, and a Confirm only asks; a look sends it", async () => {
   const w = world();
-  const out = await w.preview("follow-up-again");
-  assert.equal(actionNamed("follow-up-again").paid, true);
+  const out = await w.preview("task-end");
+  assert.equal(actionNamed("task-end").paid, true);
   assert.notEqual(out.free, true);
   assert.equal(out.extra?.atOnce, undefined, "never applied at once");
-  assert.equal(w.button("follow-up-again", out), "Try once more for up to $2.00");
+  assert.equal(w.button("task-end", out), "One last round for up to $2.00");
   assert.equal(out.costNote, "It holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies. A start lost to a crash may cost that again.");
-  assert.match(text(out), /^Try once more on web#538\npi goes back to it once, in the same session, for 1 failed check on PR #540 at commit 4f2a1c000000\nIt had the 3 tries its automation allows, so it goes once more only because a person asks\n/);
+  assert.match(text(out), /^One last round on web#538\npi goes back to it once, in the same session, for 1 failed check on PR #540 at commit 4f2a1c000000\nIt fixes what is left and nothing else\nIt had the 3 rounds its automation allows, so it goes once more only because a person asks\nAfter it nothing goes back to pi and this task does not ask again: you merge it or close it\n/);
   assert.match(text(out), /with every check any follow-up passes read again/);
-  assert.match(text(out), /dropped when anything else is pushed, when it cannot go, or after an hour/);
+  assert.match(text(out), /If anything else is pushed first, if it cannot go, or after an hour, it is dropped and the task asks again how it ends/);
   assert.match(text(out), /The task cost \$3\.00 so far of the \$6\.00 it may cost in all/);
   assert.equal(w.held.record.followUps.again, null, "a preview writes nothing");
-  assert.equal((await w.confirm("follow-up-again", out)).ok, true);
-  assert.deepEqual(w.held.record.followUps.again, { pr: 540, head: HEAD, at: NOW });
+  assert.equal((await w.confirm("task-end", out)).ok, true);
+  assert.deepEqual([w.held.record.followUps.again, w.held.record.followUps.end], [{ pr: 540, head: HEAD, at: NOW }, { choice: "last", at: NOW, pr: 540, head: HEAD }]);
   assert.equal(w.held.looks, 2, "the next look is asked for, before the ask and after it, and no job is");
   assert.equal(w.held.record.followUps.sent.length, 3);
   // Once, until that look: not a second one on top of it.
-  assert.match((await w.preview("follow-up-again")).refusal, /asked for already/);
-  assert.equal(actionNamed("follow-up-again").inverse(out), null);
+  assert.match((await w.preview("task-end")).refusal, /asked for already/);
+  assert.equal(actionNamed("task-end").inverse(out), null);
 });
 
 test("a task whose automation was switched off since is tried again as while it was on: its work is begun already (#1359)", async () => {
-  const [on, off] = [await world().preview("follow-up-again"), await world(stopped(), { entry: { ...FOLLOW_ENTRY, off: true } }).preview("follow-up-again")];
+  const [on, off] = [await world().preview("task-end"), await world(stopped(), { entry: { ...FOLLOW_ENTRY, off: true } }).preview("task-end")];
   assert.ok(!off.refusal, off.refusal);
   assert.deepEqual([text(off), off.costNote], [text(on), on.costNote]);
 });
 
 test("past a failure sent before it says that; what one may cost is this deployment's limit where that is the smallest, and no limit is said", async () => {
   const repeat = stopped({}, { sent: [sentOne(1, { sig: SIG })], stopped: { why: "follow-up-repeat", pr: 540, at: NOW }, state: { word: "stopped", why: "follow-up-repeat", cause: "checks", try: 2, of: 3, at: NOW } });
-  assert.match(text(await world(repeat).preview("follow-up-again")), /These same failures were sent before, so nothing sends them again by itself/);
+  assert.match(text(await world(repeat).preview("task-end")), /These same failures were sent before, so nothing sends them again by itself/);
   const capped = world(stopped(), { env: { PI_MAX_COST_USD: "1.25" } });
-  assert.equal(capped.button("follow-up-again", await capped.preview("follow-up-again")), "Try once more for up to $1.25");
+  assert.equal(capped.button("task-end", await capped.preview("task-end")), "One last round for up to $1.25");
   const { maxCostUsd, followUp, ...run } = FOLLOW_ENTRY.run;
   const none = world(stopped(), { entry: { on: FOLLOW_ENTRY.on, run } });
-  const out = await none.preview("follow-up-again");
-  assert.equal(none.button("follow-up-again", out), "Try once more with no dollar limit");
+  const out = await none.preview("task-end");
+  assert.equal(none.button("task-end", out), "One last round with no dollar limit");
   assert.match(out.costNote, /nothing limits what one may cost/);
   const unread = world(stopped(), { env: { PI_MAX_COST_USD: "two" } });
-  assert.equal(unread.button("follow-up-again", await unread.preview("follow-up-again")), "Try once more at a cost not known");
+  assert.equal(unread.button("task-end", await unread.preview("task-end")), "One last round at a cost not known");
 });
 
 test("it is refused, with its reason, wherever a look would drop it without a word: every gate an ordinary follow-up passes that the console can judge", async () => {
@@ -89,8 +93,8 @@ test("it is refused, with its reason, wherever a look would drop it without a wo
     ["nobody stopped it", world(stopped({}, { stopped: null, state: null })), /Follow-ups have not stopped/],
     ["a person stopped following", world(stopped({}, { off: { at: NOW } })), /someone pressed Stop following\. Take that back first/],
     ["someone else pushed", world(stopped({}, state("follow-up-head-taken"))), /Someone else pushed to the branch/],
-    ["and the head says so though the stop was the tries", world(stopped({}, { pushed: { head: "b".repeat(40), runId: "gh-1", at: NOW } })), /Someone else pushed to the branch/],
-    ["the task's limit", world(stopped({ spentMicros: 4_500_000 })), /pass run\.followUp\.maxItemUsd/],
+    ["and the head says so though the stop was the rounds", world(stopped({}, { pushed: { head: "b".repeat(40), runId: "gh-1", at: NOW } })), /Someone else pushed to the branch/],
+    ["the task's limit", world(stopped({ spentMicros: 4_500_000 })), /One more round would pass what its automation allows to be spent on one task\. Raise that limit first/],
     ["20 were sent", world(stopped({}, { sent: Array.from({ length: 20 }, (_, i) => sentOne(1, { jobId: `gh-follow-up-${i}` })) })), /sent 20 follow-ups, the most one item ever gets/],
     ["its pull request merged", world(stopped({ pr: { number: 540, state: "merged", head: HEAD, ours: true } })), /not open, or is not known to be a job's own/],
     ["a person's pull request", world(stopped({ pr: { number: 540, state: "open", head: HEAD, ours: false } })), /not open, or is not known to be a job's own/],
@@ -101,13 +105,13 @@ test("it is refused, with its reason, wherever a look would drop it without a wo
     ["its project opted out", world(stopped(), { projects: [{ id: "web", members: ["github:acme/web"], followUps: false }] }), /turned follow-ups off in its Settings/],
   ];
   for (const [why, w, words] of cases) {
-    const out = await w.preview("follow-up-again");
+    const out = await w.preview("task-end");
     assert.match(out.refusal ?? "", words, why);
     assert.equal(out.payload, undefined, why);
   }
   const broken = world();
   fs.writeFileSync(broken.ctx.a.paths.triggersPath, "{");
-  assert.match((await broken.preview("follow-up-again")).refusal, /The triggers file does not load/);
+  assert.match((await broken.preview("task-end")).refusal, /The triggers file does not load/);
 });
 
 test("a record nobody could read, a newer one and none are three answers, and no item's name is taken on trust", async () => {
@@ -123,28 +127,28 @@ test("a record nobody could read, a newer one and none are three answers, and no
 
 test("between the preview and the Confirm: another commit, a higher cost and a record that went each write nothing and say so", async () => {
   const moved = world();
-  const out = await moved.preview("follow-up-again");
+  const out = await moved.preview("task-end");
   moved.held.record = { ...moved.held.record, pr: { ...moved.held.record.pr, head: "c".repeat(40) } };
-  assert.match((await moved.confirm("follow-up-again", out)).invalid, /The pull request moved since the preview/);
+  assert.match((await moved.confirm("task-end", out)).invalid, /The pull request moved since the preview/);
   assert.equal(moved.held.record.followUps.again, null);
   const dearer = world(stopped(), { env: { PI_MAX_COST_USD: "1.25" } });
-  const seen = await dearer.preview("follow-up-again");
+  const seen = await dearer.preview("task-end");
   const before = dearer.held.record;
   dearer.ctx.a.env = {};
-  assert.match((await dearer.confirm("follow-up-again", seen)).invalid, /what each follow-up may cost changed since this preview/);
+  assert.match((await dearer.confirm("task-end", seen)).invalid, /what each follow-up may cost changed since this preview/);
   assert.equal(dearer.held.record, before);
   dearer.ctx.a.env = { PI_MAX_COST_USD: "1.00" };
-  assert.equal((await dearer.confirm("follow-up-again", seen)).ok, true, "a lower one is less than was agreed to");
+  assert.equal((await dearer.confirm("task-end", seen)).ok, true, "a lower one is less than was agreed to");
   const gone = world();
-  const last = await gone.preview("follow-up-again");
+  const last = await gone.preview("task-end");
   gone.held.record = null;
-  assert.match((await gone.confirm("follow-up-again", last)).invalid, /keeps no work record/);
+  assert.match((await gone.confirm("task-end", last)).invalid, /keeps no work record/);
 });
 
-/** A task with tries left that nothing stopped: its next failure goes back by itself. */
+/** A task with rounds left that nothing stopped: its next failure goes back by itself. */
 const TRIES_LEFT = Object.freeze({ sent: [sentOne(1), sentOne(2)], stopped: null, state: { word: "held", why: "checks-pending", cause: "checks", try: 3, of: 3, at: NOW } });
 
-test("Stop following applies at once and free, says what it leaves running, and its Undo is a paid preview again; the tries stay counted", async () => {
+test("Stop following applies at once and free, says what it leaves running, and its Undo is a paid preview again; the rounds stay counted", async () => {
   const w = world(stopped({}, TRIES_LEFT));
   const out = await w.preview("follow-up-stop");
   assert.deepEqual([actionNamed("follow-up-stop").paid, out.extra.atOnce, out.costNote ?? null], [false, true, null]);
@@ -173,7 +177,7 @@ test("Stop following applies at once and free, says what it leaves running, and 
 
 /** A task someone stopped following, as a look left it a moment ago. */
 const OFF = Object.freeze({ at: NOW });
-const COST = "Each follow-up may cost up to $2.00 from now on, at most $6.00 in all for one pull request. A start lost to a crash may cost that again.";
+const COST = "Each follow-up may cost up to $2.00 from now on, at most $6.00 in all for one task. A start lost to a crash may cost that again.";
 const ONCE = "once a look at its pull request finds nothing in the way";
 
 test("Follow it again is two sentences in every state and never free: what stands now by the worker's own rule, and what each may cost from now on; after it the card says the task's own stop again", async () => {
@@ -193,19 +197,19 @@ test("Follow it again is two sentences in every state and never free: what stand
     ["unable draft", of(pr({ draft: true })), "its pull request is a draft, and no follow-up goes to one"],
     ["unable push-unread", of({}, { pushed: null }), "who pushed to it last is not known, so no follow-up goes"],
     ["unable too-many-checks", of({ checks: { state: "unreadable", tooMany: true } }), "it has more checks than one read holds, so no follow-up goes"],
-    ["stopped follow-up-cap", of({}, used), "its 3 tries are used"],
-    ["stopped follow-up-cap", of({}, { ...used, ...held("follow-up-cap") }), "its 3 tries are used"],
-    ["stopped follow-up-cap", of({}, held("follow-up-cap")), `it stopped after 1 try, ${THEN}`],
-    ["stopped follow-up-cap", of({}, {}), "its 1 try is used", { maxTries: 1 }],
+    ["stopped follow-up-cap", of({}, used), "its 3 rounds are used"],
+    ["stopped follow-up-cap", of({}, { ...used, ...held("follow-up-cap") }), "its 3 rounds are used"],
+    ["stopped follow-up-cap", of({}, held("follow-up-cap")), `it stopped after 1 round, ${THEN}`],
+    ["stopped follow-up-cap", of({}, {}), "its 1 round is used", { maxTries: 1 }],
     ["stopped follow-up-cap", of({}, { sent: Array.from({ length: 20 }, (_, i) => sentOne(1, { jobId: `j${i}`, unrun: true, passed: undefined })) }), "it had the most runs one task ever gets"],
     ["stopped follow-up-cap", of({ spentEarlierMicros: 1 }), "it had more runs than pi keeps of one task"],
     ["stopped follow-up-repeat", of({}, { sent: [sentOne(1, { sig: SIG })] }), "a failure that was sent came back, and one is never sent twice"],
     ["stopped follow-up-repeat", of({}, held("follow-up-repeat")), `it stopped because a failure that was sent came back, ${THEN}`],
-    ["stopped follow-up-item-spend", of({ spentMicros: 5_000_000 }), "one more try would pass what this task may cost"],
+    ["stopped follow-up-item-spend", of({ spentMicros: 5_000_000 }), "one more round would pass what this task may cost"],
     ["stopped follow-up-item-spend", of({}, held("follow-up-item-spend")), `it stopped at the task's limit, ${THEN}`],
     ["stopped follow-up-head-taken", of({}, taken), "the forge's page of its pull request showed another commit than pi's last run left: someone pushed, or that page was behind its branch"],
     ["stopped follow-up-head-taken", of({}, { ...taken, ...held("follow-up-head-taken") }), `it stopped after someone else pushed to its branch, ${THEN}`],
-    ["nothing, it passed and its tries are used", of(passed, used), "its 3 tries are used"],
+    ["nothing, it passed and its rounds are used", of(passed, used), "its 3 rounds are used"],
     ["nothing, the issue is closed", of({ itemState: "closed" }), "its issue is closed, and a closed issue gets no follow-up"],
     ["nothing, it merged", of(pr({ state: "merged" })), "its pull request merged, and no look has found another one"],
     ["nothing, its pull request is closed", of(pr({ state: "closed" })), "its pull request is closed, and no look has found another one"],
@@ -218,7 +222,7 @@ test("Follow it again is two sentences in every state and never free: what stand
     ["send", of({}), `Its failed checks go back to pi ${ONCE}`],
     ["send", of({ mergeable: "conflict", baseTip: "c".repeat(40) }), `Its conflict goes back to pi ${ONCE}`],
     ["held checks-pending", of(running), `Some of its checks still ran at the last look. What failed goes back to pi ${ONCE}`],
-    ["held checks-pending", of(running, used), "Nothing starts from this as things stood at the last look: its 3 tries are used"],
+    ["held checks-pending", of(running, used), "Nothing starts from this as things stood at the last look: its 3 rounds are used"],
     ["nothing, nothing is wrong", of(passed), "Nothing its automation goes back for was wrong at the last look. A new failure may go back to pi while the last push is pi's own"],
     ["nothing, its checks were not read", of(unreadable), `${NOT_KNOWN} its checks could not be read`],
     ["nothing, its checks were not read and it conflicts not", of({ ...unreadable, mergeable: "clean" }), `${NOT_KNOWN} its checks could not be read`],
@@ -229,7 +233,7 @@ test("Follow it again is two sentences in every state and never free: what stand
     ["nothing, neither was", of({ ...unreadable, mergeable: "unknown" }), `${NOT_KNOWN} its checks could not be read, and nobody could say whether its pull request merges`],
     ["nothing, its checks were not read and no one goes back for them", of(unreadable), "Nothing its automation goes back for was wrong at the last look. A new conflict may go back to pi while the last push is pi's own", { on: ["conflict"] }],
     ["send, and the look could not read its pull request", of({ unreadable: true }), `${NOT_KNOWN} its pull request could not be read`],
-    ["nothing, its checks were not read and its tries are used", of(unreadable, used), "Nothing starts from this as things stood at the last look: its 3 tries are used"],
+    ["nothing, its checks were not read and its rounds are used", of(unreadable, used), "Nothing starts from this as things stood at the last look: its 3 rounds are used"],
     ["nothing, only a conflict is followed", of({}), "Nothing its automation goes back for was wrong at the last look. A new conflict may go back to pi while the last push is pi's own", { on: ["conflict"] }],
     ["nothing, only checks are followed", of(passed), "Nothing its automation goes back for was wrong at the last look. A new failed check may go back to pi while the last push is pi's own", { on: ["checks"] }],
     ["would", of({}), shadow, { mode: "shadow" }],
@@ -278,7 +282,7 @@ test("a follow-up under way is what stands now, with the limit it was queued wit
   assert.match((await say(dear, waits, { env: { PI_MAX_COST_USD: "2.50" } }))[1], /up to \$2\.50 from now on/);
   assert.match((await say({ ...dear, state: "gone" }))[1], /up to \$2\.00 from now on/);
   assert.match((await say(of("running", { capMicros: 7_000_000 })))[1], /^Each follow-up may cost up to \$7\.00 from now on, at most \$7\.00 in all for one task\./);
-  assert.deepEqual((await say(of("running", { capMicros: null }))).slice(1), ["Nothing limits what each follow-up may cost from now on, at most 3 tries a pull request: no limit is set here, on the automation or for this deployment", "Follow it again with no dollar limit"]);
+  assert.deepEqual((await say(of("running", { capMicros: null }))).slice(1), ["Nothing limits what each follow-up may cost from now on, at most 3 rounds a task: no limit is set here, on the automation or for this deployment", "Follow it again with no dollar limit"]);
   // Not read: the queue, this deployment's limit, the triggers file.
   for (const last of [{ state: null }, null]) {
     const w = world(stopped({}, waits), { last });
@@ -319,7 +323,7 @@ test("a Confirm of Follow it again writes nothing where either of its sentences 
   }
 });
 
-test("Try once more says why it is refused by the state it found, never that nothing is wrong where something is", async () => {
+test("a last round says why it is refused by the state it found, never that nothing is wrong where something is", async () => {
   for (const [over, followUps, words] of [
     [{ pr: { ...stopped().pr, draft: true } }, {}, /Its pull request is a draft, and no follow-up goes to one/],
     [{}, { pushed: null }, /Who pushed to it last is not known/],
@@ -330,18 +334,18 @@ test("Try once more says why it is refused by the state it found, never that not
     [{ checks: { state: "passed", passed: 8, failed: 0, pending: 0 }, mergeable: "conflict", baseTip: null }, {}, /at the last look its pull request did not merge, and the commit it does not merge into could not be read\./],
     [{ pr: { ...stopped().pr, ours: null } }, {}, /^The pull request is not open, or is not known to be a job's own\.$/],
     [{ checks: { state: "passed", passed: 8, failed: 0, pending: 0 }, mergeable: "unknown" }, {}, /^What is wrong with its pull request is not known: at the last look nobody could say whether its pull request merges\./],
-  ]) assert.match((await world(stopped(over, followUps)).preview("follow-up-again")).refusal, words);
+  ]) assert.match((await world(stopped(over, followUps)).preview("task-end")).refusal, words);
 });
 
-test("a stop from before its automation allowed more tries says the tries it had, and never that it had the most one task gets", async () => {
+test("a stop from before its automation allowed more rounds says the rounds it had, and never that it had the most one task gets", async () => {
   // Stopped after its only try; three are allowed by now, and the stop still holds until somebody asks for a run.
   const after = { word: "stopped", why: "follow-up-cap", cause: "checks", try: 2, of: 3, limit: 6_000_000, ran: 1 };
   const said = textOf(askOf(await followedTask(704, { followUp: after, spentMicros: 860_000 })));
-  for (const part of ["Stopped: PR #804 is still red after 1 try.", "Why you after 1 try on one pull request, checks and conflicts together", "One more than the 1 try it had, within the task's limit, after a preview.", "over 1 follow-up"]) assert.ok(said.includes(part), `${part}\n${said}`);
-  assert.ok(!/most runs|3 tries/.test(said) && said.includes("Try once more"), said);
+  for (const part of ["Stopped: PR #804 is still red after 1 round.", "Its 1 round is used", "over 1 follow-up"]) assert.ok(said.includes(part), `${part}\n${said}`);
+  assert.ok(!/most runs|3 rounds/.test(said) && said.includes("One last round"), said);
   const record = stopped({}, { sent: [sentOne(1)], state: { ...after, at: NOW } });
-  assert.match(text(await world(record).preview("follow-up-again")), /It stopped after 1 try, so it goes once more only because a person asks/);
-  assert.match(text(await world({ ...record, followUps: { ...record.followUps, off: { at: NOW } } }).preview("follow-up-resume")), /as things stood at the last look: it stopped after 1 try, which holds until a run that someone asks for, or that the roadmap starts, ends$/);
+  assert.match(text(await world(record).preview("task-end")), /It stopped after 1 round, so it goes once more only because a person asks/);
+  assert.match(text(await world({ ...record, followUps: { ...record.followUps, off: { at: NOW } } }).preview("follow-up-resume")), /as things stood at the last look: it stopped after 1 round, which holds until a run that someone asks for, or that the roadmap starts, ends$/);
   // And one whose runs are more than its record holds had none that counts: no number is made up for it.
   const long = { ...after, try: 1, ran: 0 };
   assert.deepEqual([followUpStoppedText(long), followUpStopWhyText(long)], ["Stopped: this task had more runs than pi goes on from by itself.", "It had more runs than pi keeps of one task, so none goes by itself any more."]);
@@ -360,8 +364,8 @@ test("Follow it again takes the stop back and says it where no look can come for
 test("one more that no look can come for leaves nothing behind, and one whose write went unanswered is never called unchanged", async () => {
   for (const [answer, said] of [["capped", { invalid: /so no look comes for this one/ }], [{ error: "x" }, { unreachable: true }]]) {
     const w = world(stopped(), { schedule: async () => answer });
-    const out = await w.preview("follow-up-again");
-    const done = await w.confirm("follow-up-again", out);
+    const out = await w.preview("task-end");
+    const done = await w.confirm("task-end", out);
     if (said.unreachable) assert.equal(done.unreachable, true); else assert.match(done.invalid, said.invalid);
     assert.equal(w.held.record.followUps.again, null, "a refused Confirm never leaves a paid run to come");
   }
@@ -369,7 +373,7 @@ test("one more that no look can come for leaves nothing behind, and one whose wr
   for (const last of ["capped", { error: "ECONNRESET" }]) {
     let asked = 0;
     const w = world(stopped(), { schedule: async () => (++asked === 1 ? "ok" : last) });
-    const done = await w.confirm("follow-up-again", await w.preview("follow-up-again"));
+    const done = await w.confirm("task-end", await w.preview("task-end"));
     assert.deepEqual([done.ok, done.partial, /may or may not stand/.test(done.invalid)], [undefined, true, true], JSON.stringify(done));
   }
   for (const name of FOLLOW_UP_ASK_ACTION_NAMES) {
@@ -380,7 +384,7 @@ test("one more that no look can come for leaves nothing behind, and one whose wr
 });
 
 test("all three are a person's alone: no tool has them, no page a job wrote and no fleet chat card asks for them", () => {
-  assert.deepEqual([...FOLLOW_UP_ASK_ACTION_NAMES], ["follow-up-again", "follow-up-stop", "follow-up-resume"]);
+  assert.deepEqual([...FOLLOW_UP_ASK_ACTION_NAMES], ["task-end", "follow-up-stop", "follow-up-resume"]);
   for (const name of FOLLOW_UP_ASK_ACTION_NAMES) {
     const policy = actionAgentPolicy(name);
     assert.deepEqual([policy.mode, [...policy.tools]], ["person", []], name);
@@ -393,23 +397,22 @@ test("all three are a person's alone: no tool has them, no page a job wrote and 
 
 const statesOf = (page) => { const from = page.indexOf('id="p-wt-states"'); return page.slice(from, page.indexOf('id="p-wt-ask"', from)); };
 const askOf = (page) => { const from = page.indexOf('id="p-wt-ask"'); const to = page.indexOf('id="p-wt-', from + 20); return page.slice(from, to < 0 ? undefined : to); };
-const ACTS = /data-action="(follow-up-(?:again|stop|resume))"/g;
+const ACTS = /data-action="(task-end|follow-up-(?:stop|resume))"/g;
 const actsIn = (markup) => [...markup.matchAll(ACTS)].map((m) => m[1]);
 
 test("a task's page says where its follow-ups stand, once, with a person's acts where one stopped; a viewer and a read-only console read the same and get none", async () => {
   const stoppedPage = await TASK_DRAW["task-follow-stopped.operator"]();
-  assert.deepEqual(actsIn(stoppedPage), ["follow-up-again", "follow-up-stop"], "once on the page, in what the task needs");
-  assert.match(textOf(askOf(stoppedPage)), /Follow-ups stopped .*Stopped: PR #804 is still red after 3 tries\. 2 of 9 checks failed on PR #804\./);
-  assert.match(askOf(stoppedPage), /<form class="act" data-action="follow-up-stop" data-at-once/);
-  assert.doesNotMatch(askOf(stoppedPage), /data-action="follow-up-again" data-at-once/, "a paid act is never applied at once");
-  assert.equal(textOf(statesOf(stoppedPage)).includes("Follow-ups stopped"), false, "no second time over the card");
+  assert.deepEqual(actsIn(stoppedPage), ["task-end"], "once on the page, in what the task needs");
+  assert.match(textOf(askOf(stoppedPage)), /How should this task end\? All 3 rounds used Stopped: PR #804 is still red after 3 rounds\. 2 of 9 checks failed on PR #804\./);
+  assert.doesNotMatch(askOf(stoppedPage), /data-at-once/, "neither a paid round nor a close is ever applied at once");
+  assert.equal(textOf(statesOf(stoppedPage)).includes("Its rounds ended"), false, "no second time over the card");
   for (const name of ["task-follow-stopped.viewer", "task-follow-read-only.operator"]) {
     const page = await TASK_DRAW[name]();
     assert.deepEqual(actsIn(page), [], name);
-    assert.match(textOf(askOf(page)), /is still red after 3 tries/, name);
+    assert.match(textOf(askOf(page)), /is still red after 3 rounds/, name);
   }
   const viewer = textOf(askOf(await TASK_DRAW["task-follow-stopped.viewer"]()));
-  assert.ok(viewer.includes("Stopped: its pull request is still red after 3 tries.") && !viewer.includes("#804"), "no pull request of a private repository by its number");
+  assert.ok(viewer.includes("Stopped: its pull request is still red after 3 rounds.") && !viewer.includes("#804"), "no pull request of a private repository by its number");
   const person = await TASK_DRAW["task-follow-person.operator"]();
   assert.deepEqual(actsIn(person), ["follow-up-resume"]);
   assert.match(textOf(askOf(person)), /A person stopped its follow-ups\..*Follow it again/);
@@ -418,55 +421,61 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   const asked = await TASK_DRAW["task-follow-asked.operator"]();
   assert.deepEqual(actsIn(asked), ["follow-up-stop"]);
   assert.match(textOf(statesOf(asked)), /One more follow-up asked for .*The next look at its pull request sends it, unless something else is pushed first or an hour passes\./);
+  // Asked for by a release before issue #1568, which wrote down no end: it goes once more, and says no more than that.
   assert.match(textOf(askOf(asked)), /In line Goes back to pi once more, as a person asked, in a few minutes/);
-  assert.match(textOf(statesOf(await TASK_DRAW["task-follow-held.operator"]())), /Following up Its checks failed: it goes back to pi in the same session, try 2 of 3, within the task's limit\./);
+  assert.match(textOf(statesOf(await TASK_DRAW["task-follow-held.operator"]())), /Following up Its checks failed: it goes back to pi in the same session, round 2 of 3, within the task's limit\./);
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
   assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
   assert.equal(textOf(shadow).split("one would go back to pi now").length, 2, "said once");
 });
 
-test("each stop says its own reason, what one more would be and what the task cost over them; where no try can help, what starts a run and what Stop following does", async () => {
-  const draw = async (why, over = {}, facts = {}) => textOf(askOf(await followedTask(704, { ...facts, followUp: { word: "stopped", why, cause: "checks", try: 4, of: 3, limit: 3_000_000, ran: 3, ...over }, spentMicros: 1_860_000 })));
+test("each stop says its own reason and what the task cost over them, on its page and in its place on the board; where its rounds ended the board leads to the question, else to what starts a run", async () => {
+  const facts = (why, over = {}, more = {}) => ({ ...more, followUp: { word: "stopped", why, cause: "checks", try: 4, of: 3, limit: 3_000_000, ran: 3, ...over }, spentMicros: 1_860_000 });
+  const page = async (...of) => textOf(askOf(await followedTask(704, facts(...of))));
+  const board = async (...of) => { const s = await tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), ...facts(...of) }], running: [], waiting: [], parked: [] }); return String(await drawTasks({ snapshot: s, query: `open=${encodeURIComponent("github:acme/web#704")}` })).split(`id="task-open"`).at(-1); };
   const cases = [
-    ["follow-up-cap", {}, ["Stopped: PR #804 is still red after 3 tries.", "Why you after 3 tries on one pull request, checks and conflicts together", "Try once more , or Stop following and finish it yourself", "Spent $1.86 of its $3.00 limit, over 3 follow-ups", "One more than its 3 tries, within the task's limit, after a preview."]],
-    ["follow-up-repeat", { try: 2, ran: 1 }, ["Stopped: PR #804 failed the same checks again.", "Why you the same checks fail again: the same failures are never sent twice", "over 1 follow-up ", "The same failures once more, within the task's limit, after a preview."]],
-    ["follow-up-item-spend", { try: 2, ran: 1 }, ["Stopped: one more try would pass what this task may cost.", "Why you the task's limit: the next try would pass what one task may cost", "finish it yourself; a comment or the label asks for a run, and pi follows it again only once its automation allows more for one task. Stop following : nothing is sent back for this task until you take that back"]],
-    ["follow-up-head-taken", { try: 2, ran: 1 }, ["Stopped: someone else pushed to PR #804.", "Why you someone else pushed to its branch: a person took over", "finish it yourself; a comment or the label hands the branch back to pi. Stop following : nothing is sent back"]],
+    ["follow-up-cap", {}, "All 3 rounds used", ["Stopped: PR #804 is still red after 3 rounds.", "Why you after 3 rounds of one task: checks, conflicts and a review's findings together", "$1.86 of its $3.00 limit, over 3 follow-ups"]],
+    ["follow-up-repeat", { try: 2, ran: 1 }, "Nothing new in round 1", ["Stopped: PR #804 failed the same checks again.", "Why you the same checks fail again: the same failures are never sent twice", "over 1 follow-up"]],
+    ["follow-up-item-spend", { try: 2, ran: 1 }, "At its limit", ["Stopped: one more round would pass what this task may cost.", "Why you the task's limit: the next round would pass what one task may cost"]],
+    ["follow-up-head-taken", { try: 2, ran: 1 }, null, ["Stopped: someone else pushed to PR #804.", "Why you someone else pushed to its branch: a person took over", "finish it yourself; a comment or the label hands the branch back to pi. Stop following : nothing is sent back"]],
   ];
   const whys = new Set();
-  for (const [why, over, parts] of cases) {
-    const said = await draw(why, over);
+  for (const [why, over, tag, parts] of cases) {
+    const markup = await board(why, over);
+    const said = textOf(markup);
     for (const part of parts) assert.ok(said.includes(part), `${why}: ${part}\n${said}`);
-    assert.equal(said.includes("Try once more"), ["follow-up-cap", "follow-up-repeat"].includes(why), why);
+    assert.equal(markup.includes('href="/tasks/github%3Aacme%2Fweb%23704#p-wt-ask"'), tag !== null, `${why}: the one way to the question`);
+    assert.deepEqual(actsIn(markup), tag === null ? ["follow-up-stop"] : [], why);
     whys.add(/Why you (.*?) What to do/.exec(said)?.[1]);
+    const own = await page(why, over);
+    assert.ok(own.includes(parts[0]) && (tag === null || own.includes(`How should this task end? ${tag}`)), own);
   }
   assert.equal(whys.size, 4, "four reasons, four sentences");
   // No limit for one task: none is named, and none promised.
-  const open = await draw("follow-up-cap", { limit: undefined });
-  assert.ok(open.includes("Spent $1.86, over 3 follow-ups") && open.includes("One more than its 3 tries, after a preview.") && !open.includes("within the task's limit"), open);
+  const open = await page("follow-up-cap", { limit: undefined });
+  assert.ok(open.includes("It cost $1.86, over 3 follow-ups.") && !open.includes("limit"), open);
   // A conflict is explained by the conflict, never by checks that passed.
   const passed = { state: "passed", unit: "check", passed: 9, failed: 0, pending: 0 };
   for (const why of ["follow-up-cap", "follow-up-repeat"]) {
-    const said = await draw(why, { cause: "conflict" }, { checks: passed, mergeable: "conflict" });
-    assert.ok(said.includes(why === "follow-up-cap" ? "Stopped: PR #804 still does not merge after 3 tries." : "Stopped: PR #804 still does not merge into the same commit."), said);
+    const said = await page(why, { cause: "conflict" }, { checks: passed, mergeable: "conflict" });
+    assert.ok(said.includes(why === "follow-up-cap" ? "Stopped: PR #804 still does not merge after 3 rounds." : "Stopped: PR #804 still does not merge into the same commit."), said);
     assert.ok(!said.includes("passed"), said);
   }
-  assert.ok((await draw("follow-up-repeat", { cause: "conflict" }, { checks: passed, mergeable: "conflict" })).includes("Why you the same conflict again: it still does not merge into the same commit, and one conflict is never sent twice"));
-  assert.ok((await draw("follow-up-head-taken", { cause: "conflict", try: 2 }, { checks: passed, mergeable: "conflict" })).includes("pushed to PR #804. It no longer merges cleanly."));
+  assert.ok(textOf(await board("follow-up-repeat", { cause: "conflict" }, { checks: passed, mergeable: "conflict" })).includes("Why you the same conflict again: it still does not merge into the same commit, and one conflict is never sent twice"));
+  assert.ok((await page("follow-up-head-taken", { cause: "conflict", try: 2 }, { checks: passed, mergeable: "conflict" })).includes("pushed to PR #804. It no longer merges cleanly."));
 });
 
-test("one a person asked for past the tries is never counted among them, running, in line and stopped after it; a task that had the most runs one gets says that, and its button is away", async () => {
+test("one a person asked for past the rounds is never counted among them, running, in line and stopped after it; a task that had the most runs one gets says that, and no round is offered", async () => {
   const past = { cause: "checks", try: 4, of: 3 };
   assert.deepEqual([followUpTryText(past), followUpNthText(past), followUpFactText(null, past)], ["once more, as a person asked", "once more, as a person asked", "once more, running"]);
-  assert.deepEqual([followUpTryText({ try: 3, of: 3 }), followUpNthText({ try: 3, of: 3 })], ["follow-up 3 of 3", "try 3 of 3"]);
+  assert.deepEqual([followUpTryText({ try: 3, of: 3 }), followUpNthText({ try: 3, of: 3 })], ["round 3 of 3", "round 3 of 3"]);
   const stoppedAs = (over) => ({ word: "stopped", why: "follow-up-cap", cause: "checks", try: 5, of: 3, ran: 4, ...over });
-  assert.equal(followUpStoppedText(stoppedAs()), "Stopped: its pull request is still red after 4 tries.", "the one a person asked for among them");
-  // Twenty refused at their pickup: no try was used, and it is no pull request that stayed red after 3.
+  assert.equal(followUpStoppedText(stoppedAs()), "Stopped: its pull request is still red after 4 rounds.", "the one a person asked for among them");
+  // Twenty refused at their pickup: no round was used, and it is no pull request that stayed red after 3.
   const full = stoppedAs({ try: 1, ran: 0, full: true });
   assert.equal(followUpStoppedText(full), "Stopped: this task had the most runs one task ever gets.");
-  assert.equal(followUpMayAgain(full), false);
   const said = textOf(askOf(await followedTask(704, { followUp: full })));
-  assert.ok(said.includes("Why you one task gets no more runs than this, those refused at their pickup included") && said.includes("finish it yourself; a comment or the label asks for a run. Stop following") && !said.includes("Try once more"), said);
+  assert.ok(said.includes("At the most runs a task gets") && said.includes("It had the most runs one task ever gets, so no round is offered.") && said.includes("Merge it now") && !said.includes("One last round"), said);
   const now = textOf(await followedTask(704, { followUp: { word: "held", why: "in-flight", cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 4 } }));
   assert.ok(now.includes("it goes back to pi in the same session, once more, as a person asked, within the task's limit."), now.slice(0, 900));
   assert.doesNotMatch(now, /4 of 3/);
@@ -653,13 +662,14 @@ test("the fleet reader's own path to a task's record: read, asked, stopped and f
     await redis.set(workRecordKey(item), JSON.stringify({ ...stopped(), item, gen: 1 }), "PX", 60_000);
     const { record } = await fleet.followUpAsks.read(item);
     assert.equal(record.followUps.state.why, "follow-up-cap");
-    assert.deepEqual(await fleet.followUpAsks.again({ item, pullRequest: 540, head: "0".repeat(40) }), { ok: false, why: "moved" });
-    assert.deepEqual(await fleet.followUpAsks.again({ item, pullRequest: 540, head: HEAD }), { ok: true });
+    assert.deepEqual(await fleet.followUpAsks.end({ item, choice: "last", pullRequest: 540, head: "0".repeat(40) }), { ok: false, why: "moved" });
+    assert.deepEqual(await fleet.followUpAsks.end({ item, choice: "last", pullRequest: 540, head: HEAD }), { ok: true });
     assert.equal(await redis.zscore(workDueKey("github"), workDueMember(item, "web")), String(NOW), "its look comes now");
-    assert.deepEqual((await fleet.followUpAsks.read(item)).record.followUps.again, { pr: 540, head: HEAD, at: NOW });
+    const asked = (await fleet.followUpAsks.read(item)).record.followUps;
+    assert.deepEqual([asked.again, asked.end], [{ pr: 540, head: HEAD, at: NOW }, { choice: "last", at: NOW, pr: 540, head: HEAD }]);
     assert.equal((await fleet.followUpAsks.stop({ item })).ok, true);
     const off = (await fleet.followUpAsks.read(item)).record.followUps;
-    assert.deepEqual([off.off, off.again, off.sent.length], [{ at: NOW }, null, 3], "a stop drops the one asked for and keeps what was sent");
+    assert.deepEqual([off.off, off.again, off.end ?? null, off.sent.length], [{ at: NOW }, null, null, 3], "a stop drops the one asked for and keeps what was sent");
     assert.equal((await fleet.followUpAsks.resume({ item })).ok, true);
     assert.equal((await fleet.followUpAsks.read(item)).record.followUps.off, null);
   } finally {
@@ -670,13 +680,13 @@ test("the fleet reader's own path to a task's record: read, asked, stopped and f
   }
 });
 
-test("issue #1310: Try once more counts the automation's uncapped review at the deployment's cap, as the worker's look does", async () => {
+test("issue #1310: One last round counts the automation's uncapped review at the deployment's cap, as the worker's look does", async () => {
   // $3.00 spent, a $1.00 follow-up, a $6.00 limit, no cap on the automation, and a review with none of its own.
   const entry = { on: FOLLOW_ENTRY.on, run: { kind: "github", flow: "fix", resume: true, review: { flow: "review" }, followUp: { maxCostUsd: "1.00", maxItemUsd: "6.00" } } };
-  const fits = await world(stopped(), { entry, env: { PI_MAX_COST_USD: "1.50" } }).preview("follow-up-again");
+  const fits = await world(stopped(), { entry, env: { PI_MAX_COST_USD: "1.50" } }).preview("task-end");
   assert.deepEqual([fits.refusal, typeof fits.payload], [undefined, "object"], "$3.00 + $1.00 + a $1.50 review fits under $6.00");
   for (const [why, env] of [["a $2.50 review does not", { PI_MAX_COST_USD: "2.50" }], ["no cap anywhere: no bound", {}]]) {
-    const out = await world(stopped(), { entry, env }).preview("follow-up-again");
-    assert.match(out.refusal ?? "", /pass run\.followUp\.maxItemUsd/, why);
+    const out = await world(stopped(), { entry, env }).preview("task-end");
+    assert.match(out.refusal ?? "", /One more round would pass what its automation allows to be spent on one task\. Raise that limit first/, why);
   }
 });

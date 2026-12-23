@@ -21,7 +21,7 @@ request, no checks and no look.
 | `review` | `approved`, `changes-requested`, `none` or `unknown` |
 | `mergeable` | `clean`, `conflict` or `unknown`, said of an open pull request only. `baseTip` beside it is the commit it does not merge into |
 | `gate` | The merge gate's latest decision on the item: its word (`waiting`, `would-merge`, `left`, `merged`), its reason, its mode and when |
-| `followUps` | Where the item's [follow-ups](follow-ups.md) stand: what the last look decided (`state`: `held`, `would`, `stopped` or `unable`, and why), what was sent and what shadow would have sent, and the commit the last run left on the branch. The failed checks beside it (`checks.failing`) are for operators only, as the names are |
+| `followUps` | Where the item's [follow-ups](follow-ups.md) stand: what the last look decided (`state`: `held`, `would`, `stopped` or `unable`, and why), what was sent and what shadow would have sent, and the commit the last run left on the branch. The failed checks beside it (`checks.failing`) are for operators only, as the names are. Since issue #1568 each one sent says how many checks or findings it went back for (`n`), and `end` is how a person said [the task ends](follow-ups.md#how-a-task-ends): the choice, when, at which commit, and what came of it |
 | `itemState`, `closedAt` | Whether the issue is open or closed, and when it closed |
 | `look` | `capped` when the item is past the looks' bounds, `stopped` when the looks ended (below) |
 | `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab and Azure DevOps for now) |
@@ -45,6 +45,14 @@ opened the item is the login its forge gave when a look read it in full: letters
 them. A name of any other shape, as Azure DevOps' mail addresses are, is not kept, and GitLab's is not read yet.
 **An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
 token or `dispatch_work`, not the fleet chat, and not a log line. An item without one is shown by its reference.
+
+**What is settled on it** (issue #1568), the answers people gave to the questions its runs asked, is kept beside the record too, in a
+key of its own (`work:s:<item>`): each question's first line, the answer, when it was given, and whether it came from the console or the
+terminal, from the pi panel or from the forge. It names no person. The worker writes it as it prepares the run that takes an answer,
+at most 25 a task and 48 KB in all, and lets it go 35 days after the last run that read it. The item's own runs and reviews get
+it ([questions](questions.md#what-is-settled)). An operator signed in to the console reads the words on the task's page, a viewer reads how
+many, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of it. What was settled on a job's own pull request
+moves to its issue once the look has joined the two.
 
 **Which runs are listed.** Every run on an issue or a pull request, a refusal before it started included, since a
 refusal is an answer to someone's request on that item. A merge review is listed on the item whose change it reviewed.
@@ -117,10 +125,10 @@ the item's facts and what the fleet says runs and waits on it (`laneOf` in `work
 
 | Lane | An item is here when |
 |---|---|
-| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on, an [always-on automation's question](residents.md#its-questions) that names it among them; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that |
+| Needs you (`you`) | a question or approval waits on it and nobody's answer is being worked on, an [always-on automation's question](residents.md#its-questions) that names it among them; or, with nothing running or waiting on it, its last run could not start for the setup (below), or its open pull request was left for a person by a merge grant in merge mode, or its checks failed or it does not merge cleanly and no [follow-up](follow-ups.md) goes back to its job for that. A task whose rounds ended is here, and asks once [how it should end](follow-ups.md#how-a-task-ends); so is one whose last round left something, or that its forge refused to close |
 | Working (`work`) | a job of it runs |
-| In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job; or somebody holds the [To do](questions.md#a-to-do) it asked for until a day, whatever its pull request needs |
-| Ready to merge (`merge`) | its open pull request is not a draft, and either its checks passed and it is approved, or the merge gate would merge it or waits to. A draft is never here, whatever its checks, its review or the merge gate say: no forge merges a draft, and a job may keep its pull request a draft until its work is done |
+| In line (`line`) | a job of it is queued, delayed, dated or held, and none runs; or its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job; or a person closed the task on its page and pi-dispatch has not yet; or somebody holds the [To do](questions.md#a-to-do) it asked for until a day, whatever its pull request needs |
+| Ready to merge (`merge`) | its open pull request is not a draft, and either its checks passed and it is approved, or the merge gate would merge it or waits to. Or a person chose to [merge it as it is](follow-ups.md#how-a-task-ends), and it still merges. A draft is never here, whatever its checks, its review or the merge gate say: no forge merges a draft, and a job may keep its pull request a draft until its work is done |
 | In review (`review`) | its pull request is open (a draft too) and nothing above holds |
 | Done (`done`) | its pull request merged or closed, or its issue closed with none open, in the last 24 hours |
 
@@ -162,6 +170,60 @@ item (a local or a scheduled one) is on no lane.
 
 **What is on no lane.** An item past the looks' bounds, and one whose looks stopped (nothing moved on it for 7 days)
 and that nothing waits, runs or asks on: also one whose pull request is red. Each comes back with its next run.
+
+## When a task is done
+
+A review used to look at the whole change again each time and find something new, so the bar moved while the work went on. Since issue
+#1568 a task has a **finish line**, called **Done means**: a few lines that are true once it is done. Its runs work to them, a
+[review](triggers.md#a-review-after-the-checks) judges the change by them alone, and what a review finds beside them becomes an issue
+of its own.
+
+**Who writes it.** The first of these that there is:
+
+| Who | How |
+|---|---|
+| A person | On the task's page, [Change these lines](console.md#when-a-task-is-done). No run and no edit of the issue changes a person's lines. Emptying the box hands the task back to the two below |
+| The issue | A list under a line that reads `Done when`, `Done means`, `Definition of done` or `Acceptance criteria`, as a heading or by itself. New task writes its Done when there. The worker reads the list again at each run on the issue, so an edit of it counts |
+| pi | At most 8 lines, on the first run on the issue that finds none, before it changes anything. They count once that run completes, and no run changes them after that |
+
+A list holds at most 20 lines of at most 300 characters. An issue's longer list is not taken, since a line that fell off could hold nothing
+back; pi then writes a shorter one from the whole issue. A list mark and a check box before a line are left out.
+
+An issue's list is its author's words, like the rest of the issue. A merge grant never merges for an author who may not write to the repository,
+whatever the list says ([what the gate checks](merge-grant.md#what-the-gate-checks)). Read the lines on the task's page before you merge such a change yourself.
+
+**What a run gets.** `doneMeans` in `/job/event.json`, a list of lines, and the same fenced in its prompt as data:
+
+```json
+"doneMeans": ["A key gets 60 exports a minute", "At the limit the answer says when to try again"]
+```
+
+A run on the task's own pull request gets the issue's. Where there is none, both files are what they always were.
+
+**What a review does with it.** Each thing it finds says what it holds the change back for:
+
+| It finds | What happens |
+|---|---|
+| A line that is not true, or that it could not check | The change is rejected, and the page marks that line `not true yet` |
+| Something that works today and breaks, or that affects security or safety | The change is rejected, though no line asks for it. The review says which of the three it is, and the run's page and the board show that under the finding |
+| Anything else | An issue of its own in the same repository, linked under Done means. The change is not held back for it |
+
+A verdict that does not follow from its findings is refused, and the review has to give another. So an approval holds nothing back, and a
+rejection always says for what.
+
+**The issue it opens** has the finding's line as its title, and says in its text which review found it, on which change and which task. It is
+opened once, with the account that opens a [new task](#a-task-made-in-the-console), and has no label, so it starts nothing by itself: a receiver that signs in as the same account drops pi-dispatch's own events. Where your receiver signs in
+as another account that may write to the repository, an automation on opened issues does start on it. A task
+keeps at most 20 of them, and the next reviews are told which there are. Where the forge refuses one, or gives no answer, the page
+says so and nobody asks again: open it yourself, or look whether it is there. The review is told never to report anything about security this way, since an issue
+may be read by people who cannot read the code.
+
+**How long.** 35 days after the last run or review that read it, beside the work record. An operator signed in to the console reads the
+lines, a viewer reads how many there are and how many were true at the last review, and `/api/state`, an agent token, `dispatch_work`, the fleet chat and a log line hold none of them.
+
+**What it does not do.** A list that changes after a review approved a head does not have that head reviewed again. A task that nobody
+reviews has its list for its runs and for you, and nothing checks it. A task on a folder has none, and pi writes none on a pull request, for a command, or where one
+label starts several runs side by side. A job image from before this release gets the lines and never writes them, and its reviews judge as they did.
 
 ## A task made in the console
 

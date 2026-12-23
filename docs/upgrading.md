@@ -221,6 +221,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, console, receiver or poller, a council that decides | `"mode": "decide"` needs projects file version 5, so an older worker or console refuses the file. A run a council let go on is queued at job data version 28, which an older worker holds. An older receiver or poller does not say that a bot sent an event | Upgrade every host before anyone presses **Let the council decide**. While an older worker is live nothing is settled, and every request is yours ([unreleased](#a-council-that-decides-1241)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
+| An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -1450,6 +1451,72 @@ Upgrade every worker, console, receiver and the job image before you press it.
 | Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. |
 | Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
 | Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
+
+#### What a person answered stays settled (#1568)
+
+A later run of the same issue or pull request can no longer ask what a person answered, unless it says what changed
+([questions](questions.md#what-is-settled)). A skill that asks the same question under the same key on every run is refused once it was
+answered, except an approve or decline on a pull request. Let such a skill read `settled` in `/job/event.json` first, or say in `changed` what
+is new.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:s:<item>` ([backup](backup.md)), beside the work record: the questions people answered on an item and their answers, for operators and the item's own runs, 35 days after the last run that read it. It starts empty: an answer given before the upgrade is in it only if its run starts after. |
+| `run:question:q:*` | No version moves. A question's private request may gain `changed`, on the question or on one of a set. An earlier release reads the record and does not show the line. |
+| Job input | `/job/event.json` gains `settled` where something is settled on the item, for a review too, and the prompt of a flow's run a section that quotes it. Both are byte for byte what they were where nothing is. |
+| Job environment | New `PI_REQUEST_SETTLED`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and asks as it did; a worker of an earlier release writes none, and a new image then refuses nothing. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
+| Audit log | One new action, `settled-drop`. |
+| Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
+
+#### A task has a finish line, and reviews judge by it (#1568)
+
+The first run on an issue writes down when the task is done, in at most 8 lines, unless the issue has such a list under `Done when`, `Done means`,
+`Definition of done` or `Acceptance criteria` or a person wrote one on the task's page ([when a task is done](work.md#when-a-task-is-done)). Two things change without
+a setting:
+
+- **A review judges the change by those lines**, a merge grant's and an automation's own. What your review skill asks beside them no longer rejects a
+  change, unless it breaks something that works today or affects security or safety. To have every change held to a rule of your repository, let your CI check it, or
+  add it as a line on the task's page.
+- **A review can lead to new issues.** What it finds beside the lines becomes an issue in the same repository, once each, at most 20 a task, with no label. They are opened with
+  the account that opens New task's issues, under a grant in shadow too. Where that account may not open issues, the task's page lists what was found instead.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:dm:<item>` ([backup](backup.md)), beside the work record: the lines, who set them, how the last review found them, and what reviews found beside them with the issue each became. For operators and the item's own runs and reviews, 35 days after the last that read it. It starts empty, and an issue's own list is read at its next run. `work:fd:<item>` gains `holds` on a review that judged by a list; an earlier release passes over it. |
+| Job input | `/job/event.json` gains `doneMeans` on a task that has the lines, and in its review also `found`; a flow's prompt gains a section that quotes them. Byte for byte what they were elsewhere. `/job/merge-review.json` is version 3 on an image that declares `reviewFinishLine`, for a task that has the lines. |
+| Job environment | New `PI_DONE_MEANS`, `1`, on a run on an issue where nobody wrote them. A runner of an earlier image ignores it. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job tools | New `done_means`, offered with that flag alone. `run.excludeTools` and an extension cannot take its name, as with the other job tools. |
+| Exit line | A completed run that wrote the lines adds `doneMeansDigest`. An earlier worker ignores it. |
+| Audit log | One new action, `finish-set`. |
+| The job image | Rebuild it to have reviews judge by the lines. An image from before gives every run the lines, writes none, and reviews as it did. |
+| Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
+
+#### A task gets rounds, and then asks once how it should end (#1568)
+
+Three things change without a setting:
+
+- **Follow-ups count for the task and not for each pull request**: still three unless the automation says so, but a comment or an answer no longer gives the next
+  pull request new ones. Only the label put on again, or the roadmap's start, does ([what counts](follow-ups.md#what-counts-as-a-round)).
+- **A task whose follow-ups stopped asks how it should end**, in place of Try once more ([how a task ends](follow-ups.md#how-a-task-ends)). One that stopped before the
+  upgrade asks at once: its record already says why it stopped.
+- **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
+  the worker's host, and a verdict from this release or later.
+
+Close this task closes a pull request and an issue with the jobs' own account, on GitHub and Forgejo: a GitHub App needs Issues and Pull requests, read and
+write, which it has for its jobs. These are the forges' documented calls, and no lab of ours has made them.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `triggers.json` | `run.followUp.maxTries` takes 1 to 5. 4 and 5 need file version 24, so an older worker holds every job while it reads such a file, and an older receiver or poller keeps the triggers it had. Upgrade every host first. |
+| Job data | A task's last round and one of more than three rounds are version 28, which an older worker holds (`newer-release`) until an upgraded one takes it. No other job moves. |
+| Work records | No version moves. `followUps` gains `end`, and each entry of `sent` how many checks or findings it went back for (`n`) and `end` on a last round. The lane facts gain `end`. An earlier worker that writes the record leaves `end` out: the task then asks again. |
+| Merge gate state | A stored review gains `base` and `by`, a commit and a sha256 of what it judged by. An earlier release passes over both. |
+| Run reasons | New `merge-review-same-change`, on a review that no container ran for. |
+| Audit log | `task-end` in place of `follow-up-again`. An older row still reads. |
+| Mixed versions | An older console offers Try once more, which asks for one more follow-up as before; an upgraded worker sends it, and the task asks how it ends after that. |
+| Rolling back | Put `maxTries` back to 3 or less first, or an older worker and receiver do not start on the file. Nothing else to undo: a task that a person ended may then be followed again. |
 
 ### 5.8.1
 

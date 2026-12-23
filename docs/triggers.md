@@ -692,6 +692,7 @@ version 21. `"off": true` on an entry
 ([switching one off](#a-name-and-switching-one-off)) needs version 21 too, so a release that would pass over the key and go on
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
+`run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) version 24.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -1058,10 +1059,16 @@ checks passed (issue #1310):
   from the run's end leave that head unreviewed; the next run's head is reviewed.
 - **What it gives.** `approve` or `reject` and, on a job image that declares `reviewFindings`, at most 10 findings, a key and
   one line each. They go on the task's work record: operators read them on the run page and the board's card, scrubbed and
-  escaped; a viewer and an agent token read the word and how many. Nothing is posted on the forge, and an approval merges nothing.
+  escaped; a viewer and an agent token read the word and how many. No comment is posted on the forge, and an approval merges nothing.
+- **What it judges by.** The task's [Done means](work.md#when-a-task-is-done) where it has one and the job image declares
+  `reviewFinishLine`: those lines and nothing else, whatever the review's skill asks beside them. What it finds beside them becomes an issue of its own and
+  holds nothing back, unless it breaks something that works or affects security or safety. Without a list, or on an older image,
+  the review judges the whole change by its skill, as before.
 - **A rejection.** Where follow-ups are on (a label trigger with `"resume": true`), a rejection with findings goes back to the job
-  as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same 3 tries. The same findings twice (the same
-  keys) are never sent again: the task comes to a person. A rejection that names no finding sends nothing back.
+  as one [follow-up](follow-ups.md) of the cause `review`, counting toward the same rounds. The same findings twice (the same
+  keys) are never sent again: the task asks a person [how it should end](follow-ups.md#how-a-task-ends). A rejection that names no finding sends nothing back.
+- **The same change once.** A new commit that only brought the default branch in is the change the review judged already, and
+  [takes its verdict](follow-ups.md#the-same-change-is-reviewed-once) without a run.
 - **What it costs.** `maxCostUsd`, at most the automation's own cap, else the automation's; where that is `"none"` the review
   must name one. With neither, it runs under the deployment's per-job cap (`PI_MAX_COST_USD`). It is reserved against the day,
   week and month windows before its first token, as every job is.

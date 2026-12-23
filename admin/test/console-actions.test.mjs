@@ -6,6 +6,7 @@ import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixtur
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
+import { finishDigest } from "@edgehero/pi-dispatch/finish-line";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -397,7 +398,11 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
-    "follow-up-again": "follow-up-again", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
+    "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
+    // Issue #1568: a person lets pi ask again what stands settled on a task.
+    "settled-drop": "settled-drop",
+    // And sets what the task is done by.
+    "finish-set": "finish-set",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -475,7 +480,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-again", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -521,7 +526,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -553,7 +558,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1359 (row 5): New automation's own add, a person's.
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
   // Issue #1241: a council let decide, and put back in shadow.
-  assert.equal(ACTIONS.length, 192 + SETUP_ACTION_NAMES.length);
+  // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
+  // And what a task is done by, a person's to set.
+  assert.equal(ACTIONS.length, 194 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -658,9 +665,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
-    ["follow-up-again", { plan: { ref: "web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "Try once more for up to $2.00", "One more was asked for on web#538; the next look at its pull request sends it"],
+    ["task-end", { plan: { ref: "web#538", choice: "last", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "One last round for up to $2.00", "Its last round was asked for on web#538; the next look at its pull request sends it"],
+    ["task-end", { plan: { ref: "web#538", choice: "close" } }, twice("Open both again on the forge. pi goes on with the issue once its label or a comment asks for a run."), null, "Close this task", "web#538 closes at the next look"],
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
+    ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
+    ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -1049,7 +1059,7 @@ test("every form a golden draws names a known action and sends only fields that 
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
       else assert.ok(structured === "trigger" ? ["trigger-add", "automation-add"].includes(action) : action === (structured === "priorities" ? "priorities-set" : "envelope-set"), `${file}: ${action}`);
-      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
     }
     for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
   }
@@ -4006,7 +4016,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "task-end"], "the actions that opt in");
 });
 
 // Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
@@ -4335,7 +4345,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "follow-up-again", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -8290,7 +8300,7 @@ test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's
   assert.deepEqual([gone.confirm.status, JSON.parse(read(paths.projectsFile)).projects[0].members], [200, ["github:acme/api"]]);
 });
 
-test("issue #1309: Try once more, Stop following and Follow it again are a person's, through the real pipeline: one is paid with no Undo, a stop says it may apply at once, and each of the other two undoes the other", async () => {
+test("issues #1309 and #1568: how a task ends, Stop following and Follow it again are a person's, through the real pipeline: one is paid with no Undo, a stop says it may apply at once, and each of the other two undoes the other", async () => {
   const { paths } = deployment();
   writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [FOLLOW_ENTRY] }, null, 2)}\n`);
   writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }, null, 2)}\n`);
@@ -8300,19 +8310,19 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   const readOnly = await start({ paths, readOnly: true, a });
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   const before = held.record;
-  for (const name of ["follow-up-again", "follow-up-stop", "follow-up-resume"]) {
+  for (const name of ["task-end", "follow-up-stop", "follow-up-resume"]) {
     for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, { item: ITEM }, await c.cookieFor(token))).status, 403, `${name}: an operator alone`);
     assert.equal((await readOnly.act(name, { item: ITEM })).status, 403, `${name}: not on a read-only console`);
     assert.equal((await c.post(`/api/act/${name}/preview`, { item: ITEM }, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: no page a job wrote asks for it`);
-    assert.equal((await c.act(name, { item: ITEM, head: "x" })).status, 400, `${name}: it takes the task and nothing else`);
+    assert.equal((await c.act(name, { item: ITEM, head: "x" })).status, 400, `${name}: it takes its own fields and nothing else`);
   }
   assert.equal(held.record, before, "nothing was written");
-  const again = await c.both("follow-up-again", { item: ITEM });
-  assert.deepEqual([again.preview.paid, again.preview.atOnce ?? false, again.preview.confirmLabel, again.confirm.status], [true, false, "Try once more for up to $2.00", 200], again.confirm.text);
+  const again = await c.both("task-end", { item: ITEM, choice: "last" });
+  assert.deepEqual([again.preview.paid, again.preview.atOnce ?? false, again.preview.confirmLabel, again.confirm.status], [true, false, "One last round for up to $2.00", 200], again.confirm.text);
   assert.match(again.preview.html, /class="confirm confirm--paid"/);
   assert.match(again.preview.html, /<p class="confirm__note">It holds 1 job slot and up to \$2\.00 before its first token/);
   assert.match(again.preview.html, /No undo: Stop following drops it/);
-  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["follow-up-again", ITEM, "ok"]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["task-end", ITEM, "ok"]);
   assert.equal(held.record.followUps.again.head, HEAD);
   assert.equal(again.confirm.json().change.inverse, null);
   const stop = await c.both("follow-up-stop", { item: ITEM });
@@ -8323,14 +8333,111 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   const resume = await c.both(back.action, back.body);
   assert.deepEqual([resume.preview.paid, resume.preview.atOnce ?? false, resume.confirm.status, lastWrite(c).kind], [true, false, 200, "follow-up-resume"], "never free: the forge moves on, and what it does next may be sent");
   assert.equal(resume.preview.confirmLabel, "Follow it again for up to $2.00 each");
-  assert.deepEqual(resume.preview.summary, ["Follow web#538 again", "Nothing starts from this as things stood at the last look: its 3 tries are used"]);
-  assert.match(resume.preview.html, /<p class="confirm__note">Each follow-up may cost up to \$2\.00 from now on, at most \$6\.00 in all for one pull request\./);
+  assert.deepEqual(resume.preview.summary, ["Follow web#538 again", "Nothing starts from this as things stood at the last look: its 3 rounds are used"]);
+  assert.match(resume.preview.html, /<p class="confirm__note">Each follow-up may cost up to \$2\.00 from now on, at most \$6\.00 in all for one task\./);
   assert.deepEqual(resume.confirm.json().change.inverse, { action: "follow-up-stop", body: { item: ITEM } });
   // A ticket is one change's: the same one sent twice asks for nothing more.
   const spent = await c.act("follow-up-stop", { item: ITEM });
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 200);
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 409);
   assert.match((await c.act("follow-up-stop", { item: ITEM })).json().summary[0], /stopped for web#538 already/);
+});
+
+test("issue #1568: Let pi ask again is a person's, through the real pipeline: free, it names the question and its answer, takes the one answer off, and its audit row holds neither", async () => {
+  const { paths } = deployment();
+  const [first, second] = [1, 2].map((n) => ({ id: `${"ab".repeat(8)}-1-${n}`, flow: "fix", key: `k${n}`, question: `Question ${n}?`, answer: n === 1 ? "Per API key,\nand <b>nothing</b> else" : "y".repeat(400), at: 1, by: "operator" }));
+  let list = [first, second];
+  let failed = null;
+  const drops = [];
+  const settledAnswers = {
+    read: async () => (failed === "read" ? { unread: true } : { settled: list }),
+    drop: async (item, id) => { drops.push([item, id]); if (failed !== null) return { error: failed }; const dropped = list.find((e) => e.id === id) ?? null; list = list.filter((e) => e.id !== id); return { dropped }; },
+  };
+  const a = { fleet: { settledAnswers } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { item: ITEM, id: first.id };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("settled-drop", body, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("settled-drop", body)).status, 403, "not on a read-only console");
+  assert.equal((await c.post("/api/act/settled-drop/preview", body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+  for (const [bad, status] of [[{ ...body, item: "web#538" }, 400], [{ ...body, id: "x" }, 400], [{ item: ITEM }, 400], [{ ...body, id: `${"cd".repeat(8)}-1` }, 404]]) assert.equal((await c.act("settled-drop", bad)).status, status, JSON.stringify(bad));
+  const long = (await c.act("settled-drop", { item: ITEM, id: second.id })).json();
+  assert.equal(long.summary[2], `Answered: ${"y".repeat(279)}…`);
+  const done = await c.both("settled-drop", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status, done.confirm.json().change.inverse], [false, "Let pi ask again", 200, null]);
+  assert.deepEqual(done.preview.summary.slice(0, 3), ["Let pi ask again on web#538", "Asked: Question 1?", "Answered: Per API key, and <b>nothing</b> else"]);
+  assert.ok(!done.preview.html.includes("<b>nothing</b>"), "a person's words are never markup");
+  assert.deepEqual([drops, list], [[[ITEM, first.id]], [second]]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["settled-drop", ITEM, "ok"]);
+  assert.doesNotMatch(JSON.stringify(row), /Question 1|Per API key/);
+  // What a Confirm finds changed since the preview, and what it could not write, is said, and each says whether anything was changed.
+  for (const [why, says] of [["newer", /Upgrade the console/], ["contended", /nothing was changed/], [null, /someone took it off, or a newer answer took its place/]]) {
+    const p = await c.act("settled-drop", { item: ITEM, id: second.id });
+    failed = why;
+    if (why === null) list = [];
+    const got = await c.confirm("settled-drop", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, says);
+    failed = null;
+  }
+  failed = "read";
+  assert.deepEqual([(await c.act("settled-drop", body)).status], [503]);
+});
+
+test("issue #1568: Set Done means is a person's, through the real pipeline: free, it lists the lines as they will stand and each that goes, writes over the ones it showed alone, Undo puts them back, and its audit row holds no word", async () => {
+  const { paths } = deployment();
+  let kept = { lines: ["A key gets 60 exports", "It starts on 1 Feb"], by: "pi", at: 1, found: [] };
+  let failed = null;
+  const sets = [];
+  const finishLine = {
+    read: async () => (failed === "read" ? { unread: true } : { finish: kept, digest: finishDigest(kept) }),
+    set: async (item, { lines, was }) => { sets.push([item, lines]); if (failed !== null) return { error: failed }; if (was !== finishDigest(kept)) return { set: false }; kept = { ...kept, lines, by: "person" }; return { set: true }; },
+  };
+  const a = { fleet: { finishLine } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { item: ITEM, was: finishDigest(kept), lines: "- A key gets 60 exports\n- It says <b>when</b>" };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("finish-set", body, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("finish-set", body)).status, 403, "not on a read-only console");
+  assert.equal((await c.post("/api/act/finish-set/preview", body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+  for (const [bad, status, says] of [[{ ...body, item: "web#538" }, 400, /must name a task/], [{ ...body, was: "x" }, 400, /was must name/], [{ ...body, lines: "x".repeat(301) }, 400, /line 1 is longer than 300/], [{ ...body, lines: Array.from({ length: 21 }, (_, i) => `l${i}`).join("\n") }, 400, /may hold 20/], [{ ...body, was: finishDigest(null) }, 409, /changed since you read it/]]) {
+    const got = await c.act("finish-set", bad);
+    assert.deepEqual([got.status, says.test(got.text)], [status, true], got.text.slice(0, 200));
+  }
+  const done = await c.both("finish-set", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status], [false, "Set 2 lines", 200]);
+  assert.deepEqual(done.preview.summary.slice(0, 4), ["Set when web#538 is done", "1. A key gets 60 exports", "2. It says <b>when</b>", "No longer: It starts on 1 Feb"]);
+  assert.ok(!done.preview.html.includes("<b>when</b>"), "a person's words are never markup");
+  assert.deepEqual([kept.lines, kept.by], [["A key gets 60 exports", "It says <b>when</b>"], "person"]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["finish-set", ITEM, "ok"]);
+  assert.doesNotMatch(JSON.stringify(row), /exports|It says|1 Feb/);
+  const { inverse } = done.confirm.json().change;
+  assert.equal((await c.both(inverse.action, inverse.body)).confirm.status, 200);
+  assert.deepEqual(kept.lines, ["A key gets 60 exports", "It starts on 1 Feb"]);
+  // The same lines are nothing to set where a person set them, and theirs to take over where pi or the issue did.
+  const same = { item: ITEM, was: finishDigest(kept), lines: kept.lines.join("\n") };
+  assert.equal((await c.act("finish-set", same)).status, 409);
+  kept = { ...kept, by: "issue" };
+  assert.match((await c.act("finish-set", same)).json().summary[3], /The same 2 lines as before, and now yours/);
+  assert.match((await c.act("finish-set", { ...same, lines: [...kept.lines].reverse().join("\n") })).json().summary[3], /in another order/);
+  const off = (await c.act("finish-set", { ...same, lines: "" })).json();
+  assert.deepEqual([off.summary[0], off.confirmLabel, off.summary.filter((l) => l.startsWith("No longer")).length], ["Take Done means off web#538", "Take it off", 2]);
+  // What a Confirm finds changed since the preview, and what it could not write, is said, and each says that nothing was changed.
+  for (const [why, says] of [["newer", /Upgrade the console/], ["contended", /nothing was changed/], [null, /changed since you read it, so nothing was changed/]]) {
+    const p = await c.act("finish-set", { ...body, was: finishDigest(kept) });
+    failed = why;
+    if (why === null) kept = { ...kept, lines: ["Another person's"] };
+    const got = await c.confirm("finish-set", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, says);
+    failed = null;
+  }
+  failed = "read";
+  assert.equal((await c.act("finish-set", body)).status, 503);
 });
 
 test("New automation through the real pipeline: a person's add previews in words with its reserve, writes on Confirm and Undo deletes it; an agent token is refused (#1359)", async () => {
@@ -14363,4 +14470,31 @@ test("issue #1310: New automation with a review of its own, said with what each 
   assert.ok(!off.json().summary.join("\n").includes("second agent"));
   const refused = await c.act("automation-add", { trigger: { kind: "comment", phrase: "@pi-review", flow: "fix", reviewOn: true, reviewFlow: "review" } });
   assert.match(refused.text, /run\.review is accepted only on a label, issue, cron trigger/);
+});
+
+test("issue #1568: New automation with its rounds a task, 1 to 5, said as the paid runs they are; three writes no number", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const c = await start({ paths, a: { triggerEnvironment } });
+  const label = (over) => ({ trigger: { kind: "label", labels: ["pi:fix"], flow: "fix", maxCostUsd: "2.00", ...over } });
+  const added = async (over) => {
+    const p = await c.act("automation-add", label(over));
+    assert.equal(p.status, 200, p.text);
+    assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
+    return { said: p.json().summary.join("\n"), doc: JSON.parse(read(paths.triggersPath)) };
+  };
+  const five = await added({ roundsOn: true, rounds: 5 });
+  assert.match(five.said, /goes back to pi in the same session, at most 5 rounds a task, up to \$2\.00 each\. After that you say how the task ends\./);
+  assert.match(five.said, /This widens what it may spend: rounds that start with nobody asking\./);
+  assert.deepEqual([five.doc.version, five.doc.triggers[0].run.resume, five.doc.triggers[0].run.followUp], [24, true, { maxTries: 5 }], "a loader from before it holds and waits");
+  const three = await added({ labels: ["pi:three"], roundsOn: true, rounds: 3 });
+  assert.deepEqual([three.doc.triggers[1].run.resume, three.doc.triggers[1].run.followUp], [true, undefined]);
+  const off = await added({ labels: ["pi:off"], rounds: 4 });
+  assert.deepEqual([off.doc.triggers[2].run.resume, off.doc.triggers[2].run.followUp, off.said.includes("goes back to pi")], [undefined, undefined, false], "switched off, the number says nothing");
+  for (const [over, words] of [[{ roundsOn: true, rounds: 6 }, /Rounds a task must be 1 to 5/], [{ roundsOn: true, rounds: 0 }, /must be 1 to 5/], [{ kind: "comment", labels: undefined, phrase: "@pi", roundsOn: true, rounds: 3 }, /Rounds go with a label automation/]]) {
+    const p = await c.act("automation-add", label(over));
+    assert.match(p.text, words);
+    assert.equal(p.json().field, "rounds", "under its box");
+  }
 });

@@ -55,6 +55,9 @@ import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
+import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
+import { END_DRAW } from "./end-goldens.mjs";
+import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1249,13 +1252,15 @@ const FOLLOW_CONFIRM = Object.freeze({
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
     return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-proj-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
-  // A person's one more try on a task whose follow-ups stopped, over the task's own work record: what it may cost, for what, at which commit.
-  "task-follow-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await tryAgainAnswer(), here: ["div", "Try once more</button>"] }),
+  // Issue #1568: one last round of a task whose rounds ended, over the task's own work record: what it may cost, for what, at which commit.
+  "task-end-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await taskEndAnswer({ choice: "last" }), here: ["form", "Send answer</button>"] }),
+  // And a close, which costs nothing and says what goes.
+  "task-end-close-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await taskEndAnswer({ choice: "close" }), here: ["form", "Close this task</button>"] }),
 });
-async function tryAgainAnswer() {
+async function taskEndAnswer(body) {
   const { asks } = memoryAsks(stopped({ item: "github:acme/web#704", spentMicros: 1_860_000, pr: { number: 804, state: "open", head: HEAD, ours: true, draft: false, movedAt: NOW - 3_600_000 }, checks: { state: "failed", unit: "check", passed: 7, failed: 2, pending: 0, names: ["test", "lint"], failing: [{ name: "lint", conclusion: "failure" }, { name: "test", conclusion: "failure" }], fixable: true, signature: SIG } }));
-  const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "web", members: ["github:acme/web"] }], { followUpAsks: asks }).preview("follow-up-again", { item: "github:acme/web#704" });
-  return answerHtml(answer, 200, "one more follow-up");
+  const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "web", members: ["github:acme/web"] }], { followUpAsks: asks }).preview("task-end", { item: "github:acme/web#704", ...body });
+  return answerHtml(answer, 200, "how a task ends");
 }
 /** Issue #1309: Home's rows of it, what went wrong while pi asks in its three lists, and a preview right under the row that asked. */
 const FOLLOW_HOME = Object.freeze({
@@ -1265,7 +1270,6 @@ const FOLLOW_HOME = Object.freeze({
   "overview-meanwhile.viewer": async () => homeOver(await meanwhileSnapshot(), { session: VIEWER }),
   "overview-follow-ups.operator": async () => homeOver(await followedSnapshot()),
   "overview-follow-ups.viewer": async () => homeOver(await followedSnapshot(), { session: VIEWER }),
-  "overview-follow-preview.operator": async () => openSlotAfter(await homeOver(await followedSnapshot()), "p-wh-you", { inner: await tryAgainAnswer(), here: ["li", "Try once more</button>"] }),
 });
 /** Home over what `snapshot` holds of its tasks and requests, on a calm day. */
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
@@ -1590,7 +1594,7 @@ const reviewRun = (runId, micros, at = NOW - 46 * MIN) => ({ runId, flow: "revie
 const verdictOn = (over = {}) => ({ head: REVIEWED_HEAD, pr: 523, of: "gh-4c2e", runId: "gh-9c15", verdict: "approve", reason: null, count: 2, by: "grant", at: NOW - 46 * MIN, ...over });
 const REVIEW_TRIGGER = (over = {}) => ({ index: 0, type: "label", any: ["pi:frontend"], flow: "frontend-fix", mergeGrant: { mode: "shadow", from: ["label"], paths: ["src/export/**"], maxFiles: 10, maxLines: 300, checksWaitMinutes: 120, review: { flow: "review", maxCostUsd: "0.30" } }, ...over });
 const reviewWork = (over = {}) => ({ record: { ...WORK_RECORD(), runs: [...WORK_RECORD().runs, reviewRun("gh-9c15", 90_000)].sort((a, b) => b.endedAt - a.endedAt), spentMicros: 980_000, verdicts: [verdictOn()], ...over }, runId: "gh-4c2e" });
-/** The same task, rejected: web#521's PR #529 at 6c1d0e2, its 3 findings sent back as try 1 of 3, by its own review (run.review). */
+/** The same task, rejected: web#521's PR #529 at 6c1d0e2, its 3 findings sent back as round 1 of 3, by its own review (run.review). */
 const REJECTED_HEAD = "6c1d0e2".padEnd(40, "0");
 const OWN_REVIEW = () => REVIEW_TRIGGER({ mergeGrant: undefined, review: { flow: "review", maxCostUsd: "0.30" } });
 const rejectedWork = (over = {}) => reviewWork({ item: "github:acme/web#521", pr: { ...WORK_RECORD().pr, number: 529, head: REJECTED_HEAD }, review: "none", verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: 3, by: "automation", runId: "gh-a19e" })], runs: [...WORK_RECORD().runs, reviewRun("gh-a19e", 110_000)].sort((a, b) => b.endedAt - a.endedAt), followUps: { word: "held", why: "in-flight", cause: "review", try: 1, of: 3, since: NOW - 40 * MIN, sent: 1, wouldSend: 0, ran: 1 }, ...over });
@@ -1651,6 +1655,8 @@ const RUN_CARD_STATES = {
   "run-review-rejected.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
   "run-review-rejected.viewer": () => runCard({ role: "viewer", rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork() }),
   "run-review-twice.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ followUps: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3, since: NOW - 3 * MIN, sent: 1, wouldSend: 0, ran: 1 } }), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS }] } }),
+  // Issue #1568: by the task's Done means, so each finding says for what it holds the change back.
+  "run-review-lines.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork(), workFindings: { reviews: [{ runId: "gh-a19e", head: REJECTED_HEAD, pr: 529, at: NOW - 46 * MIN, findings: REJECT_FINDINGS, holds: Object.fromEntries(REJECT_FINDINGS.map((f, i) => [f.key, ["2", "breaks", "security"][i % 3]])) }] } }),
   "run-review-older.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: "reject", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-not-reviewed.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [verdictOn({ head: REJECTED_HEAD, pr: 529, verdict: null, reason: "not-completed", count: null, by: "automation", runId: "gh-a19e" })], followUps: null }) }),
   "run-review-waiting.operator": () => runCard({ rec: REJECTED_RUN(), trigger: OWN_REVIEW(), work: rejectedWork({ verdicts: [], followUps: null, checks: { state: "pending", unit: "check", passed: 4, failed: 0, pending: 5 } }) }),
@@ -1902,6 +1908,19 @@ const DRAW = {
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
+  // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  ...FINISH_DRAW,
+  ...END_DRAW,
+  "task-finish-preview.operator": async () => {
+    const got = finishGot(FINISH);
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
+    return openSlotAfter(String(await FINISH_DRAW["task-finish.operator"]()), "p-wt-done", { inner: answerHtml(answer, 200, "the last line changed") });
+  },
+  ...SETTLED_DRAW,
+  "task-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
+    return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
   "dispatcher-resume-preview.operator": async () => {

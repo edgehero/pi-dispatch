@@ -27,6 +27,7 @@
  * it trusts, below, with nothing to change. An agent token changes nothing here: it may propose a skill, a venue, a model, turns and
  * the four run options through `dispatch_trigger_edit`, which a person confirms.
  */
+import { FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { PR_ACTIONS } from "@edgehero/pi-dispatch/triggers";
 import { AUTOMATION_NAME_MAX } from "@edgehero/pi-dispatch/automation-name";
@@ -70,7 +71,10 @@ export const EDIT_WORDS = Object.freeze({
   // Issue #1310: Its chain, with its own review switched here (run.review), a person's field.
   reviewedBy: "a skill of the default branch, never the change's own",
   reviewCarries: "it carries this automation's model, venue and time limits; no packages, no keys, no forge token",
-  reviewAfter: "A review runs once a head's checks passed, or once a head with no checks stayed the same for two looks. It posts nothing, and an approval merges nothing.",
+  // Issue #1568: how often a task may go back to pi, chosen as it is made; the rest of its follow-ups is on its Edit tab.
+  repairNew: "a pull request that goes red, stops merging or is rejected goes back to pi in the same session, for an issue's label only",
+  roundsNew: `1 to ${FOLLOW_UP_TRIES_MAX}, for checks, conflicts and findings together. Then you say how the task ends`,
+  reviewAfter: "A review runs once a head's checks passed, or, with no checks, after two looks. It merges nothing. What it finds beside Done means becomes an issue of its own.",
   reviewGrant: "Under a merge grant its review is this one, once a head: it is set with the grant, on its Merging tab.",
   howMany: "How many run at a time is its project's to say, under the project's Settings.",
   // Issue #1359 row 6: a watch rule's tab is its watch form (`p-wae-watch`), which says this of the source it shares.
@@ -369,13 +373,13 @@ const stageRow = ({ mark, name, small, off = false }) => html`<li class="ae-st${
  * Its chain's six stages (issue #1310, `p-wae-chain`), for the Edit tab and New automation alike: Plan, Build, Checks, Review,
  * Repair, Land. `review` is Review's own control, a switch where it may be set here, else null with its words; `repair` Repair's.
  */
-function chainStages(t, { review, reviewSmall, reviewOff, repair, repairOff }) {
+function chainStages(t, { review, reviewSmall, reviewOff, repair, repairOff, mends = null }) {
   return html`<ul class="ae-sts">${[
     stageRow({ mark: ui.icon("flag"), name: "Plan", small: "not set: a goal on New task splits into tasks, and each starts here", off: true }),
     stageRow({ mark: ui.icon("bolt"), name: "Build", small: typeof t.flow === "string" && t.flow !== "" ? `the skill ${t.flow}, always` : "its skill, always" }),
     stageRow({ mark: ui.icon("done"), name: "Checks", small: "the repository's own CI" }),
     stageRow({ mark: review ?? ui.icon("eye"), name: "Review", small: reviewSmall, off: reviewOff }),
-    stageRow({ mark: ui.icon("rerun"), name: "Repair", small: repair, off: repairOff }),
+    stageRow({ mark: mends ?? ui.icon("rerun"), name: "Repair", small: repair, off: repairOff }),
     stageRow({ mark: ui.icon("pr"), name: "Land", small: t.mergeGrant ? `its merge grant, ${t.mergeGrant.mode === "merge" ? "which merges" : "in shadow: a person merges"}, on its Merging tab` : t.mayMerge === true ? "its agent may merge, through the forge's checks and approvals" : "a person merges; a merge grant is on its Merging tab" }),
   ]}</ul>`;
 }
@@ -627,7 +631,7 @@ export function newParts(view) {
         ["Turns a run", html`<span class="ae-lim">${newBox({ name: "maxTurns", label: "Turns a run", type: "turns", placeholder: `the deployment's ${turnLimitText(turns)}`, value: isNoLimit(pre.maxTurns) ? "" : shown(pre.maxTurns) })}<label class="wf-check"><input type="checkbox" name="maxTurnsNone"${checked(isNoLimit(pre.maxTurns))}> ${NO_LIMIT_WORDS.label}</label></span>`],
       ])}${stopsList(view)}${note(NO_LIMIT_WORDS.keeps)}` }),
       // Issue #1310: its own review, switched with its skill and what one may cost; Save's preview says it as the widening it is.
-      part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: "no review. You merge", body: html`${chainStages({ flow: pre.flow, type: kind === "schedule" ? "cron" : "label" }, { review: html`<label class="wf-sw"><input type="checkbox" name="reviewOn" aria-label="Review"></label>`, reviewSmall: "after the checks, once a head: a second agent on its model, with no token", reviewOff: true, repair: "set on its Edit tab once it is saved: follow-ups go back to a pull request on a label's runs that keep their session", repairOff: true })}${reviewBoxes({ flow: "", cap: "", names: { flow: "reviewFlow", cap: "reviewMaxCostUsd" }, disabled: false })}${note(kind === "schedule" ? "A schedule in a folder opens no pull request, so it has no review: save one on a repository from its lines below." : EDIT_WORDS.reviewAfter)}` }),
+      part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: "no review. You merge", body: html`${chainStages({ flow: pre.flow, type: kind === "schedule" ? "cron" : "label" }, { review: html`<label class="wf-sw"><input type="checkbox" name="reviewOn" aria-label="Review"></label>`, reviewSmall: "after the checks, once a head: a second agent on its model, with no token", reviewOff: true, repairOff: true, ...(kind === "schedule" ? { repair: "not here: follow-ups go back only to a pull request on a label's runs" } : { mends: html`<label class="wf-sw"><input type="checkbox" name="roundsOn" aria-label="Repair"></label>`, repair: EDIT_WORDS.repairNew }) })}${reviewBoxes({ flow: "", cap: "", names: { flow: "reviewFlow", cap: "reviewMaxCostUsd" }, disabled: false })}${kind === "schedule" ? null : props([["Rounds a task", html`<input class="wf-box wf-box--sm" type="number" name="rounds" data-type="int" min="1" max="${String(FOLLOW_UP_TRIES_MAX)}" placeholder="${String(FOLLOW_UP_TRIES)}" aria-label="Rounds a task">${why(EDIT_WORDS.roundsNew)}${errSlot("rounds")}`]])}${note(kind === "schedule" ? "A schedule in a folder opens no pull request, so it has no review: save one on a repository from its lines below." : EDIT_WORDS.reviewAfter)}` }),
       part({ key: "jobs", icon: "box", title: "Its jobs get", says: "no project keys; every staged package; no MCP server", body: note("A new automation opts out of its project's keys. Its keys, extensions, servers and tools are switched on its Edit tab once it is saved, each after a preview.") }),
     ]),
   ];

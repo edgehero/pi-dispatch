@@ -254,7 +254,7 @@ const followedTitles = Object.freeze(Object.fromEntries(FOLLOWED.map((f, i) => [
 
 /**
  * Issue #1310: a second agent's review on the cards (the WorkBoard card's p-wb-review), by the label automation's own review: its review
- * next once its checks passed, its findings sent back as follow-up 1 of 3, the same findings twice to a person, an approval with
+ * next once its checks passed, its findings sent back as round 1 of 3, the same findings twice to a person, an approval with
  * findings, and an older job image's word alone. What it found is the board's read, an operator's alone.
  */
 const verdictFact = (n, verdict, count, over = {}) => ({ head: "c".repeat(40), pr: n + 100, verdict, reason: null, count, by: "automation", at: ago(30 * MIN), ...over });

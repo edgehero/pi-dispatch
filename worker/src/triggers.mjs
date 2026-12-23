@@ -418,7 +418,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 23;
+export const TRIGGERS_FILE_VERSION = 24;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -507,11 +507,15 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  * `maxTurns` and `maxCostUsd` (issue #1456), at 21 when the value is `"none"`: an older loader refuses the word as a
  * malformed number, and with it the whole file, so its worker does not start and its receiver keeps the file it had.
  * Stamped, the one waits for an upgrade and the other says so. A file of numbers keeps its version.
+ *
+ * `followUp` (issue #1568), at 24 when `maxTries` allows a task more than the three rounds an older loader knows, which refuses the
+ * number and with it the whole file. A file with 1 to 3 keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
+	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
 });
 
 /** Whether an answer rule or the zeroTouch block declares a provider key (issue #1013), either of its two fields. */

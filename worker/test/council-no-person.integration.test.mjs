@@ -66,20 +66,20 @@ test("a raise a council approved, its issue closed while it waited, through the 
 	}
 });
 
-test("a follow-up a council lets go on is asked again what a follow-up is asked, and gives it no tries back", { skip }, async () => {
+test("a follow-up a council lets go on is asked again what a follow-up is asked, and gives its task no new rounds", { skip }, async () => {
 	const w = await decideWorld("approval");
 	await w.decide();
 	const data = { ...(await fieldsOf(w)), followUp: { cause: "checks", try: 3, of: 3 } };
 	assert.deepEqual([isFollowUpStart(data), isFollowUpByCouncil(data)], [false, true]);
 	assert.deepEqual([isFollowUpStart(asPersons(data)), isFollowUpByCouncil(asPersons(data))], [false, false], "a person who answered stands behind it");
 	assert.equal(isFollowUpByCouncil({ ...data, recoveryOf: "gh-1" }), false, "a recovery of it was let in already");
-	// Three tries went to pull request 7. The job closed it and opened 8 from the same branch: the tries still count, until somebody asks.
+	// Three rounds went to pull request 7. The job closed it and opened 8 from the same branch: they still count, also after a person's answer (issue #1568), until its label is put on again.
 	const run = (cause, endedAt) => ({ runId: `gh-${endedAt}`, cause, outcome: "completed", endedAt });
 	const sent = [1, 2, 3].map((n) => ({ jobId: `f${n}`, pr: 7, at: NOW - 60_000 * (10 - n), try: n, sig: hex(`s${n}`), cause: "checks", passed: true }));
 	const record = (runs) => ({ type: "issue", itemState: "open", spentMicros: 0, spentEarlierMicros: 0, mergeable: "clean", measured: true, runs, pr: { number: 8, ours: true, state: "open", head: "h8", draft: false, movedAt: NOW - 60_000 }, checks: { state: "failed", fixable: true, signature: hex("s9"), pending: 0 }, followUps: { made: { repo: "acme/api" }, pushed: { head: "h8", at: NOW - 60_000 }, sent, shadow: [], commented: [], stopped: { pr: 8, at: NOW - 50_000, why: "follow-up-cap" }, again: null, off: null, state: null } });
 	const policy = { mode: "on", on: ["checks", "conflict"], maxTries: 3, maxItemMicros: null, capMicros: 1_000_000 };
 	const first = run("start", NOW - 3_600_000);
-	for (const [cause, word, tries] of [["council", "stopped", 3], ["answer", "send", 0]]) {
+	for (const [cause, word, tries] of [["council", "stopped", 3], ["answer", "stopped", 3], ["start", "send", 0]]) {
 		const after = record([first, run(cause, NOW - 30_000)]);
 		assert.deepEqual([judgeFollowUp(after, policy, { at: NOW }).word, followUpTries(after)], [word, tries], cause);
 	}

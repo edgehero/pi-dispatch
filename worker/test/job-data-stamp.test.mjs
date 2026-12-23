@@ -76,6 +76,7 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1310: an automation's own review, its looks and a follow-up for what it found need 27, by value rules: an older
 	// worker would record a grant's decision for a run no grant covers, or rebuild no follow-up of the cause review.
 	// Issue #1241: a run that goes on by what a project's council settled needs 28: an older worker would run it as one a person answered.
+	// Issue #1568, in the same release: a task's last round, and one of more than three rounds, need 28: an older worker would run the one as any follow-up.
 	assert.equal(JOB_DATA_VERSION, 28);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });

@@ -615,3 +615,41 @@ test("issue #1470: a To do's continuation reads what was asked, ticked and repor
 	assert.match(prompt, /### Report\ndone \(a person's word: nothing checked that it was done\)\n$/);
 	assert.match(prompt, /Reference: AB-1234/, "the report in words is the comment it answers with, fenced as data");
 });
+
+test("issue #1568: what is settled on the item is in event.json as data and fenced in the prompt, without the question this run continues; nothing settled is byte for byte what it was", async () => {
+	const entry = (n, over = {}) => ({ id: `${"ab".repeat(8)}-${n}`, flow: JOB.flow, key: `k${n}`, question: `Question number ${n}?`, answer: `Answer ${n}`, at: Date.parse("2026-12-20T10:00:00Z"), by: "operator", ...over });
+	const read = async (settledFor, over = {}) => {
+		const h = harness({ git: fakeGit() });
+		await prepareGithubWorkspace({ ...JOB, ...over }, TOKEN, { ...h.deps, ...(settledFor === undefined ? {} : { settledFor }) });
+		return ["event.json", "prompt.md"].map((name) => readFileSync(join(h.jobDir, name), "utf8"));
+	};
+	const plain = await read(undefined);
+	assert.deepEqual(await read(async () => ({ settled: [], own: null })), plain);
+	const [event, prompt] = await read(async () => ({ settled: [entry(1), entry(2, { flow: "another" })], own: { id: "ab".repeat(32), generation: 1 } }));
+	assert.deepEqual(JSON.parse(event), { ...JSON.parse(plain[0]), settled: [{ question: "Question number 1?", answer: "Answer 1", answered: "2026-12-20", key: "k1" }, { question: "Question number 2?", answer: "Answer 2", answered: "2026-12-20" }] });
+	assert.ok(prompt.startsWith(plain[1].trimEnd()), "the prompt it always had, and then the list");
+	assert.match(prompt, /## What is settled here\n[\s\S]*Question number 2\?/);
+	assert.doesNotMatch(prompt, /Question number 1\?/);
+	const [ran, command] = await read(async () => ({ settled: [entry(1)], own: null }), { command: "audit" });
+	assert.equal(command, "/audit", "a command's prompt is its command");
+	assert.equal(JSON.parse(ran).settled.length, 1);
+});
+
+test("issue #1568: the task's finish line is in event.json and fenced in the prompt above what is settled; a run that is asked for one says so; no list is byte for byte what it was", async () => {
+	const read = async (given, over = {}) => {
+		const h = harness({ git: fakeGit() });
+		const prepared = await prepareGithubWorkspace({ ...JOB, ...over }, TOKEN, { ...h.deps, ...given });
+		return [...["event.json", "prompt.md"].map((name) => readFileSync(join(h.jobDir, name), "utf8")), prepared.doneMeansAsked];
+	};
+	const plain = await read({});
+	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: false }) }), plain);
+	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: true }) }), [plain[0], plain[1], true], "the tool says what to write, so the prompt does not");
+	const lines = ["A key gets 60 exports a minute", "Runs `npm test` clean"];
+	const settledFor = async () => ({ settled: [{ id: `${"ab".repeat(8)}-1`, flow: JOB.flow, key: "k", question: "Which?", answer: "This", at: 1, by: "operator" }], own: null });
+	const [event, prompt, asked] = await read({ finishFor: async () => ({ lines, ask: false }), settledFor });
+	assert.deepEqual([JSON.parse(event).doneMeans, asked], [lines, undefined]);
+	assert.ok(prompt.startsWith(plain[1].trimEnd()));
+	assert.match(prompt, /## Done means\n[\s\S]*1\. A key gets 60 exports a minute\n2\. Runs `npm test` clean\n[\s\S]*## What is settled here\n/);
+	const [ran, command] = await read({ finishFor: async () => ({ lines, ask: false }) }, { command: "audit" });
+	assert.deepEqual([command, JSON.parse(ran).doneMeans], ["/audit", lines]);
+});

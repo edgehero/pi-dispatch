@@ -1660,16 +1660,16 @@ what is so now:
 - **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
   [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
   its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
-  try it is: "Fixing 2 failed checks on PR #167", "follow-up 1 of 3". One that went back for a review's findings says how many
+  round it is: "Fixing 2 failed checks on PR #167", "round 1 of 3", or "the last round". One that went back for a review's findings says how many
   ("Fixing 3 findings on PR #822") and, for an operator, folds them, a key and a line each (issue #1310).
 - **Needs you**: the question or the approval with its choices, as [everywhere](#the-needs-you-item): the two a person
   needs first, and the rest in the open task. A task whose last run could not start for
   [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
-  its follow-ups have a say, why none goes back to pi: every try used, the same failure again, someone else's push, what
+  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, someone else's push, what
   its trigger may spend, a person who stopped them, or follow-ups in shadow. The same review findings twice say so ("Stopped: the
-  reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose follow-ups stopped has **Try once more**
-  and **Stop following** ([below](#a-task-whose-follow-ups-stopped)). Where pi asks about a task and its checks failed or it no
+  reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose rounds ended leads to its page with
+  **Choose how it ends** ([below](#how-a-task-ends)); one that someone else pushed to has **Stop following**. Where pi asks about a task and its checks failed or it no
   longer merges meanwhile, the question says that too, here, in the open task and in Needs you. A question answered since the
   lanes were read says that its answer is being worked on.
 - **In review**: its pull request, its checks ("7 of 9 done") and its review. On an automation with a review of a second agent,
@@ -1734,7 +1734,7 @@ times on its Asked line: when it opened, and when and by which run it was asked 
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
 machine whose doctor fails; an automation that stopped; a subscription to sign in to again, or used up past its retest; a
 wait check nobody can read; and what the board's Needs you lane holds that nobody asked: a run
-[the setup](work.md#lanes) refused, [follow-ups that stopped](#a-task-whose-follow-ups-stopped), failed checks, a pull request
+[the setup](work.md#lanes) refused, a task that asks [how it should end](#how-a-task-ends) or that its last round left to you, [follow-ups that stopped](#a-task-whose-follow-ups-stopped), failed checks, a pull request
 that no longer merges, and a merge left to a person. A failed job whose task the setup refused is one row, with its Retry and
 why, and a task pi asks about is one row too: the question's, which says what went wrong on its pull request meanwhile.
 
@@ -1896,6 +1896,30 @@ answered; reloading it drops the answers you had given. A set of one question ha
 A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
 reads how many questions wait and none of their words.
 
+### When a task is done
+
+**Done means** on a task's page lists the lines that are true once the task is [done](work.md#when-a-task-is-done) (issue #1568), and who wrote them:
+you, the issue or pi. After a review that judged by them each line shows whether it was true then. Under them stands what reviews found
+beside the lines, each with the issue it became, or why there is none.
+
+**Change these lines** opens a box with one line for each thing. **Set Done means** previews the lines as they will stand and each that goes. It costs nothing
+and starts nothing: later runs work to the new lines, and a run or a review that works now keeps the ones it started with. If the lines
+changed since the page was drawn, nothing is written and the page says so. **Undo** puts the earlier lines back, as yours. While nobody wrote any, the page
+says that the next run does, and has the same box.
+
+A viewer reads how many lines there are and how many were true at the last review. A read-only console shows the lines without the box.
+
+### What is settled on a task
+
+Under what a task needs or does now, its page lists every answer that [stands](questions.md#what-is-settled) on it, the newest first (issue
+#1568): what was asked, when it was answered, and the answer. Later runs and reviews of the task work by them, and pi cannot ask one of them
+again unless it says what changed since. Such a question comes with **What changed** as the first of its facts, or under its question in a
+set. More than eight answers, and an answer over 280 characters, are folded.
+
+**Let pi ask again** takes one answer off the list. It opens a preview, costs nothing and starts nothing: the next run may ask the
+question, and a run that works now keeps the answers it started with. There is no undo; your next answer settles it again. A viewer
+reads how many answers stand, and none of their words. A read-only console shows the list without the button.
+
 ### A To do on its task
 
 A [To do](questions.md#a-to-do) is something only a person can do outside pi-dispatch, such as buying a battery (issue #1470). On
@@ -1951,38 +1975,61 @@ A viewer reads how many steps are done, the day it is needed by and where it sta
 shows an operator all of it and takes nothing. Without JavaScript the page shows everything, and the fields of a choice as
 you pick it, but sends nothing, as every change the console makes: `pi-dispatch chat` is the way then.
 
+### How a task ends
+
+When pi went back as often as it may, a round found nothing new or the next would pass what the task may cost, its
+[follow-ups](follow-ups.md#when-a-person-takes-over) stop, and pi-dispatch asks one question on the task's page: **How should this task
+end?** (issue #1568, the WorkQuestions card). Its card on the board and its row in Needs you and on Home say what stopped it ("Stopped: PR
+#538 is still red after 3 rounds."), why it is yours and what it cost, and lead there with **Choose how it ends**.
+
+The page shows each round, oldest first, with what it went back for and what it cost, then what is left now, and for an operator what
+the review found. Below that the ways it can end stand as in any set of questions, each explained beside the picked one:
+
+- **One last round**: one paid follow-up for what is left and nothing else.
+- **Make it smaller**: one paid follow-up that takes what is left out of the change.
+- **Merge it now**: what the review left becomes issues, and you merge on the forge. It says so where pi-dispatch advises against it:
+  checks that fail, or a finding about security or safety.
+- **Type your own**: a box with what the task [is done by](#when-a-task-is-done), to change. Your lines replace it, and pi gets one last round to
+  make them true.
+- **Close this task**, beside **Send answer**: its pull request and its issue are closed without merging.
+
+One is marked **suggested**, by a plain rule ([which](follow-ups.md#how-a-task-ends)). A choice that cannot be made is left out, with why: no
+round at the task's limit, no merge of a pull request that conflicts.
+
+**Send answer** and **Close this task** show a preview (`task-end`). A round's says what it may cost, for what, at which commit, what may hold it and
+what drops it, and its lines as they will stand where you typed your own. The Confirm only asks: the next look at the pull request sends the round, with
+every check that any follow-up passes read again, opens the issues, or closes the two. A Confirm that is refused leaves nothing behind:
+where no look can come for the task, nothing is asked for.
+
+**It is asked once.** After it the page says what comes of it: its last round asked for (**Stop following** takes that back while no look has
+sent it), under way, ready to merge as it is, or closing. A round that never ran, since anyone pushed first or an hour passed, ended nothing,
+and the question stands again. What the last round leaves is under **Yours to finish**, with the pull request and Close this task; so is a
+close the forge refused, with its status.
+
+While a question of pi's waits on the task, that comes first, and how the task ends is asked once it is answered. A viewer reads the
+rounds and how many things are left, with no pull request's number, no finding and no button. No tool, no agent, no fleet
+chat card and no kept page has this action.
+
 ### A task whose follow-ups stopped
 
-When pi went back as often as it may, the same failure came back, the task reached its limit or someone else pushed, its
-[follow-ups](follow-ups.md#when-a-person-takes-over) stop and the task is yours. Its card, its row in Needs you and on Home, and its
-page say so first ("Stopped: PR #538 is still red after 3 tries."), then why it is yours, what it cost over them ("$1.86 of its $3.00
-limit, over 3 follow-ups") and what a person can do:
+When someone else pushed to its branch the follow-ups stop too, and nobody is asked: a person has the work. Two acts are on a task's follow-ups:
 
-- **Try once more** (`follow-up-again`): one more paid follow-up past the tries its automation allows, or for the same failure once
-  more, and always within the task's limit. It is called "once more, as a person asked" wherever it shows, and never a fourth try of
-  three. Its preview says what it may cost, for which failure and at which commit. The Confirm only asks for it: the next look at the pull request sends it, with every check that any
-  follow-up passes read again, so a question that waits, another job of the task or a pause holds it. It is dropped when anything
-  else is pushed, when it cannot go, or after an hour. Refused, with the reason, where a look would drop it: someone else pushed, the
-  task's limit, nothing wrong any more, follow-ups turned off since. A Confirm that is refused leaves nothing behind: where no look can
-  come for the task, nothing is asked for.
-- **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the tries stay counted. It
+- **Stop following** (`follow-up-stop`): nothing is sent back for this task until you take that back, and the rounds stay counted. It
   only stops new runs, so it applies at once; the banner says whether one runs now and goes on, or that this could not be read.
 - **Follow it again** (`follow-up-resume`) is its Undo and stays on the task. It is never free, since what the forge does next may be
   sent, and its preview holds two sentences. The first says what stands now, by the worker's own rule: a follow-up is under
   way, also as the recovery of one whose worker died; one waits in line; its failed checks or its conflict go back to pi once a look
   finds nothing in the way; nothing was wrong at the last look, and a new failure may go back; or nothing starts from this as things
-  stood at the last look, and why ("its 3 tries are used"; a stop that holds until a run that someone asks for, or that the roadmap
+  stood at the last look, and why ("its 3 rounds are used"; "a person said already how this task ends"; a stop that holds until a run that someone asks for, or that the roadmap
   starts, ends; a draft, a closed issue, a pull request that merged; an automation that sends none). What was not read it says as not
   read: the queue, the triggers file, its checks or its pull request at the last look, whose that is, whether it merges and, where it does
   not, into which commit, or that no look came since the last run ended. It promises no look and nothing others do next. The Confirm asks for a look, and the banner says so where none can
   come, since as many tasks are followed as [the bounds](work.md#the-pull-request-look) allow. The second says what each follow-up may cost from now on, and
-  all of them at most for one pull request, or for the task where its limit is lower. Where either is another sentence by the Confirm,
+  all of them at most for one task. Where either is another sentence by the Confirm,
   nothing is written and you preview again. After it the task says its own stop again.
 
-After someone else's push, at the task's limit and once a task had the 20 runs one ever gets, only Stop following is offered: a comment
-or the label hands the task back to pi. One that was asked for
-says "One more follow-up asked for" until it is sent, and the task stands in line. In shadow the page leads to the automation's
-Follow-ups, where Turn on says its cost. All three are a person's: no tool, no agent, no fleet chat card and no kept page has them. A
+After someone else's push a comment or the label hands the task back to pi. In shadow the page leads to the automation's
+Follow-ups, where Turn on says its cost. Both are a person's: no tool, no agent, no fleet chat card and no kept page has them. A
 viewer reads where the follow-ups stand, with no pull request's number and no button.
 
 ### New task
@@ -2830,8 +2877,8 @@ On an automation with a review ([a review after the checks](triggers.md#a-review
 merge grant's, a run page has **The review** above This work, as the card draws it: the second agent's verdict on the head that run pushed, at which
 head, when, its own run (a link to its page) and what it cost against its cap, and what it found, a key and one line each, at most
 10. The findings are an operator's: the worker scrubbed each line of secrets, and the page escapes it. A rejection says where its
-findings went: back to the job as a follow-up of the cause `review` ("try 1 of 3"), or, the same findings twice, to a person,
-with **Try once more** and **Stop following**. An older job image's verdict names no finding and sends nothing back; a review that
+findings went: back to the job as a follow-up of the cause `review` ("round 1 of 3"), or, the same findings twice, to a person,
+with **Choose how it ends**, which leads to [the question on the task's page](#how-a-task-ends). An older job image's verdict names no finding and sends nothing back; a review that
 never gave a verdict says so and is no rejection. Before a verdict it says what it waits for: every check of the head, or, on a
 repository with none, a second look at the same head. Only the newest three reviews of a task keep what they found. A viewer reads
 the word and how many; an agent token's copy holds the same counts. Nothing of it is on the pull request.
@@ -3299,9 +3346,12 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Fleet | Pause, Resume | The whole fleet, as `p` and `r` do in the panel, or one queue. A fleet resume is refused while the console's environment and the deployment's `.env` name different Valkeys, as in the panel and the tools. A queue's preview waits for the fleet at most 10 seconds, then says it did not answer and that nothing was changed; a fleet resume's preview then leaves out how many jobs wait to start, and says whether the fleet did not answer in time or could not be read. A preview reads at most 200 of the fleet's queues and names at most 20 in a line, then says how many more; when it could not read them all it says so, its counts are "at least", and its Undo is by hand. A queue whose read Valkey answers with an error (its meta key holding a string, say) is named rather than failing the preview for the whole fleet: that queue's own preview refuses with its name and Valkey's error code ("pi-jobs@hostb could not be read: Valkey answered its read with an error (WRONGTYPE), ..."), another queue's goes on, and the fleet's pause and resume list it as "Not read, so not in these counts", the resume's count then "at least" and its Undo by hand. The pause and resume themselves still reach every queue. When some of the host registry's rows were not read in time, the console says the registry was read in part, adds the hosts it did read (and their queues) to those it last read, so a fleet pause or resume reaches them, and that pause or resume says the list of queues may be short. |
 | Fleet | Retry all, Remove all, Cancel all held | The bulk actions (below). |
 | Needs you, an open task | Answer, Approve, Decline | Sends your answer to a run that is waiting on an issue, where the console has checked it can build the answer ([below](#answering-a-parked-run)). Costs money. |
-| A task, the board, Needs you, Home | Try once more, Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-again` and `follow-up-resume` cost money and say how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
+| A task's page | Send answer, Close this task | How a task ends, asked once ([above](#how-a-task-ends)): `task-end`, whose last round costs money and says how much first, and whose merge as it is and close start no run. Close this task is also in Needs you, on Home and on the board once the last round left something. A person's action, which no tool reaches. |
+| A task, the board, Needs you, Home | Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-resume` costs money and says how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
+| A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
@@ -4456,21 +4506,21 @@ free. It is a read: nothing is reserved. A merge grant acts after a run, so it i
 #### An automation's follow-ups
 
 A label trigger's Overview says what its [follow-ups](follow-ups.md) are (issue #1309): whether they go, in shadow are only recorded, or
-are off; what they go back for; how many tries a pull request gets; what each may cost, the smallest of its own limit, the
-trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and hand the
-task to a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
+are off; what they go back for; how many rounds a task gets; what each may cost, the smallest of its own limit, the
+trigger's and this deployment's, and whose that is; what one task may cost in all; and the four reasons they stop and come to
+a person. **Last 30 days** says how many were sent and how many left their pull request green, or in shadow how many would
 have gone and for what, and **Came to you** how many tasks stopped and why, that number a link to its Tasks tab. Both are summed from the
 [work records](work.md) of the items its runs worked on: "at least" where the run history or a record was not read whole, and
 not known where Valkey did not answer, never 0. A project that opted out is named, with its Settings linked. A trigger with no
 limit anywhere says that nothing limits what one may cost. Where they are on, the card says what that means for someone who never
-opened the form: each is a paid run that starts by itself, how many a pull request gets and what they come to at most, and that a
-start lost to a crash may cost that again. Where one task may cost less than one try is counted at, it says that none will start.
+opened the form: each is a paid run that starts by itself, how many a task gets and what they come to at most, and that a
+start lost to a crash may cost that again. Where one task may cost less than one round is counted at, it says that none will start.
 One that keeps no session, runs a command or starts several runs says why it has none, and so does one that an issue's close
 starts; any other event's trigger has no such card.
 
-**Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, the tries and the two limits, an empty box meaning
+**Change** goes to the form on its Edit tab, Change follow-ups, right under what starts it, with every setting: On, Shadow or Off, the causes, **Rounds a task** (1 to 5) and the two limits, an empty box meaning
 the limit it names. Its preview shows the file before and after; where it turns follow-ups on or raises a limit it is a paid
-one, which says what each may cost, the most a pull request and a task can come to, what shadow would have sent in the last 7
+one, which says what each may cost, the most a task can come to, what shadow would have sent in the last 7
 days, and which projects it does not reach. The Confirm is held to the amount the preview named: where this deployment's limit was
 taken away or raised since, nothing is written and it asks for a new preview. **Put in shadow** and **Turn off** apply at once, since
 they only stop new runs ([Actions](#actions)), and their Undo is previewed as paid, since it starts them again. On GitLab and Azure
@@ -4478,7 +4528,7 @@ DevOps there is no Put in shadow: they are in shadow there whatever the trigger 
 button. An agent reads the settings, whole, in its copy of the trigger and from `dispatch_triggers`; its page has no such card.
 
 Keeping a session (`resume`) on a label trigger turns its follow-ups on too, since they are on wherever a trigger can have them, and
-so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a try first fits the task's limit. That field's
+so does taking `replicas` away, or moving the trigger's own `maxCostUsd` so that a round first fits the task's limit. That field's
 own preview says so on a line of its own, names what each may cost and is a paid Confirm. A task's limit of exactly one try starts
 none once the task cost anything, which the preview and the page say.
 
@@ -4675,7 +4725,9 @@ shows the change before it is saved.
 - **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
   may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
   in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make
-  one shape of entry, with its name and its dollar limits on top; a new one opts out of its project's keys. It is judged as the
+  one shape of entry, with its name and its dollar limits on top; a new one opts out of its project's keys. Its chain switches its
+  own review on, and **Repair**: a label's pull request that goes red, stops merging or is rejected goes back to pi, with **Rounds a task**
+  from 1 to 5 (issue #1568). That keeps the runs' session (`run.resume`), and the preview says it as the paid runs nobody asks for. It is judged as the
   Edit tab judges a change, every key it sets counted as new: a machine whose release reads less waits it, a cap above the
   deployment's and a model whose first call does not fit its cap are refused under their fields, and a server a machine may lack
   is said.
