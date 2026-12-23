@@ -58,6 +58,42 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   operator diagnosis, not permission to restart or replay a paid job.
 - **Traces to:** `DES-CONSUMER-LIVENESS`, `DES-RETENTION-SWEEPS-ON-A-TIMER`, `INT-HOST-CONSUMERS`.
 
+## REQ-DISK-KEEPS-ITSELF-FREE
+
+- **Statement (#1422, NEW 2026-12-23)**: a machine shall keep its own disk free of what pi-dispatch left on it, and shall
+  start no job on a disk that is nearly full, without a person doing anything.
+- **What it measures**: the disk under each folder it writes to, Docker's own disk (which may be a virtual machine's) and, on
+  Podman, its store; and what of Docker's disk and its folders is build cache, kept sandboxes, job images, files of runs,
+  Valkey and other. Every read is bounded in time. What did not answer is `not read`, never empty or full.
+- **What it removes, in this order, until there is room**: kept sandboxes, the oldest first and before their window is
+  over; files of runs whose own time is over; images nothing names; build cache Docker did not use within
+  `PI_BUILD_CACHE_KEEP_HOURS` (72).
+- **What it never removes**: a sandbox a person pinned, one an open question holds, one younger than ten minutes; a file whose
+  time is not over; an image without pi-dispatch's own mark that no person ticked (decided by the owner, 2026-12-23); an
+  image an automation, switched off or on, a resident, a kept sandbox, a job in line, an open question, a task or
+  `PI_JOB_IMAGE` names; one a container uses, a stopped one too; and the newest version before the one in use of each family. Nothing is
+  forced. Where the images, the names or the containers could not all be read, no image goes.
+- **When**: below `PI_DISK_LOW_PERCENT` (15) free, at once and at every `PI_SWEEP_INTERVAL_HOURS`, 0 included; the images also
+  on the timed sweep. `0` for the mark switches this off.
+- **The hold**: below `PI_DISK_CRITICAL_PERCENT` (5) free this worker alone takes no new job from any queue it serves. What
+  runs goes on, cleaning goes on, no queue is paused, and it takes jobs again by itself above the low mark. The owner gets one
+  notice for one hold, over a restart too. A person's pause and a shutdown are apart from it, and neither ends the other.
+- **A person's Clean up**: a host request that shows what goes and why the rest stays, and removes no more than it showed.
+- **Traces to**: `DES-DISK-CLEANS-ONLY-ITS-OWN`, `INT-HOST-DISK`, `INT-HOST-REQUESTS`, `REQ-CONSUMER-LIVENESS`.
+
+## REQ-HOST-FAULT-RUNS-AGAIN-ONCE
+
+- **Statement (#1422, NEW 2026-12-23)**: a job that failed because its machine's Docker did not answer, or its disk had no
+  room, shall go back in line once, by itself, when that machine is well, and its item shall say that the machine
+  stopped it and not the task.
+- **Acceptance**: once, whatever happens after it; only a job that is run again after an infrastructure failure at all
+  (`CONST-RETRY-INFRA-ONLY`), after its own tries; only when its container is proven gone on the machine that ran it; under
+  the run slot its lost attempt holds, never a second one (`CONST-BUDGET-BEFORE-TOKENS`). A stall is taken only by the machine
+  the job ran on. A job that waited a day for its machine ends as any failure ends. While it waits, nothing says that it failed.
+- **And**: a job this queue calls failed whose container still runs on this machine has that container stopped, unless this
+  worker itself saw the stall and waits for its processor.
+- **Traces to**: `DES-HOST-FAULT-IS-NOT-THE-TASKS`, `INT-HOST-DISK`, `CONST-RETRY-INFRA-ONLY`, `CONST-BUDGET-BEFORE-TOKENS`.
+
 ## REQ-QUEUE-BURST-NO-DROP
 
 - **Statement**: 50 deliveries arriving within 60 seconds shall produce 50 durably queued jobs. None
@@ -15986,3 +16022,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1321, machine labels) | **`REQ-MACHINE-LABELS` NEW**: a machine's labels and description, `run.requires`, where a job is placed that it is placed once and what becomes of it when its machine is gone, the refusal before spend, and what doctor and the automation's page say. **UNCHANGED, checked**: `REQ-NAMED-LOCKS` (a lock is judged after placement, as it was). |
 | 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`REQ-DISK-KEEPS-ITSELF-FREE` NEW** and **`REQ-HOST-FAULT-RUNS-AGAIN-ONCE` NEW**: what a machine measures, removes and never removes, the hold on new jobs and its end, and the one run a job gets back that its machine lost. **UNCHANGED, checked**: `REQ-CONSUMER-LIVENESS` (a held consumer reads `paused`, never dead). |

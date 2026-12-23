@@ -3506,6 +3506,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   needs the index short, and the index is fleet-wide, so a pass at every start would also run in every test that boots
   a worker against the shared test Valkey, beside the tests that plant stale members there. So at `0` it never runs,
   and the panel and `/dispatch status` are its only pruners, as before.
+  **AMENDED 2026-12-23 (#1422)**: one more on the tick alone, `disk`, after `resident_pages`: the images whose time is over. What a
+  low disk removes is not on this timer and runs at `0` too (`DES-DISK-CLEANS-ONLY-ITS-OWN`).
 - **Why**:
   - **The healthy worker was the one that never swept.** `service install` renders a unit that restarts
     only on failure, so the supported deployment is precisely the shape in which a boot-time sweep never
@@ -3703,6 +3705,58 @@ manifest reads and atomic renames remain synchronous and have no hard latency bo
 The hourly/daily cadence, retention windows, pin/open holds and one-worker-per-root rule are unchanged.
 Since #978 the sandbox reaper's per-tree turn is a rest as long as the entry took (100 ms to 10 s) and its
 passes are bounded (the bullet above); the session and fork-source turns are as this paragraph says.
+
+## DES-DISK-CLEANS-ONLY-ITS-OWN
+
+- **Decision (#1422, 2026-12-23)**: the worker reads its machine's disks on a timer of its own (`disk-guard.mjs`), plans what may
+  go with a pure planner (`disk-plan.mjs`) that doctor lists, a host request binds and the cleaning makes again before
+  every three images, and removes with Docker's own commands, never with force.
+- **Measured before it was built** (docker 27.5 in the lab, the classic and the containerd image store; docker 27.4 for the read
+  times): a helper container's `df` reads Docker's own disk in 0.2 s, in a virtual machine too, where no
+  read of this host does; `docker system df` takes 1.4 to 4.9 s over 192 images and 51 GB, so the split is read once an
+  hour and the free space every five minutes, or every minute while low; on a full disk `docker run` and `docker image rm`
+  fail while `docker rm` of a stopped container works and makes `image rm` work again; `image rm` by id refuses an image with two names
+  or a container, a stopped one too; `builder prune --all --filter until=` counts from the last use, and leaves images.
+- **An image's mark is its id in a file of this machine's** (`.pi-dispatch-images.json`), written by `up` and `doctor --fix` right
+  after their own pull, or by a person's tick. *Rejected, by measurement*: the label alone, which every image built
+  FROM the job image inherits; the repository digest, which the containerd store gives a local build that was only named like
+  the official one. The label (`dev.pi-dispatch.family`) says which images are versions of each other. An image named differently since
+  it was pulled or ticked stays.
+- **Unread is never empty.** Every place that names an image is read whole, or no image goes; a queue of over 1,000 jobs counts
+  as not read. A daemon that does not answer removes nothing.
+- **The hold is at the consumer** (`consumer-supervision.mjs` `hold`), measured: BullMQ's `pause(true)` lets a fetch that already
+  waits take one more job, and waits for the running jobs before a resume works; `queue.pause()` is every machine's. Each
+  fetch asks a gate instead, so a hold takes no job and its end wakes the fetch. It is published as `hold: { cause, scope, reason,
+  since }`, the shape one request per fault takes over (issue #1580).
+- **Marks apart from the timer**: `PI_SWEEP_INTERVAL_HOURS` says how often what is old by its age goes. At `0` a full disk is cleaned
+  all the same, since the marks have their own `0`; the timed pass over images follows the interval.
+- **Paced as the sandbox sweep is** (issue #1023): a rest as long as the removal took, one to thirty seconds, and the sandboxes'
+  own bounded passes. A cleaning that freed nothing more looks again after 15 minutes.
+- **Known limits**: an image pulled by hand is not marked, so it stays until a person ticks it. Podman's images and cache are not
+  cleaned: its removal rules could not be measured. The percentages are of the whole disk, so a large disk that other files
+  fill holds jobs too, and says that other files on the machine may fill it.
+- **For issue #1567**: closing sleeping sandboxes belongs where a hold begins (`disk-guard.mjs` `look`).
+
+## DES-HOST-FAULT-IS-NOT-THE-TASKS
+
+- **Decision (#1422, 2026-12-23)**: a job's last failure is asked of its machine before anything says that it ended
+  (`host-outage.mjs`). Docker is asked twice, three seconds apart, since a daemon that goes down stops its containers before
+  it stops answering (measured: exit 137 first, then 125). Where the machine was not well within a minute of the end, or 15
+  minutes of a stall, the job waits in `host:retry:<host>` and its item is told.
+- **Exactly once** is one script: the claim (35 days) and the row on the list, or neither. The job goes back by `retry("failed")` of the
+  same job, after Docker answered for 30 seconds and its container is proven gone; a person's own retry, a removal or a later
+  attempt in between leaves nothing to do. A crash between the retry and the row's removal finds the job no longer failed.
+- **Not paid twice**: the run slot of an attempt whose container had started stays counted, and the next attempt
+  carries it in place of a reservation of its own (`host:retry-slot:*`, bound to that very attempt). An attempt that never started
+  a container gave its slot back, so its successor reserves one. *Accepted*: a slot carried over midnight counts in the day it was
+  taken. An armed (durable) run keeps its own claim and is untouched.
+- **A crashed worker**: what it saw of the machine (`host:fault:<host>`) and which machine ran a job (`host:ran:*`) are in
+  Valkey, so the worker that starts after it can tell. A Valkey that runs in the Docker that went down makes the failure
+  arrive as a stall; the attempt's own record then says the reason.
+- **Rejected**: more attempts for every job, which pays again for a task that fails by itself; a new job under a new id, which
+  loses the question, the todo and the run's record that name the old one.
+- **Not covered**: a job whose machine never comes back is not moved to another. Where the claim cannot be written, the job
+  fails as before.
 
 ## DES-GH-APP-MANIFEST-SETUP
 
@@ -28198,3 +28252,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
+| 2026-12-23 (#1422, a machine keeps its own disk free) | **`DES-DISK-CLEANS-ONLY-ITS-OWN` NEW** and **`DES-HOST-FAULT-IS-NOT-THE-TASKS` NEW**, with what the lab measured of Docker, BullMQ and a full disk. **`DES-RETENTION-SWEEPS-ON-A-TIMER` AMENDED**: the images on its tick, and what a low disk removes beside it. |
