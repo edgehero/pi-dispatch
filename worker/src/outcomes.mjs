@@ -57,15 +57,19 @@ const modelOf = (record) => (typeof record?.provider === "string" && typeof reco
 
 /**
  * What one run was billed and what its subscription calls would have cost, in micro-dollars: `{ billed, notional }`, `billed`
- * null when the record says neither what it settled nor what its meter counted. The settled number already leaves the
- * subscription's calls out; the meter's does not, so they are taken off it here (issue #1008).
+ * null when the record says neither what it settled nor what its meter counted, or counted something nobody can read. The
+ * settled number already leaves the subscription's calls out; the meter's does not, so they are taken off it here (issue #1008).
+ *
+ * Null too for a run retried or picked up after a stall under one id: its record replaced the attempts before it, and both its
+ * meter and its settled dollars are the last attempt's alone, so what the run cost is more than any number on it.
  */
 export function outcomeCostOf(record) {
 	const metered = meteredMicros(record?.tokens?.cost);
 	const notional = notionalMicros(record?.tokens ?? null, metered);
+	if (notional === null || record?.stalledRepick === true || (Array.isArray(record?.earlier) && record.earlier.length > 0)) return { billed: null, notional: notional ?? 0 };
 	const settled = record?.dollars?.settledMicros;
-	if (Number.isSafeInteger(settled) && settled >= 0) return { billed: settled, notional: notional ?? 0 };
-	return { billed: metered === null || notional === null ? null : metered - notional, notional: notional ?? 0 };
+	if (Number.isSafeInteger(settled) && settled >= 0) return { billed: settled, notional };
+	return { billed: metered === null ? null : metered - notional, notional };
 }
 
 /** Whether a run record is one the follower keeps an outcome for: a forge run whose container started and whose end is final. */
@@ -206,7 +210,8 @@ function numbersOf(rows, pulls) {
 
 /**
  * The report, from what was read. PURE: `nowMs` is the clock, `coverage.fromMs` the instant every source reaches back to and
- * `coverage.touchFromMs` the touch index's own. `filters` holds any of the dimensions (`project` as the Zero touch report
+ * `coverage.touchFromMs` the touch index's own, and `coverage.mirrorFromMs` where the other hosts' runs begin when that is
+ * later than was asked for (absent when it is not). `filters` holds any of the dimensions (`project` as the Zero touch report
  * reads it, `~` for runs of no project). `{ version, windowDays, coverage, totals, groups, pulls, rows }`; `totals.partial` is
  * whether any number in it may be short, for the window or for the reasons it names.
  */
@@ -235,11 +240,19 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 			outcome: record?.outcome ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : outcomeTriggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), target: record?.target ?? null,
 		};
 	}).filter(matches);
-	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one.
+	const shown = [...new Set(rows.map((r) => r.pull).filter((k) => k !== null))].map((k) => pulls.get(k));
+	// A forge run with no outcome record was not followed: its worker had outcomes off, or could not write one. One before the
+	// window, or outside the split, counts too where it may have worked on a pull request shown: its cost would be missing there.
 	const followed = new Set(kept.map((o) => o.runId));
-	const unfollowed = records.filter((r) => isFollowed(r) && !followed.has(r.jobId) && ms(r.endedAt) !== null && ms(r.endedAt) >= fromMs && ms(r.endedAt) <= nowMs - FOLLOW_GRACE_MS)
-		.filter((r) => matches({ record: r, project: r.project ?? null, repository: typeof r.target === "string" ? `${r.kind}:${r.target.replace(/(?:#|!)\d+$/, "").toLowerCase()}` : null, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) })).length;
+	const mayBeOn = (repository, endedAt) => shown.some((p) => p.repo === repository && p.openedAt !== null && endedAt >= p.openedAt);
+	const unfollowed = records.filter((r) => isFollowed(r) && !followed.has(r.jobId) && ms(r.endedAt) !== null && ms(r.endedAt) <= nowMs - FOLLOW_GRACE_MS).filter((r) => {
+		const repository = typeof r.target === "string" ? `${r.kind}:${r.target.replace(/(?:#|!)\d+$/, "").toLowerCase()}` : null;
+		return mayBeOn(repository, ms(r.endedAt)) || (ms(r.endedAt) >= fromMs && matches({ record: r, project: r.project ?? null, repository, trigger: outcomeTriggerOf(r), flow: r.flow ?? null, model: modelOf(r) }));
+	}).length;
 	if (unfollowed > 0) reasons.add("runs-not-followed");
+	// Another host's runs are in the mirror alone. Where it begins after the window, or after a pull request shown was opened,
+	// one of them may be missing, whatever this host's own files reach back to.
+	if (Number.isFinite(coverage.mirrorFromMs) && coverage.mirrorFromMs > Math.min(fromMs, ...shown.map((p) => p.openedAt ?? Infinity))) reasons.add("run-history-partial");
 
 	const totals = numbersOf(rows, pulls);
 	const all = [...new Set([...reasons, ...totals.reasons])];
@@ -248,13 +261,12 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 		for (const row of rows) by.set(row[name], [...(by.get(row[name]) ?? []), row]);
 		return [name, [...by].map(([key, list]) => ({ key, ...numbersOf(list, pulls) })).sort((a, b) => b.runs - a.runs || String(a.key).localeCompare(String(b.key)))];
 	}));
-	const shown = new Set(rows.map((r) => r.pull).filter((k) => k !== null));
 	return {
 		version: 1, windowDays,
 		coverage: { requestedFromMs, fromMs, toMs: nowMs, partial: all.length > 0, reasons: all, unfollowed },
 		totals: { ...totals, partial: all.length > 0, reasons: all },
 		groups,
-		pulls: [...shown].map((k) => pulls.get(k)),
+		pulls: shown,
 		rows: rows.map(({ record: _record, ...row }) => row),
 	};
 }
@@ -300,7 +312,7 @@ export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, 
 	else if (runs.coverage.skipped > 0 || runs.coverage.newerSkipped > 0 || runs.mirrorState.startsWith("unreachable")) reasons.push("run-history-partial");
 	const report = computeOutcomes({
 		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters,
-		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, reasons },
+		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
 	});
 	return { ...report, state: "ready" };
 }

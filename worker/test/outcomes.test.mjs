@@ -166,6 +166,7 @@ test("#1308 what a run cost: its settled dollars, else its meter's less what a s
 	assert.deepEqual(outcomeCostOf({ dollars: { settledMicros: 5 }, tokens: { cost: 1, costNotional: 0.5 } }), { billed: 5, notional: 500_000 });
 	assert.deepEqual(outcomeCostOf({ tokens: { cost: 1, costNotional: 0.25 } }), { billed: 750_000, notional: 250_000 });
 	assert.deepEqual(outcomeCostOf({ tokens: {} }), { billed: null, notional: 0 });
+	assert.deepEqual(outcomeCostOf({ dollars: { settledMicros: 5 }, tokens: { cost: 1, costNotional: "x" } }), { billed: null, notional: 0 }, "a count nobody can read settled at the floor, which is no cost");
 	const lost = { ...recordOf(RUNS[13]), reason: "recovery-enqueued", tokens: { cost: 1 }, dollars: undefined };
 	const ended = { ...recordOf(RUNS[13]), jobId: "run-14.r1", recoveryOf: "run-14" };
 	const got = report({ records: [...RECORDS.filter((r) => r.jobId !== "run-14"), lost, ended], outcomes: OUTCOMES.map((o) => (o.runId === "run-14" ? { ...o, runId: "run-14.r1" } : o)) });
@@ -175,14 +176,40 @@ test("#1308 what a run cost: its settled dollars, else its meter's less what a s
 	assert.equal(twin.pulls.find((p) => p.key === "github:acme/web!1").billedMicros, null, "a review that may be of either forge's pull request is nobody's to add");
 });
 
+test("#1308 a cost that may be too low is not known and says so: a retry under one id, a cut mirror, and a run nobody followed before the window", () => {
+	// A retry and a pickup after a stall replace the record: its tokens and its settled dollars are the last attempt's alone.
+	const earlier = [{ host: "alpha", startedAt: new Date(day(6, 8)).toISOString(), endedAt: new Date(day(6, 9)).toISOString(), memMiB: null, cpuCenti: null }];
+	for (const over of [{ earlier }, { stalledRepick: true }]) {
+		for (const dollars of [undefined, { settledMicros: 110_000 }]) assert.equal(outcomeCostOf({ tokens: { cost: 0.11 }, dollars, ...over }).billed, null, JSON.stringify(over));
+		const got = report({ records: RECORDS.map((r) => (r.jobId === "run-14" ? { ...r, ...over } : r)) }).totals;
+		assert.deepEqual([got.costUnknown, got.mergedBilledMicros, got.partial, got.reasons], [1, 2_650_000, true, ["costs-unknown"]]);
+	}
+	assert.equal(outcomeCostOf({ tokens: { cost: 0.11 }, earlier: [], stalledRepick: false }).billed, 110_000);
+	// Another host's runs are in the mirror alone: where it starts later than what is shown, one of theirs may be missing.
+	const cut = (fromMs, over = {}) => report({ coverage: { ...covered, mirrorFromMs: fromMs }, ...over }).totals.reasons;
+	assert.deepEqual(cut(NOW - 5 * DAY), ["run-history-partial"]);
+	assert.deepEqual(cut(NOW - 31 * DAY), []);
+	assert.deepEqual(cut(NOW - 6 * DAY, { windowDays: 7 }), ["run-history-partial"]);
+	const long = OUTCOMES.map((o) => (o.runId === "run-14" ? { ...o, openedAt: instantOf(NOW - 20 * DAY) } : o));
+	assert.deepEqual([cut(NOW - 10 * DAY, { windowDays: 7 }), cut(NOW - 10 * DAY, { windowDays: 7, outcomes: long })], [[], ["run-history-partial"]], "a pull request it shows was opened before it starts");
+	// A run nobody followed is not on the pull request it may have worked on, whenever that was opened.
+	const lost = { ...recordOf(RUNS[13]), jobId: "lost", tokens: { cost: 5 }, dollars: undefined, flow: "answer", endedAt: new Date(NOW - 9 * DAY).toISOString() };
+	const week = (over, record = {}) => report({ windowDays: 7, records: [...RECORDS, { ...lost, ...record }], ...over });
+	const got = week({ outcomes: long });
+	assert.deepEqual([got.coverage.unfollowed, got.totals.reasons], [1, ["runs-not-followed"]]);
+	assert.deepEqual(week({ outcomes: long, filters: { flow: "fix" } }).totals.reasons, ["runs-not-followed"], "whichever split shows the pull request");
+	assert.deepEqual(week({}).totals.reasons, [], "it ended before every pull request shown was opened");
+	assert.deepEqual(week({ outcomes: long }, { target: `${W}#3` }).totals.reasons, [], "another repository's");
+});
+
 /** Valkey as the three stores read it: one host's runs in the mirror, the outcomes and the touches. */
-function storesOf({ outcomes = OUTCOMES, mirrored = RECORDS.filter((r) => r.host === "beta"), since = NOW - 60 * DAY, touches = EVENTS, down = null } = {}) {
+function storesOf({ outcomes = OUTCOMES, mirrored = RECORDS.filter((r) => r.host === "beta"), since = NOW - 60 * DAY, touches = EVENTS, down = null, mirrorSince = NOW - 60 * DAY } = {}) {
 	const bodies = new Map([...mirrored.map((r) => [`runs:rec:${r.jobId}`, r]), ...outcomes.map((o) => [`outcome:run:${o.runId}`, o]), ...touches.map((e) => [`touch:event:${e.id}`, e])]);
 	return {
 		async eval(script) {
 			if (script === OUTCOME_SCRIPTS.READ) { if (down === "outcomes") throw new Error("down"); return [since === null ? [] : ["since", String(since)], 1, outcomes.flatMap((o) => [o.runId, String(Date.parse(o.endedAt))])]; }
 			if (script === TOUCH_SCRIPTS.READ) return [["since", String(NOW - 60 * DAY)], touches.map((e) => e.id), 0, 1];
-			if (script === READ_SCRIPT) return [mirrored.length, String(NOW - 60 * DAY), null, String(NOW - 60 * DAY), 1, mirrored.flatMap((r) => [r.jobId, String(Date.parse(r.endedAt))])];
+			if (script === READ_SCRIPT) return [mirrored.length, String(NOW - 60 * DAY), null, String(mirrorSince), 1, mirrored.flatMap((r) => [r.jobId, String(Date.parse(r.endedAt))])];
 			throw new Error("unexpected script");
 		},
 		async mget(...keys) { return keys.map((k) => (bodies.has(k) ? JSON.stringify(bodies.get(k)) : null)); },
@@ -207,6 +234,10 @@ test("#1308 read from the stores: this host's files and the other host's mirror 
 	assert.deepEqual([down.state, down.totals.partial, down.totals.mergeShare], ["unavailable", true, null]);
 	assert.equal((await read({ enabled: false })).state, "off");
 	assert.equal((await read({ redis: null })).state, "unavailable");
+	const big = alphaFiles();
+	writeFileSync(join(big, "big.json"), JSON.stringify({ ...recordOf(RUNS[0]), jobId: "big", pad: "x".repeat(300 * 1024) }));
+	assert.deepEqual((await read({ logsDir: big })).totals.reasons, ["run-history-partial"], "a record too large to read may be a run of a pull request shown");
+	assert.deepEqual((await read({}, { mirrorSince: NOW - 5 * DAY })).totals.reasons, ["run-history-partial"], "this host's files reach back further than the other host's mirror");
 	const alone = await readOutcomes({ redis: storesOf({ mirrored: [] }), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW });
 	assert.deepEqual([alone.totals.pullRequests, alone.totals.reasons.includes("run-records-missing")], [12, true], "the other host's outcomes are there; what its runs cost is not");
 });
