@@ -2071,7 +2071,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 ## REQ-CONSOLE-SECURITY
 
 - **AMENDED 2026-12-23 (#1416)**: a host the egress proxy refused is text a job chose. It is shown to an operator alone, after
-  the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, four numbers rebuilt
+  the worker took the job's secrets out of it; `/api/state` and every other role carry `refusedHosts`, numbers and closed words rebuilt
   field by field, and no snapshot holds a host. Which hosts a project or an automation allows or blocks reaches an agent as
   two counts, and no tool call may carry an `egress` key or a near miss of it, at any depth.
 - **AMENDED 2026-12-20 (#1359 row 11), work on other machines.** Four host requests act on another machine for a person on
@@ -10090,15 +10090,24 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     block says so in one sentence.
   - **A block holds or the job does not run.** Before anything is spent, a job that has a list, and every job once
     everyone's list blocks a host, needs a proxy that is proved to hold the lists (`egress-held.mjs`: the rules, the refusal
-    log, the digest of the blocklist it sees). One that does not refuses the job (`egress-lists-unenforced`); one that did
-    not answer is retried as infrastructure. A worker beside a proxy from before this release opens nothing it did not
-    open, records nothing and says so.
+    log, the helper, the digest of the blocklist it sees, and that squid read that file after the file's own time). One that does not
+    refuses the job (`egress-lists-unenforced`); one that did not answer is retried as infrastructure. A worker beside a proxy from
+    before this release opens nothing it did not open, records nothing and says so. The proof is the file's time and no more: a
+    copy that keeps an old one is not noticed.
+  - **A blocklist that cannot be read stops no job that has no list of its own**, and is said by doctor as a failure and by the
+    console's Overview as one to fix. A job whose own project or automation has a list does not start there.
+  - **New rules beside a helper from before them** refuse every request, so every job is refused before it spends
+    (`egress-helper-outdated`). It is looked for only where the deployment folder's helper is an older one.
   - **Refusals are recorded.** Each host's worker reads its proxies' refusal log every ten seconds while jobs run, ties a
-    line to the one job that had that address, takes every secret of every job that had it out of the host name BEFORE the
-    name is stored or logged, and counts it by host, project, automation and reason for seven days
+    line to a job, takes every secret of every job known at that address out of the host name BEFORE the name is stored or logged,
+    and counts it by host, project, automation and reason for seven days
     (`INT-EGRESS-REFUSALS-KEY`). A reason is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port` and
     `proxy`; only `unlisted` has an Allow, since no list opens a port.
-  - **Hosts are an operator's to read.** A viewer, `/api/state`, an agent's token and a tool get four numbers.
+  - **A host is stored only when the job is certain and its secrets were at hand.** Certain is: the request began at least one
+    second after the worker saw the proxy at that address for that job, and before that job's end, by clocks held against each
+    other at the read, and no other job fits. Everything else is counted as no job's and its host is neither stored nor logged.
+  - **Hosts are an operator's to read.** A viewer, `/api/state`, an agent's token and a tool get three numbers and whether the
+    proxies record at all, so that a 0 beside a proxy that records nothing is not read as nothing refused.
   - **A person changes a list, always.** `egress-allow`, `egress-block` and `egress-remove` are person-only
     (`REQ-OPERATOR-CONSOLE-ACTIONS`). pi-dispatch proposes a host that three runs of one automation were refused at, and
     does nothing with it.
@@ -15989,3 +15998,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1308, what became of a run's work) | **`REQ-RUN-OUTCOMES` NEW**: which runs are followed, what is kept, its bounds, what `stable` may be said of, and the numbers with what makes each partial. **UNCHANGED, checked**: `REQ-WORK-ITEMS` (its look reads four more facts of the same answer), `REQ-DELEGATED-MERGE` (the gate decides and merges as it did; its tip, merge and verdict are copied), `REQ-ZERO-TOUCH-RATE` (its touches are read), `REQ-CONSOLE-SECURITY` (closed words, counts, times and commits). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`REQ-RUN-OUTCOMES` AMENDED**: `stable` is said of GitHub's merge commits, whose reverts the merged pull request's timeline names, beside the SHA match, which stands; `none` needs a branch that was not there at the start either; a run tried again under one id has no known cost. |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: three levels of lists, a block that wins, refusals recorded with secrets taken out, who reads them, and a job whose lists do not hold refused before it spends. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: three person-only actions, and a member change of a project with lists. **`REQ-CONSOLE-SECURITY` AMENDED**: hosts for operators, counts for everyone else. **UNCHANGED, checked**: `REQ-PRIVATE-ENDPOINTS` (its rules stand before the job's own hosts; a block of the host shuts a granted endpoint too, as a block shuts everything), `REQ-RESIDENT-SERVICES` (a resident has no project list and no automation list; everyone's block holds for it). |
+| 2026-12-23 (#1416, after its review) | **`REQ-EGRESS-ALLOWLIST` AMENDED**: a refused host is stored only where the job is certain by time and its secrets are at hand; the proof covers the helper and squid's last read of the blocklist; a blocklist that cannot be read stops no job without a list and is said loudly; `egress-helper-outdated`. **`REQ-CONSOLE-SECURITY` AMENDED**: `refusedHosts` carries closed words beside its numbers. |

@@ -13505,7 +13505,16 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Why a helper with no regular expression**: it is asked for every request now. The helper of before, asked so, cost 1.9 to 2.0
   ms of CPU a question; this one 24 to 137 microseconds.
 - **Why the worker proves it**: a proxy that was made before the blocklist runs, answers and blocks nothing. So before a job that needs
-  a list is paid for, the worker reads the rules, the log and the blocklist's digest inside the proxy (`egress-held.mjs`).
+  a list is paid for, the worker reads the rules, the log and the blocklist's digest inside the proxy (`egress-held.mjs`), asks the
+  helper one question, and compares the file's time with squid's last read. An edit by hand that nobody reloaded passed the digest alone,
+  while the blocked host answered. squid tells no other way what it holds: its log has each reconfigure to the second.
+- **Why a time ties a refusal, and one known job is no proof**: a network's address is given out again 190 ms after it went (measured), so
+  an address with one job known may still have been another's, of the worker's life before a restart, or a shell's. A name of that other
+  job would have been stored without its secrets taken out. Each doubt therefore costs a host, never a secret: the first second, a clock that
+  was set, the first read of a log. Rejected: taking the log's place at each job's start (one more command a job, and a line
+  squid writes late would still be the next job's).
+- **Why a read is confirmed by the next**: killing the client does not stop the command in the container, so a read that timed out had
+  emptied what nobody received.
 - **Why the refusal log is on a tmpfs, emptied in place**: it holds what jobs typed, so it goes with the container and never to a disk.
   Emptied by `fallocate --punch-hole` it lost no line of 3,750; a truncate lost 88 on Docker and 8 on Podman, and a rename with
   `squid -k rotate` lost none and refused 752 allowed requests on Docker.
@@ -13516,7 +13525,11 @@ What a person answered is kept on the task, handed to its runs as data, and held
   (Podman) of 1,000 new connections and cut no tunnel. One read of the log took 77 ms on Docker and 321 ms on Podman, so it is skipped
   while no job has run since the last one, bounded at eight seconds and never run twice at once.
 - **Not measured**: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8 (`OQ-062`). `podman-conformance` measures the
-  order of the lists and the log on the versions CI has.
+  order of the lists and the log on the versions CI has. Where Docker runs in a machine of its own (a Mac), its clock is held against
+  the worker's at each read; a drift there was not seen in the lab, and is judged by test alone.
+- **Compared** 2026-12-23 with the rules and the helper of before: 432 requests (54 spellings of a host, IPv6 and IPv4 literals, odd characters
+  and last dots among them, on five CONNECT ports and three forwards) with no grant, with endpoints, with one endpoint and with a
+  resident's grant. Each was let through, refused or called malformed alike by both.
 - **Rejected**: a squid per job (its memory, and a second place for the policy); cutting open tunnels on a block (squid closes them all
   or none); a list in job data (a change would not reach what runs, and what waits would carry yesterday's list).
 
@@ -28229,3 +28242,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1308, what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` NEW**: a record beside the run's, looks that wait in a set of their own, what the lab measured of merges and reverts on GitHub and Forgejo, and what is not seen. **`DES-WORK-RECORD-LOOK` AMENDED**, NEW bullet: it reads what the outcome needs, and drops an older record's ETag once. **UNCHANGED, checked**: `DES-DELEGATED-MERGE`, `DES-RUN-HISTORY-FLAT-FILES-NO-DB`, `DES-STORE-VERSION-WHEN-NEEDED` (new keys and a new job kind at a version no release has; four fields an earlier reader passes over). |
 | 2026-12-23 (#1308, the review of what became of a run's work) | **`DES-OUTCOMES-FROM-FORGE-READS` AMENDED**, NEW bullets: GitHub's timeline read beside the SHA, a late look that writes nothing, an older merge that is not copied. The owner's full SHA match is kept as it was; the link GitHub's Revert button leaves is added beside it, for merge commits alone, so `stable` and `reverted` can be said of them. **CORRECTED**: the settled dollars of a run tried again under one id are the last attempt's alone, so its cost is not known. |
 | 2026-12-23 (#1416, refused hosts and the allow and block lists) | **`DES-EGRESS-LISTS-IN-THE-GRANT` NEW**: the lists of a job in its grant file, the question asked so that a broken helper refuses, the proof before spend, the log on a tmpfs, the measurements and what was not measured. **`DES-PRIVATE-ENDPOINT-GRANTS` AMENDED**: what else its file holds, and `queue-size` 1024. **UNCHANGED, checked**: `DES-OPENSHELL-VENUE` (its policy gains the added hosts and loses the blocked ones; a block inside a wildcard cannot be written there and refuses as before, `openshell-egress-untranslatable`), `DES-STORE-VERSION-WHEN-NEEDED`. |
+| 2026-12-23 (#1416, after its review) | **`DES-EGRESS-LISTS-IN-THE-GRANT` AMENDED**: why time ties a refusal, why a read is confirmed by the next, what proves that squid read the blocklist, and the old rules compared with the new over 432 requests and four grants. |

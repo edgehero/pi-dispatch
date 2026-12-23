@@ -3080,7 +3080,7 @@ adversarial passes did.
     Docker, 321 ms on Podman. STILL OPEN, not measured: a real Linux host, SELinux, a Quadlet unit, amd64, Podman 4.9 and 5.8
     (`podman-conformance` checks the order of the lists and the log there, not the time), and what OpenShell refuses.
   - **The refusal log and two workers.** Two workers on one host that share a proxy each take the lines the other has not read
-    yet, and count the other's jobs' refusals without a host. A secret a job cuts into pieces under eight characters, or changes in
+    yet, or both count them, and count the other's jobs' refusals without a host. A secret a job cuts into pieces under eight characters, or changes in
     a way of its own, is not found in a refused name, which only an operator reads. A proxy that is attached again to a running
     job's network has everyone's lists alone until the worker has written that job's file at the new address: a project's
     block does not hold in that moment.
