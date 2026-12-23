@@ -239,7 +239,7 @@ export function createMcpAuthService({ readServers, storeDir, host, fetch = make
 		// Google gives a refresh token only when asked this way, and again only with a fresh consent (its own two parameters).
 		if (url.origin === "https://accounts.google.com") { url.searchParams.set("access_type", "offline"); url.searchParams.set("prompt", "consent"); }
 		// Every channel that shows the link takes at most this much of one; a longer one is said, never silently not shown.
-		if (url.origin !== found.site || url.href.length > 2048) throw authError("mcp-auth-unsupported");
+		if (url.href.length > 2048) throw authError("mcp-auth-unsupported");
 		await interaction.notify({ type: "auth_url", url: url.href });
 		const response = await answerOf({ oauth, authorization: { state, redirectUrl: MCP_SIGN_IN_REDIRECT }, interaction, signal });
 		// RFC 9207: a code issued by another authorization server is never sent to this one.

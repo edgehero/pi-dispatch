@@ -1115,7 +1115,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       shown = key;
       live.hidden = false;
       live.textContent = "";
-      (state.frames || []).forEach(function (f) {
+      (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {
         var kind = f.t;
         if (kind === "link") { var p = el("p"); var a = el("a", mcp ? "Open the sign-in page at " + siteOf(f.url) : "Open the provider's sign-in page", "link"); a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer"; p.appendChild(a); live.appendChild(p); }
         if (kind === "code") { var c = el("p", "Type this code there: "); c.appendChild(el("b", f.code)); live.appendChild(c); }

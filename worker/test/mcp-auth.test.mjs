@@ -172,6 +172,13 @@ test("an entry edited to another address never gets the old one's token", async 
 		assert.deepEqual(await s.auth.snapshot("notes"), { ok: false, reason: "mcp-auth-changed", unavailable: false });
 		assert.equal(s.auth.status()[0].state, "changed");
 	}
+	// Signed in again at the new address: a job that started for the old one asks by its own binding, and gets nothing.
+	s.servers = serversOf({ notes: entry() });
+	const old = (await s.auth.snapshot("notes")).snapshot.binding;
+	s.servers = serversOf({ notes: entry({ signIn: { scopes: ["all"] } }) });
+	await s.auth.login("notes", { interaction: makePerson(s.vendor).interaction });
+	assert.equal((await s.auth.snapshot("notes")).ok, true);
+	assert.deepEqual(await s.auth.snapshot("notes", { binding: old }), { ok: false, reason: "mcp-auth-changed", unavailable: false });
 	s.servers = serversOf({ notes: entry({ signIn: { host: "mac-2" } }) });
 	assert.deepEqual(await s.auth.snapshot("notes"), { ok: false, reason: "mcp-auth-other-host", unavailable: false });
 });
