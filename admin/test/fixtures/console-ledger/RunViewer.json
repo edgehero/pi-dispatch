@@ -3,10 +3,10 @@
   "pr": 5,
   "words": "9ddda2f0011bf2bfca153815abc24d5ca2aaba16f326aef028afa84d659e3046",
   "elements": [
-    {"el":"p-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runProgress","golden":["panels/run-failed-no-reason.viewer"]},
-    {"el":"p-chat","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runChat","golden":["panels/run-failed-no-reason.viewer"]},
+    {"el":"p-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run-ended.mjs#runDid","golden":["panels/run-failed-no-reason.viewer"],"as":"p-wr-did"},
+    {"el":"p-chat","kind":"panel","status":"new","source":"admin/src/console/panels/run-ended.mjs#runDid","golden":["panels/run-failed-no-reason.viewer"],"as":"p-wr-did"},
     {"el":"p-inbox","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runInbox","golden":["panels/run-failed-no-reason.viewer"]},
-    {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-failed-no-reason.viewer"]},
+    {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run-ended.mjs#runEndedProps","golden":["panels/run-failed-no-reason.viewer"],"as":"p-wr-props"},
     {"el":"transcript","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run.mjs#runTranscriptState","golden":["panels/run-failed-no-reason.viewer"],"reason":"A catalogue state of the fixed panel set, or the transcript status panel beside the static browser-owned box; #747 names the production mapping."},
     {"el":"p-viewer","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runViewer","golden":["panels/run-failed-no-reason.viewer"],"reason":"the note a viewer reads about what stays hidden, a panel the console adds to the run page"},
     {"el":"The live run gh-b3d7 as a viewer sees it: status and numbers only, with a plain line where operator-only parts would be.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runSummary"},

@@ -199,8 +199,8 @@ test("the head and the crumbs: the page's title, its section and System above it
   for (const absent of ['class="legacy"', 'id="p-audit', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   // The run detail: its crumbs go back to Runs, and its head names the run.
   const run = (await draw("run")).html;
-  assert.equal(crumbs(run), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span>`);
-  assert.match(run, /<div class="wf-head__lead"><h1>gh-1<\/h1><div class="wf-sub">/);
+  assert.equal(crumbs(run), `<div id="p-wr-crumbs" data-panel><span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span></div>`, "a panel: they change as the run ends");
+  assert.match(run, /<div class="wf-head__lead"><div id="p-wr-title" data-panel><h1>gh-1<\/h1><\/div><div class="wf-sub">/);
   // Issue #1259: Settings' pages go back to Settings, a project's pages to every project, a resident's to Automations.
   for (const name of ["secrets", "connections", "updates", "devices", "audit"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<span>System</span>${sep}<a href="/settings">Settings</a>${sep}<span aria-current="page">`), `${name} returns to Settings`);
   for (const name of ["project", "project-home", "project-runs"]) assert.ok(crumbs((await draw(name)).html).startsWith(`<a href="/projects">Projects</a>${sep}<span aria-current="page">`), `${name} returns to Projects`);
@@ -398,7 +398,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }

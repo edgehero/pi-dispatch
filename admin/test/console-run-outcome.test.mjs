@@ -40,7 +40,10 @@ const count = (text, needle) => text.split(needle).length - 1;
 test("the viewer disclosure precedes the outcome and Workspace, then the run's progress", () => {
   // Issue #917: the Question card sits right under the outcome, which stays the run's own; it draws nothing for a run that
   // touched no question.
-  assert.deepEqual(panelIds("run").slice(0, 5), ["p-viewer", "p-outcome", "p-question", "p-workspace", "p-progress"]);
+  const order = (ids) => panelIds("run").filter((id) => ids.includes(id));
+  assert.deepEqual(order(["p-progress", "p-workspace", "p-question", "p-outcome", "p-viewer"]), ["p-viewer", "p-outcome", "p-question", "p-workspace", "p-progress"]);
+  // Issue #1360: an ended run's own, by the WorkRun card.
+  assert.deepEqual(order(["p-wr-did", "p-workspace", "p-question", "p-wr-outcome", "p-viewer"]).slice(0, 2), ["p-viewer", "p-wr-outcome"]);
 });
 
 test("a refused run: the banner says the outcome word, the catalog's sentence for its why, the next step and the docs link; Progress and Chat draw nothing", async () => {
@@ -151,15 +154,19 @@ test("a run with no record says what it could not read whenever a place is unrea
 
 test("a completed run: its word in the success tone, no reason sentence repeated, and the detail tokens with their catalog sentences", async () => {
   const panels = await panelsOf("operator", { run: { record: COMPLETED, source: "local" } }, COMPLETED.jobId);
-  assert.match(panels.find((p) => p.id === "p-outcome").html, /tone-ok[\s\S]*Completed[\s\S]*The run finished, and its record names no reason to say more/);
-  const session = panels.find((p) => p.id === "p-session").html;
+  // Issue #1360: its word and mark in the head, and an Outcome that says how it ended and no reason there is none for.
+  assert.match(panels.find((p) => p.id === "p-headline").html, /mk--ready[\s\S]*completed in 5m/i);
+  assert.match(panels.find((p) => p.id === "p-wr-outcome").html, /<h2>Outcome<\/h2><span class="wf-card__sub">Completed: finished in 5m/);
+  assert.doesNotMatch(joined(panels), /names no reason/);
+  const session = panels.find((p) => p.id === "p-wr-props").html;
   const plain = (t) => t.replace(/`/g, "").replace(/'/g, "&#39;");
   assert.ok(session.includes(`fresh: ${plain(SESSION_REASON_TEXT.absent.sentence)}`), "fresh (absent) with its sentence");
   assert.ok(session.includes(`refused: ${plain(PLAN_REASON_TEXT["plan-stale"].sentence)}`), "the plan reason with its sentence");
   // A token the catalog does not know is kept raw, and says so.
   const odd = await panelsOf("operator", { run: { record: { ...COMPLETED, session: { resumed: false, reason: "newer-token" }, outcome: "failed", reason: "brand-new-reason" }, source: "local" } }, COMPLETED.jobId);
-  assert.ok(odd.find((p) => p.id === "p-session").html.includes("fresh: no explanation yet"));
-  assert.match(odd.find((p) => p.id === "p-outcome").html, /tone-failed[\s\S]*Failed[\s\S]*brand-new-reason, no explanation yet/);
+  assert.ok(odd.find((p) => p.id === "p-wr-props").html.includes("fresh: no explanation yet"));
+  assert.match(odd.find((p) => p.id === "p-headline").html, /mk--fix[\s\S]*failed in 5m/i);
+  assert.match(odd.find((p) => p.id === "p-wr-outcome").html, /Failed: finished in 5m[\s\S]*brand-new-reason, no explanation yet/);
 });
 
 test("a parked run: the banner's next step offers the console only where the Chat panel takes the answer (review)", async () => {

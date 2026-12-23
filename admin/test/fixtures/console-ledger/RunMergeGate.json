@@ -28,9 +28,10 @@
   },
   {
    "el": "p-run",
+   "as": "p-wr-props",
    "kind": "panel",
    "status": "real",
-   "source": "admin/src/console/panels/run.mjs#runSummary",
+   "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
    "golden": [
     "panels/run-merge-gate-would.operator"
    ]

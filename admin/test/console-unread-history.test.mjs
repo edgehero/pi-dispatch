@@ -149,13 +149,13 @@ test("the run page says an incomplete child search was incomplete, and \"No chil
     const data = { ...finished, run: { record: rec, source: "local" } };
     const unread = await runPage({ ...data, childrenSearched: 0, childrenIncomplete: true });
     assert.match(unread, /The search for child runs was incomplete/);
-    assert.ok(!unread.includes(none) && !unread.includes("No parent or child runs"), "nothing said of runs that were not read");
+    assert.ok(!unread.includes(none) && !unread.includes("no parent, no child"), "nothing said of runs that were not read");
     const read = await runPage({ ...data, childrenSearched: 50, childrenIncomplete: false });
     assert.match(read, /No child run among the 50 newest runs\./);
     assert.ok(!read.includes("incomplete"));
   }
-  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" }, childrenSearched: 0, childrenIncomplete: true }), /No parent run; child runs not known/);
-  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /No parent or child runs/);
+  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" }, childrenSearched: 0, childrenIncomplete: true }), /Related runs child runs not known/);
+  assert.match(await runPage({ ...finished, run: { record: record(), source: "local" } }), /Related runs no parent, no child/);
   // Children this host holds are listed, and the note says there may be more.
   const some = await runPage({ ...finished, run: { record: record({ parentJobId: "gh-0" }), source: "local" }, children: [{ jobId: "gh-kid", outcome: "completed", reason: null, startedAt: null }], childrenSearched: 100, childrenIncomplete: true });
   assert.match(some, /gh-kid .*there may be more than these/);

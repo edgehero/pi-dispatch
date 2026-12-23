@@ -7,8 +7,8 @@ import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { recordAnswered } from "../needs-you.mjs";
 import { returnedHtml, todoDayText, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
-import { LOADED_WORDS, loadedFold, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
-import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
+import { outcomeBanner, outcomeNote } from "../../loaded-words.mjs";
+import { stateLine } from "./loaded-parts.mjs";
 /**
  * The run page's panels (the outcome banner, progress, inbox, chat and the record's panels), split out of
  * `../panels.mjs` (issue #737), which re-exports what this module exports. The rules every panel keeps (one pure,
@@ -17,9 +17,8 @@ import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loade
  */
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
-import { UNATTRIBUTED_BACKEND, servesOf, SERVES, declarationOf, BACKENDS } from "@edgehero/pi-dispatch/backends";
-import { VENUE_MAY_NOT_STREAM, liveAbsentCause, progressAbsentText, sandboxShellRefusal, isProgressSnapshot, progressStaleFor, recordRecovery, openshellCountsText, openshellHostsText, recordOpenshell, recordPrivateEndpoints, privateEndpointsText, RUN_RECORD_UNREAD, runPlaces, runPlacesText, SERVES_TEXT, CUSTODY_TEXT, venueCustody, transcriptAbsentText, forgeBaseLinkOf, forgeLinkOf } from "../../read-model.mjs";
-import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
+import { UNATTRIBUTED_BACKEND, declarationOf } from "@edgehero/pi-dispatch/backends";
+import { progressAbsentText, sandboxShellRefusal, isProgressSnapshot, progressStaleFor, recordRecovery, RUN_RECORD_UNREAD, runPlaces, runPlacesText, transcriptAbsentText, forgeLinkOf } from "../../read-model.mjs";
 import { RECOVERY_CAP, RECOVERY_TTL_MS, RECOVERY_MAX_WAIT_MS } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { WORK_LOOK_WORDS, WORK_NEWER, WORK_RUNS_HEADING, WORK_SUB, WORK_TITLE, WORK_UNREAD, workChecksText, workLookState, workMergeText, workPullRequestText, workReviewText, workItemOfRun, workRunText, workSpentTail } from "../../work-view.mjs";
@@ -28,13 +27,10 @@ import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { hrefTo } from "./overview.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
-import { sessionSavedOf } from "../run-api.mjs";
-import { NO_EXPLANATION, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
+import { VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason } from "../../words.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { rerunRefusalOf } from "../../job-actions.mjs";
-import { fromNewerRelease, NEWER_RECORD_SENTENCE } from "../../newer-release.mjs";
-import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { cronRunOf, isSchedulerJobId } from "@edgehero/pi-dispatch/bullmq-internals";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
@@ -43,16 +39,16 @@ import * as ui from "../kit.mjs";
 import { REVIEW_WORDS, findingsCount, foundBody, rejectionWent, reviewOfAutomation, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
-import { lineUnread, cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
+import { lineUnread, cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, staleText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
 import { followUpAsksEnd } from "../../follow-up-words.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
-import { titled, facts, factsOne, recordOf, kindLabel, command, runningWithoutRecord, refusedBeforeStart, nestedText, NO_REASON_TEXT, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText, stepDuration, callWords, recordSteps, possibleCalls, recordProgressBody, phaseBody, SANDBOX_KEPT_TEXT, COUNCIL_VOTES, councilHrefOf, councilLink } from "./run-parts.mjs";
-import { recoveryRows, recordSummary, skillsUsedRow, failedCallsKept } from "./run-ended.mjs";
-export { refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText } from "./run-parts.mjs";
-export { roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit } from "./run-ended.mjs";
+import { titled, facts, factsOne, recordOf, fixActions, queuedChildrenHtml, reasonHtml, command, runningWithoutRecord, refusedBeforeStart, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, stepDuration, callWords, recordSteps, possibleCalls, recordProgressBody, phaseBody, COUNCIL_VOTES, councilHrefOf, councilLink, runEnded, workPull } from "./run-parts.mjs";
+import { endedProgress, endedTranscriptLine, failedCallsKept, runEndedHeadline, recordSummary, recoveryRows, sandboxPairs, terminalChat } from "./run-ended.mjs";
+export { refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText } from "./run-parts.mjs";
+export { roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit, runLoaded, runCould, runDid, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle } from "./run-ended.mjs";
 
 // ---- run detail ------------------------------------------------------------------------------------------------------
 
@@ -176,7 +172,6 @@ export function runOutcome(view) {
     const wait = queuedWaitHtml(view);
     return ui.banner({ status: "idle", title: text, ...(wait === null ? {} : { body: wait, block: true }) });
   }
-  if (fromNewerRelease(r)) return newerOutcome(r);
   const token = recordReason(r);
   const w = outcomeWord(r.outcome, token);
   const recovering = token === "recovery-enqueued" && [view.data?.chat?.activeJobId, view.data?.chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId);
@@ -188,51 +183,15 @@ export function runOutcome(view) {
   const where = r.host ? ` on ${r.host}${String(r.backend).startsWith("openshell") ? ", in an OpenShell sandbox" : ""}` : "";
   const duration = Number.isFinite(started) && Number.isFinite(ended) ? `: finished in ${ageText(ended - started)}${where}` : where;
   const said = token ? explainReason(token, { why: r.why }) : null;
-  const reason = said?.known ? ui.withCode(said.sentence) : token ? html`${bannerCut(token)}, ${NO_EXPLANATION}.` : html`${NO_REASON_TEXT[w.word] ?? NO_REASON_TEXT.failed}${w.word === "failed" ? view.role === "operator" ? " The Fleet page's failed list may say more." : " Failure reasons are shown to operators only." : ""}`;
+  const reason = reasonHtml(view, { token, said, word: w.word });
   const next = said?.known ? html`<p><strong>What to do:</strong> ${ui.withCode(token === "awaiting-input" && isTodo(view.data?.question?.question) ? TODO_RUN_NEXT : token === "awaiting-input" && answerRefusedHere(view) ? AWAITING_INPUT_ELSEWHERE : said.next)}</p>${docsHref(said.anchor) ? ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" }) : null}` : null;
   const href = forgeLinkOf(r, view.env);
   const recoveryId = view.data?.chat?.activeJobId ?? view.data?.chat?.queuedJobId;
   const recoveryActions = recovering ? html`${typeof recoveryId === "string" && RUN_ID_RE.test(recoveryId) ? ui.btn({ href: `/run?id=${encodeURIComponent(recoveryId)}`, label: "Open recovery run", kind: "primary", icon: "running" }) : null}${view.data?.siblings?.map((s) => ui.btn({ href: `/run?id=${encodeURIComponent(s.jobId)}`, label: "Open sibling replica", kind: "sm", icon: "runs" }))}` : null;
-  const fixLink = r.outcome === "policy" && !["awaiting-input", "awaiting-approval"].includes(token) && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `${hrefOf("config")}?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: "sm", icon: "config" }) : null;
-  const here = typeof view.data?.selfHost === "string" && view.data.selfHost !== "" && r.host === view.data.selfHost;
-  const reasonFix = token && here && canAct(view) && Object.hasOwn(REASON_FIXES, token) ? REASON_FIXES[token] : null;
-  // Issue #1293: a run refused because its host's egress proxy was stopped gets Start the proxy on that host, the host's own
-  // worker starting it after its checks (the host request `egress-start`); the catalog's "What to do" above stays word for word.
-  const proxyStart = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "running", argv: ["pi-dispatch", "up"], cls: "card__sub" }) : null;
   // Issue #1240: what a council made is its votes. It opened no pull request, so none is said to wait for a merge.
   const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
-  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : votes !== null ? votes : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.purpose !== "council" && r.outcome === "completed" && ownTaskOf(r) === null && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}${fixLink}`;
-  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${(view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0 ? html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>` : null}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href && r.purpose !== "council" ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
-}
-
-/**
- * The banner for a record a NEWER pi-dispatch wrote (issue #761): its outcome and times, which keep their meaning in
- * every release, and the one sentence that says why the page shows nothing else. No reason, no next step and no action:
- * each reads a field past the stable core, which this record reaches the page without.
- */
-function newerOutcome(r) {
-  const w = outcomeWord(r.outcome, null);
-  const started = msOf(r.startedAt), ended = msOf(r.endedAt);
-  const where = r.host ? ` on ${r.host}` : "";
-  const duration = Number.isFinite(started) && Number.isFinite(ended) ? `: finished in ${ageText(ended - started)}${where}` : where;
-  return ui.banner({ block: true, status: w.status, title: `${capitalised(w.known ? w.word : bannerCut(r.outcome))}${duration}`, body: html`<p>${NEWER_RECORD_SENTENCE}.</p>` });
-}
-
-/** The "Run" card for a record a newer pi-dispatch wrote (issue #761): its stable core alone, each field by name. */
-function newerSummary(r, source, now) {
-  const started = msOf(r.startedAt), ended = msOf(r.endedAt);
-  return titled("Run", facts([
-    ["Job", html`<span class="mono">${cell(r.jobId)}</span>`],
-    ["Outcome", outcomeText(r)],
-    ["Attempt", cell(r.attempt)],
-    [kindLabel(r.kind), cell(r.kind)],
-    ["Project", cell(r.project)],
-    ["Host", cell(r.host)],
-    ["Started", clockHtml(started, now)],
-    ["Ended", clockHtml(ended, now)],
-    ["Took", Number.isFinite(started) && Number.isFinite(ended) ? ageText(ended - started) : "-"],
-    ["Read from", source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history"],
-  ]));
+  const actions = view.role !== "operator" ? null : recovering ? recoveryActions : fixActions(r, view, { token, lacked, after: html`${refusedBeforeStart(r) ? ui.btn({ href: "/fleet", label: "Open Fleet", kind: "primary", icon: "fleet" }) : votes !== null ? votes : href ? ui.outLink({ href, label: "Open target on the forge", btn: "primary" }) : null}${r.purpose !== "council" && r.outcome === "completed" && ownTaskOf(r) === null && !["awaiting-input", "awaiting-approval"].includes(token) ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null}${rerunLine(r, view)}` });
+  return ui.banner({ block: true, status: recovering ? "running" : note !== null ? "attention" : w.status, title: `${word}${refusedBeforeStart(r) ? "" : duration}`, body: html`${startedNowHtml(r, view)}${lacked === null || token ? html`<p>${reason}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}${next}${queuedChildrenHtml(r, view)}${refusedBeforeStart(r) ? html`<p>Nothing was spent.</p>` : href && r.purpose !== "council" ? html`<p>Merges are never automatic: a person merges the pull request on the forge.</p>` : null}`, actions });
 }
 
 // ---- run progress (issue #644) ---------------------------------------------------------------------------------------
@@ -316,24 +275,8 @@ export function runProgress(view) {
     return titled(title, html`<p class="note">An earlier attempt of this run ended (${outcome}); this is the attempt after it.</p>${liveProgressBody(live, { ...view, data: { ...view.data, run: null } })}`);
   }
   if (record) {
-    const body = recordProgressBody(record, view.data?.possibleCalls ?? null);
-    // Both bounds: a key that started before this record's attempt did is an EARLIER attempt's (attempt 2 refused before
-    // its container leaves attempt 1's ended key in place), and its phase names are not this record's. An unreadable
-    // start pairs with nothing, as an unreadable end does.
-    const recordStart = typeof record.startedAt === "string" ? Date.parse(record.startedAt) : Number.NaN;
-    const same = live && live.ended && Number.isFinite(recordEnd) && Number.isFinite(recordStart) && live.startedAt >= recordStart && live.startedAt <= recordEnd;
-    // Issue #1355: the record holds the declared steps itself, for every role, so the key adds them no second time: its
-    // phases for a run that reported those, and for one that reported steps pi's notes, which the record never holds.
-    const keyed = same && view.role === "operator";
-    const stepped = live?.skillSteps?.reported === true;
-    const steps = recordSteps(record, keyed && stepped ? live.stepNotes : null);
-    const names = keyed && !stepped && live.phases.length > 0 ? html`<h3>Phases</h3>${phaseBody({ ...live, skillSteps: null }, true)}` : null;
-    // Issue #712: a record that names its live skip says it; one on a venue that does not always stream adds that cause.
-    if (body === null && names === null) {
-      const cause = liveAbsentCause(record);
-      const why = cause?.skipped ? `it had no live transcript to read it from: ${cause.skipped}` : cause?.venue ? `an older worker, run progress off on its host, ${VENUE_MAY_NOT_STREAM}` : "an older worker, or run progress off on its host";
-      return titled(title, html`<p class="note">This run's record holds no progress (${why}).</p>${steps}${possibleCalls(view)}`);
-    }
+    const { body, steps, names, why } = endedProgress(view);
+    if (body === null && names === null) return titled(title, html`<p class="note">This run's record holds no progress (${why}).</p>${steps}${possibleCalls(view)}`);
     return titled(title, html`${body ?? html`<p class="note">This run's record holds no progress.</p>`}${steps}${names}${possibleCalls(view)}`);
   }
   if (live) return ui.card({ title, end: !live.ended && progressStaleFor(live, view.now) === null ? ui.chip("live", { status: "running", icon: "running" }) : null, body: liveProgressBody(live, view) });
@@ -513,11 +456,8 @@ export function runChat(view) {
     const request = requestOfRun(view.data);
     return request === null ? titled(title, html`${status}<p class="note">What it waits for could not be read here. Reload the page, or answer on its issue.</p>`) : runRequestHtml(view, request);
   }
-  // fork: whether the record names a session the host-local fork can find, said before the command is offered.
-  const kept = sessionSavedOf(record);
-  const why = !kept ? record?.session?.reason ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
-  if (why !== null) return titled(title, html`${status}<p class="note">${why}</p>`);
-  return titled(title, html`${status}<p class="note">Continue it in your own pi, as a fork of its session, on a host that holds the session store (PI_SESSIONS_DIR): its command is below. The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${terminal(jobId)}`);
+  const fork = terminalChat(view, chat, record, jobId);
+  return titled(title, html`${status}${fork.why !== null ? html`<p class="note">${fork.why}</p>` : fork.body}`);
 }
 
 /**
@@ -794,6 +734,7 @@ export function timecode(ms) {
 
 /** The title's changing line also carries its status and the active run's destructive preview. */
 export function runHeadline(view) {
+  if (runEnded(view)) return runEndedHeadline(view);
   const r = recordOf(view), a = view.data?.activeRun;
   const chat = view.data?.chat;
   const recovering = r?.reason === "recovery-enqueued" && (chat?.activeJobId || chat?.queuedJobId);
@@ -806,41 +747,12 @@ export function runHeadline(view) {
 
 export function runSummary(view) {
   if (recordOf(view)) {
-    if (fromNewerRelease(recordOf(view))) return newerSummary(recordOf(view), view.data?.run?.source, view.now);
     if (refusedBeforeStart(recordOf(view))) return titled("Run", facts([["Job", recordOf(view).jobId], ["Target", targetLink(recordOf(view), view.env)], ["Project", recordOf(view).project], ["Council", councilLink(recordOf(view))], ["Host", recordOf(view).host], [VENUE_LABEL, recordOf(view).backend]]));
     return recordSummary(view);
   }
   const a = view.data?.activeRun;
   if (!a) return html``;
   return titled("Run", facts([["Target", targetLink(a, view.env)], ["Project", a.project], ["Flow", a.flow], ["Host", a.host], [VENUE_LABEL, a.backend], ["Provider and model", [a.provider, a.model].filter(Boolean).join(" / ")], ["Queue", a.queue], ["Queued", clockHtml(msOf(a.queuedAt), view.now)], ["Started", clockHtml(msOf(a.startedAt), view.now)]]));
-}
-
-/**
- * The Loaded card (issue #800, the RunLoaded and LoadedStates cards): what the job had when it started, from its record, one
- * line per kind with the details folded. Its top line says whether everything the trigger asks for loaded, or names what
- * did not, with a way to where each thing is fixed. Both roles read the same words, names, versions, counts and states and
- * never content; a viewer has no button. A running job's line says when the card arrives: the record is written from the
- * exit line, and a live card would need the worker to trust a second line during the run. An agent's page draws no card: its copy
- * of the record has no `loaded`, by rule (`agentReadProjection`), and a card over that copy would say "an older release wrote this".
- */
-export function runLoaded(view) {
-  if (view.role === "agent") return html``;
-  const r = recordOf(view);
-  if (!r && !runningWithoutRecord(view)) return html``;
-  const v = r ? loadedVerdict(r, view.data?.hostLoads ?? null, { jobState: view.data?.chat?.jobState ?? null }) : runningVerdict(view.data?.activeRun?.triggerIndex);
-  const operator = view.role === "operator";
-  const repositoryHref = r ? forgeBaseLinkOf(r, view.env) : null;
-  const fix = (entry) => (operator ? entry.fixes.map((one) => fixButton(one, { repositoryHref })) : null);
-  // A problem and a chosen line draw their icon and tone; the quiet ones (no record, nothing loaded) are one muted line, as on the card.
-  const line = (entry, lead = null) => html`${lead === null ? null : html`${lead} `}${entry.bold ? html`<b>${entry.bold}</b> ` : null}${entry.rest}${(entry.then ?? []).map((part) => html` <b>${part.bold}</b> ${part.rest}`)}`;
-  const top = v.tone === "idle" ? html`<span class="muted">${line(v)}</span>` : stateLine(v.tone, v.icon, line(v, v.lead));
-  const small = v.small.map((text) => html`<small>${text}</small>`);
-  const also = v.also.map((entry) => html`<p class="ld-top">${stateLine(entry.tone, entry.icon, line(entry))} ${fix(entry)}</p>`);
-  const used = operator && r && !refusedBeforeStart(r) ? skillsUsedRow(view.data?.toolLog, r.flow) : null;
-  const rows = r ? [...loadedRows(r), ...(used ? [used] : [])] : [];
-  const fold = r ? loadedFold(r) : [];
-  const folded = fold.length === 0 ? null : html`<details class="ld-more"><summary>${LOADED_WORDS.fold}</summary><div class="tbl-wrap"><table class="tbl tbl--stack ld-fold"><caption class="sr">What ${r.jobId} loaded</caption><thead><tr><th scope="col">Kind</th><th scope="col">Name or count</th><th scope="col">Version</th><th scope="col">From</th></tr></thead><tbody>${fold.map((row) => html`<tr><td>${row.kind}</td><td class="ld-fold__n">${wordsHtml(row.name)}</td><td${row.version ? html` data-l="Version"` : null}>${row.version}</td><td class="wide">${wordsHtml(row.from, { repositoryHref })}</td></tr>`)}</tbody></table></div></details>`;
-  return ui.card({ title: LOADED_WORDS.title, sub: LOADED_WORDS.sub, body: html`<p class="ld-top">${top} ${fix(v)}${small}</p>${also}${rows.length > 0 ? loadedList(rows) : null}${folded}${fold.length > 0 ? loadedFoot(LOADED_WORDS.foot) : null}` });
 }
 
 export function runRecord(view) {
@@ -853,6 +765,7 @@ export function runRest(view) {
 
 export function runTranscriptState(view) {
   if (refusedBeforeStart(recordOf(view))) return html``;
+  if (runEnded(view)) return endedTranscriptLine(view);
   const meta = view.data?.transcript;
   const r = recordOf(view);
   const state = meta?.exists ? meta.ended ? `Ended (${outcomeWord(r?.outcome ?? meta.outcome, recordReason(r)).word ?? r?.outcome ?? meta.outcome ?? "unknown"}); kept 24 hours after the end.` : `Streamed from ${r?.host ?? view.data?.activeRun?.host ?? "the worker"} as it happens.` : meta?.unreachable ? TRANSCRIPT_UNREAD_TEXT : r ? transcriptAbsentText(r) : "Waiting for the run's live transcript. It attaches here when it starts.";
@@ -881,12 +794,8 @@ export function runSandbox(view) {
   // A job at work that has published no venue yet: absent, which is not a read that failed (issue #988).
   if (!record && !r.backend) return titled("Sandbox", html`<p>This running job has not published its venue yet. Its host's default is not known here.</p>`);
   const venue = r.backend ?? UNATTRIBUTED_BACKEND;
-  const serves = servesOf(venue), custody = venueCustody(venue);
-  const check = view.data?.sandboxCheck;
-  const o = recordOpenshell(r);
-  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${exactTimeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : "Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there or the run's trigger keeps no sandbox. This console cannot read another host's workspaces; the CLI on that host decides.";
   const siblings = Array.isArray(view.data?.siblings) ? view.data.siblings : [];
-  return titled(`Sandbox: ${venue}${r.host ? ` on ${r.host}` : ""}`, html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${factsOne([...(serves ? SERVES.map((key) => [key === "liveTranscript" ? "Live transcript" : key === "sandboxShell" ? "Sandbox shell" : capitalised(key), SERVES_TEXT[key]?.[serves[key]]]) : [[VENUE_LABEL, "This console does not know this venue yet."]]), [VENUE_LABEL, BACKENDS[venue]?.describe ?? "This console does not know this venue yet."], ["Who holds the credentials", custody ? CUSTODY_TEXT[custody] : "unknown"], ["Sandbox policy", o ? openshellCountsText(o) : null], ["Rule hosts", o ? o.ruleHostCount === 0 ? openshellHostsText(o) : html`${o.ruleHostCount} rule hosts: ${o.ruleHosts.map((name) => ui.chip(name))}${o.ruleHostCount > o.ruleHosts.length ? ` and ${o.ruleHostCount - o.ruleHosts.length} more` : ""}` : null], ["Private endpoints", (() => { const p = recordPrivateEndpoints(r); return p ? privateEndpointsText(p) : null; })()], ["Workspace", workspace], ["Replica", Number.isInteger(r.replica) ? `replica ${r.replica} of ${r.replicas}: each replica is its own sandbox, racing the others on the same event` : null]])}${siblings.length ? html`<p>Sibling replicas: ${siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}</p>` : null}`);
+  return titled(`Sandbox: ${venue}${r.host ? ` on ${r.host}` : ""}`, html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${factsOne(sandboxPairs(r, view))}${siblings.length ? html`<p>Sibling replicas: ${siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `)}</p>` : null}`);
 }
 
 export function runTail(view) {
@@ -1066,11 +975,10 @@ export function runWork(view) {
  */
 export function workBody(r, view, { runId = null, heading = null, now = null, asked = false } = {}) {
   const when = (ms) => timeHtml(ms, now);
-  const item = typeof r.item === "string" ? /^([a-z]+):(.+)([#!])([0-9]+)$/.exec(r.item) : null;
-  const sep = item !== null && (item[1] === "gitlab" || item[1] === "azure") ? "!" : "#";
-  // A record on a pull request is its own pull request, also before the first look says where it stands.
-  const pr = r.pr ?? (r.type === "pull_request" && item !== null ? { number: Number(item[4]), state: null, ours: null } : null);
-  const prHref = pr !== null && item !== null ? forgeLinkOf({ kind: item[1], target: `${item[2]}${sep}${pr.number}` }, view.data?.env ?? view.env ?? {}) : null;
+  const pull = workPull(r, view);
+  const pr = pull?.pr ?? null;
+  const label = pull?.label ?? null;
+  const prHref = pull?.href ?? null;
   const checks = pr !== null && pr.state === "open" ? workChecksText(r.checks) : null;
   const merges = pr !== null && pr.state !== null ? workMergeText(r) : null;
   // A task pi-dispatch keeps itself has no pull request and no look (issue #1358): its change is on its own page.
@@ -1078,7 +986,6 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
   const look = own ? null : workLookState(r);
   // Oldest first, as the card lists them: the first run, then what followed it.
   const runs = (Array.isArray(r.runs) ? [...r.runs] : []).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
-  const label = pr === null ? null : `${sep}${pr.number}`;
   const rows = [
     // Its own page on its forge opens apart (`outLink`): the forge gets no handle on this window and no Referer.
     ["Pull request", own ? null : pr === null ? (asked ? "none yet: pi asked before it pushed" : "none yet") : html`${prHref ? ui.outLink({ href: prHref, label }) : label} ${pr.state === null ? WORK_LOOK_WORDS.never.replace(/\.$/, "").toLowerCase() : workPullRequestText(pr)}`],

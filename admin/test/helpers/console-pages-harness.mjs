@@ -970,14 +970,14 @@ export function assertClean(key, html) {
 /**
  * Each panel `pagePanels` returns is exactly the inner HTML of its element in the page: a screen's `<section>`, or one
  * of the frame's panels (`SHELL_PANEL_IDS`, issue #737), a `<span>`: the Parked count in the navigation, the headline
- * under the title; or a title bar's own (issue #1357: a task's Open on its forge and Message pi), a `<div>`.
+ * under the title; or a title bar's own (issue #1357: a task's Open on its forge and Message pi; issue #1360: a run's crumbs, title and buttons), a `<div>`.
  */
 export function assertPanelsMatch(key, page) {
   assert.ok(page.panels.length > 0, `${key} has panels`);
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

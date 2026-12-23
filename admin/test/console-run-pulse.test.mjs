@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { BACKEND_NAMES, servesOf, SERVES } from "@edgehero/pi-dispatch/backends";
 import { SERVES_TEXT, CUSTODY_TEXT, venueCustody } from "../src/read-model.mjs";
 import { phases, noProgress } from "../src/console/kit.mjs";
-import { runChat, runSummary, runSandbox, runTranscriptState, runHeadline, runRest, runTail, runSecrets, runModels, runResources, runCostPanel } from "../src/console/panels/run.mjs";
+import { runChat, runSummary, runSandbox, runDid, runTranscriptState, runHeadline, runRest, runTail, runSecrets, runModels, runResources, runCostPanel } from "../src/console/panels/run.mjs";
 import { pagePanels, renderPage, loadPageData } from "../src/console/pages.mjs";
 import { withoutShellSearch } from "./helpers/shell-search.mjs";
 
@@ -72,9 +72,9 @@ test("run page has one fixed panel set and static transcript inside the page gri
   const ctx = { query: { id }, session: { name: "ops", role: "operator" }, data };
   const got = await renderPage("run", ctx);
   assert.doesNotMatch(String(got.html), /class="legacy"/);
-  assert.match(String(got.html), /<h1>repeat:/);
-  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><div id="transcript"/);
-  assert.match(String(got.html), /class="cols"/);
+  assert.match(String(got.html), /<span aria-current="page">Attempt repeat:/);
+  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><details id="transcript"/);
+  assert.match(String(got.html), /class="wf-cols wf-cols--task"/);
   const panels = await pagePanels("run", ctx);
   assert.ok(panels.some((p) => p.id === "p-headline"));
   assert.ok(panels.every((p) => !p.html.includes('id="transcript"')));
@@ -113,8 +113,8 @@ test("a refusal keeps the static transcript outside swaps but its empty state pa
   const panels = await pagePanels("run", ctx);
   assert.equal(panels.find((p) => p.id === "p-transcript").html, "");
   const page = String((await renderPage("run", ctx)).html);
-  assert.match(page, /<section id="p-transcript" data-panel><\/section><div id="transcript"/);
-  assert.match(RUN_CSS, /#p-transcript:empty \+ #transcript \{ display: none; \}/);
+  assert.match(page, /<section id="p-transcript" data-panel><\/section><details id="transcript"/);
+  assert.match(RUN_CSS, /#p-transcript:empty \+ #transcript, #p-transcript:has\(\[data-tx-none\]\) \+ #transcript \{ display: none; \}/);
 });
 
 test("run outcome actions get a full wrapping row so a refused re-run explanation cannot widen a phone", async () => {
@@ -126,10 +126,10 @@ test("run outcome actions get a full wrapping row so a refused re-run explanatio
 test("the parked question leads the main column while live steering stays in the side column", async () => {
   const ctx = (mode) => ({ session: { role: "operator" }, query: { id: "gh-pulse" }, data: { now: AT, run: { record: record({ reason: mode === "reply" ? "awaiting-input" : null }) }, chat: { state: mode === "reply" ? "parked" : "active", mode, jobState: "active" }, transcript: { exists: true } } });
   const parked = String((await renderPage("run", ctx("reply"))).html);
-  assert.match(parked, /class="stack run-main"><section id="p-chat" data-panel>/);
+  assert.match(parked, /class="wf-stack run-main"><section id="p-chat" data-panel>/);
   assert.equal((parked.match(/id="p-chat"/g) ?? []).length, 1);
   const live = String((await renderPage("run", ctx("live"))).html);
-  assert.match(live, /class="stack run-side"><section id="p-chat" data-panel>/);
+  assert.match(live, /class="wf-stack run-side">(?:<section id="[a-z-]+" data-panel><\/section>)*<section id="p-chat" data-panel><./);
 });
 
 
@@ -147,18 +147,26 @@ test("#1201: once the transcript is gone an operator's page lists the failed too
   const rec = { jobId: "gh-1201", outcome: "failed", host: "mini", startedAt: "2026-12-03T10:00:00.000Z", endedAt: "2026-12-03T10:05:00.000Z" };
   const toolLog = { failed: 12, calls: [{ tool: "bash", line: "npm test <b>x</b>", error: "FAIL\n<script>alert(1)</script>", at: Date.UTC(2026, 11, 3, 10, 4) }, { tool: "?", line: null, error: null, at: null }] };
   const view = (role, transcript) => ({ role, query: { id: "gh-1201" }, data: { run: { record: rec }, transcript, toolLog: role === "operator" ? toolLog : undefined } });
-  const gone = String(runTranscriptState(view("operator", { exists: false })));
+  // Issue #1360: an ended run's stand in What pi did, folded, whether its transcript is still there or not.
+  const gone = String(runDid(view("operator", { exists: false })));
   assert.match(gone, /<b>Failed tool calls\.<\/b> Kept with the run after its transcript: the last 2 of 12\./);
   assert.match(gone, /<p class="tx__line">npm test &lt;b&gt;x&lt;\/b&gt;<\/p>/);
   assert.match(gone, /<pre>FAIL\n&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/pre>/);
   assert.match(gone, /Its error was not kept\./);
   assert.doesNotMatch(gone, /<script>/);
-  assert.doesNotMatch(String(runTranscriptState(view("operator", { exists: true, ended: true }))), /Failed tool calls/, "while the stream lives, the transcript says it");
-  assert.doesNotMatch(String(runTranscriptState(view("viewer", { exists: false }))), /Failed tool calls|npm test/);
+  assert.match(String(runDid(view("operator", { exists: true, ended: true }))), /the last 2 of 12\./);
+  assert.doesNotMatch(String(runTranscriptState(view("operator", { exists: true, ended: true }))), /Failed tool calls/, "said once");
+  assert.doesNotMatch(`${runDid(view("viewer", { exists: false }))}${runTranscriptState(view("viewer", { exists: false }))}`, /the last 2|npm test/);
   const unread = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { unreachable: true } } };
-  assert.match(String(runTranscriptState(unread)), /Its failed tool calls could not be read\./);
+  assert.match(String(runDid(unread)), /Its failed tool calls could not be read\./);
   const none = { role: "operator", query: { id: "gh-1201" }, data: { run: { record: rec }, transcript: { exists: false }, toolLog: { absent: true } } };
-  assert.doesNotMatch(String(runTranscriptState(none)), /failed tool calls/i);
+  assert.doesNotMatch(String(runDid(none)), /Kept with the run|could not be read/i);
+  // A run that asked keeps the page of a run at work, whose transcript line lists them once the stream is gone.
+  const asked = view("operator", { exists: false });
+  asked.data.run = { record: { ...rec, outcome: "completed", reason: "awaiting-input" } };
+  assert.match(String(runTranscriptState(asked)), /Kept with the run after its transcript: the last 2 of 12\./);
+  asked.data.transcript = { exists: true, ended: true };
+  assert.doesNotMatch(String(runTranscriptState(asked)), /Failed tool calls/, "while the stream lives, the transcript says it");
 });
 
 test("#1201: the run page reads the tool log for an operator alone; a viewer's and an agent's page data never hold it", async () => {

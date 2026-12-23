@@ -231,7 +231,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // Issue #643: the live transcript section, outside every panel. The fixture's run has ended and Valkey holds no
   // stream for it, so the operator reads why and nothing is opened; a viewer reads that transcripts are operators'.
   // #747: the browser-owned transcript is in the main grid and never inside a swapped panel.
-  assert.match(first["run.operator"].html, /<div id="transcript" class="run-transcript"><div class="card">/);
+  assert.match(first["run.operator"].html, /<details id="transcript" class="wf-fold run-transcript" open><summary>[\s\S]*?<\/summary><div class="card">/);
   assert.match(first["run.operator"].html, /data-transcript data-job="gh-2f6a"/);
   assert.match(first["run.operator"].html, /<span>pi-dispatch<\/span> <span>sandbox<\/span> <span>gh-2f6a<\/span>/);
   assert.match(first["run.viewer"].html, /Transcripts are shown to operators only/);
@@ -949,7 +949,7 @@ test("renderPage answers 503 for a run no place shows while the other places wer
   assert.match(html, /Read-only console<\/span>/);
   assert.match(html, /<body data-page="run"(?: data-now="\d+")? data-live="run" data-query="id=gh-404">/, "the run detail is live (issue #644: its progress panel moves)");
   for (const { id, html: inner } of await pagePanels("run", ctx)) {
-    const tag = id === "p-nav-projects" ? "div" : SHELL_PANEL_IDS.includes(id) ? "span" : "section";
+    const tag = ["p-nav-projects", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : SHELL_PANEL_IDS.includes(id) ? "span" : "section";
     assert.ok(html.includes(`<${tag} id="${id}" data-panel>${inner}</${tag}>`), id);
   }
 });

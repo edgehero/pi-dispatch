@@ -100,7 +100,7 @@ import { RUN_FILTER_FIELDS, parseRunFilter, localEventFilterValue } from "../run
 import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { btn, icon, seg } from "./kit.mjs";
-import { HEADLINE_ID, NAV_PANEL_IDS, navPanels, shellHtml } from "./shell.mjs";
+import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, shellHtml } from "./shell.mjs";
 import { marksOf, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS, TIMELINE_ZOOMS } from "./timeline.mjs";
 import { auditAbout, auditChain, auditFilter } from "./panels/audit.mjs";
@@ -171,6 +171,7 @@ import {
   parkedChoiceIds,
   parkedApprovalIds,
   parkedResidentIds,
+  runCould, runDid, runEnded, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle,
   runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer,
   runChat,
   runQuestion,
@@ -425,7 +426,8 @@ const PAGE_PANELS = Object.freeze({
   "kept-pages": [["p-wkl-list", keptList], ["p-wkl-hosts", keptHosts]],
   // Issue #1360: the WorkKeptPage card.
   artifact: [["p-wkp-page", artifactPanel], ["p-wkp-ask", artifactAsk], ["p-wkp-side", artifactSide], ["p-wkp-states", artifactStates]],
-  run: [["p-viewer", runViewer], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-wr-review", runReview], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-wr-nolimit", runNoLimit], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
+  // Issue #1360, the WorkRun card: an ended run's own panels beside the live run's, of which only the one half draws (`RUN_ENDED_AWAY`).
+  run: [["p-wr-crumbs", runCrumbs], ["p-wr-title", runTitle], ["p-wr-acts", runEndedActs], ["p-viewer", runViewer], ["p-wr-outcome", runEndedOutcome], ["p-wr-did", runDid], ["p-wr-could", runCould], ["p-wr-props", runEndedProps], ["p-outcome", runOutcome], ["p-question", runQuestion], ["p-workspace", runWorkspace], ["p-progress", runProgress], ["p-wr-work", runWork], ["p-wr-review", runReview], ["p-recovery", runRecovery], ["p-transcript", runTranscriptState], ["p-record", runRecord], ["p-rest", runRest], ["p-chat", runChat], ["p-answer-draft", runAnswerDraft], ["p-terminal", runTerminal], ["p-inbox", runInbox], ["p-run", runSummary], ["p-loaded", runLoaded], ["p-artifacts", runArtifacts], ["p-run-merge", runMergeGate], ["p-sandbox", runSandbox], ["p-secrets", runSecrets], ["p-actions", runActionsPanel], ["p-why", runWhy], ["p-host", runHost], ["p-cost", runCostPanel], ["p-wr-nolimit", runNoLimit], ["p-models", runModels], ["p-resources", runResources], ["p-session", runSession], ["p-chain", runChain], ["p-tail", runTail]],
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
@@ -615,7 +617,10 @@ const PAGE_LAYOUT = Object.freeze({
   host: [{ cls: "stack", items: ["p-hoststate"] }, { cls: "cols cols--wide-side", items: [{ cls: "stack", items: ["p-hostjobs", "p-hostsandboxes", "p-hostbudget", "p-hostcap"] }, { cls: "stack", items: ["p-hostrow", "p-hostops", "p-hostdoctor"] }] }],
   locks: [{ cls: "stack", items: ["p-locks-tabs", "p-wlk-list"] }, { cls: "cols", items: [{ cls: "stack", items: ["p-wlk-line"] }, { cls: "stack", items: ["p-wlk-how"] }] }, { cls: "stack", items: ["p-wlk-states"] }],
   venue: [{ cls: "cols", items: [{ cls: "stack", items: ["p-venue-props"] }, { cls: "stack", items: ["p-venue", "p-venue-serves", "p-venue-hosts", "p-venue-fix"] }] }, { cls: "stack", items: ["p-venue-compare"] }],
-  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "cols", items: [{ cls: "stack run-main", items: ["p-outcome", "p-question", "p-workspace", "p-wr-review", "p-wr-work", "p-run", "p-loaded", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-transcript", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "stack run-side", items: ["p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-wr-nolimit", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
+  // Issue #1360: the WorkRun card's order for an ended run, whose panels stand first in each column; a run at work draws the others
+  // (the RunLive card's) in the order they had, and each half leaves the other's empty and hidden, so a live update can swap one
+  // for the other. The transcript's box is in What pi did's frame, which is no frame while that panel is empty (run-css.mjs).
+  run: [{ cls: "stack", items: ["p-viewer"] }, { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack run-main", items: ["p-wr-outcome", "p-outcome", "p-question", "p-workspace", "p-wr-review", "p-wr-work", "p-run", "p-loaded", { cls: "wf-card run-did", items: ["p-wr-did", "p-transcript"] }, "p-wr-could", "p-artifacts", "p-run-merge", "p-progress", "p-recovery", "p-record", "p-rest", "p-sandbox", "p-secrets", "p-actions", "p-why", "p-host"] }, { cls: "wf-stack run-side", items: ["p-wr-props", "p-chat", "p-answer-draft", "p-terminal", "p-inbox", "p-cost", "p-wr-nolimit", "p-models", "p-resources", "p-session", "p-chain", "p-tail"] }] }],
   overview: Object.freeze([
     Object.freeze({ cls: "cols", items: Object.freeze(["p-setup", Object.freeze({ cls: "stack", items: Object.freeze(["p-setup-pi", "p-setup-empty"]) })]) }),
     // Issue #1356: the WorkHome card's layout: the lanes across, then new work, Needs you and what runs on the left, and
@@ -661,10 +666,10 @@ function zeroTouchLayout(state) {
   if (state === "not-started" || state === "unavailable" || state === "waiting") return [PAGE_LAYOUT["zero-touch"][0]];
   return PAGE_LAYOUT["zero-touch"];
 }
-/** A page's panel that stands at its head's end, beside its title, and in none of its layout's wrappers. */
-const HEAD_PANELS = Object.freeze({ task: "p-wt-head", council: "p-wco-head" });
+/** A page's panels that stand in its head, in none of its layout's wrappers: the last at the head's end, beside its title. */
+const HEAD_PANELS = Object.freeze({ task: ["p-wt-head"], council: ["p-wco-head"], run: ["p-wr-crumbs", "p-wr-title", "p-wr-acts"] });
 for (const [name, layout] of Object.entries(PAGE_LAYOUT)) {
-  const placed = [...layoutIds(layout), ...(Object.hasOwn(HEAD_PANELS, name) ? [HEAD_PANELS[name]] : [])];
+  const placed = [...layoutIds(layout), ...(Object.hasOwn(HEAD_PANELS, name) ? HEAD_PANELS[name] : [])];
   const own = PAGE_PANELS[name].map(([id]) => id);
   if (placed.length !== own.length || own.some((id) => !placed.includes(id))) throw new Error(`pages: the ${name} layout places ${placed.join(", ")}, not its panels ${own.join(", ")}`);
 }
@@ -3249,9 +3254,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const live = data.activeRun;
     if (name === "run" && !data.run?.record && live && typeof live.kind === "string" && typeof live.target === "string" && deps.work) data.work = await askedOr(() => deps.work.ofRun({ kind: live.kind, target: live.target }), { unread: true });
   };
+  // Issue #1360: whether this machine holds the run's raw log, for an operator's own load alone, and never one made for the fleet
+  // chat: that it is there, never a line of it (`run-log.mjs`). Its task's title, by the rule the Tasks page reads titles.
+  const endedRead = async () => {
+    const record = data.run?.record;
+    if (name !== "run" || !record || who?.chat === true || fromNewerRelease(record) || !(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
+    if (deps.runLog) { try { data.rawLog = deps.runLog.state(record); } catch { data.rawLog = { state: "unread" }; } }
+    const item = workItemOfRun(record);
+    if (item !== null && typeof deps.fleet?.workTitles === "function") data.workTitles = await askedOr(() => deps.fleet.workTitles([item]), { unreachable: true });
+  };
   const recordReads = async () => {
     await runRead();
     await together([
+      endedRead,
       childrenRead, progressRead, questionRead, workspaceRead, refusedSnapshotRead, refusedWindowRead, runActionsRead, artifactsRead, toolLogRead, mergeGateRead, async () => { await workRead(); await findingsRead(); }, approvalChoicesRead, chatAnsweredRead,
       async () => {
         await together([runChatRead, relatedRead]);
@@ -3636,7 +3651,7 @@ function viewOf(name, ctx) {
 }
 
 /** The viewer card's fixed visible panels. The other ids remain empty for live state swaps. */
-export const RUN_VIEWER_PANELS = Object.freeze(["p-viewer", "p-outcome", "p-wr-review", "p-wr-work", "p-progress", "p-transcript", "p-chat", "p-inbox", "p-run", "p-loaded", "p-artifacts", "p-run-merge"]);
+export const RUN_VIEWER_PANELS = Object.freeze(["p-wr-crumbs", "p-wr-title", "p-wr-acts", "p-viewer", "p-wr-outcome", "p-wr-did", "p-wr-props", "p-outcome", "p-wr-review", "p-wr-work", "p-progress", "p-transcript", "p-chat", "p-inbox", "p-run", "p-loaded", "p-artifacts", "p-run-merge"]);
 
 /**
  * The run page's panels for a record a NEWER pi-dispatch wrote (issue #761), for both roles: the outcome banner and the
@@ -3644,13 +3659,38 @@ export const RUN_VIEWER_PANELS = Object.freeze(["p-viewer", "p-outcome", "p-wr-r
  * money), whose meaning that release may have changed, and the record reaches this page cut to its core, so they would
  * say what the record does not ("no session", "not armed"). The other ids stay empty for live state swaps.
  */
-export const RUN_NEWER_PANELS = Object.freeze(["p-viewer", "p-outcome", "p-run"]);
+export const RUN_NEWER_PANELS = Object.freeze(["p-wr-crumbs", "p-wr-title", "p-viewer", "p-wr-outcome", "p-wr-props"]);
+
+/**
+ * The live run's panels, which an ended run's page (`runEnded`, issue #1360) leaves empty: its own say each thing they said, in
+ * the WorkRun card's order. The other way round, the ended run's renderers draw nothing for a run that is still at work, was
+ * refused before it started or waits for a person. The rest are both pages' own.
+ */
+export const RUN_ENDED_AWAY = Object.freeze(["p-outcome", "p-progress", "p-record", "p-rest", "p-chat", "p-terminal", "p-run", "p-loaded", "p-sandbox", "p-secrets", "p-why", "p-host", "p-cost", "p-models", "p-resources", "p-session", "p-chain", "p-tail"]);
+
+/** A run's crumbs: Tasks, its task and this attempt once it ended on one, else System, Runs and its id. */
+function runCrumbs(view) {
+  return crumbsInner("run", "runs", typeof view.query?.id === "string" && view.query.id !== "" ? view.query.id : PAGES.run.title, null, runEndedCrumbs(view));
+}
+
+/**
+ * A run's title line: what an ended one was about, else its id, with the run's short link beside it (issue #882), from its
+ * record or, for a running job, its live facts; no link for a record a newer release wrote, whose page shows its stable core
+ * alone, and none beside an ended run's title, whose About this attempt holds it with the id.
+ */
+function runTitle(view) {
+  const title = runEndedTitle(view);
+  if (title !== null) return html`<h1 class="run-t">${title}</h1>`;
+  const record = view.data?.run?.record ?? null;
+  return html`<h1>${typeof view.query?.id === "string" && view.query.id !== "" ? view.query.id : PAGES.run.title}</h1>${fromNewerRelease(record) ? null : runPathLink(record ?? view.data?.activeRun ?? null)}`;
+}
 
 /** Each panel of screen `name` as `{ id, fragment }`, with the role split enforced before rendering. */
 function panelFragments(name, ctx) {
   const view = viewOf(name, ctx);
   const newer = name === "run" && fromNewerRelease(ctx?.data?.run?.record);
-  const hidden = (id) => name === "run" && ((view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
+  const ended = name === "run" && runEnded(view);
+  const hidden = (id) => name === "run" && ((ended && RUN_ENDED_AWAY.includes(id)) || (view.role !== "operator" && !RUN_VIEWER_PANELS.includes(id)) || (newer && !RUN_NEWER_PANELS.includes(id)));
   const kept = (id) => (name === "host" && ctx?.data?.live === true && id === "p-hostcap") || (name === "run" && ctx?.data?.artifactsKept === true && id === "p-artifacts") || (name === "resident" && ctx?.data?.residentPagesKept === true && id === "p-wrs2-pages") || (name === "resident-history" && ctx?.data?.residentLogHeld === true && id === "p-wrs2-log") || (name === "runs" && ctx?.data?.asksKept === true && id === "p-wrs-asks");
   return PAGE_PANELS[name].filter(([id]) => !kept(id)).map(([id, render]) => ({ id, fragment: hidden(id) ? html`` : render(view) }));
 }
@@ -3881,8 +3921,13 @@ export async function renderPage(name, ctx) {
   // Issue #710: none for a run that never had one to show: refused before it started, or no record of a run that is not
   // running (not a run id, queued, or unknown), which the outcome banner says once.
   // Issue #761: none for a record a newer pi-dispatch wrote either, whose page shows its stable core alone.
-  const extra = name === "run" && !ctx?.data?.run?.invalid && !fromNewerRelease(ctx?.data?.run?.record) ? html`<div id="transcript" class="run-transcript">${runTranscriptSection(viewOf(name, ctx))}</div>` : null;
+  const extra = name === "run" && !ctx?.data?.run?.invalid && !fromNewerRelease(ctx?.data?.run?.record) ? html`<details id="transcript" class="wf-fold run-transcript"${runEnded(viewOf(name, ctx)) ? null : html` open`}><summary>${icon("chev-r", { size: "sm" })}<b>Transcript</b></summary>${runTranscriptSection(viewOf(name, ctx))}</details>` : null;
   const sections = new Map(panels.map(({ id, fragment }) => [id, html`<section id="${id}" data-panel>${fragment}</section>`]));
+  if (name === "run") {
+    const part = (id) => panels.find((panel) => panel.id === id).fragment;
+    sections.set("p-wr-crumbs", html`<nav class="wf-crumbs" aria-label="Where you are"><div id="p-wr-crumbs" data-panel>${part("p-wr-crumbs")}</div></nav>`);
+    sections.set("p-wr-title", html`<div id="p-wr-title" data-panel>${part("p-wr-title")}</div>`);
+  }
   if (name === "run" && extra !== null) sections.set("p-transcript", html`${sections.get("p-transcript")}${extra}`);
   // Issue #1358: what pi changed in a folder, drawn once with the page: the stream swaps the panels, and never reads the folder for it.
   if (name === "task") sections.set("p-wt-ask", html`${sections.get("p-wt-ask")}${folderChange(viewOf(name, ctx))}`);
@@ -3893,7 +3938,9 @@ export async function renderPage(name, ctx) {
   if (aside !== null) sections.delete("p-wb-panel");
   // A task's own page has its buttons at the head's end (the WorkTask card), a panel as its other parts are: Message pi
   // stands there only while the run takes a message, and a council's Answer only while its request waits for one.
-  const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name]}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name]).fragment}</div></div>` : null;
+  const headEnd = Object.hasOwn(HEAD_PANELS, name) ? html`<div class="wf-head__end"><div id="${HEAD_PANELS[name].at(-1)}" data-panel>${panels.find(({ id }) => id === HEAD_PANELS[name].at(-1)).fragment}</div></div>` : null;
+  // Issue #1360: a run's crumbs and title change as it ends, so they are panels too; the title holds its short link while it runs (#882).
+  const headParts = name === "run" ? { crumbs: sections.get("p-wr-crumbs"), titled: sections.get("p-wr-title"), end: headEnd } : {};
   const inner = Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(ctx?.data) : name === "zero-touch" ? zeroTouchLayout(zeroTouchStateOf(viewOf(name, ctx))) : name === "sandboxes" && ctx?.query?.gatewaySelect ? SANDBOX_CHOOSE_LAYOUT : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "trigger-add" ? triggerAddLayout(viewOf(name, ctx)) : name === "trigger-edit" ? triggerEditLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "automation-map" ? mapLayoutOf(viewOf(name, ctx)) : name === "council" && !ctx?.query?.run ? COUNCIL_LIST_LAYOUT : name === "project-roadmap" ? roadmapLayout(viewOf(name, ctx), PAGE_LAYOUT[name]) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
@@ -3902,12 +3949,9 @@ export async function renderPage(name, ctx) {
   // Issue #1359: Watch and the dispatchers are one card's pages, under its one head.
   const watchOptions = name === "watch" || name === "watch-board" || name === "dispatchers" ? { title: WATCH_WORDS.title, crumb: WATCH_WORDS.crumb, description: WATCH_WORDS.sub } : null;
   const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "setup" ? { description: SETUP_DESCRIPTION } : name === "models" ? { description: "Which model each role runs, its fallbacks and cooldowns. Every role change is reviewed; this page starts no run." } : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : SANDBOX_WORDS.sub, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsb-fresh">New sandbox</a></div>` } : name === "config" ? { description: configDescription(viewOf(name, ctx)) } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : name === "venue" ? { description: BACKENDS[ctx?.query?.name]?.describe ?? null, end: seg(BACKEND_NAMES.map((venue) => ({ label: venue, href: `/fleet/venue?${new URLSearchParams({ name: venue })}`, on: venue === ctx?.query?.name })), { label: "Venues" }) } : name === "fleet" ? { description: "Queues, hosts and their health. Every pause, cancel and removal previews first." } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentDescription(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, description: artifactDescription(viewOf(name, ctx)), end: artifactTitleEnd(viewOf(name, ctx)) } : {});
-  // Issue #882: the run's short link beside its id, from its record or, for a running job, its live facts; none for a
-  // record a newer release wrote, whose page shows its stable core alone.
-  const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
   // Issue #1358: New task is a dialog over the board, which stands in the head's place behind it.
   const over = name === "task-new" ? { under: newTaskUnder(viewOf(name, ctx)), dialog: (said) => newTaskDialog(viewOf(name, ctx), sections.get("p-wn-next"), sections.get("p-wn-pi"), said) } : null;
-  const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "system" ? { description: SYSTEM_WORDS.description } : {}), ...(name === "runs" ? { description: "Every attempt pi made, on every task. Open a task to see its attempts in its story." } : {}), ...(name === "kept-pages" ? { description: KEPT_WORDS.sub } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero." } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }), ...(aside === null ? {} : { aside }) });
+  const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...headParts, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "system" ? { description: SYSTEM_WORDS.description } : {}), ...(name === "runs" ? { description: "Every attempt pi made, on every task. Open a task to see its attempts in its story." } : {}), ...(name === "kept-pages" ? { description: KEPT_WORDS.sub } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero." } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(aside === null ? {} : { aside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = (name === "project" || name === "project-home") && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
   return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "artifact", ...RESIDENT_PAGES].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null, now: ctx?.data?.now ?? null }) };

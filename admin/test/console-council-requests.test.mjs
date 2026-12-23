@@ -501,7 +501,7 @@ test("a run's own page draws its request with its council, for each role, and th
   const viewer = await drawPanelState("run-asks-council.viewer");
   assert.ok(said(viewer, "p-chat").includes(`${WHY.split[1]} Only an operator sees the rest.`) && said(viewer, "p-chat").includes("Council split, a member was unsure, outside the mandate, so it went to a person"));
   none(viewer, REASONS, "a viewer's run page");
-  assert.match(panel(await drawPanelState("run-council.operator"), "p-run"), /href="\/projects\/api\/council\?run=[a-f0-9]{64}">Its votes and the count</);
+  assert.match(panel(await drawPanelState("run-council.operator"), "p-wr-props"), /href="\/projects\/api\/council\?run=[a-f0-9]{64}">Its votes and the count</);
   // Its load asks for that one council, for every role, and for its reasons with an operator's words alone.
   const world = await councilWorld();
   const row = world.snapshot.parked[0];
@@ -537,7 +537,7 @@ test("a council's job that waits is a council on Home, never its queue's name; i
   const own = text(await drawPanelState("run-council.operator"));
   assert.ok(own.includes("Nothing to open. A council reads a request and votes on it. It changes no file."), own.slice(0, 1500));
   for (const never of ["Try it", "re-run", "Fork", "a person merges the pull request", "Open target on the forge"]) assert.ok(!own.includes(never), never);
-  assert.match(panel(await drawPanelState("run-council.operator"), "p-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
+  assert.match(panel(await drawPanelState("run-council.operator"), "p-wr-outcome"), /<a class="btn btn--primary" href="\/projects\/api\/council\?run=[a-f0-9]{64}">.*Its votes and the count<\/a>/);
   // And the planner, which a tool or a form drawn before asks, refuses it too, off the record or the job's own data.
   for (const [record, data] of [[{ jobId: id, purpose: "council" }, undefined], [{ jobId: id }, { kind: "council", purpose: "council" }]]) assert.match(rerunRefusalOf(record, NOW, data), /is a project's council, which looks at a request once/);
 });

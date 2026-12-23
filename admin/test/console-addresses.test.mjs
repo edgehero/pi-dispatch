@@ -230,7 +230,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys)].sort(), "and those of #1360, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.keys(OLD_RUN_PANELS)].sort(), "and those of #1360, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -246,6 +246,29 @@ const OLD_PANELS_1360 = Object.freeze({
   artifact: { "p-artifact": "p-wkp-page" },
   sandboxes: { "p-sb-run": "p-wsb-kept", "p-sb-new": "p-wsb-fresh", "p-sb-open": "p-wsb-open", "p-sb-kept": "p-wsb-kept", "p-sb-browser": "p-wsb-how" },
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
+});
+
+/** The panels a run's page drew once it had ended before issue #1360 and the one that took its part. A run at work draws them still. */
+const OLD_RUN_PANELS = Object.freeze({
+  "p-outcome": "p-wr-outcome", "p-progress": "p-wr-did", "p-chat": "p-wr-did", "p-terminal": "p-wr-did", "p-tail": "p-wr-did", "p-secrets": "p-wr-could", "p-sandbox": "p-wr-could",
+  "p-run": "p-wr-props", "p-loaded": "p-wr-props", "p-cost": "p-wr-props", "p-models": "p-wr-props", "p-resources": "p-wr-props", "p-session": "p-wr-props", "p-chain": "p-wr-props",
+});
+
+test("issue #1360: an ended run's old panel anchors land on what took their part; a run at work and one that asks keep theirs, and a part a reader has none of moves nowhere", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const page = (name) => readFileSync(new URL(`./fixtures/console/${name}.html`, import.meta.url), "utf8");
+  const lands = (html, id) => runConsoleScript(CONSOLE_SCRIPT, html, { url: `/run?id=gh-4c2e#${id}` }).location.hash;
+  const ended = page("panels/run-ended.operator"), live = page("panels/run-live-armed.operator"), viewer = page("panels/run-ended.viewer");
+  for (const [id, now] of Object.entries(OLD_RUN_PANELS)) {
+    assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+    assert.ok(ended.includes(`<section id="${id}" data-panel></section>`) && ended.includes(`<section id="${now}" data-panel><`), `${id}: its place stays empty, and ${now} is drawn`);
+    assert.equal(lands(ended, id), `#${now}`, id);
+    assert.equal(lands(live, id), `#${id}`, `${id}: a run at work`);
+    assert.equal(lands(viewer, id), now === "p-wr-could" ? `#${id}` : `#${now}`, `${id}: a viewer's page, which has no What the agent could read`);
+  }
+  // The links other surfaces wrote: a kept file's comment on the forge, the workspace, and the form that runs it again.
+  for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
 
 test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {

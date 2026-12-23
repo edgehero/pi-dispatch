@@ -1,16 +1,20 @@
 import { refusedBeforeSpend } from "../../costs.mjs";
+import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
+import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
-import { isProgressSnapshot } from "../../read-model.mjs";
+import { forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot } from "../../read-model.mjs";
+import { fromNewerRelease } from "../../newer-release.mjs";
+import { fixButton } from "./loaded-parts.mjs";
 import { recordedSkillSteps } from "@edgehero/pi-dispatch/skill-steps";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepStates, stepsFileText, stepsUnreadableText, stepsWhyText } from "../../skill-steps-words.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
 import { councilHref } from "../council-part.mjs";
-import { NO_EXPLANATION } from "../../words.mjs";
+import { NO_EXPLANATION, recordReason } from "../../words.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { plural, SEC, MIN, ageText, count, table } from "./common.mjs";
+import { plural, SEC, MIN, RUN_ID_RE, ageText, bannerCut, canAct, count, hostOperation, msOf, runLink, table } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /**
@@ -264,3 +268,68 @@ export const COUNCIL_VOTES = "Its votes and the count";
 export const councilHrefOf = (r) => (COUNCIL_ID_RE.test(r?.council?.id ?? "") && typeof r.project === "string" && r.project !== "" ? councilHref(r.project, r.council.id) : null);
 
 export const councilLink = (r) => (councilHrefOf(r) === null ? null : html`<a class="link" href="${councilHrefOf(r)}">${COUNCIL_VOTES}</a>`);
+
+/** The reasons of a run that stopped to ask a person: its page draws the request it waits on (`run.mjs`). */
+const ASKING = Object.freeze(["awaiting-input", "awaiting-approval"]);
+
+/**
+ * Whether the page is an ENDED run's (issue #1360, the WorkRun card): its record is there and nothing of its job goes on. One
+ * rule for the whole page: the panels a run draws, its head and its transcript's fold each ask it, so no two of them can
+ * disagree, and a live update that brings the record swaps them all.
+ *
+ * Not ended, and so the page a live run has: no record; a run refused before it started (it has nothing an attempt leaves);
+ * one that stopped to ask a person; one whose job is running or in line again under the same id, by the queue's word or by a
+ * progress key that began after the record ended (an infra retry keeps the id); one a recovery goes on from right now, by either. A
+ * queue that could not be read says nothing either way, and the record then decides: it is only written at an end.
+ */
+export function runEnded(view) {
+  const r = recordOf(view);
+  if (r === null || typeof r !== "object") return false;
+  if (fromNewerRelease(r)) return true;
+  if (refusedBeforeStart(r) || ASKING.includes(recordReason(r))) return false;
+  const chat = view.data?.chat ?? null;
+  if (chat?.jobState === "active" || (typeof chat?.jobState === "string" && QUEUED_STATES.includes(chat.jobState))) return false;
+  if (recordReason(r) === "recovery-enqueued" && [chat?.activeJobId, chat?.queuedJobId].some((id) => typeof id === "string" && id !== r.jobId)) return false;
+  const going = [view.data?.progress, view.data?.recoveryProgress?.progress].filter((g) => isProgressSnapshot(g) && !g.ended);
+  return !going.some((g) => Boolean(view.data?.progressContinues) || g.startedAt > msOf(r.endedAt));
+}
+
+/** What an ended run's reason says (issue #710): the catalog's sentence, the token with "no explanation yet", or that the record names none. */
+export function reasonHtml(view, { token, said, word }) {
+  if (said?.known) return ui.withCode(said.sentence);
+  if (token) return html`${bannerCut(token)}, ${NO_EXPLANATION}.`;
+  return html`${NO_REASON_TEXT[word] ?? NO_REASON_TEXT.failed}${word === "failed" ? view.role === "operator" ? " The Fleet page's failed list may say more." : " Failure reasons are shown to operators only." : ""}`;
+}
+
+/** The runs it queued from /outbox and the requests refused past the cap, or null for a run that queued none. */
+export function queuedChildrenHtml(r, view) {
+  if (!((view.data?.children?.length ?? 0) > 0 || r.chainRefused > 0)) return null;
+  return html`<p>${queuedText(view.data)}${r.chainRefused > 0 ? `, and ${r.chainRefused} more requests were refused: a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT}` : ""}. ${view.data?.children?.map((child) => runLink(child.jobId))}</p>`;
+}
+
+/**
+ * An operator's ways to where what went wrong is fixed: the proxy's Start on its host, what did not load (`lacked`), the
+ * page that holds the reason's setting, and the configuration page with this refusal named. `after` stands between the
+ * reason's and the configuration's.
+ */
+export function fixActions(r, view, { token, lacked, after = null }) {
+  const here = typeof view.data?.selfHost === "string" && view.data.selfHost !== "" && r.host === view.data.selfHost;
+  const reasonFix = token && here && canAct(view) && Object.hasOwn(REASON_FIXES, token) ? REASON_FIXES[token] : null;
+  // Issue #1293: a run refused because its host's egress proxy was stopped gets Start the proxy on that host, the host's own
+  // worker starting it after its checks (the host request `egress-start`); the catalog's "What to do" above stays word for word.
+  const proxyStart = token === "egress-proxy-missing" && typeof r.host === "string" && r.host !== "" && canAct(view) ? hostOperation(view, { action: "egress-start", host: r.host, label: `Start the proxy on ${r.host}`, icon: "running", argv: ["pi-dispatch", "up"], cls: "card__sub" }) : null;
+  const fixLink = r.outcome === "policy" && !ASKING.includes(token) && /^[a-f0-9]{64}$/.test(r.touchScopeId ?? "") ? ui.btn({ href: `${hrefOf("config")}?becauseRun=${encodeURIComponent(r.jobId)}`, label: "Fix configuration", kind: "sm", icon: "config" }) : null;
+  return html`${proxyStart}${lacked ? lacked.fixes.map((fix) => fixButton(fix, { repositoryHref: forgeBaseLinkOf(r, view.env) })) : null}${reasonFix ? ui.btn({ href: reasonFix.href, label: reasonFix.label, kind: "sm", icon: reasonFix.icon }) : null}${after}${fixLink}`;
+}
+
+/** `RUN_ID_RE` where the run's own page needs it: an id the page may put in a link or a command. */
+export const runIdOf = (view) => (typeof view.query?.id === "string" && RUN_ID_RE.test(view.query.id) ? view.query.id : null);
+
+/** A task's pull request as its work record has it, `{ kind, pr, label, href }`, or null for one with none: a record on a pull request is its own, also before the first look says where it stands. */
+export function workPull(r, view) {
+  const item = typeof r?.item === "string" ? /^([a-z]+):(.+)([#!])([0-9]+)$/.exec(r.item) : null;
+  const sep = item !== null && (item[1] === "gitlab" || item[1] === "azure") ? "!" : "#";
+  const pr = r?.pr ?? (r?.type === "pull_request" && item !== null ? { number: Number(item[4]), state: null, ours: null } : null);
+  if (pr === null) return null;
+  return { kind: item?.[1] ?? null, pr, label: `${sep}${pr.number}`, href: item === null ? null : forgeLinkOf({ kind: item[1], target: `${item[2]}${sep}${pr.number}` }, view.data?.env ?? view.env ?? {}) };
+}

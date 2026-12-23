@@ -404,13 +404,15 @@ test("signed out, a short link goes to sign-in and comes back to itself; the run
 test("the run page's goldens: the short link beside the id for a forge run, a running job's too; none for a scheduled run or a newer release's record", () => {
   const golden = (key) => readFileSync(new URL(`./fixtures/console/${key}.html`, import.meta.url), "utf8");
   const head = (doc) => /<div class="wf-head__lead">([\s\S]*?)<div class="wf-sub">/.exec(doc)?.[1] ?? "";
-  assert.equal(head(golden("run.operator")), '<div class="wf-head__title"><h1>gh-2f6a</h1><a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a></div>');
+  assert.equal(head(golden("run.operator")), '<div id="p-wr-title" data-panel><h1>gh-2f6a</h1><a class="run-path" href="/run/acme/api/131" title="Opens the newest run on acme/api#131">/run/acme/api/131</a></div>');
   assert.ok(head(golden("run.viewer")).includes('href="/run/acme/api/131"'), "a viewer's too");
   assert.ok(head(golden("panels/run-live-armed.operator")).includes('<a class="run-path" href="/run/acme/billing/259"'), "a running job's, from its live facts");
-  assert.ok(head(golden("panels/run-loaded-left-out-overlay.operator")).includes('href="/run/acme/billing-ui/!403"'), "a merge request's");
+  // Issue #1360: an ended run's title is its task's, and its short link stands with its id in About this attempt.
+  assert.ok(!head(golden("panels/run-loaded-left-out-overlay.operator")).includes("run-path"));
+  assert.match(golden("panels/run-loaded-left-out-overlay.operator"), /<dt>Attempt<\/dt><dd>[\s\S]{0,120}href="\/run\/acme\/billing-ui\/!403"/, "a merge request's");
   for (const key of ["panels/run-long-cron.operator", "panels/run-newer-record.operator"]) {
     const doc = golden(key);
-    assert.ok(!doc.includes("run-path") && !doc.includes("wf-head__title"), `${key}: no short link, and the head as before`);
+    assert.ok(!doc.includes("run-path") , `${key}: no short link, and the head as before`);
   }
 });
 

@@ -8,8 +8,9 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .fact { grid-template-columns: minmax(0, min(128px, 40%)) minmax(0, 1fr); }
 .wf-head h1 { overflow-wrap: anywhere; word-break: break-word; font-family: var(--font-mono); font-size: 26px; }
 /* Issue #882, the RunEnded card's: the short link on the id's line, after it, wrapping under the id when the line is full. */
-.wf-head__title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); row-gap: 2px; min-width: 0; }
-.wf-head__title h1 { min-width: 0; }
+#p-wr-crumbs { display: contents; }
+#p-wr-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); row-gap: 2px; min-width: 0; }
+#p-wr-title h1 { min-width: 0; }
 .run-path { min-width: 0; font-family: var(--font-mono); font-size: 14px; font-weight: 500; color: var(--ink-muted); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .run-path:hover { color: var(--ink); }
 .wf-sub [data-panel] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -96,7 +97,24 @@ export const RUN_CSS = `${QCARD_CSS}${WORKSPACE_CSS}
 .run-cp circle { fill: var(--running); }
 .run-cp--failed circle { fill: var(--failed); }
 .run-cp--skipped circle { fill: var(--surface); stroke: var(--ink-muted); }
-#p-transcript:empty + #transcript { display: none; }
+#p-transcript:empty + #transcript, #p-transcript:has([data-tx-none]) + #transcript { display: none; }
+/* Issue #1360, the WorkRun card: an ended run's title is its task's words, not an id. What pi did holds the transcript's line and its
+   box, which no update swaps; while the run is at work that panel is empty, and then there is no frame, no fold and no summary. */
+.wf-head h1.run-t { font-family: inherit; font-size: 34px; }
+/* One column no wider than its place: a table or a step of 64 characters with no space folds, and pushes nothing aside. */
+.run-main, .run-side, #p-wr-did, .run-did__b { grid-template-columns: minmax(0, 1fr); }
+#p-wr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#p-wr-did:not(:empty), .run-did__b { display: grid; gap: 12px; }
+.run-did__b > p { overflow-wrap: anywhere; }
+.run-did__b h3, .wf-side2 .wf-fold h3 { margin-top: 4px; font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
+.run-files .run-thumb { order: 1; flex-basis: 100%; }
+.run-files img { max-width: 100%; height: auto; border-radius: 8px; }
+#p-artifacts .wf-card > :is(p, ul.plain) { font-size: 12.5px; color: var(--ink-muted); }
+.run-did:has(> #p-wr-did:empty) { display: contents; }
+.run-did:has(> #p-wr-did:empty) > .run-transcript { background: none; }
+.run-did:has(> #p-wr-did:empty) > .run-transcript[open] > summary { display: none; }
+.run-did:not(:has(> #p-wr-did:empty)) > .run-transcript > .card { padding: 2px 12px 12px; background: none; box-shadow: none; }
+.ld-items li > span { min-width: 0; overflow-wrap: anywhere; }
 .run-note { white-space: pre-wrap; }
-@media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .card th, .card td { padding: 5px; } }
+@media (max-width: 640px) { .wf-head h1 { font-size: 20px; } .wf-head h1.run-t { font-size: 28px; } .card th, .card td { padding: 5px; } }
 `;

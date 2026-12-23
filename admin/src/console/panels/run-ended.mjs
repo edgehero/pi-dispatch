@@ -1,30 +1,45 @@
 import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 import { modelChoiceSentence, providerFailureSentence } from "../../model-words.mjs";
-import { loadedOf } from "../../loaded-words.mjs";
+import { LOADED_WORDS, loadedFold, loadedOf, loadedRows, loadedVerdict, outcomeBanner, outcomeNote, runningVerdict } from "../../loaded-words.mjs";
+import { fixButton, loadedFoot, loadedList, stateLine, wordsHtml } from "./loaded-parts.mjs";
 import { providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from "../../costs.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { recordedEgressProxy, recordedMainCredential } from "@edgehero/pi-dispatch/run-history";
-import { BUNDLE_SKIPPED_TEXT, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT, recordSkips, bundleCountsText, bundleReceivedText, checkpointsText, recordBundle, recordRecovery, recoveredText, openshellCountsText, openshellHostsText, recordOpenshell, recordSecretsProfile, transcriptAbsentText } from "../../read-model.mjs";
+import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
+import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, LIVE_SKIPPED_TEXT, SERVES_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, checkpointsText, forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, liveAbsentCause, openshellCountsText, openshellHostsText, privateEndpointsText, recordBundle, recordOpenshell, recordPrivateEndpoints, recordRecovery, recordSecretsProfile, recordSkips, recoveredText, sandboxShellRefusal, transcriptAbsentText, venueCustody } from "../../read-model.mjs";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
+import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
+import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
+import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
-import { VENUE_LABEL, recordReason } from "../../words.mjs";
+import { FORGE_LABELS, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
 import { EGRESS_PROXY_LOST_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { ARTIFACT_DROP_REASONS, ARTIFACT_DROP_TEXT, artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
+import { NEWER_RECORD_SENTENCE, fromNewerRelease } from "../../newer-release.mjs";
+import { WORK_NEWER, WORK_UNREAD, workChecksText, workItemOfRun, workPullRequestText, workReviewText } from "../../work-view.mjs";
+import { followUpFactText } from "../../follow-up-words.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { preText } from "../transcript.mjs";
+import { runPathLink } from "../run-path.mjs";
+import { RUN_LOG_WORDS, runLogHref } from "../run-log-words.mjs";
+import { foldHtml } from "../needs-you.mjs";
+import { wfCard } from "./home.mjs";
+import { hrefTo } from "./overview.mjs";
+import { titleOf, triggerWords } from "./tasks.mjs";
 import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, usdText, count, RUN_ID_RE, runLink, targetLink, table, runCost, costText, capMicrosOf, outcomeText } from "./common.mjs";
+import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { titled, facts, recordOf, kindLabel, hiddenRecord, refusedBeforeStart, withRun, nestedText, TRANSCRIPT_UNREAD_TEXT, councilLink } from "./run-parts.mjs";
+import { COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, facts, fixActions, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
  * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRun card), split out of `run.mjs`:
@@ -165,7 +180,7 @@ function forkRows(record) {
 export const recordSummary = withRun("Run", (r, view, source) => {
   const started = msOf(r.startedAt);
   const ended = msOf(r.endedAt);
-  return html`${facts([
+  return facts([
     ["Job", html`<span class="mono">${cell(r.jobId)}</span>`],
     ["Target", targetLink(r, view.env)],
     [kindLabel(r.kind), cell(r.kind)],
@@ -207,7 +222,7 @@ export const recordSummary = withRun("Run", (r, view, source) => {
     ["Ended", clockHtml(ended, view.now)],
     ["Took", Number.isFinite(started) && Number.isFinite(ended) ? ageText(ended - started) : "-"],
     ["Read from", source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history"],
-  ])}`;
+  ]);
 });
 
 /** A whole count of micro-dollars, or null: the shape of every issue #985 amount the record carries. */
@@ -296,7 +311,8 @@ export function settlementText(basis) {
   return ({ metered: "settled from the reported model cost", floor: "the window keeps the whole hold because the full cost was not known", refunded: "the hold was released before the run spent", unreserved: "no dollar hold was reserved" })[basis] ?? "no settlement explanation was recorded";
 }
 
-export const runCostPanel = withRun("Tokens and dollars", (r, view) => {
+/** What a run cost, as the Tokens and dollars card and the ended run's fold both say it: `{ cost, attempts, meter, pairs }`. */
+function costParts(r, view) {
   const t = r.tokens ?? null;
   const d = r.dollars ?? null;
   const subscriptions = Array.isArray(view.data.subscriptions) ? view.data.subscriptions : [];
@@ -304,25 +320,33 @@ export const runCostPanel = withRun("Tokens and dollars", (r, view) => {
   const attempts = view.data?.recoveryRuns ?? [];
   const holds = Array.isArray(view.data?.runHolds) ? view.data.runHolds : [];
   const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions);
-  return html`${attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, subscriptions))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null}${capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)" }) : null}${facts([
-    ...(billingLine ? [["Model and billing", billingLine]] : []),
-    ["Cost", costText(cost)],
-    ["Cost class", cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
-    ["Input tokens", t ? count(t.input) : "-"],
-    ["Output tokens", t ? count(t.output) : "-"],
-    ["Total tokens", t ? count(t.total) : "-"],
-    ["Model calls", t ? cell(t.calls) : "-"],
-    ...notionalRows(r),
-    ["Job cap", usdText(capMicrosOf(r))],
-    ...capChargeRows(r),
-    ["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"],
-    ["Settled", d && d.settledMicros !== null && d.settledMicros !== undefined ? `${usdText(d.settledMicros)}: ${settlementText(d.basis)}` : null],
-    ["Released at the end", d && Number.isFinite(d.reservedMicros) && Number.isFinite(d.settledMicros) ? usdText(Math.max(0, d.reservedMicros - d.settledMicros)) : null],
-    ["Token split", t && (t.rootTotal != null || t.otherTotal != null || t.childTotal != null) ? `${count(t.rootTotal ?? 0)} this run, ${count(t.otherTotal ?? 0)} other sessions, ${count(t.childTotal ?? 0)} subprocesses` : null],
-    ["Unmetered children", t?.unmeteredChildren],
-    ["Cost unreported", floorCountText(t, "costUnreported")],
-    ["Model window", d?.modelBasis ? settlementText(d.modelBasis) : null],
-  ])}`;
+  const each = attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, subscriptions))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null;
+  // Issue #1360: the line on the bar is at 70% of the cap, where the agent is warned (issue #985); a run's cap has no soft hold.
+  const meter = capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)", hold: 70 }) : null;
+  return { cost, attempts: each, meter, pairs: [
+      ...(billingLine ? [["Model and billing", billingLine]] : []),
+      ["Cost", costText(cost)],
+      ["Cost class", cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
+      ["Input tokens", t ? count(t.input) : "-"],
+      ["Output tokens", t ? count(t.output) : "-"],
+      ["Total tokens", t ? count(t.total) : "-"],
+      ["Model calls", t ? cell(t.calls) : "-"],
+      ...notionalRows(r),
+      ["Job cap", usdText(capMicrosOf(r))],
+      ...capChargeRows(r),
+      ["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"],
+      ["Settled", d && d.settledMicros !== null && d.settledMicros !== undefined ? `${usdText(d.settledMicros)}: ${settlementText(d.basis)}` : null],
+      ["Released at the end", d && Number.isFinite(d.reservedMicros) && Number.isFinite(d.settledMicros) ? usdText(Math.max(0, d.reservedMicros - d.settledMicros)) : null],
+      ["Token split", t && (t.rootTotal != null || t.otherTotal != null || t.childTotal != null) ? `${count(t.rootTotal ?? 0)} this run, ${count(t.otherTotal ?? 0)} other sessions, ${count(t.childTotal ?? 0)} subprocesses` : null],
+      ["Unmetered children", t?.unmeteredChildren],
+      ["Cost unreported", floorCountText(t, "costUnreported")],
+      ["Model window", d?.modelBasis ? settlementText(d.modelBasis) : null],
+    ] };
+}
+
+export const runCostPanel = withRun("Tokens and dollars", (r, view) => {
+  const { attempts, meter, pairs } = costParts(r, view);
+  return html`${attempts}${meter}${facts(pairs)}`;
 });
 
 /** Bytes as MiB. */
@@ -352,10 +376,19 @@ function limitsText(l) {
   return `${parts.join(", ")}; ${basis}`;
 }
 
-export const runResources = withRun("Resources", (r) => {
+/** What time limited the run, its warning and the last signs of work, as pairs. */
+const timePairs = (r) => [
+    ["Limits", limitsText(r.limits)],
+    ["Time warning", limitWarningText(r.tokens?.timeWarned, "time limit")],
+    ["Last step seen", r.limits?.lastStepAt ? timeHtml(msOf(r.limits.lastStepAt)) : null],
+    ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
+];
+
+/** The memory and processors it had and used, as `{ meter, pairs }`. */
+function resourceParts(r) {
   const x = r.resources ?? null;
   const size = r.size ?? null;
-  return html`${x && size?.memMiB > 0 ? ui.meter({ value: x.memPeak, max: size.memMiB * 1024 * 1024, label: "Peak memory against size given" }) : null}${facts([
+  return { meter: x && size?.memMiB > 0 ? ui.meter({ value: x.memPeak, max: size.memMiB * 1024 * 1024, label: "Peak memory against size given" }) : null, pairs: [
     ["Size given", size ? `${count(size.memMiB)} MiB, ${Number.isSafeInteger(size.cpuCenti) && size.cpuCenti >= 0 ? coresText(size.cpuCenti) : "- cores"} (${cell(size.source)})` : "-"],
     ["Peak memory", x ? mib(x.memPeak) : "not reported"],
     ["Out-of-memory kills", x ? cell(x.oomKills) : null],
@@ -365,18 +398,20 @@ export const runResources = withRun("Resources", (r) => {
     ["Peak swap", x?.swapPeak != null ? mib(x.swapPeak) : null],
     ["Memory pressure", x ? `${(x.memSomeUsec ?? 0) / 1e6} s some, ${(x.memFullUsec ?? 0) / 1e6} s full` : null],
     ["Throttled periods", x?.throttledPeriods],
-    ["Limits", limitsText(r.limits)],
-    ["Time warning", limitWarningText(r.tokens?.timeWarned, "time limit")],
-    ["Last step seen", r.limits?.lastStepAt ? timeHtml(msOf(r.limits.lastStepAt)) : null],
-    ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
     ["Host offered at admission", r.capacity ? `${r.capacity.slots ?? "?"} slots, ${r.capacity.memMiB ?? "?"} MiB, ${r.capacity.cpuCenti === "off" ? "CPU budget off" : r.capacity.cpuCenti != null ? coresText(r.capacity.cpuCenti) : "CPU budget unknown"}; ${r.capacity.cpus ?? "?"} physical CPUs` : null],
-  ])}`;
+  ] };
+}
+
+export const runResources = withRun("Resources", (r) => {
+  const { meter, pairs } = resourceParts(r);
+  return html`${meter}${facts([...pairs, ...timePairs(r)])}`;
 });
 
-export const runSession = withRun("Session and plan", (r) => {
+/** Whether it went on from a saved session, what it kept and what became of its plan or roadmap update, as pairs. */
+function sessionPairs(r) {
   const s = r.session ?? null;
   const p = r.plan ?? null;
-  return facts([
+  return [
     ["Session", s ? (s.resumed ? "resumed" : `fresh${typeof s.reason === "string" ? `: ${nestedText("session.reason", s.reason)}` : ""}`) : "this trigger keeps no session"],
     ["Kept", sessionSavedOf(r) ? `for the next run on ${r.target ?? "this target"}` : null],
     ["Transcript", s && Number.isFinite(s.bytes) ? `${count(s.bytes / 1024)} KB in the session store` : null],
@@ -385,8 +420,10 @@ export const runSession = withRun("Session and plan", (r) => {
     // Issue #1254: a roadmap job's update, only on its own run: what of it applied, and why not when it did not.
     ...(r.roadmapUpdate ? [["Roadmap", roadmapUpdateText(r.roadmapUpdate)]] : []),
     ...(typeof r.roadmapUpdate?.id === "string" ? [["Roadmap id", html`<span class="mono">${r.roadmapUpdate.id}</span>`]] : []),
-  ]);
-});
+  ];
+}
+
+export const runSession = withRun("Session and plan", (r) => facts(sessionPairs(r)));
 
 /**
  * A roadmap job's update as one line (issue #1254): its project and outcome, the counts, and a refusal's reason with the
@@ -490,6 +527,15 @@ export function mainCredentialText(record) {
   return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)" }[c.source];
 }
 
+/** What a run's models read from and wrote to the cache, and the calls no price or no model was found for, as pairs. */
+const usagePairs = (r, models) => [
+  ["Cache reads", models.reduce((n, m) => n + (m.cacheRead ?? 0), 0)],
+  ["Cache writes", models.reduce((n, m) => n + (m.cacheWrite ?? 0) + (m.cacheWrite1h ?? 0), 0)],
+  ["Unpriced calls", floorCountText(r.tokens, "unpriced")],
+  ["No model resolved", r.tokens?.unresolved],
+];
+const pricedByText = (usage) => `Priced by pi-ai ${usage.piAi ?? "unknown"} at stream time.`;
+
 export function runModels(view) {
   const r = recordOf(view), u = r?.usage;
   // Issue #998: a run with no usage still says where its credential came from, when its record knows.
@@ -500,7 +546,92 @@ export function runModels(view) {
   const models = Array.isArray(u.models) ? u.models.filter((m) => m !== null && typeof m === "object" && !Array.isArray(m)) : [];
   // Issue #1008: a row of a provider the record names notional is its list price, not billed, and says so.
   const notional = recordNotionalProviders(r);
-  return titled("Model usage", html`${table("Model usage", ["Provider", "Model", "Calls", "Input", "Output", "Cost"], models.map((m) => html`<tr><td>${m.provider}</td><td>${m.model}</td><td>${count(m.calls)}</td><td>${count(m.input)}</td><td>${count(m.output)}</td><td>${usdText(Number.isFinite(m.cost) ? Math.round(m.cost * 1e6) : null)}${notional?.has(m.provider) ? " notional" : ""}</td></tr>`), "No per-model usage was recorded.")}${facts([["Credential", credential], ["Cache reads", models.reduce((n, m) => n + (m.cacheRead ?? 0), 0)], ["Cache writes", models.reduce((n, m) => n + (m.cacheWrite ?? 0) + (m.cacheWrite1h ?? 0), 0)], ["Unpriced calls", floorCountText(r.tokens, "unpriced")], ["No model resolved", r.tokens?.unresolved]])}<p>Priced by pi-ai ${u.piAi ?? "unknown"} at stream time.</p>`);
+  return titled("Model usage", html`${table("Model usage", ["Provider", "Model", "Calls", "Input", "Output", "Cost"], models.map((m) => html`<tr><td>${m.provider}</td><td>${m.model}</td><td>${count(m.calls)}</td><td>${count(m.input)}</td><td>${count(m.output)}</td><td>${usdText(Number.isFinite(m.cost) ? Math.round(m.cost * 1e6) : null)}${notional?.has(m.provider) ? " notional" : ""}</td></tr>`), "No per-model usage was recorded.")}${facts([["Credential", credential], ...usagePairs(r, models)])}<p>${pricedByText(u)}</p>`);
+}
+
+/** The venue's facts, what its policy admitted and what became of the workspace, as pairs: the Sandbox card's, and the ended run's fold. */
+export function sandboxPairs(r, view) {
+  const venue = r.backend ?? UNATTRIBUTED_BACKEND;
+  const serves = servesOf(venue), custody = venueCustody(venue);
+  const check = view.data?.sandboxCheck;
+  const o = recordOpenshell(r);
+  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${exactTimeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : "Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there or the run's trigger keeps no sandbox. This console cannot read another host's workspaces; the CLI on that host decides.";
+  return [...(serves ? SERVES.map((key) => [key === "liveTranscript" ? "Live transcript" : key === "sandboxShell" ? "Sandbox shell" : capitalised(key), SERVES_TEXT[key]?.[serves[key]]]) : [[VENUE_LABEL, "This console does not know this venue yet."]]), [VENUE_LABEL, BACKENDS[venue]?.describe ?? "This console does not know this venue yet."], ["Who holds the credentials", custody ? CUSTODY_TEXT[custody] : "unknown"], ["Sandbox policy", o ? openshellCountsText(o) : null], ["Rule hosts", o ? o.ruleHostCount === 0 ? openshellHostsText(o) : html`${o.ruleHostCount} rule hosts: ${o.ruleHosts.map((name) => ui.chip(name))}${o.ruleHostCount > o.ruleHosts.length ? ` and ${o.ruleHostCount - o.ruleHosts.length} more` : ""}` : null], ["Private endpoints", (() => { const p = recordPrivateEndpoints(r); return p ? privateEndpointsText(p) : null; })()], ["Workspace", workspace], ["Replica", Number.isInteger(r.replica) ? `replica ${r.replica} of ${r.replicas}: each replica is its own sandbox, racing the others on the same event` : null]];
+}
+
+/**
+ * The terminal's chat with a finished run (issue #647): `{ why, body }`, the command that forks its saved session on a host that
+ * holds the session store, or why there is none, said before the command is offered.
+ */
+export function terminalChat(view, chat, record, jobId) {
+  const kept = sessionSavedOf(record);
+  const why = !kept ? record?.session?.reason ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
+  if (why !== null) return { why, body: null };
+  return { why: null, body: html`<p class="note">Continue it in your own pi, as a fork of its session, on a host that holds the session store (PI_SESSIONS_DIR): its command is below. The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat?.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${command(jobId, record?.host)}` };
+}
+
+/**
+ * What a record says of its own run's progress: `{ body, steps, names, why }`: its counters, its skill's declared steps with pi's
+ * notes and the phases pi named (both an operator's, and only from a live key that is this attempt's), and why there is none.
+ */
+export function endedProgress(view) {
+  const record = recordOf(view);
+  const g = view.data?.progress ?? null;
+  const live = isProgressSnapshot(g) && !view.data?.progressContinues ? g : null;
+  const recordEnd = typeof record?.endedAt === "string" ? Date.parse(record.endedAt) : Number.NaN;
+  const body = recordProgressBody(record, view.data?.possibleCalls ?? null);
+  // Both bounds: a key that started before this record's attempt did is an EARLIER attempt's (attempt 2 refused before
+  // its container leaves attempt 1's ended key in place), and its phase names are not this record's. An unreadable
+  // start pairs with nothing, as an unreadable end does.
+  const recordStart = typeof record.startedAt === "string" ? Date.parse(record.startedAt) : Number.NaN;
+  const same = live && live.ended && Number.isFinite(recordEnd) && Number.isFinite(recordStart) && live.startedAt >= recordStart && live.startedAt <= recordEnd;
+  // Issue #1355: the record holds the declared steps itself, for every role, so the key adds them no second time: its
+  // phases for a run that reported those, and for one that reported steps pi's notes, which the record never holds.
+  const keyed = same && view.role === "operator";
+  const stepped = live?.skillSteps?.reported === true;
+  const steps = recordSteps(record, keyed && stepped ? live.stepNotes : null);
+  const names = keyed && !stepped && live.phases.length > 0 ? html`<h3>Phases</h3>${phaseBody({ ...live, skillSteps: null }, true)}` : null;
+  // Issue #712: a record that names its live skip says it; one on a venue that does not always stream adds that cause.
+  const cause = liveAbsentCause(record);
+  const why = cause?.skipped ? `it had no live transcript to read it from: ${cause.skipped}` : cause?.venue ? `an older worker, run progress off on its host, ${VENUE_MAY_NOT_STREAM}` : "an older worker, or run progress off on its host";
+  return { body, steps, names, why };
+}
+
+/**
+ * The Loaded card (issue #800, the RunLoaded and LoadedStates cards): what the job had when it started, from its record, one
+ * line per kind with the details folded. Its top line says whether everything the trigger asks for loaded, or names what
+ * did not, with a way to where each thing is fixed. Both roles read the same words, names, versions, counts and states and
+ * never content; a viewer has no button. A running job's line says when the card arrives: the record is written from the
+ * exit line, and a live card would need the worker to trust a second line during the run. An agent's page draws no card: its copy
+ * of the record has no `loaded`, by rule (`agentReadProjection`), and a card over that copy would say "an older release wrote this".
+ */
+export function runLoaded(view) {
+  const got = loadedParts(view);
+  return got === null ? html`` : ui.card({ title: LOADED_WORDS.title, sub: LOADED_WORDS.sub, body: got.body });
+}
+
+/**
+ * What the Loaded card and the ended run's What it loaded both say, `{ verdict, body }`, or null for no card. `narrow` draws the
+ * fold's table as a list, for the page's side, which is too narrow for its four columns (issue #1360).
+ */
+function loadedParts(view, { narrow = false } = {}) {
+  if (view.role === "agent") return null;
+  const r = recordOf(view);
+  if (!r && !runningWithoutRecord(view)) return null;
+  const v = r ? loadedVerdict(r, view.data?.hostLoads ?? null, { jobState: view.data?.chat?.jobState ?? null }) : runningVerdict(view.data?.activeRun?.triggerIndex);
+  const operator = view.role === "operator";
+  const repositoryHref = r ? forgeBaseLinkOf(r, view.env) : null;
+  const fix = (entry) => (operator ? entry.fixes.map((one) => fixButton(one, { repositoryHref })) : null);
+  // A problem and a chosen line draw their icon and tone; the quiet ones (no record, nothing loaded) are one muted line, as on the card.
+  const line = (entry, lead = null) => html`${lead === null ? null : html`${lead} `}${entry.bold ? html`<b>${entry.bold}</b> ` : null}${entry.rest}${(entry.then ?? []).map((part) => html` <b>${part.bold}</b> ${part.rest}`)}`;
+  const top = v.tone === "idle" ? html`<span class="muted">${line(v)}</span>` : stateLine(v.tone, v.icon, line(v, v.lead));
+  const small = v.small.map((text) => html`<small>${text}</small>`);
+  const also = v.also.map((entry) => html`<p class="ld-top">${stateLine(entry.tone, entry.icon, line(entry))} ${fix(entry)}</p>`);
+  const used = operator && r && !refusedBeforeStart(r) ? skillsUsedRow(view.data?.toolLog, r.flow) : null;
+  const rows = r ? [...loadedRows(r), ...(used ? [used] : [])] : [];
+  const fold = r ? loadedFold(r) : [];
+  const folded = fold.length === 0 ? null : html`<details class="ld-more"><summary>${LOADED_WORDS.fold}</summary>${narrow ? html`<ul class="wf-att ld-items">${fold.map((row) => html`<li><span><b>${row.kind}</b> ${wordsHtml(row.name)}${row.version ? html` ${row.version}` : null}</span><span class="muted">${wordsHtml(row.from, { repositoryHref })}</span></li>`)}</ul>` : html`<div class="tbl-wrap"><table class="tbl tbl--stack ld-fold"><caption class="sr">What ${r.jobId} loaded</caption><thead><tr><th scope="col">Kind</th><th scope="col">Name or count</th><th scope="col">Version</th><th scope="col">From</th></tr></thead><tbody>${fold.map((row) => html`<tr><td>${row.kind}</td><td class="ld-fold__n">${wordsHtml(row.name)}</td><td${row.version ? html` data-l="Version"` : null}>${row.version}</td><td class="wide">${wordsHtml(row.from, { repositoryHref })}</td></tr>`)}</tbody></table></div>`}</details>`;
+  return { verdict: v, body: html`<p class="ld-top">${top} ${fix(v)}${small}</p>${also}${rows.length > 0 ? loadedList(rows) : null}${folded}${fold.length > 0 ? loadedFoot(LOADED_WORDS.foot) : null}` };
 }
 
 /** The states the Artifacts panel draws, in docs/console.md's order (console-doc-tables.test.mjs holds the table). */
@@ -535,6 +666,7 @@ export function runArtifacts(view) {
   const r = view.data?.run?.record;
   const a = view.data?.artifacts;
   if (!r || refusedBeforeStart(r) || !a || !ARTIFACT_STATES.includes(a.state)) return html``;
+  if (runEnded(view)) return runKeptFiles(view);
   return titled("Artifacts", artifactsBody(r, a, view));
 }
 
@@ -549,7 +681,7 @@ function elsewhereWhy(host, why) {
   return html`They could not be fetched from ${host}; reload to ask again.`;
 }
 
-function artifactsBody(r, a, view = null) {
+function artifactsBody(r, a, view = null, { list = false } = {}) {
   const kept = a.counts?.kept ?? 0;
   // The host that keeps the files, where it is not this console's (issue #942): the reader names it then alone.
   const host = typeof a.host === "string" && a.host !== "" ? a.host : null;
@@ -572,15 +704,15 @@ function artifactsBody(r, a, view = null) {
     // Issue #1405: never beside one a request named, which a pin would show to every viewer.
     // This host's own store is not named by the reader, and its record's host can be another one (issue #1271).
     const pin = view === null || own.includes(f) ? null : pinControl(view, { kind: "run", host: host ?? view.data?.selfHost ?? r.host, subject: r.jobId, name: f.name });
-    return [
-      image ? html`${link}${pin === null ? null : html` ${pin}`}<br><a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : html`${link}${pin === null ? null : html` ${pin}`}`,
-      artifactSizeText(f.size),
-      html`${image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download"}${own.includes(f) ? (a.requestDoubt !== undefined ? ", operators only: this run's request shows images, and this may be one" : a.requestUnread === true ? ", operators only: this run's request could not be read" : ", part of its request: operators only") : ""}`,
-    ];
+    const small = image ? html`<a href="${href}" target="_blank" rel="noopener noreferrer"><img src="${href}" alt="${f.name}" width="240" loading="lazy"></a>` : null;
+    const kind = html`${image ? "image" : text ? (f.scrubbed ? "text, cleaned of the job's secrets" : "text") : "download"}${own.includes(f) ? (a.requestDoubt !== undefined ? ", operators only: this run's request shows images, and this may be one" : a.requestUnread === true ? ", operators only: this run's request could not be read" : ", part of its request: operators only") : ""}`;
+    if (list) return html`<li>${link}${pin}${small === null ? null : html`<span class="run-thumb">${small}</span>`}<span class="muted">${kind} · ${artifactSizeText(f.size)}</span></li>`;
+    return [html`${link}${pin === null ? null : html` ${pin}`}${small === null ? null : html`<br>${small}`}`, artifactSizeText(f.size), kind];
   });
+  const shown = list ? html`<ul class="wf-att run-files" aria-label="Files this run kept">${rows}</ul>` : ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true });
   const where = host === null ? "" : html` on ${host}`;
   const request = ownMore > 0 && a.requestDoubt !== undefined ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request shows images, and nothing says which of these they are.</p>` : ownMore > 0 && a.requestUnread === true ? html`<p class="note">${count(ownMore)} ${ownMore === 1 ? "file is" : "files are"} for an operator only: this run's request could not be read, so which of them it shows is not known.</p>` : ownMore > 0 ? html`<p class="note">${count(ownMore)}${rows.length > 0 ? " more" : ""} ${ownMore === 1 ? "file is" : "files are"} part of this run's request, which only an operator sees.</p>` : null;
-  return html`${rows.length > 0 || request === null ? ui.tbl({ label: "Files this run kept", heads: ["File", "Size", "Kind"], rows, stack: true }) : null}${request}${droppedLines(a.dropped)}${a.clockAhead === true ? html`<p class="note">Kept${where}. Its clock was ahead when these were kept, so until when is not to be trusted.</p>` : a.keepUntil ? html`<p class="note">Kept${where} until ${exactTimeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
+  return html`${rows.length > 0 || request === null ? shown : null}${request}${droppedLines(a.dropped)}${a.clockAhead === true ? html`<p class="note">Kept${where}. Its clock was ahead when these were kept, so until when is not to be trusted.</p>` : a.keepUntil ? html`<p class="note">Kept${where} until ${exactTimeHtml(msOf(a.keepUntil))}.</p>` : html`<p class="note">Kept${where} until ${host === null ? "this host" : host}'s retention removes them.</p>`}`;
 }
 
 /**
@@ -612,4 +744,349 @@ export function runNoLimit(view) {
   ];
   const turnsWords = `${cell(r.turns)}${turns ? ", No limit" : Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : ""}`;
   return ui.card({ title: "A run with No limit", body: html`<dl class="wf-props"><div><dt>Turns</dt><dd>${turnsWords}</dd></div><div><dt>Paid</dt><dd>${paid}${dollars ? ", No limit of its own" : ""}</dd></div></dl><h3 class="wf-h4">${NO_LIMIT_WORDS.runTitle}</h3><ul class="ny__list">${stops.map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul><p class="wf-sys__l">${NO_LIMIT_WORDS.lifts}</p>` });
+}
+
+// ---- the page of an ended run (issue #1360, the WorkRun card) ----------------------------------------------------------
+
+/** Pairs as the card's `wf-props`, those with no value left out; null where none has one. */
+function props(pairs) {
+  const kept = pairs.filter(([, value]) => value !== null && value !== undefined && value !== "");
+  return kept.length === 0 ? null : html`<dl class="wf-props">${kept.map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
+}
+
+const operatorOf = (view) => view.role === "operator";
+
+/** How long it took, or null where its record has no two times. */
+function tookText(r) {
+  const started = msOf(r.startedAt), ended = msOf(r.endedAt);
+  return Number.isFinite(started) && Number.isFinite(ended) && ended >= started ? ageText(ended - started) : null;
+}
+
+/** Its outcome in one word, or the sentence of a run that lacked something (issue #800). */
+function endedWord(r) {
+  const note = outcomeNote(r);
+  if (note !== null) return note;
+  const w = outcomeWord(r.outcome, recordReason(r));
+  return capitalised(w.known ? w.word : bannerCut(r.outcome));
+}
+
+/** The mark of how it ended: Ready for a clean end, Needs a fix for one that lacked something, failed or was refused, and none for any other. */
+function endedMark(r) {
+  if (outcomeNote(r) !== null) return "fix";
+  const { word } = outcomeWord(r.outcome, recordReason(r));
+  return word === "completed" ? "ready" : word === "failed" || word === "refused" ? "fix" : null;
+}
+
+/** The task's work record as this page has it: `{ record, pull }`, `pull` its pull request (`workPull`), or `{ state }` where there is none to read. */
+function workOf(view) {
+  const got = view.data?.work;
+  if (got === null || got === undefined || got.none) return { state: "none" };
+  if (got.unread) return { state: "unread" };
+  if (got.newer) return { state: "newer" };
+  return { state: "read", record: got.record, pull: workPull(got.record, view) };
+}
+
+/**
+ * Where the change stands, from the work record's last look alone: merged, closed, a draft, or open and not merged. Whether a
+ * person or a merge grant merges it is the merge card's to say, so no word here claims either.
+ */
+function deliveryText(pull) {
+  const { pr } = pull;
+  if (pr.state === "merged") return "merged";
+  if (pr.state === "closed") return "closed without a merge";
+  if (pr.state !== "open") return "not looked at yet";
+  return pr.draft === true ? "a draft: not ready to merge" : "open, not merged";
+}
+
+/** What the head says of the pull request after how it ended, or null: only what the last look read. */
+function deliveryClause(view) {
+  const work = workOf(view);
+  const pull = work.state === "read" ? work.pull : null;
+  if (pull === null || pull.pr.state === null) return null;
+  if (pull.pr.state !== "open") return pull.pr.state === "merged" ? "its pull request is merged" : "its pull request was closed";
+  if (pull.pr.draft === true) return "its pull request is a draft";
+  const checks = workChecksText(work.record.checks);
+  return checks?.mark === "ready" ? "its pull request waits for a merge" : checks?.mark === "fix" ? "its checks failed" : "its pull request is open";
+}
+
+/** Whether a recovery went on from this run, by its record's own reason or the reader's word (issue #662), and as which run where that is known. */
+const goesOn = (r, view) => Boolean(view.data?.progressContinues) || recordReason(r) === "recovery-enqueued";
+const continuedAs = (view) => {
+  const as = view.data?.progressContinues?.as;
+  return typeof as === "string" && RUN_ID_RE.test(as) ? runLink(as) : "a recovery job";
+};
+
+/** The run page's crumbs of an ended run on a task: Tasks, the task, this attempt; null for any other, which keeps the run's own. */
+export function runEndedCrumbs(view) {
+  if (!runEnded(view)) return null;
+  const item = fromNewerRelease(recordOf(view)) ? null : workItemOfRun(recordOf(view));
+  const task = item === null ? null : hrefTo(view, "task", { item });
+  if (task === null) return null;
+  return [html`<a href="${hrefTo(view, "tasks")}">Tasks</a>`, html`<a href="${task}">${shortRef(item)}</a>`, html`<span aria-current="page">Attempt ${recordOf(view).jobId}</span>`];
+}
+
+/** The heading of an ended run: its task's title for an operator who may read it, else the task's short name; null for a run on no task, whose id is its name. */
+export function runEndedTitle(view) {
+  if (!runEnded(view) || fromNewerRelease(recordOf(view))) return null;
+  const item = workItemOfRun(recordOf(view));
+  return item === null ? null : titleOf(view, item) ?? shortRef(item);
+}
+
+/** The head's buttons of an ended run: its task, and Run again, which leads to the form that previews it. */
+export function runEndedActs(view) {
+  if (!runEnded(view) || fromNewerRelease(recordOf(view))) return html``;
+  const r = recordOf(view);
+  const item = workItemOfRun(r);
+  const task = item === null ? null : hrefTo(view, "task", { item });
+  const again = canAct(view) && runIdOf(view) !== null && r.purpose !== "council" && localShort(r.target) === null;
+  return html`${task === null ? null : ui.btn({ href: task, label: "Open the task", icon: "issue" })}${again ? ui.btn({ href: "#p-actions", label: "Run again", icon: "rerun" }) : null}`;
+}
+
+/** The line under an ended run's heading: its mark, which attempt, how it ended and where its change stands. */
+export function runEndedHeadline(view) {
+  const r = recordOf(view);
+  const took = tookText(r);
+  const attempt = Number.isSafeInteger(r.attempt) && r.attempt > 0 ? `Attempt ${r.attempt} · ` : "";
+  const word = endedWord(r);
+  const clause = fromNewerRelease(r) ? null : deliveryClause(view);
+  const kind = fromNewerRelease(r) ? null : endedMark(r);
+  return html`${kind === null ? null : html`${ui.mark(kind, { beside: true })} `}<span>${attempt}${attempt === "" ? word : `${word.charAt(0).toLowerCase()}${word.slice(1)}`}${took === null ? "" : ` in ${took}`}${clause === null ? "" : ` · ${clause}`}</span>`;
+}
+
+/**
+ * Outcome (the card's `p-wr-outcome`): why it ended as it did and what to do, what it queued, then what became of its change:
+ * the pull request, its checks and review and where it stands, from the task's work record. Which files it changed, and
+ * whether its first pass was the last, are in no record yet: both rows name issue #1308, which records them.
+ */
+export function runEndedOutcome(view) {
+  if (!runEnded(view)) return html``;
+  const r = recordOf(view);
+  const took = tookText(r);
+  const sub = `${endedWord(r)}${took === null ? "" : `: finished in ${took}`}${r.host ? ` on ${r.host}` : ""}${String(r.backend).startsWith("openshell") ? ", in an OpenShell sandbox" : ""}`;
+  if (fromNewerRelease(r)) return wfCard({ title: "Outcome", sub, body: html`<p>${NEWER_RECORD_SENTENCE}.</p>` });
+  const operator = operatorOf(view);
+  const token = recordReason(r);
+  const said = token ? explainReason(token, { why: r.why }) : null;
+  const lacked = outcomeBanner(r);
+  const clean = r.outcome === "completed" && token === null && lacked === null;
+  const next = said?.known ? html`<p><strong>What to do:</strong> ${ui.withCode(said.next)}</p>${docsHref(said.anchor) ? html`<p>${ui.outLink({ href: docsHref(said.anchor), label: "Read more in the reasons docs" })}</p>` : null}` : null;
+  const work = workOf(view);
+  const pull = work.state === "read" ? work.pull : null;
+  const known = pull !== null && pull.pr.state !== null;
+  const checks = known && pull.pr.state === "open" ? workChecksText(work.record.checks) : null;
+  const item = workItemOfRun(r);
+  const own = localShort(r.target) !== null;
+  const council = r.purpose === "council";
+  const pullText = own || council ? null
+    : work.state === "unread" ? WORK_UNREAD : work.state === "newer" ? WORK_NEWER
+    : pull !== null ? html`${pull.href ? ui.outLink({ href: pull.href, label: pull.label }) : pull.label} ${known ? workPullRequestText(pull.pr) : "not looked at yet"}`
+    : item === null ? "none: this run was on no issue or pull request" : work.state === "none" ? "not known: its task has no work record" : "none yet";
+  const pairs = council ? [] : [
+    ["Change", own ? "on its task, to read and to apply" : "which files it changed is not recorded yet: waits for #1308"],
+    ["Pull request", pullText],
+    ["Checks", checks === null ? null : html`${checks.mark ? html`${ui.mark(checks.mark, { beside: true })} ` : null}${checks.text}`],
+    ["Review", known ? workReviewText(work.record) : null],
+    ["Delivery", known ? deliveryText(pull) : null],
+    ["First pass", own ? null : "not recorded yet: waits for #1308"],
+  ];
+  const votes = councilHrefOf(r) === null ? null : ui.btn({ href: councilHrefOf(r), label: COUNCIL_VOTES, kind: "primary", icon: "fleet" });
+  const target = forgeLinkOf(r, view.env);
+  // A GitHub pull request opens apart, on the forge: the console merges nothing itself.
+  const forge = votes !== null || council ? votes
+    : known && pull.pr.state === "open" && pull.pr.draft !== true && pull.href ? ui.outLink({ href: pull.href, label: `Merge ${pull.label} on ${FORGE_LABELS[pull.kind] ?? "its forge"}`, btn: ["sm", "primary"], icon: "pr" })
+    : target ? ui.outLink({ href: target, label: "Open target on the forge", btn: "sm" }) : null;
+  const tryIt = !council && !own && r.outcome === "completed" ? ui.btn({ href: "#p-workspace", label: "Try it in its workspace", kind: "sm", icon: "terminal" }) : null;
+  const merges = known && pull.pr.state === "open" ? html`<span class="tk__note">${view.data?.mergeGate && !view.data.mergeGate.unread ? "What its automation's merge grant decided is under Merge gate." : "A person merges it, on the forge."}</span>` : null;
+  const acts = operator ? html`<div class="tk__acts">${fixActions(r, view, { token, lacked, after: html`${forge}${tryIt}` })}${merges}</div>` : merges;
+  // The queue is what would say that this run is at work again: unread, the page says so instead of standing by its last end.
+  const queueUnread = view.data?.chat?.unreachable ? html`<p class="warn">The queue could not be read, so whether this run is at work again is not known. The next refresh tries again.</p>` : null;
+  return wfCard({ title: "Outcome", sub, body: html`${startedNowHtml(r, view)}${goesOn(r, view) ? html`<p>This run continues as ${continuedAs(view)}.</p>` : null}${queueUnread}${clean ? null : html`${lacked === null || token ? html`<p>${reasonHtml(view, { token, said, word: outcomeWord(r.outcome, token).word })}</p>` : null}${lacked === null ? null : lacked.sentences.map((sentence) => html`<p>${sentence}</p>`)}`}${next}${props(pairs)}${queuedChildrenHtml(r, view)}${acts}` });
+}
+
+/** The failed tool calls kept with the run, as the fold's list; null for a reader who may not have them or a run with none. */
+function failedCallsFold(view) {
+  const log = operatorOf(view) ? view.data?.toolLog : null;
+  if (log?.unreachable) return foldHtml("Failed tool calls", failedCallsKept(view), { sub: "could not be read" });
+  const kept = failedCallsKept(view);
+  return kept === null ? null : foldHtml("Failed tool calls", kept, { sub: `the last ${count(log.calls.length)}, kept after the transcript` });
+}
+
+/** Go on in your own terminal: the command, or why there is none, as the fold's `{ body, sub }`; null for a reader with no chat. */
+function terminalPart(view) {
+  const r = recordOf(view);
+  const chat = view.data?.chat ?? null;
+  if (!operatorOf(view) || chat === null || typeof chat !== "object") return null;
+  if (r.purpose === "answer-draft") return { sub: "a draft helper", body: html`<p>This draft helper takes no replies. Review and send the answer from the parked source run ${runLink(r.answerDraft?.sourceRunId)}.</p>` };
+  if (chat.unreachable) return { sub: "could not be read", body: html`<p class="warn">The queue could not be read (is Valkey reachable?), so whether this run can chat is unknown. The next refresh tries again.</p>` };
+  if (chat.mode === "fork") {
+    const { why, body } = terminalChat(view, chat, r, runIdOf(view) ?? r.jobId);
+    return why === null ? { sub: "its session was kept", body } : { sub: "not for this run", body: html`<p>${why}</p>` };
+  }
+  return { sub: "not for this run", body: html`<p>${typeof chat.says === "string" ? chat.says : "This run has no chat."}</p>` };
+}
+
+/**
+ * What pi did (the card's `p-wr-did`): the steps its skill declares with pi's notes, or the phases pi named, then folded its tool calls
+ * and turns, the ones that failed, and how to go on in a terminal. The transcript follows it in the same frame, a box of its
+ * own that no update touches (`runEndedTranscript`, pages.mjs).
+ */
+export function runDid(view) {
+  if (!runEnded(view) || fromNewerRelease(recordOf(view))) return html``;
+  const r = recordOf(view);
+  const { body, steps, names, why } = endedProgress(view);
+  const p = recordedProgress(r.progress);
+  const calls = p === undefined ? null : `${plural(p.steps ?? 0, "call")}${p.failed > 0 ? `, ${count(p.failed)} failed` : ""}`;
+  const terminal = terminalPart(view);
+  const lead = steps === null && names === null ? html`<p class="wf-sys__l">${r.skillSteps ? "Its skill's steps were not recorded." : "Its skill declares no steps, and no phase of pi's is kept."}</p>` : null;
+  return html`<div class="wf-card__h"><h2>What pi did</h2></div><div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}${terminal === null ? null : foldHtml("Go on in your own terminal", terminal.body, { sub: terminal.sub })}</div>`;
+}
+
+/**
+ * The transcript's line in an ended run's What pi did: what became of it. `data-tx-none` marks that there is none to open, and the
+ * page's stylesheet then leaves the box out.
+ */
+export function endedTranscriptLine(view) {
+  const r = recordOf(view);
+  const meta = view.data?.transcript;
+  if (!operatorOf(view)) return html`<p class="wf-sys__l" data-tx-none>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators.</p>`;
+  if (!meta?.exists) return html`<p class="wf-sys__l" data-tx-none data-transcript-status role="status" aria-live="polite">${meta?.unreachable ? TRANSCRIPT_UNREAD_TEXT : transcriptAbsentText(r)}</p>`;
+  const w = outcomeWord(r.outcome, recordReason(r)).word ?? r.outcome ?? "unknown";
+  return html`<p class="wf-sys__l" data-transcript-status role="status" aria-live="polite">${meta.ended ? `Its transcript: ended (${w}); kept 24 hours after the end.` : `Its transcript, streamed from ${r.host ?? "the worker"}: it has no end entry.`}</p>`;
+}
+
+/**
+ * What the agent could read (the card's `p-wr-could`), for an operator: the model key and who holds it on this venue, the variables of its
+ * project's secret bundle, each as a value or a placeholder and those the automation's own shadowed, why a bundle was not
+ * given, and its sandbox. Names only. What its forge token could reach, and an automation's own secrets, are in no record
+ * yet: the lines name issue #1311, which records them.
+ */
+export function runCould(view) {
+  if (!runEnded(view) || !operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
+  const r = recordOf(view);
+  const venue = r.backend ?? UNATTRIBUTED_BACKEND;
+  const custody = venueCustody(venue);
+  const credential = mainCredentialText(r);
+  const got = recordBundle(r), b = got?.bundle ?? null;
+  const given = (b?.variables ?? []).filter((name) => !b.shadowed.includes(name));
+  const how = (name) => (Array.isArray(b.placeholderNames) ? (b.placeholderNames.includes(name) ? " a placeholder" : " its value") : "");
+  const profile = recordSecretsProfile(r);
+  const li = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
+  const bundleText = b === null ? null : html`${given.length === 0 ? "none was passed" : given.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>${how(name)}`)}${b.shadowed.length > 0 ? html`. ${b.shadowed.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}: the automation's own won, the bundle's was not passed` : null}${bundleCountsText(b) ? `. ${bundleCountsText(b)}` : ""}`;
+  const sandbox = html`${r.backend ? null : html`<p>A local run from before venues were recorded.</p>`}${props([...sandboxPairs(r, view).filter(([k]) => k !== "Who holds the credentials" && k !== "Replica"), ["Steering of this run", skipRows(r, view).find(([k]) => k === "Steering")[1]], ["Its live transcript", skipRows(r, view).find(([k]) => k === "Live transcript")[1]], ["Egress proxy", egressProxyText(r)]])}`;
+  const endpoints = recordPrivateEndpoints(r);
+  return wfCard({ title: "What the agent could read", body: html`<ul class="wf-next">${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${got?.bundleSkipped ? li("shield", "Its project's secret bundle was not given", `${got.bundleSkipped}: ${BUNDLE_SKIPPED_TEXT[got.bundleSkipped]}`) : null}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${li("git", "Its forge token", "what it could reach and until when is not recorded yet: waits for #1311")}</ul><div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
+}
+
+/** Kept files (the card's `p-artifacts`) on an ended run: `runArtifacts`' body in the card's own frame. */
+export function runKeptFiles(view) {
+  const r = recordOf(view);
+  const a = view.data?.artifacts;
+  if (!a || !ARTIFACT_STATES.includes(a.state)) return html``;
+  const kept = a.counts?.kept;
+  return wfCard({ title: "Kept files", sub: Number.isSafeInteger(kept) ? count(kept) : null, body: artifactsBody(r, a, view, { list: true }) });
+}
+
+/** What each model of a run used, as the side's fold says it: a row a model, then the cache and what priced it; null for a run whose record holds no usage. */
+function modelLines(r) {
+  if (!r.usage) return null;
+  const models = Array.isArray(r.usage.models) ? r.usage.models.filter((m) => m !== null && typeof m === "object" && !Array.isArray(m)) : [];
+  const notional = recordNotionalProviders(r);
+  const row = (m) => html`<li><span class="code">${[m.provider, m.model].filter(Boolean).join("/")}</span><span class="muted">${count(m.calls)} calls · ${count(m.input)} in, ${count(m.output)} out · ${usdText(Number.isFinite(m.cost) ? Math.round(m.cost * 1e6) : null)}${notional?.has(m.provider) ? " notional" : ""}</span></li>`;
+  return {
+    list: models.length === 0 ? html`<p>No per-model usage was recorded.</p>` : html`<ul class="wf-att">${models.map(row)}</ul>`,
+    pairs: usagePairs(r, models).map(([k, v]) => [k, typeof v === "number" ? count(v) : v]),
+    priced: html`<p>${pricedByText(r.usage)}</p>`,
+  };
+}
+
+/** Related runs' pairs: for a reader who is no operator only what the run's own record says of its replicas, recoveries and fork. */
+function lineagePairs(r, view) {
+  const kids = Array.isArray(view.data?.children) ? view.data.children : [];
+  const siblings = Array.isArray(view.data?.siblings) ? view.data.siblings : [];
+  const own = [
+    ["Replica", Number.isInteger(r.replica) ? `${r.replica} of ${cell(r.replicas)}: each is its own sandbox, racing the others on the same event` : "none: it ran once"],
+    ["Continues as", goesOn(r, view) ? continuedAs(view) : null],
+    ["Siblings", siblings.length > 0 ? siblings.map((s) => html`${runLink(s.jobId)} ${ui.outcomeBadge(s.outcome, recordReason(s))} `) : null],
+    ...recoveryRows(r),
+    ...forkRows(r),
+  ];
+  if (!operatorOf(view)) return own;
+  return [
+    ["Parent", r.parentJobId ? runLink(r.parentJobId) : "none"],
+    ["Children", kids.length > 0 ? kids.map((k) => html`${runLink(k.jobId)} ${outcomeText(k)} `) : null],
+    ["The search for them", childSearchText(view.data, { found: kids.length })],
+    ["Depth", cell(r.chainDepth)],
+    ["Refused children", `${cell(r.chainRefused)}; a job may queue at most ${view.data?.chainMaxPerJob ?? CHAIN_MAX_PER_JOB_DEFAULT} (PI_CHAIN_MAX_PER_JOB)`],
+    ...own,
+  ];
+}
+
+/** The raw log's part under Under the hood, an operator's: what this machine holds of it, and its button (`script.mjs` asks and writes). */
+function rawLogPart(view) {
+  const log = view.data?.rawLog;
+  const id = runIdOf(view);
+  if (!operatorOf(view) || log === null || log === undefined || id === null) return null;
+  const said = log.state === "elsewhere" ? html`<p>It ran on ${log.host}, and a raw log stays on the machine that wrote it. Read it there, with <span class="code">/dispatch logs ${id}</span> in pi.</p>`
+    : log.state === "none" ? html`<p>${RUN_LOG_WORDS.none}</p>`
+    : log.state === "unread" ? html`<p>${RUN_LOG_WORDS.unread}</p>` : null;
+  if (said !== null) return html`<h3 class="wf-h3">${RUN_LOG_WORDS.title}</h3>${said}`;
+  const whose = log.elsewhere ? html`What this machine captured of an earlier attempt: its last ran on ${log.elsewhere}, which keeps that one's.` : "What its container printed, every attempt this machine ran, as captured here.";
+  return html`<h3 class="wf-h3">${RUN_LOG_WORDS.title}</h3><p>${whose} ${RUN_LOG_WORDS.holds}</p><div class="tk__acts"><a class="btn btn--sm" href="${runLogHref(id)}" target="_blank" rel="noopener noreferrer" data-run-log>${ui.icon("eye", { size: "sm" })}${RUN_LOG_WORDS.button}</a></div><p class="wf-sys__l" role="status" data-run-log-said></p><pre class="rs-log" role="region" aria-label="${RUN_LOG_WORDS.title}" tabindex="0" data-run-log-out hidden></pre>`;
+}
+
+/**
+ * About this attempt (the card's `p-wr-props`): its task, who started it, how long, how many turns, on which model and what that
+ * used, then folded its tokens and dollars, the limits it ran under, its memory, its related runs, what is under the hood
+ * with the raw log, and what it loaded. A reader who is no operator gets no money, no limits, no memory and no log.
+ */
+export function runEndedProps(view) {
+  if (!runEnded(view)) return html``;
+  const r = recordOf(view);
+  const operator = operatorOf(view);
+  const source = view.data?.run?.source;
+  const from = source === "host" ? "the worker holding this run" : source === "mirror" ? "the fleet's run mirror" : "this host's run history";
+  const started = msOf(r.startedAt), ended = msOf(r.endedAt), queued = msOf(r.queuedAt);
+  const card = (body) => html`<aside class="wf-card wf-side2" aria-label="About this attempt" data-live-fold>${body}</aside>`;
+  if (fromNewerRelease(r)) return card(props([["Job", html`<span class="code">${cell(r.jobId)}</span>`], ["Attempt", cell(r.attempt)], ["Outcome", outcomeText(r)], [kindLabel(r.kind), cell(r.kind)], ["Project", cell(r.project)], ["Host", cell(r.host)], ["Started", clockHtml(started, view.now)], ["Ended", clockHtml(ended, view.now)], ["Took", tookText(r) ?? "-"], ["Read from", from]]));
+  const t = view.data?.trigger ?? null;
+  const row = Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex : null;
+  const words = t === null ? null : triggerWords(t, view.role);
+  const starter = row === null ? "no automation: a person, or another run" : html`<a class="link" href="${hrefTo(view, "trigger", { index: row }) ?? hrefOf("config")}">${words ?? `row ${row + 1}`}</a>${words === null ? (typeof r.triggerType === "string" ? ` (${r.triggerType})` : null) : html` <small class="muted">row ${row + 1} (${cell(r.triggerType)}), as the triggers file says now</small>`}`;
+  const item = workItemOfRun(r);
+  const task = item === null ? null : hrefTo(view, "task", { item });
+  const work = workOf(view);
+  const back = work.state === "read" ? followUpFactText(work.record.followUps ?? null) : null;
+  const turns = `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : isNoLimit(r.maxTurns) ? ", No limit" : ""}`;
+  const role = typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null;
+  const cost = operator ? costParts(r, view) : null;
+  const lines = operator ? modelLines(r) : null;
+  const top = props([
+    ["Task", html`${r.project ? html`${ui.ptag(r.project)} ` : null}${task === null ? null : html`<a class="link" href="${task}">${shortRef(item)}</a> `}${targetLink(r, view.env)}`],
+    ["Attempt", html`${cell(r.attempt)} · <span class="code">${cell(r.jobId)}</span>${runPathLink(r) === null ? null : html` ${runPathLink(r)}`}`],
+    ["Started by", starter],
+    ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
+    ["Turns", turns],
+    ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${role === null ? "" : `, for the role ${role}`}`],
+    ["Used", operator ? costText(cost.cost) : null],
+    ["Follow-ups", back],
+  ]);
+  const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...cost.pairs])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
+  const limits = operator ? foldHtml("Limits it ran under", props([["Turns", turns], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")], ["Dollars", usdText(capMicrosOf(r))], ["Dollar warning", capMicrosOf(r) > 0 ? limitWarningText(r.tokens?.costWarned, "cost cap") : null], ...timePairs(r)]), { sub: "turns, dollars, time" }) : null;
+  const memory = operator ? (() => { const { meter, pairs } = resourceParts(r); return foldHtml("Memory and size", html`${meter}${props(pairs)}`, { sub: r.resources ? `${mib(r.resources.memPeak)} at its peak` : "not reported" }); })() : null;
+  const kids = Array.isArray(view.data?.children) ? view.data.children.length : 0;
+  const lineage = lineagePairs(r, view);
+  const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : "no parent, no child";
+  const hood = foldHtml("Under the hood", html`${props([
+    ["Machine", cell(r.host)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
+    ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
+    ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
+    ...(operator ? sessionPairs(r) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],
+    ...(operator ? [] : [...skipRows(r, view), ["Egress proxy", egressProxyText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")]]),
+    ["Queued", Number.isFinite(queued) ? clockHtml(queued, view.now) : null], ["Wait for a slot", Number.isFinite(queued) && Number.isFinite(started) ? ageText(started - queued) : null],
+    ["Stalled re-pick", r.stalledRepick ? "This job was re-picked after its worker stopped reporting." : null],
+    ["Started", clockHtml(started, view.now)], ["Ended", clockHtml(ended, view.now)], ["Read from", from],
+  ])}${rawLogPart(view)}`, { sub: view.data?.rawLog && operator ? "machine, session, raw log" : "machine, times, record" });
+  const loaded = loadedParts(view, { narrow: true });
+  const loadedSub = loaded === null ? null : loaded.verdict.tone === "attention" || loaded.verdict.tone === "failed" ? "something needs a look" : loaded.verdict.state === "everything" ? "everything it asks for" : loaded.verdict.state === "left-out" ? "some left out on purpose" : ["not-recorded", "absent", "cut", "invalid"].includes(loaded.verdict.state) ? "not recorded" : null;
+  return card(html`${top}${tokens}${limits}${memory}${foldHtml("Related runs", props(lineage), { sub: relatedSub })}${hood}${loaded === null ? null : foldHtml("What it loaded", loaded.body, { open: ["attention", "failed"].includes(loaded.verdict.tone), sub: loadedSub })}`);
 }

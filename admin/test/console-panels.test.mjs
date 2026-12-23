@@ -1103,17 +1103,17 @@ test("the run page's recovery rows (issue #645): where a durable run came from, 
     checkpoints: { written: 5, failed: 0, skipped: 1 },
   };
   const q = parsePageQuery("run", "id=gh-77.r1").query;
-  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).find((p) => p.id === "p-run").html;
+  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).find((p) => p.id === "p-wr-props").html;
   for (const role of ["viewer", "operator"]) {
     const html = String(await page(role, record));
-    assert.match(html, /<dt>Recovery of<\/dt><dd><a class="mono" href="\/run\?id=gh-77">gh-77<\/a><\/dd>/, `${role}: the base run, by the run-link helper`);
-    assert.match(html, /<dt>Recovery<\/dt><dd>recovered from a live checkpoint \(recovery 1, attempt 2, checkpoint 4\): 3 orphaned calls, 2 replayed, 1 interrupted<\/dd>/, role);
-    assert.match(html, /<dt>Checkpoints<\/dt><dd>5 written, 0 failed, 1 skipped<\/dd>/, role);
+    assert.match(html, /<dt>Recovery of<\/dt><dd><span><a class="mono" href="\/run\?id=gh-77">gh-77<\/a><\/span><\/dd>/, `${role}: the base run, by the run-link helper`);
+    assert.match(html, /<dt>Recovery<\/dt><dd><span>recovered from a live checkpoint \(recovery 1, attempt 2, checkpoint 4\): 3 orphaned calls, 2 replayed, 1 interrupted<\/span><\/dd>/, role);
+    assert.match(html, /<dt>Checkpoints<\/dt><dd><span>5 written, 0 failed, 1 skipped<\/span><\/dd>/, role);
   }
   const skipped = String(await page("viewer", { ...record, recoveryOf: undefined, recovered: undefined, checkpoints: undefined, recoverSkipped: "local" }));
-  assert.match(skipped, /<dt>Recovery<\/dt><dd>recovery skipped \(local\): A folder job is never recovered, so it ran as it would without run\.recover\.<\/dd>/, "the token and the catalog's sentence (issue #710)");
+  assert.match(skipped, /<dt>Recovery<\/dt><dd><span>recovery skipped \(local\): A folder job is never recovered, so it ran as it would without run\.recover\.<\/span><\/dd>/, "the token and the catalog's sentence (issue #710)");
   assert.doesNotMatch(skipped, /Recovery of|Checkpoints/);
-  assert.match(String(await page("viewer", { ...record, recovered: { from: "exit", n: 2, orphans: 0 } })), /<dd>recovered from an exit checkpoint \(recovery 2\): 0 orphaned calls<\/dd>/, "an attempt and a checkpoint the record lacks are left out");
+  assert.match(String(await page("viewer", { ...record, recovered: { from: "exit", n: 2, orphans: 0 } })), /<dd><span>recovered from an exit checkpoint \(recovery 2\): 0 orphaned calls<\/span><\/dd>/, "an attempt and a checkpoint the record lacks are left out");
   // A record of a job that never armed recovery, and one whose every recovery value is hostile, render the same bytes.
   const plain = { jobId: record.jobId, outcome: record.outcome, startedAt: record.startedAt, endedAt: record.endedAt };
   const hostile = {
@@ -1125,7 +1125,7 @@ test("the run page's recovery rows (issue #645): where a durable run came from, 
   };
   for (const role of ["viewer", "operator"]) assert.equal(String(await page(role, hostile)), String(await page(role, plain)), `${role}: every hostile value dropped`);
   const half = String(await page("operator", { ...plain, recovered: { from: "salvage", n: 3, fromAttempt: -1, checkpointSeq: 1.5, orphans: "x", replayed: 2 } }));
-  assert.match(half, /<dd>recovered from a salvage checkpoint \(recovery 3\): 2 replayed<\/dd>/, "a count that is not one is dropped on its own");
+  assert.match(half, /<dd><span>recovered from a salvage checkpoint \(recovery 3\): 2 replayed<\/span><\/dd>/, "a count that is not one is dropped on its own");
 });
 
 test("the run page's Inbox panel (issue #646): the list for both roles without text; the message forms and withdraw buttons for an operator alone, only while the run takes messages", async () => {
@@ -1729,9 +1729,9 @@ test("the run summary and the chain say the panel's words; the nav, the spend pa
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "policy", reason: "operator-cancel", backend: "local", startedAt: "2026-10-08T14:00:00Z", endedAt: "2026-10-08T15:00:00Z" };
   const data = { run: { record, source: "local" }, children: [{ jobId: "gh-2", outcome: "completed", reason: "awaiting-input" }], childrenSearched: 1 };
   const run = (await pagePanels("run", ctxOf("operator", data, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Outcome<\/dt><dd>cancelled<\/dd>(?:<\/div><div class="fact">)?<dt>Reason<\/dt><dd>operator-cancel<\/dd>/, "the word, then the token");
-  assert.match(run, /<dt>Venue<\/dt><dd>local<\/dd>/);
-  assert.match(run, /<a class="mono" href="\/run\?id=gh-2">gh-2<\/a> awaiting input<\/li>/);
+  assert.match(run, /<dt>Outcome<\/dt><dd><span>cancelled<\/span><\/dd><\/div><div><dt>Reason<\/dt><dd><span>operator-cancel<\/span><\/dd>/, "the word, then the token");
+  assert.match(run, /<dt>Venue<\/dt><dd><span>local<\/span><\/dd>/);
+  assert.match(run, /<a class="mono" href="\/run\?id=gh-2">gh-2<\/a> awaiting input <\/span>/);
   assert.equal(PAGES.insights.nav, "Spend");
   assert.equal(PAGES.insights.title, "Spend");
   const fleet = (await pagePanels("fleet", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.html).join("");
@@ -1753,10 +1753,10 @@ test("the chain's children carry their reason through loadPageData, so a waiting
   const data = await loadPageData("run", { id: "gh-1" }, { fleet, now: NOW });
   assert.deepEqual(data.children.map((c) => c.reason), ["awaiting-input", "operator-cancel", "scope-cap", null], "the reason is kept, a non-string one is null");
   const run = (await pagePanels("run", ctxOf("operator", data, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /href="\/run\?id=gh-2">gh-2<\/a> awaiting input<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-3">gh-3<\/a> cancelled<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-4">gh-4<\/a> refused<\/li>/);
-  assert.match(run, /href="\/run\?id=gh-5">gh-5<\/a> failed<\/li>/);
+  assert.match(run, /href="\/run\?id=gh-2">gh-2<\/a> awaiting input /);
+  assert.match(run, /href="\/run\?id=gh-3">gh-3<\/a> cancelled /);
+  assert.match(run, /href="\/run\?id=gh-4">gh-4<\/a> refused /);
+  assert.match(run, /href="\/run\?id=gh-5">gh-5<\/a> failed /);
 });
 
 // ---- issue #710, PR 4: a truthful overview and readable numbers (the overview's Pulse panels since issue #737) ----
@@ -1895,7 +1895,7 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   // The run page's Resources: the size in cores.
   const record = { jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", size: { memMiB: 4096, cpuCenti: 250, source: "trigger" } };
   const run = (await pagePanels("run", ctxOf("operator", { run: { record, source: "local" } }, parsePageQuery("run", "id=gh-1").query))).map((p) => p.html).join("");
-  assert.match(run, /<dt>Size given<\/dt><dd>4,096 MiB, 2\.5 cores \(trigger\)<\/dd>/);
+  assert.match(run, /<dt>Size given<\/dt><dd><span>4,096 MiB, 2\.5 cores \(trigger\)<\/span><\/dd>/);
 });
 
 test("failed jobs: each id links to its run, with its record's reason and short sentence inline, and BullMQ's text stays the operator's (#710)", async () => {

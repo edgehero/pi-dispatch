@@ -462,6 +462,12 @@ export function signedInHtml(since, now) {
  * the page itself when it is not its section's first page; a page about one subject (a run, a host, a resident) names it.
  */
 function crumbsHtml(name, here, heading, query = null) {
+  return html`<nav class="wf-crumbs" aria-label="Where you are">${crumbsInner(name, here, heading, query)}</nav>`;
+}
+
+/** The crumbs without their frame, or `own` in their place (an ended run on a task, issue #1360): what a live update swaps in. */
+export function crumbsInner(name, here, heading, query = null, own = null) {
+  if (own !== null) return crumbLine(own);
   const section = here !== null && here !== "chat" ? sectionOf(here) : null;
   const entry = [...SIDEBAR.work, ...SIDEBAR.system].find(([id]) => id === here) ?? null;
   const parts = [];
@@ -491,9 +497,10 @@ function crumbsHtml(name, here, heading, query = null) {
     // Issue #1310: a goal is New task's second tab, as the WorkGoal card's crumbs say it.
     parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);
   } else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
-  const sep = html` <span aria-hidden="true">/</span> `;
-  return html`<nav class="wf-crumbs" aria-label="Where you are">${parts.map((p, i) => (i === 0 ? p : html`${sep}${p}`))}</nav>`;
+  return crumbLine(parts);
 }
+
+const crumbLine = (parts) => html`${parts.map((p, i) => (i === 0 ? p : html` <span aria-hidden="true">/</span> ${p}`))}`;
 
 /**
  * The top line (the WorkShell card): the crumbs, the one search over tasks, projects and runs (issue #1449, `search.mjs`: a GET form
@@ -577,7 +584,7 @@ function artifactBack(q, entry) {
   return null;
 }
 
-export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, beside = null, greeting = null, aside = null, crumb = null, under = null } = {}) {
+export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, titled = null, crumbs: ownCrumbs = null, greeting = null, aside = null, crumb = null, under = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
@@ -612,14 +619,14 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;
   const person = personMenuHtml({ session: ctx?.session, role, theme: ctx?.theme, now: ctx?.data?.now ?? null });
-  const crumbs = crumbsHtml(name, here, crumb ?? heading, ctx?.query);
+  const crumbs = ownCrumbs ?? crumbsHtml(name, here, crumb ?? heading, ctx?.query);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
-${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${beside === null ? html`<h1>${greeting ?? heading}</h1>` : html`<div class="wf-head__title"><h1>${greeting ?? heading}</h1>${beside}</div>`}${sub}</div>${drawn}</div>`}
+${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>`}
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>

@@ -957,11 +957,13 @@ export const CONSOLE_SCRIPT = `"use strict";
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
   var OLD_PANEL_ANCHORS = ${JSON.stringify(OLD_PANEL_ANCHORS)};
+  // Issue #1360: the run page keeps a live run's panels in place, empty, once the run has ended: an empty one is gone to a reader.
+  function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
-    var to = id && own(OLD_PANEL_ANCHORS, id) && !document.getElementById(id) ? OLD_PANEL_ANCHORS[id] : null;
+    var to = id && own(OLD_PANEL_ANCHORS, id) && emptyOrGone(id) ? OLD_PANEL_ANCHORS[id] : null;
     var target = to ? document.getElementById(to) : null;
-    if (!target) return;
+    if (!target || (document.getElementById(id) && !target.firstChild)) return;
     history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
@@ -2329,6 +2331,7 @@ ${FIT_JS}
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.
       keepFolds(el, folds);
+      try { fillRunLog(el); } catch (e) { /* the raw log's box stays empty until it is asked for again */ }
       keepPlaces(el, places);
       // This panel's fresh server state is authoritative (including expiry/not-kept reasons). A previous entry's
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
@@ -5030,6 +5033,37 @@ ${FIT_JS}
     });
     es.addEventListener("end", streamEnded);
   }
+  // ---- a run's raw log (issue #1360): asked for on a click, once, and never kept by the browser ----
+  // The answer is text of a stranger's making: it is written as text, never as markup. An update of the panel draws an empty
+  // box again, so what was read is written back into it.
+  var runLog = null;
+  function fillRunLog(el) {
+    var out = el && typeof el.querySelector === "function" ? el.querySelector("[data-run-log-out]") : null;
+    if (!out || !runLog) return;
+    var said = el.querySelector("[data-run-log-said]");
+    if (said) said.textContent = runLog.said;
+    out.textContent = runLog.text;
+    out.hidden = runLog.text === "";
+  }
+  document.addEventListener("click", function (ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest("[data-run-log]") : null;
+    if (!link || typeof fetch !== "function" || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault();
+    var panel = function () { return document.getElementById("p-wr-props"); };
+    if (runLog && runLog.asking) return;
+    var path = link.getAttribute("href");
+    runLog = { asking: true, said: "Reading it.", text: "" };
+    fillRunLog(panel());
+    fetch(path, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/plain" } }).then(function (res) {
+      if (res.ok) return res.text().then(function (text) { return { said: res.headers.get("x-run-log") === "tail" ? "Its last lines. Earlier ones are left out." : "All of it.", text: text }; });
+      return res.json().then(function (body) { return { said: "Not shown: " + (body && typeof body.error === "string" ? body.error : "the console refused it") + ".", text: "" }; });
+    }).catch(function () { return { said: "Not shown: the console did not answer. Try again.", text: "" }; }).then(function (got) {
+      runLog = got;
+      fillRunLog(panel());
+      var out = panel() ? panel().querySelector("[data-run-log-out]") : null;
+      if (out) out.scrollTop = out.scrollHeight;
+    });
+  });
   // ---- the run transcript: entries share the page's stream (issue #747) ----
   var tbox = document.querySelector("[data-transcript]");
   var tjob = tbox ? tbox.getAttribute("data-job") : null;

@@ -47,7 +47,7 @@ export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemState, systemProblems, systemMac
 export { runsAsks, runsDelivered, runsFind, runsList, runsTable, RUNS_UNREADABLE, RUNS_HOST_UNREADABLE, RUNS_MIRROR_OFF, RUNS_MIRROR_DEGRADED, RUNS_EMPTY, RUNS_WINDOW_TEXT, runsTruncatedText, runsSourceText } from "./panels/runs.mjs";
 export {
   refusedBeforeStart, runOutcome, runWorkspace, runWorkspaceState, PROGRESS_ABSENT, runProgress, INBOX_NOT_OPEN, runInbox, runChat, runQuestion, runSummary,
-  runCostPanel, runResources, runSession, runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer, runLoaded, runArtifacts, runMergeGate, runWork
+  runCostPanel, runResources, runSession, runChain, runHeadline, runRecord, runRest, runTranscriptState, runTerminal, runActionsPanel, runSandbox, runSecrets, runModels, runTail, runRecovery, runWhy, runHost, runViewer, runLoaded, runArtifacts, runCould, runDid, runEnded, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle, runMergeGate, runWork
 } from "./panels/run.mjs";
 export {
   PARKED_QUESTION_WHERE, PARKED_ELSEWHERE_TITLE, PARKED_ANSWER_HINT, PARKED_ANSWERING,

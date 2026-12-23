@@ -7,10 +7,11 @@
       "el": "p-loaded",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator"
-      ]
+      ],
+      "as": "p-wr-props"
     },
     {
       "el": "p-loaded-runs",
@@ -30,18 +31,19 @@
       "el": "p-outcome",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/run.mjs#runOutcome",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedOutcome",
       "golden": [
         "panels/run-loaded-no-flow.operator",
         "panels/run-loaded-extension-failed.operator"
-      ]
+      ],
+      "as": "p-wr-outcome"
     },
     {
       "el": "p-outcome-no-flow",
       "kind": "panel",
       "status": "new",
-      "as": "p-outcome",
-      "source": "admin/src/console/panels/run.mjs#runOutcome",
+      "as": "p-wr-outcome",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedOutcome",
       "golden": [
         "panels/run-loaded-no-flow.operator"
       ],
@@ -57,8 +59,8 @@
       "el": "p-outcome-extension-failed",
       "kind": "panel",
       "status": "new",
-      "as": "p-outcome",
-      "source": "admin/src/console/panels/run.mjs#runOutcome",
+      "as": "p-wr-outcome",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedOutcome",
       "golden": [
         "panels/run-loaded-extension-failed.operator"
       ],
@@ -119,8 +121,8 @@
       "el": "p-loaded-viewer",
       "kind": "panel",
       "status": "new",
-      "as": "p-loaded",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
+      "as": "p-wr-props",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded-no-flow.viewer"
       ],
@@ -130,7 +132,7 @@
       "el": "Everything loaded (gh-9575)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded.operator"
@@ -141,7 +143,7 @@
       "el": "Left out, as the trigger asks (gh-8251-r2)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-left-out.operator"
@@ -156,7 +158,7 @@
       "el": "Left out for this job (gl-af91)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-left-out-overlay.operator"
@@ -185,7 +187,7 @@
       "el": "An extension was dropped (gh-4add)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedFold",
       "golden": [
         "panels/run-loaded-dropped.operator"
@@ -199,7 +201,7 @@
       "el": "A record was cut (gh-a3ac)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.cutCompact",
       "golden": [
@@ -211,7 +213,7 @@
       "el": "Ran without its flow (gh-03a9)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-no-flow.operator"
@@ -227,7 +229,7 @@
       "el": "An extension failed to load (gh-444c)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-extension-failed.operator"
@@ -242,7 +244,7 @@
       "el": "Went on without it only when none of that tier's loaded (gh-5e1d)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-extension-thrown.operator"
@@ -257,7 +259,7 @@
       "el": "Failures in two tiers name each, with one way per tier",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-two-tiers.operator"
@@ -280,7 +282,7 @@
       "el": "An MCP server could not be used (gh-6b0d)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-mcp-failed.operator"
@@ -296,7 +298,7 @@
       "el": "An MCP server did not answer (gh-4b12)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-mcp-stopped.operator"
@@ -312,7 +314,7 @@
       "el": "The queue has stopped retrying this job is said only when the queue reports the job failed",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "holds": "jobState",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.retriedStopped",
@@ -324,7 +326,7 @@
       "el": "A host differs (gh-ebd7)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-host-differs.operator"
@@ -354,7 +356,7 @@
       "el": "Stopped: never Everything loaded",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.stoppedLoader",
       "golden": [
@@ -366,7 +368,7 @@
       "el": "Stopped after loading, with no turn taken",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.stoppedAfterLoading",
       "golden": [
@@ -378,7 +380,7 @@
       "el": "No record (gh-c3f8)",
       "kind": "state",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.notRecorded",
       "golden": [
@@ -454,7 +456,7 @@
       "el": "As a viewer sees it: the same words with no button",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/console/panels/run.mjs#runLoaded",
       "golden": [
         "panels/run-loaded-no-flow.viewer"

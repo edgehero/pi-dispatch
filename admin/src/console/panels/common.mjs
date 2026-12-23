@@ -727,6 +727,8 @@ const PAGE_UNREAD = Object.freeze({
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
     if (operator && d.waiting !== undefined && d.run?.record && lineUnread(d.waiting)) return true;
     if (operator && d.councilsUnreachable === true) return true;
+    // Issue #1360: an ended run's task's title, and whether this machine holds its raw log: both an operator's.
+    if (operator && (unreached(d.workTitles) || d.rawLog?.state === "unread")) return true;
     const record = d.run?.record !== null && typeof d.run?.record === "object" ? d.run.record : null;
     // A run refused before it started (run.mjs `refusedBeforeStart`): nothing ran, so its page draws no transcript,
     // progress, chat or loaded parts, and two cards more, the host with its doctor result and its queue from a

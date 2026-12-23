@@ -672,8 +672,8 @@ test("a run whose record is in this host's files is drawn on a Valkey that answe
   assert.deepEqual([data.children, data.childrenIncomplete], [[], true], "the reader's own answer: this host's runs, the mirror not reached");
   // Everything only Valkey answers was asked for at the start, beside the record or as soon as it was read, and is the
   // read that failed; none of it was asked for after the deadline.
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(9).fill(0));
-  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "gatewayView", "hostLoads", "sandboxes.workspace"]);
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.at), new Array(10).fill(0));
+  assert.deepEqual(first.calls.filter((call) => kindOf(call.name) === "valkey").map((call) => call.name).sort(), ["fleet.inbox", "fleet.jobStatus", "fleet.parkedCount", "fleet.progressOfRun", "fleet.rerunCheck", "fleet.transcriptMeta", "fleet.workTitles", "gatewayView", "hostLoads", "sandboxes.workspace"]);
   assert.deepEqual(data.transcript, { unreachable: true, exists: false });
   for (const field of ["progress", "inbox", "chat", "rerunCheck"]) assert.deepEqual(data[field], { unreachable: true }, field);
   assert.deepEqual(data.sandboxCheck, { elsewhere: true }, "what the files answer is drawn as read");
@@ -774,11 +774,11 @@ test("a page takes its longest chain of reads, not their sum: on every page each
     assert.equal(got.took, chain * T, `${nameOf(c)}: back after its longest chain of ${chain}`);
     assert.ok(!Object.hasOwn(got.data, "deadlineSpent"), `${nameOf(c)}: nothing is cut`);
   }
-  // In numbers: the page of a run that goes on as a recovery asks fourteen reads of half a second each. One after
-  // another that is seven seconds, more than the deadline; its longest chain is three, a second and a half.
+  // In numbers: the page of a run that goes on as a recovery asks fifteen reads of half a second each. One after
+  // another that is seven and a half seconds, more than the deadline; its longest chain is three, a second and a half.
   const c = CASES.find((one) => one.label === "a run that goes on as a recovery");
   const got = await loaded(c.page, queryOf(c), OP, { answers: c.answers, without: c.without, takes: T });
-  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [14, 1_500]);
+  assert.deepEqual([got.calls.filter((call) => kindOf(call.name) !== "files").length, got.took], [15, 1_500]);
 });
 
 test("the Insights assembly is started as soon as the load has read its clock, before anything else of the load: its window and the page's instant stay together", async () => {

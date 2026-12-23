@@ -5,9 +5,10 @@
   "elements": [
     {
       "el": "p-outcome",
+      "as": "p-wr-outcome",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runOutcome",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedOutcome",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -23,9 +24,10 @@
     },
     {
       "el": "p-run",
+      "as": "p-wr-props",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runSummary",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -41,36 +43,40 @@
     },
     {
       "el": "p-cost",
+      "as": "p-wr-props",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runCostPanel",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
     },
     {
       "el": "p-resources",
+      "as": "p-wr-props",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runResources",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
     },
     {
       "el": "p-session",
+      "as": "p-wr-props",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runSession",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
     },
     {
       "el": "p-chain",
+      "as": "p-wr-props",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runChain",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -79,7 +85,7 @@
       "el": "Try it in its workspace beside the outcome action",
       "kind": "readme",
       "status": "new",
-      "panel": "p-outcome",
+      "panel": "p-wr-outcome",
       "source": "admin/src/console/panels/run.mjs#runOutcome",
       "golden": [
         "panels/run-workspace-open.operator"
@@ -204,7 +210,7 @@
       ],
       "shows": [
         "Tokens and dollars",
-        "Resources"
+        "Memory and size"
       ]
     },
     {

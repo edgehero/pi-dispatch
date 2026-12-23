@@ -58,7 +58,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   ProjectsScreen: 1259, ProjectHome: 1259,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) went with their pages; the Work cards'
   // ledgers below account for every part of them.
-  RunLive: 5, RunEnded: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunSandboxed: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
+  // Issue #1360: an ended run's RunEnded and RunSandboxed went with their page; WorkRun's ledger accounts for every part of them.
+  RunLive: 5, RunRefused: 5, RunParked: 5, RunRecovered: 5, RunChatStates: 5, RunViewer: 5, Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkConfirm: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356, WorkHome: 1356,
   // Issue #1357: Tasks as a board and a list, with one task open beside it, its Needs you, and a task's own page with the answer rules.
@@ -71,8 +72,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkGoal: 1310,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
   WorkAutomations: 1359,
-  // Issue #1309: the run page's This work, the WorkRun card's one built panel until #1360 redraws the page.
-  WorkRun: 1309,
+  // Issue #1360: an ended run's page, the WorkRun card, which took the RunEnded and RunSandboxed cards.
+  WorkRun: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, and a project's board, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   WorkProjectSettings: 1309, WorkProject: 1309,

@@ -208,9 +208,9 @@ test("the newer record's sentence names every core field the run card shows, by 
   const page = async (record) => String((await renderPage("run", { query: { id: record.jobId }, session: OPERATOR, data: data(record) })).html);
   const forge = await page(CORE);
   for (const row of ["Job", "Attempt", "Outcome", "Started", "Ended", "Host", "Project"]) assert.ok(forge.includes(`<dt>${row}</dt>`), row);
-  assert.ok(forge.includes("<dt>Forge</dt><dd>github</dd>"), "a forge's kind under Forge");
+  assert.ok(forge.includes("<dt>Forge</dt><dd><span>github</span></dd>"), "a forge's kind under Forge");
   const local = await page({ ...CORE, jobId: "local-0d1e2f", kind: "local" });
-  assert.ok(local.includes("<dt>Kind</dt><dd>local</dd>") && !local.includes("<dt>Forge</dt>"), "a local run is never labelled a forge");
+  assert.ok(local.includes("<dt>Kind</dt><dd><span>local</span></dd>") && !local.includes("<dt>Forge</dt>"), "a local run is never labelled a forge");
   // A model reads no page: its note names the fields it is given, from the core itself, and speaks of no console.
   for (const field of RECORD_CORE_FIELDS) assert.ok(NEWER_RECORD_MODEL_NOTE.includes(field), field);
   assert.doesNotMatch(NEWER_RECORD_MODEL_NOTE, /console|shown/);

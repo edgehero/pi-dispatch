@@ -357,6 +357,22 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-zt-causes": "p-wzt-rules",
   "p-zt-questions": "p-wzt-asks",
   "p-zt-fixes": "p-wzt-fixed",
+  // Issue #1360: a run's cards of #747 once it has ended. They stay in the page, empty, for a run at work, and the script then
+  // takes the way of one that is gone. #p-artifacts, #p-workspace and #p-actions are the ended page's own too.
+  "p-outcome": "p-wr-outcome",
+  "p-progress": "p-wr-did",
+  "p-chat": "p-wr-did",
+  "p-terminal": "p-wr-did",
+  "p-tail": "p-wr-did",
+  "p-secrets": "p-wr-could",
+  "p-sandbox": "p-wr-could",
+  "p-run": "p-wr-props",
+  "p-loaded": "p-wr-props",
+  "p-cost": "p-wr-props",
+  "p-models": "p-wr-props",
+  "p-resources": "p-wr-props",
+  "p-session": "p-wr-props",
+  "p-chain": "p-wr-props",
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

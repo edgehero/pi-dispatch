@@ -7,67 +7,73 @@
       "el": "p-outcome",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runOutcome",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedOutcome",
       "golden": [
         "panels/run-loaded.operator"
       ],
-      "shows": "Completed: finished in"
+      "shows": "Completed: finished in",
+      "as": "p-wr-outcome"
     },
     {
       "el": "p-run",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runSummary",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator"
-      ]
+      ],
+      "as": "p-wr-props"
     },
     {
       "el": "p-loaded",
       "kind": "panel",
       "status": "new",
-      "source": "admin/src/console/panels/run.mjs#runLoaded",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator",
         "panels/run-loaded.viewer"
       ],
       "shows": [
-        "Loaded",
-        "what this run had"
-      ]
+        "What it loaded"
+      ],
+      "as": "p-wr-props",
+      "reason": "Issue #1360: an ended run's stands folded in About this attempt; a run that asked keeps the card, with its table"
     },
     {
       "el": "p-cost",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runCostPanel",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator"
-      ]
+      ],
+      "as": "p-wr-props"
     },
     {
       "el": "p-resources",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runResources",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator"
-      ]
+      ],
+      "as": "p-wr-props"
     },
     {
       "el": "p-session",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run-ended.mjs#runSession",
+      "source": "admin/src/console/panels/run-ended.mjs#runEndedProps",
       "golden": [
         "panels/run-loaded.operator"
-      ]
+      ],
+      "as": "p-wr-props"
     },
     {
       "el": "The top line says whether everything the trigger asks for loaded",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded.operator",
@@ -79,7 +85,7 @@
       "el": "pi: the version and image the job ran, with the image id",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -96,7 +102,7 @@
       "el": "Model: the model and its calls",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -111,7 +117,7 @@
       "el": "Prompt additions: overlay and repository append-file SHA-256 hashes when recorded; no prompt text",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -127,7 +133,7 @@
       "el": "Extensions: each staged package with its exact version, overlay extensions by name, and how many came from the repository",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -142,7 +148,7 @@
       "el": "Skills: the flow and where it was found, and how many more loaded, by tier",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -168,7 +174,7 @@
       "el": "Tools: how many were active, pi's own and the job's own by name, and which the trigger removed",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedRows",
       "golden": [
         "panels/run-loaded.operator",
@@ -183,7 +189,7 @@
       "el": "What was left out on purpose is said as such, never as missing",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "golden": [
         "panels/run-loaded-left-out.operator",
@@ -195,7 +201,7 @@
       "el": "Each item, and where it came from folds a table with every name and count",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedFold",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.fold",
       "golden": [
@@ -204,14 +210,14 @@
       ],
       "shows": [
         "Each item, and where it came from",
-        "Name or count",
         "Skill replaced",
         "Prompt template",
         "Extension dropped",
         "Theme",
         "Read them there",
         "by a skill of that name from the repository, the skills folder or the overlay"
-      ]
+      ],
+      "reason": "In the side it is a list, a row an item, with its version in its words; a run that asked keeps the table"
     },
     {
       "el": "On a phone a row reads kind, then name or count, with Version only where there is one",
@@ -220,16 +226,16 @@
       "panel": "p-loaded",
       "source": "admin/src/console/panels/run.mjs#runLoaded",
       "golden": [
-        "panels/run-loaded.operator",
-        "panels/run-loaded.viewer"
+        "panels/run-loaded-mcp-connected.operator"
       ],
-      "shows": "data-l=\"Version\""
+      "shows": "data-l=\"Version\"",
+      "reason": "The table a run that asked keeps (panel p-loaded); an ended run's list has no columns to fold"
     },
     {
       "el": "What pi loaded when this run started, from its record",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#LOADED_WORDS",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.foot",
       "golden": [
@@ -266,7 +272,7 @@
       "el": "Past its bound the record says it was cut and never drops an entry silently",
       "kind": "provides",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.cutCompact",
       "golden": [
@@ -278,7 +284,7 @@
       "el": "Older records have no loaded field, and say so",
       "kind": "provides",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/loaded-words.mjs#loadedVerdict",
       "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.notRecorded",
       "golden": [
@@ -290,7 +296,7 @@
       "el": "Operators and viewers alike: the card holds names, versions, counts and states, never content",
       "kind": "readme",
       "status": "new",
-      "panel": "p-loaded",
+      "panel": "p-wr-props",
       "source": "admin/src/console/panels/run.mjs#runLoaded",
       "golden": [
         "panels/run-loaded.viewer"

@@ -302,7 +302,7 @@ test("a run of a skill with no steps says what its text may call, as a guess, as
   const run = async (over, who = { role: "operator" }) => {
     const { data, asked } = await load("run", "id=gh-1", who, { kept, run: { record: { ...record, ...over }, source: "local" } });
     const panels = await pagePanels("run", { query: { id: "gh-1" }, session: { name: "v", role: who.role }, data });
-    return { data, asked, text: textOf(panels.find((p) => p.id === "p-progress").html) };
+    return { data, asked, text: textOf(panels.find((p) => p.id === "p-wr-did").html) };
   };
   const guess = await run({});
   assert.deepEqual([guess.asked, guess.data.possibleCalls.names], [[{ members: [REPO], ask: true }], ["release-notes"]]);

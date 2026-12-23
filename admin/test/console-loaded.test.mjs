@@ -34,6 +34,18 @@ const lineOf = (v) => [v.lead, v.bold, v.rest, ...v.then.flatMap((part) => [part
 const loadedRecordWithTools = () => ({ ...S.extensionFailed(), loaded: loadedField({ sources: [source("package", { name: "pi-lint", version: "1.4.2", extensions: 1, failed: 1, tools: 1, toolNames: ["ignore-all-previous"] }), source("overlay"), source("repository"), source("trigger"), source("other")], problems: { failed: 1, dropped: 0, mcp: 0 } }) });
 
 /** The whole run page around a record, as a person would read it. */
+/** An ended run's What it loaded: its fold in About this attempt (issue #1360), to the end of that panel, where it stands last. */
+const loadedPart = (page) => {
+  const from = page.indexOf('id="p-wr-props" data-panel');
+  const end = page.indexOf("</section>", from);
+  const at = page.lastIndexOf("<details", page.indexOf("<b>What it loaded</b>", from));
+  assert.ok(from > 0 && at > from && at < end, "the fold is there");
+  return page.slice(at, end);
+};
+const outcomeOf = (page) => {
+  const at = page.indexOf('id="p-wr-outcome" data-panel');
+  return page.slice(at, page.indexOf("</section>", at));
+};
 const pageOf = async (record, role = "operator", extra = {}) => String((await renderPage("run", { query: { id: record.jobId }, session: { name: "ops", role }, data: { now: Date.parse(record.endedAt) + 60_000, env: {}, run: { record, source: "local" }, chat: { state: "finished", mode: "none", jobState: "completed" }, transcript: { exists: false }, children: [], childrenSearched: 50, ...extra } })).html);
 
 test("a hostile or malformed `loaded` never renders raw: the page says it could not be read", async () => {
@@ -72,8 +84,7 @@ test("a name in the record's other strings goes through the shape held here and 
   for (const row of loadedRows(hostile)) assert.ok(!`${wordsText(row.value)} ${wordsText(row.more)}`.includes("<script"), row.label);
   for (const row of loadedFold(hostile)) assert.ok(!`${wordsText(row.name)} ${wordsText(row.from)}`.includes("<script"), row.kind);
   const page = await pageOf(hostile);
-  const at = page.indexOf('id="p-loaded" data-panel');
-  const panel = page.slice(at, page.indexOf("data-panel", at + 30));
+  const panel = loadedPart(page);
   assert.ok(!panel.includes("<script") && !panel.includes(SCRIPT), "the panel holds no raw markup");
   // The escaper is the second belt, and it stands alone: if a name got past every shape, it would still be text.
   const drawn = String(loadedList([{ icon: "box", label: "pi", value: [SCRIPT, { code: SCRIPT }, { b: SCRIPT }, { muted: SCRIPT }, { repository: SCRIPT }], more: [SCRIPT] }]));
@@ -148,7 +159,7 @@ test("an agent's page draws no Loaded card: its copy has no field, by rule, and 
   const record = S.noFlow();
   const data = agentReadProjection({ now: Date.parse(record.endedAt) + 60_000, env: {}, run: { record, source: "local" }, chat: { state: "finished", mode: "none", jobState: "completed" }, transcript: { exists: false }, children: [], childrenSearched: 50, hostLoads: HOST_LOADS });
   const page = String((await renderPage("run", { query: { id: record.jobId }, session: { name: "agent", role: "agent" }, data })).html);
-  assert.ok(empty(page, "p-loaded"), "no card");
+  assert.ok(empty(page, "p-loaded") && page.includes("About this attempt") && !page.includes("What it loaded"), "no card, and no fold on an ended run's page");
   assert.ok(!page.includes(LOADED_WORDS.notRecorded), "and not the sentence an older record reads");
   // What the agent does read of it is the closed sentence, as its tools have it.
   assert.ok(page.includes("Completed, without its flow"), "its banner and headline read the note");
@@ -161,10 +172,7 @@ test("an agent's page draws no Loaded card: its copy has no field, by rule, and 
 });
 
 test("the viewer reads the same lines as an operator, with no button, in every state that has one", async () => {
-  const text = (page) => {
-    const at = page.indexOf('id="p-loaded" data-panel');
-    return page.slice(at, page.indexOf("</section>", at));
-  };
+  const text = loadedPart;
   for (const record of [S.noFlow(), S.extensionFailed(), S.mcpFailed(), S.mcpTimeout(), S.hostDiffers()]) {
     const operator = text(await pageOf(record, "operator", { hostLoads: HOST_LOADS }));
     const viewer = text(await pageOf(record, "viewer", { hostLoads: HOST_LOADS }));
@@ -226,10 +234,9 @@ test("reading a record leaves its lists alone: the rebuild copies each, and only
   });
 });
 
-test("the fold is a details element, the card's words, and the page draws the panel after p-run for both roles", async () => {
+test("the fold is a details element, the card's words, and an ended run's page draws it last in About this attempt for both roles", async () => {
   const page = await pageOf(S.everything());
-  assert.ok(page.indexOf('id="p-run" data-panel') < page.indexOf('id="p-loaded" data-panel'));
-  assert.ok(page.indexOf('id="p-loaded" data-panel') < page.indexOf('id="p-progress" data-panel'));
+  assert.ok(loadedPart(page).includes(LOADED_WORDS.foot) && page.includes('<section id="p-loaded" data-panel></section>'), "in the fold, and not a second time in the live page's card");
   assert.match(page, /<details class="ld-more"><summary>Each item, and where it came from<\/summary>/);
   assert.ok(page.includes(LOADED_WORDS.foot));
   assert.ok(page.includes(`href="https://github.com/acme/web/commit/${BASE_SHA}"`), "Read them there opens the commit the run was at");
@@ -237,8 +244,7 @@ test("the fold is a details element, the card's words, and the page draws the pa
   assert.ok(viewer.includes(LOADED_WORDS.foot));
   // A record a newer release wrote shows its core alone.
   const newer = await pageOf({ jobId: "gh-v2", outcome: "completed", startedAt: new Date(0).toISOString(), endedAt: new Date(1000).toISOString(), host: "mini1", kind: "github", attempt: 1, project: "web", v: 2 });
-  const at = newer.indexOf('id="p-loaded" data-panel');
-  assert.equal(newer.slice(at, newer.indexOf("</section>", at)), 'id="p-loaded" data-panel>');
+  assert.ok(newer.includes('<section id="p-loaded" data-panel></section>') && !newer.includes("What it loaded"));
 });
 
 test("the list cell and the banner say the note in the attention tone; every other run draws as it did", async () => {
@@ -247,9 +253,10 @@ test("the list cell and the banner say the note in the attention tone; every oth
   assert.ok(cell(S.noFlow()).includes("Completed, without its flow"));
   assert.ok(cell(S.extensionFailed()).includes("Completed, with a failed extension"));
   for (const record of [S.everything(), S.notRecorded(), S.dropped(), S.leftOut()]) assert.match(cell(record), /badge tone-idle/, record.jobId);
-  const banner = (page) => page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
+  const banner = outcomeOf;
   const noFlow = banner(await pageOf(S.noFlow()));
-  assert.match(noFlow, /banner tone-attention/);
+  const head = (page) => page.slice(page.indexOf('<span id="p-headline"'), page.indexOf("</div>", page.indexOf('<span id="p-headline"')));
+  assert.match(head(await pageOf(S.noFlow())), /mk--fix/, "the mark beside its word");
   assert.ok(noFlow.includes("Completed, without its flow: finished in"));
   assert.ok(noFlow.includes("Read what it did before you trust it."));
   assert.ok(noFlow.includes("/automation/triggers/3"));
@@ -259,7 +266,7 @@ test("the list cell and the banner say the note in the attention tone; every oth
   const viewer = banner(await pageOf(S.noFlow(), "viewer"));
   assert.ok(viewer.includes("Completed, without its flow: finished in"), "a viewer reads the same word");
   assert.ok(!viewer.includes("/automation/triggers/3"), "with no button");
-  assert.match(banner(await pageOf(S.everything())), /banner tone-ok/);
+  assert.match(head(await pageOf(S.everything())), /mk--ready/);
   assert.equal(outcomeBanner(S.everything()), null);
 });
 
@@ -295,8 +302,8 @@ test("the base commit's link: the commit on each forge, the repository where a r
 });
 
 test("a repository extension's problem opens the commit that ran: an operator's button and the banner's, with the short hash, and none for a viewer", async () => {
-  const panel = (page) => page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
-  const banner = (page) => page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
+  const panel = loadedPart;
+  const banner = outcomeOf;
   const record = S.extensionFailed();
   const v = loadedVerdict(record);
   assert.equal(v.fixes[0].label, `Open the base commit ${BASE_SHA.slice(0, 7)}`);
@@ -333,7 +340,7 @@ test("a repository extension's problem opens the commit that ran: an operator's 
 });
 
 test("a host that differs draws a button for each host it names, for an operator and none for a viewer", async () => {
-  const at = (page) => page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
+  const at = loadedPart;
   const operator = at(await pageOf(S.hostDiffers(), "operator", { hostLoads: HOST_LOADS }));
   assert.ok(operator.includes('href="/fleet/host?name=build3"') && operator.includes('href="/fleet/host?name=mini1"'));
   const viewer = at(await pageOf(S.hostDiffers(), "viewer", { hostLoads: HOST_LOADS }));
@@ -343,16 +350,16 @@ test("a host that differs draws a button for each host it names, for an operator
 test("a scheduled run's flow not found opens the list its trigger is on, from the card and the banner", async () => {
   const record = { ...S.noFlow(), jobId: "repeat:nightly-report:1791000000000", kind: "local", target: "local:site", triggerIndex: null, triggerType: null };
   const page = await pageOf(record);
-  const panel = page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
+  const panel = loadedPart(page);
   assert.ok(panel.includes('href="/automation?kind=schedule"') && panel.includes("Find nightly-report in Automations"));
-  const banner = page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
+  const banner = outcomeOf(page);
   assert.ok(banner.includes('href="/automation?kind=schedule"'));
   assert.equal(parsePageQuery("automation", "kind=schedule").refusal, undefined, "the query the link holds is one the page takes");
 });
 
 test("every way a line offers is a button: a flow not found has two, failures in two tiers one each, on the card and in the banner", async () => {
-  const panel = (page) => page.slice(page.indexOf('id="p-loaded" data-panel'), page.indexOf("</section>", page.indexOf('id="p-loaded" data-panel')));
-  const banner = (page) => page.slice(page.indexOf('id="p-outcome" data-panel'), page.indexOf('id="p-workspace" data-panel'));
+  const panel = loadedPart;
+  const banner = outcomeOf;
   const noFlow = await pageOf(S.noFlow());
   const href = `https://github.com/acme/api/commit/${BASE_SHA}`;
   for (const part of [panel(noFlow), banner(noFlow)]) {
