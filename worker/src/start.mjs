@@ -64,7 +64,10 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { DISK_HOLD_REASON } from "./disk-guard.mjs";
+import { makeDiskKeeping } from "./disk-keeping.mjs";
+import { makeDiskOperations } from "./host-disk.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -292,9 +295,9 @@ import { makeWorkspaceCheckpointer } from "./workspace-checkpoint.mjs";
 import { makeRunBudgetLedger } from "./run-budget-ledger.mjs";
 import { normalizeHost } from "./run-checkpoint.mjs";
 import { isRecoveryArmed, makeHostLostSweep, makeRecoveryEnqueuer, makeSalvager, pointedJobDirs, runIdOf, sweepOrphanJobDirs } from "./recovery-queue.mjs";
-import { finishModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
+import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
-import { finishModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -1163,6 +1166,8 @@ export async function startWorker(
 		// sandbox reaper against a real retention root without spawning docker or podman.
 		listRunningSandboxes: listRunningSandboxesFn = listRunningSandboxes,
 		makeRetentionSweep: makeRetentionSweepFn = makeRetentionSweep,
+		// Issue #1422: the machine's own disk and the jobs it lost, a seam so a wiring test asks no daemon and removes nothing.
+		makeDiskKeeping: makeDiskKeepingFn = makeDiskKeeping,
 		// Issue #978: the sandbox sweep's follow-up passes, a seam so a wiring test drives their timer.
 		makeSweepFollowUps: makeSweepFollowUpsFn = makeSweepFollowUps,
 		// Issue #1309 part 3: the follow-ups' factory, a seam so a wiring test asks the opt-out and the author check it is
@@ -2289,6 +2294,8 @@ export async function startWorker(
 	// past the bound the oldest goes: a record whose move was lost (a lost lock) leaves one behind, which the stall rule
 	// below never reads.
 	const endedHere = new Set();
+	// Issue #1422: made beside the worker, below; the record writer above it reads it late.
+	let diskKeeping = null;
 	const endedKey = (job) => `${job?.id}\n${job?.timestamp}`;
 	const markEnded = (job) => {
 		endedHere.add(endedKey(job));
@@ -2522,6 +2529,8 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
+		if (!result && error) void diskKeeping?.outage.note(job, error).catch(() => {});
 		// Issue #644: the status comment's last edit, from the record's classification. An infrastructure failure the queue
 		// will retry says the attempt ended and is being retried, not "finished": BullMQ retries an error that is not
 		// unrecoverable while attempts are left, and this record is written while the attempt still counts as running
@@ -4655,6 +4664,27 @@ export async function startWorker(
 		log,
 	});
 	const liveProcessors = makeLiveProcessors();
+	// Issue #1422 (DES-DISK-CLEANS-ONLY-ITS-OWN, DES-HOST-FAULT-IS-NOT-THE-TASKS): this machine's disk and the jobs it lost.
+	// What it does with a job that ends is late bound: `failLost` is the failed listener's own path, below.
+	let failLost = () => {}, madeWorker = null;
+	diskKeeping = makeDiskKeepingFn({
+		config, redis, deployDir: process.cwd(), triggersPath: onceTriggersFile, now, log, dockerEnv: env, backends, containerGone: containerGoneFn ?? backends.containerGone,
+		podmanRoot: podmanInfo ? ((await podmanInfo().catch(() => null))?.info?.graphRoot ?? null) : null,
+		queues: cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue],
+		queueOf: queueNamed,
+		questions: questionStore,
+		folderTasks: folderTaskStore,
+		newTasks: makeNewTasks({ redis }),
+		activity: containerActivity,
+		reapSandboxes: (options) => reapSandboxes(options),
+		reapRunFiles: async (options) => { await reapArtifacts(options); await reapResidentPages(options); },
+		supervisor: () => madeWorker?.consumerSupervisor,
+		notice: () => onFailure?.({ jobId: "host-disk", outcome: "failed", reason: DISK_HOLD_REASON }),
+		tell: (job) => comment({ ...job.data, id: job.id }, HOST_FAULT_COMMENT),
+		giveUp: (job) => failLost(job),
+		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
+	});
+	await diskKeeping.guard.first();
 	const worker = createWorkerFn({
 		liveProcessors,
 		endpointSlots,
@@ -4843,6 +4873,9 @@ export async function startWorker(
 			workflowRuntime,
 			// Issue #1136: the job lifecycle feed, and the venue a job that names none runs on, which its `started` line names.
 			lifecycleFeed,
+			// Issue #1422: the run slot of an attempt this machine lost, carried by the one that follows it.
+			hostRetrySlot: (job) => diskKeeping.outage.slotKept(job),
+			noteRunSlot: (job, held) => diskKeeping.outage.ran(job, held),
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
@@ -5243,6 +5276,9 @@ export async function startWorker(
 			hostName: durableHost,
 		},
 	});
+	// Before its first fetch: a machine whose disk is full takes no job at all.
+	madeWorker = worker;
+	diskKeeping.guard.attach();
 
 	// FROM HERE TO THE RETURN, THE WORKER IS LIVE AND THE BOOT CAN STILL REFUSE (issue #299). The
 	// Worker starts consuming at construction, so everything below runs beside a paid drain --
@@ -5413,6 +5449,8 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
+				disk: makeDiskOperations({ host: config.workerName, dir: deployDir, keeping: diskKeeping, cacheHours: config.buildCacheKeepHours, now }),
 				// Issue #1359 (row 11): work on other machines, asked from another machine's console. A Start now queues the
 				// schedule's own job on the queue this host schedules it on, as `run --trigger` does, under the minute's latch
 				// every Fire now takes; a copy of the triggers file is written over the one this host's cron reads, where this
@@ -5507,6 +5545,7 @@ export async function startWorker(
 		};
 		for (const w of allWorkers) w.on("completed", (job, result) => {
 			finishAttempt(w, job);
+			diskKeeping.outage.ended(job);
 			log("job_completed", { jobId: job?.id, outcome: result?.outcome, ...(result?.reason ? { reason: result.reason } : {}) });
 			// Issue #1136: a job that returned without a record of its own (an answer draft with no runtime) ends here, with
 			// its returned outcome; one whose record ended it already has its line.
@@ -5558,6 +5597,7 @@ export async function startWorker(
 			// never sees: the stall-kill (maxStalledCount 0 fails a crashed worker's job at next pickup)
 			// and the wait-gate rethrow that escapes above the processor's catch.
 			if (job?.finishedOn) {
+				diskKeeping.outage.ended(job);
 				if (job.data?.answerDraft) void answerDraftRuntime.refused(job.data, { reason: "failed" }).catch(() => log("answer_terminal_unavailable", {}));
 				// Issue #1240: a council's job that failed above the processor. One that waited ends free; one that had begun to vote is the
 				// sweep's, which keeps its hold spent.
@@ -5664,19 +5704,41 @@ export async function startWorker(
 			log("job_failed", { jobId: job.id, attempt: job.attemptsMade, reason: "recovery-enqueued" });
 			return true;
 		};
+		// Issue #1422: a job its machine lost, for the machine's own path: nothing says that it ended while it waits there.
+		const waitsForMachine = async (job, err, options) => {
+			const waits = await diskKeeping.outage.adopt(job, err, options);
+			if (waits) endedHere.delete(endedKey(job));
+			return waits;
+		};
+		failLost = (job) => {
+			endUnrecorded(job, { outcome: "failed", reason: null });
+			onFailed(job, new Error("the machine this job ran on was not well again within a day"));
+		};
+		const stallsSeen = new Set();
 		for (const w of allWorkers) w.on("failed", (job, err) => {
 			// `finishedOn` is the queue's word that no retry follows (`onFailed` reads it the same way), so the expiry is set
 			// here, before any path below returns: the terminal failure, the stall and the lost-lock checks alike.
 			const stall = job?.finishedOn && err?.message === STALLED_FAILED_REASON;
 			const active = stall && liveProcessors.settlement(job);
+			if (active) {
+				stallsSeen.add(endedKey(job));
+				void active.finally(() => stallsSeen.delete(endedKey(job)));
+			}
 			if (job?.finishedOn && !active) finishAttempt(w, job);
 			if (!stall) {
 				// Issue #1136: a job the queue failed for good with no record of its own (a throw before its pickup wrote any,
 				// such as an unreadable local event authority or sandbox boundary, or the wait gate's rethrow) ends here, a
 				// failure with no reason; one whose record ended it already has its line.
-				if (job?.finishedOn) endUnrecorded(job, { outcome: "failed", reason: null });
-				else recordQueueRetry(lifecycleFeed, job);
-				return onFailed(job, err);
+				if (!job?.finishedOn) {
+					recordQueueRetry(lifecycleFeed, job);
+					return onFailed(job, err);
+				}
+				const fail = () => {
+					endUnrecorded(job, { outcome: "failed", reason: null });
+					onFailed(job, err);
+				};
+				if (!diskKeeping.outage.candidate(job, err)) return fail();
+				return void waitsForMachine(job, err).catch(() => false).then((waits) => (waits ? undefined : fail()));
 			}
 			void (async () => {
 				if (active) {
@@ -5736,6 +5798,10 @@ export async function startWorker(
 					// since there is no record to name one. An attempt whose own `failed` record is read here (a failure recorded, then
 					// its queue move lost to a lost lock) had its line written by `recordRun` with that record. A recovery continues
 					// the run, and its own last record writes the line.
+					// Issue #1422: a stall its machine caused, or its infrastructure failure that lost its lock, which is what a
+					// Docker that takes Valkey down with it looks like.
+					const lost = ownFailure ? { name: "InfraRetry", reason: own.reason, budgetReserved: own.budgetReserved, providerFailure: own.providerFailure } : err;
+					if (!recovered && (await waitsForMachine(job, lost, { stalled: !ownFailure }).catch(() => false))) return;
 					if (!recovered && !ownFailure) lifecycleFeed.write("ended", { jobId: job.id, outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, ...lifecycleJobFields(job.data) });
 					if (recovered) return;
 					return onFailed(job, err);
@@ -5763,6 +5829,10 @@ export async function startWorker(
 		// called as `guard.onStalled(jobId)` here for the whole life of the feature, which is `undefined(jobId)`,
 		// so every stall threw a TypeError and the money backstop never counted one (issue #267).
 		for (const w of allWorkers) w.on("stalled", (jobId) => void onStalled(jobId));
+
+		// Issue #1422: the disk's looks and the lost jobs' turns, at every PI_SWEEP_INTERVAL_HOURS, 0 included (disk-guard.mjs).
+		diskKeeping.start({ live: () => liveProcessors.list?.() ?? [], seenHere: (job) => stallsSeen.has(endedKey(job)) });
+		extraClosers.push(diskKeeping);
 
 		// DES-CRON-VIA-BULLMQ-SCHEDULER: install the schedule set (and prune orphans) before announcing the
 		// worker is up, so schedules_installed always precedes worker_started. An empty set skips the reconcile
@@ -5942,6 +6012,8 @@ export async function startWorker(
 					{ name: "artifacts", reap: (options) => reapArtifacts(options) },
 					// Issue #1162: the residents' pages in the same store, on their own reaper.
 					{ name: "resident_pages", reap: (options) => reapResidentPages(options) },
+					// Issue #1422: the images whose time is over. After the sandbox store, whose runs name images.
+					{ name: "disk", reap: () => diskKeeping.guard.sweep() },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },
 					...(reapForkSources ? [{ name: "fork_source", reap: reapForkSources }] : []),
 					{ name: "recovery_host_lost", reap: reapHostLost },

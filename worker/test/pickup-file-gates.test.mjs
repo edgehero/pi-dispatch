@@ -506,6 +506,7 @@ const FILE_READERS = {
 	makeResidentDirectories: { not: "the residents block, never a trigger entry: a local job's folder against the residents' folders, which no trigger edit moves" },
 	makeResidentEntriesReader: { not: "the residents block, which the resident supervisor reads each tick, never a job in line" },
 	dirname: { not: "the file's folder, which a resident's folder may not be or hold; the file itself is not read" },
+	makeDiskKeepingFn: { not: "the images the file names (issue #1422), read before one is removed, so that none of them goes; no job is judged by it" },
 	startersDirOf: { not: "the starters folder beside the file (issue #1193), whose desk/ folders a desk mounts; the file itself is not read" },
 };
 
