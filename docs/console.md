@@ -1823,7 +1823,7 @@ answer, and a box for your own words shows once you pick its row:
 - **An approval**: **Approve** with the limit it gives the one run that goes on, **Decline** with a reason if you want to
   give one, each choice the request named, and **Ask a question back**. The last two and Decline approve nothing.
 - **A question asked without a conversation** ([questions](questions.md)): the same, each starting a new run of the flow
-  that asked. A choice question of this kind takes one of its choices and nothing else.
+  that asked.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
 **Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
@@ -1896,7 +1896,8 @@ A question without a suggestion says **Yours to decide** and has nothing picked.
 counts only once you use it, so nothing is sent that you did not press. An update of the page waits while a set is half
 answered; reloading it drops the answers you had given. A set of one question has no tabs: its choices, and **Send answer**.
 
-A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
+A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked, and a run's page which set of the task's it asked: a
+task that asks in rounds shows there. A viewer
 reads how many questions wait and none of their words.
 
 ### When a task is done

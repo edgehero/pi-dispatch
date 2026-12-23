@@ -206,8 +206,10 @@ const choiceQuestion = (over = {}) => ({ options: "choice", choiceKeys: CHOICE_L
 
 test("issue #1165: an operator answers a fresh choice question with one button per choice, each its label escaped, posting the key", () => {
   const out = draw("operator", freshRow(choiceQuestion()), { questionChoices: { choices: { [QID]: CHOICE_LABELS } } });
-  const buttons = answers(out);
-  assert.equal(buttons.length, 3, "one form per choice");
+  const all = answers(out);
+  const buttons = all.slice(0, 3);
+  assert.equal(all.length, 4, "one form per choice, and one for the person's own words (#1566)");
+  assert.ok(all[3].includes('<textarea') && all[3].includes('name="text"') && !all[3].includes('name="decision"') && !all[3].includes('name="choice"'), all[3]);
   for (const [i, form] of buttons.entries()) {
     assert.ok(form.includes(`name="questionId" value="${QID}"`) && form.includes('name="generation" value="2" data-type="int"') && form.includes('name="decision" value="choice"'), form);
     assert.ok(form.includes(`name="choice" value="${CHOICE_LABELS[i].key}"`), form);
@@ -219,9 +221,9 @@ test("issue #1165: an operator answers a fresh choice question with one button p
   assert.equal(formsOf(out, "question-withdraw").length, 1);
   // The labels unread: the buttons read the keys; nothing known at all: a sentence instead of a form.
   const keys = answers(draw("operator", freshRow(choiceQuestion()), { questionChoices: { unreachable: true } }));
-  assert.deepEqual(keys.map((f) => />([^<]*)<\/button>/.exec(f)?.[1]), ["fix", "review", "skip"]);
+  assert.deepEqual(keys.map((f) => />([^<]*)<\/button>/.exec(f)?.[1]), ["fix", "review", "skip", "Preview the answer"]);
   const none = draw("operator", freshRow(choiceQuestion({ choiceKeys: undefined })));
-  assert.ok(none.includes(esc(QUESTION_CHOICES_UNREAD)) && answers(none).length === 0);
+  assert.ok(none.includes(esc(QUESTION_CHOICES_UNREAD)) && answers(none).length === 1 && !answers(none)[0].includes('name="choice"'));
   assert.deepEqual(parkedChoiceIds({ parked: [freshRow(choiceQuestion()), freshRow(), row("gh-x")] }), [QID], "the rows whose labels a load reads");
 });
 
@@ -234,17 +236,19 @@ test("issue #1165: a viewer reads nothing of a choice question's choices: no for
 test("issue #1165: a resume-mode choice question is answered through its parked run, one button per choice posting parked-answer with the key", () => {
   const resume = row("gh-park", { question: question(choiceQuestion({ mode: "resume", generation: 1 })) });
   const out = draw("operator", resume, { parkedChecks: { "gh-park": OK }, questionChoices: { choices: { [QID]: CHOICE_LABELS } } });
-  const buttons = forms(out);
-  assert.equal(buttons.length, 3, "a button per choice, no answer box");
+  const all = forms(out);
+  const buttons = all.slice(0, 3);
+  assert.equal(all.length, 4, "a button per choice, and a box for the person's own words (#1566)");
+  assert.ok(all[3].includes('<textarea') && all[3].includes('name="jobId" value="gh-park"') && !all[3].includes('name="choice"'), all[3]);
   for (const [i, form] of buttons.entries()) {
     assert.ok(form.includes('name="jobId" value="gh-park"') && form.includes(`name="choice" value="${CHOICE_LABELS[i].key}"`) && !form.includes('name="decision"'), form);
     assert.ok(form.includes(`>${esc(CHOICE_LABELS[i].label)}</button>`), form);
     assert.doesNotMatch(form, /<textarea/);
   }
   assert.ok(out.includes(esc(PARKED_CHOICE_HINT)));
-  // Its choices unknown: a sentence, and never an answer box a choice question does not take.
+  // Its choices unknown: a sentence, and the box alone.
   const none = draw("operator", row("gh-park", { question: question(choiceQuestion({ mode: "resume", choiceKeys: undefined })) }), { parkedChecks: { "gh-park": OK } });
-  assert.ok(none.includes(esc(QUESTION_CHOICES_UNREAD)) && forms(none).length === 0 && !none.includes(esc(PARKED_CHOICE_HINT)));
+  assert.ok(none.includes(esc(QUESTION_CHOICES_UNREAD)) && forms(none).length === 1 && !none.includes(esc(PARKED_CHOICE_HINT)));
   assert.equal(formsOf(out, "question-withdraw").length, 1);
 });
 

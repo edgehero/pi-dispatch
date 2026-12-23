@@ -39,7 +39,7 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { askStands, makeQuestionStore, questionChoicesOf, questionRequestOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
-import { questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
+import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
@@ -2636,7 +2636,8 @@ export function nextRunOf(record, triggersPath, fs = undefined) {
  * The record is read from the question store and must be open, fresh-mode and of the `generation` the page showed (a
  * question asked again since is a new question, answered again). An `approve-decline` question takes `decision`
  * (`approve`, or `decline` with an optional reason in `text`), a `choice` one takes `decision: "choice"` and `choice`, a
- * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), and a `free-text` one
+ * key it lists at that generation (issue #1165, sent as `/choose <key>`, the forge's own answer), or the person's own words in `text`
+ * with no decision (issue #1566), and a `free-text` one
  * takes `text` alone, or `answers` where it is a set (issue #1566, `setAnswerOf`); the text is bounded as every console answer is (`boundAnswerText`). The planned job is the answer job the worker binds at pickup, before
  * any spend (`questionAnswer: { id, generation }`, the comment body, `console.by`); it is queued without the semantic
  * window (`enqueueLateForgeJob`), since an answer must never be taken for a duplicate of the run it answers. Its
@@ -2670,11 +2671,12 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     const decides = record.options === "approve-decline";
     const chooses = record.options === "choice";
     if (decides && (decision === null || decision === "choice")) return { refusal: "this question takes a decision: approve, or decline with an optional reason" };
-    // Issue #1165: a choice question takes one of the choices it lists now, and nothing else does.
-    if (chooses && decision !== "choice") return { refusal: "this question takes one of its choices" };
+    // Issue #1165: a choice question takes one of the choices it lists now, and nothing else does. Issue #1566: or the person's own words.
+    const words = chooses && decision === null && ownWordsIn(text);
+    if (chooses && decision !== "choice" && !words) return { refusal: "this question takes one of its choices, or an answer in your own words that is no /approve, /decline or /choose" };
     if (!decides && !chooses && decision !== null) return { refusal: "this question takes a written answer, not a decision" };
     const chosen = chooses ? (questionChoicesOf(record) ?? []).find((c) => c.key === choice) ?? null : null;
-    if (chooses && chosen === null) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
+    if (chooses && chosen === null && !words) return { refusal: "this question does not offer that choice (it was asked again with other choices, or the key is not one of them); reload it and choose again" };
     // Issue #1566: a set's answers, judged against the questions this generation holds, as the one text the run reads.
     const set = answers === null ? null : setAnswerFor(record, answers);
     if (set?.refusal) return { refusal: set.refusal };

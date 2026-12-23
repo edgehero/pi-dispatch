@@ -166,13 +166,14 @@ test("a question asked without a conversation is answered on its own record, by 
   assert.deepEqual(posted(form, { value: "decline", text: "Not yet." }), { questionId: FRESH.question.id, generation: 2, decision: "decline", text: "Not yet." });
   assert.deepEqual(posted(answerFormOf(page, "question-withdraw")), { questionId: FRESH.question.id, generation: 2 });
   assert.match(section(page, "p-wt-ask"), /pi asked a person and ended; the answer starts a new run of the flow that asked/);
-  // One in words, and one of named choices, which takes those alone.
+  // One in words, and one of named choices, which takes the person's own words too (#1566).
   const words = answerFormOf(await drawTask(gh("api", 90), only(FRESH, { question: { ...FRESH.question, options: "free-text" } })), "question-answer");
   assert.deepEqual(posted(words, { text: "Yes." }), { questionId: FRESH.question.id, generation: 2, text: "Yes." });
   const fleet = (s) => taskFleet(s, { over: { questionChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, [{ key: "fix", label: "Fix it" }, { key: "skip", label: "Leave it" }]])), words: {} }) } });
   const choice = answerFormOf(await drawTask(gh("api", 90), { ...only(FRESH, { question: { ...FRESH.question, options: "choice", choiceKeys: ["fix", "skip"] } }), fleet }), "question-answer");
-  assert.deepEqual(choice.elements.filter((el) => el.type === "radio").map((el) => el.value), ["fix", "skip"], "no row for other words: its record takes none");
-  assert.deepEqual(posted(choice, { value: "skip" }), { questionId: FRESH.question.id, generation: 2, decision: "choice", choice: "skip" });
+  assert.deepEqual(choice.elements.filter((el) => el.type === "radio").map((el) => el.value), ["fix", "skip", "_words"]);
+  assert.deepEqual(posted(choice, { value: "skip" }), { questionId: FRESH.question.id, generation: 2, choice: "skip" });
+  assert.deepEqual(posted(choice, { value: "_words", text: "Neither." }), { questionId: FRESH.question.id, generation: 2, text: "Neither." });
 });
 
 test("a drafted answer: offered with its sources and why, opened into the answer, left aside, dropped; and the rule behind it", async () => {

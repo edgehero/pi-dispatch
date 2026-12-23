@@ -8,8 +8,8 @@
  *     mode keeps today's park and writes the record beside it; fresh mode writes the record, and the processor releases
  *     the window and posts the fixed opening comment only when the record OPENED (never on a re-ask).
  *   - `before`: at pickup. A forge comment that answers the newest open fresh question on its item that OPENED before the
- *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds; with `choice`, only
- *     `/choose <key>` naming one of its choices, issue #1165), a console answer naming
+ *     comment was queued (with `approve-decline`, only `/approve` or `/decline [reason]` binds; with `choice`,
+ *     `/choose <key>` naming one of its choices, issue #1165, or the person's own words, issue #1566), a console answer naming
  *     a record and its generation, or a continuation an answer started. The first answer wins by compare-and-set; the
  *     continuation is queued under a BullMQ id made of the record and its generation, so it exists once; at its own pickup
  *     it checks the record and the live trigger again and claims the record before it runs like any other job. A RETRY of
@@ -43,6 +43,7 @@ import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
+import { ownWordsIn } from "./question-set.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { questionSetText } from "./request-contract.mjs";
@@ -262,7 +263,8 @@ const listedChoice = (record, key) => record?.options === "choice" && typeof key
 
 /**
  * The `question` block of a continuation's event.json: the closed words, the private question, the decision, and on a
- * choice question the choice taken with its label (issue #1165). Issue #1470: on a To do what was asked, each step with
+ * choice question the choice taken with its label (issue #1165), or none where the person wrote their own words (issue #1566), which
+ * are the comment. Issue #1470: on a To do what was asked, each step with
  * whether a person ticked it, the day an ordered thing was due, and the report. Never who ticked or reported: the comment on
  * the item says who reported, and a name is of no use to pi. `by: "council"` where no person answered (issue #1241).
  */
@@ -453,9 +455,10 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const reply = readReply(job.trigger?.comment?.body);
 		const decision = record.options === "approve-decline" ? reply.decision : null;
 		if (record.options === "approve-decline" && decision === null) return { refused: "question-superseded", record };
-		// Issue #1165: a console answer to a choice question names a choice the question lists at the generation drawn.
+		// Issue #1165: a console answer to a choice question names a choice the question lists at the generation drawn, or
+		// (issue #1566) is the person's own words, which name none.
 		const choice = record.options === "choice" ? reply.choice ?? null : null;
-		if (record.options === "choice" && !listedChoice(record, choice)) return { refused: "question-superseded", record };
+		if (record.options === "choice" && !listedChoice(record, choice) && !ownWordsIn(reply.text)) return { refused: "question-superseded", record };
 		const actor = approvalActor(job);
 		if (!actor || reply.text.trim() === "" || Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) return { refused: "question-state-unavailable", record };
 		return underPolicy(record, (found) => ({ bind: record, answer: { jobId: job.id, text: reply.text, decision, choice, actor }, found }));
@@ -487,12 +490,14 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		log("question_answer_skipped", { reason: "no-actor" });
 		return pass;
 	}
-	for (const record of candidates) {
+	// Issue #1566: plain words answer the question that asks for words before one that offers choices, where an item has both open.
+	const inOrder = ownWordsIn(reply.text) ? [...candidates.filter((record) => record.options !== "choice"), ...candidates.filter((record) => record.options === "choice")] : candidates;
+	for (const record of inOrder) {
 		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
 		if (record.options === "approve-decline" && reply.decision === null) continue;
-		// Issue #1165: with choice, only `/choose` and a key the question lists binds (never `/approve` or `/decline`), and
-		// `/choose` binds only a choice question: a key it does not list, or any other comment, runs as it would have.
-		if (record.options === "choice" ? !listedChoice(record, reply.choice) : reply.choice !== undefined) continue;
+		// Issue #1165: with choice, `/choose` and a key the question lists binds, and `/choose` binds only a choice question: a
+		// key it does not list runs as it would have, as `/approve` and `/decline` do. Issue #1566: and so do a person's own words.
+		if (record.options === "choice" ? !listedChoice(record, reply.choice) && !ownWordsIn(reply.text) : reply.choice !== undefined) continue;
 		if (reply.text.trim() === "") continue;
 		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
 			log("question_answer_skipped", { reason: "too-long" });

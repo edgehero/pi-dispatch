@@ -67,8 +67,8 @@ const SHARED_CHOICE = [
 	"Say how it may be answered with options: free-text; approve-decline when only /approve or /decline [reason]",
 	`answers it; or choice when one of ${QUESTION_CHOICES_MIN} to ${QUESTION_CHOICES_MAX} named choices answers it, listed in choices, each a key`,
 	`(lower case letters, digits and dashes, 24 at most) and a label of one line (${QUESTION_CHOICE_LABEL_MAX} characters at most).`,
-	"A person answers a choice with a button in the console, or with a comment of /choose and the key, so name each",
-	"choice's key in the question you post.",
+	"A person answers a choice with a button in the console, with a comment of /choose and the key, or in their own words, so name",
+	"each choice's key in the question you post.",
 	COMMENT_ID_WORDS,
 ].join(" ");
 

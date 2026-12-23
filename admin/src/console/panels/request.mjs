@@ -186,6 +186,9 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   return questionSetForm(drawn, { ...base, run: p.jobId, beside: councilBeside(item.council, item.asked.labelOf) });
 }
 
+/** The form of one question that offers choices, in either mode: a row for each, and one for the person's own words (issue #1566). */
+const choicesForm = (rows, item, base) => ui.requestForm({ ...base, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested: item.asked.suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] });
+
 /** The answer form of a request the planner says can be answered here, with a draft's words in it where the person opened one. */
 function formOf(p, item, view, { id, draft = null, drew }) {
   const approval = p.reason === "awaiting-approval";
@@ -205,7 +208,7 @@ function formOf(p, item, view, { id, draft = null, drew }) {
     if (set !== null) return set;
     const unread = p.question?.options === "choice" && rows.length === 0 ? html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>` : null;
     form = rows.length > 0 && draft === null
-      ? ui.requestForm({ id, hidden, options: [...rows, { value: OWN_WORDS, send: null, label: REQUEST_WORDS.somethingElse, effect: REQUEST_WORDS.somethingElseDoes }], suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send, after, extra, words: [{ with: OWN_WORDS, label: REQUEST_WORDS.words, placeholder: "Write your answer", rows: 3 }] })
+      ? choicesForm(rows, item, { id, hidden, after, extra })
       : html`${unread}${ui.requestForm({ id, hidden, submit: draft === null ? REQUEST_WORDS.send : REQUEST_WORDS.preview, after, extra, words: [{ label: draft === null ? REQUEST_WORDS.answer : REQUEST_WORDS.opened, placeholder: "Write your answer", value: draft?.draft ?? "", rows: 3, required: true }] })}`;
   }
   const editor = keeps ? standingAnswerEditor({ id: `${id}-standing`, projects: [p.project], runId: p.jobId, repo: `${p.kind}:${String(p.target ?? "").split("#")[0]}` }) : null;
@@ -219,8 +222,8 @@ function freshForm(p, item, view, id, drew) {
   const base = { action: "question-answer", id, hidden, after: REQUEST_WORDS.fresh };
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);
-    // Its record takes one of its choices and nothing else, on the forge too: no row for other words is drawn.
-    return rows.length === 0 ? html`<p class="ny__s">Its choices could not be read here. Reload the page, or answer on its item with the comment phrase, /choose and a key.</p>` : ui.requestForm({ ...base, hidden: [...hidden, ["decision", "choice"]], options: rows, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), submit: REQUEST_WORDS.send });
+    if (rows.length === 0) return html`<p class="ny__s">${REQUEST_WORDS.choicesUnread}</p>${ui.requestForm({ ...base, submit: REQUEST_WORDS.send, words: [{ label: REQUEST_WORDS.answer, placeholder: "Write your answer", rows: 3, required: true }] })}`;
+    return choicesForm(rows, item, base);
   }
   if (q.options === "approve-decline") {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
@@ -443,8 +446,9 @@ function checkedOf(p, view, facts) {
     : [["Answering holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]];
   return [
     ["Asked", html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by ${code(p.jobId)}${facts.who ?? null}`],
-    // Issue #1566: a set asked again is another round for the person, so it says which one this is.
-    ...(Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [p.request?.questions !== undefined ? ["Sets asked", `${count(p.question.askCount)} so far, this one the last: only what is still open should be in it`] : ["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
+    // Issue #1566: a set asked again is another round for the person, so it says which one this is: its generation, which counts the ones
+    // answered since too, where `askCount` starts again once an answer closed it.
+    ...(p.request?.questions !== undefined ? (Number.isSafeInteger(p.question?.generation) && p.question.generation > 1 ? [["Sets asked", `${count(p.question.generation)} so far, this one the last: only what is still open should be in it`]] : []) : Number.isSafeInteger(p.question?.askCount) && p.question.askCount > 1 ? [["Asked again", `${count(p.question.askCount)} times in all: each time the same question, its words as of the last`]] : []),
     ...(facts.behind === undefined ? [] : [["Waiting behind it", behind === null ? "not known: the jobs in line were not read whole" : behind.length === 0 ? "nothing" : html`${plural(behind.length, "run")}, ${behind.slice(0, 3).map((id, i) => html`${i > 0 ? ", " : null}${code(id)}`)}${behind.length > 3 ? ` and ${count(behind.length - 3)} more` : null}`]]),
     // Issue #1470: an answer whose run was refused before it began is said where the question asks again. A To do says it above its steps.
     ...(returnedHtml(p.question, view.now) !== null && !isTodo(p.question) ? [["Answered before", returnedHtml(p.question, view.now)]] : []),

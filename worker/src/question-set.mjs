@@ -152,6 +152,15 @@ export function readSetAnswer(questions, text) {
 }
 
 /** What `pi-dispatch chat` takes for a set, one line each, as its screen says them. */
+/**
+ * Whether `text`, the whole reply, is a person's own words on a question that offers choices (issue #1566): it says something, and it
+ * is no `/approve`, `/decline` or `/choose`. One of those typed wrong is somebody who meant the command, never an answer in words.
+ */
+export function ownWordsIn(text) {
+	const said = String(text ?? "").trim();
+	return said !== "" && !/^\/(?:approve|decline|choose)(?![\w-])/.test(said);
+}
+
 export const SET_COMMANDS = Object.freeze([
 	"/pick 1 per-key takes a choice of question 1, by its key",
 	"/say 2 your words answers question 2 in your own words",

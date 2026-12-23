@@ -875,6 +875,9 @@ export function runQuestion(view) {
   const cause = q?.closed?.agent === true ? QUESTION_AGENT_CANCEL : q?.closed?.cause && Object.hasOwn(QUESTION_CAUSE_WORDS, q.closed.cause) ? QUESTION_CAUSE_WORDS[q.closed.cause] : "";
   const next = typeof q?.answer?.continuation === "string" && RUN_ID_RE.test(q.answer.continuation) ? q.answer.continuation : null;
   const stateLine = html`<p><b>${cue ?? "A question"}</b>: ${words}${cause ? html` ${cause}` : null}${state === "claimed" && next !== null ? html`, as ${runLink(next)}` : null}.</p>`;
+  // Issue #1566: of a set, which one it was of all this task asked under that name: each is another round for a person.
+  const set = asked.role === "ask" && record?.request?.questions !== undefined && Number.isSafeInteger(asked.generation) && Number.isSafeInteger(q?.generation) && q.generation >= asked.generation;
+  const sets = set ? html`<p class="card__sub">${plural(record.request.questions, "question")} at once: set ${count(asked.generation)} of ${count(q.generation)} this task has asked so far.</p>` : null;
   const asks = Number.isSafeInteger(q?.askCount) ? html`<p class="card__sub">Asked ${q.askCount === 1 ? "once" : `${count(q.askCount)} times`}${todo ? ": its report starts a new run of the flow that asked" : q.mode === "fresh" ? ", without a saved conversation: an answer starts a new run of its flow" : ", in a saved conversation the reply resumes"}.</p>` : null;
   const role = Object.hasOwn(QUESTION_ROLE_WORDS, asked.role) ? html`<p class="card__sub">${QUESTION_ROLE_WORDS[asked.role]}</p>` : null;
   const item = typeof q?.target === "string" ? targetLink({ kind: q.kind, target: q.target }, view.env) : null;
@@ -889,7 +892,7 @@ export function runQuestion(view) {
   // One whose new run's job is gone (issue #1357) is withdrawn too: nothing else ends it.
   const stop = (state === "answered" || state === "lost") && canAct(view) && typeof q?.id === "string" && Number.isSafeInteger(q?.generation) ? html`<p class="card__sub">${state === "lost" ? (todo ? TODO_LOST_STOP : QUESTION_LOST_STOP) : todo ? TODO_REPORTED_STOP : QUESTION_ANSWERED_STOP}</p>${ui.questionWithdrawForm({ questionId: q.id, generation: q.generation, ...(todo ? { label: "Withdraw the To do" } : {}) })}` : null;
   const returned = state === "open" ? returnedHtml(q, view.now) : null;
-  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${asks}${role}${where}${text}${choices}${told}${stop}`);
+  return titled("Question", html`${stateLine}${chatAnsweredLine(view, view.data?.chatAnswered?.question, "question")}${returned === null ? null : html`<p class="card__sub">${returned}</p>`}${sets}${asks}${role}${where}${text}${choices}${told}${stop}`);
 }
 
 /**

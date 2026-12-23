@@ -2567,9 +2567,10 @@ const jobActions = [
       const id = str(body, "questionId", { required: true, max: 64 });
       const generation = Number(body.generation);
       if (body.decision !== undefined && body.decision !== "" && !["approve", "decline", "choice"].includes(body.decision)) return { refusal: "a decision is approve, decline or choice; nothing was queued" };
-      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : null;
-      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule).
+      // Issue #1165: a choice names one of the question's keys, with the decision `choice` and no text (the planner's rule). Issue #1566: the
+      // task's form sends the picked choice, or the person's own words, and no decision beside either, so a choice alone is one.
       const choice = body.choice !== undefined ? str(body, "choice", { required: true, max: 24 }) : null;
+      const decision = ["approve", "decline", "choice"].includes(body.decision) ? body.decision : choice !== null ? "choice" : null;
       const got = planned(await ctx.a.rm.planQuestionAnswer({ url: ctx.a.paths.valkeyUrl, id, generation, text: typeof body.text === "string" ? body.text : "", decision, ...(choice !== null ? { choice } : {}), ...(body.answers !== undefined ? { answers: body.answers } : {}), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;

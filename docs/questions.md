@@ -331,9 +331,10 @@ An answer is an ordinary comment that starts the item's comment trigger, so it p
   Its text without the phrase becomes the new run's input.
 - **Approve or decline**: only `<phrase> /approve` or `<phrase> /decline [reason]` answers it. Any other request on the
   item runs as it would have.
-- **Choice**: only `<phrase> /choose <key>`, alone, with a key the question lists, answers it. `/approve`, `/decline`, a
-  key it does not list and any other request on the item run as they would have, and `/choose` never answers a question
-  of another option.
+- **Choice**: `<phrase> /choose <key>`, alone, with a key the question lists, answers it, and so does the next comment in your
+  own words, as for free text. `/approve`, `/decline` and a `/choose` with a key it does not list run as they would have, and
+  `/choose` never answers a question of another option. Where one asks for words and another offers choices on the same item,
+  your words answer the one that asks for them.
 
 The first answer wins. Once a question is answered it is no longer open, so a later reply on the item answers nothing:
 it runs as the ordinary comment job it is, like any other request. Only a true race gets the fixed comment
@@ -384,8 +385,10 @@ whose default model is on a subscription refused every console answer (`auth-rou
 [A set of questions](#a-set-of-questions) stands on its task's page one question at a time, its choices beside what the picked
 one means, and is sent once every one has an answer ([how it works](console.md#a-set-of-questions-on-its-task)).
 
-A choice question of a run that waits with its session (`mode: "resume"`) also takes an answer in the person's own words
-on its task's page, as a plain reply on the forge does; one asked in fresh mode takes its choices alone.
+Every choice question also takes an answer in your own words, in either mode: the last row of its form on the task's page,
+the box under its choices beside the board, or a plain reply on the forge. The run is then told that you chose none and reads
+your words as the answer. A question of an [always-on automation](#questions-a-resident-asks) takes its choices alone, since
+its program reads a key.
 
 A console answer is also posted on the item, quoted under the operator's token name, as a reply on the forge would be
 and as a resume-mode console answer already is: the item's thread holds every answer, whoever gave it. The preview says
@@ -584,16 +587,16 @@ await_human_input({
 })
 ```
 
-The worker posts the fixed comment for a choice question: reply with the comment phrase, `/choose` and one of the keys
-the question names.
+The worker posts the fixed comment for a choice question: reply with the comment phrase, and `/choose` with one of the keys
+the question names, or your own words.
 
 - **In the console**: the pull request's [task](console.md#a-tasks-page) shows the question with its three choices and
   what each does: "Fix it in this pull
   request", "Ask for a review first" and "Leave it for now". Each opens a preview that names the choice and the cap of the
   run it starts; Confirm queues the answer, which is posted on the pull request as `/choose fix`, under the operator's
   token name. A viewer sees that a question waits, and no buttons.
-- **On the forge**: a comment `@pi /choose fix` answers it. `@pi /approve`, `@pi /choose later` (no choice of that
-  key) or any other comment runs as the ordinary comment job it is.
+- **On the forge**: a comment `@pi /choose fix` answers it, and so does `@pi fix it, but on a branch of its own`. `@pi
+  /approve` or `@pi /choose later` (no choice of that key) runs as the ordinary comment job it is.
 - **The new run** reads the answer in `/job/event.json` (trimmed here):
 
   ```json
@@ -611,7 +614,8 @@ the question names.
   ```
 
   and acts on `question.choice.key`. Read the key, not the label: the key is what the person chose, the label only the
-  words the button showed. The prompt's question block says the same, the label fenced as the question is.
+  words the button showed. The prompt's question block says the same, the label fenced as the question is. An answer in
+  somebody's own words has no `choice`: `comment.body` is what they wrote, and the prompt says that they chose none.
 
 In resume mode the same question resumes the saved conversation: a console button sends `Chosen: fix (Fix it in this
 pull request)` as the reply, and on the forge any reply resumes it, `/choose fix` among them. An answer rule

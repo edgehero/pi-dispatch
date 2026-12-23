@@ -32,11 +32,14 @@ const ENTITY = Object.freeze({ "&nbsp;": " ", "&#39;": "'", "&apos;": "'", "&quo
 const wordsOf = (text) => String(text ?? "").replace(MARKER, " ").replace(TAG, " ").replace(/&(?:nbsp|#39|apos|quot|lt|gt|amp);/g, (entity) => ENTITY[entity]).replace(/\s+/g, " ").trim();
 
 const stringsOf = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(stringsOf) : []);
+/** What an older release wrote where this one says something else: the opening comment of a choice question took its choices alone until issue #1566. */
+const OLDER = ["This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual."];
 let fixed = null;
 /** Every whole sentence the tables hold, and the reason catalog's, which a refusal nobody else explained is told in (refusal-net.mjs). Made once, on the first ask. */
 const fixedWords = () => (fixed ??= new Set([
 	...stringsOf({ ...tables }), ...["free-text", "approve-decline", "choice", "todo"].map((options) => tables.questionOpenComment(options, { unsaved: true })),
 	...[false, true].map((unsaved) => tables.questionOpenComment("free-text", { unsaved, set: true })), ...["issue", "pull_request"].map((type) => tables.parkedComment({ type }, { set: true })), ...Object.values(REASONS).map((reason) => reason.sentence),
+	...OLDER, ...OLDER.map((text) => `${text} ${tables.QUESTION_UNSAVED_COMMENT}`),
 	APPROVAL_EXPIRED_COMMENT, APPROVAL_REVOKED_COMMENT, DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY, STEER_LATE_REPLY, ENDED_RECEIPT_SENTENCE, ...WAIT_SENTENCES,
 ].map(wordsOf).filter((text) => text.includes(" "))));
 

@@ -187,6 +187,9 @@ test("Why you says on the request itself that a set no council looked at was ask
 
 test("asked again, a set says how many there were, and an answered one what was given", async () => {
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-again.operator"]())), /Sets asked 2 so far, this one the last: only what is still open should be in it/);
+  // One that was answered in between counts too: the record's own count of asks starts again there, the task's does not.
+  assert.match(text(ask(await drawSet(SET, { asked: { generation: 3, askCount: 1 } }))), /Sets asked 3 so far/);
+  assert.doesNotMatch(text(ask(await drawSet(SET))), /Sets asked/);
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-answered.operator"]())), /Answered all 3 questions on api#131/);
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-asked-back.operator"]())), /Asked pi something first on api#131/);
   assert.equal(answeredWords({ item: "acme/api#131", said: { set: { asks: false, questions: 1 } } }), "Answered the question on api#131");

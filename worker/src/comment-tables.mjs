@@ -130,11 +130,11 @@ export function parkedComment(target, { set = false } = {}) {
 // review that asks again on every push adds no comment). The agent posted its own question; this says how it is
 // answered and what happens then. Fixed and model-free, PARKED_COMMENT's rule: the question never crosses the exit line.
 // One per answer option, since an approve-decline question binds only a decision and any other comment runs as usual.
-// Issue #1165: a choice question binds only `/choose` and one of its keys. The comment names no key and no label: the
+// Issue #1165: a choice question binds `/choose` and one of its keys, and since issue #1566 a person's own words. The comment names no key and no label: the
 // agent's own question names its choices, and a label is model text.
 export const QUESTION_OPEN_COMMENT = "This run asked the question above and ended. Answer it in a comment that starts with this repository's pi-dispatch comment phrase (the next such comment is taken as the answer), or from the operator console. A new run of the same flow then starts with the question and the answer.";
 export const QUESTION_OPEN_DECISION_COMMENT = "This run asked for the decision above and ended. Reply with this repository's pi-dispatch comment phrase followed by /approve, or /decline and an optional reason, or decide from the operator console. A new run of the same flow then starts with the decision. Any other comment runs as usual.";
-export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or by your own words (the next such comment is taken as the answer), or answer from the operator console. A new run of the same flow then starts with the question and the answer.";
 /**
  * Issue #1470: the one comment a To do posts when its record opens, in either mode. It says first that a reply here reports
  * nothing: a forge comment never settles a To do, so a person who answers on the item as they would a question would wait for

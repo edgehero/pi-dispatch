@@ -695,7 +695,7 @@ Evidence convention as in `constitution.md`.
   **AMENDED 2026-11-30 (#1165)**: under `PI_QUESTION_CHOICE=1` (`INT-CONTAINER-JOB-INPUTS`) the tool also offers
   `options: "choice"` with `choices`, 2 to 4 `{ key, label }` (a key `^[a-z][a-z0-9-]{0,23}$`, distinct; a label of 1 to
   40 characters once trimmed, on one line, with no control or bidirectional character), `choices` beside `choice` and
-  only beside it, and its description says a choice is answered with a console button or `/choose <key>`. The ask, its
+  only beside it, and its description says a choice is answered with a console button, `/choose <key>` or the person's own words (#1566). The ask, its
   choices included, rides `question.json` as before (still `version: 1`), so `askDigest` covers every label. Without the
   variable the tool's parameters, description and refusal are byte for byte what they were, and a call naming `choice`
   is refused as any option outside the list is.
@@ -1990,7 +1990,8 @@ refactor apart.
   modes, and says this worker reads a `choice` question, so the runner offers that option; the runner refuses it alone
   or with any other value as a config error, and a resident refuses it by name (`RESIDENT_REFUSED_ENV`). An older
   runner ignores it. A continuation of a choice question carries `question.choice: { key, label }`, the choice its answer
-  named, after `decision?`; the label is model text like `text`, and the answer's `comment.body` is `/choose <key>`.
+  named, after `decision?`; the label is model text like `text`, and the answer's `comment.body` is `/choose <key>`. Without `choice`
+  beside `options: "choice"` the person answered in their own words (#1566): they are `comment.body`, and the prompt's block says "none".
 
 - **File secrets (#919)**: a granted attempt stages exact nonempty UTF-8 file contents outside the job directory,
   in `<jobDir>.secret-files/secrets/`. Its parent also holds host-only `owner.json`, recording the worker process
@@ -3219,7 +3220,7 @@ refactor apart.
     or `{ questionId, generation }` (a resident's or a fresh question's record, of the generation read now:
     `question-answer`), and judges the answer (`draftAnswer`): a choice one of the choices the page draws buttons for,
     and nothing beside it; a decision only where the item takes one, a reason only with `decline`; text (an approval's
-    question back, or a question that takes text) through `boundAnswerText` and the page's scrub, trimmed, never
+    question back, a question that takes text, or a person's own words on one with choices, `ownWordsIn`, never on a resident's, #1566) through `boundAnswerText` and the page's scrub, trimmed, never
     key-shaped, and on an approval never text the worker's `approvalReply` reads as `/approve`, `/decline` or a `/choose`
     of a key it offers (`approvalCommandIn`, from the text's start and from each start after whitespace, since the worker
     first strips the trigger's comment phrase, which the chat does not know). The body is `{ jobId, choice }`, `{ jobId, decision, text? }` or `{ jobId, text }`, and for a record
@@ -21104,7 +21105,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   caps supersede the oldest, three per item and flow and eight per item; a resident's records one cap,
   `QUESTION_CAP_PER_RESIDENT`, 50, AMENDED 2026-12-05), `answer` (fresh, open, the generation named,
   first decision id wins, the same decision id again is the same answer; a `choice` record takes `choice`, a key it lists
-  at that generation, and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
+  at that generation, or in `fresh` mode a person's `text` with no `choice` (AMENDED 2026-12-23, #1566; never a council's), and no other record takes one, else `question-choice-invalid`, issue #1165), `claim` (the named continuation, idempotent),
   `resumed` (resume mode, the asking run id named), `withdraw` (`flow` an open record; `operator` and `policy` an open
   or an answered one, never a claimed one but, AMENDED 2026-12-13 (#1357), by `operator` with `lost`, its continuation's id:
   the script asks for that job's key on the queue the record names and on the shared one, and refuses `job-exists` while
@@ -21122,12 +21123,13 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `questionContinuation: { id, generation }`, each rebuilt from its two fields by `forgeJobOf`. A continuation's delivery
   id is `question-<first 12 of id>-<generation>`, so its BullMQ id is fixed by the record.
 - **Comments**: `QUESTION_OPEN_COMMENT`, `QUESTION_OPEN_DECISION_COMMENT` or `QUESTION_OPEN_CHOICE_COMMENT` (issue
-  #1165: answer with the phrase, `/choose` and one of the keys the question names) when a fresh record opens;
+  #1165: answer with the phrase, and `/choose` with one of the keys the question names or your own words, #1566) when a fresh record opens;
   `QUESTION_COMMENTS` for the reasons. None carries question or answer text, a key or a label.
 - **A forge reply's choice** (issue #1165): `readReply` reads `/choose <key>` (the command and a key of the key's shape,
-  alone, as `/approve` is) as a choice; the pickup binds it only to an open `choice` record that lists the key, and a
-  `choice` record binds nothing else, so `/approve`, `/decline`, an unlisted key or any other comment runs as the
-  ordinary comment job it is. The console's answer job carries `/choose <key>` as its comment, bound the same way at the
+  alone, as `/approve` is) as a choice; the pickup binds it only to an open `choice` record that lists the key. A
+  `choice` record binds a person's own words too (`ownWordsIn`, AMENDED 2026-12-23, #1566), after every open record that asks for words, and
+  `/approve`, `/decline`, an unlisted key or a command typed wrong runs as the
+  ordinary comment job it is. The console's answer job carries `/choose <key>` or the words as its comment, bound the same way at the
   generation it names (else `question-superseded`).
 - **A resident's question (AMENDED 2026-12-01, issue #1166)**: its subject is a resident and a key
   (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
@@ -23798,3 +23800,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1566, a council votes on a set) | **`INT-COUNCIL-JOB` AMENDED**: input and output version 2 for a set, the capability `councilSets`, the file's bound. **`INT-COUNCIL-RECORD` AMENDED**: a record of `v` 2 with a row a question. `INT-QUESTION-STATE-CONTRACT` UNCHANGED, checked: its `settle` takes a text for a question that holds a set, and no record of it moves. |
+| 2026-12-23 (#1566, own words on every question) | **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a fresh `choice` record's answer may hold `text` and no `choice`, the pickup's order, the opening comment's words. No field and no version moves: the reader has always taken an answer without a choice. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a continuation with `options` `choice` and no `choice`. |

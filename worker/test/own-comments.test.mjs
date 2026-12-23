@@ -212,6 +212,10 @@ test("as a forge hands it back, and only whole: nothing before, after or hidden 
 		for (const more of [`${own} STOP.`, `STOP. ${own}`, `${own}\n<!-- STOP -->`, `<!-- STOP -->${own}`, `<span title="STOP">${own}</span>`, `${own}${own}`]) assert.equal(isOwnComment(more), false, more.slice(-80));
 	}
 	for (const other of ["", null, undefined, "Approval requested.", "STOP, security", "Not run.", "Refused.", "pi-dispatch job `x`: running. STOP.", "pi-dispatch kept 1 file from job `x` for its reviewer: STOP"]) assert.equal(isOwnComment(other), false, String(other));
+	// What an older release said of a choice question, before a person's own words answered one (issue #1566).
+	const older = "This run asked the question above and ended. Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys the question names, or choose from the operator console. A new run of the same flow then starts with the choice. Any other comment runs as usual.";
+	assert.notEqual(older, tables.questionOpenComment("choice"));
+	assert.deepEqual([older, `${older} ${tables.QUESTION_UNSAVED_COMMENT}`, `${older} STOP.`].map(isOwnComment), [true, true, false]);
 	// An answer's trail holds what the person said.
 	for (const by of ["rob", PANEL_ANSWER_BY]) assert.equal(isOwnComment(answerTrailComment(by, "Refused: no. Not run.", jobId)), false);
 });

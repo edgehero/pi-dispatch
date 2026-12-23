@@ -4483,7 +4483,15 @@ test("issue #1165: question-answer takes decision choice with a key, previews th
   assert.equal((await plan({ decision: "choice", choice: "fix" })).plan.job.trigger.comment.body, "/choose fix");
   assert.match((await plan({ decision: "choice", choice: "later" })).refusal, /does not offer that choice/);
   assert.match((await plan({ decision: "approve" })).refusal, /takes one of its choices/);
-  assert.match((await plan({ text: "fix it" })).refusal, /takes one of its choices/);
+  // Issue #1566: or the person's own words, sent as they are, with no choice named. A command typed wrong is no answer in words.
+  const own = (await plan({ text: "Neither: move the test" })).plan;
+  assert.deepEqual([own.job.trigger.comment.body, own.choice, own.said.words, own.said.label], ["Neither: move the test", undefined, "Neither: move the test", null]);
+  for (const text of ["", "  ", "/choose Fix", "/approve", "/decline no"]) assert.match((await plan({ text })).refusal, /takes one of its choices, or an answer in your own words/, text);
+  // The task's form sends the choice alone, and the words alone.
+  calls.length = 0;
+  await c.act("question-answer", { questionId: qid, generation: 3, choice: "fix" });
+  await c.act("question-answer", { questionId: qid, generation: 3, text: "Neither" });
+  assert.deepEqual(calls, [["plan-answer", "choice", "fix", ""], ["plan-answer", null, null, "Neither"]]);
   assert.match((await plan({ decision: "choice" })).refusal, /one of the question's keys, with the decision choice/);
   assert.match((await plan({ decision: "choice", choice: "fix", text: "and more" })).refusal, /answered alone, with no text/);
   assert.match((await plan({ decision: "choice", choice: "Fix" })).refusal, /one of the question's keys/);

@@ -10792,7 +10792,8 @@ Everything that follows a park is UNCHANGED, checked.
   offers the option only where its worker set `PI_QUESTION_CHOICE=1`, which a worker of this release writes beside
   `PI_AWAIT_INPUT`, so an older worker never meets a question file it cannot read. On the forge only `<phrase> /choose
   <key>`, the command alone with a key the question lists, answers it; `/approve`, `/decline`, an unlisted key and any
-  other comment run as the ordinary comment job they are, and `/choose` answers no question of another option. In the
+  other comment run as the ordinary comment job they are, and `/choose` answers no question of another option (AMENDED
+  2026-12-23, #1566: a person's own words answer it too, below). In the
   console an operator gets one button per choice, its label escaped, through the person-only `question-answer`
   (`decision: choice` and the key, whose answer job's comment is `/choose <key>`); a viewer reads the cue's fixed words
   and nothing of the choices; `pi-dispatch chat` takes `/choose <key>`. In fresh mode the continuation reads the choice
@@ -10801,8 +10802,14 @@ Everything that follows a park is UNCHANGED, checked.
   (<label>)` as the reply. A label is model text: cleaned of the job's secrets as the question is, kept private, and
   never in a comment the worker posts, a log or the public record, which carries the keys alone. AMENDED 2026-12-13
   (#1357): in resume mode a person may answer in their own words instead of a choice on the question's task, as a plain
-  comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question takes one of
-  its choices alone, its record holding nothing else. A choice question's
+  comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question took one of
+  its choices alone. AMENDED 2026-12-23 (#1566): every choice question of a job takes a person's own words in place of a choice, in
+  both modes and on every surface: the task's form and the panel beside the board, `pi-dispatch chat`, the fleet chat's card, and the
+  forge, where the next comment with the phrase is the answer as it is for a free-text question. The record names no `choice`, the
+  next run is told that the person chose none, and a council that would have chosen counts it as a miss. A command typed wrong
+  (`/choose Fix`, `/approve` on a choice question) is nobody's own words: it binds nothing on the forge and is refused elsewhere. Where an
+  item has a free-text and a choice question open, plain words answer the free-text one. A resident's question keeps its choices alone,
+  since its program reads a key. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
 - **A set of questions (AMENDED 2026-12-22, issue #1566)**: with options `free-text`, in either mode, one ask may hold `questions`, 1
   to 5 that a person answers together, so that a run which needs three decisions costs one wait and one next run, not three. Each has
@@ -10992,7 +10999,7 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/question-retry.test.mjs`, `admin/test/console-questions.test.mjs`). Issue #1165: the choice shape and
   every refusal (`worker/test/question-contract.test.mjs`); the tool unchanged without `PI_QUESTION_CHOICE` and offering
   the option with it (`image/runner/test/await-input.test.mjs`); a choice record at version 2 and every other at 1, its
-  answer a listed key (`worker/test/question-record.test.mjs`); `/choose` binding and a stray comment, `/approve` or an
+  answer a listed key (`worker/test/question-record.test.mjs`); `/choose` and a person's own words binding, `/approve`, a command typed wrong or an
   unlisted key not binding, and the continuation's choice (`worker/test/question-runtime.test.mjs`,
   `worker/test/processor-question.test.mjs`, `worker/test/prepare-github.test.mjs`); the console's buttons, previews and
   `Chosen: <key> (<label>)` (`admin/test/console-parked.test.mjs`, `admin/test/console-actions.test.mjs`, the panel
@@ -14712,7 +14719,7 @@ says so in its own words.
   card: the item (`jobId`, or `questionId` as `dispatch_parked` now names each record), one of a `choice`, a `decision`
   (approve, or decline with an optional reason) or `text`, and `why`. The console reads the item as the person's own
   Needs you page reads it (its load for the turn's role; only an operator's turn drafts one) and judges the answer against
-  it: a question with choices takes one of the choices it offers now and nothing else, a question that takes a decision
+  it: a question with choices takes one of the choices it offers now, or a person's own words where it is no resident's (AMENDED 2026-12-23, #1566), a question that takes a decision
   takes approve or decline, an approval may also be answered with a question back (which approves nothing), any other
   takes text alone, bounded and scrubbed as every console answer is (`boundAnswerText`, 8 KiB) and never key-shaped (and
   on an approval never text the worker reads as `/approve`, `/decline` or `/choose`, its own parser's rule). AMENDED 2026-12-15
@@ -16025,3 +16032,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
 | 2026-12-23 (#1241, a no that the window swallowed) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a person's bare word on what a council settled is queued with no semantic window. `REQ-PROJECT-COUNCIL` and `REQ-SETTLED-ANSWERS` UNCHANGED, checked: what the word means is what it was. |
 | 2026-12-23 (#1566, a council votes on a set) | **`REQ-PROJECT-COUNCIL` AMENDED**, NEW bullet "A set of questions is voted on whole and settled whole": one vote, count and class a question, one settle for the set, what makes it a person's, what counts as a miss and how a no is said. **`REQ-AWAIT-INPUT` AMENDED**: who decides a set. `REQ-SETTLED-ANSWERS`, `REQ-PARKED-ANSWERER` UNCHANGED, checked: a council's settle of a set is no person's answer, and no rule drafts for one. |
+| 2026-12-23 (#1566, own words on every question) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: a choice question of a job takes a person's own words in both modes and on every surface, a command typed wrong is none, and a free-text question on the item comes first. **`REQ-FLEET-CHAT` AMENDED**: so does the card the chat drafts. `REQ-PARKED-ANSWERER` UNCHANGED, checked: no rule drafts for a choice question. |

@@ -331,7 +331,7 @@ test("with PI_QUESTION_CHOICE the tool offers choice and its choices, says how a
 		assert.deepEqual(Object.keys(params.properties), ["questionCommentId", "key", "cue", "options", "choices", "question"]);
 		assert.equal(params.additionalProperties, false);
 		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /or choice when one of 2 to 4 named choices answers it, listed in choices/);
-		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /with a comment of \/choose and the key, so name each\s+choice's key in the question you post/);
+		assert.match(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode], /with a comment of \/choose and the key, or in their own words, so name\s+each choice's key in the question you post/);
 		assert.ok(AWAIT_INPUT_CHOICE_DESCRIPTIONS[mode].startsWith(AWAIT_INPUT_DESCRIPTIONS[mode].slice(0, AWAIT_INPUT_DESCRIPTIONS[mode].indexOf("Say how"))), `${mode}: the same words up to the options`);
 	}
 	const dir = tempDir("pi-dispatch-question-");

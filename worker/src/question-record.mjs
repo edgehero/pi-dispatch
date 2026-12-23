@@ -688,11 +688,14 @@ if op == 'answer' then
   if r.options == 'free-text' and (type(p.text) ~= 'string' or p.text == '') then return {'refused', 'answer-invalid'} end
  elseif type(p.continuation) ~= 'string' or p.continuation == '' then return {'refused', 'answer-invalid'} end
  -- Issue #1165: a choice question takes one of the choices it lists at this generation, and only it takes a choice.
+ -- Issue #1566: or, in place of one, a person's own words. Never a resident's question (its program reads a key), and never a
+ -- council, whose answer is a vote for a choice.
  local chosen = type(p.choice) == 'string' and p.choice ~= '' and p.choice or nil
  if r.options == 'choice' then
   local listed = false
   for _, c in ipairs(type(r.choices) == 'table' and r.choices or {}) do if c.key == chosen then listed = true end end
-  if not listed then return {'refused', 'question-choice-invalid'} end
+  local words = not chosen and r.mode == 'fresh' and type(p.actor) == 'table' and p.actor.kind ~= 'council' and type(p.text) == 'string' and string.find(p.text, '%S') ~= nil
+  if not listed and not words then return {'refused', 'question-choice-invalid'} end
  elseif chosen then return {'refused', 'question-choice-invalid'} end
  if type(p.actor) == 'table' and p.actor.kind == 'council' then
   -- Issue #1241: a project's council answers with no person. Everything it was judged on is compared here, byte for byte, in the step that
@@ -1232,7 +1235,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		}),
 		/**
 		 * Bind an answer: a decision (`approved`, `declined`) on an approve-decline question, a `choice` key on a choice one
-		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation), a `report` on a To do
+		 * (issue #1165, refused `question-choice-invalid` unless the record lists it at this generation) or, on a fresh one, a
+		 * person's own words in `text` with no `choice` (issue #1566), a `report` on a To do
 		 * (issue #1470, an operator's with `by` alone; its note is kept as the answer's text), else text alone.
 		 */
 		answer: ({ id, generation, decisionId, actor, decision = null, choice = null, text = "", report = null, continuation = null, by = null } = {}) => {
