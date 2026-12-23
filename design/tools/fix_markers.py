@@ -68,7 +68,7 @@ STATUS = {
     "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. A follow-up beside a secret waits for #1569, and a task whose automation went while it waited for #1542."),
     "WorkDisk": (PLANNED, "#1422. What fills a machine's disk and what pi-dispatch does before it is full, in the one layout of #1352."),
     "WorkAuditLog": (PLANNED, "#1382. What people and always-on automations did, from every machine, in one list, in the one layout of #1352."),
-    "WorkApproveChange": (PLANNED, "#1571. A change to a protected file, approved and applied in one press, in the one layout of #1352."),
+    "WorkApproveChange": (BUILT, "Built by #1571, part of #1352: a change to a protected file, approved under its lines and applied by a worker. It is off on every forge until its push was measured on github.com."),
     "WorkQuestions": (PLANNED, "#1567. The paused sandbox, in the one layout of #1352. Its set of questions is built on a task's page by #1566, and what is settled, what a person keeps for the whole project, Done means and how a task ends by #1568."),
     "WorkNetwork": (PLANNED, "#1416. What the egress proxy refused, and the lists for everyone, a project and an automation, in the one layout of #1352."),
     "WorkMerging": (PLANNED, "#1315. Merge grants by risk class, in the one layout of #1352."),

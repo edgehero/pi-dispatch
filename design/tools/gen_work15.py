@@ -9,8 +9,8 @@ from gen_work14 import *
 
 PDEC = ("**Planned (#1573).** Not built. Today Home lists every request in one row of kinds, and a decision that stands only in a "
         "project's roadmap document shows nowhere. Decided by the owner on 22 Dec.")
-PCHG = ("**Planned (#1571).** Not built. Today pi asks a person to copy a patch, run `git apply` and push it. Decided by the owner on "
-        "22 Dec: pi-dispatch applies it after a person's Confirm.")
+PCHG = ("**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), and off on every forge until its push was measured on "
+        "github.com. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. Until a forge is on, pi asks a person to copy a patch, as before.")
 NEEDS15 = NEEDS + 1   # Home's ten, and the protected change, a kind that exists from #1571
 
 
@@ -102,16 +102,16 @@ def approve_page():
     ask_ = wcard("A change to a protected file", top("decide", "api", "api#183", "Approve a change", "", "19m ago") +
         f"""<h3 class="wq-q">Let CI run the export tests against a real database?</h3>
 <blockquote class="ny__q"><p>&#8220;The export tests need a database beside them. I can&#39;t push a workflow file. The rest is on #184.&#8221;</p><footer>{pi_avatar("sm")}pi in {code("gh-b7d2")}, Fix api issues on mini1</footer></blockquote>
-<dl class="wac-facts">{fact("What changes", f"1 file, {ADDED} lines added", "nothing removed")}{fact("What it can reach", "No new secret, no new permission", "It starts one image from outside, postgres:17.2")}{fact("To undo it", "One click", "until #184 merges")}</dl>
-<div class="diff"><div class="diff__h">{sm("git")}.github/workflows/test.yml</div><div class="diff__b" tabindex="0" role="region" aria-label="The lines it adds">{lines(CHANGE)}</div></div>
+<dl class="wac-facts">{fact("What changes", f"1 file, {ADDED} lines added", "nothing removed")}{fact("What it can reach", "No new secret, no new permission", "It starts one image from outside, postgres:17.2, not pinned to a digest")}{fact("To undo it", "One click", "until #184 merges")}</dl>
+<div class="diff diff--read"><div class="diff__h">{sm("git")}.github/workflows/test.yml</div><div class="diff__b" tabindex="0" role="region" aria-label="The lines it adds">{lines(CHANGE)}</div></div>
 <div class="ny__acts">{btn("Approve and apply", "answer", "done")}{btn("Ask for something else", "", "comment")}{btn("Decline", "ghost")}<span class="ny__after">Only these lines. If the file changes first, you see it again.</span></div>""",
         id_="p-wac-ask", sub="on its task&#39;s page")
     bar = wcard("Approve and apply opens this", confirm("safe", f"Add these {ADDED} lines to #184", [
         "One commit on the branch of #184, on top of 4be1c07, the commit you looked at", "Your name is in it: approved by ops",
         "The merge identity makes it. pi&#39;s own token can&#39;t push this file, before or after", "The checks run again, and then pi goes on",
         "It merges nothing. At the merge, these lines count as seen by you", "Audited as change-approve, with your name"], "Take it back, until #184 merges", "Approve and apply"), id_="p-wac-preview")
-    done = wcard("Applied", banner("ok", "done", "Applied to #184", 'Commit 7c2e9b4, approved by ops at 15:41. pi waits for the checks and goes on. <a class="link" href="#">Audit row 52</a>.', btn("Take it back", "ghost")) +
-                 note("Take it back adds one commit that removes the same lines. After the merge it is gone, and a change back is a change like any other."), id_="p-wac-done")
+    done = wcard("Applied", banner("ok", "done", "Applied to #184", f'Commit 7c2e9b4 on {code(".github/workflows/test.yml")}, approved by ops at 15:41. pi waits for the checks and goes on.', btn("Take it back", "ghost")) +
+                 note("Take it back adds one commit that removes the same lines. After the merge it is gone, and a change back is a change like any other."), id_="p-wac-done", sub="under Changes a person approved, on its task&#39;s page")
     reach = wcard("What it can reach", wt([("The added lines", False), ("What the page says", False)], [
         ["ask for nothing new", "No new secret, no new permission"],
         [f'have {code("permissions:")}', "It may now write to pull requests"],
@@ -136,10 +136,10 @@ def approve_page():
         state_tile("run", "It touches another file", "The same: back to pi. So do a rename, a link and a binary file.", ""),
         state_tile("run", "Ask for something else", "Your words go to pi, and it proposes again.", ""),
         state_tile(None, "Declined", "pi goes on without it, or says that it can&#39;t. Your reason goes with it.", ""),
-        state_tile("fix", "The identity can&#39;t push it", "It has no Workflows permission. The page says how to turn that on, and offers the patch to copy, as today.", btn("Open Security", "ghost", "chev-r")),
+        state_tile("fix", "The identity can&#39;t push it", "It has no Workflows permission, is not on this repository, or a rule of the branch stops it. The page says how to turn the permission on, and offers the patch to copy.", btn("How to turn on the permission", "ghost", "ext")),
         state_tile(None, "A long change", "The first 12 lines, then Show all. Approve is offered once all of it was shown.", ""),
         state_tile(None, "On a read-only console", "The lines and what they reach. No button.", ""),
-        state_tile(None, "Another forge", "GitHub first. Elsewhere pi hands over the patch, as today, until that forge is measured.", "")), id_="p-wac-states")
+        state_tile(None, "Another forge", "Each forge is off until a lab measured it, GitHub first. Until then pi hands over the patch in words, as today.", "")), id_="p-wac-states")
     inner = (head(CHG["title"], f'{ptag("api")} api#183 · its pull request is #184') + ask_ + cols2_(bar, done) + reach + how + where + states)
     return wshell("Tasks", ["Tasks", "api#183"], inner, needs=NEEDS15)
 
@@ -200,11 +200,6 @@ CSS15 = """
 .wq-why .wdc-ans:has(:checked) { background: var(--parked-tint); }
 .wdc-test { align-items: center; }
 .wdc-test .ic { margin: 0; color: var(--running-ink); }
-.wac-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; }
-.wac-facts > div { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface-2); }
-.wac-facts dt { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 600; }
-.wac-facts dd { display: grid; gap: 2px; margin: 0; font-size: 15px; line-height: 21px; }
-.wac-facts small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
 .wkr-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wkr-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -258,7 +253,7 @@ README15 = {
                             ["p-wac-ask", "p-wac-preview", "p-wac-done", "p-wac-reach", "p-wac-how", "p-wac-where", "p-wac-states"],
                             "The proposed lines on the branch's head, what they ask for that the file did not have, the commit they make and the audit row (#1571). The list of protected files is the merge grant's floor, with `mergeFloor` once #1315 adds it.",
                             "A person's part is to read a few lines and say yes. Copying a patch and pushing it is a program's work. pi never gets the right to push these files, so the person's yes stays the only way in.\n\n"
-                            "**It is a request on a task's page**, not a page of its own: #1571 builds it into WorkTask and WorkNeedsYou.", PCHG),
+                            "**It is a request on a task's page**, not a page of its own, and a row in Needs you. Needs you has no Approve for it: its lines are not there.", PCHG),
 }
 
 CARDS15 = [

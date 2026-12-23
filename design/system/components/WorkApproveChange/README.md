@@ -1,6 +1,6 @@
 A change to a protected file: what it is for, what it can reach, its lines, and one press that applies it to the branch.
 
-**Planned (#1571).** Not built. Today pi asks a person to copy a patch, run `git apply` and push it. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm.
+**Built by #1571**, on a task's page and in Needs you (`admin/src/console/protected-change-part.mjs`), and off on every forge until its push was measured on github.com. Decided by the owner on 22 Dec: pi-dispatch applies it after a person's Confirm. Until a forge is on, pi asks a person to copy a patch, as before.
 
 **How a person uses it.**
 - **One screen**: the question in pi's words, three facts pi-dispatch worked out, the lines, and three answers: Approve and apply, Ask for something else, Decline.
@@ -16,6 +16,6 @@ A change to a protected file: what it is for, what it can reach, its lines, and 
 
 **Why it works this way.** A person's part is to read a few lines and say yes. Copying a patch and pushing it is a program's work. pi never gets the right to push these files, so the person's yes stays the only way in.
 
-**It is a request on a task's page**, not a page of its own: #1571 builds it into WorkTask and WorkNeedsYou.
+**It is a request on a task's page**, not a page of its own, and a row in Needs you. Needs you has no Approve for it: its lines are not there.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
