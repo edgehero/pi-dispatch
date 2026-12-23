@@ -33,6 +33,7 @@ export function zeroTouchMetrics() {
   return {
     canvas: token(document.body, "canvas"), width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, fonts: document.fonts.status, font: getComputedStyle(document.body).fontFamily,
     css: [...document.styleSheets].some((s) => s.href?.endsWith("/static/console.css") && s.cssRules.length > 100), sections,
+    tiles: [...document.querySelectorAll("#p-wzt-numbers .wf-stat")].map((e) => color(getComputedStyle(e).backgroundColor)), surface: token(document.body, "surface"),
     rate: rateValue?.textContent, rateFont: rateValue ? parseFloat(getComputedStyle(rateValue).fontSize) : 0, rateColor: rateValue ? color(getComputedStyle(rateValue).color) : null, ink: token(document.body, "ink"), rateText: rate?.textContent,
     numbers: document.querySelector("#p-wzt-numbers")?.textContent, projects: document.querySelector("#p-wzt-projects")?.textContent,
     spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".wzt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
@@ -50,7 +51,8 @@ export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswe
   const out = [], stacks = width <= PAGE_PHONE_MAX;
   if (!m.css || m.fonts !== "loaded" || !/system-ui|Segoe UI|Arial/.test(m.font)) out.push("Shared stylesheet or system fonts are missing");
   if (m.scrollWidth > width + 0.5) out.push("The complete page exceeds its viewport");
-  if (m.rate !== "1.8" || !m.rateText?.includes("18%, down 6 points") || !m.numbers?.includes("176 of 214") || m.rateFont < 24 || m.rateColor !== m.ink) out.push("The rate's value, denominator or primary hierarchy changed");
+  if (m.tiles?.length !== 7 || m.tiles.some((tile) => tile !== m.surface)) out.push("A number tile does not stand out from the page's ground");
+  if (m.rate !== "1.8" || !m.rateText?.includes("18%, down 6 points from 24%") || !m.numbers?.includes("176 of 214") || m.rateFont < 24 || m.rateColor !== m.ink) out.push("The rate's value, denominator or primary hierarchy changed");
   if (!m.spark || !m.spark.label?.includes("31%, 30%, 28%, 24%, 23%, 21%, 19%, 18%") || m.spark.height < 50 || m.spark.stroke !== m.spark.ink || m.spark.goalColor !== m.spark.goalExpected || m.spark.dashed === "none") out.push("The rolling trend, its text equivalent or dashed goal is wrong");
   if (m.legends.length !== 6 || m.legends.map((r) => r.count).join() !== "17,5,7,5,3,1" || m.legends.some((r) => r.font < 12 || r.height < 24)) out.push("The six readable causes no longer reconcile with 38 touched runs");
   if (m.legends.some((r) => r.link === null && !(role === "viewer" && r.word === "Questions"))) out.push("A cause has no link to its fix");

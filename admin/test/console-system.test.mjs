@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFER_BUCKETS, DEFER_BUCKET_WORDS } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_BUCKETS, DEFER_BUCKET_WORDS, WAITING_DUE_GRACE_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT,
   LAST_SEEN_WORDS, NO_DOCTOR_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM,
 } from "../src/console/panels/overview.mjs";
-import { BEAT_FRESH_MS, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
+import { BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
 import { homeFlow } from "../src/console/panels/home.mjs";
 import {
   SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
@@ -40,6 +40,12 @@ test("no snapshot: every panel that reads one says the one fixed sentence, and G
   assert.match(said(systemState, null), /^Not known\. /);
   assert.ok(!draw(systemState, null).includes("tone-ok"));
   assert.match(draw(systemDeeper, null), /href="\/fleet"/);
+});
+
+test("the line under the title says what the page is for, as its card does", () => {
+  const card = readFileSync(new URL("../../design/system/components/WorkSystem/preview.html", import.meta.url), "utf8");
+  assert.ok(card.includes(`>${SYSTEM_WORDS.description}<`));
+  for (const state of ["system.operator", "system.viewer", "panels/system-no-snapshot.operator"]) assert.ok(readFileSync(new URL(`./fixtures/console/${state}.html`, import.meta.url), "utf8").includes(`>${SYSTEM_WORDS.description}<`), state);
 });
 
 test("no panel carries inline style, script or a handler, nor a section of its own", () => {
@@ -327,27 +333,74 @@ const scheduledOf = (over) => /Scheduled next (.*?) What each queue holds/.exec(
 
 test("Scheduled next: the next pause window, then the next three cron starts, soonest first, the rest counted", () => {
   const schedulers = [["late", 4 * H], ["soon", H], ["old", -H], ["third", 3 * H], ["second", 2 * H]].map(([key, d]) => ({ key, name: "local", next: NOW + d }));
-  const pauseWindows = windows([{ scope: "*", from: "02:00", to: "06:00", tz: "UTC" }, { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC" }]);
+  const pauseWindows = windows([{ scope: "github:acme/web", from: "02:00", to: "06:00", tz: "UTC" }, { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC" }]);
   const out = scheduledOf({ schedulers, pauseWindows });
   assert.equal(SCHEDULED_MAX, 3);
-  assert.match(out, /^Next pause: acme\/api 2026-10-08 18:00 UTC, 18:00 to 20:00 UTC soon 2026-10-08 16:39 UTC second 2026-10-08 17:39 UTC third 2026-10-08 18:39 UTC And 1 more\.$/);
+  assert.match(out, /^Next pause: acme\/api 2026-10-08 18:00 UTC, 18:00 to 20:00 UTC soon 2026-10-08 16:39 UTC second 2026-10-08 17:39 UTC third 2026-10-08 18:39 UTC And 1 more\. 1 schedule is overdue\.$/);
   assert.ok(!out.includes("old") && !out.includes("local"), "never a start already past, never BullMQ's own job name");
 });
 
-test("Scheduled next: a pause that is on is said with its end, before any that comes; of two that are on, the one that ends last", () => {
-  const on = windows([{ scope: "*", from: "15:00", to: "16:00" }, { scope: "/srv/clients/acme-site", from: "15:00", to: "17:00" }, { scope: "github:acme/api", from: "15:45", to: "20:00" }]);
-  assert.match(scheduledOf({ pauseWindows: on }), /^Paused now: \.\.\.\/acme-site until 2026-10-08 17:00 UTC nightly-tidy /, "a folder by its last name, for every role");
-  assert.match(scheduledOf({ pauseWindows: windows([{ scope: "*", from: "15:00", to: "16:00" }]) }), /^Paused now: everything until 2026-10-08 16:00 UTC/);
-  const later = windows([{ scope: "github:acme/api", from: "18:00", to: "20:00" }, { scope: "*", from: "15:00", to: "16:00" }]);
-  assert.match(scheduledOf({ pauseWindows: later }), /^Paused now: everything until /, "whichever the file names first");
+test("Scheduled next: a pause of everything is read first, every other scope that is on after it, and the next start always", () => {
+  const all = { scope: "*", from: "15:00", to: "16:00" }, api = { scope: "github:acme/api", from: "15:00", to: "20:00" };
+  const pauses = (list) => scheduledOf({ schedulers: [], pauseWindows: windows(list) });
+  // Everything is paused until 16:00 and one repository longer: the longer one never stands in for it, whichever the file names first.
+  const both = "Paused now: everything until 2026-10-08 16:00 UTC Paused now: acme/api until 2026-10-08 20:00 UTC Next pause: everything 2026-10-09 15:00 UTC, 15:00 to 16:00 UTC";
+  assert.equal(pauses([all, api]), both);
+  assert.equal(pauses([api, all]), both);
+  // A pause that is on hides none that comes: everything stops at 15:45.
+  assert.equal(pauses([api, { ...all, from: "15:45" }]), "Paused now: acme/api until 2026-10-08 20:00 UTC Next pause: everything 2026-10-08 15:45 UTC, 15:45 to 16:00 UTC");
+  // Nor does a narrower start that comes first.
+  assert.equal(pauses([{ ...api, from: "18:00" }, { ...all, from: "02:00", to: "06:00" }]), "Next pause: acme/api 2026-10-08 18:00 UTC, 18:00 to 20:00 UTC Next pause: everything 2026-10-09 02:00 UTC, 02:00 to 06:00 UTC");
+  // Scopes that start together are counted, and a start of everything holds them all.
+  const tonight = (scope) => ({ scope, from: "18:00", to: "20:00" });
+  assert.match(pauses([tonight("acme/api"), tonight("acme/web")]), /^Next pause: acme\/api and 1 more 2026-10-08 18:00 UTC, /);
+  assert.equal(pauses([tonight("acme/api"), tonight("*")]), "Next pause: everything 2026-10-08 18:00 UTC, 18:00 to 20:00 UTC");
 });
 
-test("Scheduled next: nothing planned says so; pause windows or schedules not read are said, never as none", () => {
-  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [] } }), SYSTEM_WORDS.scheduledNone);
-  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], unreadable: "EACCES at /srv" } }), SYSTEM_WORDS.pausesUnread);
-  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], invalid: "bad" } }), SYSTEM_WORDS.pausesInvalid);
-  // A scheduler whose key the reader refused is left out, never drawn by its job's name ("local" for every one).
-  assert.equal(scheduledOf({ schedulers: [{ key: null, name: "local", next: NOW + H }], pauseWindows: { windows: [] } }), SYSTEM_WORDS.scheduledNone);
+test("Scheduled next: more pauses on than the card names stand in a fold, everything's own never among them; a folder by its last name", () => {
+  const on = (scope, to) => ({ scope, from: "15:00", to });
+  const snap = snapshot({ schedulers: [], pauseWindows: windows([on("github:acme/api", "20:00"), on("github:acme/web", "19:00"), on("/srv/clients/acme-site", "18:00"), on("github:acme/docs", "17:00"), on("*", "16:00")]) });
+  const card = draw(systemLine, snap);
+  const fold = foldsOf(card).get(SYSTEM_WORDS.pausesMore);
+  assert.equal(fold.sub, "2");
+  assert.equal(text(fold.body), "Paused now: .../acme-site until 2026-10-08 18:00 UTC Paused now: acme/docs until 2026-10-08 17:00 UTC");
+  assert.match(text(card), /Scheduled next Paused now: everything until 2026-10-08 16:00 UTC Paused now: acme\/api until 2026-10-08 20:00 UTC Paused now: acme\/web until 2026-10-08 19:00 UTC Also paused now 2 .* Next pause: /);
+});
+
+test("Scheduled next: windows of one scope that meet are one pause, to where the last ends; one with no end in a week says at least", () => {
+  const pauses = (list) => scheduledOf({ schedulers: [], pauseWindows: windows(list) });
+  const evening = { scope: "*", from: "15:00", to: "00:00" }, night = { scope: "*", from: "00:00", to: "06:00" };
+  assert.equal(pauses([evening, night]), "Paused now: everything until 2026-10-09 06:00 UTC Next pause: everything 2026-10-09 15:00 UTC, 15:00 to 00:00 UTC", "never until midnight, nor a next pause at midnight");
+  assert.match(pauses([evening, { ...night, scope: "acme/api" }]), /^Paused now: everything until 2026-10-09 00:00 UTC Next pause: acme\/api 2026-10-09 00:00 UTC/, "another scope's window is no part of it");
+  assert.equal(pauses([evening, { ...night, to: "15:00" }]), "Paused now: everything at least until 2026-10-16 00:00 UTC");
+});
+
+test("Scheduled next: none is said only of what was looked for: a week of pauses, and schedules that are not overdue", () => {
+  const none = `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesNone}`;
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [] } }), none);
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { missing: true } }), none, "no file is no pause");
+  // Two weeks on, a pause of everything: not said to be none. NOW is Thursday 8 October, 15:39.
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: windows([{ scope: "*", from: "09:00", to: "17:00", dateFrom: "2026-10-31" }]) }), none);
+  assert.equal(SYSTEM_WORDS.pausesNone, "No pause starts within a week.");
+  // A week to the minute: Thursday next at 15:39 is within it, 15:40 is not.
+  const thursday = (from) => scheduledOf({ schedulers: [], pauseWindows: windows([{ scope: "*", from, to: "17:00", dateFrom: "2026-10-15" }]) });
+  assert.match(thursday("15:39"), /^Next pause: everything 2026-10-15 15:39 UTC/);
+  assert.equal(thursday("15:40"), none);
+  // In line lists an overdue schedule's run as due, by the same grace; within it the start is still drawn as planned.
+  const late = (ms) => [{ key: "nightly", name: "local", next: NOW - ms }];
+  assert.equal(scheduledOf({ schedulers: late(H), pauseWindows: { windows: [] } }), `1 schedule is overdue. ${SYSTEM_WORDS.pausesNone}`);
+  assert.equal(scheduledOf({ schedulers: [...late(H), ...late(2 * H)], schedulersReadInPart: true, pauseWindows: { windows: [] } }), `At least 2 schedules are overdue. ${SYSTEM_WORDS.pausesNone} ${SCHEDULES_PART_TEXT}`);
+  assert.match(scheduledOf({ schedulers: late(WAITING_DUE_GRACE_MS), pauseWindows: { windows: [] } }), /^nightly 2026-10-08 15:/);
+});
+
+test("Scheduled next: pause windows or schedules not read are said, never as none; a schedule with no id to show is counted", () => {
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], unreadable: "EACCES at /srv" } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesUnread}`);
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], invalid: "bad" } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesInvalid}`);
+  assert.equal(scheduledOf({ schedulers: [], schedulersReadInPart: true, pauseWindows: { windows: [] } }), `${SYSTEM_WORDS.pausesNone} ${SCHEDULES_PART_TEXT}`);
+  // A window with no minutes of its own came from no file read whole, so none found is not none.
+  assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [{ scope: "*", from: "18:00", to: "20:00" }] } }), SYSTEM_WORDS.startsNone);
+  // A scheduler whose key the reader refused is counted, never drawn by its job's name ("local" for every one).
+  assert.equal(scheduledOf({ schedulers: [{ key: null, name: "local", next: NOW + H }], pauseWindows: { windows: [] } }), `1 schedule with an id this page does not show has a start planned. ${SYSTEM_WORDS.pausesNone}`);
 });
 
 // ---- Limits, with the caps and the soft hold (carried over) -------------------------------------------------------------------

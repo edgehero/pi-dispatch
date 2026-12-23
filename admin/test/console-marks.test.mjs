@@ -261,7 +261,7 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   // The overview's scheduled line, the Automations list and the trigger's own page.
   // Issue #1356: the machinery's cards, on the System page.
   const overview = await page("system", "", SCHEDULES_PART());
-  assert.ok(card(overview, "p-ws-line").includes(`Scheduled next ${SCHEDULES_PART_TEXT}`));
+  assert.ok(card(overview, "p-ws-line").includes(`Scheduled next No pause starts within a week. ${SCHEDULES_PART_TEXT}`));
   assert.deepEqual([overview.pill, overview.marked], [true, true]);
   const triggers = await page("automation", "", SCHEDULES_PART());
   assert.equal(triggers.data.triggerList.schedulesReadInPart, true);

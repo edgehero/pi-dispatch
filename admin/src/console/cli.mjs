@@ -1216,6 +1216,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
       folderSkills: m.readModel.makeFolderSkills({ now }),
       zeroTouch: zeroTouch ? (query) => zeroTouch.read(query) : undefined,
+      projects: () => m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }),
       // The page load's one log line (issue #962): a Zero touch read that threw, by its code, since the page says only that it failed.
       log,
       zeroTouchRuns: zeroTouch ? (query) => zeroTouch.runs(query) : undefined,

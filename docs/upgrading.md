@@ -418,8 +418,8 @@ What it stores is [below](#next-release).
 ### System and Zero touch in the one layout
 
 **System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
-why, every limit and Pause everything (#1360, [System](console.md#system)). New on it: the next pause window and the next three
-schedules, and the limits of single projects, repositories and folders. **Zero touch** has its numbers, the questions, each
+why, every limit and Pause everything (#1360, [System](console.md#system)). New on it: every pause that is on, the next one and
+the next three schedules, and the limits of single projects, repositories and folders. **Zero touch** has its numbers, the questions, each
 project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). Both keep their address and every action they
 had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
 needs doing.

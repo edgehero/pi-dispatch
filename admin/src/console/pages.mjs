@@ -164,7 +164,7 @@ import {
   overviewSetupEmpty,
   overviewSetupPi,
   overviewTimeline,
-  systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
+  SYSTEM_WORDS, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
   parkedCheckRows,
   parkedChoiceIds,
   parkedApprovalIds,
@@ -2043,6 +2043,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const zeroTouchRead = async () => {
     if (name === "zero-touch") {
+      // The projects file's order, which a project's colour is its place in (`projectSlot`): this page reads no snapshot. A
+      // file that cannot be read leaves the tags plain, as every page's are then.
+      try { data.projects = typeof deps.projects === "function" ? { projects: (deps.projects()?.projects ?? []).map((p) => ({ id: p?.id })) } : null; } catch { data.projects = null; }
       // A read that threw (issue #962) is caught, as before, and says so: `failure` is what the panel words, and the
       // console's log gets the error's code or kind. Never the error's own text on the page or in the log: it may name a
       // path or a host.
@@ -3773,7 +3776,7 @@ export async function renderPage(name, ctx) {
   const beside = name === "run" && !fromNewerRelease(ctx?.data?.run?.record) ? runPathLink(ctx?.data?.run?.record ?? ctx?.data?.activeRun ?? null) : null;
   // Issue #1358: New task is a dialog over the board, which stands in the head's place behind it.
   const over = name === "task-new" ? { under: newTaskUnder(viewOf(name, ctx)), dialog: (said) => newTaskDialog(viewOf(name, ctx), sections.get("p-wn-next"), sections.get("p-wn-pi"), said) } : null;
-  const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero." } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }), ...(aside === null ? {} : { aside }) });
+  const body = over !== null ? shellHtml(name, ctx, over.dialog, { under: over.under }) : shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${inner}`, { ...titleOptions, ...(name === "tasks" && canAct(viewOf(name, ctx)) ? { end: html`<div class="wf-head__end"><a class="btn btn--primary" href="${PAGES["task-new"].path}">${icon("plus", { size: "sm" })}New task</a></div>` } : {}), ...(name === "system" ? { description: SYSTEM_WORDS.description } : {}), ...(name === "zero-touch" ? { description: "How often a run needed a person, per project and repository. The goal is zero." } : {}), ...(name.startsWith("insights") ? { description: spendDescription(name), end: spendControls(viewOf(name, ctx)) } : {}), ...(headline === null ? {} : { headline }), ...(beside === null ? {} : { beside }), ...(aside === null ? {} : { aside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = (name === "project" || name === "project-home") && ctx?.data?.projectView?.state !== "ready" || places !== null && !places.shown ? 503 : 200;
   return { status, html: page({ title: `pi-dispatch console: ${["host", "venue", "artifact", ...RESIDENT_PAGES].includes(name) ? ctx?.query?.name ?? meta.title : meta.title}`, name, body, live, query, theme, becauseRun: ctx?.query?.becauseRun ?? null, now: ctx?.data?.now ?? null }) };

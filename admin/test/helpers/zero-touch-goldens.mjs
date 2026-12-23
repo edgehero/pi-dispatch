@@ -5,6 +5,8 @@ const DAY = 86400000;
 const KEYS = ["question-answer", "approval-decision", "rerun", "config-fix", "steer", "cancel"];
 const cs = (values) => KEYS.map((cause, i) => ({ cause, count: values[i] ?? 0 }));
 const digest = (i) => i.toString(16).padStart(64, "0");
+/** The projects file's order, the four colours' (`projectSlot`); `shop` is its fifth. */
+export const ZERO_TOUCH_PROJECTS = Object.freeze({ projects: ["web", "api", "billing", "ops", "shop"].map((id) => ({ id })) });
 /** Same workload and totals as the published card; all content here is invented fixture data. */
 export function zeroTouchFixture(now = NOW) {
   const definitions = [
@@ -16,7 +18,7 @@ export function zeroTouchFixture(now = NOW) {
     { scopeId: digest(2), name: "acme/api", target: "acme/api", project: "api", runs: 39, touched: 12, rate: 12 / 39 * 100, previousRate: 42, deltaPoints: -11, streakDays: 0, waitingNow: 1, topCause: "question-answer", causes: cs([9, 2, 1, 0, 0, 0]) },
     { scopeId: digest(22), name: "acme/api-docs", target: "acme/api-docs", project: "api", runs: 25, touched: 1, rate: 4, previousRate: 9, deltaPoints: -5, streakDays: 12, waitingNow: 0, topCause: "rerun", causes: cs([0, 0, 1, 0, 0, 0]) },
   ];
-  return { nowMs: now, windowDays: 30, coverage: { fromMs: now - 90 * DAY, requestedFromMs: now - 30 * DAY, partial: false, reasons: [] }, totals: { runs: 214, touched: 38, rate: 38 / 214 * 100, stopped: 2, waitingHours: 41, medianWaitMs: 34 * 60000, pending: 1, waitingNow: [{ runId: "gh-2f6a", parkedAt: now - 26 * 60000 }], draftAnswers: 6, deltaPoints: -6 },
+  return { nowMs: now, windowDays: 30, coverage: { fromMs: now - 90 * DAY, requestedFromMs: now - 30 * DAY, partial: false, reasons: [] }, totals: { runs: 214, touched: 38, rate: 38 / 214 * 100, stopped: 2, waitingHours: 41, medianWaitMs: 34 * 60000, pending: 1, waitingNow: [{ runId: "gh-2f6a", parkedAt: now - 26 * 60000 }], draftAnswers: 6, previousRate: 24, deltaPoints: -6 },
     trend: [31, 30, 28, 24, 23, 21, 19, 18].map((rate, i) => ({ atMs: now - (7 - i) * 7 * DAY, rate, runs: 214, touched: Math.round(rate / 100 * 214), partial: false })), projects, causes: cs([17, 5, 7, 5, 3, 1]), touchedRunIds: projects.flatMap((p) => p.touchedRunIds),
     grouping: { enabled: true, pending: 0, unassigned: 1, state: "ready" }, ungroupedRunIds: ["gh-ungrouped"], groups: [
       { id: "a".repeat(31) + "1", name: "Test command", repo: "acme/api", project: "api", count: 6, runIds: ["gh-71c2", "gh-6a0e", "gh-5d19"], status: "open", triggerIndex: 2 },
@@ -29,7 +31,7 @@ async function draw({ role = "operator", readOnly = false, change = () => {}, ra
   const parsed = parsePageQuery("zero-touch", query);
   const report = raw === undefined ? zeroTouchFixture(NOW) : raw;
   if (report) change(report);
-  const data = await loadPageData("zero-touch", parsed.query, { now: () => NOW, zeroTouch: async () => report, fleet: { parkedCount: async () => 1 } }, { role, readOnly });
+  const data = await loadPageData("zero-touch", parsed.query, { now: () => NOW, zeroTouch: async () => report, projects: () => ZERO_TOUCH_PROJECTS, fleet: { parkedCount: async () => 1 } }, { role, readOnly });
   const out = await renderPage("zero-touch", { query: parsed.query, data, session: { role, name: role === "operator" ? "ops" : "watcher" }, readOnly });
   return String(out.html);
 }
@@ -45,7 +47,7 @@ export const ZERO_TOUCH_DRAW = Object.freeze({
   "zero-touch-unavailable.operator": () => draw({ raw: null }),
   // Issue #962: a read that worked and found tracking not started, as the worker's report says it. Its computed zeros are not drawn.
   "zero-touch-not-started.operator": () => draw({ change: (r) => { r.state = "not-started"; r.coverage = { requestedFromMs: NOW - 30 * DAY, fromMs: NOW, partial: true, reasons: ["touch-tracking-not-started"] }; r.projects = []; r.groups = []; r.fixes = []; r.totals = { runs: 0, touched: 0, rate: null, stopped: 0, waitingHours: 0, pending: 0, draftAnswers: 0 }; r.causes = cs([0, 0, 0, 0, 0, 0]); r.trend = []; r.touchedRunIds = []; r.ungroupedRunIds = []; } }),
-  "zero-touch-partial.operator": () => draw({ query: "days=90", change: (r) => { r.windowDays = 90; r.coverage = { fromMs: NOW - 20 * DAY, partial: true, reasons: ["touch-events-missing"] }; r.totals.deltaPoints = null; r.trend = r.trend.map((v, i) => ({ ...v, partial: i < 5 })); } }),
+  "zero-touch-partial.operator": () => draw({ query: "days=90", change: (r) => { r.windowDays = 90; r.coverage = { fromMs: NOW - 20 * DAY, partial: true, reasons: ["touch-events-missing"] }; r.totals.deltaPoints = null; r.totals.previousRate = null; r.trend = r.trend.map((v, i) => ({ ...v, partial: i < 5 })); } }),
   "zero-touch-observing.operator": () => draw({ change: (r) => { r.grouping = { enabled: true, state: "pending", pending: 1, unassigned: 2 }; r.groups[0].name = null; r.fixes[0].partial = true; r.fixes[0].subsequentRuns = 0; } }),
   "zero-touch-missing-sources.operator": () => draw({ change: (r) => { r.grouping.state = "unavailable"; r.fixesPartial = true; r.groups = []; r.fixes = []; } }),
   "zero-touch-grouping-errors.operator": () => draw({ change: (r) => { r.grouping.state = "partial"; r.grouping.sources = ["source-expired", "source-unavailable", "source-oversize", "candidates-expired", "group-limit", "stale", "refused", "failed"].map((status, i) => ({ runId: `gh-group-${i}`, status })); } }),

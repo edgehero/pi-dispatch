@@ -3,7 +3,7 @@ import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
 import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
-import { zeroTouchFixture } from "./zero-touch-goldens.mjs";
+import { ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { DEVICES_FIXTURE } from "./devices-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -705,6 +705,7 @@ async function renderInChild() {
       }),
       pricedModels: () => ["acme/model-1", "acme/model-2"],
       zeroTouch: async () => zeroTouchFixture(NOW),
+      projects: () => ZERO_TOUCH_PROJECTS,
       // The audit page as serve wires it (`cli.mjs` `pageDeps`, issue #737): the reader asked for each row's place, and
       // the chain's walk asked for its last good row, stamped with when it ran (serve caches it for 30 s, so the page
       // says how old it is). The fixture's four rows and the damaged line after them are what both read.

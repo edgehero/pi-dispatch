@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope, windowEndAt, windowStartAfter } from "../src/pause-windows.mjs";
+import { parsePauseWindows, loadPauseWindows, parseScopeString, pauseHoldOf, pauseHolds, pauseUntilMs, pauseWindowDigest, qualifiedScopeOf, scopeOf, unqualifiedScope, pauseRunEnd, windowEndAt, windowStartAfter } from "../src/pause-windows.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 
 const wrap = (windows) => JSON.stringify({ windows });
@@ -295,4 +295,52 @@ test("windowStartAfter and windowEndAt agree: a minute into the start it names, 
 		assert.ok(windowEndAt(w, start + 60_000) > start);
 	}
 	assert.equal(formatters.size, 2, "the caller's formatter cache is used");
+});
+
+test("near a clock change windowStartAfter names the minute windowEndAt opens at, in spring and in autumn", () => {
+	const amsterdam = (from, to) => parse([{ scope: "*", from, to, tz: "Europe/Amsterdam" }])[0];
+	// 25 October 2026: 02:59 is followed by 02:00 again, at 01:00 UTC. 01:30 is still summer time.
+	assert.equal(windowStartAfter(amsterdam("01:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 24, 23, 30));
+	assert.equal(windowStartAfter(amsterdam("02:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 25, 0, 30), "the first of the two");
+	assert.equal(windowStartAfter(amsterdam("03:30", "05:00"), UTC(2026, 10, 24, 20)), UTC(2026, 10, 25, 2, 30));
+	// 29 March 2026: 01:59 is followed by 03:00, at 01:00 UTC. 02:30 is never shown, so the window opens with the change.
+	assert.equal(windowStartAfter(amsterdam("01:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 0, 30));
+	assert.equal(windowStartAfter(amsterdam("02:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1));
+	assert.equal(windowStartAfter(amsterdam("03:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1, 30));
+	// And against windowEndAt itself, asked every five minutes, over windows and zones either side of Greenwich.
+	const formatters = new Map();
+	const holds = (w, at) => (windowEndAt(w, at, formatters) ?? 0) > at;
+	const step = 5 * 60_000;
+	for (const [tz, change] of [["Europe/Amsterdam", UTC(2026, 3, 29, 1)], ["Europe/Amsterdam", UTC(2026, 10, 25, 1)], ["America/New_York", UTC(2026, 3, 8, 7)], ["America/New_York", UTC(2026, 11, 1, 6)]]) {
+		for (const [from, to] of [["00:30", "01:30"], ["01:30", "02:30"], ["02:30", "03:30"], ["23:00", "02:15"], ["14:00", "02:30"]]) {
+			const [w] = parse([{ scope: "*", from, to, tz }]);
+			for (const now of [change - 4 * 3_600_000, change - 3_600_000, change - 1_800_000, change + 900_000]) {
+				let opens = now + step;
+				while (!(holds(w, opens) && !holds(w, opens - step))) opens += step;
+				assert.equal(windowStartAfter(w, now, { formatters }), opens, `${tz} ${from} to ${to}, asked at ${new Date(now).toISOString()}`);
+			}
+		}
+	}
+});
+
+test("pauseRunEnd follows a scope's windows that meet, to the end of the last, and no further than it is asked to", () => {
+	const hour = 3_600_000;
+	const at = UTC(2026, 10, 8, 23);
+	const [evening, night, gap] = parse([{ scope: "*", from: "20:00", to: "00:00" }, { scope: "*", from: "00:00", to: "06:00" }, { scope: "*", from: "06:01", to: "08:00" }]);
+	assert.deepEqual(pauseRunEnd([evening], at), { until: at + hour, more: false });
+	assert.deepEqual(pauseRunEnd([night, evening, gap], at), { until: at + 7 * hour, more: false }, "a minute's gap ends it");
+	assert.equal(pauseRunEnd([night, gap], at), null);
+	assert.equal(pauseRunEnd([], at), null);
+	const [day] = parse([{ scope: "*", from: "06:00", to: "20:00" }]);
+	assert.deepEqual(pauseRunEnd([evening, night, day], at), { until: UTC(2026, 10, 16, 0), more: true }, "never open: a week looked at");
+	assert.deepEqual(pauseRunEnd([evening, night], at, { withinMs: hour }), { until: at + hour, more: true });
+	assert.deepEqual(pauseRunEnd([evening], at, { withinMs: hour }), { until: at + hour, more: false }, "one that ends where the look does ends");
+	// Bounded by count too: 240 windows of six minutes that meet all day.
+	const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+	const short = parse(Array.from({ length: 240 }, (_, i) => ({ scope: "*", from: hhmm(i * 6), to: hhmm(i * 6 + 6) })));
+	assert.deepEqual(pauseRunEnd(short, UTC(2026, 10, 8, 0)), { until: UTC(2026, 10, 8, 0) + 101 * 6 * 60_000, more: true });
+	// An end already past holds no job (`wallToMs` near a clock change), so there is no pause to follow.
+	const [spring] = parse([{ scope: "*", from: "00:30", to: "01:30", tz: "Europe/Amsterdam" }]);
+	assert.ok(windowEndAt(spring, UTC(2026, 3, 29, 0)) < UTC(2026, 3, 29, 0));
+	assert.equal(pauseRunEnd([spring], UTC(2026, 3, 29, 0)), null);
 });

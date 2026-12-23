@@ -340,21 +340,86 @@ export function windowEndAt(w, nowMs, formatters = null) {
 	return null;
 }
 
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
 /**
- * When the first occurrence of `w` that starts AFTER `nowMs` starts, in epoch ms, or null where none does within `days`
- * days (issue #1360: the console says which pause comes next). A window open at `nowMs` is not one: `windowEndAt` says
- * when it ends. Days are walked in the window's own zone by the rules `windowEndAt` reads (`qualifies`), so the two never
- * name different days.
+ * The end of the pause `w` holds a job to at `at`, or null where it holds none: `windowEndAt`, but for an end already past,
+ * which `pauseHolds` lets a job through. Near a clock change that end can be an hour early (`wallToMs`).
+ */
+function holdEndAt(w, at, formatters) {
+	const end = windowEndAt(w, at, formatters);
+	return end !== null && end > at ? end : null;
+}
+
+/** What `tz`'s clock is ahead of UTC at the whole minute `ms`, in ms. */
+function offsetAt(tz, ms, formatters) {
+	const shown = zonedParts(tz, ms, formatters);
+	return Date.UTC(shown.y, shown.mo - 1, shown.d, shown.hh, shown.mi) - ms;
+}
+
+/** The minute `tz`'s clock changes in `(from, to]`, given that it does: whole minutes, a day or two apart. */
+function clockChangeIn(tz, from, to, formatters) {
+	const before = offsetAt(tz, from, formatters);
+	let low = from;
+	let high = to;
+	while (high - low > MINUTE_MS) {
+		const middle = low + Math.floor((high - low) / 2 / MINUTE_MS) * MINUTE_MS;
+		if (offsetAt(tz, middle, formatters) === before) low = middle;
+		else high = middle;
+	}
+	return high;
+}
+
+/**
+ * When `w` next starts to hold jobs AFTER `nowMs`, in epoch ms, or null where it does not within `days` days of its own
+ * zone. A window that is on at `nowMs` is not one: `pauseRunEnd` says when it ends.
+ *
+ * `windowEndAt` is what decides: an answer is a minute it holds a job at, right after one it does not, so the page and the
+ * worker cannot name different times. Only where to ask is worked out here. A window starts where the clock shows its
+ * `from`, which near a clock change may be at either offset, or at the change itself, where the clock skips over its `from`
+ * or goes back into the window.
  */
 export function windowStartAfter(w, nowMs, { days = 8, formatters = null } = {}) {
-	const today = zonedParts(w.tz, nowMs, formatters);
+	const clocks = formatters ?? new Map();
+	const startsAt = (at) => at > nowMs && holdEndAt(w, at, clocks) !== null && holdEndAt(w, at - MINUTE_MS, clocks) === null;
+	const today = zonedParts(w.tz, nowMs, clocks);
+	let best = null;
+	let foundOn = null;
 	for (let i = 0; i <= days; i++) {
-		const p = i === 0 ? today : shiftDay(w.tz, today, i, formatters);
-		if (!qualifies(w, p)) continue;
-		const start = wallToMs(w.tz, p.y, p.mo, p.d, Math.floor(w.fromMin / 60), w.fromMin % 60, formatters);
-		if (start > nowMs) return start;
+		// A change is looked for up to a day past the day's own start, so the day after a found one may still hold an earlier.
+		if (foundOn !== null && i > foundOn + 1) break;
+		const p = i === 0 ? today : shiftDay(w.tz, today, i, clocks);
+		const guess = Date.UTC(p.y, p.mo - 1, p.d, Math.floor(w.fromMin / 60), w.fromMin % 60);
+		const before = offsetAt(w.tz, guess - DAY_MS, clocks);
+		const after = offsetAt(w.tz, guess + DAY_MS, clocks);
+		const asked = before === after ? [guess - before] : [guess - before, guess - after, clockChangeIn(w.tz, guess - DAY_MS, guess + DAY_MS, clocks)];
+		for (const at of asked) if ((best === null || at < best) && startsAt(at)) best = at;
+		if (best !== null && foundOn === null) foundOn = i;
 	}
-	return null;
+	return best;
+}
+
+/** The most windows one pause is followed through (`pauseRunEnd`): far more than a week of windows written by hand meet. */
+const PAUSE_RUN_MAX = 100;
+
+/**
+ * When the pause `windows` hold at `nowMs` ends, `{ until, more }`, or null when none of them holds. `windows` are one
+ * scope's. Two that meet or overlap are one pause to a person, so where one ends the next is asked for, for `withinMs` and
+ * at most `PAUSE_RUN_MAX` times. `more` says the look stopped there with the pause still on, so `until` is then the least it
+ * lasts. The worker holds a job to one window's end and asks again there, which comes to the same time.
+ */
+export function pauseRunEnd(windows, nowMs, { withinMs = 7 * DAY_MS, formatters = null } = {}) {
+	const clocks = formatters ?? new Map();
+	const endAt = (at) => windows.reduce((last, w) => Math.max(last, holdEndAt(w, at, clocks) ?? 0), 0);
+	let until = endAt(nowMs);
+	if (until === 0) return null;
+	for (let i = 0; i < PAUSE_RUN_MAX && until < nowMs + withinMs; i++) {
+		const next = endAt(until);
+		if (next === 0) return { until, more: false };
+		until = next;
+	}
+	return { until, more: endAt(until) !== 0 };
 }
 
 /**

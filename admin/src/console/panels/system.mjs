@@ -21,7 +21,8 @@
  * FOLDS. The page is live, and a panel is swapped whole. A fold here holds buttons and nothing a person types, so it is marked
  * `data-live-fold`: an open one does not hold its panel back (`script.mjs` `inUse`), and the swap keeps it open (`foldsIn`).
  */
-import { windowEndAt, windowStartAfter } from "@edgehero/pi-dispatch/pause-windows";
+import { WAITING_DUE_GRACE_MS } from "@edgehero/pi-dispatch/defer-reasons";
+import { pauseRunEnd, windowStartAfter } from "@edgehero/pi-dispatch/pause-windows";
 import { doctorHostsOf, doctorProblems, doctorStale } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { queueErrorsOf } from "../../words.mjs";
@@ -50,8 +51,11 @@ export const SYSTEM_WORDS = Object.freeze({
   machines: "Machines",
   health: "Health, queues and pauses",
   line: "In line",
+  description: "How the factory runs. You only need this page when something is wrong.",
   scheduled: "Scheduled next",
-  scheduledNone: "No schedule has a start planned, and no pause is.",
+  startsNone: "No schedule has a start planned.",
+  pausesNone: "No pause starts within a week.",
+  pausesMore: "Also paused now",
   pausesUnread: "The pause windows could not be read, so the next pause is not known.",
   pausesInvalid: "The pause windows file does not load, so the next pause is not known.",
   queues: "What each queue holds",
@@ -76,6 +80,8 @@ export const SYSTEM_WORDS = Object.freeze({
 /** The most jobs one reason's fold lists before it counts the rest, and the most schedules Scheduled next names. */
 export const WAITLIST_ROWS_MAX = 5;
 export const SCHEDULED_MAX = 3;
+/** The most paused scopes Scheduled next names outside its fold; everything's own pause is always the first. */
+export const PAUSED_MAX = 3;
 
 const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 const capFirst = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -454,46 +460,89 @@ function floorText(w) {
 }
 
 /**
- * What is scheduled next: the pause window that is on, or the next one within a week, then the next `SCHEDULED_MAX` starts
- * of the cron triggers, soonest first, each by its trigger's id (a scheduler's `key`; BullMQ's `name` is the job's, "local"
- * for every one, so a scheduler whose key the reader refused is left out rather than drawn as "local").
+ * What is scheduled next: every pause that is on, everything's first, then the pause that starts next, then the next
+ * `SCHEDULED_MAX` starts of the cron triggers, soonest first, each by its trigger's id (a scheduler's `key`; BullMQ's `name`
+ * is the job's, "local" for every one, so a scheduler whose key the reader refused is counted rather than drawn as "local").
+ *
+ * What is not drawn is said, and nothing is said to be none that was not looked for: a start more than the waiting read's
+ * own grace past is an overdue schedule, which In line lists as due, and the pauses are looked for a week ahead, which the
+ * sentence says.
  */
 function scheduledNext(s, view) {
   const row = (icon, title, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`;
-  const starts = (Array.isArray(s.schedulers) ? s.schedulers : []).filter((x) => timeOrNull(x?.next) !== null && typeof x.key === "string" && (!Number.isFinite(view.now) || x.next >= view.now)).sort((a, b) => a.next - b.next);
+  const list = (rows) => (rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : null);
+  const schedules = Array.isArray(s.schedulers) ? s.schedulers.filter((x) => timeOrNull(x?.next) !== null) : null;
+  const past = (x) => Number.isFinite(view.now) && x.next < view.now - WAITING_DUE_GRACE_MS;
+  const overdue = (schedules ?? []).filter(past).length;
+  const coming = (schedules ?? []).filter((x) => !past(x));
+  const starts = coming.filter((x) => typeof x.key === "string").sort((a, b) => a.next - b.next);
+  const nameless = coming.length - starts.length;
   const read = s.pauseWindows;
-  const pause = nextPause(Array.isArray(read?.windows) ? read.windows : [], view.now);
-  const rows = [
-    ...(pause === null ? [] : [row("pause", `${pause.on ? "Paused now" : "Next pause"}: ${scopeWords(pause.window.scope)}`, pause.on ? html`until ${exactTimeHtml(pause.at)}` : html`${exactTimeHtml(pause.at)}, ${pause.window.from} to ${pause.window.to} ${pause.window.tz}`)]),
+  const pauses = pausesAhead(Array.isArray(read?.windows) ? read.windows : [], view.now);
+  const pausesRead = read !== null && typeof read === "object" && !read.invalid && !read.unreadable && pauses.whole;
+  const onRow = (p) => row("pause", `Paused now: ${scopeWords(p.scope)}`, html`${p.more ? "at least until" : "until"} ${exactTimeHtml(p.until)}`);
+  const nextRow = (p) => row("pause", `Next pause: ${scopeWords(p.scope)}${p.others > 0 ? ` and ${count(p.others)} more` : ""}`, html`${exactTimeHtml(p.at)}, ${p.window.from} to ${p.window.to} ${p.window.tz}`);
+  const on = pauses.on.slice(0, PAUSED_MAX).map(onRow);
+  const more = pauses.on.slice(PAUSED_MAX);
+  const ahead = [
+    ...pauses.next.map(nextRow),
     ...starts.slice(0, SCHEDULED_MAX).map((x) => row("clock", x.key, exactTimeHtml(x.next))),
   ];
+  const none = on.length === 0 && ahead.length === 0;
   const notes = [
     starts.length > SCHEDULED_MAX ? `And ${count(starts.length - SCHEDULED_MAX)} more.` : null,
+    nameless > 0 ? `${plural(nameless, "schedule")} with an id this page does not show ${nameless === 1 ? "has" : "have"} a start planned.` : null,
+    overdue > 0 ? `${schedulesShort(s) ? "At least " : ""}${plural(overdue, "schedule")} ${overdue === 1 ? "is" : "are"} overdue.` : null,
+    none && schedules !== null && schedules.length === 0 && !schedulesShort(s) ? SYSTEM_WORDS.startsNone : null,
+    none && pausesRead ? SYSTEM_WORDS.pausesNone : null,
     // A schedule list read in part (issue #986): the soonest start may be one of a queue nobody read.
     schedulesShort(s) ? SCHEDULES_PART_TEXT : null,
     read?.invalid ? SYSTEM_WORDS.pausesInvalid : read?.unreadable ? SYSTEM_WORDS.pausesUnread : null,
   ].filter((n) => n !== null);
-  return html`<h3 class="wf-h3">${SYSTEM_WORDS.scheduled}</h3>${rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : notes.length === 0 ? line(SYSTEM_WORDS.scheduledNone) : null}${notes.map(line)}`;
+  return html`<h3 class="wf-h3">${SYSTEM_WORDS.scheduled}</h3>${more.length === 0 ? list([...on, ...ahead]) : html`${list(on)}${fold(SYSTEM_WORDS.pausesMore, count(more.length), list(more.map(onRow)))}${list(ahead)}`}${notes.map(line)}`;
 }
 
 /** What a pause window holds, as Automations' week names it: everything, a repository without its forge, or a folder by its last name. */
 const scopeWords = (scope) => (scope === "*" ? "everything" : shownPath(String(scope).replace(/^[a-z]+:(?=[^/\\])/, "")));
 
-/** The pause window that is on now (the one that ends last), else the one that starts soonest, `{ window, at, on }`, or null. */
-function nextPause(windows, now) {
-  if (!Number.isFinite(now)) return null;
+/** How far ahead a pause is looked for: a week to the minute, as `SYSTEM_WORDS.pausesNone` says. */
+const PAUSES_AHEAD_MS = 7 * 86_400_000;
+
+/**
+ * The pauses to draw, `{ on, next, whole }`: every scope that is paused now, each once with the end of its pause, everything
+ * first and then the one that ends last; and the pause that starts next, also while one is on. A start of everything that a
+ * narrower one comes before is given too, since it holds what the first does not. `others` counts the scopes that start
+ * at the same time, which a start of everything holds itself. `whole` is false where a row names no time or there is no clock, so that none found is not none.
+ */
+function pausesAhead(windows, now) {
+  if (!Number.isFinite(now)) return { on: [], next: [], whole: false };
   const formatters = new Map();
-  let best = null;
+  const scopes = new Map();
+  let whole = true;
   for (const window of windows) {
     // The parser's own fields (`parsePauseWindows`): a row without them came from no file read whole, and names no time.
-    if (!Number.isSafeInteger(window?.fromMin) || !Number.isSafeInteger(window.toMin) || typeof window.tz !== "string") continue;
-    const end = windowEndAt(window, now, formatters);
-    const at = end ?? windowStartAfter(window, now, { formatters });
-    if (at === null) continue;
-    const on = end !== null;
-    if (best === null || (on && !best.on) || (on === best.on && (on ? at > best.at : at < best.at))) best = { window, at, on };
+    if (!Number.isSafeInteger(window?.fromMin) || !Number.isSafeInteger(window.toMin) || typeof window.tz !== "string") whole = false;
+    else scopes.set(window.scope, [...(scopes.get(window.scope) ?? []), window]);
   }
-  return best;
+  const on = [];
+  const next = [];
+  for (const [scope, list] of scopes) {
+    const run = pauseRunEnd(list, now, { withinMs: PAUSES_AHEAD_MS, formatters });
+    if (run !== null) on.push({ scope, ...run });
+    // A window that opens while its own scope is paused starts nothing: the next start is one after that pause.
+    const starts = list.map((window) => ({ scope, window, at: windowStartAfter(window, run?.until ?? now, { formatters }) })).filter((x) => x.at !== null && x.at <= now + PAUSES_AHEAD_MS);
+    if (starts.length > 0) next.push(starts.reduce((a, b) => (b.at < a.at ? b : a)));
+  }
+  const everythingFirst = (a, b) => Number(b.scope === "*") - Number(a.scope === "*");
+  on.sort((a, b) => everythingFirst(a, b) || b.until - a.until);
+  next.sort((a, b) => a.at - b.at || everythingFirst(a, b));
+  const first = next[0];
+  const all = next.find((x) => x.scope === "*");
+  return {
+    on,
+    next: first === undefined ? [] : [{ ...first, others: first === all ? 0 : next.filter((x) => x.at === first.at).length - 1 }, ...(all === undefined || all === first ? [] : [{ ...all, others: 0 }])],
+    whole,
+  };
 }
 
 /**

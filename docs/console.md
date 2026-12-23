@@ -2294,12 +2294,18 @@ takes or a job whose id is not one the console shows, "Not every waiting job was
 counts are a floor." A queue whose list could not be read is named, with what Valkey answered. Otherwise a line under the folds
 names the job that has waited longest, and what holds it. Then, always:
 
-- **Scheduled next**: the pause window that is on, or the next one within a week ("Next pause: acme/web", with its times), then
-  the next three starts of the schedules, soonest first, each by its trigger's id, and how many more. The console
+- **Scheduled next**: first every pause that is on, each with when it ends: a pause of everything ("Paused now: everything")
+  before any other, then the ones that last longest, three outside the fold **Also paused now** and the rest in it. Windows of
+  one scope that meet or overlap are one pause, to the end of the last; one with no end within a week says "at least until".
+  Then the pause that starts next within a week, also while one is on ("Next pause: acme/web", with its times, "and 1 more"
+  where another scope's starts with it), and a pause of everything that a narrower one comes before as well. Then the next three
+  starts of the schedules, soonest first, each by its trigger's id, how many more, and how many schedules are overdue: their
+  start is more than 10 seconds past, so In line lists the run as due. With none of these it says "No schedule has a start
+  planned." and "No pause starts within a week." A pause that starts later is not looked for. The console
   shows a schedule's id only when it is made of the characters a trigger id may hold, at most 200 of them: wider than
   the 176 the triggers file takes since 5.0.0 ([triggers.md](triggers.md)), so a schedule an earlier release made for a
   longer id still shows by its id and can be removed; one written into Valkey by hand may be neither, and
-  then no other name stands in for it (not the schedule's job name, `local` for every one): it is left out here, and
+  then no other name stands in for it (not the schedule's job name, `local` for every one): it is counted here, not named, and
   the fleet page's Schedules table shows it as "-", with "-" for its stalls, beside its pattern and next run. Pause windows
   that could not be read, or do not load, are said so;
 - **What each queue holds**, a fold: the shared `pi-jobs` and each registered host's queue by its name (`@build3`): paused,

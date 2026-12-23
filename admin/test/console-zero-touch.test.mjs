@@ -5,7 +5,7 @@ import { zeroTouchView, ZERO_TOUCH_NOT_STARTED, ZERO_TOUCH_UNREAD_REASONS } from
 import { loadPageData, parsePageQuery, pageQueryString, renderPage, panelIds } from "../src/console/pages.mjs";
 import { QUESTION_GROUP_STATUSES } from "@edgehero/pi-dispatch/question-groups";
 import { ZERO_TOUCH_CAUSES, ZERO_TOUCH_COVERAGE_WORDS, ZERO_TOUCH_PANELS, ZERO_TOUCH_SOURCE_WORDS, ZERO_TOUCH_WORDS, zeroTouchAsks, zeroTouchFixed, zeroTouchNumbers, zeroTouchProjects, zeroTouchRules } from "../src/console/panels/zero-touch.mjs";
-import { zeroTouchFixture, ZERO_TOUCH_DRAW } from "./helpers/zero-touch-goldens.mjs";
+import { zeroTouchFixture, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { makeZeroTouchService } from "../src/zero-touch-data.mjs";
 import { computeZeroTouch, TOUCH_NOT_STARTED, TOUCH_UNREAD_REASONS } from "@edgehero/pi-dispatch/zero-touch";
@@ -314,7 +314,11 @@ test("a read that failed says so once and draws no number; a read that answered 
 
 test("the numbers: touches per 10 attempts against the 5% goal, with its word and its week-by-week line over the goal", () => {
   const out = (rate, over = {}) => { const raw = zeroTouchFixture(NOW); raw.totals.rate = rate; raw.totals.deltaPoints = -6; Object.assign(raw, over); return zeroTouchNumbers(viewOf(raw)); };
-  assert.match(statOf(out(18), "Touches per 10 attempts"), /^1\.8 18%, down 6 points Above goal /);
+  assert.match(statOf(out(18), "Touches per 10 attempts"), /^1\.8 18%, down 6 points from 24% Above goal /);
+  // An earlier rate nobody could work out is left out, and a window with none before it says so.
+  const before = (totals) => { const raw = zeroTouchFixture(NOW); Object.assign(raw.totals, totals); return statOf(zeroTouchNumbers(viewOf(raw)), "Touches per 10 attempts"); };
+  assert.match(before({ previousRate: null }), /^1\.8 18%, down 6 points Above goal /);
+  assert.match(before({ previousRate: null, deltaPoints: null }), /^1\.8 18%, the interval before was not covered Above goal /);
   for (const [rate, word, tone] of [[4.9, "Under goal", "ok"], [5, "Above goal", "attention"], [29.9, "Above goal", "attention"], [30, "High", "failed"]]) {
     assert.match(String(out(rate)), new RegExp(`<span class="badge tone-${tone}">[^]*?${word}</span>`), `${rate}%`);
   }
@@ -357,6 +361,20 @@ test("by project: a meter with the goal's tick and its word, the change, the las
   // Text, never markup, whatever a project is called.
   const raw = zeroTouchFixture(NOW); raw.projects[0].name = "<img src=x>";
   assert.ok(!String(zeroTouchProjects(viewOf(raw))).includes("<img"));
+});
+
+test("by project: each project has its colour, its place in the projects file, as on every other page; the page reads that file's ids alone", async () => {
+  const tags = (projects) => {
+    const v = viewOf(zeroTouchFixture(NOW));
+    return [...String(zeroTouchProjects({ ...v, data: { ...v.data, projects } })).matchAll(/<span class="(wf-ptag[^"]*)">([^<]*)<\/span>/g)].map((m) => `${m[2]} ${m[1]}`);
+  };
+  assert.deepEqual(tags(ZERO_TOUCH_PROJECTS), ["web wf-ptag wf-ptag--1", "api wf-ptag wf-ptag--2", "billing wf-ptag wf-ptag--3", "ops wf-ptag wf-ptag--4", "shop wf-ptag"], "the first four alone");
+  assert.deepEqual(tags(null), ["web wf-ptag", "api wf-ptag", "billing wf-ptag", "ops wf-ptag", "shop wf-ptag"], "a file that was not read colours none");
+  const load = async (projects) => (await loadPageData("zero-touch", { days: 30, project: null, scope: null }, { now: () => NOW, zeroTouch: async () => zeroTouchFixture(NOW), projects, fleet: { parkedCount: async () => 0 } }, { role: "viewer" })).projects;
+  assert.deepEqual(await load(() => ({ projects: [{ id: "web", name: "Web", members: ["/srv/web"] }] })), { projects: [{ id: "web" }] }, "never a name or a folder");
+  assert.deepEqual(await load(() => ({ unreadable: "EACCES" })), { projects: [] });
+  assert.equal(await load(() => { throw new Error("EACCES /srv"); }), null);
+  assert.equal(await load(undefined), null);
 });
 
 test("causes: six, across the fleet and by project, each counted and linked to its fix", () => {

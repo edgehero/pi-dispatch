@@ -19,6 +19,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { zeroTouchView } from "../../zero-touch-view.mjs";
 import { wfCard } from "./home.mjs";
+import { projectSlot } from "./overview.mjs";
 import { runsTabs } from "./section-tabs.mjs";
 
 export const ZERO_TOUCH_WORDS = Object.freeze({
@@ -199,7 +200,7 @@ export function zeroTouchNumbers(view) {
   const known = t.runs > 0 && Number.isFinite(t.rate);
   const at = known ? level(t.rate) : null;
   const same = m.groups.reduce((a, g) => Math.max(a, g.count), 0);
-  const rate = html`<div class="wf-stat wzt-rate"><span>Touches per 10 attempts</span><b>${known ? amount(t.rate / 10) : "No runs"}</b><small>${known ? `${pct(t.rate)}, ${Number.isFinite(t.deltaPoints) ? change(t.deltaPoints) : "the interval before was not covered"}` : ZERO_TOUCH_WORDS.empty}</small>${at === null ? null : ui.badge(at.tone, at.word, { icon: at.icon })}${trend(m)}</div>`;
+  const rate = html`<div class="wf-stat wzt-rate"><span>Touches per 10 attempts</span><b>${known ? amount(t.rate / 10) : "No runs"}</b><small>${known ? `${pct(t.rate)}, ${Number.isFinite(t.deltaPoints) ? `${change(t.deltaPoints)}${t.previousRate === null ? "" : ` from ${pct(t.previousRate)}`}` : "the interval before was not covered"}` : ZERO_TOUCH_WORDS.empty}</small>${at === null ? null : ui.badge(at.tone, at.word, { icon: at.icon })}${trend(m)}</div>`;
   const cover = coverage(m, view);
   return html`<div class="wzt-bar">${seg}${cover.bar}</div>${cover.under}${touchesWaiting(m, view)}<div class="wf-stats wf-stats--4">${rate}
 ${stat("Attempts with no person", known ? pct(100 - t.rate) : "not known", `${known ? `${t.runs - t.touched} of ${t.runs}. ` : ""}The goal is over ${100 - GOAL}%`)}
@@ -221,9 +222,9 @@ function meter(row) {
 /** Since when nothing was touched there, or that something waits for a person now. */
 const since = (row) => (row.waitingPartial ? "waiting history incomplete" : row.waitingNow ? "waiting now" : row.streakDays === null ? "not enough history" : row.zeroTouch ? `zero touch, ${ZERO_TOUCH_DAYS}+ days` : days(row.streakDays));
 
-function rowCells(row, m, repository) {
+function rowCells(row, m, repository, slot = null) {
   const top = causesByKey.get(row.topCause);
-  const name = repository ? html`<a class="link" href="${pageHref(m, { project: row.project, scope: row.scopeId })}">${row.name}</a>` : html`<span class="wf-ptag">${row.name}</span>`;
+  const name = repository ? html`<a class="link" href="${pageHref(m, { project: row.project, scope: row.scopeId })}">${row.name}</a>` : html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${row.name}</span>`;
   const moved = Number.isFinite(row.deltaPoints);
   return html`<span>${repository ? null : ui.icon("chev-r", { size: "sm" })}</span><span>${name}<small>${row.touched} of ${plural(row.runs, "run")}</small></span>${meter(row)}<span>${moved ? change(row.deltaPoints) : "Previous interval not covered"}${moved && row.previousRate !== null ? html`<small>from ${pct(row.previousRate)}</small>` : null}</span><span>${since(row)}<small>${top ? `most often: ${top.short}` : "no touches"}</small></span>`;
 }
@@ -236,7 +237,7 @@ export function zeroTouchProjects(view) {
   const rows = m.projects.map((p) => {
     const runs = acts(view) && p.touchedRunIds.length > 0 ? html`<a class="link" href="${`/runs?${new URLSearchParams({ project: p.project ?? "", touched: "1", days: String(m.windowDays) })}`}">Open as runs</a>` : null;
     const narrowed = p.project !== null && view?.query?.project !== p.project ? html`<a class="link" href="${pageHref(m, { project: p.project })}">Only this project</a>` : null;
-    return html`<li><details class="wzt-p"${view?.query?.project === p.project ? html` open` : null}><summary class="wzt-row">${rowCells(p, m, false)}</summary><ul>${p.repositories.map((r) => html`<li class="wzt-row">${rowCells(r, m, true)}</li>`)}</ul>${runs || narrowed ? html`<p>${runs}${runs && narrowed ? " · " : null}${narrowed}</p>` : null}</details></li>`;
+    return html`<li><details class="wzt-p"${view?.query?.project === p.project ? html` open` : null}><summary class="wzt-row">${rowCells(p, m, false, projectSlot(p.project, view?.data))}</summary><ul>${p.repositories.map((r) => html`<li class="wzt-row">${rowCells(r, m, true)}</li>`)}</ul>${runs || narrowed ? html`<p>${runs}${runs && narrowed ? " · " : null}${narrowed}</p>` : null}</details></li>`;
   });
   return wfCard({ title: ZERO_TOUCH_WORDS.projects, sub, body: html`<div class="wzt-row wzt-row--head" aria-hidden="true"><span></span><span>Project</span><span>Needed a person</span><span>Against the ${m.windowDays} days before</span><span>Last touch</span></div><ul class="wzt-ps">${rows}</ul>${line(ZERO_TOUCH_WORDS.projectsNote)}` });
 }

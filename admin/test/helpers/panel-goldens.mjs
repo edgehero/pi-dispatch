@@ -973,6 +973,14 @@ const SYSTEM_FILES = Object.freeze({
   scopedBudget: { rows: [{ scope: "github:acme/api", day: 10, week: 22 }, { scope: "/srv/clients/acme-site", day: 1 }] },
 });
 
+/** A pause window as `parsePauseWindows` gives it. */
+const pauseWindow = (scope, from, to, fromMin, toMin) => ({ scope, from, to, tz: "UTC", days: null, fromMin, toMin });
+/** Everything paused through two windows that meet at 16:00, four scopes paused beside it, and one that starts tonight. */
+const PAUSES_ON = Object.freeze({ windows: [
+  pauseWindow("github:acme/api", "15:00", "20:00", 900, 1200), pauseWindow("github:acme/web", "15:00", "19:00", 900, 1140), pauseWindow("github:acme/billing", "15:00", "18:00", 900, 1080),
+  pauseWindow("/srv/clients/acme-site", "15:00", "17:30", 900, 1050), pauseWindow("*", "15:00", "16:00", 900, 960), pauseWindow("*", "16:00", "17:00", 960, 1020), pauseWindow("github:acme/docs", "22:00", "23:00", 1320, 1380),
+] });
+
 /** The System page (issue #1360, the WorkSystem card; #1356 held the overview's machinery there until then). */
 const systemLive = (snapshot, opts = {}) => overviewLive(snapshot === null ? null : { ...SYSTEM_FILES, ...snapshot }, { ...opts, page: "system" });
 
@@ -2262,6 +2270,9 @@ const DRAW = {
   "system-problems.viewer": async () => systemLive(overviewSnapshot(), { session: VIEWER }),
   "system-readonly.operator": async () => systemLive(overviewSnapshot(), { readOnly: true }),
   "system-paused.operator": async () => systemLive(overviewSnapshot({ ...CALM, queue: { ...overviewSnapshot().queue, pausedState: true } })),
+  // Issue #1360, Scheduled next: everything paused with four scopes beside it, a schedule nobody ran; and nothing planned at all.
+  "system-pauses-on.operator": async () => systemLive(overviewSnapshot({ pauseWindows: PAUSES_ON, schedulers: [{ key: "hourly-sync", name: "local", pattern: "0 * * * *", next: NOW - 39 * MIN, overdueMs: 39 * MIN }, ...overviewSnapshot().schedulers] })),
+  "system-none-scheduled.viewer": async () => systemLive(overviewSnapshot({ ...CALM, waiting: waitingOf([]), schedulers: [], pauseWindows: { windows: [] } }), { session: VIEWER }),
   "system-unread.operator": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD)),
   "system-unread.viewer": async () => systemLive(overviewSnapshot(SYSTEM_UNREAD), { session: VIEWER }),
   "system-all-clear.operator": async () => systemLive(overviewSnapshot(CALM)),

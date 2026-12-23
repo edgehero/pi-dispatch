@@ -43,7 +43,7 @@ export {
   overviewSetup, overviewSetupPi, overviewSetupEmpty, spendTodayFacts, needsNotes,
   overviewTimeline
 } from "./panels/overview.mjs";
-export { WAITLIST_ROWS_MAX, systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause } from "./panels/system.mjs";
+export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause } from "./panels/system.mjs";
 export { runsFilters, runsSummary, runsTable, RUNS_UNREADABLE, RUNS_HOST_UNREADABLE, RUNS_MIRROR_OFF, RUNS_MIRROR_DEGRADED, RUNS_EMPTY, RUNS_WINDOW_TEXT, runsTruncatedText, runsSourceText } from "./panels/runs.mjs";
 export {
   refusedBeforeStart, runOutcome, runWorkspace, runWorkspaceState, PROGRESS_ABSENT, runProgress, INBOX_NOT_OPEN, runInbox, runChat, runQuestion, runSummary,

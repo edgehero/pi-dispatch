@@ -8,7 +8,7 @@ function measured(width = 1440, role = "operator") {
 	const stacked = width <= PAGE_PHONE_MAX;
 	return {
 		css: true, fonts: "loaded", font: "system-ui, Arial", width, scrollWidth: width,
-		rate: "1.8", rateFont: 27, rateColor: "#111111", ink: "#111111", rateText: "Touches per 10 attempts1.818%, down 6 points",
+		rate: "1.8", rateFont: 27, rateColor: "#111111", ink: "#111111", rateText: "Touches per 10 attempts1.818%, down 6 points from 24%", tiles: Array(7).fill("#ffffff"), surface: "#ffffff",
 		numbers: "2 runs stopped before they started, and are not counted. 176 of 214. median 34m; 1 waits now: gh-2f6a, 26m",
 		spark: { label: "Rolling: 31%, 30%, 28%, 24%, 23%, 21%, 19%, 18%", height: 56, stroke: "#111111", ink: "#111111", goalColor: "#148749", goalExpected: "#148749", dashed: "4px, 4px" },
 		legends: [17, 5, 7, 5, 3, 1].map((count, i) => ({ word: i === 0 ? "Questions" : `Cause ${i}`, count, link: i === 0 && role === "viewer" ? null : "/runs", font: 13, height: 50 })),
@@ -39,6 +39,8 @@ test("visual counterexamples fail for chart labels, scale, colors, data, roles a
 		[(m) => m.stacked = true, "The project rows are not one column on a phone and side by side above it"],
 		[(m) => m.numbers = "", "Stopped jobs, waiting run or wait median were lost"],
 		[(m) => m.rate = "0", "The rate's value, denominator or primary hierarchy changed"],
+		[(m) => m.rateText = "Touches per 10 attempts1.818%, down 6 points", "The rate's value, denominator or primary hierarchy changed"],
+		[(m) => m.tiles[3] = "#f4f5f3", "A number tile does not stand out from the page's ground"],
 		[(m) => m.draft.value = "38", "The visible draft-answer count, hierarchy or human-touch explanation is wrong"],
 		[(m) => m.draft.text = "All answers were automatic", "The visible draft-answer count, hierarchy or human-touch explanation is wrong"],
 		[(m) => m.draft = null, "The visible draft-answer count, hierarchy or human-touch explanation is wrong"],
