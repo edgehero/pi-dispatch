@@ -50,6 +50,7 @@ import { makeAnswererService } from "../answerer-data.mjs";
 import { readAgentWritesToday } from "../agent-write-count.mjs";
 import { readSandboxGateways } from "../sandbox-gateways.mjs";
 import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
+import { readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../run-log.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
@@ -1104,6 +1105,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+      // Issue #1360: a run's captured raw log on this machine: whether there is one, for its page, and its last lines, for the
+      // one route that serves them (run-log-api.mjs). What the redactor takes out is read from the deployment then: this console
+      // holds none of its provider keys.
+      runLog: {
+        state: (record) => runLogState({ logsDir: config.logsDir, record, self: m.readModel.doctorSelfName?.(side.env) ?? null, fs }),
+        read: (record) => readRunLog({ logsDir: config.logsDir, jobId: record?.jobId, redact: runLogRedactor(runLogSecrets({ dir: config.dir, env: { ...shellEnv, ...side.env }, fs })), fs }),
+      },
       // Issue #1136: a resident's page's own reads: the triggers file's block, and on the resident's own host its feed copy
       // and audit rows (files alone; `readResidentLocal` says which host has them when this is not it).
       residentLocal: (name, { operator = false, now: at = now(), logs = false, logSegment = null, items = false } = {}) => readResidentLocal({ name, triggersPath: side.paths.triggersPath, logsDir: config.logsDir, residentsDir: residentsDirPath(side.env), artifactsDir: side.paths.artifactsDir ?? null, selfHost: m.readModel.doctorSelfName?.(side.env) ?? null, operator, logs, logSegment, items, fs, now: at }),
