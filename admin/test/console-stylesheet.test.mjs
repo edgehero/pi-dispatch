@@ -822,7 +822,8 @@ test("the Runs, Kept pages and kept page rules (issue #1360): the search pill's 
   assert.deepEqual(bundleRule(".wr-find > .search:focus-within"), { outline: "2px solid var(--focus)", "outline-offset": "2px" });
   // The projects wrap above a phone and are one line scrolling inside itself on one; an applied chip breaks its own value.
   assert.equal(bundleRule(".wr-find > .projseg")["flex-wrap"], "wrap");
-  assert.deepEqual(bundleRule(".wr-find > .projseg", { phone: true }), { "flex-wrap": "nowrap", "overflow-x": "auto", "scrollbar-width": "none" });
+  // Its chips' own width stays out of the page's: with three projects or more it made the page wider than a phone.
+  assert.deepEqual(bundleRule(".wr-find > .projseg", { phone: true }), { width: "0", "min-width": "100%", "flex-wrap": "nowrap", "overflow-x": "auto", "scrollbar-width": "none" });
   assert.equal(bundleRule(".wr-find > .select")["max-width"], "100%");
   assert.equal(bundleRule(".wr-on > .chip > .code")["overflow-wrap"], "anywhere");
   // A job id stands in a box as wide as it is, up to 12 characters, and breaks inside that: a forge delivery's id (`gh-` and
