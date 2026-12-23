@@ -2432,6 +2432,11 @@ describe("an open racing the sweep (#446)", () => {
 		const r = await openSandbox(opener(root, { publish: ["-p", "127.0.0.1:3000:3000"], egress: { armed: true, proxy: "p" }, pin: () => (pinned.push(1), { pinned: true }) }));
 		assert.equal(r.refused, "publish-needs-egress-off");
 		assert.deepEqual(pinned, []);
+		// A port something listens on is asked after it (#1360): only the shell is refused, and the pin asked for stays.
+		const order = [];
+		const taken = await openSandbox(opener(root, { publish: ["-p", "127.0.0.1:3000:3000"], egress: { armed: false, proxy: "p" }, pin: () => (order.push("pin"), { pinned: true }), portInUse: async () => (order.push("port"), true), spawnNetwork: () => (order.push("network"), null), launch: async () => (order.push("launch"), { code: 0 }) }));
+		assert.equal(taken.refused, "publish-port-in-use");
+		assert.deepEqual(order, ["pin", "port"]);
 	});
 
 	test("the post-launch look: a run gone once the container is listed has its container removed and is reported (#446)", async () => {
