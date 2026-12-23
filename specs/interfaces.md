@@ -679,7 +679,7 @@ Evidence convention as in `constitution.md`.
   re-keyed.
 - **Questions (#917)**: `await_human_input` also takes `key` (`^[a-z][a-z0-9-]{0,47}$`, default `default`), `cue`
   (`input`, `decision`, `owner-decision`, `information`, and, AMENDED 2026-12-15 (#1470), `action` under `PI_REQUEST_TODO`), `options` (`free-text`, `approve-decline`, and the later ones of `INT-QUESTION-STATE-CONTRACT`) and `question` (1 to
-  4,000 characters, required under `PI_AWAIT_INPUT=fresh`), each held to `question-contract.mjs` (the runner's copy, held
+  4,000 characters, required under `PI_AWAIT_INPUT=fresh`; AMENDED 2026-12-22 (#1566): written by the runner where the call holds `questions`), each held to `question-contract.mjs` (the runner's copy, held
   byte-identical to the worker's); a call outside them is refused without ending the run. `withdraw_question({ key })`
   is non-terminal and records at most 8 distinct keys. Both names are reserved: another extension's tool of either name
   is `await-input-shadowed` before the prompt and blocked at every call. At an exit `0` only, the runner removes any file
@@ -1956,6 +1956,12 @@ refactor apart.
   day and note of a hold of that kind) and `question.report` (`{ outcome, reference?, date?, note? }`). Its comment's body is the
   same report in lines (`todoReportText`), data below the delimiter as an answer is, and the prompt's question block says
   under "### Report" only `done` or `cannot`, and that nothing checked it.
+
+- **AMENDED 2026-12-22 (#1566)**: `PI_REQUEST_QUESTIONS`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It
+  offers a set, `questions`, on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`), and `question` is then no longer required by the
+  tool's schema in either mode: the call judges it, since a set's is written. A flag of its own for `PI_REQUEST_SUMMARY`'s reason,
+  refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores it, so no image
+  capability gates it. event.json is UNCHANGED, checked: `question.text` is the set as one text and the answer is the comment's body.
 
 - **AMENDED 2026-12-04 (#1108)**: `/job/model-pool-check.json`, `{ version: 1, model: { provider, id } }` and nothing else,
   at most 1 KiB, a regular file: a model pool check's one call (`INT-MODEL-POOL-CHECK-JOB`). Its own mode, refused beside
@@ -9952,6 +9958,8 @@ kept after the scrub (a link held back is not counted). Conditional, `approval`'
 record is byte for byte what it was, and no text, key or address of the request is ever here. **AMENDED 2026-12-13
 (#1405)**: `images`, 1 to 4, how many images the request shows (one held back is not counted, as a link held back is not),
 only where it shows any; a name or a caption is never here. `v` stays 1: an older reader rebuilds the five fields it knows.
+**AMENDED 2026-12-22 (#1566)**: `questions`, 1 to 5, how many a set held, only on a run that asked one, on `images`' terms. Its
+choices and details are not in `choices` and `details`, whose bounds are one question's and which an older reader would refuse past them.
 
 **Role choice (AMENDED 2026-12-06, #1233).** A run whose pickup resolved a role of candidates (`resolveRoleCandidates`,
 #1193) gains `roleChoice: { main, cls, chosen, omitted }`: `main` the job's own model (`provider/model`, the requested
@@ -19416,6 +19424,11 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
   `pendingRunOnTarget` is null and the run is `parked` until a person reports it. Where no place holds the run any more and an open
   To do names it as the run that asked (`todoOfRun`, off the store's newest 200 open questions), the answer is 200 with `state`
   `unknown`, `mode` null, every record field null and the question's facts, in place of the 404. Within `version` 1.
+- **A set of questions (AMENDED 2026-12-22, #1566)**: an operator's `/api/run` adds a top-level `set` while the set a run asked is open:
+  `[{ key, name, question, text?, choices?, suggested? }]`, its details left out, as a terminal draws no images. Absent for a run that asked
+  none, for one that is answered, and where it could not be read; every other role reads the question's facts as before, and `parked` rows
+  are UNCHANGED, checked, but that their `request` counts may hold `questions`. `POST /api/act/parked-answer/*` and
+  `/api/act/question-answer/*` take `answers`, `[{ key, choice | words | ask }]` (`REQ-OPERATOR-CONSOLE-ACTIONS`). Within `version` 1.
 - **Acceptance**: `REQ-OPERATOR-CONSOLE-SCREENS` (k), `REQ-CONSOLE-SECURITY` (l), and for `/api/run`
   `REQ-TERMINAL-CHAT` (f) (`admin/test/console-run-api.test.mjs`).
 
@@ -21131,6 +21144,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   only under `PI_REQUEST_IMAGES`, and the record takes none: an older worker's script re-encodes the whole record and keeps
   what it does not know (so no list in it is ever empty, which the script would write as an object), an older console draws
   the details' words, and neither can serve an image, whose file the store's own version guards.
+- **A set of questions (AMENDED 2026-12-22, #1566)**: a `free-text` ask's `request` may carry `questions`
+  (`INT-REQUEST-FIELDS-CONTRACT`), only from a runner whose worker wrote `PI_REQUEST_QUESTIONS`. The file stays at version 1 and the
+  record at 1 (`DES-STORE-VERSION-WHEN-NEEDED`): the set lives in the PRIVATE `request`, and the ask's `question` and the record's
+  `text` are `questionSetText` of the scrubbed questions, which the worker writes over whatever the file held. The longest set beside the
+  longest other fields stays inside the file's 262,144 and the request's 196,608 bytes. Its answer is the `text` a free-text question
+  has always had, with nothing beside it that says it answered a set: a reader that wants to know reads the text's first line
+  (`setAnswerSaid`). No key, index, move or refusal is new. `@edgehero/pi-dispatch/question-set` (`worker/src/question-set.mjs`) is a
+  leaf the console and the chat import: `questionSetOf`, `setAnswerOf`, `setAnswerSaid`, `parseSetInput`, `setLines`, `SET_COMMANDS`.
 - **A To do (AMENDED 2026-12-15, issue #1470)**: cue `action` (`To do`) and options `todo`, in `QUESTION_CUES` and
   `QUESTION_OPTIONS`, one only with the other (`normalizeAsk` and the store refuse a half), the `question` required in both modes. What
   a To do's values mean is `@edgehero/pi-dispatch/question-todo` (`worker/src/question-todo.mjs`), a leaf every reader imports.
@@ -21521,6 +21542,20 @@ project's council was asked about.
   ("a To do is not offered here: ask a question."). `scrubRequest` cleans every text of it and leaves out a step the scrub emptied;
   the longest To do beside the longest other fields stays within the question record's 196,608 bytes. Tests:
   `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`.
+- **A question's `questions` (AMENDED 2026-12-22, #1566)**: a set, with options `free-text` and only with it ("questions comes with
+  options free-text, and only with it."), 1 to `REQUEST_QUESTIONS_MAX` (5) of `{ key, name, question, text, details, choices,
+  suggested }`, an unknown key refused. `key`, by a choice's own rule, no two the same; `name`, one line of at most 20; `question`, one
+  line of at most 200; `text`, at most 600, line breaks allowed; `details`, up to 2, each as a request's own with a body of at most
+  1,500; `choices`, up to 4 of `{ key, label, note, why, effect, undo }`, `label` as a choice's, `note` at most 60, `why` 280, `effect` 140
+  and `undo` 140, each one line; `suggested`, the key of one of this question's choices. Its images count to the request's 4 ("questions
+  show at most 4 images in all."), and `details` beside a set are refused ("details go in each question of a set, not beside it."). The
+  bounds are judged with the rest and named in the one refusal, each by its place (`questions[1].choices[0].label is missing.`), which
+  also names a `question` beside a set ("question is written from questions: leave it out."). `questionSetText` writes the set as one
+  text, each question by number and name with its choices by key and label and "(suggested)" at the one pi would take, under 3,000
+  characters at the longest. The runner offers it only where its worker wrote `PI_REQUEST_QUESTIONS`, and otherwise refuses it ("a set
+  of questions is not offered here: ask one question."). The wire form holds no empty list. `scrubRequest` cleans every text of it and
+  `settleRequestImages` settles its images where they stand. Tests: `image/runner/test/request-fields.test.mjs`,
+  `image/runner/test/await-input.test.mjs`, `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`.
 - **Traces to**: `REQ-AWAIT-INPUT`, `REQ-APPROVAL-GATES`, `INT-QUESTION-STATE-CONTRACT`, `INT-APPROVAL-STATE-CONTRACT`,
   `INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `INT-ARTIFACTS-STORE-CONTRACT`, `CONST-ISSUE-TEXT-IS-DATA`.
@@ -23656,3 +23691,4 @@ is said before a run draws it.
 | 2026-12-21 (#1363 row D, one roadmap item's page) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the console's copy `alloc:snapshot`: a roadmap item's page reads it too, alone (`readPortfolioEvidence`, the reader `readAllocations` now calls for Budget split), for its project's `itemCost`. No key, field or write moves. **UNCHANGED, checked**: `INT-ROADMAP-STATE` (the page reads the log through the store's own `log(p, count)`, up to `ROADMAP_LOG_MAX`, and every other key as the tab does), `INT-ROADMAP-ITEMS` (the facts' `parent`, `children`, `blockedBy` and `blocks` as kept), `INT-ROADMAP-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, `INT-PROJECTS-FILE-CONTRACT`. |
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers the WorkLists card's panels, `p-wl-board`, `p-wl-lists` and `p-wl-changed`; the Lists tab reads every list with its record (`lanes: true`), as the fleet's Timeline does, and the fleet chat's read of that page does not. No key, field, file or write moves. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, the agent's copy of the lists (`agentLists`, `agentListBoard`). |
 | 2026-12-22 | **`INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-JOB-LIFECYCLE-FEED` and `INT-SANDBOX-CONTRACT` AMENDED** for direct denials, retry events and retained attempt ids. `INT-RUN-HISTORY-FILE-CONTRACT` and `INT-DEFER-REASON-KEY` UNCHANGED, checked. |
+| 2026-12-22 (#1566, a set of questions) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `questions` on a free-text question, its bounds, its refusals and its one text; offered under `PI_REQUEST_QUESTIONS` (**`INT-CONTAINER-JOB-INPUTS` AMENDED**). **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a set in the private `request`, its text written by the worker, its answer a text, no version moved. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.questions`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run`'s `set`, the two actions' `answers`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `question` written from a set. **UNCHANGED, checked**: `INT-APPROVAL-STATE-CONTRACT`, the job data version and an answer job's fields, `INT-ARTIFACTS-STORE-CONTRACT` (an image a set names is marked as any request's), `INT-CONSOLE-AUDIT-LOG`, `INT-CONSOLE-CHAT-API`. |

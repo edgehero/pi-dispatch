@@ -11525,6 +11525,28 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   cancelled (a second truth beside the record, kept as long as the record is); ending the question only after the removal (a
   console whose bound fires in between leaves it answered, and the run comes back); leaving an answer no worker took to ask
   again (what a cancel does would hang on the moment a worker looked; Withdraw is that act, and says so).
+- **Everything a run asks is one question (2026-12-22, #1566)**: a run that needed three decisions asked one, was answered, ran again and
+  asked the next, and each round cost a wait, a run and a person's return to the same issue. A set is several questions in the ONE
+  record its item, flow and key have, never several records: one place among the caps, one expiry, one withdraw, one answer that binds
+  once, one next run. What a set adds is what a person sees and what the answer says, so it is a request field and the store, the
+  queue and the forge learn nothing.
+  - *Its answer is text.* The next run is a model that reads an answer in words already. A structured answer would need a job version, an
+    event field, a rule for a comment that says the same in words, and a second reader in every forge path, for nothing the run does
+    with it. Each line has the question's number, name and the choice's key, so nothing in it is left to guess. The cost is that a
+    reader who wants to know that a text answered a set reads its first line, which only a label on a page does.
+  - *Its text is the worker's.* The agent sends the questions alone. A text it wrote beside them could say something else than the page
+    shows, and a next run in fresh mode, the forge and an earlier console read the text.
+  - *What a person decided stands through a question back.* The alternative, an answer now for some and the rest later, needs a record
+    that is half answered, which every reader of `state` would have to know. So the set is answered whole or asked about, and the run
+    asks again what is open. The key makes that the same question, and `askCount` shows the rounds.
+  - *No draft, no council.* A draft answers one question in words for a person who then reads it; here each answer is a pick with what it
+    does beside it. A council votes on choices with one key each, and a set has several of them.
+  - **Rejected**: a record a question, linked by the run that asked (three places in the caps, three comments, and a next run that cannot
+    know when the last one is answered); a set as `options: choice` with a list inside (an older console would fail its read of the
+    record, where a set in words is shown whole by one); a pick by pi's suggestion sent for a question nobody opened; a bound on how often a
+    run may ask, which would stop a question that has to be asked, where the count shows a skill that asks in rounds.
+  - **Residuals**: a skill can still ask in rounds, since only its words stop it; a comment on a forge that answers two of three is taken as
+    the answer, and pi asks again; half given answers live in the page and go with a reload.
 - **A To do is a question that is reported (2026-12-15, #1470)**: what only a person can do is asked, shown, counted, expired and
   continued as a question is, so it is one of them, with a cue and options of its own, rather than a store of its own.
   - *One way to settle it, in both modes.* A resume-mode question is answered by a job on its comment trigger, which finds the parked
@@ -17515,6 +17537,19 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   question in the planner result beside the plan to show it in full on the operator's preview. A separate read after
   planning could quote a later generation. The preview remains the authority for spend, posting and who receives a reply.
 
+- **AMENDED 2026-12-22 (#1566), a set of questions.** One module draws it (`question-set-part.mjs`), as one form of the page's one
+  answer action, so the preview, the ticket, the audit row and the undo are the ones an answer has. The server draws every question,
+  every choice's meaning and Submit's list, whole; the script hides what is not the open step, and marks the form `wq--steps` when it
+  has. So a page without the script reads, and no word of a question is ever in the script's hands but to be sent.
+  - **A suggestion that is picked is told from an answer by a box of its own** (`data-set-done`), which Use this answer ticks. The page
+    already keeps a panel that has a control changed from what the server drew, so that box also holds an update back while a set is half
+    answered, with no state beside the page's.
+  - **What a choice means is picked by CSS, not written by script**: each explanation stands in the page, and `:has()` shows the one whose
+    choice is checked. One selector a choice, five at most with a person's own words, in bundle.css's section "a set of questions".
+  - **The board's side panel does not draw it.** Two columns do not fit it, and one column there would be a third form of the same
+    thing. It says how many questions wait and leads to the task.
+  - **Rejected**: a dialog over the page (what pi checked and the images belong beside the question); the answers sent one by one; the half
+    given answers kept in the browser's storage, where an operator's words would outlive the session.
 - **AMENDED 2026-12-15 (#1470), what a person does with a To do.** One module draws it (`todo-part.mjs`) and the item it stands in is
   `needs-you.mjs`'s, so its row, its card and its full size cannot say different things.
   - **A row's button leads to the form, with that choice picked** (`?do=`). REJECTED: a form in every row. Done asks for up to three
@@ -26195,6 +26230,12 @@ read the row as invalid).
   an older loader passes over such a key, which for a switch means a paid run of an automation that is off. `name`, the
   other new key, has none: it changes what a person reads and no job, so an older build that passes over it is right.
 
+- **AMENDED 2026-12-22 (#1566), a set of questions, and why it takes no version.** `questions` in the PRIVATE request of a question's record,
+  its count in a run's record and `PI_REQUEST_QUESTIONS`. Not reading any of them misleads nobody: the record's options are `free-text`, its
+  text is the whole set in words and its answer is a text, so an older worker, receiver or console does with it what it does with any
+  question in words, and the next run gets what was sent. The flag keeps an older worker from being sent a set it would refuse. Checked by
+  reading a set's record with the store of 5.8.1 and drawing its task with the console of 5.8.1.
+
 - **AMENDED 2026-12-15 (#1470), a To do's rows.** The question record takes version 3 for options `todo` and, in a table of its own, for cue
   `action` (`QUESTION_CUE_VERSIONS`): an older build refuses a record of a cue it does not know as broken, and one refused record
   fails its whole read, exactly as an option does (#1165). Until now a new cue would have passed without a rule; a test now holds
@@ -28040,3 +28081,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-21 (#1363 row F, every project on one timeline) | **`DES-ROADMAPS` AMENDED**, NEW dated bullet "Every roadmap's timeline is the server's": a project's own timeline and every project's drawn by `roadmap-gantt.mjs` from the same rows in bundle.css's marks, the run timeline the library's alone; every project's bands, a central list's band, arrows across projects from `dependsOn` and from a forge link to another project's open item; its bounds; rejected: the library kept for every project's timeline, estimates scheduled across projects, and a separate read of what an item holds up. The bullet above it ("The timeline is the console's own timeline library") stands as the record of 7 Dec. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (bundle.css gains the row of three, pasted with its hash; no inline style), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`DES-ROADMAPS` AMENDED**, the bullet "Every roadmap's timeline is the server's": the library's bundle holds the run timeline alone; the roadmap chart's mount, the timeline-arrows add-on and the chart's stylesheet (`roadmap-css.mjs`) are gone, and timeline-arrows stays a pinned devDependency that nothing imports until it is uninstalled. The bullet of 2026-12-08 that names timeline-arrows stands as its record. **UNCHANGED, checked**: `DES-OPERATOR-CONSOLE` (no rule of bundle.css moves; the contrast check reads the bundle's roadmap rules where it read the old sheet's), `DES-STORE-VERSION-WHEN-NEEDED` (nothing stored changes). |
 | 2026-12-22 | **`DES-SANDBOX-IS-A-FRESH-CONTAINER` and `DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED** for independent retention, terminal refusals and confirmed retries. `DES-RETENTION-SWEEPS-ON-A-TIMER` UNCHANGED, checked. |
+| 2026-12-22 (#1566, a set of questions) | **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**, NEW dated bullet "Everything a run asks is one question": one record and one text answer for several questions, what was rejected (a record a question, a set as named choices, a suggestion sent for a question nobody opened, a cap on rounds) and what is left. **`DES-OPERATOR-CONSOLE` AMENDED**, a dated bullet: one form of the one answer action, a suggestion told from an answer by a box of its own, the board leading to the task. **`DES-STORE-VERSION-WHEN-NEEDED` AMENDED**: why a set takes no version. **UNCHANGED, checked**: `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-TERMINAL-CHAT` (a set's commands are a To do's kind). |

@@ -408,7 +408,9 @@ request's details (issue #1405) need none either: the runner offers `images` on 
 writes `PI_REQUEST_IMAGES` (`1`, refused without `PI_REQUEST_FIELDS`), and checks names, counts and captions alone; the
 worker judges the files once it has kept them. A [To do](questions.md#a-to-do) (issue #1470) needs none either: the runner
 offers cue `action` with options `todo` on `await_human_input` only when its worker also writes `PI_REQUEST_TODO` (`1`,
-refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
+refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. A [set of questions](questions.md#a-set-of-questions)
+(issue #1566) needs none either: the runner offers `questions` on `await_human_input` only when its worker also writes
+`PI_REQUEST_QUESTIONS` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
 
 ## Model pool checks
 

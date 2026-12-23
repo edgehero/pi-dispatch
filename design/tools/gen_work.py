@@ -1513,17 +1513,19 @@ def task_parts(id_="p-wt-parts"):
         ["5", "<b>pi suggests</b>", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
         ["6", "<b>Blocks</b>", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
         ["7", "<b>Choices</b>", "the agent", "each with what happens if you choose it; Approve and Decline are the gate&#39;s own", "operators; a viewer reads how many"],
-        ["8", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
-        ["9", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
-        ["10", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
-        ["11", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
-        ["12", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
-        ["13", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
-        ["14", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"]])
+        ["8", "<b>A set of questions</b>", "the agent", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
+        ["9", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
+        ["10", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
+        ["11", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
+        ["12", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
+        ["13", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
+        ["14", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
+        ["15", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day and a note pi asked to have back", "operators, and pi"]])
     call = wt([("Field", False), ("Bounds", False), ("What pi reads when it is wrong", False)], [
         [code("priority"), "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],
         [code("blocks"), "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
         [code("choices"), "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate&#39;s own."],
+        [code("questions"), "a question alone, in words: 1 to 5, each with a name of 20, the question in 200, a text of 600, up to 2 details and up to 4 choices with note, why, effect and undo", "questions[0].suggested names no choice of this question."],
         [code("recommendation"), "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
         [code("details"), "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
         [code("summary"), "In short: plain text, up to 16,384 characters; an approval&#39;s is its ask", "summary is longer than 16,384 characters."],
@@ -1533,6 +1535,7 @@ def task_parts(id_="p-wt-parts"):
         ["Priority", "yes", "yes", "yes", "no"],
         ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
         ["The suggestion", "yes", "that there is one", "the choice&#39;s key", "no"],
+        ["The questions of a set", "yes", "how many", "how many", "no"],
         ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
         ["In short", "yes", "no", "no", "pi posts it itself, as today"],
         ["A To do&#39;s steps, day and cost", "yes", "how many steps are done, and its day", "how many steps are done, and its day", "no"],
@@ -1541,7 +1544,7 @@ def task_parts(id_="p-wt-parts"):
                  fold("Each part", legend, sub="every part says who wrote it; only pi-dispatch&#39;s are facts") +
                  fold("What pi may send", f'<p>{code("await_human_input")} and {code("request_approval")} take the same fields, each optional. A call that breaks a bound is refused whole, with every broken bound named: nothing waits, and pi can call again.</p>{call}'
                       "<p>Choices beside Approve and Decline carry no authority: the run goes on with that choice, and nothing is approved.</p>"
-                      "<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>", sub="8 fields, their bounds, what a refusal says") +
+                      "<p>An image older than these fields sends the question and its choices alone, and the task shows those.</p>", sub="9 fields, their bounds, what a refusal says") +
                  fold("Where each part goes", goes + "<p>Every text is scrubbed with the run&#39;s own secret redactor and kept in the request&#39;s private state, never in the run record.</p>", sub="operators, viewers, agents, the forge"), id_=id_)
 
 
@@ -2273,7 +2276,7 @@ README = {
 - **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the one pi suggests or the council advises marked; Something else, the last one, opens a box for an answer in your own words once it is picked; on each part the agent wrote, that it did; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
 - **Story** lists what happened, in order. The side lists the task's facts, This work, and Under the hood.
 - **This work** (#1309): the task's pull request (none yet, here), and once there is one its checks, review and whether it merges cleanly; what every run on the task cost together; each run with why it started and how it ended; when it was last looked at. The same words as the run page's This work (WorkRun), which draws a task with a pull request.
-- **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (seven fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
+- **How a request is written, and who reads it**, folded: each part numbered, with who writes it, what it holds and who reads it; what pi may send (nine fields, their bounds and what a refusal says; choices beside Approve and Decline carry no authority; an older image sends the question alone); where each part goes.
 - **How an answer travels**: six steps, and who moves each on.
 
 **In another state.**

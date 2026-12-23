@@ -25,6 +25,7 @@
  * text, and the answer says it was cut and how to narrow it. The page text is cut at `CHAT_PAGE_TEXT_MAX` characters.
  */
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
@@ -405,6 +406,10 @@ export async function answerTargetForChat(input, d, who) {
     const until = data.requestTexts?.texts?.[q.id]?.todo?.sessionUntil;
     return { target: { ...where, kind: "todo", cue: null, action: "todo-report", names: { questionId: q.id, generation: q.generation }, takes: "todo", choices: [], approval: false, sessionUntil: Number.isSafeInteger(until) ? until : null } };
   }
+  // Issue #1566: a set is a person's to go through question by question, with what each choice does beside it, which no card draws.
+  const texts = data.requestTexts?.texts;
+  const set = questionSetOf(texts !== null && typeof texts === "object" && typeof q?.id === "string" && Object.hasOwn(texts, q.id) ? texts[q.id]?.request : null);
+  if (set !== null) return { refusal: `this asks ${set.length === 1 ? "a question with its own choices" : `${set.length} questions at once`}, answered together on its page (${page}) or with pi-dispatch chat ${row.jobId}, so no answer was drafted here` };
   // A record answered on itself: a resident's question, or a fresh-mode one (issue #917), of the generation read now.
   if (resident !== null || q?.mode === "fresh") {
     if (q?.state !== "open" || !/^[a-f0-9]{64}$/.test(q.id ?? "") || !Number.isSafeInteger(q.generation)) return { refusal: "this question is not open, or its record could not be read, so no answer was drafted" };

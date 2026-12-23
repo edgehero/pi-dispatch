@@ -145,6 +145,24 @@ question that takes a decision only `/approve` or `/decline [reason]` is sent. A
 of the keys the view names, in either mode: in resume mode it answers the parked run with the key and its label. The new
 run of the flow that asked is on the question's run page once it starts.
 
+### A set of questions
+
+A run that asked several questions at once ([a set](questions.md#a-set-of-questions)) shows them by number, each with its
+choices by key, which one pi suggests, and what you answered so far. It takes commands. Only the last one sends, with its
+preview and your `y`:
+
+| Type | What it does |
+|---|---|
+| `/pick 1 per-key` | takes a choice of question 1, by its key |
+| `/say 2 Refuse, and say when it opens again` | answers question 2 in your own words |
+| `/ask 3 Who tells the customers?` | asks pi something first, in place of an answer to question 3. pi then asks again what is still open |
+| `/take` | takes what pi suggests for every question you have not answered |
+| `/clear 2` | takes your answer to question 2 back |
+| `/send` | sends them all as one answer, once each has one |
+
+What a choice does, a question's details and its images are on its task's page. The answers you gave are kept on this screen
+alone: leaving it before `/send` drops them.
+
 ### A To do
 
 A run that asked for something only a person can do ([a To do](questions.md#a-to-do)) opens the reply view too, in either

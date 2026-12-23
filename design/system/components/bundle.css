@@ -1629,3 +1629,56 @@ input.cst-n { width: 76px; }
 .wf-card__h > .wf-card__end:has(> .wl-open[open]) { flex-basis: 100%; }
 .wf-card__end > .wl-open[open] { flex-basis: 100%; justify-items: end; }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
+
+/* ============ a set of questions (WorkQuestions, #1566): asked at once, answered together ============ */
+/* Moved from the card's page style as its page was built. The questions stand across the top with Submit last; a question has its
+   choices on the left, numbered, and the picked one explained on the right; Submit lists the answers. */
+.wq-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 12px 0 16px; padding: 6px; border-radius: 20px; background: var(--surface-2); }
+.wq-step { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
+.wq-step[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--parked); }
+.wq-step > span:last-child { display: grid; min-width: 0; font-size: 14px; line-height: 20px; }
+.wq-step small { display: -webkit-box; overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }  /* two lines of what it was answered with; the whole answer stands under Submit */
+.wq-key { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); font-size: 13px; font-weight: 700; }
+.wq-step .wq-key { border-radius: 50%; }
+.wq-step--done .wq-key { background: var(--parked-tint); color: var(--parked-ink); }
+.wq-ask { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 12px 0 16px; }
+.wq-ask > div { display: grid; flex: 1 1 340px; gap: 8px; min-width: 0; font-size: 16px; line-height: 24px; }
+.wq-q { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.wq-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.wq-opts { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
+.wq-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 60px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
+.wq-opt > span:last-child { min-width: 0; font-size: 14px; line-height: 20px; }
+.wq-opt em { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 18px; font-style: normal; font-weight: 700; }
+.wq-opt small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.wq-opt:has(:checked) { background: var(--parked-tint); box-shadow: inset 0 0 0 2px var(--parked); }
+.wq-opt:has(:checked) .wq-key { background: var(--parked); color: var(--on-parked); }
+.wq-opt:has(:checked) em { background: var(--surface); }
+.wq-opt:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wq-why { display: grid; flex: 1.35 1 320px; gap: 12px; align-content: start; min-width: 0; padding: 18px 20px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; line-height: 22px; }
+.wq-why h3 { font-size: 17px; line-height: 24px; font-weight: 650; }
+.wq-why dl { display: grid; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; }
+.wq-why dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
+.wq-why dt { color: var(--ink-muted); font-weight: 600; }
+.wq-why dd { margin: 0; }
+.wq-why textarea { width: 100%; height: auto; padding: 12px 14px; line-height: 22px; resize: vertical; }
+.wq-keep { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14px; font-weight: 600; }
+.wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
+.wq-check { margin: 14px 0; }
+.wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.wq-check li > span { flex: 1 1 220px; color: var(--ink-muted); }
+.wq-check li > b { flex: 1 1 220px; }
+.wq-step .wq-key > span + .ic, .wq-step--done .wq-key > span { display: none; }  /* a question's number, and a tick in its place once it counts */
+.wq-step--done .wq-key > span + .ic { display: block; }
+.wq-why--wide { margin: 0 0 4px; gap: 8px; }
+/* What the picked choice means stands beside the choices: the one at the same place in both lists. Without :has a browser shows
+   each of them, one under another. A question with nothing picked says what to do there. */
+.wq-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }
+.wq-pair:not(:has(.wq-opt:nth-child(1) :checked)) .wq-whys > .wq-why:nth-child(1), .wq-pair:not(:has(.wq-opt:nth-child(2) :checked)) .wq-whys > .wq-why:nth-child(2), .wq-pair:not(:has(.wq-opt:nth-child(3) :checked)) .wq-whys > .wq-why:nth-child(3), .wq-pair:not(:has(.wq-opt:nth-child(4) :checked)) .wq-whys > .wq-why:nth-child(4), .wq-pair:not(:has(.wq-opt:nth-child(5) :checked)) .wq-whys > .wq-why:nth-child(5) { display: none; }
+.wq-none { align-self: start; padding: 18px 20px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
+.wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
+.wq .ny__acts { margin-top: 16px; }
+.wq-steps { scroll-margin-block: 12px; }
+.wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
+.wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
+@media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

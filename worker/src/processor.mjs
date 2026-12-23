@@ -3888,9 +3888,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// question takes no draft). Null where no verified file was handed over.
 				let askedOptions = null;
 				let handoffRequest = null;
+				// Issue #1566: whether it asked its questions as a set, which takes no draft as a choice question takes none (each question
+				// is a pick of a person's), and whether they are several, so its fixed comment says how one reply answers them all.
+				let askedQuestions = false;
+				let askedSet = false;
 				if (job.awaitInput === true && deps.questionRuntime) {
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
+					askedQuestions = Array.isArray(handoff?.ask?.request?.questions);
+					askedSet = askedQuestions && handoff.ask.request.questions.length > 1;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
 					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
@@ -3910,7 +3916,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
 				if (freshAsked && questionFacts?.question) {
 					await Promise.resolve().then(releaseParkedWindow).catch(() => {});
-					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved }));
+					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet }));
 				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,
 				// then the comment. Every step closes a gap the one before it leaves open:
@@ -3937,7 +3943,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const council = asked && !asksTodo && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
-					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
+					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
 				}
 				// `taken` "other": a reply that got in between the release and the take already is the resumed job, so the
 				// comment says the run continues there too, never "Reply here" (review round 2).
@@ -3945,7 +3951,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// again by a run that asks for the same.
 				if (parked && asksTodo) {
 					if (questionFacts?.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
-				} else if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target));
+				} else if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });

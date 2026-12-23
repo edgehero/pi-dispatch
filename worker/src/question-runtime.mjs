@@ -45,6 +45,7 @@ import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
+import { questionSetText } from "./request-contract.mjs";
 import { scrubModelText, scrubRequest } from "./request-fields.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "./roadmap-drive-start.mjs";
 import { isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
@@ -362,6 +363,9 @@ export function readQuestionHandoff({ dir, digest, redact = (text) => text, forg
 	// secret's mark made it too long) shows its key instead: the key is what binds, and it is never a secret's text.
 	if (Array.isArray(ask.choices)) ask.choices = ask.choices.map((choice) => ({ key: choice.key, label: questionChoiceLabel(scrubModelText(choice.label, redact)) ?? choice.key }));
 	if (ask.request !== undefined) ask.request = scrubRequest(ask.request, { redact, forge, kind: "question" });
+	// Issue #1566: a set's own text is written from its cleaned questions, never taken as the file had it, so what a next run, the
+	// forge and an older console read of it is what a person was shown.
+	if (Array.isArray(ask.request?.questions)) ask.question = questionSetText(ask.request.questions);
 	return { ask, withdraw: parsed.withdraw };
 }
 

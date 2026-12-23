@@ -1110,6 +1110,9 @@ export function switchHtml({ action = null, hidden = [], on, label }) {
   return html`<form class="act" data-action="${action}" data-at-once autocomplete="off">${hidden.map(hiddenOf)}<button class="${cls}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${label}"></button></form>`;
 }
 
+/** Hidden fields, `[name, value, type?]` each, for a form a part of the console draws itself (`question-set-part.mjs`). */
+export const hiddenFields = (list) => html`${list.map(hiddenOf)}`;
+
 /** One hidden field of an `actForm`: `[name, value, type]` or `{ name, value, type }`, each held to its rule. */
 function hiddenOf(f) {
   const [name, value, type = null] = Array.isArray(f) ? f : f !== null && typeof f === "object" ? [f.name, f.value, f.type ?? null] : [];

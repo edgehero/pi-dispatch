@@ -2078,6 +2078,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-22 (#1566), clause (l), a set of questions.** Its names, questions, texts, details, images, choices and which one pi
+  suggests, and every answer given, are an OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `set` and in
+  `pi-dispatch chat` beside the pages. A viewer and an agent's token read how many questions it holds and nothing of them; the fleet
+  chat's load of an operator's page holds no image name or caption of one, as of any request (`admin/test/console-question-set.test.mjs`).
 - **AMENDED 2026-12-15 (#1470), clause (l), a To do.** Its text, steps, reason for its day, cost, links, effects, the person it is for,
   every hold's note, and what a person reported (the reference, the date, the note) and who ticked, held or reported it are an
   OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `todo` and in `pi-dispatch chat` alone beside the pages. A viewer and
@@ -3094,6 +3098,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
+  `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
+  the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
+  on no task). There the questions stand across the top, each with its name and what it was answered with, and Submit last with how many
+  have an answer. One shows at a time: its words, images and folded details, its choices with pi's own marked, and beside them, under
+  them at 390 px, what the picked one alone means. **Use this answer**, or Enter on a choice, keeps the answer and moves the focus to the next
+  open question's heading, with the questions across the top and that heading in the window at every width, clear of a phone's tab bar; **Take pi's suggestions** keeps pi's for each one still open and goes to Submit, which lists every answer with
+  Change. A picked suggestion shall not count before a person uses it: the button that sends says how many answers there are and sends
+  nothing until every question has one, or one asks pi something first. An update of the panel shall wait while a set is half answered; a
+  reload drops what was given, which is said nowhere else to have been kept. Without JavaScript the questions, their choices and what each
+  means read one after another, and nothing can be sent. One question alone has no tabs. A viewer reads the count
+  (`admin/test/console-question-set.test.mjs`, the panel goldens `task-set*`, `tasks-set*` and `needs-set*`,
+  `.github/scripts/console-tasks-browser.mjs` in Chrome at 1440, 1280 and 390).
 - **AMENDED 2026-12-15 (#1470), a To do is done with in the browser.** It is one item in three sizes, from one module
   (`admin/src/console/todo-part.mjs`), with a mark of its own ("Yours to do"), and no page draws a form that takes words for its answer.
   - **What it says**: to an operator its words, quoted; its steps with who ticked each and when; the day it is needed by and why;
@@ -5885,6 +5902,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-22 (#1566), a set of questions is answered once.** `parked-answer` and `question-answer` take `answers`, a list of
+  `{ key, choice }`, `{ key, words }` or `{ key, ask }`, at most one a question, alone: beside a text, a choice, a decision or a draft it is
+  refused (`SET_ALONE`), and so is an answer to a question the record does not hold now, one question answered twice and one with no answer
+  where nothing is asked back. The preview quotes the questions without their choices and shows the one text whole; its title says "Answer
+  all 3 questions on api#131" or "Ask pi something first on api#131", and the latter that pi asks again what is still open. One Confirm, one
+  audit row, one job, one way back (`REQ-ANSWER-WITHDRAW`). `text` alone still answers a set, as a comment does. A resident's question
+  takes no `answers` (`admin/test/console-question-set.test.mjs`).
 - **AMENDED 2026-12-15 (#1470), what a person does about a To do.** Four actions, each a person's alone, with a preview and a
   Confirm, audited with the record's id and no word of the To do: `todo-report` (fields `questionId`, `generation`, `outcome`, `reference`,
   `date`, `note`), paid, since it starts the asking trigger's run, whose reserve the preview says with what pi asked to have
@@ -10606,6 +10630,13 @@ mode such a park differs in three things: it sets no forge label, it holds no re
 comment on its issue is ever its answer, so the key's `parked` mark says that a To do waits and `not-parked` refuses a
 phrase-free reply.
 
+**Extension (#1566, AMENDED 2026-12-22):** a run asks everything it needs to know in one park (`REQ-QUESTION-LIFECYCLE`, "A set
+of questions"). Where its worker also writes `PI_REQUEST_QUESTIONS`, `await_human_input` takes `questions` with options
+`free-text` (`INT-REQUEST-FIELDS-CONTRACT`), and its words tell the agent to find everything that needs a person first, to ask it
+all in this one call and to keep nothing for later. An older worker never writes the flag, so its runner offers the tool as it
+was. A set is one park, one reply and one next run: the marker, the label, the caps and the resume are UNCHANGED, checked. The
+fixed comment of a run that asked more than one question also says how one reply answers them all (`QUESTION_SET_COMMENT`).
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -10722,6 +10753,25 @@ phrase-free reply.
   comment on the forge always could (`parked-answer` with `text` and no `choice`); a fresh-mode choice question takes one of
   its choices alone, its record holding nothing else. A choice question's
   record is version 2, so an older console skips it rather than failing its whole read.
+- **A set of questions (AMENDED 2026-12-22, issue #1566)**: with options `free-text`, in either mode, one ask may hold `questions`, 1
+  to 5 that a person answers together, so that a run which needs three decisions costs one wait and one next run, not three. Each has
+  a `key`, a `name` and the question in one line, and may have a text, details with images, up to 4 choices (what tells each from the
+  others, why a person would take it, what pi does next, what to do if it is wrong) and the one pi would take (`suggested`).
+  - **One record, one answer.** A set is one question of its item, flow and key in every count, cap, sweep and status. Its private
+    text is written from its cleaned questions by the worker (`questionSetText`), never taken from the agent, so a forge reader, the next
+    run and a console of an earlier release read what a person was shown. Its answer is one text (`setAnswerOf`), judged against the
+    questions the generation named holds now, each by number, name, and its choice's label and key or the person's own words
+    (`SET_WORDS_MAX`, 1,400 characters each, inside an answer's 8 KiB).
+  - **A suggestion shall never be an answer.** A question nobody answered is refused by its number and name, whatever pi suggested, in
+    the console, in `pi-dispatch chat` and in both planners.
+  - **A question back** (`ask`) takes the place of an answer. What is sent then says what is decided already and which questions, by key,
+    to ask again under the same key, with what was asked answered. It costs one more run and the preview says so. A set asked again says
+    on its task how many sets were asked, so that rounds are seen.
+  - **On a forge** one comment answers it as any free-text question, read by the agent: nothing there checks that every question has an
+    answer, and no page says it does.
+  - **Who decides it**: a person. No answer rule drafts for a set (`REQ-PARKED-ANSWERER`), no council votes on one, as on no question in
+    words (`REQ-PROJECT-COUNCIL`), and the fleet chat drafts no card for one. A vote on each question by itself, which #1566 names, is not
+    built. An always-on automation asks one question at a time.
 - **A To do (AMENDED 2026-12-15, issue #1470)**: the cue `action` with options `todo`, in either mode, asks a person to do
   something outside pi-dispatch that pi cannot: buy, book, sign, be there. Only the question's text is required. It may carry
   `todo`: up to 8 `steps`, `neededBy` (a day and why), `outsideCost` (an amount, a currency and what it is, always pi's estimate), what
@@ -10903,7 +10953,12 @@ phrase-free reply.
   identity and its live fields (`worker/test/question-runtime.test.mjs`); the window (`worker/test/question-enqueue.test.mjs`); a comment that settles none and the two comments
   (`worker/test/processor-question.test.mjs`, `worker/test/held-replies.test.mjs`); a new cue without a version rule fails
   (`worker/test/store-versions-files.test.mjs`); what every page, count and role reads, and the planners
-  (`admin/test/console-todo.test.mjs`, `admin/test/console-actions.test.mjs`).
+  (`admin/test/console-todo.test.mjs`, `admin/test/console-actions.test.mjs`). Issue #1566: the tool unchanged without
+  `PI_REQUEST_QUESTIONS`, its words, its bounds in one refusal and a `question` beside a set refused with it
+  (`image/runner/test/request-fields.test.mjs`, `image/runner/test/await-input.test.mjs`); a set's bounds, wire form, counts and text
+  (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
+  bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
+  either mode, with no draft (`worker/test/processor-question.test.mjs`).
 
 ## REQ-ANSWER-WITHDRAW
 
@@ -10952,7 +11007,11 @@ phrase-free reply.
   (`REQ-QUESTION-LIFECYCLE`) asks a person to pick one of its named choices, which no draft answers. The worker records
   the pass `choice-question` at the park, before any forge identity read, job or reserve, under a `classify` rule and a
   `draft` rule alike, and starts no draft job; a fresh-mode choice question starts none already. Its row in Needs you
-  and its task name the pass ("it asks a person to pick one of its named choices").
+  and its task name the pass ("it asks a person to choose").
+
+- **A set of questions takes no draft (AMENDED 2026-12-22, #1566)**: a park whose ask holds `questions` is passed over as a
+  choice question is, with the same pass and before the same reads, since a person decides each of them
+  (`worker/test/processor-question.test.mjs`).
 
 - **A To do takes no draft (AMENDED 2026-12-15, #1470)**: a park whose ask is a To do (`REQ-QUESTION-LIFECYCLE`) waits for a person's
   report, which no draft gives, so no draft job starts and nothing is recorded of one, in either mode.
@@ -11495,6 +11554,11 @@ phrase-free reply.
 
 ## REQ-TERMINAL-CHAT
 
+- **AMENDED 2026-12-22 (#1566), a set of questions.** A run whose open question is a set shall show its questions by number, their
+  choices by key, pi's suggestion and what was answered so far, from `/api/run`'s `set`, in either mode, and take commands alone:
+  `/pick`, `/say`, `/ask`, `/take`, `/clear` and `/send` (`SET_COMMANDS`, `parseSetInput`). Only `/send` reaches the console, as the same
+  `answers` its page sends, with the same preview and `y`; plain words are refused, since they name no question
+  (`worker/test/chat-view.test.mjs`, `worker/test/question-set.test.mjs`).
 - **AMENDED 2026-12-15 (#1470), a To do.** A run whose To do is open shall open the reply view in either mode, and for as long as
   the To do is open, also once the run's record, job and transcript are gone (`/api/run` then answers from the question store's
   open ones). The view shows the To do's words from the run API (an operator's) and takes commands alone, each one console action
@@ -14405,7 +14469,8 @@ says so in its own words.
   done and a note in `text`, `cannot` with what stops them in `text`, or `ordered` or `remind` with the `day` it asks again and a
   one line note. The card is then a `todo-report` or a `todo-hold`, within the planner's own bounds, so no card is drawn that its
   preview can only refuse, and it says that it is kept as the person's word. The chat is told to ask for what is missing and never to guess that a thing was done, and while a report of
-  the To do is in line it drafts no other. It
+  the To do is in line it drafts no other. AMENDED 2026-12-22 (#1566): a set of questions gets no card; the chat names the page of its
+  task and the terminal's command, where each choice stands with what it does. It
   keeps the card, once per tool call, with the exact body it binds and that body's digest (`chat:card:*`), and answers a
   proposal with the card's words. Nothing is sent until the person presses Review on the card and confirms the
   console's own preview in their own session: that preview is opened only with the card's ask (`chat=<conv>&card=<call>`)
@@ -15701,3 +15766,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Projects > Lists from its card": the WorkLists card's panels in its order (the board, every list, what changed, who may move its items), the list management of the old Lists tab folded in them, the head and crumbs, every list's lanes read for the table and not for the fleet chat. The bullet of 2026-12-08 stands for what the page holds. **`REQ-ROADMAPS` AMENDED**, "Acceptance (a list kept from its projects' jobs and residents)": the switch is said under Who may move its items, where About this list said it, and its box names always-on automations, as the one layout names residents; "Acceptance (central lists)" stands. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (the same list actions, the board's moves at once with an Undo), `REQ-CONSOLE-SECURITY` (the goals an operator's, no name or goals in an agent's copy, no control for a viewer or a read-only console), `REQ-FLEET-CHAT` (its read of the lists is as it was). |
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the roadmap pages done": the five roadmap pages each from its Work card, and the nine old cards, their ledgers and the old pages' stylesheet gone; every address the pages had before #1556, with the queries they took then, still opening its page at that address, a sign-in's next returning there; a link to an old panel by its anchor landing on the panel that took its part, swapped in place by the page's script (`OLD_PANEL_ANCHORS`). The row C and row F bullets' notes that their old cards stay in `design/legacy` say they were deleted. Every other entry UNCHANGED, checked, `REQ-ROADMAPS` (its dated bullets of the browser's chart stand as their record, corrected by row F's), `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-FLEET-CHAT` among them. |
 | 2026-12-22 | **`REQ-LOCAL-JOB-VISIBILITY` and `REQ-RESURRECTABLE-SANDBOX` AMENDED** for confirmed retries, explicit denials and recoverable attempts. Pauses and spending limits UNCHANGED, checked. |
+| 2026-12-22 (#1566, a set of questions) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a run asks everything it needs in one park, `questions` under `PI_REQUEST_QUESTIONS`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet "A set of questions": one record, one answer as one text, a suggestion never an answer, a question back, who decides it, and that a council's vote on each question is not built. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY` (l), `REQ-TERMINAL-CHAT`, `REQ-FLEET-CHAT` and `REQ-PARKED-ANSWERER` AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-ANSWER-WITHDRAW` (a set's answer is one job), `REQ-PROJECT-COUNCIL` (no question in words is voted on), `REQ-APPROVAL-GATES` (an approval holds no set), `REQ-RESIDENT-SERVICES` (a page asks one question). |

@@ -510,6 +510,52 @@ test("issue #1470: a report whose run did not start is shown with why, and /agai
 	}
 });
 
+test("issue #1566: an open set is answered one question at a time in the terminal and sent as one answer, in either mode", async () => {
+	const QID = "c".repeat(64);
+	const set = [
+		{ key: "limit", name: "Limit", question: "Who does the limit count for?", text: "The issue names both.", choices: [{ key: "per-key", label: "Per API key", effect: "I count by key." }, { key: "per-account", label: "Per account", note: "All keys share one" }], suggested: "per-key" },
+		{ key: "old-keys", name: "Old keys", question: "What happens to old keys?", choices: [{ key: "keep", label: "Keep them" }, { key: "end", label: "End them" }], suggested: "keep" },
+		{ key: "start", name: "Start", question: "When may it start?" },
+	];
+	for (const mode of ["resume", "fresh"]) {
+		const acts = [];
+		const refused = { refusal: "question 3 (Start) has no answer yet; nothing was queued" };
+		const client = fakeClient({ act: async (name, body, { confirm }) => { if (body.answers.length < 3) return refused; if (!(await confirm())) return { declined: true }; acts.push([name, body]); return { ok: true, result: { jobIds: ["gh-console-1"] } }; } });
+		let screen;
+		const terminal = new FakeTerminal(200, 60);
+		const info = { run: { jobId: "j1" }, state: "finished", mode: "reply", question: { id: QID, mode, state: "open", options: "free-text", generation: 2, cue: "decision" }, set };
+		const view = runReplyView({ proc: fakeProc(), client, info, who: { role: "operator" }, question: { question: "the transcript's last words" }, pi, terminal, theme: plain, onScreen: (s) => (screen = s) });
+		const text = () => drawn(screen, 200).join("\n");
+		for (const said of [/the run asked 3 questions/, /1\. Limit: Who does the limit count for\?/, /The issue names both\./, /per-key: Per API key \(pi suggests\)\. I count by key\./, /per-account: Per account\. All keys share one/, /3\. Start: When may it start\?/, /\/pick 1 per-key/]) assert.match(text(), said);
+		assert.doesNotMatch(text(), /the transcript's last words/, "the set stands for the question");
+		const send = async (typed) => { screen.editor.setText(typed); terminal.type("\r"); await tick(); };
+		for (const [typed, refusal] of [["yes to all", /answered with commands/], ["/pick 4 x", /a question's number, 1 to 3/], ["/pick 1 keep", /takes one of per-key, per-account/], ["/pick 3 today", /has no choices: answer it with \/say 3/], ["/say 3", /takes your words after it/], ["/clear 1 now", /one question's number and nothing else/], ["/take all", /takes nothing/]]) {
+			await send(typed);
+			assert.match(text(), refusal, typed);
+			screen.editor.setText("");
+		}
+		await send("/pick 1 per-account");
+		assert.match(text(), /your answer: Per account \(per-account\)/);
+		assert.match(text(), /2 of 3 still open/);
+		await send("/take");
+		assert.match(text(), /your answer: Keep them \(keep\)/, "a suggestion is taken only when it is asked for");
+		assert.match(text(), /your answer: Per account/, "and never over an answer");
+		await send("/send");
+		assert.match(text(), /question 3 \(Start\) has no answer yet/, "the planner's own refusal");
+		screen.editor.setText("");
+		await send("/ask 3 What changes?");
+		await send("/clear 3");
+		await send("/say 3 After the release");
+		assert.match(text(), /Every question has an answer: \/send previews them all/);
+		assert.deepEqual(acts, [], "nothing is asked of the console before /send");
+		await send("/send");
+		terminal.type("y");
+		assert.equal((await view).answered, true);
+		const answers = [{ key: "limit", choice: "per-account" }, { key: "old-keys", choice: "keep" }, { key: "start", words: "After the release" }];
+		assert.deepEqual(acts, [mode === "fresh" ? ["question-answer", { questionId: QID, generation: 2, answers }] : ["parked-answer", { jobId: "j1", answers }]], mode);
+	}
+});
+
 test("questionOf: a viewer or a missing transcript points at the forge; an operator gets the last assistant entry", async () => {
 	const info = { run: { jobId: "j1" }, forgeLink: "https://github.com/o/r/issues/7", transcript: { exists: true } };
 	assert.deepEqual(await questionOf({ client: fakeClient(), info, who: { role: "viewer" } }), { pointer: "The question is on https://github.com/o/r/issues/7" });

@@ -1702,10 +1702,12 @@ export const findingsLoad = imagesLoad;
  */
 function withoutImages(texts) {
   return Object.fromEntries(Object.entries(texts).map(([id, value]) => {
-    if (!Array.isArray(value?.request?.details)) return [id, value];
-    const { imagesHost: _h, details, ...request } = value.request;
+    if (!Array.isArray(value?.request?.details) && !Array.isArray(value?.request?.questions)) return [id, value];
+    const { imagesHost: _h, ...request } = value.request;
     const heldOf = (images) => images.filter((image) => image?.held !== undefined).length;
-    return [id, { ...value, request: { ...request, details: details.map(({ images, ...d }) => ({ ...d, ...(Array.isArray(images) ? { imageCount: images.length - heldOf(images), heldCount: heldOf(images) } : {}) })) } }];
+    // Issue #1566: a set's images stand in the details of each of its questions, so those are counted and dropped alike.
+    const counted = (holder) => (Array.isArray(holder.details) ? { ...holder, details: holder.details.map(({ images, ...d }) => ({ ...d, ...(Array.isArray(images) ? { imageCount: images.length - heldOf(images), heldCount: heldOf(images) } : {}) })) } : holder);
+    return [id, { ...value, request: { ...counted(request), ...(Array.isArray(request.questions) ? { questions: request.questions.map(counted) } : {}) } }];
   }));
 }
 

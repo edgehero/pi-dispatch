@@ -5,7 +5,8 @@ import { queueKey } from "../src/bullmq-internals.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { questionContinuationJobId } from "../src/question-runtime.mjs";
 import { hostQueueName } from "../src/queue.mjs";
-import { REQUEST_EFFECT_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
+import { REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
+import { parseSetInput, SET_COMMANDS, setAnswerOf } from "../src/question-set.mjs";
 import { parseTodoInput, TODO_COMMANDS, TODO_HOLD_MAX_MS } from "../src/question-todo.mjs";
 import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 
@@ -139,4 +140,41 @@ test("issue #1470: the commands on the chat page and on its screen are the ones 
 	assert.deepEqual([...new Set(rows.flatMap((row) => named(row.join(" "))))].sort(), taken, "docs/chat.md");
 	assert.deepEqual([...new Set(named(TODO_COMMANDS.join(" ")))].sort(), taken, "the screen");
 	for (const name of taken) assert.doesNotMatch(parseTodoInput(`/${name}`, todo).refusal ?? "", /reported with a command/, `/${name} is one`);
+});
+
+test("issue #1566: a set's fields and bounds on the page are the contract's, and its example is an answer as it is written", () => {
+	const rows = new Map(tableUnder(page, "## A set of questions").map(([field, what, bounds]) => [field.replaceAll("`", ""), `${what} ${bounds}`]));
+	assert.deepEqual([...rows.keys()].sort(), [...REQUEST_QUESTION_KEYS].sort());
+	const says = {
+		key: ["24 at most"],
+		name: [`at most ${REQUEST_QUESTION_NAME_MAX} characters`],
+		question: [`at most ${REQUEST_QUESTION_LINE_MAX}`],
+		text: [`at most ${REQUEST_QUESTION_TEXT_MAX}`],
+		details: [`up to ${REQUEST_SET_DETAILS_MAX}`, `at most ${REQUEST_SET_DETAIL_BODY_MAX.toLocaleString("en-US")}`],
+		choices: [`up to ${REQUEST_SET_CHOICES_MAX}`, ...REQUEST_SET_CHOICE_KEYS.map((key) => `\`${key}\``), ...[["label", REQUEST_CHOICE_LABEL_MAX], ["note", REQUEST_NOTE_MAX], ["why", REQUEST_CHOICE_WHY_MAX], ["effect", REQUEST_EFFECT_MAX], ["undo", REQUEST_UNDO_MAX]].map(([key, max]) => `\`${key}\` at most ${max}`)],
+		suggested: ["one of this question's choices"],
+	};
+	for (const [field, text] of rows) for (const part of says[field]) assert.ok(text.includes(part), `${field}: ${part}`);
+	assert.match(page, new RegExp(`a set\\]\\(#a-set-of-questions\\) of 1 to ${REQUEST_QUESTIONS_MAX} questions`));
+	assert.match(page, new RegExp(`A set holds at most ${REQUEST_IMAGES_MAX} images in all`));
+	const section = page.slice(page.indexOf("## A set of questions"), page.indexOf("## A To do"));
+	const shown = /```text\n([\s\S]*?)\n```/.exec(section)[1];
+	const set = [
+		{ key: "limit", name: "Limit", question: "What does it count?", choices: [{ key: "per-key", label: "Per API key" }] },
+		{ key: "at-limit", name: "At the limit", question: "What happens?", choices: [{ key: "refuse", label: "Refuse and say when" }] },
+		{ key: "start", name: "Start", question: "When?" },
+	];
+	assert.equal(setAnswerOf(set, [{ key: "limit", choice: "per-key" }, { key: "at-limit", choice: "refuse" }, { key: "start", words: "On 1 February, so billing can tell the customers first." }]).text, shown);
+});
+
+test("issue #1566: the commands of a set on the chat page and on its screen are the ones it takes, each typed as the page shows it", () => {
+	const chat = readFileSync(new URL("../../docs/chat.md", import.meta.url), "utf8");
+	const set = [{ key: "limit", name: "Limit", question: "?", choices: [{ key: "per-key", label: "Per API key" }], suggested: "per-key" }, { key: "at-limit", name: "At the limit", question: "?" }, { key: "start", name: "Start", question: "?" }];
+	const named = (text) => [...text.matchAll(/(?<![\w`/])`?\/([a-z]+)/g)].map((m) => m[1]);
+	const rows = tableUnder(chat, "### A set of questions");
+	for (const [typed] of rows) assert.equal(parseSetInput(typed.replaceAll("`", ""), set, {}).refusal, undefined, typed);
+	const taken = ["ask", "clear", "pick", "say", "send", "take"];
+	for (const name of taken) assert.doesNotMatch(parseSetInput(`/${name}`, set, {}).refusal ?? "", /answered with commands/, `/${name} is one`);
+	assert.deepEqual([...new Set(rows.flatMap((row) => named(row[0])))].sort(), taken, "docs/chat.md");
+	assert.deepEqual([...new Set(named(SET_COMMANDS.join(" ")))].sort(), taken, "the screen");
 });

@@ -34,6 +34,7 @@ import { ARTIFACT_IMAGE_TYPES, artifactSizeText } from "@edgehero/pi-dispatch/ar
 import { artifactFileHref } from "../artifact-links.mjs";
 import { councilHas } from "../council-view.mjs";
 import { isTodo, todoHeld, todoPriority } from "@edgehero/pi-dispatch/question-todo";
+import { requestDetailsOf as everyDetailOf } from "@edgehero/pi-dispatch/request-contract";
 import { waitingSinceOf } from "../work-view.mjs";
 import { html, linesOf, quotedLinesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -237,7 +238,8 @@ export function needsYouImageRuns(snapshot, texts) {
   for (const p of Array.isArray(snapshot?.parked) ? snapshot.parked : []) {
     const id = p?.reason === "awaiting-approval" ? p.approval?.requestId : p?.question?.id;
     const request = texts !== null && typeof texts === "object" && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id]?.request : null;
-    const shows = (Array.isArray(request?.details) ? request.details : []).some((d) => Array.isArray(d?.images) && d.images.some(shownImage));
+    // Issue #1566: a set's images stand in the details of its questions.
+    const shows = everyDetailOf(request).some((d) => Array.isArray(d?.images) && d.images.some(shownImage));
     if (shows && typeof p.jobId === "string" && !out.some((r) => r.runId === p.jobId)) out.push({ runId: p.jobId, host: typeof request.imagesHost === "string" ? request.imagesHost : null });
   }
   return out;
@@ -377,7 +379,7 @@ const detailSub = (d, by = "the agent") => `${by}${imagesIn(d) > 0 ? ` · ${imag
  * why. The caption is the figure's, so a screen reader hears it once: the picture has no text of its own beside it, and the
  * link's name says what it opens and where.
  */
-function figuresHtml(list, run) {
+export function figuresHtml(list, run) {
   if (!Array.isArray(list) || list.length === 0) return null;
   return html`<div class="ny__figs">${list.map((i) => i.href === undefined
     ? html`<figure class="ny__fig"><figcaption>${i.caption}<span>${i.file}</span></figcaption><p class="ny__s">${ui.icon(i.gone === true ? "info" : "attention", { size: "sm" })}${i.why}</p></figure>`
