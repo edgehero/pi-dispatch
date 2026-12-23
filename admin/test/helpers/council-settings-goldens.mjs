@@ -64,7 +64,7 @@ export const countsOf = async (store, council, { texts = false, held = null } = 
 /** The deployment's automations: one that the council looks at, and one that leaves it out. */
 export const COUNCIL_TRIGGERS = (() => {
   const path = join(tempDir("council-goldens-"), "triggers.json");
-  writeFileSync(path, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true, maxCostUsd: "2.00" } }, { on: { type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "Update the docs", council: false } }] }));
+  writeFileSync(path, JSON.stringify({ version: 13, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", awaitInput: true, maxCostUsd: "2.00" } }, { on: { type: "cron", id: "docs-nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/docs", flow: "docs", task: "Update the docs", council: false } }, ...["github", "gitlab"].map((kind) => ({ on: { type: "comment", phrase: "@pi" }, run: { kind, flow: "fix", maxCostUsd: "2.00" } }))] }));
   return path;
 })();
 

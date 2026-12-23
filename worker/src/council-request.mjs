@@ -39,7 +39,8 @@ const neverOf = (kind, record) => (kind === "approval" ? (COUNCIL_NEVER.includes
 
 /**
  * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a To do
- * (issue #1470: only a person can do it, so there is nothing to vote on), a resident's question, or one whose choices could not be voted on by key. `generation` is an approval's 0.
+ * (issue #1470: only a person can do it, so there is nothing to vote on), a set of questions (issue #1566: one answer of several, which no vote on one
+ * choice speaks for, whatever its record calls it), a resident's question, or one whose choices could not be voted on by key. `generation` is an approval's 0.
  *
  *   `{ kind, id, generation, runId, item, source, gate, raiseMicros, choices: [{ key, label, effect }], ask, fields, at, images, pointersHeld,
  *      never?, oddChoices? }`
@@ -67,7 +68,7 @@ export function councilRequestOf(kind, record) {
 		choices = [...own(raiseMicros), ...(approvalChoicesOf(record) ?? []).map((c) => ({ key: c.key, label: c.label, effect: c.effect ?? null }))];
 		ask = record.summary ?? "";
 	} else {
-		if (record.mode === QUESTION_PAGE_MODE || isTodo(record)) return null;
+		if (record.mode === QUESTION_PAGE_MODE || isTodo(record) || record.request?.questions !== undefined) return null;
 		if (record.options === "approve-decline") choices = own(null);
 		else if (record.options === "choice") choices = (record.choices ?? []).map((c) => ({ key: c.key, label: c.label, effect: given.effects?.[c.key] ?? null }));
 		else return null;

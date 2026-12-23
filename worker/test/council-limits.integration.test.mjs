@@ -15,6 +15,7 @@ import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
 import { makeCouncilStop } from "../src/council-overrule.mjs";
 import { questionKeys } from "../src/question-record.mjs";
+import { questionSetText } from "../src/request-contract.mjs";
 import { makeQuestionRuntime } from "../src/question-runtime.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { entriesAsWritten, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
@@ -653,6 +654,26 @@ test("what is always a person's is never settled, whatever a deciding council vo
 		late.beforeRead = () => about(late, word);
 		await late.decide();
 		assert.deepEqual([await late.by(), late.runs.size, (await late.record()).outcomes], [null, 0, ["would-settle"]], `${word}, between the votes and the settle`);
+	}
+});
+
+test("a set of questions is a person's whole: no deciding council is asked about one, and a question that holds one by the time it is settled stays open (issues #1241, #1566)", { skip }, async () => {
+	const questions = [{ key: "limit", name: "Limit", question: "Per API key, or per account?", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], suggested: "per-key" }, { key: "start", name: "Start", question: "When does it start?" }];
+	const w = await decideWorld("question");
+	const before = await redis.keys(`${w.prefix}r:*`);
+	const got = await w.questions.publish({ kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", key: "export", cue: "decision", options: "free-text", mode: "fresh", runId: `gh-set-${more}`, at: NOW - 5000, text: questionSetText(questions), request: { questions }, triggerIndex: 2, configDigest: hex("trigger"), continueJob: { kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-9", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs" });
+	assert.equal(got.ok, true, JSON.stringify(got));
+	assert.deepEqual((await w.questions.read(got.record.id)).record.request.questions, questions, "stored as a set");
+	w.id = got.record.id;
+	assert.equal(await w.ask(), null);
+	assert.deepEqual([await redis.keys(`${w.prefix}r:*`), w.jobs.size, w.runs.size, w.comments, await w.by()], [before, 0, 0, [], null], "no record, no job, no vote, no run and no comment");
+	// Whatever such a record calls itself, no vote on one choice settles it: not one that turned into a set while the members voted, nor at the write itself.
+	for (const moment of ["beforeRead", "beforeWrite"]) {
+		const late = await decideWorld("question");
+		const key = `${late.prefix}q:${late.id}`;
+		late[moment] = async () => { const raw = JSON.parse(await redis.get(key)); await redis.set(key, JSON.stringify({ ...raw, request: { ...raw.request, questions } })); };
+		await late.decide();
+		assert.deepEqual([await late.by(), late.runs.size, late.comments], [null, 0, []], moment);
 	}
 });
 

@@ -475,7 +475,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
     counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),
-    ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council ? { why: NEED_WHY["question-fresh"] } : {}),
+    ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council && !(p.request?.questions > 0) ? { why: NEED_WHY["question-fresh"] } : {}),
     detail: operator && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };
   if (operator) {

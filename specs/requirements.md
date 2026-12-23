@@ -11122,7 +11122,9 @@ fixed comment of a run that asked more than one question also says how one reply
   project without one behaves as it did: no job and no key. The worker's sweep reads its two indexes each minute, empty where
   no project has or had a council.
 - **What it is asked about**: an approval, or a question of either mode with named choices (`approve-decline`, `choice`). Not a
-  free text question, not a resident's, and not one with a choice keyed `person`, the members' own word for "ask a person".
+  free text question, not a resident's, and not one with a choice keyed `person`, the members' own word for "ask a person". Not a set of questions (#1566) either: it is one
+  answer of several, and a vote is on one choice, so a request that holds `questions` is no council's whatever options its record names (`councilRequestOf`), and one that turns
+  into a set while the members vote is not settled. Its task's page and the preview of Let the council decide say so.
 - **What it knows.** The request whole; `AGENTS.md`, `README.md` and the project's reviewed standing answers for that
   repository; the issue or pull request as the asking run was given it, with the comments that were there when the agent asked;
   the operator's notes, whole; and what the project's people chose before, requests of the same class or on the same gate first.

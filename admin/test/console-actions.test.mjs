@@ -11848,7 +11848,7 @@ test("issue #1241: switching an automation off says which council may still sett
     const done = await c.confirm("trigger-off", p.ticket);
     assert.equal(done.status, 200, done.text);
     const line = "A question or a raise it left open may still be settled by web's council, and its run goes on: Back to shadow on the project's Settings stops that";
-    return [p.summary.includes(line), text(String(doneBannerHtml(done.json().change))).includes(line)];
+    return [p.summary.join("\n"), text(String(doneBannerHtml(done.json().change)))].map((told) => (told.includes(line) ? true : /still be settled/.test(told) ? "in other words" : false));
   };
   const text = (html) => html.replace(/<[^>]+>/g, "").replace(/&#39;/g, "'");
   assert.deepEqual([await said(), await said({ mode: "shadow" }), await said({ run: {} }), await said({ run: { awaitInput: true, council: false } }), await said({ run: { resume: true, gates: ["budget-raise"], gateBudgetRaiseUsd: 5, maxCostUsd: 2 } })], [[true, true], [false, false], [false, false], [false, false], [true, true]]);
@@ -11893,7 +11893,7 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
     "When all 2 members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked",
     "At most 3 requests on one issue in 35 days, and 10 of web in 24 hours. The rest come to you",
     "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
-    "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
+    "Never: security, money over a limit, a question in words or a set of questions, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
     "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after",
     'A plain "no" on the issue counts for nothing',
     "At 8 of its newest 10 or fewer it is back in shadow by itself",
@@ -11907,6 +11907,10 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
   const deaf = await decideDeployment({ comment: "gitlab" });
   const quiet = (await (await start({ paths: deaf.d.paths, a: deaf.d.a, env: deaf.d.a.env })).act("council-decide-on", { project: "web" })).json().summary;
   assert.deepEqual(quiet.slice(5, 7), ["Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works", "No comment trigger hears a reply on its issues, so the console and pi-dispatch cancel are how you stop that run"]);
+  // A project over two forges of which one has such a trigger, and a triggers file nobody can read.
+  const { repliesHere } = await import("../src/council-door.mjs");
+  const here = (members, triggersPath = w.d.paths.triggersPath) => repliesHere({ triggersPath, fs: nodeFs, members });
+  assert.deepEqual([here(["github:acme/web"]), here(["github:acme/web", "gitlab:acme/ui"]), here(["gitlab:acme/ui"]), here(["github:acme/web"], "/nowhere/triggers.json")], ["all", "some", "none", null]);
   assert.deepEqual([w.mode(), await w.held()], ["shadow", null], "a preview writes nothing");
   const done = await c.confirm("council-decide-on", got.ticket);
   assert.equal(done.status, 200, done.text);

@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ANSWERS, ANSWER_TEXT, ASKS_BACK, QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
 import { Event, runConsoleScript, shown } from "./helpers/script-dom.mjs";
+import { TASK_DRAW } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // A set of questions (issue #1566, the WorkQuestions card): what its form posts, that a suggestion counts only once a person
@@ -176,6 +177,12 @@ test("the steps of an answer say that nobody looks at a set first, to each role 
   assert.match(asked, /In the same session, from where it stopped/);
   assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Nobody looks first[^]*A new run starts/);
   assert.match(await steps("task-set.viewer"), /A person answers Each question with a choice or their own words, all in one go, or a question back\. An operator previews it/);
+});
+
+test("Why you says on the request itself that a set is a person's whole, in either mode, and a question with named choices does not (issues #1241, #1566)", async () => {
+  const why = "a set of questions is a person's to answer: no council votes on one, and no rule drafts its answers";
+  for (const state of ["task-set.operator", "task-set-fresh.operator", "task-set-one.operator"]) assert.ok(text(ask(await QUESTION_SET_DRAW[state]())).includes(why), state);
+  assert.ok(!text(ask(await TASK_DRAW["task-question.operator"]())).includes("no council votes"));
 });
 
 test("asked again, a set says how many there were, and an answered one what was given", async () => {

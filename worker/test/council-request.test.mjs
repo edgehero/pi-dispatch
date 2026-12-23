@@ -30,6 +30,12 @@ test("a question with named choices, or approve and decline; nothing else is a c
 	for (const record of [null, {}, { newer: true }, question({ options: "free-text", choices: undefined }), question({ mode: "page" }), question({ choices: [{ key: "a", label: "A" }] }), question({ choices: [{ key: "person", label: "P" }, { key: "a", label: "A" }] }), question({ kind: undefined })]) assert.equal(councilRequestOf("question", record), null, JSON.stringify(record)?.slice(0, 80));
 });
 
+test("a set of questions is no council's, whatever options its record names (issue #1566)", () => {
+	const questions = [{ key: "limit", name: "Limit", question: "Per API key?" }];
+	for (const over of [{ options: "free-text", choices: undefined }, { options: "approve-decline", choices: undefined }, {}]) assert.equal(councilRequestOf("question", question({ ...over, request: { questions } })), null, over.options ?? "choice");
+	assert.ok(councilRequestOf("question", question({ request: {} })));
+});
+
 test("a request that is always a person's says so by its action or by what it is about, and no council may settle it (issue #1241)", () => {
 	const asks = (over) => councilRequestOf("question", question({ continueJob: { kind: "github" }, ...over }));
 	const plain = asks({});

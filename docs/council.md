@@ -139,7 +139,8 @@ security, or money over a cap, in what a council decides.
 
 A council is asked when a run waits on an [approval](approval-gates.md), or asks a [question](questions.md) whose answers have
 names: `approve-decline` or `choice`. A free text question goes where it always went, to a person or to an
-[answer rule](answer-rules.md). While a council has a question, no answer rule drafts for it.
+[answer rule](answer-rules.md). So does a [set of questions](questions.md), always to a person: a council votes on one choice and a set
+is several, so none is asked about it, and one that decides never settles it. While a council has a question, no answer rule drafts for it.
 
 The members read:
 
