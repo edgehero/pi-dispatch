@@ -1,4 +1,5 @@
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { HOST_FAULT_CAUSES } from "@edgehero/pi-dispatch/host-lost";
 import { answererRun, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
 import { lacksOfRecord, modelRolesTelemetryOf, needsOfRecord, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
@@ -1446,9 +1447,12 @@ export function runHeadline(view) {
   const chat = view.data?.chat;
   const recovering = r?.reason === "recovery-enqueued" && (chat?.activeJobId || chat?.queuedJobId);
   const active = chat?.jobState === "active" || runningWithoutRecord(view);
-  const badge = recovering ? ui.badge("running", "Recovering") : r ? outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r)) : ui.badge(active ? "running" : "idle", active ? "Running" : QUEUED_STATES.includes(chat?.jobState) ? "Queued" : "Unknown");
+  // Issue #1422: a failed attempt whose machine lost it is no end yet: it runs once more, unless a person cancels it.
+  const waits = r?.outcome === "failed" && HOST_FAULT_CAUSES.includes(r.hostWait) && chat?.jobState !== "active" && !QUEUED_STATES.includes(chat?.jobState);
+  const badge = waits ? ui.badge("attention", "Waits for its machine") : recovering ? ui.badge("running", "Recovering") : r ? outcomeNote(r) !== null ? ui.badge("attention", outcomeNote(r)) : ui.outcomeBadge(r.outcome, recordReason(r)) : ui.badge(active ? "running" : "idle", active ? "Running" : QUEUED_STATES.includes(chat?.jobState) ? "Queued" : "Unknown");
   const facts = r ?? a ?? {};
-  const cancel = canAct(view) && chat?.jobState === "active" && RUN_ID_RE.test(view.query?.id ?? "") ? ui.actForm({ action: "cancel-active", hidden: [["jobId", view.query.id]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" }) : null;
+  const cancel = canAct(view) && chat?.jobState === "active" && RUN_ID_RE.test(view.query?.id ?? "") ? ui.actForm({ action: "cancel-active", hidden: [["jobId", view.query.id]], label: "Cancel run", kind: ["sm", "danger"], icon: "cancel" })
+    : canAct(view) && waits && RUN_ID_RE.test(r.jobId ?? "") ? ui.actForm({ action: "cancel-queued", hidden: [["jobId", r.jobId]], label: "Cancel", kind: ["sm", "danger"], icon: "cancel" }) : null;
   return html`${badge} ${facts.project ? ui.ptag(facts.project) : null} ${facts.target ? targetLink(facts, view.env) : null} ${facts.flow ?? ""} ${facts.host ? `on ${facts.host}` : ""} ${facts.endedAt ? timeHtml(msOf(facts.endedAt)) : facts.startedAt ? timeHtml(msOf(facts.startedAt)) : null}${cancel}`;
 }
 

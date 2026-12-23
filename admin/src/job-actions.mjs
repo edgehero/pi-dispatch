@@ -61,6 +61,7 @@ import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
 import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
+import { cancelLost, lostWaitOf } from "@edgehero/pi-dispatch/host-lost";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
 import { jobKey, START_NOW_TTL_MS, startNowKey, startNowValue } from "@edgehero/pi-dispatch/wait-state";
@@ -1327,6 +1328,11 @@ export async function planCancelQueued({ url, jobId, queue = null, projects = nu
     // answering, and its socket is dropped at once when the preview's own timer fires first.
     redis = boundedClient(redisFn, url);
     const state = await found.job.getState().catch(() => "unknown");
+    // Issue #1422: a job its machine lost has failed, and runs once more by itself: that wait is cancelled as a queued job is.
+    const lost = state === "failed" ? await lostWaitOf({ redis, queue: found.queue, job: found.job }) : null;
+    if (lost !== null && !lost.row.cancelled) {
+      return { plan: { jobId, queue: found.queue, state, held: false, machine: lost.host, attemptsMade: countOf(found.job.attemptsMade) ?? 0, stalledCounter: countOf(found.job.stalledCounter) ?? 0, kind: JOB_KIND_RE.test(found.job.name ?? "") ? found.job.name : null, target: targetOf(found.job.data), waiting: null } };
+    }
     if (!WAITING_STATES.includes(state)) return { refusal: cancelQueuedRefusal("notQueued", { jobId, state }), status: 409 };
     const q = fleet.queueOf(found.queue);
     const refusal = await neverStartedRefusal(found.job, jobId, { redis, q });
@@ -1525,6 +1531,11 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
     const found = await fleet.find(jobId, expect.queue);
     if (!found || found.queue !== expect.queue) return { invalid: cancelQueuedRefusal("changed", { jobId }) };
     const state = await found.job.getState().catch(() => "unknown");
+    if (typeof expect.machine === "string") {
+      if (state !== "failed" || countOf(found.job.attemptsMade) !== expect.attemptsMade) return { invalid: cancelQueuedRefusal(state === "failed" ? "changed" : "started", { jobId }) };
+      redis = boundedClient(redisFn, url);
+      return { lost: await cancelLost({ redis, queue: found.queue, job: found.job }), queue: found.queue };
+    }
     const moved = movedSince(jobId, expect, found.job, state);
     if (moved !== null) return { invalid: moved };
     // The console's bounded client (issue #987): the removal writes through it (the hold's keys, the defer record), so a
@@ -1542,6 +1553,7 @@ export async function cancelQueuedJob({ url, jobId, expect, redisFn = makeRedisC
   })();
   try {
     const checked = await within(check, timeoutMs, () => ({ unreachable: "timed out reaching the queue" }));
+    if (Object.hasOwn(checked, "lost")) return checked.lost === "cancelled" ? { ok: true, jobId, queue: checked.queue, held: false } : { invalid: cancelQueuedRefusal(checked.lost === "going" ? "started" : "changed", { jobId }) };
     if (!checked.found) return checked;
     const { found, q, state, held } = checked;
     // The state first, then the job's hash (a fresh `getJob`, BullMQ's own reading of `atm`, `stc` and `finishedOn`): a
