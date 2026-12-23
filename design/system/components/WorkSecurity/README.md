@@ -7,7 +7,7 @@ Settings > Secrets, Access, Updates and Audit log: names and states never values
 - **Access**: each token with its role (operator, viewer, agent) and last use; Add a token, Rotate, Revoke.
 - **What agent tokens may do**: the folders an agent may run a task in, tasks an hour, writes from a headless session; a person changes them (owner, 10 Dec).
 - **Updates**: pinned against newest, with the bump pull request when checks fail; an extension's canary and Adopt; Update pi on a host as a button. Each after a preview. Jobs never update anything.
-- **Audit log**: whether the chain holds, then the latest writes and refusals; Export.
+- **Audit log**: whether the chain holds, then the latest writes and refusals; Export. WorkAuditLog draws it with what always-on automations did (#1382).
 
 **Panels.** `p-wse-secrets`, `p-wse-access`, `p-wse-agents`, `p-wse-updates`, `p-wse-audit`.
 
