@@ -9907,6 +9907,19 @@ validator rather than a second copy of it.
   one under version 1. `artifactFilesOf` splits a manifest into `files` and `requestFiles` (with `requestUnread`), and the fleet reader answers the
   two apart, so what draws `files` for everybody never draws one. Tests: `worker/test/request-images.test.mjs`, with the
   5.6.3 release's reader and channel (`worker/test/fixtures/artifacts-5.6.3/`, copied from its tag).
+- **Two hosts, one run (AMENDED 2026-12-23, #1271)**: a later attempt can run on another host, so two stores can hold a folder
+  of one run, with one name in both, and so can two for a resident that moved. A link that names a host (`host`) is about
+  THAT host's file: its manifest is read, its file drawn, framed, downloaded and pinned, and a name it does not hold is not
+  kept, whatever this console's store holds. A link that names none finds the file as before: this console's store, then the
+  host its run's record, or its resident's entry, names. What is drawn says the host that answered, and the links on it name that host.
+  WHOSE THE FILE IS goes by that host's marks and by the run's record. The record is of one attempt on one host, and says
+  only how many images its request shows. So where it shows any and its host is not the one that answered, or that host's
+  manifest marks no file, nothing says which file is one, and each is an operator's there (`requestDoubt: "images"`). Where a
+  record is kept and could not be read, or the host that may hold it did not say, the same (`"record"`). Where no host has
+  one any more the marks, written with the files, decide alone. The file route asks this before it reads a byte, for everyone but an operator
+  (`requestAsks`); a refusal is `403` in a fixed sentence that says which doubt it is, and such a file is offered for no pin. The list
+  above knows no record: a file it names to a viewer can be one that Open then refuses.
+  Tests: `admin/test/console-kept-hosts.test.mjs`.
 - **Not a store of record**: the run record's `artifacts` (`INT-RUN-HISTORY-FILE-CONTRACT`) says what a run kept even
   after its folder is gone. Agent output, so the backup guide names it as such (`docs/backup.md`).
 - **Acceptance**: `worker/test/artifacts.test.mjs` (types, cleaning, every drop reason, limits, the replace, the folder
@@ -18985,7 +18998,7 @@ resident's host, `readResidentLocal`'s `pages` (the store's manifest as `residen
 maxFiles, files, dropped, host }`, each file's name, size, type, `changedAt`, `leftAt` and `keepUntil` and no digest,
 `{ state: "none" }`, `{ state: "unreadable" }`, or `{ state: "off" }` for an entry without `pages`), read for an
 operator's and a viewer's load alike and never for an agent's; from another host, the fleet reader's `residentPages`
-(this host's store first, then the host its entry names over the artifacts channel, `elsewhere` with `not-running`,
+(the host a link names and no other, or, where it names none, this host's store first and then the host its entry names, over the artifacts channel, `elsewhere` with `not-running`,
 `no-answer`, `busy` or `earlier`, never asked on a live tick). `residentPagesView` is the card's pure read of either, null
 for an agent. A file opens at `/api/artifact?resident=<name>&name=<file>[&host=<host>]` (`REQ-CONSOLE-SECURITY`). AMENDED 2026-12-01 (#1164): an entry with `pages` asks `readResidents` for its living page's head (`pageFor`),
 and its row carries `page`, null without `pages`: `{ unknown: true }` where Valkey did not answer, `{ absent: true }`
@@ -21575,8 +21588,8 @@ project's council was asked about.
   `/artifacts` and a folder that could not be made among them), `svg`, `not-image`. An image whose name the redactor
   changes is left out whole and counted as `secret`. `held.images` counts them by that word, and `imagesHost`, the worker
   that kept the files, is there where any is shown. Whether a file is still there is asked when a page is drawn
-  (`requestImages`, `admin/src/read-model.mjs`): this host's store each time, another host once a minute at most, one that
-  did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
+  (`requestImages`, `admin/src/read-model.mjs`) of `imagesHost` alone (#1271), though this host may keep a file of that name:
+  this host's store each time, another host once a minute at most, one that did not answer too, by a page's load and never a live tick; the whole read, however many runs and whatever each step of
   asking takes, waits at most 1.5 seconds. Tests: `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`, `worker/test/request-images.test.mjs`, `image/runner/test/request-fields.test.mjs`,
   `admin/test/console-needs-you.test.mjs`, `admin/test/console-artifacts.test.mjs`.
@@ -22697,27 +22710,39 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 - **The list (AMENDED 2026-12-23, #1271)**: what this host keeps, newest first, a page of entries at a time, for the
   console's Kept pages. It is the one request with no subject, since it asks which subjects there are:
   ```
-  { "id": "<32 lowercase hex>", "op": "list", "limit": <1..100>, "after"?: { "at": "<ISO time>", "run" | "resident": "<whose>", "name": "<name>" }, "operator"?: true }
+  { "id": "<32 lowercase hex>", "op": "list", "limit": <1..100>, "asOf": "<ISO time>", "after"?: { "at": "<ISO time>", "run" | "resident": "<whose>", "name": "<name>" }, "operator"?: true }
   ```
-  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": false | "older" | "any", "unread": <int> } }`.
+  - **What it answers**: `{ "list": { "entries": [...], "more": <bool>, "cut": false | "older" | "any", "unread": <int>, "ahead": <int> } }`.
     An entry is `{ "run" | "resident", "name", "size", "type", "at", "until" }`: whose file it is, its name, its size and type as the
     manifest says them, `at` when it was kept (a run's `createdAt`, a resident's file's `changedAt`) and `until` its
     `keepUntil`, null where none is set. A resident's file that its resident no longer holds also says `"left": true`; one
     a run's request named says `"request": true`. Never a digest, so a list alone asks for no chunk, and never a path, a
     folder's name, a drop count, or a word on a file the asker may not see. `more` says entries past this page exist, `cut`
     that the host stopped at a bound below, so what it lists may not be all it keeps: `"older"` where it looked at every
-    folder and read the newest, so what is missing is of older folders, `"any"` where it did not look at them all, or left
-    out a resident's, so any file can be missing, the newest too. `unread` counts the folders whose manifest it could not
-    take. No store at all is an empty list: that host kept nothing.
+    folder and read the newest, so what is missing is of older folders, `"any"` where it did not look at them all, read no
+    run's folder, or left out a resident's or one whose own time is still to come, so any file can be missing, the newest too.
+    `unread` counts the folders whose manifest it could not take, and `ahead` the files whose time is still to come (below).
+    No store at all is an empty list: that host kept nothing.
   - **Order and paging**: `at` newest first, then whose (`resident:<name>` before `run:<id>`, by the letters), then the
-    name. `after` is the last entry a reader holds, and the page starts at the first entry behind it, so a file kept
+    name. `asOf` is the reader's own clock, one for all the hosts of a page. A file whose `at` is more than
+    `ARTIFACTS_LIST_AHEAD_MS` (one minute, what the console's ages call "now") past it was kept while its host's clock was
+    ahead: its time says nothing, so it stands behind every other file, on the host and in the console's merge, and cannot
+    top a list until that time comes. `after` is the last entry a reader holds, and the page starts at the first entry behind it, so a file kept
     meanwhile moves no page and one that went skips nothing. Stateless as the rest: each page reads the store again.
   - **Bounds** (`ARTIFACTS_LIST_*`): at most 100 entries a page (`MAX`), 100000 names of the store looked at (`NAMES_MAX`)
     within 2.5 seconds (`LOOK_MS`), each by its name and its folder's own time with no file opened, since a directory gives
     its names in no order of time (a list over 100000 took a second where measured), then the 2000 newest folders by
     that time read (`FOLDERS_MAX`, every resident's before any run's), and 32 MiB of manifests in all (`BYTES_MAX`), each
     manifest within its own 256 KiB. One list at a time a host (`ARTIFACTS_LIST_CONCURRENCY`), inside the four requests: the
-    next is `host-busy`, so a list never holds every slot a download needs. A page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
+    next is `host-busy`, so a list never holds every slot a download needs.
+  - **It ends, whatever the disk does.** Past 4 seconds (`READ_MS`) it reads no further manifest, and at 4.5 (`END_MS`), inside
+    the 5 its reader waits, it answers with what it read, `cut` saying what that leaves out, and its slot is free. Before it
+    knows every folder's time it has nothing to answer with, and is `artifacts-unreadable`. A disk call that is still open
+    then cannot be taken back: it holds one of the process's file threads (four, unless `UV_THREADPOOL_SIZE` says
+    otherwise) until the disk answers it. So the host remembers the path and later lists go past it: a folder that hangs is
+    counted `unread` and costs one thread, not one more for each list, and a store that hangs is refused at once. With 2 open
+    (`STUCK_MAX`) no list is made until one is answered. The console holds its own store's list to the same.
+  - **A page's size**: a page of 100 of the longest entries is under 64 KiB, far below `ARTIFACTS_REPLY_MAX`.
   - **How the host reads it**: it names every folder itself, from its own store. A run's folder is one whose name
     `ARTIFACT_RUN_DIR_RE` takes, a resident's one under `.residents/` that `residentPagesDirOf` takes, so a folder being
     written or removed (`.tmp-`, `.reap-`), a folder change and anything else are passed by. Each is held to the rules
@@ -22731,7 +22756,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
     their charsets, a known type, times as ISO times. A page longer than it asked for, out of order, with an entry not
     behind `after`, or with a `request` entry it did not ask for as an operator is `artifacts-unreadable` whole, so no
     part of an answer that breaks a rule is drawn. Whose host an entry is comes from the host asked and never from the
-    answer, and a file opened from the list is asked of that host by the rules above.
+    answer, and a file opened from the list is asked of that host by the rules above, and of no other: each row's link names
+    its host, the console's own too (`INT-ARTIFACTS-STORE-CONTRACT`, "Two hosts, one run").
   - **An earlier worker** knows no `list` and answers `invalid-request`, which the reader says as `host-earlier`; one from
     before the channel does not answer (`host-unavailable`).
 - **Producer**: the worker (`serveArtifacts`, `worker/src/artifacts-channel.mjs`), started by `start.mjs` beside the
@@ -23798,3 +23824,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
 | 2026-12-23 (#1271, the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**: NEW bullet "The list", `op: "list"`: what a host keeps, newest first, a page of entries behind the last one held; its bounds, its order, that the host names every folder itself, that a file a request named is left out whole unless an operator asks, and that an earlier worker reads as `host-earlier`. "Never crosses it" says entries cross and a folder's name does not. The manifest and chunk requests are byte for byte what they were; no key, record, store or version changes. |
 | 2026-12-23 (#1271, the review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: `cut` is `false`, `"older"` or `"any"` where it was a boolean, since past a bound on names the newest file could be missing and the page said the oldest; `NAMES_MAX` 100000 (was 20000), and NEW `LOOK_MS`, 2.5 seconds. The reader refuses any other word. Nothing else of the answer changes, and no key, record, store or version. |
+| 2026-12-23 (#1271, the second review of the Kept pages list) | **`INT-ARTIFACTS-CHANNEL` AMENDED**, "The list", before any release held it: the request holds `asOf`, its reader's clock, and the answer `ahead`; a file whose time is more than a minute past that clock stands last; the list answers within 4.5 seconds with what it read, and a disk call that never returns is remembered and gone past; `cut` is `"any"` where no run's folder was read. **`INT-ARTIFACTS-STORE-CONTRACT` AMENDED**, NEW bullet "Two hosts, one run": a link that names a host is about that host's file alone, and whose it is goes by that host's marks and the run's record both. `requestImages` and a resident's pages follow the host named. The manifest, the run record, a pin, the manifest and chunk requests and every version are UNCHANGED. |

@@ -848,9 +848,12 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   is asked for and listed for an operator alone, a host that sends one unasked not being believed. A list made without such
   files, a viewer's or an operator's fleet chat's, says so in one fixed sentence and never that nothing is kept, in the same
   words whether there are any or not. Where a host stopped at a bound the list says which files can be missing: the oldest, or
-  any where it did not look at every folder. A file it lists opens whether or not its run's record is still kept, under the
-  same rule, by the mark in the file's own manifest. No digest and no path is in it.
-  Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`.
+  any where it did not look at every folder. A host whose disk is slow shall answer in time with what it read, and one whose
+  disk never answers shall not be left without a list until its worker restarts for one folder that hangs. A file whose time is still to come shall
+  not stand above one whose time is real, and its time shall be said not to be trusted and not be drawn. A file it lists opens as the file
+  of the host its row names, whether or not its run's record is still kept, and by the mark in that host's manifest and the record both: where it cannot be
+  told whether a request shows the file, an operator alone opens it. No digest and no path is in it.
+  Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`, `admin/test/console-kept-hosts.test.mjs`.
 - **AMENDED 2026-12-03 (#1192), a kept page inside the console**: a run's text file and a resident's page shall open
   inside the console (`/runs/kept`), the console's header around a frame the console never draws into, filled from
   `/api/artifact/frame`; an image shall be drawn whole there and any other file shall stay a download. Where the
@@ -2225,7 +2228,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   which run kept its files, for an operator too, since `dispatch_page` hands the page's text to a model. It is never offered for a pin, and a pin of one is refused to a person and
   an agent alike. Viewers, `/api/state` (a parked row's `request`, the run record's counts), agent reads and the forge's
   comment carry at most how many; the comment not even that. What anyone else can tell is that a file of a name they ask
-  for is one: the route answers `403` for it and `404` for a name the run did not keep, and a name is no secret the way a
+  for is one: the route answers `403` for it and `404` for a name the run did not keep (AMENDED 2026-12-23, #1271: also `403`
+  where the run's record shows images and nothing says which file is one, or could not be read), and a name is no secret the way a
   picture is (one that holds a secret is never kept). Where every file of a run is an operator's since its request could
   not be read, each of these says that, never that the file is part of a request. The mark is in the store's manifest from its first write
   (`INT-ARTIFACTS-STORE-CONTRACT`) in a version an earlier console or host refuses whole. Tests:
@@ -2292,8 +2296,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every answer), and one more: the headers, type and length shall come only from the manifest the console asked that
   host for and validated, and the bytes shall be held to that manifest's size and sha256 before the answer completes,
   so a browser never receives a whole file that is not the manifest's. `host` in the request shall be one worker name,
-  live in the registry and not this host's, and a host shall be asked only where this host's store does not hold the
-  run or the file. Each refusal before the headers shall be a fixed sentence naming nothing from the request; a read
+  live in the registry and not this host's, and the host asked shall be the one named, whether or not this host's store holds the
+  run or the file (AMENDED 2026-12-23, #1271: two hosts can each keep an attempt's files of one run). Each refusal before the headers shall be a fixed sentence naming nothing from the request; a read
   shall stay unaudited; nothing shall be kept on the console's disk. Tests: `admin/test/console-artifacts.test.mjs`.
 - **AMENDED 2026-12-01 (#1162), an HTML page and a resident's pages**: the one answer of `/api/artifact` shown in the
   browser beyond the four image types and plain text shall be an HTML page, and only where the console's host sets
@@ -15974,6 +15978,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": a pause window over everything opens the state's sentence with its end and what it holds, after a person's own pause of the queues or no worker online where those hold; it said Running. Windows not read are said there, and Running is not. **UNCHANGED, checked**: `REQ-SCOPED-PAUSE-WINDOWS`. |
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Runs, the kept pages and a kept page from their cards", and clause (b), its (b3), (b4) and (b5) rewritten: the panels are the cards', every column stands at every width, More filters is a fold that works without a script, and the counts gain awaiting approval. Every filter, query key, sentence and link is as it was. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, NEW bullet "a list of what every host keeps". **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the frame, its policies, the ask's shapes, what a viewer and an agent may open), `REQ-OPERATOR-CONSOLE-ACTIONS` (pin and unpin keep their previews), `REQ-ZERO-TOUCH-RATE` (the groups are its own, each question of a set counted). |
 | 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, its bullet "a list of what every host keeps": a list made without the files a request named never says that nothing is kept, a viewer's and an operator's fleet chat's alike; a host that stopped at a bound says which files can be missing; a listed file opens when its run's record is gone, by the mark in its own manifest. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a viewer's Runs page leads to Zero touch for the rates, which are not on it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (who may open which file: the manifest's mark, as the file's route has it). |
+| 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**: the host a link names is the one asked, a file the list names opens as that host's, doubt about a request's file falls to operators, a slow or silent disk, and a time still to come. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l)'s bullet: the `403` where the record shows images and nothing says which file is one, or could not be read. The frame, its policies, the ask's shapes and the agent's refusal are UNCHANGED. |
 | 2026-12-23 (#1586, #1587, pause windows) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, Scope and Acceptance: a window over everything defers a dispatcher's decision and a workflow's step, which asked as a job with no scope and so were under none; and a window is on while its zone's clock shows a time inside it, also on the night that clock changes, where its end was up to an hour out. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a deferred decision holds and spends nothing), `REQ-DISPATCHERS` (a decision's and a step's own checks come before and after it as they did). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
 | 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |

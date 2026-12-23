@@ -930,7 +930,7 @@ opens the page it pointed at.
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
-| `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
+| `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
@@ -3108,7 +3108,7 @@ the strip.
 
 **Runs > Kept pages** (`/runs/kept-pages`, issue #1271) lists what every host keeps, newest first, 50 to a page: the file
 and its kind, whose it is (a run or an always-on automation), the host, its size, when it was kept, until when, and
-**Open**, which draws it as above. Nothing about the files is stored for it. This console reads its own host's store, and
+**Open**, which draws that host's file as above. Nothing about the files is stored for it. This console reads its own host's store, and
 asks every other running host for its list over the deployment's own Valkey, as it does for one file, each time the page is
 opened; reload to ask again.
 
@@ -3117,12 +3117,13 @@ So a list can be short of a host, and it says so. **Where they are** has a line 
 | The line says | What to do |
 |---|---|
 | read | Nothing. |
-| It keeps more than it reads at once | Its oldest files may be missing. A host looks at the time of every folder, up to 100,000 of them, and reads what the newest 2,000 keep, by the folder's own time. `PI_ARTIFACTS_RETENTION_DAYS` on that host keeps fewer. |
-| It keeps more folders than it looks at in one go | Any of its files may be missing, the newest too: it has more than 100,000 folders, or looking at them took longer than 2.5 seconds. Lower `PI_ARTIFACTS_RETENTION_DAYS` on that host. A run's own page still shows its files. |
-| folders of it could not be read | Check `PI_ARTIFACTS_DIR` on that host and its permissions. |
+| It keeps more than it reads in one go | Its oldest files may be missing. A host looks at the time of every folder, up to 100,000 of them, and reads what the newest 2,000 keep, by the folder's own time, or fewer where its disk is slow. `PI_ARTIFACTS_RETENTION_DAYS` on that host keeps fewer. |
+| It could not look at everything it keeps in one go | Any of its files may be missing, the newest too: it has more than 100,000 folders, or looking at them took longer than 2.5 seconds, or its disk was too slow to read them in time. Lower `PI_ARTIFACTS_RETENTION_DAYS` on that host. A run's own page still shows its files. |
+| folders of it could not be read | Check `PI_ARTIFACTS_DIR` on that host, its permissions and its disk: a folder the disk never answers for is passed by. |
+| has a time still to come | Set that host's clock. A file kept while it was ahead is listed last, with "not to be trusted" for its time, until that time has come. |
 | did not answer in time, or was busy | Reload. |
 | runs an earlier release | Upgrade that worker. A run's own page still shows its files. |
-| could not read its store, or sent a list this console cannot take | Check that host's `PI_ARTIFACTS_DIR`. |
+| could not read its store, or sent a list this console cannot take | Check that host's `PI_ARTIFACTS_DIR` and its disk. Where the disk has stopped answering, lists come back once it answers again. |
 | was not asked | One page asks at most 32 other hosts. |
 | is not running now | Runs of late kept files there. Start its worker, then reload. |
 
@@ -3135,7 +3136,9 @@ one an operator's fleet chat reads, says that such files are left out, whether o
 when it is empty it says that no file it may show is kept, not that nothing is. An agent token is refused the page.
 
 Files can outlive the record of their run, when a host keeps them longer. Open still draws such a file, for the same people:
-what a request named is written with the files. Its page says that the record is gone, and offers no Pin.
+what a request named is written with the files. Its page says that the record is gone, offers no Pin, and leads Back to Kept
+pages. While the record is there but cannot be read, or shows images that the files' own host did not mark, only an operator
+opens the file ([a file a request shows](artifacts.md#a-file-a-request-shows)); a viewer's Open then says so.
 
 A resident's [living page](residents.md#its-living-page) reaches every console through Valkey. The state's residents
 rows carry its head: its tone, its own time, the time the worker read it, its counts per kind and, after a refusal, the
@@ -3145,9 +3148,10 @@ where no page was published and `{ unknown: true }` where Valkey did not answer.
 from Valkey with its questions' records, within the page's own time, and draws it first, as Its page; each card on the
 Always on tab draws its summary line (`/automation/residents` and `/automation/residents/<name>` above).
 
-**One console for the whole fleet.** The files stay on the host that ran the job, under that host's retention. The
-console reads its own host's store first; for a run another host kept files for, it asks that host over the
-deployment's own Valkey (the artifacts channel, beside the one a run's history is read over), so the link in the
+**One console for the whole fleet.** The files stay on the host that ran the job, under that host's retention. An
+address that names a host (`&host=<host>`) is that host's file and no other's, since a run tried again on another host can
+leave files on both. One that names none is looked for in the console's own host's store first; for a run another host kept
+files for, the console asks that host over the deployment's own Valkey (the artifacts channel, beside the one a run's history is read over), so the link in the
 job's forge comment works whichever host's console it names. The card then names the host the files are on, and each
 file's address carries `&host=<host>`. A file from another host is sent a piece at a time and checked against the
 size and digest in that host's manifest: a file that does not match never arrives whole, and the browser reports a

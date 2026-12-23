@@ -17851,9 +17851,9 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
   earlier worker with no channel also gives) is `elsewhere` with `why: "no-answer"`, and a busy host, asked once more
   after 100 ms where the page has time, is `why: "busy"`. `ARTIFACT_STATES` stays the five, and the card says why in
   plain words and links each file with `&host=`. The route (`/api/artifact`) takes an optional single `host` in the
-  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then this host's file
-  (`artifactFile`, unchanged), then, only where this host's store does not hold the run or the file and `host` names a
-  live host other than this one, `hostArtifactFile`: the entry (name, type, size, sha256) from the manifest the
+  worker-name charset. Order: the agent refusal first (nothing read, nothing asked), then the store of the host the request
+  names and of no other (AMENDED 2026-12-23, #1271; before, this host's store was read first whatever `host` said): this
+  host's file (`artifactFile`) for its own name or none, `hostArtifactFile` for a live host other than this one: the entry (name, type, size, sha256) from the manifest the
   console asked for and the channel validated, looked up by the request's name, so no chunk's reply sets a header; one
   transfer; chunk 0, and only then `artifactHeaders` (so `ARTIFACT_CSP` and the inline rule are untouched); each chunk
   held to its offset and to `min(ARTIFACTS_CHUNK_BYTES, size - offset)` bytes and `last` exactly at the end; a running
@@ -20116,10 +20116,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     cursor cannot tell apart stand on one page; reads of one page at one time are shared, an operator's apart from anyone
     else's, since a host makes one list at a time. A HOST LOOKS AT EVERY FOLDER'S TIME BEFORE IT READS ONE, since a directory
     gives its names in no order of time: a bound on names alone could leave the newest out and call them the oldest. Measured
-    on a loaded laptop, a list over 100,000 folders took a second, with no stall of the loop over 9 ms, so that is the
-    bound, with 2.5 seconds beside it, and past either the page says any file may be missing. A KEPT PAGE OPENS WITHOUT ITS
-    RUN'S RECORD: files can outlive it, and who may open one is the manifest's mark, written with the file, so the list and the
-    page answer alike for each role; its pin is put by the record, so it has none. THE QUESTION GROUPS' STEPS SHARE FOUR SECONDS
+    over 100,000 empty folders on a laptop whose SSD had read them before: 0.55 to 0.68 seconds with stalls of the loop of 18 to 22 ms,
+    six lists in a row, another file read beside them waiting 1.4 ms at most and a ping 7 ms; 0.9 to 1.1 seconds and 9 ms at a load of 12 to
+    16; and, with the deadline below, 0.56 to 0.62 seconds and 20 to 24 ms at a load of 13. The first list after the disk had let go
+    of them looked for its whole 2.5 seconds, took 2.9 and said that any file may be missing. So 100,000 is the bound, with
+    2.5 seconds beside it. A LIST ENDS INSIDE ITS READER'S FIVE SECONDS with what was read, where a slow disk was never listed.
+    A disk call that never returns cannot be taken back in this process, and a list each time would have hung one more of
+    its four file threads, so later lists go past the path that hangs and none is made with two open. REJECTED: a thread or a process of
+    its own for the list, which could be ended, for a disk that is broken for every job on that host as well. A TIME STILL TO
+    COME SORTS LAST by the reader's clock and is not drawn, since a host once set to the year 9999 topped every list. REJECTED:
+    clamping it to now, which draws a time that never was. A LINK THAT NAMES A HOST IS ABOUT THAT HOST'S FILE, where the
+    page read its own store first: a run tried again on another host keeps files on both. A KEPT PAGE OPENS WITHOUT ITS
+    RUN'S RECORD: files can outlive it, and the manifest's mark, written with the file, then says alone who may open one. Where
+    there is a record it has its say too, and doubt falls to operators (`INT-ARTIFACTS-STORE-CONTRACT`, "Two hosts, one run").
+    With the record gone the page's pin has nothing to go by, so it has none, and Back leads to Kept pages, since the run's page would be empty. THE QUESTION GROUPS' STEPS SHARE FOUR SECONDS
     (`RUNS_ASKS_READ_MS`), what the page's other reads take where Valkey does not answer.
     Departures from the cards: Host for the cards' machine, the console's word;
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
@@ -28205,5 +28215,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the state's sentence and Scheduled next read the pause windows once (`pausesOf`). REJECTED: a line of Home's health for it, since Home's head says no fleet state. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (a window defers a job at pickup by its repository or folder; a job with neither is under none). |
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |
 | 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": a host looks at every folder's time before it reads one, with what that was measured to take; a kept page opens without its run's record; the question groups' steps share four seconds. |
+| 2026-12-23 (#1360, #1271, the second review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": what a list over 100,000 folders was measured to take, by both who measured and under which conditions; that a list ends in time, and what a disk that never answers costs; a time still to come; a link is about the host it names; Back without a record. **`DES-FORGE-JOB-ARTIFACTS` AMENDED**: the file route's order, the named host in place of this host's store first. |
 | 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
 | 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |
