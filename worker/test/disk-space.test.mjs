@@ -68,6 +68,13 @@ test("doctor measures each configured store separately and warns strictly below 
 	assert.equal((await diskSpaceChecks(env, { read: async () => large(29n) }))[0].ok, false);
 	assert.equal((await diskSpaceChecks({ ...env, PI_DISK_LOW_GB: "0" }, { read: async () => large(299n) }))[0].ok, false, "the share alone");
 	assert.equal(checks.some((c) => c.fixAction), false);
+	// A hold asked at or above the clean-up mark begins under it, and that is said once.
+	for (const [over, total, said] of [[{ PI_DISK_CRITICAL_GB: "0" }, 4_000n, /200 GB.*24 GB.*4000 GB/], [{ PI_DISK_LOW_PERCENT: "5", PI_DISK_CRITICAL_PERCENT: "5" }, 100n, /5 GB.*4 GB.*100 GB/]]) {
+		const got = (await diskSpaceChecks({ ...env, ...over }, { read: async () => ({ totalBytes: total * 1_000_000_000n, availableBytes: total * 900_000_000n, ancestor: false }) })).slice(4);
+		assert.equal(got.length, 1);
+		assert.match(got[0].label, said);
+		assert.deepEqual([got[0].ok, got[0].warn], [false, true]);
+	}
 });
 
 test("unknown capacity stays a warning, does not leak errors and does not hide the other stores", async () => {

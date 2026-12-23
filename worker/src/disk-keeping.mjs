@@ -16,7 +16,7 @@ import { DISK_HELD_TTL_S, DISK_TTL_S, diskHeldKey, diskKey, makeDiskGuard, parse
 import { readImagePlan } from "./disk-plan.mjs";
 import { hostRetryKey, parseLost } from "./host-lost.mjs";
 import { makeHostOutage } from "./host-outage.mjs";
-import { forgetImages, readImageRecord } from "./image-record.mjs";
+import { IMAGE_RECORD_FILE, forgetImages, readImageRecord } from "./image-record.mjs";
 import { NEW_TASK_SETTLED } from "./new-task.mjs";
 import { isSandboxTombstone, readRetained, sandboxDeadline } from "./sandbox-store.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
@@ -82,12 +82,11 @@ export async function sandboxHoldsNow({ questions, now }) {
 }
 
 /** What names an image now (`namedImages`' parts), or `{ unread }` with the part that did not read. */
-export async function readReferences({ jobImage, triggersPath, startedWithoutTriggers = false, sandboxDir, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
+export async function readReferences({ jobImage, triggersPath, sandboxDir, queues, questions, lostJobs = async () => [], folderTasks = null, newTasks = null, fs = nodeFs }) {
 	let doc = { triggers: [], residents: {} };
 	if (triggersPath) {
-		let text = null;
-		try { text = fs.readFileSync(triggersPath, "utf8"); } catch (error) { if (error?.code !== "ENOENT" || !startedWithoutTriggers) return { unread: "triggers" }; }
-		if (text !== null) try { doc = parseTriggersDocument(text, triggersPath); } catch { return { unread: "triggers" }; }
+		// Missing too, always: its disk may be mounted later than the worker starts.
+		try { doc = parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath); } catch { return { unread: "triggers" }; }
 	}
 	const kept = sandboxDir ? keptRuns(sandboxDir, { fs }) : [];
 	if (kept === null || kept.some((r) => !r.whole)) return { unread: "sandboxes" };
@@ -176,13 +175,21 @@ export function makeDiskKeeping({
 		return (await Promise.all(rows.map((r) => queueOf(r.queue).getJob(r.id)))).filter(Boolean);
 	};
 	const record = () => readImageRecord(deployDir);
-	// Until the first time it is there: one that went since is a file that is missing.
-	let withoutTriggers = Boolean(triggersPath) && !fs.existsSync(triggersPath);
-	const references = () => {
-		withoutTriggers &&= !fs.existsSync(triggersPath);
-		return readReferences({ jobImage: config.jobImage, triggersPath, startedWithoutTriggers: withoutTriggers, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
-	};
+	const references = () => readReferences({ jobImage: config.jobImage, triggersPath, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
 	const readPlan = docker ? () => readImagePlan({ docker, record, references, deployment: deploymentOf(deployDir, config.workerNameDeclared ? host : "", { fs }) }) : null;
+	// What this deployment uses is said on its Docker by every plan (`exchange`). So one is made as a file changes that says what
+	// it uses: the triggers, the projects, and the image list, which `up` and `doctor --fix` write after a pull.
+	const stampNow = () => [triggersPath, config.projectsFile, join(deployDir, IMAGE_RECORD_FILE)].map((path) => {
+		try { const s = nodeFs.statSync(path); return `${s.mtimeMs}:${s.size}:${s.ino}`; } catch { return ""; }
+	}).join("|");
+	let claimed = readPlan ? stampNow() : null;
+	async function claimAgain() {
+		const at = readPlan ? stampNow() : null;
+		if (at === claimed) return;
+		const plan = await readPlan().catch(() => ({ unread: "docker" }));
+		// Not said yet where the daemon did not take it; a file that does not read says it again once it does.
+		if (!["docker", "deployments"].includes(plan.unread)) claimed = at;
+	}
 	const holds = () => sandboxHoldsNow({ questions, now });
 	const goneOf = (name, venue, options) => containerGone(name, { backend: venue }, options);
 	const outage = makeHostOutage({
@@ -221,7 +228,7 @@ export function makeDiskKeeping({
 			turn = setInterval(() => {
 				if (busy) return;
 				busy = true;
-				void outage.drain().then(() => outage.stopLost(live(), seenHere)).finally(() => { busy = false; });
+				void outage.drain().then(() => outage.stopLost(live(), seenHere)).then(claimAgain).catch(() => {}).finally(() => { busy = false; });
 			}, LOST_TURN_MS);
 			turn.unref?.();
 		},

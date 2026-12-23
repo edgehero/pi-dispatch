@@ -18,17 +18,18 @@ const questions = (records = [], over = {}) => ({
 	readMany: async () => ({ ok: true, records: new Map(records.map((r) => [r.id, r])) }), ...over,
 });
 const queueOf = (jobs) => ({ getJobs: async (states) => { assert.deepEqual([...states].sort(), ["active", "delayed", "paused", "prioritized", "waiting"]); return jobs; } });
-function site({ manifests = {} } = {}) {
+function site({ manifests = {}, triggers = true } = {}) {
 	const dir = tempDir("pi-disk-keeping-");
 	const sandboxDir = join(dir, "sandboxes"), triggersPath = join(dir, "triggers.json");
 	mkdirSync(sandboxDir);
+	if (triggers) writeFileSync(triggersPath, JSON.stringify({ version: 1, triggers: [] }));
 	for (const [name, manifest] of Object.entries(manifests)) {
 		mkdirSync(join(sandboxDir, name));
 		writeFileSync(join(sandboxDir, name, SANDBOX_MANIFEST), JSON.stringify(manifest));
 	}
 	return { dir, sandboxDir, triggersPath };
 }
-const base = (s, over = {}) => ({ jobImage: "job:1", triggersPath: s.triggersPath, startedWithoutTriggers: true, sandboxDir: s.sandboxDir, queues: [queueOf([])], questions: questions(), ...over });
+const base = (s, over = {}) => ({ jobImage: "job:1", triggersPath: s.triggersPath, sandboxDir: s.sandboxDir, queues: [queueOf([])], questions: questions(), ...over });
 
 test("every source that names an image is read: automations switched off too, residents, kept runs, jobs in line, lost jobs and open questions", async () => {
 	const s = site({ manifests: { "gh-1": { jobId: "gh-1", image: "job:kept", createdAt: OLD } } });
@@ -76,10 +77,10 @@ test("a source that does not read whole says which, and nothing else", async () 
 		["a newer release's", questions([{ id: "q1", newer: true }])], ["one unreadable", questions([{ id: "q1" }], { readMany: async () => ({ refused: "state-invalid" }) })],
 	]) assert.deepEqual(await readReferences(base(t, { questions: q })), { unread: "questions" }, why);
 	for (const rows of [async () => [{ item: "t1", id: "t1", task: null, ask: null }], async () => { throw new Error("down"); }]) for (const store of ["folderTasks", "newTasks"]) assert.deepEqual(await readReferences(base(t, { [store]: { rows } })), { unread: "tasks" }, store);
-	const eio = { readdirSync: () => { throw Object.assign(new Error("io"), { code: "EIO" }); }, readFileSync: () => { throw Object.assign(new Error("no"), { code: "ENOENT" }); } };
+	const eio = { readdirSync: () => { throw Object.assign(new Error("io"), { code: "EIO" }); }, readFileSync: () => JSON.stringify({ version: 1, triggers: [] }) };
 	assert.deepEqual(await readReferences(base(t, { fs: eio })), { unread: "sandboxes" });
 	// Missing is not empty: the disk it is on may not be mounted.
-	assert.deepEqual(await readReferences(base(site(), { startedWithoutTriggers: false })), { unread: "triggers" });
+	assert.deepEqual(await readReferences(base(site({ triggers: false }))), { unread: "triggers" });
 	assert.deepEqual(await readReferences(base(t, { sandboxDir: join(t.dir, "none") })), { unread: "sandboxes" });
 	for (const half of ["", '{"jobId":"a","ima', "[]", null]) {
 		const u = site({ manifests: { a: {} } });
@@ -133,8 +134,8 @@ test("a survey names exactly what a clean up would take, and what it could not r
 	assert.deepEqual([blind.sandboxes, blind.images, blind.unread], [null, null, ["docker", "questions"]]);
 });
 
-test("a triggers file that goes after the worker started with it is a file that is missing", async () => {
-	const s = site();
+test("a triggers file that is missing is not read, also where the worker started without it", async () => {
+	const s = site({ triggers: false });
 	const daemon = async (args) => ({ code: 0, stderr: "", ended: "close", stdout: args[0] === "image" && args[1] === "inspect" ? "sha256:" + "1".repeat(64) : "" });
 	const make = () => makeDiskKeeping({
 		config: { workerName: "mini1", diskLowPercent: 15, diskCriticalPercent: 5, diskLowGb: 30, diskCriticalGb: 10, buildCacheKeepHours: 72, backends: ["local"], jobImage: "job:1", sandboxDir: s.sandboxDir, sandboxRetentionHours: 24, defaultBackend: "local" },
@@ -142,12 +143,45 @@ test("a triggers file that goes after the worker started with it is a file that 
 		reapSandboxes: async () => ({}), reapRunFiles: async () => {}, supervisor: () => null, notice: () => {}, tell: () => {}, giveUp: () => {}, afterRetry: () => {}, log: () => {}, now: () => AT, exec: daemon,
 	});
 	const without = make();
-	assert.deepEqual((await without.survey()).unread, []);
+	assert.deepEqual((await without.survey()).unread, ["triggers"]);
 	writeFileSync(s.triggersPath, JSON.stringify({ version: 1, triggers: [] }));
 	const having = make();
 	for (const k of [without, having]) assert.deepEqual((await k.survey()).unread, []);
 	rmSync(s.triggersPath);
 	for (const k of [without, having]) assert.deepEqual((await k.survey()).unread, ["triggers"]);
+});
+
+test("what this deployment uses is said again as a file that names it changes, and once a change", async (t) => {
+	const s = site();
+	writeFileSync(s.triggersPath, JSON.stringify({ version: 1, triggers: [] }));
+	const projectsFile = join(s.dir, "projects.json");
+	let up = true, claims = 0;
+	const daemon = async (args) => {
+		if (!up) return { code: null, stderr: "", ended: "error", stdout: "" };
+		if (args[0] === "volume" && args[1] === "create") claims++;
+		return { code: 0, stderr: "", ended: "close", stdout: args[0] === "image" && args[1] === "inspect" ? "sha256:" + "1".repeat(64) : "" };
+	};
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const keeping = makeDiskKeeping({
+		config: { workerName: "mini1", diskLowPercent: 15, diskCriticalPercent: 5, diskLowGb: 30, diskCriticalGb: 10, buildCacheKeepHours: 72, backends: ["local"], jobImage: "job:1", sandboxDir: s.sandboxDir, sandboxRetentionHours: 24, defaultBackend: "local", projectsFile },
+		redis: { hgetall: async () => ({}), smembers: async () => [] }, deployDir: s.dir, triggersPath: s.triggersPath, queues: [], queueOf: () => null, questions: questions(), backends: { containerGone: async () => null, containerName: () => "x" },
+		reapSandboxes: async () => ({}), reapRunFiles: async () => {}, supervisor: () => null, notice: () => {}, tell: () => {}, giveUp: () => {}, afterRetry: () => {}, log: () => {}, now: () => AT, exec: daemon,
+		guardSeams: { setTimeoutFn: () => 0, clearTimeoutFn: () => {}, paths: [], docker: null },
+	});
+	keeping.start();
+	const turn = async () => { t.mock.timers.tick(30_000); await new Promise((r) => setTimeout(r, 30)); return claims; };
+	assert.equal(await turn(), 0, "nothing changed since the start");
+	writeFileSync(s.triggersPath, JSON.stringify({ version: 1, triggers: [ ] }) + "\n");
+	assert.equal(await turn(), 1);
+	assert.equal(await turn(), 1);
+	writeFileSync(projectsFile, "[]");
+	assert.equal(await turn(), 2);
+	up = false;
+	writeFileSync(join(s.dir, ".pi-dispatch-images.json"), JSON.stringify({ version: 1, images: {} }));
+	assert.equal(await turn(), 2);
+	up = true;
+	assert.equal(await turn(), 3, "a daemon that was away is told later");
+	await keeping.close();
 });
 
 test("a deployment is its folder, and its workers share one image list", () => {

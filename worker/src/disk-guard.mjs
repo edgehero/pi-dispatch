@@ -60,6 +60,9 @@ const WALK_BUDGET_MS = 10_000;
 const VALKEY_MS = 2_000;
 /** A look goes on after this long though a cleaning still runs, or a folder that hangs would keep a hold for ever. */
 const CLEAN_WAIT_MS = 10 * 60_000;
+/** A runtime that never answered for this long starts no job, so its disk holds none of the other's back. */
+const SILENT_MS = 86_400_000;
+const RUNTIMES = Object.freeze(["docker", "podman"]);
 
 const within = (promise, ms) => {
 	let timer;
@@ -156,7 +159,7 @@ export function makeDiskGuard({
 	supervisor = () => null,
 	activity = null,
 	publish = async () => {},
-	// The row that outlives this worker: `{ since, volumes, noticed }` or null where there is none; a throw is "not read yet".
+	// The row that outlives this worker: `{ since, volumes, noticed, silent }` or null where there is none; a throw is "not read yet".
 	readHeld = async () => null,
 	writeHeld = async () => {},
 	// `({ since, volumes })`, one of the `volumes` a disk.
@@ -176,8 +179,11 @@ export function makeDiskGuard({
 	const heldBy = new Set();
 	// When each disk was last told of; the previous worker's hold until the first look judged it; whether its row was read.
 	const noticed = new Map();
+	// Since when a runtime's disk was not read, by its id.
+	const silent = new Map();
+	const silentADay = (id) => now() - (silent.get(id) ?? Infinity) >= SILENT_MS;
 	let before = null, recalled = false, unsaid = false;
-	let cleaning = null, restUntil = 0, last = null, usage = null, usageAt = -Infinity, images = null, ticking = null;
+	let cleaning = null, restUntil = 0, last = null, usage = null, usageAt = -Infinity, images = null, imagesUnread = null, ticking = null;
 
 	const isLow = (...ids) => volumes.some((v) => (ids.length === 0 || ids.includes(v.id)) && below(v, "clean", settings));
 
@@ -188,12 +194,13 @@ export function makeDiskGuard({
 		if (got === null) return;
 		recalled = true;
 		for (const [id, at] of Object.entries(got.row?.noticed ?? {})) if (!(noticed.get(id) >= at)) noticed.set(id, at);
+		for (const [id, at] of Object.entries(got.row?.silent ?? {})) silent.set(id, Math.min(at, silent.get(id) ?? at));
 		if (got.row?.since && critical > 0) before = { since: got.row.since, volumes: got.row.volumes };
 	}
 	async function keepHeld() {
 		// Written while it holds, so that the row stays, and once more after it ends.
 		if (since === null && !unsaid) return;
-		const said = await within(Promise.resolve().then(() => writeHeld({ since, volumes: [...heldBy], noticed: Object.fromEntries(noticed) })).then(() => true), VALKEY_MS);
+		const said = await within(Promise.resolve().then(() => writeHeld({ since, volumes: [...heldBy], noticed: Object.fromEntries(noticed), silent: Object.fromEntries(silent) })).then(() => true), VALKEY_MS);
 		if (said) unsaid = false;
 	}
 	// Docker's own disk has no number here; on a machine it shares, it has the very size of a folder's.
@@ -225,10 +232,15 @@ export function makeDiskGuard({
 		volumes = own ? [...read, ...volumes.filter((v) => v.id === "docker")] : read;
 		dockerTotal = volumes.find((v) => v.id === "docker")?.total ?? dockerTotal;
 		if (stopped) return volumes;
+		// One with no image to measure with does answer.
+		if (!own) for (const v of volumes.filter((row) => RUNTIMES.includes(row.id))) {
+			if (v.read || v.unmeasured) silent.delete(v.id);
+			else if (!silent.has(v.id)) silent.set(v.id, now());
+		}
 		if (!own) try { afterLook({ volumes }); } catch { /* its own */ }
 		if (before !== null && !own) {
 			// Taken over until each disk that caused it has room: a restart ends no hold, and is no second notice.
-			const still = volumes.filter((v) => before.volumes.includes(v.id) && !v.unmeasured && !hasRoom(v, settings));
+			const still = volumes.filter((v) => before.volumes.includes(v.id) && !hasRoom(v, settings));
 			for (const v of still) heldBy.add(v.id);
 			if (still.length > 0 && since === null) begin(before.since, still.map((v) => v.id), false);
 			else if (still.length > 0) since = Math.min(since, before.since);
@@ -236,16 +248,17 @@ export function makeDiskGuard({
 			before = null;
 		}
 		const full = volumes.filter((v) => below(v, "hold", settings));
+		// One that fills during a hold is told of as one that begins it.
+		const fresh = full.filter((v) => !heldBy.has(v.id));
 		for (const v of full) heldBy.add(v.id);
 		if (full.length > 0) {
-			if (since === null) {
-				begin(now(), full.map((v) => v.id), true);
-				tellOf(full);
-			}
+			if (since === null) begin(now(), full.map((v) => v.id), true);
+			if (fresh.length > 0) tellOf(fresh);
 		} else if (since !== null) {
 			for (const id of [...heldBy]) {
 				const v = volumes.find((row) => row.id === id);
-				if (v?.unmeasured || hasRoom(v, settings)) heldBy.delete(id);
+				// Only a reading that shows room: that no image is left to measure with says nothing of it.
+				if (hasRoom(v, settings) || silentADay(id)) heldBy.delete(id);
 			}
 			if (heldBy.size === 0) {
 				log("disk_hold_ended", { ms: now() - since });
@@ -283,6 +296,7 @@ export function makeDiskGuard({
 			const plan = await readPlan();
 			if (plan.unread) { log("disk_clean_skipped", { step: "images", reason: `${plan.unread}-unread` }); return; }
 			images = { remove: plan.remove, keep: plan.keep };
+			imagesUnread = null;
 			const gone = Object.keys(plan.marks).filter((id) => !plan.present.has(id));
 			if (gone.length > 0) forget(gone);
 			const row = plan.remove.find((r) => !tried.has(r.id) && (only === null || only.images.has(r.id)));
@@ -353,7 +367,7 @@ export function makeDiskGuard({
 			kept[why] = (kept[why] ?? 0) + 1;
 		}
 		const remove = (images?.remove ?? []).map((row) => ({ name: imageName(row), why: row.why }));
-		return { v: DISK_RECORD_VERSION, at: now(), settings: { low, critical, lowGb: settings.lowGb, criticalGb: settings.criticalGb, cacheHours }, state, hold, volumes: volumes.map(({ id, read, free, total }) => ({ id, read, free, total })), usage, images: images === null ? null : { remove: remove.slice(0, DISK_IMAGES_SAID), more: Math.max(0, remove.length - DISK_IMAGES_SAID), kept }, last };
+		return { v: DISK_RECORD_VERSION, at: now(), settings: { low, critical, lowGb: settings.lowGb, criticalGb: settings.criticalGb, cacheHours }, state, hold, volumes: volumes.map(({ id, read, free, total, unmeasured }) => ({ id, read, free, total, ...(unmeasured ? { unmeasured } : {}) })), usage, imagesUnread, images: images === null ? null : { remove: remove.slice(0, DISK_IMAGES_SAID), more: Math.max(0, remove.length - DISK_IMAGES_SAID), kept }, last };
 	}
 	async function say() {
 		try { await publish(record()); } catch { /* shown, never decided on */ }
@@ -378,6 +392,7 @@ export function makeDiskGuard({
 			usageAt = clock();
 			const plan = docker && readPlan ? await readPlan().catch(() => ({ unread: "docker" })) : null;
 			images = plan === null || plan.unread ? null : { remove: plan.remove, keep: plan.keep };
+			imagesUnread = plan?.unread ?? null;
 			usage = await readUsage({ plan: images }).catch(() => null);
 		}
 		await say();
@@ -438,13 +453,13 @@ export function parseDiskRecord(raw) {
 	let v;
 	try { v = JSON.parse(raw); } catch { return null; }
 	if (!object(v) || v.v !== DISK_RECORD_VERSION || !count(v.at) || !DISK_STATES.includes(v.state) || !object(v.settings) || !["low", "critical", "lowGb", "criticalGb", "cacheHours"].every((k) => count(v.settings[k]))) return null;
-	const volumes = (Array.isArray(v.volumes) ? v.volumes : []).filter((r) => DISK_VOLUMES.includes(r?.id) && typeof r.read === "boolean" && (!r.read || (count(r.free) && (r.total === null || count(r.total))))).map((r) => ({ id: r.id, read: r.read, free: r.read ? r.free : null, total: r.read ? r.total : null }));
+	const volumes = (Array.isArray(v.volumes) ? v.volumes : []).filter((r) => DISK_VOLUMES.includes(r?.id) && typeof r.read === "boolean" && (!r.read || (count(r.free) && (r.total === null || count(r.total))))).map((r) => ({ id: r.id, read: r.read, free: r.read ? r.free : null, total: r.read ? r.total : null, ...(!r.read && r.unmeasured === true ? { unmeasured: true } : {}) }));
 	const usage = Array.isArray(v.usage) ? v.usage.filter((r) => DISK_USES.includes(r?.id) && (r.bytes === null || count(r.bytes)) && (r.removable === null || count(r.removable))).map((r) => ({ id: r.id, bytes: r.bytes, removable: r.removable })) : null;
 	const hold = object(v.hold) && v.hold.cause === DISK_HOLD && v.hold.scope === "host" && count(v.hold.since) ? { cause: DISK_HOLD, scope: "host", reason: DISK_HOLD_REASON, since: v.hold.since, volumes: (Array.isArray(v.hold.volumes) ? v.hold.volumes : []).filter((id) => DISK_VOLUMES.includes(id)) } : null;
 	const kept = {};
 	for (const [k, n] of Object.entries(object(v.images?.kept) ? v.images.kept : {})) if (/^[a-z-]{1,32}$/.test(k) && count(n)) kept[k] = n;
 	const last = object(v.last) && count(v.last.at) && ["low", "sweep", "person"].includes(v.last.why) && ["sandboxes", "images", "cacheBytes"].every((k) => count(v.last[k])) ? { at: v.last.at, why: v.last.why, sandboxes: v.last.sandboxes, images: v.last.images, cacheBytes: v.last.cacheBytes } : null;
-	return { at: v.at, settings: { low: v.settings.low, critical: v.settings.critical, lowGb: v.settings.lowGb, criticalGb: v.settings.criticalGb, cacheHours: v.settings.cacheHours }, state: v.state, hold, volumes, usage, images: object(v.images) && Array.isArray(v.images.remove) && count(v.images.more) ? { remove: v.images.remove.slice(0, DISK_IMAGES_SAID).filter((r) => IMAGE_NAME_RE.test(r?.name ?? "") && ["dangling", "superseded"].includes(r.why)).map((r) => ({ name: r.name, why: r.why })), more: v.images.more, kept } : null, last };
+	return { at: v.at, settings: { low: v.settings.low, critical: v.settings.critical, lowGb: v.settings.lowGb, criticalGb: v.settings.criticalGb, cacheHours: v.settings.cacheHours }, state: v.state, hold, volumes, usage, imagesUnread: /^[a-z-]{1,32}$/.test(v.imagesUnread ?? "") ? v.imagesUnread : null, images: object(v.images) && Array.isArray(v.images.remove) && count(v.images.more) ? { remove: v.images.remove.slice(0, DISK_IMAGES_SAID).filter((r) => IMAGE_NAME_RE.test(r?.name ?? "") && ["dangling", "superseded"].includes(r.why)).map((r) => ({ name: r.name, why: r.why })), more: v.images.more, kept } : null, last };
 }
 
 /** The row a hold outlives its worker by, through its closed shape, or null. */
@@ -452,7 +467,8 @@ export function parseDiskHeld(raw) {
 	let v;
 	try { v = JSON.parse(raw); } catch { return null; }
 	if (!object(v) || !(v.since === null || count(v.since)) || !Array.isArray(v.volumes) || !object(v.noticed)) return null;
-	return { since: v.since, volumes: v.volumes.filter((id) => DISK_VOLUMES.includes(id)), noticed: Object.fromEntries(Object.entries(v.noticed).filter(([id, at]) => DISK_VOLUMES.includes(id) && count(at))) };
+	const times = (row) => Object.fromEntries(Object.entries(object(row) ? row : {}).filter(([id, at]) => DISK_VOLUMES.includes(id) && count(at)));
+	return { since: v.since, volumes: v.volumes.filter((id) => DISK_VOLUMES.includes(id)), noticed: times(v.noticed), silent: times(v.silent) };
 }
 
 const gb = (n) => (n >= 1e10 ? `${Math.round(n / 1e9)} GB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
@@ -461,6 +477,7 @@ export const bytesWords = (n) => (n === null ? "not read" : gb(n));
 
 /** `96 GB free of 460 GB (20%)`, in the units a person reads a disk in; `not read` for one that was not. */
 export function volumeWords(v) {
+	if (v.unmeasured) return "free space not known, since Docker has no image left to measure it with";
 	if (!v.read) return "free space not read";
 	return v.total === null ? "no space left" : `${gb(v.free)} free of ${gb(v.total)} (${Math.floor((v.free * 100) / v.total)}%)`;
 }

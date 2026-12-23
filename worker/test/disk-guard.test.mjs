@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { DISK_NOTICE_EVERY_MS, DISK_REST_MS, below, makeDiskGuard, parseDiskHeld, parseDiskRecord, readVolumes, treeBytes, volumeWords } from "../src/disk-guard.mjs";
-import { DISK_CRITICAL_GB, DISK_LOW_GB, checkpointFloor, diskMarks, markWords } from "../src/disk-marks.mjs";
+import { diskKeepingChecks, readDiskHolds } from "../src/disk-doctor.mjs";
+import { DISK_CRITICAL_GB, DISK_LOW_GB, checkpointFloor, diskMarks, holdAsked, markWords } from "../src/disk-marks.mjs";
 import { makeSandboxReaper } from "../src/sandbox-store.mjs";
 
 const settings = { low: 15, critical: 5, lowGb: DISK_LOW_GB, criticalGb: DISK_CRITICAL_GB, cacheHours: 72 };
@@ -176,15 +177,73 @@ test("one notice a day for a disk, whichever of its folders is read first, and o
 	assert.deepEqual(b.notices.at(-1).volumes, ["logs"], "another disk is another notice");
 });
 
-test("a Docker that lost every image it could be measured with holds no job", async () => {
+test("a Docker that lost every image it could be measured with starts no hold and ends none", async () => {
 	const b = bench({ dockerFree: 4 });
+	await b.guard.tick();
+	b.dockerFree = "unmeasured";
+	await b.guard.tick();
+	assert.equal(b.guard.held(), true, "a prune may have made no room");
+	const said = parseDiskRecord(JSON.stringify(b.published.at(-1))).volumes.find((v) => v.id === "docker");
+	assert.match(volumeWords(said), /no image left to measure it with/);
+	b.at += 2 * 86_400_000;
+	await b.guard.tick();
+	assert.equal(b.guard.held(), true, "it answers, so no day ends it");
+	b.dockerFree = 60;
+	await b.guard.tick();
+	assert.equal(b.guard.held(), false, "an image is back, and measured");
+	const c = bench({ dockerFree: "unmeasured" });
+	await c.guard.tick();
+	assert.equal(c.guard.held(), false);
+});
+
+test("a runtime that never answered for a day holds nothing, over a restart too", async () => {
+	let kept = null;
+	const over = { writeHeld: async (row) => { kept = JSON.stringify(row); }, readHeld: async () => parseDiskHeld(kept) };
+	const b = bench({ dockerFree: 4, over });
 	await b.guard.tick();
 	b.dockerFree = null;
 	await b.guard.tick();
-	assert.equal(b.guard.held(), true, "one that does not answer says nothing");
-	b.dockerFree = "unmeasured";
+	b.at += 20 * 3_600_000;
 	await b.guard.tick();
-	assert.deepEqual([b.guard.held(), b.holds], [false, ["hold disk", "release disk"]]);
+	assert.equal(b.guard.held(), true, "one that does not answer says nothing");
+	b.dockerFree = 4;
+	await b.guard.tick();
+	b.dockerFree = null;
+	b.at += 5 * 3_600_000;
+	await b.guard.tick();
+	b.at += 20 * 3_600_000;
+	await b.guard.tick();
+	assert.equal(b.guard.held(), true, "it answered in between");
+	const c = bench({ dockerFree: null, over });
+	c.at = b.at + 3_600_000;
+	await c.guard.first();
+	assert.equal(c.guard.held(), true, "a restart ends nothing");
+	c.at = b.at + 4 * 3_600_000;
+	await c.guard.tick();
+	assert.equal(c.guard.held(), false, "and starts no day anew");
+	const d = bench({ free: null, dockerFree: 50, over: { readHeld: async () => ({ since: 1, volumes: ["logs"], noticed: {}, silent: {} }) } });
+	await d.guard.first();
+	d.at += 2 * 86_400_000;
+	await d.guard.tick();
+	assert.equal(d.guard.held(), true, "a folder of this machine is no runtime");
+});
+
+test("a second disk that fills during a hold has a notice of its own", async () => {
+	const b = bench({ dockerFree: 80 });
+	b.own = { jobs: 4, logs: 80 };
+	b.free = 80;
+	await b.guard.tick();
+	b.dockerFree = 4;
+	for (let i = 0; i < 3; i++) await b.guard.tick();
+	assert.deepEqual(b.notices.map((n) => n.volumes), [["jobs"], ["docker"]]);
+});
+
+test("which part did not read is said where no image goes", async () => {
+	const b = bench({ dockerFree: 80, over: { readPlan: async () => ({ unread: "triggers" }) } });
+	await b.guard.tick();
+	const row = parseDiskRecord(JSON.stringify(b.published.at(-1)));
+	assert.deepEqual([row.images, row.imagesUnread], [null, "triggers"]);
+	assert.equal(parseDiskRecord(JSON.stringify({ ...b.published.at(-1), imagesUnread: "<b>" })).imagesUnread, null);
 });
 
 test("a cleaning that hangs keeps no hold: the disk is read all the same", async () => {
@@ -275,12 +334,19 @@ test("the marks are bytes of each disk: the share or the GB, whichever is less",
 	assert.deepEqual(at(20), { clean: 3, hold: 1, again: 3, full: 0.2 });
 	assert.deepEqual(at(10), { clean: 1.5, hold: 0.5, again: 1.5, full: 0.1 });
 	assert.deepEqual(at(10, { low: 0 }), { clean: 0, hold: 0.5, again: 2.5, full: 0.1 });
+	// Whichever setting puts the hold at or above the clean-up mark, it begins under it, and what was asked is said.
+	assert.deepEqual(at(4000, { criticalGb: 0 }), { clean: 30, hold: 24, again: 30, full: 2 });
+	assert.deepEqual(at(460, { low: 5, critical: 20 }), { clean: 23, hold: 10, again: 12.5, full: 2 });
+	assert.deepEqual(at(100, { low: 5, critical: 20 }), { clean: 5, hold: 4, again: 5, full: 1 });
+	assert.equal(holdAsked(4e12, { ...settings, criticalGb: 0 }), 2e11);
+	assert.equal(holdAsked(4e12, settings), null);
+	assert.equal(holdAsked(4e12, { ...settings, low: 0, criticalGb: 0 }), null, "nothing to be above");
 	for (const total of [1e8, 2e9, 1e10, 4e10, 5e11, 1e13]) for (const low of [0, 3, 5, 6, 15, 50]) for (const critical of [1, 5, 20, 50]) for (const lowGb of [0, 1, 10, 30]) for (const criticalGb of [0, 1, 10, 40]) {
 		const m = diskMarks(total, { low, critical, lowGb, criticalGb });
 		const said = JSON.stringify([total, low, critical, lowGb, criticalGb, m]);
 		assert.ok(m.again > m.hold && m.again < total && m.full <= m.hold, said);
-		if (m.clean > m.hold) assert.ok(m.again <= m.clean, said);
-		assert.ok(checkpointFloor(total, { critical, criticalGb }) < m.hold, said);
+		if (m.clean > 0) assert.ok(m.hold < m.clean && m.again <= m.clean, said);
+		assert.ok(checkpointFloor(total, { low, critical, lowGb, criticalGb }) < m.hold, said);
 	}
 	assert.equal(checkpointFloor(460e9, { critical: 0, criticalGb: 0 }), 5e9);
 	assert.deepEqual([markWords(5, 10), markWords(5, 0)], ["5% or 10 GB, whichever is less", "5%"]);
@@ -407,4 +473,17 @@ test("an early pass leaves an ordinary pass what it was", async () => {
 	assert.deepEqual(s.removed, []);
 	await reap();
 	assert.deepEqual(s.removed, ["a"], "by age, as before");
+});
+
+test("doctor says what a person has to do: no image to measure with, and what did not read", async () => {
+	const b = bench({ dockerFree: 4, over: { readPlan: async () => ({ unread: "triggers" }) } });
+	await b.guard.tick();
+	b.dockerFree = "unmeasured";
+	await b.guard.tick();
+	const lines = diskKeepingChecks(parseDiskRecord(JSON.stringify(b.published.at(-1))));
+	assert.match(lines[0].label, /^This machine starts no new job: .*Docker's own disk: free space not known, since Docker has no image left to measure it with/);
+	assert.match(lines.find((l) => l.label.startsWith("Docker's own disk")).fix, /^pull the job image/);
+	assert.match(lines.find((l) => l.label.startsWith("it removes no job image")).label, /the triggers file is missing or does not read/);
+	const holds = await readDiskHolds({ mget: async () => [JSON.stringify(b.published.at(-1))] }, [{ name: "mini1" }], { timeoutMs: 1_000 });
+	assert.equal(holds[0].text, "Docker's own disk cannot be measured, since no image is left there");
 });

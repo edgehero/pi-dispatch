@@ -16,24 +16,37 @@ const AGAIN_OVER_BYTES = 2 * GB;
 /** No room at all: what failed there failed by the disk. Under every hold, so a lost job never waits while others start. */
 const FULL_BYTES = 2 * GB;
 const markOf = (total, percent, gb) => Math.min((total * percent) / 100, gb > 0 ? gb * GB : Infinity);
+const UNDER_CLEAN = 0.8;
 /**
  * The marks of one disk of `total` bytes, in bytes: `clean` (below it the machine cleans up), `hold` (below it no new job),
  * `again` (a hold ends from it on) and `full`. A share of 0 switches its mark off, which is 0 here.
  *
  * `again` is never above `clean`: a cleaning stops there, so nothing would bring the disk further. On a disk under 20 GB
- * that is less than 2 GB above `hold` (15% of 10 GB is 1.5 GB, and the hold begins at 0.5). Where cleaning is off, or its
- * mark is not above the hold's, `again` is at most halfway from the hold's to the whole disk, so that it can be reached.
+ * that is less than 2 GB above `hold` (15% of 10 GB is 1.5 GB, and the hold begins at 0.5). Where cleaning is off,
+ * `again` is at most halfway from the hold's to the whole disk, so that it can be reached.
+ *
+ * `hold` IS UNDER `clean`, whichever setting says otherwise: a machine that holds its jobs above it would clean up nothing and
+ * hold them for ever. One asked at or above it begins at four fifths of it, where a quarter more is the clean-up mark.
  */
 export function diskMarks(total, { low, critical, lowGb = 0, criticalGb = 0 }) {
-	const clean = markOf(total, low, lowGb), hold = markOf(total, critical, criticalGb);
-	const most = clean > hold ? clean : (hold + total) / 2;
+	const clean = markOf(total, low, lowGb), asked = markOf(total, critical, criticalGb);
+	const hold = clean > 0 && asked >= clean ? clean * UNDER_CLEAN : asked;
+	const most = clean > 0 ? clean : (hold + total) / 2;
 	return { clean, hold, again: Math.min(Math.max(hold * 1.25, hold + AGAIN_OVER_BYTES), most), full: Math.min(total / 100, FULL_BYTES, ...(hold > 0 ? [hold] : [])) };
 }
+/** The bytes a hold was asked from on a disk of `total`, where the clean-up mark puts it lower; null where it does not. */
+export const holdAsked = (total, settings) => {
+	const asked = markOf(total, settings.critical, settings.criticalGb);
+	return asked > diskMarks(total, settings).hold ? asked : null;
+};
 /**
  * What a durable run's checkpoint leaves free (`workspace-checkpoint.mjs`): half of what a new job needs, so that a run that
  * may start can also save. The default marks' own where the hold is off.
  */
-export const checkpointFloor = (total, { critical = DISK_CRITICAL_PERCENT, criticalGb = DISK_CRITICAL_GB } = {}) => (critical > 0 ? markOf(total, critical, criticalGb) : markOf(total, DISK_CRITICAL_PERCENT, DISK_CRITICAL_GB)) / 2;
+export const checkpointFloor = (total, settings = {}) => {
+	const on = { low: DISK_LOW_PERCENT, lowGb: DISK_LOW_GB, critical: DISK_CRITICAL_PERCENT, criticalGb: DISK_CRITICAL_GB, ...settings };
+	return diskMarks(total, on.critical > 0 ? on : { ...on, critical: DISK_CRITICAL_PERCENT, criticalGb: DISK_CRITICAL_GB }).hold / 2;
+};
 /** A mark in words: `5% or 10 GB, whichever is less`. */
 export const markWords = (percent, gb) => (gb > 0 ? `${percent}% or ${gb} GB, whichever is less` : `${percent}%`);
 export const BUILD_CACHE_KEEP_HOURS = 72;

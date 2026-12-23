@@ -1,7 +1,7 @@
 import { stat, statfs } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { artifactsDirPath, defaultSandboxDir, jobsDirPath, logsDirPath, nonNegativeInt } from "./config.mjs";
-import { DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX, diskMarks, markWords } from "./disk-marks.mjs";
+import { DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_GB_MAX, DISK_LOW_GB, DISK_LOW_PERCENT, DISK_PERCENT_MAX, diskMarks, holdAsked, markWords } from "./disk-marks.mjs";
 
 // bavail, not bfree: reserved blocks are not room this worker's account can use.
 // BigInts keep large filesystems exact until the display rounds down to MiB. `device` is the disk's own number, null where
@@ -56,10 +56,13 @@ export async function diskSpaceChecks(env, { cwd = process.cwd(), read = readDis
 	// Said also where the worker never cleans: a disk that fills is a person's to know.
 	const warn = settings.low > 0 ? settings : { ...settings, low: DISK_LOW_PERCENT, lowGb: DISK_LOW_GB };
 	const checks = [];
+	let lowered = null;
 	for (const [key, path] of stores) {
 		try {
 			const { totalBytes, availableBytes, ancestor } = await read(resolve(cwd, path));
 			if (typeof totalBytes !== "bigint" || typeof availableBytes !== "bigint" || totalBytes <= 0n || availableBytes < 0n || availableBytes > totalBytes) throw new Error("unreadable filesystem capacity");
+			const asked = holdAsked(Number(totalBytes), settings);
+			if (asked !== null) lowered ??= { asked, total: Number(totalBytes) };
 			const low = Number(availableBytes) < diskMarks(Number(totalBytes), warn).clean;
 			const tenths = availableBytes * 1000n / totalBytes;
 			checks.push({
@@ -72,6 +75,10 @@ export async function diskSpaceChecks(env, { cwd = process.cwd(), read = readDis
 			// other stores readable even when this one cannot be measured.
 			checks.push({ ok: false, warn: true, label: `${key} filesystem: free space could not be read`, fix: "run doctor as the worker account and check this directory's filesystem; free space is unknown, not zero" });
 		}
+	}
+	if (lowered !== null) {
+		const { asked, total } = lowered, { clean, hold } = diskMarks(total, settings), gb = (n) => `${Math.round(n / 1e8) / 10} GB`;
+		checks.push({ ok: false, warn: true, label: `the settings ask for no new job below ${gb(asked)}, which is not under the clean-up mark of ${gb(clean)}: it starts none below ${gb(hold)}, on a disk of ${gb(total)}`, fix: "set PI_DISK_CRITICAL_PERCENT and PI_DISK_CRITICAL_GB so that they come out under PI_DISK_LOW_PERCENT and PI_DISK_LOW_GB" });
 	}
 	return checks;
 }
