@@ -1,0 +1,245 @@
+/**
+ * The fleet upgrade's steps (issue #1361, `INT-FLEET-UPGRADE`), over a world of machines that behave as the host requests say.
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { FLEET_UPGRADE_FILE, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, newFleetUpgrade, parseFleetUpgrade, putBack, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+
+const TO = "5.9.0";
+const FROM = "5.8.1";
+
+/** Machines, their queues and one console; `asked` is every apply in order. */
+function worldOf(names, { own = null, console = FROM, active = 0 } = {}) {
+  const w = {
+    at: 1_000_000, asked: [], restarts: 0, version: console, refuse: {}, lastOf: {}, active,
+    queues: { "pi-dispatch": false, held: true },
+    m: Object.fromEntries(names.map((n, i) => [n, { version: FROM, startedAt: String(i), image: FROM, pulling: false, doctorAt: 5, failing: [], old: false, custom: false }])),
+    now: () => w.at,
+    counts: async () => Object.entries(w.queues).map(([queue, paused]) => ({ queue, paused, active: queue === "held" ? 0 : w.active })),
+    pause: async () => { for (const q of Object.keys(w.queues)) w.queues[q] = true; return true; },
+    resume: async (queue) => { w.queues[queue] = false; return true; },
+    row: async (name) => (w.m[name].down ? null : { version: w.m[name].version, startedAt: w.m[name].startedAt }),
+    doctor: async (name) => ({ at: w.m[name].doctorAt, failing: w.m[name].failing }),
+    restartConsole: () => { w.restarts += 1; return own !== null; },
+    async ask(name, op, phase, input) {
+      const m = w.m[name];
+      if (w.refuse[op]) return { state: "refused", reason: w.refuse[op] };
+      const last = w.lastOf[`${name}:${op}`] ?? null;
+      if (op === "image-pull" && m.old) return { state: "refused", reason: "unsupported" };
+      if (op === "image-pull" && !m.custom && m.image === input.release) return { state: "unchanged", reason: "ready" };
+      if (op === "image-pull" && m.pulling) return { state: "unchanged", reason: "running" };
+      if (phase === "plan") return { state: "planned", digest: "d".repeat(64), plan: { last, undo: op === "upgrade" && input.version === FROM, setting: { kind: m.custom ? "custom" : "official" }, repoint: !m.custom } };
+      w.asked.push(`${name} ${op}${input.release ? ` ${input.release}` : ""}${input.version ? ` ${input.version}` : ""}`);
+      if (w.fails?.[op]) { w.lastOf[`${name}:${op}`] = { at: 77, state: "refused", reason: w.fails[op] }; return { state: "applied" }; }
+      if (op === "image-pull") m.image = input.release;
+      if (op === "upgrade") { m.version = input.version; m.startedAt += "r"; m.old = false; }
+      if (op === "worker-restart") m.startedAt += "r";
+      if (op === "doctor") m.doctorAt += 1;
+      return { state: "applied" };
+    },
+  };
+  return w;
+}
+const begin = (names, over = {}) => newFleetUpgrade({ to: TO, by: "ann", at: 1_000_000, pausedBefore: ["held"], id: "a".repeat(32), machines: names.map((name) => ({ name, from: FROM, own: name === over.own, podman: name === over.podman, failing: over.failing ?? [] })), stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } });
+/** Steps until it stands still; each saved record is read back as Valkey would give it. */
+async function run(record, w, { max = 60 } = {}) {
+  let r = record;
+  const save = async (next) => { r = parseFleetUpgrade(JSON.stringify({ ...next, rev: r.rev + 1 })); return r; };
+  for (let i = 0; i < max && r.state === "running"; i += 1) {
+    const next = await stepFleetUpgrade(r, w, save);
+    if (next.lost) continue;
+    r = parseFleetUpgrade(JSON.stringify(next));
+    assert.ok(r, "every record a step makes is one this release reads");
+    w.at += 5_000;
+  }
+  return r;
+}
+
+test("two machines go one after another, image before worker, and only the queues that ran are resumed", async () => {
+  const w = worldOf(["m1", "m2"]);
+  const r = await run(begin(["m1", "m2"]), w);
+  assert.equal(r.state, "done");
+  assert.deepEqual(w.asked, ["m1 image-pull 5.9.0", "m1 upgrade 5.9.0", "m1 doctor", "m2 image-pull 5.9.0", "m2 upgrade 5.9.0", "m2 doctor"]);
+  assert.deepEqual(w.queues, { "pi-dispatch": false, held: true });
+});
+
+test("it waits while a job runs and touches no machine, and a fleet somebody resumed stops it", async () => {
+  const w = worldOf(["m1"], { active: 1 });
+  let r = await run(begin(["m1"]), w, { max: 10 });
+  assert.deepEqual([r.state, r.phase, w.asked], ["running", "wait", []]);
+  w.queues["pi-dispatch"] = false;
+  r = await run(r, w);
+  assert.deepEqual([r.state, r.reason, w.asked], ["stopped", "resumed-meanwhile", []]);
+  w.active = 0;
+  r = await run(goOn(r), w);
+  assert.equal(r.state, "done");
+});
+
+test("counts that could not be read whole are never taken as no job running", async () => {
+  const w = worldOf(["m1"]);
+  w.counts = async () => null;
+  const r = await run(begin(["m1"]), w, { max: 8 });
+  assert.deepEqual([r.phase, w.asked], ["wait", []]);
+});
+
+test("this console's own machine goes last, and the console that comes back goes on from there", async () => {
+  const w = worldOf(["m1", "m2"], { own: "m1" });
+  let r = begin(["m1", "m2"], { own: "m1" });
+  assert.deepEqual(r.machines.map((m) => m.name), ["m2", "m1"]);
+  r = await run(r, w, { max: 30 });
+  assert.deepEqual([w.restarts, r.state, r.machines[1].step], [1, "running", "console"]);
+  // The new process: nothing in memory, the same record, its own release now.
+  w.version = TO;
+  r = await run(r, w);
+  assert.equal(r.state, "done");
+  assert.equal(w.restarts, 1);
+  assert.equal(w.asked.filter((a) => a === "m1 upgrade 5.9.0").length, 1);
+});
+
+test("a console that dies right after it asked asks nothing twice", async () => {
+  for (const dies of ["image-pull", "upgrade", "doctor"]) {
+    const w = worldOf(["m1"]);
+    const ask = w.ask;
+    let dead = false;
+    let saved = null;
+    w.ask = async (name, op, phase, input) => {
+      const got = await ask(name, op, phase, input);
+      if (op === dies && phase === "apply" && !dead) { dead = true; throw new Error("killed"); }
+      return got;
+    };
+    let r = begin(["m1"]);
+    const save = async (next) => { saved = parseFleetUpgrade(JSON.stringify({ ...next, rev: r.rev + 1 })); r = saved; return saved; };
+    await assert.rejects(async () => { for (let i = 0; i < 30; i += 1) { r = parseFleetUpgrade(JSON.stringify(await stepFleetUpgrade(r, w, save))); w.at += 5_000; } }, /killed/);
+    r = await run(saved, w);
+    assert.equal(r.state, "done", dies);
+    assert.equal(new Set(w.asked).size, w.asked.length, `${dies}: ${w.asked}`);
+  }
+});
+
+test("a worker from before image-pull gets its image after its own upgrade, and starts once more on it", async () => {
+  const w = worldOf(["m1"]);
+  w.m.m1.old = true;
+  const r = await run(begin(["m1"]), w);
+  assert.equal(r.state, "done");
+  assert.deepEqual(w.asked, ["m1 upgrade 5.9.0", "m1 image-pull 5.9.0", "m1 worker-restart", "m1 doctor"]);
+});
+
+test("an image of one's own is left and named", async () => {
+  const w = worldOf(["m1"]);
+  w.m.m1.custom = true;
+  const r = await run(begin(["m1"]), w);
+  assert.deepEqual([r.state, r.machines[0].notes, w.m.m1.image], ["done", ["image-custom"], FROM]);
+});
+
+test("a step that ends badly stops the upgrade there, the next machine untouched and the queues paused", async () => {
+  for (const [op, reason] of [["image-pull", "pull-failed"], ["upgrade", "process-failed"]]) {
+    const w = worldOf(["m1", "m2"]);
+    w.fails = { [op]: reason };
+    let r = await run(begin(["m1", "m2"]), w);
+    assert.deepEqual([r.state, r.reason, w.asked.some((a) => a.startsWith("m2")), w.queues["pi-dispatch"]], ["stopped", reason, false, true]);
+    w.fails = {};
+    r = await run(goOn(r), w);
+    assert.equal(r.state, "done", `${op}: go on asks it again, whatever the last one said`);
+  }
+});
+
+test("a disk that is held full stops it, and one that does not answer stops it after a while", async () => {
+  const w = worldOf(["m1"]);
+  w.refuse = { "image-pull": "disk-held" };
+  assert.equal((await run(begin(["m1"]), w)).reason, "disk-held");
+  w.refuse = { "image-pull": "host-did-not-answer" };
+  const r = await run(begin(["m1"]), w);
+  assert.deepEqual([r.reason, r.tries], ["host-did-not-answer", FLEET_UPGRADE_LIMITS.retries]);
+});
+
+test("a check that fails only since the upgrade stops it; one that failed before does not", async () => {
+  const w = worldOf(["m1"]);
+  w.m.m1.failing = ["env.key", "worker.start"];
+  const r = await run(begin(["m1"], { failing: ["env.key"] }), w);
+  assert.deepEqual([r.reason, r.machines[0].found], ["doctor-failed", ["worker.start"]]);
+  assert.equal((await run(goOn(r), w)).state, "done");
+  assert.equal((await run(begin(["m1"], { failing: ["env.key", "worker.start"] }), worldOf(["m1"]))).state, "done");
+});
+
+test("a machine on Podman waits for a person's step", async () => {
+  const w = worldOf(["m1"]);
+  const r = await run(begin(["m1"], { podman: "m1" }), w);
+  assert.deepEqual([r.reason, r.machines[0].step], ["units-by-hand", "units"]);
+  assert.equal((await run(goOn(r), w)).state, "done");
+});
+
+test("one machine goes back, its image first, and the others are not taken on after it", async () => {
+  const w = worldOf(["m1", "m2", "m3"]);
+  w.m.m2.failing = ["worker.start"];
+  let r = await run(begin(["m1", "m2", "m3"]), w);
+  assert.equal(r.reason, "doctor-failed");
+  w.asked.length = 0;
+  w.m.m2.failing = [];
+  r = await run(putBack(r, "m2"), w);
+  assert.deepEqual(w.asked, ["m2 image-pull 5.8.1", "m2 upgrade 5.8.1", "m2 doctor"]);
+  assert.deepEqual([r.state, r.reason, w.m.m1.version, w.m.m3.version, w.queues["pi-dispatch"]], ["stopped", "put-back", TO, FROM, true]);
+  // One that is over: the queues run, and stay as they are.
+  const w2 = worldOf(["m1"]);
+  const done = await run(begin(["m1"]), w2);
+  const back = await run(putBack(done, "m1"), w2);
+  assert.deepEqual([back.state, w2.m.m1.version, w2.queues["pi-dispatch"]], ["done", FROM, false]);
+});
+
+test("a machine cannot go back past a store its old release does not read", () => {
+  const m = { reads: { triggers: 22, settings: 2, pauseWindows: 1 } };
+  const before = { triggers: 22, settings: 1, pauseWindows: 1, projects: 4 };
+  assert.equal(backProblem(m, before, { ...before }), null);
+  assert.equal(backProblem(m, before, { ...before, settings: 2 }), null);
+  assert.deepEqual(backProblem(m, before, { ...before, triggers: 24 }).stores, ["triggers"]);
+  assert.deepEqual(backProblem(m, before, { ...before, projects: 5 }).stores, ["projects"], "no worker says what it reads of it: what it was then decides");
+  assert.deepEqual(backProblem(m, before, { ...before, triggers: null }), { stores: ["triggers"], unread: ["triggers"] });
+});
+
+test("which machines: every live one on an older release, and the rest with why not", () => {
+  const rows = [{ name: "a", version: FROM, backends: { blessed: ["podman"] } }, { name: "b", version: TO }, { name: "c", version: "6.0.0" }, { name: "d", version: "" }, { name: "e", version: "5.7.0" }];
+  const { take, leave } = machinesFor(rows, TO, { self: "a", only: ["a", "b", "c", "d"] });
+  assert.deepEqual(take.map((m) => [m.name, m.own, m.podman]), [["a", true, true]]);
+  assert.deepEqual(leave, [{ name: "b", why: "there" }, { name: "c", why: "newer" }, { name: "d", why: "no-version" }, { name: "e", why: "left-out" }]);
+});
+
+test("the runs an older receiver queued without a field, since it began", () => {
+  const runs = [{ id: 1, at: 5, reason: "trigger-skew" }, { id: 2, at: 9, reason: "trigger-skew" }, { id: 3, at: 9, reason: "wait-skew" }, { id: 4, at: 9, reason: "cost-cap" }];
+  assert.deepEqual(skewedRuns(runs, 6).map((r) => r.id), [2, 3]);
+});
+
+test("a console goes on only with what its own file names, under the lease, and a read-only one with nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pd-fleet-"));
+  try {
+    const record = begin(["m1"]);
+    let kept = record;
+    let leased = true;
+    const store = { read: async () => ({ record: kept }), save: async (at, r) => { kept = { ...r, rev: at.rev + 1 }; return kept; }, lease: async () => leased, release: async () => {} };
+    const w = worldOf(["m1"]);
+    const timers = { setTimer: () => ({ unref() {} }), clearTimer() {} };
+    const drive = (over = {}) => driveFleetUpgrade({ store, world: w, dir, ...timers, ...over });
+    // A record somebody wrote into Valkey: no file here names it.
+    await drive().kick();
+    assert.equal(w.queues["pi-dispatch"], false);
+    writeIntent(dir, record);
+    assert.equal(statSync(join(dir, FLEET_UPGRADE_FILE)).mode & 0o777, 0o600);
+    // The same id with another release or another machine is not what was confirmed.
+    for (const forged of [{ ...record, to: "9.9.9" }, { ...record, machines: [{ ...record.machines[0], name: "m9" }] }, { ...record, pausedBefore: [] }]) {
+      assert.equal(confirmedHere(dir, forged), false);
+      assert.notEqual(confirmedDigest(forged), confirmedDigest(record));
+    }
+    leased = false;
+    await drive().kick();
+    leased = true;
+    await drive({ readOnly: true }).kick();
+    assert.equal(w.queues["pi-dispatch"], false);
+    await drive().kick();
+    assert.equal(w.queues["pi-dispatch"], true);
+    assert.equal(kept.phase, "wait");
+    writeFileSync(join(dir, FLEET_UPGRADE_FILE), "{");
+    assert.equal(confirmedHere(dir, record), false);
+    assert.ok(readFileSync(join(dir, FLEET_UPGRADE_FILE)));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
