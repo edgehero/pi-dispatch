@@ -168,7 +168,7 @@ def projectsettings_page():
         "When all 3 members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked",
         "At most 3 requests on one issue in 35 days, and 10 of api in 24 hours. The rest come to you",
         "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
-        "Never: security, money over a limit, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
+        "Never: security, money over a limit, a question in words or a set of questions, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
         "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after",
         "A plain &quot;no&quot; on the issue counts for nothing",
         "At 8 of its newest 10 or fewer it is back in shadow by itself",
