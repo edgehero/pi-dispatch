@@ -307,20 +307,36 @@ def run_page():
     did = steps_list([f'{n}{c}<small class="wf-stepnote">{x}</small>' for n, c, x in zip(STEPS_WEB, calls, notes)], 5)
     none = ("<p>A skill with no declared steps shows the phases pi names itself: <b>Read the question</b>, <b>Look in the docs</b>, <b>Reply</b>. They are pi&#39;s words, so only operators read them.</p>"
             f"<p>{sm('chain')} <b>Possible calls:</b> pr-note. Its name is in the skill&#39;s text. It is a guess, not a step, and nothing counts or decides on it.</p>")
+    failed_calls = f'''<ol class="wf-next"><li>{sm("failed")}<span><b class="wf-mono">bash</b><small>npm test -- exports: 1 failed, "sorts by created date"</small></span></li></ol>'''
     what = wcard("What pi did", '<p class="wf-sys__l">The 5 steps frontend-fix declares at 9c1e2f4, the commit this run pinned (#1355). Everyone reads the steps. Under each, pi&#39;s own note: only operators read it.</p>' + did +
-                 fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries") +
+                 fold("Tool calls and turns", props([("Turns", "23"), ("Tool calls", "19"), ("Failed", "1"), ("Longest", "42.0 s"), ("By tool", "bash 11, read 5, edit 3")]), sub="19 calls, 1 failed") +
+                 fold("Failed tool calls", failed_calls, sub="the last 1, kept after the transcript") +
+                 fold("Go on in your own terminal", f'''<p>Continue it in your own pi, as a fork of its session, on a machine that holds the session store. The session&#39;s transcript is not redacted and goes to your pi&#39;s provider; this run&#39;s own transcript is never written.</p><p>{code("pi-dispatch chat gh-4c2e")}</p>''', sub="its session was kept") +
+                 fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries, kept 24 hours after the end") +
                  fold("When a skill declares no steps", none, sub="as in a run of answer"), id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
-  <li>{sm("key")}<span><b>Your model key: no</b><small>it held a job token that worked only through this host&#39;s relay, and died with the job</small></span></li>
-  <li>{sm("git")}<span><b>A forge token for acme/web</b><small>one repository, one hour, revoked when the job ended</small></span></li>
-  <li>{sm("shield")}<span><b>No other secrets</b><small>none named for this automation</small></span></li>
-</ul>""", id_="p-wr-could")
+  <li>{sm("key")}<span><b>Its model key</b><small>a subscription connection. On this venue the agent can read its credentials, and the forge is on the egress allowlist</small></span></li>
+  <li>{sm("shield")}<span><b>2 variables of web&#39;s secret bundle</b><small>{code("EXPORT_API_KEY")} its value, {code("SENTRY_DSN")} its value. {code("NPM_TOKEN")}: the automation&#39;s own won, the bundle&#39;s was not passed</small></span></li>
+  <li>{sm("git")}<span><b>Its forge token</b><small>what it could reach and until when is not recorded yet: waits for #1311</small></span></li>
+</ul>""" + fold("Its sandbox", props([("Venue", "local, on mini1"), ("Policy", "none: an OpenShell run names its mode, providers and placeholders here"), ("Rule hosts", "none: an OpenShell run names each here"),
+                                       ("Private endpoints", "none asked for"), ("Live transcript", "streams from this venue"), ("Bundle, live and steer", "each says why it was skipped, where it was")]), sub="local, no private endpoint") +
+                  note("Names only: no secret value reaches a log, a record or this page. Operators only."), id_="p-wr-could")
+    # The files the run kept (#920): an image small and opened whole, text opened in the console, anything else downloaded.
+    kept_rows = [("exports-newest-first.png", "image", "184 KB"), ("test-output.txt", "text, cleaned of the job&#39;s secrets", "12 KB"), ("exports.har", "download", "310 KB")]
+    kept = wcard("Kept files", '<ul class="wf-att">' + "".join(f'<li><a class="link code" href="#">{n}</a><span class="muted">{k} · {z}</span></li>' for n, k, z in kept_rows) +
+                 '</ul><ul class="plain wf-sys__l"><li>1 not kept: larger than one file may be</li></ul><p class="wf-sys__l">Kept until 8 Jan 14:20.</p>', sub="3", id_="p-artifacts")
     side = f"""<aside class="wf-card wf-side2" id="p-wr-props" data-panel aria-label="About this attempt">
   {props([("Task", ptag("web") + " web#516"), ("Attempt", "1 of 1 · " + code("gh-4c2e")), ("Started by", '<a class="link" href="#">Fix frontend issues</a>'),
           ("Took", "18m · 52m ago"), ("Turns", "23 of 60"), ("Model", "claude-sonnet-5-5 on Claude Max, drawn from strong (43%)"), ("Used", "2% of the plan&#39;s 5 hours; $0.71 at list price, of its $20.00 allowance"), ("Follow-ups", "none needed: checks passed")])}
-  {fold("Under the hood", props([("Machine", "mini1, local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Session", code("pi/issue-516"))]), sub="machine, model, session")}
+  {fold("Tokens and dollars", props([("Calls", "31"), ("Tokens", "61,204: 52,110 in, 9,094 out"), ("Cache", "48,300 read, 6,210 written"), ("Credential", "a subscription connection"), ("Token split", "58,900 this run, 2,304 subprocesses"),
+                                    ("Job cap", "none; a capped run has its bar here"), ("Settled", "no dollar hold was reserved")]), sub="61,204 tokens, $0.71 at list price")}
+  {fold("Limits it ran under", props([("Turns", "23 of 60; warning at 70% not queued"), ("Dollars", "no cap of its own"), ("Time", "idle 15 min, stall 10 min, no ceiling"), ("Kept by", "stopped only when idle, stalled or at the ceiling"), ("Last step", "53m ago"), ("Last activity", "52m ago")]), sub="turns, dollars, time")}
+  {fold("Memory and size", props([("Given", "4,096 MiB, 2 cores"), ("Peak", "1,310 MiB"), ("Pressure", "0.4 s some, 0 s full"), ("Peak swap", "0 MiB"), ("The machine offered", "4 slots, 16,384 MiB, 8 cores")]), sub="1,310 of 4,096 MiB")}
+  {fold("Related runs", props([("Parent", "none"), ("Children", "none among the 50 newest runs"), ("Depth", "0"), ("Refused children", "0; a job may queue at most 3"), ("Replica", "none: it ran once"), ("Recovery of", "none")]), sub="no parent, no child")}
+  {fold("Under the hood", props([("Machine", "mini1"), ("Venue", "local"), ("Model", code("anthropic/claude-sonnet-5-5")), ("Model roles", "strong " + code("claude-sonnet-5-5") + "; left out: cheap; class: a subscription"), ("Exit code", "0"), ("Session", "resumed, kept for the next run on web#516"), ("Plan", "none"), ("Read from", "this host&#39;s run history")]) +
+        '<h3 class="wf-h3">Raw log</h3><p>What its container printed, as captured on mini1. It may hold issue text and what people wrote.</p><div class="tk__acts">' + btn("Read its last 200 lines", "", "eye") + '</div>', sub="machine, model, session, raw log")}
   {fold("What it loaded", props([("pi", "1.8.0, image " + code("pi-job 5.6.1")), ("Skills", "frontend-fix, playwright-check, screenshot-diff: from acme/web at 9c1e2f4"),
-                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Failed to load", "none")]), sub="from its record (#800)")}
+                                  ("Extensions", "none"), ("MCP servers", "playwright 1.4.0, pinned"), ("Tools", "9; removed: web_search"), ("Prompt additions", "1, " + code("sha256:7c1e0b4")), ("Used", "frontend-fix (its flow), playwright-check"), ("Failed to load", "none")]), sub="everything it asked for")}
 </aside>"""
     # A run with No limit (#1456): turns and dollars with no "of", and what is still there to stop it, said beside them.
     nolimit = wcard("A run with No limit", f"""{props([("Turns", "74, No limit"), ("Paid", "$3.12 on OpenRouter; No limit of its own, this deployment&#39;s cap is $10.00 a run")])}
@@ -329,9 +345,19 @@ def run_page():
           ("clock", "The idle limit", "15 minutes with nothing done; the stall and time limits too, where they are set"),
           ("pie", "A plan&#39;s window", "for a run on a plan"), ("cancel", "Stop", "a person&#39;s, at any time")])}""" +
                     note("No limit lifts only the automation&#39;s own turn limit and dollar cap. Turns then read as taken, never &#34;of&#34; a number."), id_="p-wr-nolimit", sub="another attempt&#39;s facts (#1456)")
+    run_states = wcard("The page in its other states", f"""<div class="stts">{"".join([
+        state_tile("fix", "It failed, or was refused as it ran", "Outcome opens with why and what to do, and a button to where it is fixed. The rest of the page stays."),
+        state_tile("fix", "Completed, without its flow", "The head and Outcome say it, and What it loaded names each thing that did not load, with the way to where it is fixed."),
+        state_tile(None, "It only read", "No pull request, no checks: Outcome says so, and no change is claimed."),
+        state_tile("fix", "A part could not be read", "That part says so and what would bring it back. It never reads as empty."),
+        state_tile(None, "It ran on another machine", "Kept files come from there while it runs. Its raw log does not: the page names the machine to read it on."),
+        state_tile(None, "No raw log", "Its machine captured none: capture is off unless PI_CAPTURE_JOB_LOGS=1 is set there."),
+        state_tile(None, "A newer release wrote its record", "Its outcome, times, project and machine, and the sentence that says why there is no more."),
+        state_tile(None, "On a read-only console", "Everything is there to read, the raw log too. No button changes anything."),
+        state_tile(None, "As a viewer", "The task by its number, the outcome, the steps without pi&#39;s notes, what it loaded and the kept files. Never the cost, a secret&#39;s name, the sandbox, the transcript or the raw log.")])}</div>""", id_="p-wr-states", sub="drawn here, not on the page")
     inner = (head("Sort exports by date", f'{mark("ready")} Attempt 1 · completed in 18m · its pull request waits for a merge',
                   end=btn("Open the task", "", "issue") + btn("Run again", "", "rerun")) +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}</div><div class="wf-stack">{side}{nolimit}</div></div>' + review_states)
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{outcome}{review}{work}{what}{could}{kept}</div><div class="wf-stack">{side}{nolimit}</div></div>' + review_states + run_states)
     return wshell("Tasks", ["Tasks", "web#516", "Attempt gh-4c2e"], inner)
 
 
@@ -727,7 +753,7 @@ README2 = {
 """,
 "WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
 
-{P2}
+**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started keep the page of WorkRunLive's issue until that card is built. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change and the first pass wait for #1308, the forge token's reach and an automation's own secrets for #1311, and the page says so.
 
 **How a person uses it.**
 - **Outcome** (#1308): the change, the pull request, checks at the head, review, delivery and first pass, each with "not read yet" where that is the truth. Merge is a person's.
@@ -735,12 +761,17 @@ README2 = {
 - **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 rounds; the same keys twice, where the task asks how it should end; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
-- **What the agent could read** (#1311): the model key's custody, the forge token's scope and end, other secrets.
-- **The side**: the task, the attempt, what started it, time, turns taken of its limit, cost, and follow-ups (#1309). A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so. Under the hood folds the machine, model, what it loaded and its session.
+- **Failed tool calls and the terminal's chat** (#1201, #647), folded under the steps: the last failed calls with what each asked and its error, kept after the transcript is gone; and `pi-dispatch chat <job id>`, or why this run has no session to go on with.
+- **What the agent could read** (#1311), for operators: the model key's source and who held it; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; what waits for #1311 says so. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
+- **Kept files** (`p-artifacts`, #920): an image small and opened whole, text opened in the console with the note that it was cleaned of the job's secrets, anything else a download; what was not kept and why; until when; on another machine, that machine and why it cannot be asked now. A viewer opens them too, but for a request's own.
+- **The side**: the task, the attempt, what started it, time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes).
+- **The raw log**, under Under the hood, for operators: what the run's container printed, read from the machine that captured it and from no other. It is fetched when a person presses, its last 200 lines, drawn as text; it goes to no model, no viewer and no other machine. A run of another machine names that machine; one that captured none says so.
+- A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so.
+- **Its other states** (`p-wr-states`): drawn on the card only.
 
-**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`.
+**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-artifacts`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`, `p-wr-states`.
 
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare.
+**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare. The files it kept, what it loaded, its failed calls, and the end of its captured log, asked for by itself.
 
 **Why it works this way.** "Did it deliver?" comes before "how did it run?".
 
