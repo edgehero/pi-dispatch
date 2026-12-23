@@ -3731,8 +3731,9 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   the official one. The label (`dev.pi-dispatch.family`) says which images are versions of each other. An image named differently since
   it was pulled or ticked stays.
 - **Unread is never empty, and missing is unread.** Every place that names an image is read whole, or no image goes; a queue of over
-  1,000 jobs counts as not read, and so does a sandbox folder that is not there (the worker makes it at its start, so its disk may
-  not be mounted) and a kept run without a manifest. A daemon that does not answer removes nothing.
+  1,000 jobs counts as not read, and so does a kept run without a manifest, and a sandbox folder the operator chose
+  (`PI_SANDBOX_DIR`) that is not there, since its disk may not be mounted. The default one is made by the first run that is kept, so
+  without it nothing is kept. A daemon that does not answer removes nothing.
 - **Two deployments on one Docker** know nothing of each other's files and queues. Each says on that Docker which images it names
   and which it has on its list, as labels of an empty volume (`pi-dispatch-images-*`, `exchange` in `disk-docker.mjs`), and reads the
   others' before each image goes. It says so again within half a minute after its triggers, its projects or its image list (which a pull
@@ -27383,6 +27384,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   worker that starts has the new name, and it goes on every 15 seconds until nothing is left under the old one. Refused while anything
   is bound, so there is nothing to divide; a job that comes in line in between is moved, and the old queue is removed only once
   it is empty.
+- **The journal names the setup lock its writer held.** A worker killed there leaves it behind, and the next start could then
+  neither go on nor take any other setup step (found in the lab). Only the lock with that very text goes, and only where its process is gone; for any other the
+  worker's log and `pi-dispatch machine finish` say which file is in the way.
 - **A retirement is done by two processes**, since the one that is asked is what goes: the worker waits for its jobs, then a run its service manager
   keeps apart from it (`pi-dispatch machine finish`) does the rest. Past the person's deadline it is called off and nothing is
   ended. Each step may run twice.
@@ -27405,7 +27409,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **The console's own machine goes last**, and it restarts itself there: the new process finds the record and goes on.
 - **A worker from before `image-pull`** gets its image after its own upgrade and starts once more on it. That is the documented order turned round, and
   safe only because the queues are paused and nothing runs.
-- **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, a console on another machine, a receiver that is not this
+- **Doctor's failures are compared by their words**, any number in them aside: a check's derived id is its place in that release's list, and the
+  release after it numbers otherwise.
+- **A person's steps stay a person's**: `pi-dispatch service install --force` on Podman, `pi-dispatch up` where a release's proxy needs more than its rules, a console on another machine, a receiver that is not this
   deployment's service, Windows (its worker refuses `upgrade`, so the preview does).
 - **Going back** is that machine's own Undo with its image first, and refused by what the stores hold: the old worker's own row said which versions it reads.
 - **What was confirmed is on the console's disk**, so a record written into Valkey by anything else starts nothing.

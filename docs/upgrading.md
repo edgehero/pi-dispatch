@@ -88,8 +88,9 @@ the console cannot reach.
 **All machines in one go** (issue #1361): the console can do the order below for the whole fleet, one machine at a time, after one
 Confirm. It pauses every queue, waits for the running jobs, and gives each machine its job image, its packages, its
 restarts and a doctor run. The machine the console runs on goes last. It stops by itself when a step fails or doctor finds something new, and the
-queues stay paused until you go on or end it. Four things stay yours, and it names each: `service install --force` on Podman, a
-console on another machine, a receiver that is not this deployment's service, and Windows. A machine can go back to the
+queues stay paused until you go on or end it. Five things stay yours, and it names each: `service install --force` on Podman, a
+console on another machine, a receiver that is not this deployment's service, Windows, and an egress proxy that needs more than this
+release's rules: doctor then stops the upgrade there, and `pi-dispatch up` on that machine settles it before you go on. A machine can go back to the
 release it had until something new was written that release cannot read. **Back up first.**
 
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the

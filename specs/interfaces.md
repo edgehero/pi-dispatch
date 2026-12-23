@@ -18410,7 +18410,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `invalid-request`; an apply without one, for another machine, older than 120 seconds or ahead of the host's clock by more than
     30 is `not-confirmed`. It is no signature (`OQ-063`).
   - **`.pi-dispatch-machine.json`** in the deployment folder (0600): a rename or a retirement that is under way. While it is there no other
-    operation but a look is taken. **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done }`.
+    operation but a look is taken. Its `lock` is the text of the setup lock its writer held, and whoever goes on removes exactly that lock where its
+    process is gone (`removeDeadSetupLock`). **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done }`.
   - **The requests of a machine** (`listHostRequests`): its last 50, each `{ id, op, phase, by, at, endedAt, state, result, reason }`, `state` one of `sent`,
     `taken`, `done`, `refused`, `no-answer`. No input and no plan is read back.
 - **AMENDED 2026-12-23 (#1422), `disk-clean` and `image-adopt`** (`worker/src/host-disk.mjs`). `disk-clean` takes no input. Its plan:
