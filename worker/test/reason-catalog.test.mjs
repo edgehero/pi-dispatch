@@ -70,7 +70,9 @@ const CAUSE_KEYED = new Map([
  * A table whose keys COLLIDE with reason tokens but mean something else, so its rows are not those reasons' sentences.
  * Empty today; an entry needs a comment saying what its keys are, and the test holds that it really collides.
  */
-const COLLIDING_NOT_REASONS = new Map([]);
+const COLLIDING_NOT_REASONS = new Map([
+	["HOST_WAIT_COMMENTS", "how a wait for the machine ended (issue #1422): a cancel's record says operator-cancel for every other cancel too"],
+]);
 
 /** Every plain-object export of comment-tables.mjs keyed by reason tokens: wherever one has a row, that row IS the catalog's sentence. */
 const KEYED = Object.fromEntries(Object.entries(tables).filter(([name, value]) => isPlainTable(value) && !CAUSE_KEYED.has(name) && !COLLIDING_NOT_REASONS.has(name)));

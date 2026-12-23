@@ -64,10 +64,11 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
+import { FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
+import { jobStateNow } from "./host-lost.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -2530,7 +2531,11 @@ export async function startWorker(
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
-		if (!result && error) void diskKeeping?.outage.note(job, error).catch(() => {});
+		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
+		afterRecord({ job, record, result, error, endedAt, projectId });
+	};
+	// What a record sets off beside itself: at once, and once more for a job that waited for its machine and does not run again.
+	const afterRecord = ({ job, record, result, error, endedAt, projectId }) => {
 		// Issue #644: the status comment's last edit, from the record's classification. An infrastructure failure the queue
 		// will retry says the attempt ended and is being retried, not "finished": BullMQ retries an error that is not
 		// unrecoverable while attempts are left, and this record is written while the attempt still counts as running
@@ -2540,7 +2545,7 @@ export async function startWorker(
 			const attempts = Number.isSafeInteger(job?.opts?.attempts) ? job.opts.attempts : 1;
 			// Issue #645: an attempt whose run continues as a recovery (`recovery-enqueued`) is retrying too, not failed: the
 			// recovery picks the same comment up (it is the run's) and ends it with its own outcome.
-			const retrying = (!result && error instanceof InfraRetry && record.attempt < attempts) || record.reason === "recovery-enqueued";
+			const retrying = (!result && error instanceof InfraRetry && (record.attempt < attempts || Boolean(error.hostWait))) || record.reason === "recovery-enqueued";
 			const outcome = retrying ? STATUS_RETRYING : record.outcome;
 			// Issue #1136: a record that ends the job writes its `ended` line, never one the queue retries or a recovery
 			// continues (that run's last record writes it). The dollar hold it reserved, its metered cost in micro-dollars
@@ -2597,6 +2602,18 @@ export async function startWorker(
 		// one loss window is a drain's process.exit landing mid-lock-retry sleep, which loses only
 		// the disarm -- the same chosen direction, met at shutdown instead of a crash.
 		void disarmOnce({ job, endedAt, result, error });
+	};
+	// Issue #1422: a job whose last record says that it waits for its machine, and that does not run again: its record says how
+	// it ended, and all that its end does is done now. Nothing for a job whose record says no such thing.
+	const endWaited = async (job, why = null) => {
+		const keep = (record) => recordOfThisJob(record, { jobId: job.id, attempt: job.attemptsMade, since: job.timestamp });
+		const own = await previousRecord(job.id, { keep }).catch(() => null);
+		if (!own || !recordReadable(own) || own.hostWait === undefined) return;
+		const { hostWait, ...kept } = own;
+		const cancelled = why === "operator-cancel" ? { outcome: "policy", reason: why } : null;
+		const record = { ...kept, ...cancelled };
+		writeRecord(record);
+		afterRecord({ job, record, result: cancelled ?? undefined, error: cancelled ? undefined : Object.assign(new Error(hostWait), { reason: record.reason }), endedAt: record.endedAt, projectId: record.project ?? null });
 	};
 	// The record read back, for a job the queue lost the lock of after it finished (DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK,
 	// CONST-RETRY-INFRA-ONLY): this host's own file first, then the fleet's copy where a mirror is armed, because the
@@ -2902,7 +2919,7 @@ export async function startWorker(
 		placement: ownPlacement,
 		jobState: async (jobId, queue) => {
 			const job = await queueNamed(queue).getJob(jobId);
-			return job ? { state: await job.getState(), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
+			return job ? { state: await jobStateNow(queueNamed(queue), job), finishedOn: Number.isSafeInteger(job.finishedOn) ? job.finishedOn : null } : null;
 		},
 		// The queue on its claim, and no semantic window: a follow-up neither swallows a person's later request nor is swallowed by
 		// an earlier one. Its id, made from its claim, is the guard against a second.
@@ -3965,7 +3982,7 @@ export async function startWorker(
 			const job = await queueNamed(queue).getJob(jobId);
 			if (!job) return null;
 			const result = job.returnvalue !== null && typeof job.returnvalue === "object" ? job.returnvalue : {};
-			return { state: await job.getState(), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
+			return { state: await jobStateNow(queueNamed(queue), job), finishedAt: job.finishedOn ?? null, outcome: result.outcome, reason: result.reason };
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
@@ -4224,6 +4241,7 @@ export async function startWorker(
 	// signed provider failure the processor carried onto the error (index.mjs `carryLiveSkip`), validated again here, else
 	// the generic sentence. A reason row always wins, so a cause-keyed row can never hide a fixed reason's own words.
 	const failedComment = (err) => {
+		if (typeof err?.reason === "string" && Object.hasOwn(HOST_WAIT_COMMENTS, err.reason)) return HOST_WAIT_COMMENTS[err.reason];
 		if (typeof err?.reason === "string" && Object.hasOwn(FAILED_COMMENT_BY_REASON, err.reason)) return FAILED_COMMENT_BY_REASON[err.reason];
 		const kind = err?.reason === CONTAINER_INFRA_EXIT ? providerFailureOf(err.providerFailure)?.kind : undefined;
 		return typeof kind === "string" && Object.hasOwn(FAILED_COMMENT_BY_PROVIDER_FAILURE, kind) ? FAILED_COMMENT_BY_PROVIDER_FAILURE[kind] : FAILED_COMMENT;
@@ -4681,7 +4699,7 @@ export async function startWorker(
 		supervisor: () => madeWorker?.consumerSupervisor,
 		notice: () => onFailure?.({ jobId: "host-disk", outcome: "failed", reason: DISK_HOLD_REASON }),
 		tell: (job) => comment({ ...job.data, id: job.id }, HOST_FAULT_COMMENT),
-		giveUp: (job) => failLost(job),
+		giveUp: (job, _entry, why) => failLost(job, why),
 		afterRetry: (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id))),
 	});
 	await diskKeeping.guard.first();
@@ -4876,6 +4894,7 @@ export async function startWorker(
 			// Issue #1422: the run slot of an attempt this machine lost, carried by the one that follows it.
 			hostRetrySlot: (job) => diskKeeping.outage.slotKept(job),
 			noteRunSlot: (job, held) => diskKeeping.outage.ran(job, held),
+			hostWait: (job, error, options) => diskKeeping.outage.judge(job, error, options),
 			defaultVenue: config.defaultBackend,
 			// Issue #1357: the title of the item a run starts on, for operators alone (work-record.mjs `makeWorkTitleNote`).
 			noteWorkTitle,
@@ -5583,7 +5602,7 @@ export async function startWorker(
 		// nothing, and the draft's refusal writes the same state.
 		const approvalFinalizers = new Set();
 		let approvalFinalizerCloser = false;
-		const onFailed = (job, err, { settledElsewhere = false } = {}) => {
+		const onFailed = (job, err, { settledElsewhere = false, cancelled = false } = {}) => {
 			// Exactly one terminal line either way (REQ-LOCAL-JOB-VISIBILITY).
 			if (settledElsewhere) log("job_lost_lock_after_completion", { jobId: job?.id, outcome: "failed" });
 			else log("job_failed", { jobId: job?.id, attempt: job?.attemptsMade, reason: String(err?.message ?? err).slice(0, 120) });
@@ -5640,7 +5659,7 @@ export async function startWorker(
 					const ended = receiptOf(job, { error: err });
 					void comment({ ...job.data, id: job.id }, failedComment(err)).then(() => (ended !== null ? postReceipt(job, { ...job.data, id: job.id }, ended, "failed") : undefined));
 				}
-				onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
+				if (!cancelled) onFailure?.({ jobId: job?.id, outcome: "failed", reason: typeof err?.reason === "string" ? err.reason : "infra" });
 			}
 		};
 		// A job that FINISHED, then lost its lock (DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK). When Valkey is unreachable
@@ -5710,9 +5729,11 @@ export async function startWorker(
 			if (waits) endedHere.delete(endedKey(job));
 			return waits;
 		};
-		failLost = (job) => {
-			endUnrecorded(job, { outcome: "failed", reason: null });
-			onFailed(job, new Error("the machine this job ran on was not well again within a day"));
+		failLost = async (job, why) => {
+			await endWaited(job, why);
+			const cancelled = why === "operator-cancel";
+			endUnrecorded(job, cancelled ? { outcome: "policy", reason: why } : { outcome: "failed", reason: null });
+			onFailed(job, Object.assign(new Error(why), { reason: why }), { cancelled });
 		};
 		const stallsSeen = new Set();
 		for (const w of allWorkers) w.on("failed", (job, err) => {
@@ -5737,8 +5758,13 @@ export async function startWorker(
 					endUnrecorded(job, { outcome: "failed", reason: null });
 					onFailed(job, err);
 				};
-				if (!diskKeeping.outage.candidate(job, err)) return fail();
-				return void waitsForMachine(job, err).catch(() => false).then((waits) => (waits ? undefined : fail()));
+				if (err?.hostWait === null || !diskKeeping.outage.candidate(job, err)) return fail();
+				return void waitsForMachine(job, err).catch(() => false).then(async (waits) => {
+					if (waits) return;
+					// Its record says that it waits, and it could not be put in line.
+					if (err?.hostWait) await endWaited(job);
+					fail();
+				});
 			}
 			void (async () => {
 				if (active) {
@@ -5800,8 +5826,12 @@ export async function startWorker(
 					// the run, and its own last record writes the line.
 					// Issue #1422: a stall its machine caused, or its infrastructure failure that lost its lock, which is what a
 					// Docker that takes Valkey down with it looks like.
-					const lost = ownFailure ? { name: "InfraRetry", reason: own.reason, budgetReserved: own.budgetReserved, providerFailure: own.providerFailure } : err;
-					if (!recovered && (await waitsForMachine(job, lost, { stalled: !ownFailure }).catch(() => false))) return;
+					const waited = ownFailure ? own.hostWait : undefined;
+					const lost = ownFailure ? { name: "InfraRetry", reason: own.reason, exitCode: own.exitCode, budgetReserved: own.budgetReserved, providerFailure: own.providerFailure } : err;
+					// A failure whose record says no such thing has ended: all that its end does is done.
+					const may = !ownFailure || waited !== undefined;
+					if (!recovered && may && (await waitsForMachine(job, lost, ownFailure ? { cause: waited } : { stalled: true }).catch(() => false))) return;
+					if (!recovered && waited !== undefined) await endWaited(job);
 					if (!recovered && !ownFailure) lifecycleFeed.write("ended", { jobId: job.id, outcome: "failed", reason: null, budgetReservedMicros: null, costMicros: null, settledMicros: null, ...lifecycleJobFields(job.data) });
 					if (recovered) return;
 					return onFailed(job, err);

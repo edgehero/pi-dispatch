@@ -8,10 +8,11 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { makeDiskDocker, makeDockerExec } from "./disk-docker.mjs";
+import { makeCutShort, makeDiskDocker, makeDockerExec } from "./disk-docker.mjs";
 import { DISK_TTL_S, diskKey, makeDiskGuard, parseDiskRecord, treeBytes } from "./disk-guard.mjs";
 import { readImagePlan } from "./disk-plan.mjs";
-import { hostRetryKey, makeHostOutage, parseLost } from "./host-outage.mjs";
+import { hostRetryKey, parseLost } from "./host-lost.mjs";
+import { makeHostOutage } from "./host-outage.mjs";
 import { forgetImages, readImageRecord } from "./image-record.mjs";
 import { NEW_TASK_SETTLED } from "./new-task.mjs";
 import { isSandboxTombstone, readRetained, sandboxDeadline } from "./sandbox-store.mjs";
@@ -146,7 +147,7 @@ export function makeDiskKeeping({
 	config, redis, deployDir, triggersPath, queues, queueOf, questions, folderTasks = null, newTasks = null, backends, containerGone = backends.containerGone, podmanRoot = null, dockerEnv,
 	reapSandboxes, reapRunFiles, supervisor, activity, notice, tell, giveUp, afterRetry, log, now = () => Date.now(),
 	// Seams, for the lab and the tests: the CLI runner (its daemon's address with it) and the guard's own.
-	exec = makeDockerExec({ env: dockerEnv }), guardSeams = {},
+	exec = makeDockerExec({ env: dockerEnv }), execPodman = makeDockerExec({ bin: "podman" }), guardSeams = {},
 }) {
 	const host = config.workerName;
 	const settings = { low: config.diskLowPercent, critical: config.diskCriticalPercent, cacheHours: config.buildCacheKeepHours };
@@ -159,15 +160,18 @@ export function makeDiskKeeping({
 	const references = () => readReferences({ jobImage: config.jobImage, triggersPath, sandboxDir: config.sandboxDir, queues, questions, lostJobs, folderTasks, newTasks });
 	const readPlan = docker ? () => readImagePlan({ docker, record, references }) : null;
 	const holds = () => sandboxHoldsNow({ questions, now });
+	const goneOf = (name, venue, options) => containerGone(name, { backend: venue }, options);
 	const outage = makeHostOutage({
 		redis, host, now, log, tell, giveUp, afterRetry, queueOf,
-		answers: async () => (docker ? docker.answers() : true),
+		// Docker is asked itself. Podman has no such question here: what cannot say whether a container is there does not answer.
+		answers: async (venue, name) => (venue === "local" ? (docker ? docker.answers() : true) : name === null || (await goneOf(name, venue)) !== null),
 		diskFull: () => guard.full(),
 		containerOf: (job) => {
 			const venue = job.data?.backend ?? config.defaultBackend;
 			try { return { name: backends.containerName({ ...job.data, id: job.id }), venue }; } catch { return null; }
 		},
-		containerGone: (name, venue, options) => containerGone(name, { backend: venue }, options),
+		containerGone: goneOf,
+		cutShort: makeCutShort({ execOf: (venue) => (venue === "local" ? exec : execPodman), containerGone: goneOf, now }),
 	});
 	const guard = makeDiskGuard({
 		settings, docker, readPlan, log, now, activity, supervisor, notice, reapSandboxes, reapRunFiles,

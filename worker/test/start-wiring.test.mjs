@@ -7750,16 +7750,20 @@ test("issue #1422: a job that waits for its machine is not said to have ended; o
 	assert.deepEqual(asked.splice(0), [["adopt", "gh-1", "container-exit-unknown", false]]);
 	// The day is over: the ordinary end, once.
 	const from = bootLines.length;
-	keeping.giveUp(lostLockJob("gh-1"));
+	keeping.giveUp(lostLockJob("gh-1"), {}, "host-wait-expired");
 	await settleDurable();
 	assert.deepEqual(parseLines(bootLines.slice(from)).filter((l) => ["job_failed", "on_failure"].includes(l.event)).map((l) => l.event).sort(), ["job_failed", "on_failure"]);
-	assert.deepEqual(posted.splice(0), [FAILED_SENTENCE]);
+	assert.match(posted.splice(0).join(), /^Failed: the machine this job ran on was not well again within a day/);
 	// A stall with no record, and an infrastructure failure of this attempt whose lock was lost: both are asked.
 	await drive(lostLockJob("gh-2"), await stalledError());
-	writeFileSync(join(logsDir, "gh-3.json"), `${JSON.stringify(lostLockRecord("gh-3", { outcome: "failed", reason: "container-exit-unknown" }))}\n`);
+	writeFileSync(join(logsDir, "gh-3.json"), `${JSON.stringify(lostLockRecord("gh-3", { outcome: "failed", reason: "container-exit-unknown", hostWait: "disk-full" }))}\n`);
 	await drive(lostLockJob("gh-3"), await stalledError());
 	assert.deepEqual(asked.splice(0), [["adopt", "gh-2", null, true], ["adopt", "gh-3", "container-exit-unknown", false]]);
 	assert.deepEqual(posted, []);
+	// One whose record does not say that it waits has ended, and all that its end does was done.
+	writeFileSync(join(logsDir, "gh-3b.json"), `${JSON.stringify(lostLockRecord("gh-3b", { outcome: "failed", reason: "container-exit-unknown" }))}\n`);
+	await drive(lostLockJob("gh-3b"), await stalledError());
+	assert.deepEqual([asked.splice(0), posted.splice(0)], [[], [FAILED_SENTENCE]]);
 	// One the machine did not lose fails at once, and is told.
 	waits = false;
 	assert.deepEqual((await failed(lostLockJob("gh-4"), infra())).sort(), ["job_failed", "on_failure"]);
@@ -7771,7 +7775,96 @@ test("issue #1422: a job that waits for its machine is not said to have ended; o
 	assert.equal(await deps.hostRetrySlot({ id: "gh-5" }), true);
 	await keeping.tell(lostLockJob("gh-6"));
 	assert.equal(posted.length, 1);
-	assert.match(posted[0], /^Stopped by the machine it ran on, not by this task/);
+	assert.match(posted[0], /^Interrupted by the machine it ran on, not by this task/);
+});
+
+// The last attempt of a lost job is not its end: what an end does cannot be taken back, so none of it is done before the job is
+// given up on, and then all of it, once, also by a worker that started since.
+test("issue #1422: nothing that a job's end does happens while it waits for its machine, and all of it once it runs no more", { skip }, async () => {
+	const { InfraRetry } = await import("../src/processor.mjs");
+	const { makeWorkStore } = await import("../src/work-record.mjs");
+	const { FOLDER_TASKS_KEY, folderTaskCountKey, makeFolderTasks, queuedStep } = await import("../src/folder-tasks.mjs");
+	const { hostRetryKey, lostClaimKey, lostField } = await import("../src/host-lost.mjs");
+	const { makeRecordWriter: realRecordWriter } = await import("../src/run-history.mjs");
+	const logsDir = tempDir("pi-lostend-");
+	const feed = feedRecorder();
+	const posted = [], edits = [];
+	let keeping = null, waits = true;
+	const makeDiskKeeping = (opts) => {
+		keeping = opts;
+		return { guard: { first: async () => {}, attach: () => {}, sweep: async () => {} }, start: () => {}, close: async () => {},
+			outage: { note: async () => {}, candidate: (_job, err) => err?.name === "InfraRetry", adopt: async (_job, err) => Boolean(err?.hostWait) && waits, judge: async () => null, ended: () => {}, ran: () => {}, slotKept: async () => false } };
+	};
+	const host = fakeHost({ postStatusComment: async (_job, _target, text) => (posted.push(text), { id: "7" }), editStatusComment: async (_job, _target, _id, text) => void edits.push(text) });
+	const repo = `acme/lost-${process.pid}`;
+	await runStart({
+		env: { PI_LOGS_DIR: logsDir, PI_LIVE_TRANSCRIPTS: "0", PI_LIFECYCLE_FEED: "1", PI_ON_FAILURE: "/nope/pi-notify-does-not-exist" },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => host, makeRecordWriter: realRecordWriter,
+		makeLifecycleFeed: feed.makeLifecycleFeed, makeDiskKeeping,
+		readProgressKey: async () => ({ commentId: "7", snapshot: { turn: 4, steps: 3 } }),
+		whileRunning: async ({ captured, handlers }) => {
+			const { redis } = captured;
+			const work = makeWorkStore({ redis }), tasks = makeFolderTasks({ redis });
+			const { item } = await tasks.add({ project: `lost${process.pid}`, folder: "/srv/site", by: "ops", title: "Shrink it", flow: "tidy" });
+			const queued = await tasks.step(item, (t, at) => queuedStep(t, { host: "mini1", jobId: "ft-1", at }));
+			const lost = (reason = "container-exit-unknown") => Object.assign(new InfraRetry("gone", { reason, budgetReserved: true }), { hostWait: { cause: "runtime-not-answering" } });
+			const jobs = [
+				{ id: "gh-lost", queueName: "pi-jobs", data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 7 }, statusComment: true } },
+				{ id: "ft-1", queueName: "pi-jobs", data: { kind: "local", folder: "/srv/site", flow: "tidy", folderTask: { item, n: queued.run.n } } },
+			];
+			const ran = (job) => ({ ...job, name: job.data.kind, attemptsMade: 1, timestamp: LOST_LOCK_CREATED, opts: { attempts: 2 } });
+			const failed = (job) => ({ ...ran(job), attemptsMade: 2, finishedOn: 9 });
+			const ends = () => feed.lines.filter(([event]) => event === "ended").map(([, f]) => [f.jobId, f.outcome, f.reason]);
+			const workRun = async () => (await work.read(`github:${repo}#7`)).record?.runs?.[0];
+			const at = new Date(LOST_LOCK_CREATED + 60_000).toISOString();
+			try {
+				for (const job of jobs) {
+					captured.recordRun({ job: ran(job), error: lost(), startedAt: at, endedAt: at });
+					handlers.failed(failed(job), lost());
+				}
+				await settleDurable();
+				for (let i = 0; i < 50 && !(await workRun()); i++) await new Promise((r) => setTimeout(r, 20));
+				assert.deepEqual(ends(), []);
+				assert.equal((await workRun()).final, false);
+				assert.equal((await tasks.read(item)).run.state, "queued", "or the folder would refuse its second run");
+				assert.match(edits.join(), /retr/i);
+				assert.equal(JSON.parse(readFileSync(join(logsDir, "gh-lost.json"), "utf8")).hostWait, "runtime-not-answering");
+				// A person cancels the first; nothing shows that the second was cut short.
+				keeping.giveUp(failed(jobs[0]), {}, "operator-cancel");
+				keeping.giveUp(failed(jobs[1]), {}, "host-cut-unproven");
+				for (let i = 0; i < 50 && ((await tasks.read(item)).run.state !== "ended" || !(await workRun()).final); i++) await new Promise((r) => setTimeout(r, 20));
+				await settleDurable();
+				assert.deepEqual(ends().sort(), [["ft-1", "failed", "container-exit-unknown"], ["gh-lost", "policy", "operator-cancel"]], "once each");
+				const run = await workRun();
+				assert.deepEqual([run.final, run.outcome, run.reason, run.attempts.length], [true, "policy", "operator-cancel", 1]);
+				assert.equal((await tasks.read(item)).run.state, "ended");
+				const kept = JSON.parse(readFileSync(join(logsDir, "gh-lost.json"), "utf8"));
+				assert.deepEqual([kept.outcome, kept.reason, "hostWait" in kept], ["policy", "operator-cancel", false]);
+				assert.equal(posted.filter((t) => /^Cancelled while it waited for its machine/.test(t)).length, 1);
+				// One that could not be put in line ends at once, whole.
+				waits = false; feed.lines.length = 0;
+				const third = { ...jobs[0], id: "gh-third" };
+				captured.recordRun({ job: ran(third), error: lost(), startedAt: at, endedAt: at });
+				handlers.failed(failed(third), lost());
+				await settleDurable();
+				for (let i = 0; i < 50 && ends().length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+				assert.deepEqual(ends(), [["gh-third", "failed", "container-exit-unknown"]]);
+				// And while a job waits, whoever asks after it is not told that it failed.
+				const job = { ...failed(jobs[0]), getState: async () => "failed" };
+				const row = JSON.stringify({ v: 1, host: "mini1", queue: "pi-jobs", id: "gh-lost", born: LOST_LOCK_CREATED, attemptsMade: 2, at: 1, began: 1, cause: "disk-full", container: "c", venue: "local" });
+				const { jobStateNow } = await import("../src/host-lost.mjs");
+				const queue = { name: "pi-jobs", client: Promise.resolve(redis) };
+				assert.equal(await jobStateNow(queue, job), "failed");
+				await redis.set(lostClaimKey("pi-jobs", job), row, "PX", 60_000);
+				await redis.hset(hostRetryKey("mini1"), lostField("pi-jobs", job), row);
+				assert.equal(await jobStateNow(queue, job), "waiting");
+			} finally {
+				await redis.hdel(hostRetryKey("mini1"), lostField("pi-jobs", failed(jobs[0])));
+				await redis.hdel(FOLDER_TASKS_KEY, item);
+				await redis.del(folderTaskCountKey(FOLDER_TASKS_KEY));
+			}
+		},
+	});
 });
 
 // Issue #761: a newer pi-dispatch's `failed` record of THIS attempt. Its reason is not core, so this build cannot tell a

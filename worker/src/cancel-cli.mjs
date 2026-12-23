@@ -30,6 +30,7 @@
  * answered may or may not have been made, and `cancel` again settles it once Valkey answers.
  */
 
+import { cancelLost } from "./host-lost.mjs";
 import { CANCEL_REQ_TTL_MS, cancelAckKey, cancelReqKey, ranBefore, removeQueuedJob, requestCancel } from "./cancel-state.mjs";
 
 /** Same budget the kill switch gives the host registry before acting on what the keyspace alone says. */
@@ -326,6 +327,15 @@ export async function runCancel(jobId, url, { write = (chunk) => process.stdout.
 			return fail(`no worker acknowledged within ${Math.round(ackTimeoutMs / 1000)}s — the job is active but no reachable worker owns it (host down, or a worker predating cancel); nothing was changed`);
 		}
 
+		// Issue #1422: a failed job that waits for its machine runs again by itself, so a cancel ends that wait.
+		if (state === "failed") {
+			const waited = await answeredWithin(cancelLost({ redis: probe, queue: owner.name, job }), bound);
+			if (waited === "cancelled") {
+				write(`cancelled ${jobId}: it waited for its machine, and does not run once more. That machine's worker says so on its item when it runs\n`);
+				return 0;
+			}
+			if (waited === "going") return fail(`job ${jobId} goes back in line this moment, so nothing was changed. Run \`pi-dispatch cancel ${jobId}\` again`);
+		}
 		return fail(`job ${jobId} is ${state} — nothing to cancel`);
 	} catch (error) {
 		// Best-effort, and ONLY when a request was actually placed: an abandoned request must not fire

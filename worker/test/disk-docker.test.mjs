@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { makeDiskDocker, makeDockerExec, sizeBytes } from "../src/disk-docker.mjs";
+import { makeCutShort, makeDiskDocker, makeDockerExec, sizeBytes } from "../src/disk-docker.mjs";
 
 const id = (n) => `sha256:${String(n).padStart(64, "0")}`;
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "", ended: "close" });
@@ -115,4 +115,40 @@ test("a command that does not end is killed and says so", async () => {
 	assert.equal((await makeDockerExec({ spawn: () => child })(["version"], { timeoutMs: 5 })).ended, "timeout");
 	assert.deepEqual(killed, ["SIGKILL"]);
 	assert.equal((await makeDockerExec({ spawn: () => { throw new Error("ENOENT"); } })(["version"])).ended, "error");
+});
+
+/** A runtime with `state` of the container (null: not listed), its exit code and the codes its events say it died with. */
+const ending = (state, { exit = "0", died = "", gone = true } = {}) => {
+	const calls = [], removed = [];
+	const cut = makeCutShort({
+		now: () => 2_000_500,
+		execOf: () => async (args) => { calls.push(args); return args[0] === "ps" ? ok(state === null ? "pi-job-ab\texited\n" : `pi-job-a\t${state}\n`) : args[0] === "inspect" ? ok(`${exit}\n`) : ok(died); },
+		containerGone: async (...asked) => { removed.push(asked); return gone; },
+	});
+	return { ask: (venue = "local") => cut("pi-job-a", venue, 1_000_900), calls, removed };
+};
+test("a container that is gone was cut short only where Docker says that a signal ended it", async () => {
+	for (const [died, want] of [["137\n", true], ["143\n", true], ["0\n", false], ["1\n", false], ["", false], ["137\n0\n", false], ["<no value>\n", false]]) assert.equal(await ending(null, { died }).ask(), want, JSON.stringify(died));
+	const e = ending(null);
+	await e.ask();
+	assert.deepEqual(e.calls[1], ["events", "--since", "1000", "--until", "2000.500", "--filter", "container=pi-job-a", "--filter", "event=die", "--format", "{{.Actor.Attributes.exitCode}}"], "of this attempt alone");
+	assert.equal(await ending(null, { died: "137\n" }).ask("podman"), false, "Podman is asked of what it lists alone");
+});
+test("one that still runs is removed, and cut short by that unless it ended first", async () => {
+	const e = ending("running", { died: "137\n" });
+	assert.equal(await e.ask(), true);
+	assert.deepEqual(e.removed, [["pi-job-a", "local", { force: true }]]);
+	assert.equal(await ending("running", { died: "0\n" }).ask(), false, "it ended as it was asked after");
+	assert.equal(await ending("running").ask(), true);
+	assert.equal(await ending("running", { gone: null }).ask(), null);
+	assert.equal(await ending("running").ask("podman"), true);
+	assert.equal(await ending("created").ask(), true, "it never ran");
+	assert.equal(await ending("exited", { exit: "137" }).ask(), true);
+	assert.equal(await ending("exited", { exit: "0" }).ask(), false);
+});
+test("a runtime that does not say is asked again", async () => {
+	for (const at of ["ps", "inspect", "events"]) {
+		const cut = makeCutShort({ execOf: () => async (args) => (args[0] === at ? silent : ok(at === "inspect" ? "pi-job-a\texited\n" : "")), containerGone: async () => true });
+		assert.equal(await cut("pi-job-a", "local", 0), null, at);
+	}
 });

@@ -1,3 +1,4 @@
+import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
@@ -1906,6 +1907,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(needs !== null ? { needs } : {}),
 		// Which of its labels the machine that refused it did not hold. CONDITIONAL, after `needs`: on that refusal alone.
 		...(lacks !== null ? { lacks } : {}),
+		// Why this failed attempt was not its job's end (issue #1422, INT-RUN-HISTORY-FILE-CONTRACT): the fault of the machine it
+		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
+		// without another run, and replaced with the record by that run. Additive, so `v` stays.
+		...(HOST_FAULT_CAUSES.includes(source.hostWait?.cause) ? { hostWait: source.hostWait.cause } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

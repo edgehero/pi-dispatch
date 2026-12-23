@@ -1362,7 +1362,10 @@ export function makeRunContainer({
 				// watch, where silence proves nothing. Spread only for a killed client, so every other run resolves the object it
 				// always did.
 				const ranEvidence = sawOutput || sawRecord || (backstop?.state?.readings ?? 0) > 0;
+				// Issue #1422: the same evidence against an exit code that says "never started", which is also what a client answers
+				// whose daemon died under a running container (measured: 125, "unexpected EOF").
 				const killed = clientKilled ? { clientKilled: true, started: ranEvidence ? true : backstop !== null ? false : null } : {};
+				const startedAnyway = ranEvidence && (neverStartedExits ?? []).includes(code) ? { wrote: true } : {};
 				// Issue #686 part 3, review round 2: the venue's box ended and confirmed gone first (see `settleRun`).
 				let settled = null;
 				if (typeof settleRun === "function") {
@@ -1586,7 +1589,7 @@ export function makeRunContainer({
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
 				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}) };
-				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
+				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...startedAnyway });
 			});
 		});
 
@@ -1594,7 +1597,7 @@ export function makeRunContainer({
 		// container has already exited, its code is the job's answer, and a teardown fault must not rewrite
 		// that answer. What a failure leaves behind is a memberless network, which the boot reaper sweeps.
 		try {
-			const ran = await run;
+			const { wrote = false, ...ran } = await run;
 			// Issue #1147: the egress check ends with the run, a check in flight waited for, before anything below acts on the
 			// network; what it did rides on the answer for the record (`egressProxy`), only where it did something.
 			const egressProxy = await stopEgress();
@@ -1620,7 +1623,8 @@ export function makeRunContainer({
 			}
 			// Issue #345: an exit that says "never started" is checked against the cidfile BEFORE the network goes, so a
 			// container found running is stopped while its network still exists. Only when the worker did not abort it.
-			if (neverStarted && (await stopDetached({ spawnFn, cidFile, fs, bin, ...detachedCheck }))) {
+			// One that wrote anything did start, whatever is left of it: a daemon back within the check has removed it already.
+			if (neverStarted && ((await stopDetached({ spawnFn, cidFile, fs, bin, ...detachedCheck })) || wrote)) {
 				return { ...result, mainCredentialSource, detached: true };
 			}
 			// Issue #683: a copying venue brings its outputs back before the processor reads them. Its own throw stands, with the

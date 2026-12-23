@@ -3083,6 +3083,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await noteRetry(job, { project });
 				throw loop;
 			}
+			// Issue #1422: the last attempt of a job its machine lost is not its end. Asked before anything is settled or recorded,
+			// since what a job's end does (its folder's task, its work record, its comment, its inbox) cannot be taken back.
+			if (retryable && typeof deps?.hostWait === "function" && attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1)) {
+				error.hostWait = await Promise.resolve().then(() => deps.hostWait(job, error, { asked: containerAsked })).catch(() => null) ?? null;
+			}
 			await settleSteer({ error });
 			recordAfterGate({ job, error, startedAt, endedAt: new Date().toISOString() });
 			if (error instanceof InfraRetry) {

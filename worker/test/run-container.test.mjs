@@ -821,7 +821,7 @@ function cidFs(files = {}) {
  * A docker whose `run` exits `runCode` (writing `cid` to the cidfile first, as the CLI does after a create) and whose
  * later steps answer from `steps`: `{ ps, stop, rm }`, each `{ code, stdout }` or "hang" (never closes).
  */
-function detachedDocker({ runCode, cid = CID, steps = {}, fs, onRun = () => {} }) {
+function detachedDocker({ runCode, cid = CID, steps = {}, fs, said = "", onRun = () => {} }) {
 	const calls = [];
 	const spawnFn = (cmd, args) => {
 		calls.push(args);
@@ -834,6 +834,7 @@ function detachedDocker({ runCode, cid = CID, steps = {}, fs, onRun = () => {} }
 			const cidFile = args.find((a) => a.startsWith("--cidfile="))?.slice("--cidfile=".length);
 			queueMicrotask(() => {
 				if (cid !== null && cidFile) fs.files[cidFile] = `${cid}`;
+				if (said !== "") child.stdout.emit("data", Buffer.from(said));
 				child.emit("close", runCode);
 			});
 			return child;
@@ -849,7 +850,7 @@ function detachedDocker({ runCode, cid = CID, steps = {}, fs, onRun = () => {} }
 	};
 	return { spawnFn, calls };
 }
-const runWith = async ({ runCode, cid, steps, files = {}, abortOnRun = false, neverStartedExits, detachedCheck = instantCheck() } = {}) => {
+const runWith = async ({ runCode, cid, steps, said, files = {}, abortOnRun = false, neverStartedExits, detachedCheck = instantCheck() } = {}) => {
 	const fs = cidFs(files);
 	const controller = new AbortController();
 	const signal = controller.signal;
@@ -859,6 +860,7 @@ const runWith = async ({ runCode, cid, steps, files = {}, abortOnRun = false, ne
 		cid,
 		steps,
 		fs,
+		said,
 		onRun: () => {
 			atSpawn.files = { ...fs.files };
 			if (abortOnRun) controller.abort();
@@ -902,6 +904,15 @@ test("a never-started exit is checked against the cidfile: nothing created or no
 	const created = await runWith({ runCode: 127, steps: { ps: psOf("created") } });
 	assert.equal("detached" in created.result, false, "created and never started is still never started");
 	assert.deepEqual(created.calls.filter((a) => a[0] !== "run"), [["ps", "-a", "--no-trunc", "--filter", `id=${CID}`, "--format", "{{.ID}} {{.State}}"], ["rm", "-f", CID]], "removed by ID, not stopped");
+});
+
+test("a container that wrote anything did start, also where a daemon that died under it left nothing to list (#1422)", { skip }, async () => {
+	const gone = { ps: { code: 0, stdout: "" } };
+	const { result } = await runWith({ runCode: 125, steps: gone, said: "{}\n" });
+	assert.deepEqual([result.code, result.detached, "started" in result], [125, true, false]);
+	for (const opts of [{ runCode: 1, steps: gone, said: "{}\n" }, { runCode: 125, steps: gone, said: "{}\n", neverStartedExits: [] }, { runCode: 125, steps: gone, said: "{}\n", abortOnRun: true }]) {
+		assert.equal("detached" in (await runWith(opts)).result, false, JSON.stringify(opts));
+	}
 });
 
 test("a never-started exit whose container is still there is stopped and removed BY ID and reported detached, and an unanswered ps counts too (#345)", { skip }, async () => {

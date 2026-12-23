@@ -194,3 +194,35 @@ export function makeDiskDocker({ exec = makeDockerExec(), image, helperName = `p
 
 /** Right after this process's own `docker pull` of `ref`: its id joins the deployment's image list (`image-record.mjs`). Never throws. */
 export const recordPull = ({ spawn, dir, ref, fs }) => recordPulled({ dir, ref, ...(fs ? { fs } : {}), inspect: makeDiskDocker({ exec: makeDockerExec({ spawn }) }).inspect }).catch(() => ({ ok: false, reason: "not-read" }));
+
+/** The exits of a container that a signal ended: SIGKILL, SIGTERM. */
+export const CUT_SHORT_EXITS = Object.freeze([137, 143]);
+/**
+ * Whether a job's container that began at `since` was cut short, `(name, venue, since)`: true, false (it ended by itself, or
+ * nothing says how it ended) or null (the runtime does not say now). One that still runs is removed, which cuts it short.
+ *
+ * Measured with `kill -9` of dockerd 27.5.1: the client exits 125 whatever the container does. One that still ran when the
+ * daemon came back was killed by it and removed, and the daemon's events say `die 137`; one that had ended meanwhile was
+ * removed with no `die` at all, and one that ended by itself as the daemon came back says `die 0`. Podman, which has no
+ * daemon to lose it by, answers for a container that is still there alone.
+ */
+export function makeCutShort({ execOf, containerGone, now = () => Date.now() }) {
+	const ended = (got) => (got.ended === "close" && got.code === 0 ? got.stdout : null);
+	const byExit = (text) => CUT_SHORT_EXITS.includes(Number(text.trim().split("\n").pop() || NaN));
+	return async (name, venue, since) => {
+		const exec = execOf(venue);
+		const listed = ended(await exec(["ps", "-a", "--filter", `name=${name}`, "--format", "{{.Names}}\t{{.State}}"]));
+		if (listed === null) return null;
+		const state = lines(listed).map((l) => l.trim().split("\t")).find(([n]) => n === name)?.[1]?.toLowerCase();
+		if (state === "exited" || state === "dead" || state === "stopped") {
+			const code = ended(await exec(["inspect", "--format", "{{.State.ExitCode}}", name]));
+			return code === null ? null : byExit(code);
+		}
+		if (state !== undefined && (await containerGone(name, venue, { force: true })) !== true) return null;
+		if (state === "created") return true;
+		if (venue !== "local") return state !== undefined;
+		const died = ended(await exec(["events", "--since", String(Math.floor(since / 1000)), "--until", (now() / 1000).toFixed(3), "--filter", `container=${name}`, "--filter", "event=die", "--format", "{{.Actor.Attributes.exitCode}}"]));
+		// One that ran until this very removal is cut short unless its own end came first.
+		return died === null ? null : died.trim() === "" ? state !== undefined : byExit(died);
+	};
+}
