@@ -1,3 +1,5 @@
+import { TOUCH_META } from "@edgehero/pi-dispatch/touch-state";
+import { makeZeroTouchService } from "../../src/zero-touch-data.mjs";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assignCheckIds, buildDoctorRecord, doctorKey } from "@edgehero/pi-dispatch/doctor-results";
@@ -71,6 +73,8 @@ export function consoleOn({ redis, queue = quietQueue(), records = [], logs = "f
     now, env, fleet, paths,
     answerer: makeAnswererService(services),
     sandboxes: makeSandboxService({ ...services, deploymentDir: dir, fleet }),
+    // Issue #1360: Zero touch's groups beside the runs, as `cli.mjs` wires the service.
+    zeroTouch: (query) => makeZeroTouchService({ ...services, queueFn: queue, parseConnectionFn: () => ({}) }).read(query),
     hostLoads: () => readHostLoadsView(redis, { now }),
     // Issue #1358: New task's places, from this folder's projects and triggers files.
     newTask: async (query) => taskPlaces({ projects: projectsRead(readProjects({ projectsPath: paths.projectsFile })), triggers: readTaskTriggers({ path: paths.triggersPath, fs: { readFileSync } }), query }),
@@ -153,6 +157,8 @@ export const NOT_THE_PILLS = [
   [/\b[Tt]his run's request could not be read\b/g, "a run's own fact (issue #1405): its worker could not read the request it handed over, so the files it kept are an operator's"],
   [/The queue was not read\. Nothing was queued: try again\./g, "one of the reasons a question cannot be answered here (issue #1357), listed on a page whose own reason is another"],
   [/\bunreadable, line \d+\b|\b[\w-]+: steps unreadable\b/g, "the steps a skill declares (issue #1355), by the line of its file that is at fault, or the skill whose card says the line: the page read what the run recorded of it, or what a machine read of the file"],
+  [/The question groups could not be read on this load\b/g, "Zero touch's groups beside the runs (issue #1360), read once when the page is drawn and never by the stream, as its words say"],
+  [/Part of the history or of the groups could not be read, so each count is at least the number shown\./g, "the same groups, read once when the page is drawn: the runs list has its own sentence for the history it could not read"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */
 export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.some((phrase) => phrase.test(left)); };
@@ -215,7 +221,8 @@ export const healthy = (keys = {}, opts = {}) => ({
   async xrange() { return []; },
   async xrevrange() { return []; },
   async zrangebyscore() { return []; },
-  async eval() { return [0]; },
+  // The touch index's read (`touch-state.mjs`): an index that holds nothing. Any other script answers as it did.
+  async eval(_script, _count, key) { return key === TOUCH_META ? [[], []] : [0]; },
 });
 /**
  * That Valkey on a fleet whose run mirror is on and holds `records`: the index, read by score from the newest as the

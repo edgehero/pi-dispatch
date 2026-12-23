@@ -9,7 +9,8 @@ import { WORKSPACE_DRAW } from "./workspace-goldens.mjs";
 import { RUN_NO_LIMIT_DRAW, LOADED_DRAW } from "./loaded-goldens.mjs";
 import { GETS_CHANGES, GETS_ENTRY, GETS_EXTENSION_OFF, GETS_HOST_ENV, GETS_MCP_JSON, GETS_TOOL_OFF, TRIGGER_GETS_DRAW, asChanged, getsFile, getsHostLoads, triggerGetsPage } from "./trigger-gets-goldens.mjs";
 import { LOADED_SAMPLES } from "./loaded-samples.mjs";
-import { ZERO_TOUCH_DRAW } from "./zero-touch-goldens.mjs";
+import { KEPT_DRAW } from "./kept-goldens.mjs";
+import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
@@ -606,6 +607,14 @@ const RUNS_PAGE_RUNS = Object.freeze([
   record({ jobId: "gh-4a7e", target: "acme/billing#290", project: "billing", host: "build3", outcome: "policy", reason: "operator-cancel", endedAt: new Date(NOW - 27 * HOUR).toISOString(), startedAt: new Date(NOW - 27 * HOUR - 20 * MIN).toISOString() }),
 ]);
 
+/** Issue #1360: rows with all a row may hold: a named automation's run, one short of its flow, a set of questions, long names. */
+const RUNS_FULL = Object.freeze([
+  record({ jobId: "gh-9575", target: "acme/web#490", triggerIndex: 0, triggerType: "label", eventType: "label" }),
+  record({ jobId: "gh-9576", target: "acme/web#491", note: "Completed, without its flow" }),
+  record({ jobId: `gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2`, target: `acme/${"repository-with-a-long-name-".repeat(3)}x#1234`, project: "project-with-a-long-name", host: "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok", flow: "a-flow-with-a-long-name-of-its-own", model: "claude-sonnet-5-5-with-a-long-snapshot-name-20261008" }),
+  record({ jobId: "gh-2f6a", target: "acme/api#131", project: "api", outcome: "completed", reason: "awaiting-input", request: { priority: "high", blocks: 0, choices: 2, details: 0, links: 0, questions: 3 } }),
+]);
+
 /** The last 24 hours as the fleet reader's `runsWindow` answers them for `RUNS_PAGE_RUNS`. */
 const RUNS_WINDOW = Object.freeze({
   at: NOW, floor: false, partial: false,
@@ -620,7 +629,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "" } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -629,10 +638,18 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
       return page;
     },
     runsWindow: async () => window,
+    runTriggerNames: () => triggers,
     parkedCount: async () => 1,
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW });
-  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly: false, theme: null, flash: null, maxStreams: MAX_STREAMS };
+  // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
+  const zeroTouch = async () => {
+    if (asks === null) throw new Error("ECONNREFUSED");
+    const report = zeroTouchFixture(NOW);
+    asks(report);
+    return { ...report, windowDays: 7 };
+  };
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
   for (const { id, html: inner } of await pagePanels("runs", ctx)) assert.ok(String(out.html).includes(`id="${id}" data-panel>${inner}</`), `runs: panel ${id}`);
@@ -1829,6 +1846,7 @@ const DRAW = {
   ...FLEET_DRAW,
   ...RESIDENTS_DRAW,
   ...ARTIFACT_DRAW,
+  ...KEPT_DRAW,
   // Issue #1192: a kept page's button asked for a change, and the console opened that action's own preview above the
   // frame, as the script places it (after the page's own ask box), naming the page first; and a viewer's page, whose box
   // says what the page asked for, filled as the script fills it, and that nothing was sent.
@@ -1839,7 +1857,7 @@ const DRAW = {
     const out = once(page, closed, "", "the shell's closed slot");
     const empty = String(confirmSlotHtml({ open: true, inner: html`` }));
     const slot = `${empty.slice(0, -"</div>".length)}${answerHtml(answer, 200, "a page's ask")}</div>`;
-    return once(out, '<div class="ap-frame">', `${slot}<div class="ap-frame">`, "the frame, which the slot goes above");
+    return once(out, '<div class="kp__frame">', `${slot}<div class="kp__frame">`, "the frame, which the slot goes above");
   },
   "artifact-ask-viewer.viewer": async () => {
     const page = String(await ARTIFACT_DRAW["artifact.viewer"]());
@@ -2314,6 +2332,17 @@ const DRAW = {
   // RunsScreen's footer, one state each: the fleet's run mirror off or partly read, the history read cut, the history
   // not read at all, nothing matching, and a reason token this console has no words for.
   "runs-mirror-off.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "off", next: null } }),
+  // Issue #1360: the WorkRuns card with everything it may hold: an automation's name, a completed run without its flow, a run
+  // on a plan's subscription, a row's long names, and the groups with one more than is shown; then what the groups say where
+  // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
+  "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
+  "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  "runs-readonly.operator": async () => runsLive({ readOnly: true }),
+  "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
+  "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),
+  "runs-asks-part.operator": async () => runsLive({ asks: (r) => { r.coverage.partial = true; r.groups.length = 1; } }),
+  "runs-asks-unread.operator": async () => runsLive({ asks: null }),
+  "runs-touched.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS.slice(2), mirror: "ok", next: null, touchTotal: 38, touchCoverage: { partial: true } }, query: "project=web&touched=1&days=30" }),
   "runs-mirror-degraded.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "degraded", next: null } }),
   "runs-truncated.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "ok", truncated: true, examined: 2000, next: Date.parse(RUNS_PAGE_RUNS[3].endedAt) } }),
   "runs-unreadable.viewer": async () => runsLive({ page: new Error("ECONNREFUSED"), window: null, session: VIEWER }),

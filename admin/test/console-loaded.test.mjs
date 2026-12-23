@@ -9,6 +9,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { LOADED_CSS, LOADED_CSS_SHA256 } from "../src/console/loaded-css.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { PAGE_CSS } from "../src/console/page-css.mjs";
+import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { outcomeCell } from "../src/console/panels/common.mjs";
 import { loadedList, wordsHtml } from "../src/console/panels/loaded-parts.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
@@ -416,8 +417,10 @@ test("a name of any length stays in its card: the long names are goldens the wid
   assert.ok((await LOADED_DRAW["project-loads-long-names.operator"]()).includes(LONG_LOADED.host), "the project's top line");
   // What the width check can only see in a browser, named here so a rule cut from the paste is red without one.
   for (const rule of [/\.ld-st > span \{[^}]*overflow-wrap: anywhere/, /\.ld-v b \{[^}]*overflow-wrap: anywhere/, /\.ld-top \.btn[^{]*\{[^}]*white-space: normal/, /\.ld-top \.link[^{]*\{[^}]*overflow-wrap: anywhere/, /#p-headline \.badge[^{]*\{[^}]*white-space: normal/, /#p-outcome \.banner__t[^{]*\{[^}]*overflow-wrap: anywhere/]) assert.match(LOADED_CSS, rule);
-  // The longest word a row can say, on the Runs page, whose stylesheet is its own.
-  assert.match(PAGE_CSS.runs, /\.tbl--stack \.badge\{[^}]*white-space:normal/);
+  // The longest word a row can say, on the Runs page: text under its task since #1360, where a badge was kept on one line.
+  const row = await LOADED_DRAW["runs-loaded-both.operator"]();
+  assert.match(row, /<small>Completed, without its flow and with 2 failed extensions<\/small>/);
+  assert.doesNotMatch(PULSE_CSS, /\.wt__t(?: small)? \{[^}]*white-space: nowrap/);
 });
 
 test("the fold's Read them there opens the commit too: the words say at its base commit", async () => {

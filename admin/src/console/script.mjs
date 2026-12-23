@@ -86,10 +86,7 @@ import { timeWords } from "./when.mjs";
  *     (`[data-copy]`, drawn hidden) is shown, on load and in each swapped panel, only where the clipboard can be
  *     written (`navigator.clipboard` in a secure context), and copies the text of its box's `<code>`.
  *   - the RUNS page (issue #737, PR 4): the search field `#q` (`kit.mjs` `SEARCH_ID`) takes the focus when the page
- *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `.filterbar[data-collapsible]` (on any page, and in each
- *     swapped panel) folds on a phone: the script adds `filterbar--collapsible` and shows its `[data-filter-toggle]`,
- *     which opens and closes it and says so in `aria-expanded`; a bar's state is kept by its panel's id across a swap.
- *     Without the script every filter shows and the toggle stays hidden. Every `form.filterbar` (the audit log's too)
+ *     opens at `#q` (`shell.mjs` `SEARCH_HREF`) and when the fragment changes to it. Every `form.filterbar` (the audit log's too)
  *     sends only its fields in use: its empty fields are disabled while the browser reads the form and enabled a tick
  *     later; without the script they are sent empty, which the page reads as no filter.
  *   - a LIVE page (issue #641; `data-live` on the body): opens `/api/events?page=<data-live>&<data-query>` with
@@ -942,33 +939,6 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (location.hash === SEARCH_HASH) focusSearch();
     });
   }
-  // A filter bar marked data-collapsible folds on a phone: with filterbar--collapsible bundle.css shows only its search
-  // and its toggle there (and the whole bar above a phone, where it hides the toggle), and the toggle, drawn hidden
-  // (kit.mjs filterToggle), opens and closes it, saying which in aria-expanded. Without this script the class is never
-  // set and the toggle never shown, so every filter shows. Whether a bar is open is kept by its panel's id: a live
-  // update that swaps the panel (its counts changed) draws the bar folded, and swapPanel folds it again as the person
-  // left it.
-  var filtersOpen = Object.create(null);
-  function foldBars(root) {
-    var bars = root && typeof root.querySelectorAll === "function" ? root.querySelectorAll(".filterbar[data-collapsible]") : [];
-    for (var i = 0; i < bars.length; i++) foldBar(bars[i]);
-  }
-  function foldBar(bar) {
-    var toggle = typeof bar.querySelector === "function" ? bar.querySelector("[data-filter-toggle]") : null;
-    if (!toggle || !bar.classList || typeof toggle.addEventListener !== "function") return;
-    var panel = typeof bar.closest === "function" ? bar.closest("[data-panel]") : null;
-    var key = panel && panel.id ? panel.id : "";
-    var set = function (open) {
-      filtersOpen[key] = open;
-      if (open) bar.classList.remove("filterbar--collapsible");
-      else bar.classList.add("filterbar--collapsible");
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-    };
-    set(filtersOpen[key] === true);
-    toggle.hidden = false;
-    toggle.addEventListener("click", function () { set(filtersOpen[key] !== true); });
-  }
-  try { foldBars(document); } catch (e) { /* every filter stays shown */ }
   try { openLaneInView(); } catch (e) { /* the board stays at its first lane */ }
   // A filter bar's GET (the runs page's, the audit log's) carries only the fields in use: each named field that is
   // empty, a list left at "Any" included, is disabled as the form is sent, and a disabled control is not sent, so the
@@ -2382,7 +2352,6 @@ ${FIT_JS}
       try { setInit(el); } catch (e) { /* the set's questions stand one after another */ }
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
-      try { foldBars(el); } catch (e) { /* the swapped panel's filters stay shown */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }

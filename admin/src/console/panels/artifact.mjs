@@ -1,47 +1,61 @@
 /**
- * A kept file inside the console (issue #1192, the ArtifactPage card): `/runs/kept?id=<run>&name=<file>[&host=]` or
- * `?resident=<name>&name=<file>[&host=]`. The console's header and title around it; the file itself in a frame the
- * console never draws into, from `/api/artifact/frame`, which serves text alone and is sealed twice (artifact-api.mjs).
+ * A kept file inside the console (issue #1192; in the one layout since issue #1360: the WorkKeptPage card):
+ * `/runs/kept?id=<run>&name=<file>[&host=]` or `?resident=<name>&name=<file>[&host=]`. The console's header and title
+ * around it; the file itself in a frame the console never draws into, from `/api/artifact/frame`, which serves text alone
+ * and is sealed twice (artifact-api.mjs). Four panels:
+ *
+ *   - `p-wkp-page`, the strip that says what the frame allows here, the box a page's ask fills and the frame, or the image,
+ *     or why there is nothing to show. A page's button opens that action's own preview in this panel, above the frame
+ *     (`askAction`, script.mjs), so the box and the frame are one panel's;
+ *   - `p-wkp-ask`, what a page's button may send, for a page whose scripts run here;
+ *   - `p-wkp-side`, whose it is, where and until when it is kept, its pin, Download, what is kept with it, and who sees what;
+ *   - `p-wkp-states`, every state a kept page can be in.
  *
  * The page reads the file's manifest entry, never its bytes (`artifactEntry`, pages.mjs): its type decides how it is
- * drawn (text in the frame, an image drawn whole, anything else a download), and its size and time go under the title.
- * Whether an HTML page in the frame is drawn as one, and whether its scripts run, is the frame's answer to decide from
- * the bytes; the strip above it says which of the three this console's host allows, in the settings' own words.
+ * drawn (text in the frame, an image drawn whole, anything else a download). Whether an HTML page in the frame is drawn
+ * as one, and whether its scripts run, is the frame's answer to decide from the bytes; the strip above it says which of
+ * the three this console's host allows, in the settings' own words.
  *
- * A viewer opens it as an operator does, as a viewer opens the bare file today. An agent token is refused the page
- * (`renderPage`), as it is the file (#1177). A file a request of the run named (issue #1405) is an operator's alone: for
- * anyone else the page says so and holds neither the file nor an address of it, and for an operator it offers no Pin,
+ * A viewer opens it as an operator does. An agent token is refused the page (`renderPage`), as it is the file (#1177). A
+ * file a request of the run named (issue #1405) is an operator's alone: for anyone else the page says so and holds neither
+ * the file nor an address of it, nor its name among what is kept beside another, and for an operator it offers no Pin,
  * which would put the file before every viewer.
  */
+import { artifactPinId } from "@edgehero/pi-dispatch/artifact-pins";
 import { artifactSizeText } from "@edgehero/pi-dispatch/artifacts-record";
-import { artifactFileHref, artifactFrameHref } from "../../artifact-links.mjs";
+import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
+import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { timeHtml } from "./common.mjs";
-import { pinControl } from "./pins.mjs";
+import { canAct, count, exactTimeHtml, timeHtml } from "./common.mjs";
+import { wfCard } from "./home.mjs";
+import { pinControl, pinnedBy } from "./pins.mjs";
 
 /** The states the page draws (docs/console.md's table, console-doc-tables.test.mjs). */
 export const ARTIFACT_PAGE_STATES = Object.freeze(["kept", "missing", "expired", "elsewhere", "operators", "no-run", "unread"]);
 
 const subjectOf = (q) => (typeof q?.resident === "string" ? { resident: q.resident } : { id: q?.id });
 
-/** A sentence with its tone's glyph, as the card's `line` draws it. */
-const line = (tone, glyph, text) => html`<span class="ap-st tone-${tone}">${ui.icon(glyph, { size: "sm" })}<span>${text}</span></span>`;
+const fold = (title, body) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b></summary><div class="wf-fold__b">${body}</div></details>`;
+const strip = (glyph, lead, text, end = null) => html`<p class="kp__strip">${ui.icon(glyph, { size: "sm" })}<span><b>${lead}</b> ${text}${end}</span></p>`;
 
 /**
  * What the frame allows, by this console's two settings (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`). Said for
  * an HTML page: a text file that is not one reads as its text whatever they say.
  */
 export function artifactStrip(settings) {
-  if (settings?.renderHtml === true && settings?.scripts === true) {
-    // Issue #1192: the count of messages the page sent that had no shape the console takes, filled by the browser
-    // script, which counts them for as long as the page is open (they are acted on never, and recorded nowhere else).
-    return html`<div class="ap-strip">${line("ok", "shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.")}<span class="muted">An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name. Its buttons can open a run, a resident, a trigger, a host or a console page, or ask for an action, which opens that action's own preview here.</span><span class="ap-st tone-attention" data-artifact-dropped hidden></span></div>`;
-  }
-  if (settings?.renderHtml === true) {
-    return html`<div class="ap-strip">${line("idle", "info", "Drawn as a page with no scripts, forms or loads.")}<span class="muted">Turning on a kept page's scripts, on Settings, would run an HTML page's own scripts here, sealed.</span></div>`;
-  }
-  return html`<div class="ap-strip">${line("idle", "info", "Shown as its text.")}<span class="muted">Turning on kept HTML pages as pages, on Settings, draws an HTML page as a page here.</span></div>`;
+  const mode = artifactMode(settings);
+  // Issue #1192: the count of messages the page sent that had no shape the console takes, filled by the browser script,
+  // which counts them for as long as the page is open (they are acted on never, and recorded nowhere else).
+  if (mode === "scripts") return strip("shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.", "An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name.", html` <b data-artifact-dropped hidden></b>`);
+  if (mode === "drawn") return strip("info", "Drawn as a page with no scripts, forms or loads.", "Turning on a kept page's scripts, on Settings, would run an HTML page's own scripts here, sealed.");
+  return strip("info", "Shown as its text.", "Turning on kept HTML pages as pages, on Settings, draws an HTML page as a page here.");
+}
+
+/** Which of the three this console's settings allow: `scripts`, `drawn` (no scripts) or `text`. */
+function artifactMode(settings) {
+  if (settings?.renderHtml !== true) return "text";
+  return settings?.scripts === true ? "scripts" : "drawn";
 }
 
 /** What anyone but an operator reads of a file a request named (issue #1405). */
@@ -60,7 +74,7 @@ export const ARTIFACT_ASK_READ_ONLY = "This console is read-only, so nothing can
  */
 function askedBox(view) {
   const says = view.role === "operator" && view.readOnly ? ARTIFACT_ASK_READ_ONLY : ARTIFACT_ASK_VIEWER;
-  return html`<div class="confirm ap-ro" data-artifact-ask hidden><p class="confirm__h">${ui.icon("eye")}What the page asks for</p><p class="confirm__note" data-artifact-ask-what></p><p class="confirm__undo">${ui.icon("info", { size: "sm" })}<span>${says}</span></p><div class="confirm__act"><button class="btn btn--ghost" type="button" data-artifact-ask-close>Close</button></div></div>`;
+  return html`<div class="confirm" data-artifact-ask hidden><p class="confirm__h">${ui.icon("eye")}What the page asks for</p><p class="confirm__note" data-artifact-ask-what></p><p class="confirm__undo">${ui.icon("info", { size: "sm" })}<span>${says}</span></p><div class="confirm__act"><button class="btn btn--ghost" type="button" data-artifact-ask-close>Close</button></div></div>`;
 }
 
 /** Why another host's file cannot be shown now, by the reader's `why`. */
@@ -72,46 +86,136 @@ function elsewhereText(host, why) {
   return `${where} did not answer in time, or runs an earlier version that cannot send files; reload to ask again.`;
 }
 
-/** The page's one panel (`p-artifact`): the strip and the frame, the image, the download, or why there is none. */
+/** Why there is no file to show, in a sentence, or null for one that is kept. */
+function whyNotText(e, subject) {
+  if (e === null || !ARTIFACT_PAGE_STATES.includes(e.state) || e.state === "unread") return "Not known: this file could not be read on this load; reload to ask again.";
+  if (e.state === "no-run") return "No run with this id is kept on this host or in the fleet's run mirror.";
+  if (e.state === "missing") return `No longer kept: ${e.host ?? "this host"} keeps no file of this name for ${subject.resident ?? subject.id}.`;
+  if (e.state === "expired") return `No longer kept: ${e.host ?? "this host"} removed this run's files after its retention (PI_ARTIFACTS_RETENTION_DAYS).`;
+  if (e.state === "operators") return e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT;
+  if (e.state === "elsewhere") return elsewhereText(e.host, e.why);
+  return null;
+}
+
+const entryOf = (view) => view.data?.artifactEntry ?? null;
+
+/** `p-wkp-page`: the strip and the frame, the image, the download, or why there is none. */
 export function artifactPanel(view) {
-  const q = view.query ?? {};
-  const e = view.data?.artifactEntry ?? null;
-  const subject = subjectOf(q);
-  const gone = (text) => ui.card({ body: html`<p class="ap-gone">${line("idle", "info", text)}</p>` });
-  if (e === null || !ARTIFACT_PAGE_STATES.includes(e.state) || e.state === "unread") return gone("Not known: this file could not be read on this load; reload to ask again.");
-  if (e.state === "no-run") return gone("No run with this id is kept on this host or in the fleet's run mirror.");
-  if (e.state === "missing") return gone(`No longer kept: ${e.host ?? "this host"} keeps no file of this name for ${subject.resident ?? subject.id}.`);
-  if (e.state === "expired") return gone(`No longer kept: ${e.host ?? "this host"} removed this run's files after its retention (PI_ARTIFACTS_RETENTION_DAYS).`);
-  if (e.state === "operators") return gone(e.requestUnread === true ? ARTIFACT_UNREAD_TEXT : ARTIFACT_REQUEST_TEXT);
-  if (e.state === "elsewhere") return gone(elsewhereText(e.host, e.why));
+  const e = entryOf(view);
+  const subject = subjectOf(view.query);
+  const card = (body) => html`<div class="wf-card kp" aria-label="${view.query?.name ?? "The file"}">${body}</div>`;
+  const why = whyNotText(e, subject);
+  if (why !== null) return card(html`<p class="wf-say">${why}</p>`);
   const host = e.remote ? e.host : null;
   if (e.type === "text/plain") {
     // `data-asked-by`: the page as `/api/artifact`'s query names it, which a preview its button opens carries (page-ask.mjs).
     // `data-src`, not `src`: the console's script loads the frame once its message listener is attached (`loadFrames`).
-    const frame = html`<div class="ap-frame"><p class="ap-frame__l">${ui.icon("shield", { size: "sm" })}<span><b class="code">${e.name}</b> · its own look, in a sealed frame</span></p><div class="ap-frame__in"><iframe class="ap-frame__if" data-src="${artifactFrameHref(subject, e.name, host)}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame data-asked-by="${artifactFrameHref(subject, e.name, host).split("?")[1]}"></iframe></div></div>`;
-    return html`${artifactStrip(view.data?.artifactSettings)}${askedBox(view)}${frame}`;
+    const src = artifactFrameHref(subject, e.name, host);
+    return card(html`${artifactStrip(view.data?.artifactSettings)}${askedBox(view)}<div class="kp__frame"><iframe class="kp__if" data-src="${src}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame data-asked-by="${src.split("?")[1]}"></iframe></div>`);
   }
-  if (e.type.startsWith("image/")) return ui.card({ body: html`<img class="ap-img ap-img--page" src="${artifactFileHref(subject, e.name, host)}" alt="${e.name}">` });
-  return ui.card({ body: html`<p class="ap-gone">${line("idle", "info", "Neither text nor an image, so it is not drawn here: Download gives the file.")}</p>` });
+  if (e.type.startsWith("image/")) return card(html`<img class="kp__img" src="${artifactFileHref(subject, e.name, host)}" alt="${e.name}">`);
+  return card(html`<p class="wf-say">Neither text nor an image, so it is not drawn here: Download gives the file.</p>`);
 }
 
-/** The line under the title: whose it is, where it is kept, its size and when it last changed. */
+/** `p-wkp-ask`: what a page's button may send, where a page's own scripts run here; nothing where none can send. */
+export function artifactAsk(view) {
+  const e = entryOf(view);
+  if (e?.state !== "kept" || e.type !== "text/plain" || artifactMode(view.data?.artifactSettings) !== "scripts") return html``;
+  const acts = canAct(view);
+  const lead = acts
+    ? "When a button on the page asks for an action, that action's own preview opens above the page and names the page. Nothing happens until you confirm it."
+    : view.role === "operator" ? "When a button on the page asks for an action, what it asks for is shown above the page. This console is read-only, so nothing is sent." : "When a button on the page asks for an action, what it asks for is shown above the page. Only an operator can confirm one, so nothing is sent.";
+  return wfCard({ title: "When the page asks", body: html`<p class="wf-say">${lead}</p>${acts ? html`<p class="wf-sys__l">Confirm is ready a second after the preview opens, and only with the pointer off it.</p>` : null}${fold("What a button may send", html`<ul class="wf-lines"><li><b>Go somewhere</b>: a run, an always-on automation, an automation by its number, a host, or one of the console's own pages.</li><li><b>Ask for an action</b>: its own preview opens here, with what the page filled in. Never a setup action, whose preview starts a sign-in, nor one the console keeps for its own pages, such as a new task, a merge permission, a host's settings or a secret.</li><li>Anything else is dropped and counted on the strip. One ask is open at a time; another is dropped and counted too. Nothing is ever sent back to the page.</li></ul>`)}` });
+}
+
+/** How many of the files kept beside this one the page lists; its run or always-on automation lists them all. */
+export const ARTIFACT_BESIDE_MAX = 8;
+
+/** The files kept with this one, as this reader may see them (`artifactEntry.beside`), or null for none. */
+function besideHtml(e, subject, host, now) {
+  const files = Array.isArray(e.beside) ? e.beside : [];
+  if (files.length === 0) return null;
+  const glyph = (f) => (f.type === "text/plain" ? "layers" : f.type?.startsWith("image/") ? "eye" : "box");
+  // An always-on automation's page has times of its own; a run's files are kept, and end, together (Kept until, above).
+  const at = (iso) => (typeof iso === "string" && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
+  const times = (f) => {
+    const until = at(f.keepUntil) === null ? null : html`, kept until ${exactTimeHtml(at(f.keepUntil))}`;
+    if (at(f.leftAt) !== null) return html`, left its /pages ${timeHtml(at(f.leftAt), now)}${until}`;
+    return at(f.changedAt) === null ? null : html`, ${timeHtml(at(f.changedAt), now)}`;
+  };
+  const said = (f) => html`${artifactSizeText(f.size)}${times(f)}${f.request !== true ? "" : e.requestUnread === true ? ", operators only" : ", named by its request: operators only"}`;
+  const more = files.length - ARTIFACT_BESIDE_MAX;
+  const all = subject.resident !== undefined ? hrefOf("resident", { name: subject.resident }) : `/run?id=${encodeURIComponent(subject.id)}`;
+  return html`<h3 class="wf-h3">Kept with it</h3><ul class="wf-next">${files.slice(0, ARTIFACT_BESIDE_MAX).map((f) => html`<li>${ui.icon(glyph(f), { size: "sm" })}<span><a class="link" href="${artifactPageHref(subject, f.name, host)}">${f.name}</a><small>${said(f)}</small></span></li>`)}</ul>${more > 0 ? html`<p class="wf-sys__l"><a class="link" href="${all}">${count(more)} more ${more === 1 ? "file" : "files"}</a></p>` : null}`;
+}
+
+/** This file's pin, as the page's pins hold it: `{ words, control }`; null for a file no pin can name. */
+function pinOf(view, e) {
+  const q = view.query ?? {};
+  const where = { kind: typeof q.resident === "string" ? "resident" : "run", host: e.host, subject: q.resident ?? q.id, name: e.name };
+  const id = typeof e.host === "string" && e.request !== true ? artifactPinId(where) : null;
+  if (id === null) return null;
+  const read = view.data?.pins;
+  if (!read || read.unread || !Array.isArray(read.pins)) return { words: "not known: the pins could not be read", control: null };
+  const pin = read.pins.find((p) => p.id === id) ?? null;
+  if (pin === null) return { words: "no", control: pinControl(view, where) };
+  return { words: `${pinnedBy(pin)}, on every console's Home`, control: canAct(view) ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin from Home", kind: ["sm", "ghost"], icon: "minus" }) : null };
+}
+
+const MODE_WORDS = Object.freeze({ scripts: "scripts on", drawn: "scripts off", text: "HTML off, shown as its text" });
+
+/** `p-wkp-side`: whose it is and where, until when, its pin and Download, what is kept with it, and who sees what. */
+export function artifactSide(view) {
+  const q = view.query ?? {};
+  const e = entryOf(view);
+  const kept = e?.state === "kept";
+  const subject = subjectOf(q);
+  const run = subject.resident === undefined;
+  const whose = run ? html`<span><a class="link code" href="${`/run?id=${encodeURIComponent(q.id ?? "")}`}">${q.id}</a>, a run</span>` : html`<span><a class="link" href="${hrefOf("resident", { name: subject.resident })}">${subject.resident}</a>, always on</span>`;
+  const host = e?.host ?? q.host ?? null;
+  const changed = kept && typeof e.changedAt === "string" ? Date.parse(e.changedAt) : NaN;
+  const until = !kept ? null : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? exactTimeHtml(Date.parse(e.keepUntil)) : run ? "no end set" : "while it is there";
+  const pin = kept ? pinOf(view, e) : null;
+  const facts = [
+    ["Whose", whose],
+    ...(host === null ? [] : [[kept ? "Kept on" : "Host", host]]),
+    ...(kept ? [...(Number.isFinite(changed) ? [["Updated", timeHtml(changed, view.now)]] : []), ["Size", artifactSizeText(e.size)], ["Kept until", until], ...(pin === null ? [] : [["Pinned", pin.words]])] : []),
+    ...(kept && e.request === true ? [["Who opens it", e.requestUnread === true ? "operators only: its run's request could not be read" : "operators only: its run's request named it"]] : []),
+  ];
+  const acts = kept ? html`<div class="tk__acts">${pin?.control ?? null}<a class="btn btn--sm btn--ghost" href="${artifactFileHref(subject, e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a></div>` : null;
+  const drawn = fold("How a page is drawn", html`<ul class="wf-lines"><li><b>Scripts on</b>: an HTML page runs its own scripts, sealed.</li><li><b>Scripts off</b>: an HTML page is drawn with no scripts, forms or loads.</li><li><b>HTML off</b>: it is shown as its text.</li></ul><p>Two settings of the host this console runs on, under Settings. Now: ${MODE_WORDS[artifactMode(view.data?.artifactSettings)]}.</p>`);
+  const seen = fold("The frame, and who sees what", html`<ul class="wf-lines"><li>The page has no origin of its own: no cookie, no storage, no console route in your name, no form, no popup, nothing by address.</li><li>No policy closes everything: WebRTC and DNS lookups stay open, so a page could tell a server that it was opened. It holds nothing of the console's to send.</li><li>An operator and a viewer open every page here. A file a request named opens for an operator only. An agent token opens none.</li><li>Pinned to Home, everyone sees it. An always-on automation pins its own pages only.</li></ul>`);
+  return html`<div class="wf-card wf-side2" aria-label="About this file"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${acts}${kept ? besideHtml(e, subject, e.remote ? e.host : null, view.now) : null}${drawn}${seen}</div>`;
+}
+
+const STATES = Object.freeze([
+  ["Pinned", "Home shows it on every console, to everyone, until someone unpins it. A preview says so first. 8 pins at most."],
+  ["Unpinned", "It leaves Home on every console; the file itself is not touched. A page an always-on automation pinned stays unpinned for 7 days before it may pin it again."],
+  ["As a viewer", "The same page. Its button shows what the page asks for, with no Confirm, and so does a read-only console."],
+  ["Scripts off", "An HTML page with no scripts, forms or loads; or, with HTML off too, as its text."],
+  ["Not a page", "An image is drawn whole. Anything that is neither text nor an image is a Download."],
+  ["No longer kept", "The host's retention removed the file, or it keeps none of this name. A pin says so until someone unpins it."],
+  ["Host not answering", "Not running, busy, an earlier release or no answer in time: the page says which, and nothing else on it waits."],
+  ["A file a request named", "Only an operator opens it. Anyone else reads that, and it is never pinned."],
+  ["Not known", "The file could not be read on this load, or no run with this id is kept. Never said as no longer kept."],
+  ["A message dropped", "A message of no known shape is counted on the strip, never acted on."],
+]);
+
+/** `p-wkp-states`: every state a kept page can be in. */
+export function artifactStates() {
+  return wfCard({ title: "Around a kept page", body: html`<div class="stts">${STATES.map(([title, text]) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`)}</div>` });
+}
+
+/** The line under the title: whose it is and the way to every kept page. */
 export function artifactDescription(view) {
   const q = view.query ?? {};
-  const e = view.data?.artifactEntry ?? null;
-  const whose = typeof q.resident === "string" ? `${q.resident}'s page` : `${q.id}'s file`;
-  const where = e?.host ? ` on ${e.host}` : typeof q.host === "string" ? ` on ${q.host}` : "";
-  if (e?.state !== "kept") return html`${whose}${where}`;
-  const at = typeof e.changedAt === "string" && Number.isFinite(Date.parse(e.changedAt)) ? html` · updated ${timeHtml(Date.parse(e.changedAt))}` : null;
-  return html`${whose}${where}${at} · ${artifactSizeText(e.size)}`;
+  const whose = typeof q.resident === "string" ? `A page ${q.resident} keeps` : `A file ${q.id} kept`;
+  return html`${whose} · <a class="link" href="${hrefOf("kept-pages")}">All kept pages</a>`;
 }
 
-/** The title bar's end: Download, the bare file (`download` makes it one even where the route would draw it inline). */
+/** The title bar's end: the bare file in a tab of its own, where the browser draws one (a page's scripts never run there). */
 export function artifactTitleEnd(view) {
-  const e = view.data?.artifactEntry ?? null;
-  if (e?.state !== "kept") return null;
-  const q = view.query ?? {};
-  // Issue #1192: Pin, or Pinned, beside Download, for the host that keeps the file.
-  const pin = typeof e.host === "string" && e.request !== true ? pinControl(view, { kind: typeof q.resident === "string" ? "resident" : "run", host: e.host, subject: q.resident ?? q.id, name: e.name }) : null;
-  return html`${pin}<a class="btn btn--ghost ap-dl" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" download="${e.name}">Download</a>`;
+  const e = entryOf(view);
+  if (e?.state !== "kept" || e.type !== "text/plain" && !e.type.startsWith("image/")) return null;
+  return html`<a class="btn btn--ghost" href="${artifactFileHref(subjectOf(view.query), e.name, e.remote ? e.host : null)}" target="_blank" rel="noopener noreferrer">${ui.icon("eye", { size: "sm" })}Open alone</a>`;
 }

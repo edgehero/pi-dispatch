@@ -13,7 +13,7 @@ import { ICON_NAMES, SPRITE } from "../src/console/pulse-icons.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { selectorsOf } from "../src/console/page-css.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
-import { RUNS_CSS } from "../src/console/runs-css.mjs";
+
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { ERROR_KINDS, errorPage } from "../src/console/error-pages.mjs";
 import { ANSWER_TEXT_MAX_BYTES } from "@edgehero/pi-dispatch/console-answer";
@@ -935,25 +935,18 @@ test("actForm: a write's form, its hidden fields typed as the script reads them,
 
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
-test("searchPill and filterToggle: the RunsScreen card's search pill and the RunsPhone card's Filters button", () => {
+test("searchPill: the RunsScreen card's search pill", () => {
   // The card's pill, its hidden word "Search" as the console names the field, with the field's id, name and value, and
   // its search left to the person (no autocomplete, no spell check).
   const card = onCard("RunsScreen", `<label class="search runs-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="sr">Search</span><input type="search" placeholder="Repository, target or job id"></label>`);
   const want = fromCard(card).replace(" runs-search", "").replace(">Search<", ">Search runs<").replace(`<input type="search"`, `<input id="q" type="search" name="q" value="gh-2f6a"`).replace(`job id">`, `job id" autocomplete="off" spellcheck="false">`);
   assert.equal(out(ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: "gh-2f6a" })), want);
   assert.equal(out(ui.searchPill({ id: "au-q", name: "q", label: "Search the log", placeholder: null })), `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr">Search the log</span><input id="au-q" type="search" name="q" autocomplete="off" spellcheck="false"></label>`, "any kit id, no value and no placeholder");
-  // The card's Filters button with its count, drawn hidden for the script to reveal (the type, the hook and the state
-  // added; the card's `(1)` is the number of filters it folds).
-  const toggle = onCard("RunsScreen", `<button class="fpill filterbar__toggle" type="button" aria-expanded="false"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"/></svg>Filters <b>(1)</b></button>`);
-  assert.equal(out(ui.filterToggle({ count: 1 })), fromCard(toggle).replace(` aria-expanded="false"`, ` data-filter-toggle aria-expanded="false" hidden data-reveal`));
-  assert.equal(out(ui.filterToggle()), `<button class="fpill filterbar__toggle" type="button" data-filter-toggle aria-expanded="false" hidden data-reveal><svg class="ic ic--sm" aria-hidden="true"><use href="#i-config"></use></svg>Filters</button>`, "no filter applied, no count");
-  assert.equal(out(ui.filterToggle({ count: 0 })), out(ui.filterToggle()));
-  for (const bad of [-1, 1.5, "1", Number.NaN]) assert.throws(() => ui.filterToggle({ count: bad }), TypeError, String(bad));
   for (const name of ["", "q q", "1q", null]) assert.throws(() => ui.searchPill({ id: "s", name }), RangeError, String(name));
   assert.throws(() => ui.searchPill({ id: "s", name: "q", label: "" }), TypeError, "a search field is named");
 });
 
-test("fpill, fchip and chipRow: the RunsScreen card's project chips and applied filters, as links a page opens without the script", () => {
+test("fpill and fchip: the RunsScreen card's project chips and applied filters, as links a page opens without the script", () => {
   // The card's project row is a segmented control of buttons (`.projseg`); the console's chips are links, each the runs
   // page filtered to it, the current one marked by `aria-current` as well as its fill.
   assert.equal(out(ui.fpill({ label: "All", count: 27, href: "/runs", on: true })), `<a class="fpill fpill--on" href="/runs" aria-current="page">All <b>27</b></a>`);
@@ -964,31 +957,10 @@ test("fpill, fchip and chipRow: the RunsScreen card's project chips and applied 
   const fchip = ui.fchip({ label: "Outcome", value: "failed", href: "/runs?project=web" });
   const chip = out(fchip);
   assert.equal(chip, `<span class="chip">Outcome: <span class="code">failed</span><a class="chip__x" href="/runs?project=web" aria-label="Remove Outcome"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"></use></svg></a></span>`);
-  const row = out(ui.chipRow([fchip, ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: "/runs" })], { label: "Applied filters" }));
-  assert.equal(row, `<div class="chiprow" role="group" aria-label="Applied filters">${chip}<a class="btn btn--sm btn--ghost" href="/runs">Clear filters</a></div>`);
   for (const bad of [Number.NaN, "27", Infinity]) assert.throws(() => ui.fpill({ label: "All", count: bad, href: "/runs" }), TypeError, String(bad));
   assert.throws(() => ui.fpill({ label: "x", href: "?project=web" }), RangeError, "a console link");
   assert.throws(() => ui.fchip({ label: html`<b>x</b>`, value: "y", href: "/runs" }), TypeError, "a chip's label is text: it names its remove link");
   assert.throws(() => ui.fchip({ label: "x", value: "y", href: "https://evil.example/" }), RangeError);
-  assert.throws(() => ui.chipRow("x", { label: "r" }), TypeError);
-  assert.throws(() => ui.chipRow([], {}), TypeError, "a row is named");
-});
-
-test("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs, a lower bound said in words, an item off a phone", () => {
-  // The card's `.runs-k` items under the kit's names: the count in bold over its label with the status's icon, the
-  // tone on the item; a neutral item (the spend) has no tone and no icon.
-  const card = onCard("RunsScreen", `<a class="runs-k tone-failed" href="#"><b>1</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-failed"/></svg>failed</span></a>`) + onCard("RunsScreen", `<a class="runs-k" href="#"><b>$6.13</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"/></svg>metered spend</span></a>`);
-  const strip = out(ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: "/runs?outcome=failed" }, { n: "$6.13", label: "metered spend", href: "/spend" }], { label: "Runs that ended in the last 24 hours" }));
-  const items = fromCard(hrefs(card, "/runs?outcome=failed", "/spend")).replaceAll("runs-k", "sumstrip__i").replace(onCard("RunsScreen", `<svg class="ic ic--sm" aria-hidden="true"><use href="#i-spend"></use></svg>`), "");
-  assert.equal(strip, `<ul class="sumstrip" aria-label="Runs that ended in the last 24 hours">${items.replace(/<a /g, "<li><a ").replace(/<\/a>/g, "</a></li>")}</ul>`);
-  // A count is grouped; a lower bound says "at least" before it; an item with no link is text; one off a phone says so.
-  const more = out(ui.sumStrip([{ n: 2000, label: "completed", status: "ok", floor: true }, { n: 3, label: "awaiting input", status: "parked", hidePhone: true }], { label: "s" }));
-  assert.equal(more, `<ul class="sumstrip" aria-label="s"><li><span class="sumstrip__i tone-ok"><b><small>at least</small> 2,000</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"></use></svg>completed</span></span></li><li class="hide-phone"><span class="sumstrip__i tone-parked"><b>3</b><span><svg class="ic ic--sm" aria-hidden="true"><use href="#i-parked"></use></svg>awaiting input</span></span></li></ul>`);
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", status: "warn" }], { label: "s" }), RangeError, "a status is a STATUS kind");
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", tone: "ok" }], { label: "s" }), RangeError, "an unknown item option");
-  for (const bad of [Number.NaN, null, undefined, {}]) assert.throws(() => ui.sumStrip([{ n: bad, label: "x" }], { label: "s" }), TypeError, String(bad));
-  assert.throws(() => ui.sumStrip([{ n: 1, label: "x", href: "javascript:alert(1)" }], { label: "s" }), RangeError);
-  assert.throws(() => ui.sumStrip([], {}), TypeError, "a strip is named");
 });
 
 test("a question's forms on its record: a button per choice, approve and decline, or a box; and its withdraw", () => {
@@ -1090,9 +1062,9 @@ test("hostile text is escaped and its control bytes scrubbed in every helper tha
     ui.rowPill({ items: [H], end: { text: H, status: "attention" }, action: { label: H, href: "/run?id=\"><script>" } }), ui.rowPill({ items: [], end: H }), ui.rowPill({ items: [], end: { text: H, faint: true } }),
     ui.actForm({ action: "x", hidden: [["n", H]], label: H }),
     // PR 4's filters and summaries.
-    ui.searchPill({ id: "s", name: "q", value: H, label: H, placeholder: H }), ui.filterToggle({ label: H, count: 2 }),
-    ui.fpill({ label: H, count: 1, href: "/runs?q=\"><script>" }), ui.fchip({ label: H, value: H, href: "/runs?q=\"><script>" }), ui.chipRow([H], { label: H }),
-    ui.sumStrip([{ n: H, label: H, status: "failed", href: "/runs?q=\"><script>" }], { label: H }), ui.tbl({ label: "t", heads: ["a"], rows: [{ group: H }, [H]] }),
+    ui.searchPill({ id: "s", name: "q", value: H, label: H, placeholder: H }),
+    ui.fpill({ label: H, count: 1, href: "/runs?q=\"><script>" }), ui.fchip({ label: H, value: H, href: "/runs?q=\"><script>" }),
+    ui.tbl({ label: "t", heads: ["a"], rows: [{ group: H }, [H]] }),
   ];
   for (const f of frags) {
     const s = out(f);
@@ -1119,9 +1091,8 @@ test("every link form the kit writes passes the page reference rule (assertOwnRe
     ui.outLink({ href: docsHref("docs/reasons.md#scope-cap"), label: "the reasons docs", code: true }),
     ui.outLink({ href: docsHref("docs/triggers.md"), label: "What triggers can do", btn: "ghost" }),
     ui.field({ label: "Answer", id: "answer", control: ui.textarea({ id: "answer" }), hint: "h", error: "e" }),
-    // PR 4's: the filter pills and chips, and the summary strip's links.
-    ui.chipRow([ui.fpill({ label: "web", count: 2, href: ui.pageHref(PAGES, "runs", { project: "web" }), on: true }), ui.fchip({ label: "Outcome", value: "failed", href: ui.pageHref(PAGES, "runs") })], { label: "Filters" }),
-    ui.sumStrip([{ n: 1, label: "failed", status: "failed", href: ui.pageHref(PAGES, "runs", { outcome: "failed" }) }], { label: "Runs" }),
+    // PR 4's: the filter pills and chips.
+    ui.fpill({ label: "web", count: 2, href: ui.pageHref(PAGES, "runs", { project: "web" }), on: true }), ui.fchip({ label: "Outcome", value: "failed", href: ui.pageHref(PAGES, "runs") }),
     ui.searchPill({ id: ui.SEARCH_ID, name: "q" }),
   ].map(String);
   // A page around them: the sprite every icon names, the skip link's target, and the element `#why` names.
@@ -1262,9 +1233,9 @@ test("every icon a fragment uses is a symbol in the sprite, and every class it w
   }
   assert.equal(used.size, ICON_NAMES.length, "the sweep drew every icon");
   // Every class the kit writes (and the samples' own `code`, `link` and `reason`) is a class PULSE_CSS has a rule for,
-  // or one of the few the console styles itself where bundle.css has none (the kit's header): the summary strip, a
-  // table's day rows and a chip row in the runs page's rules, a question's form in the Question card's own. Each of those is named, so a class added to the kit that nothing styles fails.
-  const own = new Map([[RUNS_CSS, ["chip__x", "chiprow", "sumstrip", "sumstrip__i", "tbl-group"]], [QCARD_CSS, ["qform", "qform__act"]]]);
+  // or one of the few the console styles itself where bundle.css has none (the kit's header): a question's form in the
+  // Question card's own rules. Each of those is named, so a class added to the kit that nothing styles fails.
+  const own = new Map([[QCARD_CSS, ["qform", "qform__act"]]]);
   const styledBy = (css, c) => selectorsOf(css).some((sel) => new RegExp(`\\.${c.replace(/[-_]/g, "\\$&")}(?![a-z0-9_-])`).test(sel));
   const classes = new Set(OUT.flatMap((s) => Array.from(s.matchAll(/\sclass="([^"]*)"/g), (m) => m[1].split(" "))).flat());
   for (const c of classes) {

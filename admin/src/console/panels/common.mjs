@@ -1510,8 +1510,8 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
 
 /**
  * A run's outcome as a list cell (issue #737, the DataTable and RunsScreen cards): the outcome's badge, then for a run
- * that did not complete why, in one short sentence (`<span class="reason">`). The runs table's Outcome column and the
- * run page's chain draw this one cell.
+ * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
+ * History draw this one cell; the runs table says the same in words (`outcomeParts`).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a
  *     person stand out of a list that is mostly completed ones.
  *   - A word that says why (awaiting input, cancelled: `outcomeWord(...).says`) draws the badge alone.
@@ -1525,24 +1525,39 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
  * text, so a reason that is no token is shown to nobody, in either role. Every other string is the catalog's own.
  */
 export function outcomeCell(record, { link = true } = {}) {
+  const { word, quiet, note, why } = outcomeParts(record, { link });
+  // Issue #800: a run that completed without what it needed does not stay quiet in a list that is mostly completed ones.
+  if (note) return ui.badge("attention", word);
+  if (quiet) return ui.badge("idle", word, { icon: ui.STATUS.ok.icon });
+  const badge = ui.outcomeBadge(record?.outcome, record?.reason);
+  return why === null ? badge : html`${badge}<span class="reason">${why}</span>`;
+}
+
+/**
+ * The same as words, for a row that has a status mark and no badge (issue #1360, the WorkRuns card): `word`, capitalised;
+ * `quiet` for a completed run and `note` for one that completed without what it needed; `why`, the reason's sentence and its
+ * link, or null where the word says why by itself. One rule for both, so the two cannot say different things of a run.
+ */
+export function outcomeParts(record, { link = true } = {}) {
   const outcome = record?.outcome;
   const raw = record?.reason;
   const w = outcomeWord(outcome, raw);
   const key = outcomeKey(outcome, raw);
-  // Issue #800: a run that completed without what it needed does not stay quiet in a list that is mostly completed ones.
+  const named = w.known ? w.word : cell(outcome);
+  // A word this release does not know is the record's own, shown as it is.
+  const word = w.known ? String(named).charAt(0).toUpperCase() + String(named).slice(1) : String(named);
   const note = key === "completed" ? outcomeNote(record) : null;
-  if (note !== null) return ui.badge("attention", note);
-  if (key === "completed") return ui.badge("idle", w.word.charAt(0).toUpperCase() + w.word.slice(1), { icon: ui.STATUS.ok.icon });
-  const badge = ui.outcomeBadge(outcome, raw);
-  if (w.says) return badge;
+  if (note !== null) return { word: note, quiet: false, note: true, why: null };
+  if (key === "completed") return { word, quiet: true, note: false, why: null };
+  if (w.says) return { word, quiet: false, note: false, why: null };
   const token = recordReason(record);
-  if (token === null) return html`${badge}<span class="reason">${NO_REASON_SHORT}</span>`;
+  if (token === null) return { word, quiet: false, note: false, why: NO_REASON_SHORT };
   const said = reasonWords(token, typeof record.why === "string" ? record.why : null);
   const text = said.known ? said.short : html`<span class="code">${token}</span>, ${NO_EXPLANATION}`;
   // An outcome this release does not know has no key: its link names the reason alone, which the filter takes.
   const query = key === null ? { reason: token } : { outcome: key, reason: token };
   const href = link && parseRunFilter(query).filter ? `/runs?${new URLSearchParams(query)}` : null;
-  return html`${badge}<span class="reason">${href === null ? text : html`<a href="${href}" title="${token}">${text}</a>`}</span>`;
+  return { word, quiet: false, note: false, why: href === null ? text : html`<a href="${href}" title="${token}">${text}</a>` };
 }
 
 // ---- a token cut (the outcome banner's and the failed jobs list's) ---------------------------------------------------

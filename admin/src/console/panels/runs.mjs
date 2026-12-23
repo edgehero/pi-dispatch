@@ -1,27 +1,29 @@
 /**
- * The runs screen's panels (issue #737, the RunsScreen, RunsPhone and DataTable cards), split out of `../panels.mjs`,
+ * Runs (`/runs`, issue #737, in the one layout since issue #1360: the WorkRuns card), split out of `../panels.mjs`,
  * which re-exports what this module exports. The rules every panel keeps (one pure, deterministic renderer per region,
  * every value through `html`, the role and run-text rule, the action controls and the PATHS rule) are stated once, in
- * `../panels.mjs`'s header. Drawn in the Pulse kit's markup: the screen left the legacy layer with this module.
+ * `../panels.mjs`'s header.
  *
- * Three panels, in page order, each for both roles alike (the runs list holds no free text and no action):
- *   - `p-filters`, a plain GET form to the page itself, so a filtered view is a link like any other and needs no
- *     script: the one search pill, the project chips, a closed list per field and the repository as text, then the
- *     applied filters as chips, each removable. The browser script folds every control but the search behind one
- *     Filters toggle on a phone (`data-collapsible`); without it every filter shows.
- *   - `p-summary`, the last 24 hours by outcome, each count a link to those runs, and their settled spend: the fleet
- *     reader's `runsWindow`, a fold of the wide window it already caches, so it costs no read of its own.
- *   - `p-runs`, the runs themselves, newest first, 50 a page through the whole history (`readRunsPage`), grouped by UTC
- *     day, stacked on a phone, with where they were read from and the pager in the table's foot.
+ * Four panels, in page order. The first two are for both roles alike (the runs list holds no free text and no action):
+ *   - `p-wrs-find`, a plain GET form to the page itself, so a filtered view is a link like any other and needs no
+ *     script: the search, the projects with their counts, the outcome, and every other filter in a fold; then the applied
+ *     filters as chips, each removable. The live stream keeps the fold as the reader left it (`data-live-fold`) and holds
+ *     the panel while a field stands changed and not applied (`form.filterbar`, script.mjs);
+ *   - `p-wrs-list`, the last 24 hours by outcome, each count a link to those runs, and their settled spend (the fleet
+ *     reader's `runsWindow`, a fold of the wide window it already caches), then the runs themselves, newest first, 50 a
+ *     page through the whole history (`readRunsPage`), grouped by UTC day, stacked on a phone, with where they were read
+ *     from and the pager under them. A project's Runs tab (`p-runs`, `runsTable`) draws the same table without the counts;
+ *   - `p-wrs-delivered`, a tile that names #1308 until outcomes are recorded: no number stands in for one;
+ *   - `p-wrs-asks`, an operator's: Zero touch's question groups that runs asked in the last 7 days. Read when the page is
+ *     opened and kept on the stream's ticks, since it folds two weeks of history.
  *
  * THE LISTS OFFER WHAT THE WINDOW HOLDS. A select lists the values the last 24 hours' runs carry (`runsWindow.values`,
  * each held to its field's filter rule by the reader) and the one the query holds, so a person picks a value that finds
  * runs rather than typing one, and an old link's value is still shown as chosen. The outcome and forge lists are closed
  * in code (`OUTCOME_KEYS`, `RUN_KINDS`).
  *
- * EACH PANEL IS ITS MODEL, DRAWN. `runsFiltersModel`, `runsSummaryModel` and `runsTableModel` are pure and return the
- * arguments the panel hands the kit; `runsFilters`, `runsSummary` and `runsTable` draw them and add only fixed text and
- * the bar's own wrappers, so a test reads what a panel shows without parsing its markup, as `timeline.mjs` splits its
+ * EACH PANEL IS ITS MODEL, DRAWN. `runsFiltersModel`, `runsSummaryModel`, `runsTableModel` and `runsAsksModel` are pure;
+ * `runsFind`, `runsList`, `runsTable` and `runsAsks` draw them and add only fixed text and the wrappers, so a test reads what a panel shows without parsing its markup, as `timeline.mjs` splits its
  * model from its drawing.
  */
 import { hrefOf } from "../addresses.mjs";
@@ -29,14 +31,16 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
 import { PROJECT_ID_RE } from "@edgehero/pi-dispatch/projects";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { RUN_FILTER_FIELDS, localEventFilterValue, runVenueOf, triggerIdentityOf, triggerRowOnly } from "../../run-filter.mjs";
-import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, rowNumber } from "../../words.mjs";
+import { RUN_FILTER_FIELDS, localEventFilterValue, runVenueOf, triggerFilterValueOf, triggerIdentityOf, triggerRowOnly } from "../../run-filter.mjs";
+import { OUTCOME_KEYS, OUTCOME_KEY_WORDS, VENUE_LABEL, outcomeKey, rowNumber } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { RUN_ID_RE, capMicrosOf, costText, count, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeCell, runCost, ownTaskLink, timeHtml } from "./common.mjs";
+import { RUN_ID_RE, capMicrosOf, costText, count, ageText, mirrorUnread as mirrorWordUnread, moneyHtml, msOf, outcomeParts, plural, runCost, ownTaskLink, timeHtml } from "./common.mjs";
 import { runModelWhereText } from "../../pool-cost-words.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
-import { pageMarks, runMark, slotOf } from "./overview.mjs";
+import { pageMarks, projectSlot, runMark, slotOf } from "./overview.mjs";
+import { wfCard } from "./home.mjs";
+import { ZERO_TOUCH_WORDS } from "./zero-touch.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
 
@@ -134,10 +138,24 @@ function without(filter, ...fields) {
  */
 function triggerLabel(v, view) {
   const identity = triggerIdentityOf(v);
+  const name = triggerName(v, view);
+  const words = identity !== null ? `row ${rowNumber(identity.index)}, ${identity.kind} ${identity.type.replace(/_/g, " ")}` : /^\d{1,4}$/.test(v) ? `row ${rowNumber(Number(v))}` : v;
+  return name !== null ? `${name} (${words})` : words;
+}
+
+/** The name today's triggers file gives the trigger `v` names, where it is that very one, else null. */
+function triggerName(v, view) {
+  if (typeof v !== "string") return null;
+  const identity = triggerIdentityOf(v);
   const listed = view?.data?.runTriggers?.triggers;
   const t = (Array.isArray(listed) ? listed : []).find((r) => (identity !== null ? r.index === identity.index && r.forge === identity.kind && r.type === identity.type : r.id === v || localEventFilterValue({ forge: r.forge, id: r.id }) === v));
-  const words = identity !== null ? `row ${rowNumber(identity.index)}, ${identity.kind} ${identity.type.replace(/_/g, " ")}` : /^\d{1,4}$/.test(v) ? `row ${rowNumber(Number(v))}` : v;
-  return typeof t?.name === "string" ? `${t.name} (${words})` : words;
+  return typeof t?.name === "string" ? t.name : null;
+}
+
+/** A project's tag in its colour (`projectSlot`, its place in the projects file). */
+function projectTag(project, view) {
+  const slot = projectSlot(project, view?.data?.projects ? view.data : view?.data?.snapshot);
+  return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
 }
 
 /**
@@ -155,15 +173,15 @@ function chipValue(field, v, view) {
   return v;
 }
 
-// ---- p-filters -------------------------------------------------------------------------------------------------------
+// ---- p-wrs-find ------------------------------------------------------------------------------------------------------
 
 /** A window value list as the reader gives it: strings only (the reader holds each to its field's rule). */
 const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "") : []);
 
 /**
- * The filters (the RunsScreen card's bar, the RunsPhone card's fold), as the arguments the panel hands the kit: the
- * search pill's (`search`, `q`: a target, a repository or a job id); how many applied filters the Filters toggle folds
- * (`folded`, every one but the search); the project chips' (`projects`: All, then each project the window counts, the
+ * The filters, as the arguments the panel hands the kit: the search pill's (`search`, `q`: a target, a repository or a
+ * job id); how many applied filters stand in the More filters fold (`folded`: not the search, the project, the outcome or
+ * Only problems, which stand outside it); the project chips' (`projects`: All, then each project the window counts, the
  * most runs first, then the query's own project when the window does not name it, each keeping the rest of the filter,
  * each count marked a floor where the summary's are, `windowFloor`);
  * a closed list each for outcome, forge, reason, flow, trigger, host, venue and model (`selects`: "Any", then the values
@@ -187,11 +205,11 @@ export function runsFiltersModel(view) {
   const floor = windowFloor(w);
   return {
     search: { id: "q", name: "q", value: f.q ?? null },
-    folded: set.filter((k) => k !== "q").length,
+    folded: set.filter((k) => !["q", "project", "outcome", "problems"].includes(k)).length,
     projects: [
       { label: "All", count: w ? windowTotal(w) : null, floor, href: runsHref(without(f, "project")), on: f.project === undefined },
-      ...listed.map((p) => ({ label: ui.ptag(p.project), count: Number.isSafeInteger(p.count) ? p.count : null, floor, href: runsHref({ ...f, project: p.project }), on: f.project === p.project })),
-      ...(typeof f.project === "string" && !listed.some((p) => p.project === f.project) ? [{ label: f.project === "~" ? "No project recorded" : ui.ptag(f.project), count: null, href: runsHref(f), on: true }] : []),
+      ...listed.map((p) => ({ label: projectTag(p.project, view), count: Number.isSafeInteger(p.count) ? p.count : null, floor, href: runsHref({ ...f, project: p.project }), on: f.project === p.project })),
+      ...(typeof f.project === "string" && !listed.some((p) => p.project === f.project) ? [{ label: f.project === "~" ? "No project recorded" : projectTag(f.project, view), count: null, href: runsHref(f), on: true }] : []),
     ],
     selects: [
       pick("outcome", OUTCOME_KEYS, outcomeLabel),
@@ -210,23 +228,25 @@ export function runsFiltersModel(view) {
 }
 
 /**
- * The filters panel (`runsFiltersModel`, drawn): a plain GET form, `data-collapsible`, so the browser script folds every
- * control but the search behind the Filters toggle on a phone; the toggle is drawn `hidden data-reveal`, so without the
- * script it never shows and every filter does. Under the form, the applied filters' chips and Clear filters.
+ * `p-wrs-find` (`runsFiltersModel`, drawn): one plain GET form, and under it the applied filters' chips and Clear filters.
+ * The fold is a `details`, so it opens with no script, and its fields are sent whether it is open or not.
  */
-export function runsFilters(view) {
+export function runsFind(view) {
   const m = runsFiltersModel(view);
-  const toggle = ui.filterToggle({ count: m.folded });
-  const projects = ui.chipRow(m.projects.map((p) => ui.fpill(p)), { label: "Project" });
-  const selects = m.selects.map((s) => ui.field({ label: s.label, id: s.id, control: ui.select(s.select) }));
-  const repo = ui.field({ label: m.repo.label, id: m.repo.id, control: ui.input(m.repo.input) });
+  const projects = html`<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>${m.projects.map((p) => html`<a href="${p.href}"${p.on ? html` aria-current="page"` : null}>${p.label}${p.count === null ? null : html` <b>${p.floor ? "at least " : null}${count(p.count)}</b>`}</a>`)}</div>`;
+  const [outcome, ...folded] = m.selects;
+  const [any, ...rest] = outcome.select.options;
+  const first = html`<label class="sr" for="${outcome.id}">${outcome.label}</label>${ui.select({ ...outcome.select, options: [{ ...any, label: "Any outcome" }, ...rest] })}`;
+  const fields = html`${folded.map((s) => ui.field({ label: s.label, id: s.id, control: ui.select(s.select) }))}${ui.field({ label: m.repo.label, id: m.repo.id, control: ui.input(m.repo.input) })}`;
+  const apply = (kind) => ui.btn({ type: "submit", label: "Apply", ...(kind === null ? {} : { kind }) });
+  const more = html`<details class="wf-fold wr-more" data-live-fold><summary>${ui.icon("chev-r", { size: "sm" })}<b>More filters</b>${m.folded === 0 ? null : html`<span>${count(m.folded)} on</span>`}</summary><div class="wf-fold__b"><div class="wr-fields">${fields}</div><div class="tk__acts">${apply("sm")}</div></div></details>`;
   const hidden = m.hidden.map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`);
-  const form = html`<form class="filterbar" method="get" action="/runs" role="search" aria-label="Filter runs" data-collapsible>${ui.searchPill(m.search)}${toggle}${projects}${selects}${repo}${hidden}${ui.btn({ type: "submit", label: "Apply" })}</form>`;
+  const form = html`<form class="filterbar wr-find" method="get" action="/runs" role="search" aria-label="Filter runs">${ui.searchPill(m.search)}${projects}${first}${hidden}${apply(null)}${more}</form>`;
   if (m.applied.length === 0) return form;
-  return html`${form}${ui.chipRow([...m.applied.map((c) => ui.fchip(c)), ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: "/runs" })], { label: "Applied filters" })}`;
+  return html`${form}<div class="wf-chips wr-on" role="group" aria-label="Applied filters">${m.applied.map((c) => ui.fchip(c))}${ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: "/runs" })}</div>`;
 }
 
-// ---- p-summary -------------------------------------------------------------------------------------------------------
+// ---- the last 24 hours -------------------------------------------------------------------------------------------------------
 
 /**
  * Whether the window's numbers are floors: it ended inside the day (`floor`), or a side of it, this host's files or the
@@ -257,11 +277,11 @@ function countsFor(w, project) {
 }
 
 /**
- * The last 24 hours by outcome (the RunsScreen card's strip), as the arguments the panel hands the kit, or null when
+ * The last 24 hours by outcome, as the tiles over the list say it, or null when
  * the window could not be read: the five counts (`strip`), each a link to those runs (the chosen project kept), "at
  * least" where the window is a floor (it ended inside the day, or a side of it was not read), the runs of an outcome
  * this release does not know when there are any; then the settled spend, a floor where the counts are (`spentFloor`),
- * and how many runs settled no amount (the chosen project's, as the counts are), the Only problems switch (`show`), and what the counts count (`notes`). Pure.
+ * and how many runs settled no amount (the chosen project's, as the counts are), and what the counts count (`notes`). Pure.
  */
 export function runsSummaryModel(view) {
   const w = view.data?.runsWindow ?? null;
@@ -270,8 +290,7 @@ export function runsSummaryModel(view) {
   const floor = windowFloor(w);
   const { by, spentMicros, unpriced, every } = countsFor(w, f.project);
   const n = (k) => (Number.isSafeInteger(by[k]) && by[k] > 0 ? by[k] : 0);
-  // A phone draws the four counts that need a look (the RunsPhone card's), leaving out the completed runs.
-  const items = OUTCOME_KEYS.map((key) => ({ n: n(key), label: OUTCOME_KEY_WORDS[key].word, status: OUTCOME_KEY_WORDS[key].status, href: runsHref({ project: f.project, outcome: key }), floor, hidePhone: key === "completed" }));
+  const items = OUTCOME_KEYS.map((key) => ({ n: n(key), label: OUTCOME_KEY_WORDS[key].word, status: OUTCOME_KEY_WORDS[key].status, href: runsHref({ project: f.project, outcome: key }), floor }));
   // An outcome no key names has no filter to link to: counted, not linked, as every surface draws one, as a failure.
   if (n("other") > 0) items.push({ n: n("other"), label: "outcome not known", status: "failed", href: null, floor });
   return {
@@ -279,42 +298,62 @@ export function runsSummaryModel(view) {
     spentMicros: Number.isSafeInteger(spentMicros) ? spentMicros : null,
     spentFloor: floor,
     unpriced: Number.isSafeInteger(unpriced) && unpriced > 0 ? unpriced : 0,
-    show: [
-      { label: "All outcomes", href: runsHref(without(f, "problems")), on: f.problems === undefined },
-      { label: "Only problems", href: runsHref({ ...f, problems: "1" }), on: f.problems !== undefined },
-    ],
     notes: [RUNS_WINDOW_TEXT, ...(w.partial === true ? [RUNS_WINDOW_PARTIAL] : []), ...(every ? [RUNS_WINDOW_EVERY_PROJECT] : [])].join(" "),
   };
 }
 
-/** The summary panel (`runsSummaryModel`, drawn), or `RUNS_WINDOW_UNREAD` alone. */
-export function runsSummary(view) {
-  if (view.query?.filter?.touched === "1") return html`<p class="note">Runs that needed a person over ${view.query.filter.days} days: ${view.data?.runsPage?.touchTotal ?? "not known"}.${view.data?.runsPage?.touchCoverage?.partial ? " The window is partial; missing evidence is not counted as untouched." : null} <a class="link" href="/runs/zero-touch">Return to Zero touch</a>.</p>`;
-  const m = runsSummaryModel(view);
-  if (m === null) return ui.card({ body: html`<p class="muted">${RUNS_WINDOW_UNREAD}</p>` });
-  const unpriced = m.unpriced > 0 ? html`<span class="muted">, ${count(m.unpriced)} ${m.unpriced === 1 ? "run" : "runs"} with no settled amount</span>` : null;
-  const spend = html`<span><b>${m.spentFloor && m.spentMicros !== null ? "at least " : null}${moneyHtml(m.spentMicros)}</b> settled spend${unpriced}</span>`;
-  return ui.card({ body: html`${ui.sumStrip(m.strip.items, { label: m.strip.label })}<div class="runs-sum">${spend}${ui.seg(m.show, { label: "Show" })}</div><p class="card__sub">${m.notes}</p>` });
+/**
+ * What the list shows of the filter it has, as its head's four links: every run, those awaiting input, the failed ones,
+ * and every one that did not complete. Each keeps the rest of the filter and starts at the newest runs.
+ */
+export function runsShowModel(view) {
+  const f = view.query?.filter ?? {};
+  const rest = without(f, "outcome", "problems");
+  return [
+    { label: "All", href: runsHref(rest), on: f.outcome === undefined && f.problems === undefined },
+    ...["awaiting-input", "failed"].map((key) => ({ label: `${OUTCOME_KEY_WORDS[key].word[0].toUpperCase()}${OUTCOME_KEY_WORDS[key].word.slice(1)}`, href: runsHref({ ...rest, outcome: key }), on: f.outcome === key && f.problems === undefined })),
+    { label: "Only problems", href: runsHref({ ...rest, problems: "1" }), on: f.problems !== undefined },
+  ];
 }
 
-// ---- p-runs ----------------------------------------------------------------------------------------------------------
+/** The tone of an outcome's count, its status's on the cards; a completed or a cancelled one stands in ink. */
+const COUNT_TONES = Object.freeze({ refused: "refused", failed: "failed", parked: "parked" });
 
-/** A run's id as its Job cell: a link to its page, or the id as text when `/run?id=` would refuse it. */
-function jobCell(jobId) {
-  if (typeof jobId !== "string" || jobId === "") return { id: true, html: "-" };
-  if (!RUN_ID_RE.test(jobId)) return { id: true, html: jobId };
-  return { id: true, html: html`<a href="${`/run?${new URLSearchParams({ id: jobId })}`}">${jobId}</a>` };
+/** The last 24 hours (`runsSummaryModel`, drawn), `RUNS_WINDOW_UNREAD` alone, or what Zero touch's link here lists. */
+function runsDay(view) {
+  if (view.query?.filter?.touched === "1") return html`<p class="wf-sys__l">Runs that needed a person over ${view.query.filter.days} days: ${view.data?.runsPage?.touchTotal ?? "not known"}.${view.data?.runsPage?.touchCoverage?.partial ? " The window is partial; missing evidence is not counted as untouched." : null} <a class="link" href="/runs/zero-touch">Return to Zero touch</a></p>`;
+  const m = runsSummaryModel(view);
+  if (m === null) return html`<p class="wf-sys__l">${RUNS_WINDOW_UNREAD}</p>`;
+  const least = html`<small>at least</small>`;
+  const tiles = m.strip.items.map((it) => {
+    const cls = `wf-stat${it.n > 0 && Object.hasOwn(COUNT_TONES, it.status) ? ` tone-${COUNT_TONES[it.status]}` : ""}`;
+    const inner = html`<span>${it.label}</span><b>${count(it.n)}</b>${it.floor ? least : null}`;
+    return it.href === null ? html`<div class="${cls}">${inner}</div>` : html`<a class="${cls}" href="${it.href}">${inner}</a>`;
+  });
+  const unpriced = m.unpriced > 0 ? html`<small>${count(m.unpriced)} with no settled amount</small>` : null;
+  const spend = html`<div class="wf-stat"><span>settled spend</span><b>${moneyHtml(m.spentMicros)}</b>${m.spentFloor && m.spentMicros !== null ? least : null}${unpriced}</div>`;
+  return html`<div class="wf-stats wr-day" role="group" aria-label="${m.strip.label}">${tiles}${spend}</div><p class="wf-sys__l">${m.notes}</p>`;
+}
+
+// ---- the runs ----------------------------------------------------------------------------------------------------------
+
+/** A run's id: a link to its page, or the id as text when `/run?id=` would refuse it. */
+function runCell(jobId) {
+  if (typeof jobId !== "string" || jobId === "") return "-";
+  if (!RUN_ID_RE.test(jobId)) return html`<span class="code">${jobId}</span>`;
+  return html`<a class="link code" href="${`/run?${new URLSearchParams({ id: jobId })}`}">${jobId}</a>`;
 }
 
 /**
- * A run's target, linked out to its forge when `forgeLinkOf` builds a link from the deployment's own env, then its
- * project's tag. The kit draws only a link in its own canonical form (`outLink`), which every link `forgeLinkOf` builds
- * is; should one not be, the target is drawn as text rather than the whole page refused for one record.
+ * A run's target, linked out to its forge when `forgeLinkOf` builds a link from the deployment's own env, after its
+ * project's tag, and under them how it ended and why (`outcomeParts`: words, since a row has one status mark). The kit
+ * draws only a link in its own canonical form (`outLink`), which every link `forgeLinkOf` builds is; should one not be,
+ * the target is drawn as text rather than the whole page refused for one record.
  */
-function targetCell(r, env) {
+function taskCell(r, view) {
   const target = typeof r?.target === "string" && r.target !== "" ? r.target : null;
   let shown = ownTaskLink(target) ?? target ?? "-";
-  const url = target === null ? null : forgeLinkOf(r, env ?? {});
+  const url = target === null ? null : forgeLinkOf(r, view.env ?? {});
   if (typeof url === "string") {
     try {
       shown = ui.outLink({ href: url, label: target });
@@ -322,8 +361,37 @@ function targetCell(r, env) {
       shown = target;
     }
   }
-  const project = typeof r?.project === "string" && PROJECT_ID_RE.test(r.project) ? ui.ptag(r.project) : null;
-  return { tgt: true, html: project === null ? shown : html`${shown} ${project}` };
+  const project = typeof r?.project === "string" && PROJECT_ID_RE.test(r.project) ? html`${projectTag(r.project, view)} ` : null;
+  const { word, why } = outcomeParts(r);
+  return html`<span class="wt__t">${project}<b>${shown}</b><small>${word}${why === null ? null : html`: ${why}`}</small></span>`;
+}
+
+/** A value over a smaller line under it, each left out where there is none; "-" where there is no value. */
+const over = (value, under) => html`<span class="wt__r">${given(value) ? value : "-"}${given(under) ? html`<small>${under}</small>` : null}</span>`;
+const given = (v) => v !== null && v !== undefined && v !== "";
+
+/**
+ * What started a run: the automation, by the name today's triggers file gives that very trigger, else the flow the run
+ * ran; under it the flow where the name stands over it, and the model that worked.
+ */
+function byCell(r, view, subscriptions) {
+  const name = triggerName(triggerFilterValueOf(r ?? {}), view);
+  const flow = given(r?.flow) ? r.flow : null;
+  const model = runModelWhereText(r, subscriptions) ?? (given(r?.model) ? r.model : null);
+  return over(name ?? flow, [name !== null && flow !== name ? flow : null, model].filter(given).join(" · "));
+}
+
+/** What a run paid, or the plan it ran on, over its tokens and its job cap. A run that never started has no tokens to miss. */
+function paidCell(r, subscriptions) {
+  const tokens = Number.isFinite(r?.tokens?.total) ? `${count(r.tokens.total)} tokens` : outcomeKey(r?.outcome, r?.reason) === "refused" ? null : "tokens not recorded";
+  const cap = capMicrosOf(r);
+  return over(costText(runCost(r, subscriptions)), html`${tokens}${tokens === null ? null : ", "}${cap === null ? "no cap recorded" : html`cap ${moneyHtml(cap)}`}`);
+}
+
+/** How long a run took, "-" where the record does not hold both ends. */
+function tookText(r) {
+  const [from, to] = [msOf(r?.startedAt), msOf(r?.endedAt)];
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? ageText(to - from) : "-";
 }
 
 /** A run's instant in millis, as the history orders it: `endedAt`, else `startedAt`. */
@@ -342,62 +410,39 @@ function dayLabel(ms) {
 export const endedHtml = (ms, now) => timeHtml(ms, now);
 
 /**
- * A run's own value (its host, flow or model) as its cell holds it: a box (`val`) that keeps it on one line up to
- * `runs-css.mjs` `RUNS_TABLE.valueMaxCh` characters and breaks it inside itself past that, so a 64-character host or
- * a 128-character model id grows its own row and never widens the table; "-" when the record names none.
- */
-function valueCell(v) {
-  return v === null || v === undefined || v === "" ? "-" : html`<span class="val">${v}</span>`;
-}
-
-/**
- * The runs table's columns, as `kit.tbl` takes them. Flow, venue, model, tokens and the job cap (`hidePhone`) are the
- * run page's on a phone and on a desktop narrower than the RunsScreen card (`runs-css.mjs` `RUNS_TABLE.allMin`). On
- * a phone a run is stacked as the RunsPhone card stacks it, which names only the host and the cost: the end time, the
- * job, the target and the outcome stand with no label (`l: ""`, which writes none).
+ * The runs table's columns, each `[label, class, sr]`: the class places its cells on a phone, where a run is a stacked
+ * row (bundle.css `.wt--runs`), and `sr` a head that is read and not drawn.
  */
 export const RUNS_TABLE_HEADS = Object.freeze([
-  ui.MARK_HEAD,
-  Object.freeze({ label: "Ended", l: "" }),
-  Object.freeze({ label: "Job", l: "" }),
-  Object.freeze({ label: "Target", l: "" }),
-  Object.freeze({ label: "Flow", hidePhone: true }),
-  "Host",
-  Object.freeze({ label: VENUE_LABEL, hidePhone: true }),
-  Object.freeze({ label: "Outcome", l: "" }),
-  Object.freeze({ label: "Model", hidePhone: true }),
-  Object.freeze({ label: "Tokens", num: true, hidePhone: true }),
-  Object.freeze({ label: "Cost", num: true }),
-  Object.freeze({ label: "Job cap", num: true, hidePhone: true }),
+  Object.freeze(["Status", "", true]),
+  Object.freeze(["Run", "wr-id"]),
+  Object.freeze(["Task", "wr-task"]),
+  Object.freeze(["Started by", "wr-by"]),
+  Object.freeze(["Host", "wr-host"]),
+  Object.freeze(["Took", "wr-took"]),
+  Object.freeze(["Paid, or the plan", "num wr-paid"]),
+  Object.freeze(["When", "wr-when"]),
 ]);
 
 /** One run as a row of cells, in `RUNS_TABLE_HEADS`' order. */
 function runCells(r, view, subscriptions, marks) {
-  const { env, now } = view;
   return [
     slotOf(view, runMark(r, marks)),
-    { when: true, html: endedHtml(atOf(r), now) },
-    jobCell(r?.jobId),
-    targetCell(r, env),
-    valueCell(r?.flow),
-    valueCell(r?.host),
-    ui.vtag(runVenueOf(r)),
-    { wide: true, html: outcomeCell(r) },
-    valueCell(runModelWhereText(r, subscriptions) ?? r?.model),
-    Number.isFinite(r?.tokens?.total) ? count(r.tokens.total) : "-",
-    costText(runCost(r, subscriptions)),
-    moneyHtml(capMicrosOf(r)),
+    runCell(r?.jobId),
+    taskCell(r, view),
+    byCell(r, view, subscriptions),
+    over(r?.host, runVenueOf(r)),
+    tookText(r),
+    paidCell(r, subscriptions),
+    endedHtml(atOf(r), view.now),
   ];
 }
 
 /**
- * The runs (the RunsScreen and DataTable cards), as the arguments the panel hands the kit: newest first, 50 a page, a
- * group row per UTC day, each run's when, id, target and project, flow, host, venue, outcome with its reason's sentence
- * (`outcomeCell`), model, tokens, cost and job cap (`table`, stacked on a phone with the host and the cost named, or
- * null with no run to show), the foot's sentences (`foot`: what the page shows and where it was read from, or why only
- * part of it, or why nothing; "No run matches." only where this host's files answered and the mirror answered or is
- * off, issue #962), and Newest and Older
- * (`pager`). Pure.
+ * The runs: newest first, 50 a page, a group row per UTC day (`rows`: `{ group }` or `{ cells }`, null with no run to
+ * show), the foot's sentences (`foot`: what the page shows and where it was read from, or why only part of it, or why
+ * nothing; "No run matches." only where this host's files answered and the mirror answered or is off, issue #962), and
+ * Newest and Older (`pager`). Pure.
  */
 export function runsTableModel(view) {
   const page = view.data?.runsPage ?? null;
@@ -406,8 +451,7 @@ export function runsTableModel(view) {
   // Issue #1259: on a project's Runs tab the pager stays on that tab, under the project's own tabs.
   const pageHref = (extra = {}) => (view.page === "project-runs" && typeof view.query?.id === "string" ? hrefOf("project-runs", { id: view.query.id, ...extra }) : runsHref(filter, extra));
   const newer = before !== null && before !== undefined ? pageHref() : null;
-  const card = { title: "Runs", sub: "newest first", flush: true };
-  if (!page || typeof page.refusal === "string") return { card, table: null, foot: [page ? page.refusal : RUNS_UNREADABLE], pager: { newer, older: null, newerLabel: "Newest" } };
+  if (!page || typeof page.refusal === "string") return { rows: null, foot: [page ? page.refusal : RUNS_UNREADABLE], pager: { newer, older: null, newerLabel: "Newest" } };
   const subs = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
   const runs = Array.isArray(page.runs) ? page.runs : [];
   const foot = [];
@@ -448,15 +492,83 @@ export function runsTableModel(view) {
   }
   const next = Number.isSafeInteger(page.next) && page.next >= 0 ? page.next : null;
   return {
-    card,
-    table: runs.length === 0 ? null : { caption: "Runs", heads: RUNS_TABLE_HEADS, rows, stack: true },
+    rows: runs.length === 0 ? null : rows,
     foot,
     pager: { newer, older: next === null ? null : pageHref({ before: next }), newerLabel: "Newest" },
   };
 }
 
-/** The runs panel (`runsTableModel`, drawn): a flush card, the table in its scrolling box, the foot under it. */
-export function runsTable(view) {
+/** The runs and their foot (`runsTableModel`, drawn). */
+function runsBody(view) {
   const m = runsTableModel(view);
-  return ui.card({ ...m.card, body: html`${m.table === null ? null : ui.tbl(m.table)}${ui.tblFoot(html`<span>${m.foot.join(" ")}</span>`, ui.pager(m.pager))}` });
+  const row = (r) => (r.group !== undefined ? html`<tr class="wt__g"><th scope="rowgroup" colspan="${String(RUNS_TABLE_HEADS.length)}">${r.group}</th></tr>` : html`<tr>${r.cells.map((c, i) => (RUNS_TABLE_HEADS[i][1] === "" ? html`<td>${c}</td>` : html`<td class="${RUNS_TABLE_HEADS[i][1]}">${c}</td>`))}</tr>`);
+  const head = ([label, cls, sr]) => html`<th scope="col"${cls.startsWith("num") ? html` class="num"` : null}>${sr ? html`<span class="sr">${label}</span>` : label}</th>`;
+  const table = m.rows === null ? null : html`<div class="wt-wrap"><table class="wt wt--slot wt--groups wt--runs" aria-label="Runs"><thead><tr>${RUNS_TABLE_HEADS.map(head)}</tr></thead><tbody>${m.rows.map(row)}</tbody></table></div>`;
+  return html`${table}<div class="wr-foot"><p class="wf-sys__l">${m.foot.join(" ")}</p>${ui.pager(m.pager)}</div>`;
+}
+
+/** `p-wrs-list`: the last 24 hours, then every run the filter finds. */
+export function runsList(view) {
+  return wfCard({ title: "Every attempt", sub: "newest first", end: ui.seg(runsShowModel(view), { label: "Show" }), body: html`${runsDay(view)}${runsBody(view)}` });
+}
+
+/** `p-runs`: a project's Runs tab (issue #1259), the same table without the day's counts, which are of every project's filter. */
+export function runsTable(view) {
+  return wfCard({ title: "Every attempt", sub: "newest first", body: runsBody(view) });
+}
+
+// ---- beside the list ------------------------------------------------------------------------------------------------
+
+export const RUNS_ASIDE_WORDS = Object.freeze({
+  delivered: "Delivered, last 7 days",
+  deliveredWaits: "Waits for #1308",
+  deliveredText: "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task's own page says what became of its pull request.",
+  asks: "Questions runs keep asking",
+  draftWaits: "Waits for #1314",
+  draftText: "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.",
+  note: "Groups show a name, counts and run links, never the question text: read that on a run's page. Each question of a set counts on its own.",
+  none: "No group of questions was asked by a run of the last 7 days.",
+  noneYet: "No question is in a group yet. Zero touch groups them, and you name each group.",
+  off: "Questions are not grouped on this deployment. Zero touch says what turns that on.",
+  unread: "The question groups could not be read on this load, so which questions repeat is not known.",
+  waiting: "Zero touch is waiting for actions that ran to be settled, so its counts are not shown yet.",
+  notStarted: "Touch tracking has not started, so no question is counted yet. A worker turns it on when it starts.",
+  part: "Part of the history or of the groups could not be read, so each count is at least the number shown.",
+});
+const waits = (title, text) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`;
+
+/** `p-wrs-delivered`: what the runs delivered, which no record holds until #1308. */
+export function runsDelivered() {
+  return wfCard({ title: RUNS_ASIDE_WORDS.delivered, body: waits(RUNS_ASIDE_WORDS.deliveredWaits, RUNS_ASIDE_WORDS.deliveredText) });
+}
+
+/** How many groups the panel shows; Zero touch lists them all. */
+export const RUNS_ASKS_MAX = 3;
+
+/**
+ * The groups runs of the last 7 days asked a question of (`zeroTouchView`'s, an operator's), the most questions first:
+ * `{ state, groups, more, part }`. Pure.
+ */
+export function runsAsksModel(view) {
+  const z = view.data?.zeroTouch ?? null;
+  if (z === null || z.state === "unavailable" || ["unavailable", "configuration-unavailable"].includes(z.grouping?.state)) return { state: "unread", groups: [], more: 0, part: false };
+  // A read that worked, whose counts Zero touch holds back until actions that ran are settled (issue #1076).
+  if (z.state === "waiting") return { state: "waiting", groups: [], more: 0, part: false };
+  if (z.state !== "ready") return { state: "not-started", groups: [], more: 0, part: false };
+  const asked = z.groups.filter((g) => g.asked !== null && g.asked.runs > 0).sort((a, b) => b.asked.questions - a.asked.questions || b.asked.runs - a.asked.runs || a.id.localeCompare(b.id));
+  const part = z.coverage.partial || z.grouping.partial;
+  return { state: asked.length > 0 ? "groups" : part ? "part" : z.groups.length > 0 ? "none" : z.grouping?.enabled === true ? "none-yet" : "off", groups: asked.slice(0, RUNS_ASKS_MAX), more: Math.max(0, asked.length - RUNS_ASKS_MAX), part };
+}
+
+/** `p-wrs-asks` (`runsAsksModel`, drawn); for anyone but an operator, whose it is and nothing of it. */
+export function runsAsks(view) {
+  const W = RUNS_ASIDE_WORDS;
+  const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
+  if (view.role !== "operator") return wfCard({ title: W.asks, sub: "for operators", body: line(ZERO_TOUCH_WORDS.viewer) });
+  const m = runsAsksModel(view);
+  const link = html`<a class="link" href="${`${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`}">Zero touch</a>`;
+  const rows = m.groups.map((g) => html`<li><div class="wzt-q__h"><span><b>${g.name ?? "Similar questions, not named yet"}</b><small>${g.repo ?? g.project ?? "Repository not known"} · ${plural(g.asked.runs, "run")}, ${plural(g.asked.questions, "question")}${g.status === "fixed" ? " · a fix is in" : ""}</small></span></div><p>${g.asked.runIds.map((id, i) => html`${i > 0 ? " " : null}<a class="link code" href="${`/run?id=${encodeURIComponent(id)}`}">${id}</a>`)}${g.asked.runs > g.asked.runIds.length ? ` and ${count(g.asked.runs - g.asked.runIds.length)} more` : null}</p></li>`);
+  const said = { unread: W.unread, waiting: W.waiting, "not-started": W.notStarted, none: W.none, off: W.off, "none-yet": W.noneYet, part: `${W.part} None is in what was read.` }[m.state] ?? null;
+  const body = html`${rows.length > 0 ? html`<ol class="wzt-qs">${rows}</ol>` : line(said)}${m.more > 0 ? line(`${plural(m.more, "more group")} on Zero touch.`) : null}${rows.length > 0 && m.part ? line(W.part) : null}${waits(W.draftWaits, W.draftText)}${line(W.note)}`;
+  return wfCard({ title: W.asks, sub: "operators only, last 7 days", end: link, body });
 }

@@ -15,7 +15,7 @@
  * where it points, never the file, so its row draws no frame and no image.
  */
 import { ARTIFACT_PINS_MAX, artifactPinId } from "@edgehero/pi-dispatch/artifact-pins";
-import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../../artifact-links.mjs";
+import { artifactPageHref } from "../../artifact-links.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, timeHtml } from "./common.mjs";
@@ -33,19 +33,6 @@ export function pinnedBy(pin) {
   if (pin.by.role === "agent") return who === null ? "Pinned by an agent" : `Pinned by an agent, ${who}`;
   return who === null ? "Pinned by a person" : `Pinned by ${who}`;
 }
-
-/** A pin's body: the sealed frame, the image or the download; none for an agent, whose page reads no file. */
-export function pinBody(view, pin) {
-  if (view.role === "agent") return null;
-  const subject = subjectOf(pin);
-  if (pin.type === "text/plain") {
-    const frame = artifactFrameHref(subject, pin.name, pin.host);
-    return html`<div class="ap-frame"><div class="ap-frame__in" data-h="pin"><iframe class="ap-frame__if ap-frame__if--pin" data-src="${frame}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${pin.name}" loading="lazy" data-artifact-frame data-asked-by="${frame.split("?")[1]}"></iframe></div></div>`;
-  }
-  if (pin.type.startsWith("image/")) return html`<img class="ap-img" src="${artifactFileHref(subject, pin.name, pin.host)}" alt="${pin.name}" loading="lazy">`;
-  return html`<p class="ap-gone"><a class="link" href="${artifactFileHref(subject, pin.name, pin.host)}" download="${pin.name}">Download ${pin.name}</a></p>`;
-}
-
 
 /**
  * Pin, or Pinned, beside a kept file (`{ kind, host, subject, name }`): Pinned where the page's pins hold it, Pin for an

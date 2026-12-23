@@ -85,7 +85,7 @@ import { SANDBOX_CSS } from "./sandbox-css.mjs";
  *
  * PAGE CSS. A page PR adds `PAGE_CSS[<page>]`, the card's own small style, and `pageCss()` serves it under
  * `body[data-page="<page>"]`, the attribute every page's body carries. PR 1 added none; PR 2 added the sign-in pages',
- * the error pages' and the audit log's; PR 3 adds the overview's; PR 4 the runs page's (`runs-css.mjs`).
+ * the error pages' and the audit log's; PR 3 adds the overview's.
  *
  * THE BROWSER FLOOR (`docs/console.md`: Chrome 88, Safari 14, Firefox 78). A rule that needs a newer feature (`:has()`,
  * a container query) must leave the page readable where it is not understood: a browser drops the whole rule, so the
@@ -94,14 +94,13 @@ import { SANDBOX_CSS } from "./sandbox-css.mjs";
 import { SPEND_CSS } from "./spend-css.mjs";
 import { FLEET_DESIGN_CSS } from "./fleet-css.mjs";
 import { HOST_DETAIL_CSS, VENUE_DETAIL_CSS } from "./host-venue-css.mjs";
-import { ARTIFACT_CSS, PINNED_CSS } from "./artifact-css.mjs";
+import { PINNED_CSS } from "./artifact-css.mjs";
 import { CHAT_CSS } from "./chat-css.mjs";
 import { SETUP_WAY_CSS } from "./starters-css.mjs";
 import { BTN_KINDS } from "./kit.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { RUN_CSS } from "./run-css.mjs";
 import { LOADED_CSS } from "./loaded-css.mjs";
-import { RUNS_CSS } from "./runs-css.mjs";
 
 /** A selector's start that names the document itself: replaced by the scope. */
 const ROOT_START = /^(?:html|body|:root)(?![\w-])/;
@@ -782,10 +781,6 @@ main>.cards-4>section>.card{height:100%}
 #p-wrt-chart .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
 #p-wrt-chart .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
 #p-wrt-chart .projseg::-webkit-scrollbar{display:none}
-.projseg a{display:inline-flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 12px;border-radius:var(--radius-pill);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}
-.projseg a b{color:var(--ink-muted);font-weight:600;font-size:12px}
-.projseg a[aria-current="page"]{background:var(--primary);color:var(--on-primary)}
-.projseg a[aria-current="page"] b{color:var(--on-primary);opacity:.75}
 @media (max-width: ${OVERVIEW_LAYOUT.stackMax}px){main>.cols{grid-template-columns:minmax(0,1fr)}main>.cards-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}.su-step{grid-template-columns:minmax(0,1fr);gap:10px}.su-step__t .chip{margin-left:0}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
@@ -816,7 +811,7 @@ const TIMELINE_PAGE_CSS = `
 `;
 
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, runs: RUNS_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, artifact: ARTIFACT_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
+export const PAGE_CSS = Object.freeze({ "sandbox-gateway": GATEWAY_CONSOLE_CSS, setup: `${SETUP_CSS}${SETUP_WAY_CSS}`, sandboxes: SANDBOX_CSS, insights: SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "insights-breakdown": SPEND_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, project: LOADED_CSS, "trigger-history": LOADED_CSS, "trigger-edit": LOADED_CSS, "answer-rules": ANSWERER_CSS, fleet: FLEET_CSS, resident: PINNED_CSS, chat: CHAT_CSS, host: `${HOST_DETAIL_CSS}
 ${FLEET_CSS}`, venue: VENUE_CSS });
 
 /**

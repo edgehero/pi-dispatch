@@ -29,6 +29,8 @@ export const PAGE_PATHS = Object.freeze({
   sandboxes: "/runs/sandboxes",
   "zero-touch": "/runs/zero-touch",
   run: "/run",
+  // Issue #1271: every kept file, whichever host keeps it; `/runs/kept` is one of them.
+  "kept-pages": "/runs/kept-pages",
   artifact: "/runs/kept",
   // Issue #1357: every task as a board of the six lanes or a list, one open beside it. Needs you keeps the Parked inbox's address.
   tasks: "/tasks",
@@ -335,6 +337,11 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-active": "p-ws-machines",
   "p-hosts": "p-ws-machines",
   "p-caps": "p-ws-limits",
+  // Issue #1360: the runs page's cards of #737 and the kept page's of #1192. A project's Runs tab keeps `p-runs`.
+  "p-filters": "p-wrs-find",
+  "p-summary": "p-wrs-list",
+  "p-runs": "p-wrs-list",
+  "p-artifact": "p-wkp-page",
   // Issue #1360: Zero touch's cards of #777.
   "p-zt-rate": "p-wzt-numbers",
   "p-zt-streak": "p-wzt-numbers",

@@ -8,10 +8,9 @@ import { parseSandboxOpenUrl } from "@edgehero/pi-dispatch/opener-protocol";
  * card's own sample.
  *
  * WHERE A HELPER'S LOOK LIVES. Most classes the kit writes are bundle.css's. A few are the console's own, for parts the
- * bundle has no rule for (it draws them in a card's own style block): the summary strip and a table's day rows
- * (`runs-css.mjs` `RUNS_CSS`, served on the runs page), a question's own forms and quote (`parked-css.mjs` `QCARD_CSS`,
- * served on the run page). The kit test holds every class a helper
- * writes to one of those stylesheets.
+ * bundle has no rule for (it draws them in a card's own style block): a question's own forms and
+ * quote (`parked-css.mjs` `QCARD_CSS`, served on the run page). The kit test holds every class a helper writes to one of
+ * those stylesheets.
  *
  * THE RULES EVERY HELPER KEEPS.
  *   - Every value is escaped: it goes through `html`, which scrubs control bytes and escapes markup, and only a
@@ -149,8 +148,6 @@ const FIELD_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const FIELD_TYPES = new Set(["turns", "int", "json", "list"]);
 /** A row's end with a look of its own (`rowPill`): its text, in a status's ink or the faint ink. */
 const END_KEYS = new Set(["text", "status", "faint"]);
-/** A summary strip item's options (`sumStrip`). */
-const SUM_KEYS = new Set(["n", "label", "status", "href", "floor", "hidePhone"]);
 
 /** A status kind's entry, or a throw: the closed set of `STATUS_KINDS`. */
 function statusOf(status, who) {
@@ -569,9 +566,8 @@ function cellOf(c, col, stack) {
  * reads) or an `aria-label`, and one of them is required; every head is `<th scope="col">`. `rows` are lists of cells,
  * or `{ cells, mark, id }` where `mark` (attention, failed) tints the row and `id` names it, so a link elsewhere can
  * open the page at it (the audit log's `#seq-41`); a row id is held to the kit's id rule like any other (`idOf`). A
- * cell is a value or `{ html, id, num, wide, hidePhone, when, tgt, act }`; bundle.css never breaks an `id` cell's text
- * (the runs page lets a long id wrap inside a box of its own, `runs-css.mjs`). A column's `num` and `hidePhone` mark
- * its head as well as its cells, so a page's stylesheet can leave a whole column out. `stack` turns the rows into
+ * cell is a value or `{ html, id, num, wide, hidePhone, when, tgt, act }`; bundle.css never breaks an `id` cell's text. A
+ * column's `num` and `hidePhone` mark its head as well as its cells, so a page's stylesheet can leave a whole column out. `stack` turns the rows into
  * stacked blocks on a phone, each cell labelled from its column's head (`data-l`), or not labelled where the head's
  * `l` is "". A first head `MARK_HEAD` is the status slot's column (issue #1325): narrow on a desktop, and on a phone the start of the
  * row's block, its other cells clear of it. With no rows, `empty` is drawn instead: a fragment as it is, text as a note.
@@ -918,21 +914,9 @@ export function searchPill({ id, name, value = null, label = "Search runs", plac
 }
 
 /**
- * The Filters button that folds a filter bar on a phone (the RunsPhone card's): an `fpill` with the settings icon, its
- * label and, where filters are applied, their number in bold. Drawn `hidden` with `data-reveal`, `data-filter-toggle`
- * and `aria-expanded="false"`: the browser script shows it and folds the bar (`.filterbar[data-collapsible]`,
- * `script.mjs`), so a page without the script shows every filter and no button that does nothing. bundle.css draws the
- * button on a phone alone (`.filterbar__toggle`).
- */
-export function filterToggle({ count = null, label = "Filters" } = {}) {
-  const n = count === null ? 0 : wholeOf(count, "count", "filterToggle");
-  return html`<button class="fpill filterbar__toggle" type="button" data-filter-toggle aria-expanded="false" hidden data-reveal>${icon("config", { size: "sm" })}${label}${n === 0 ? null : html` <b>(${grouped(n, "filterToggle")})</b>`}</button>`;
-}
-
-/**
  * A filter pill (the RunsScreen card's project chips): a link drawn as a pill, its `label` (text, or a fragment such as a
  * project's `ptag`), then its `count` in bold where one is given, "at least" before it where the count is a lower bound
- * (`floor`, as `sumStrip` says it). `on` marks the filter in force (`fpill--on`, the
+ * (`floor`). `on` marks the filter in force (`fpill--on`, the
  * primary fill) and says so with `aria-current="page"`, since the link leads to the page shown, so the state is never
  * the colour alone.
  */
@@ -949,42 +933,6 @@ export function fpill({ label, count = null, floor = false, href, on = false }) 
 export function fchip({ label, value, href }) {
   const name = plainOf(label, "a label", "fchip");
   return html`<span class="chip">${name}: <span class="code">${value}</span><a class="chip__x" href="${hrefOf(href, "fchip")}" aria-label="${`Remove ${name}`}">${icon("failed", { size: "sm" })}</a></span>`;
-}
-
-/**
- * A row of pills or chips (the project pills, the applied filters and Clear filters), named for what it holds
- * (`role="group"`, `label`). `items` are fragments. It wraps above a phone and scrolls inside itself on one
- * (`runs-css.mjs`), so many projects or a long filter value never widen the page.
- */
-export function chipRow(items, { label }) {
-  if (!Array.isArray(items)) throw new TypeError("kit.chipRow: items is a list");
-  if (!given(label)) throw new TypeError("kit.chipRow: a row of chips is named");
-  return html`<div class="chiprow" role="group" aria-label="${label}">${items}</div>`;
-}
-
-/**
- * A summary strip (the RunsScreen card's counts by outcome): a named list (`label`) of items, each `{ n, label, status,
- * href, floor, hidePhone }`: its number in bold over its label, in a status's tone with the status's icon (`status`
- * null for a neutral item), a link where `href` is given (the runs filtered to it). `n` is a count (grouped, "1,204") or
- * text ("$6.13"); `floor` says the count is a lower bound, in words ("at least 2,000"), where the read stopped short.
- * `hidePhone` leaves an item off a phone's strip, which shows the counts that matter (the RunsPhone card's four).
- */
-export function sumStrip(items, { label }) {
-  if (!Array.isArray(items)) throw new TypeError("kit.sumStrip: items is a list");
-  if (!given(label)) throw new TypeError("kit.sumStrip: a strip is named");
-  const drawn = items.map((it) => {
-    if (it === null || typeof it !== "object" || Array.isArray(it)) throw new TypeError("kit.sumStrip: an item is { n, label, status, href, floor, hidePhone }");
-    for (const k of Object.keys(it)) if (!SUM_KEYS.has(k)) throw new RangeError(`kit.sumStrip: unknown item option ${JSON.stringify(k)}`);
-    const { n, label: what, status = null, href = null, floor = false, hidePhone = false } = it;
-    const shown = typeof n === "number" ? grouped(n, "sumStrip") : n;
-    if (typeof shown !== "string" && !isSafeHtml(shown)) throw new TypeError(`kit.sumStrip: a value is a count, text or a fragment, not ${JSON.stringify(n)}`);
-    const s = status === null ? null : statusOf(status, "sumStrip");
-    const inner = html`<b>${floor ? html`<small>at least</small> ` : null}${shown}</b><span>${s === null ? null : icon(s.icon, { size: "sm" })}${what}</span>`;
-    const cls = classes("sumstrip__i", s !== null && `tone-${s.tone}`);
-    const item = href === null ? html`<span class="${cls}">${inner}</span>` : html`<a class="${cls}" href="${hrefOf(href, "sumStrip")}">${inner}</a>`;
-    return html`<li${hidePhone ? html` class="hide-phone"` : null}>${item}</li>`;
-  });
-  return html`<ul class="sumstrip" aria-label="${label}">${drawn}</ul>`;
 }
 
 /**

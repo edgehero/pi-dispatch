@@ -4,11 +4,12 @@ import { REASONS, explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RUN_KINDS } from "@edgehero/pi-dispatch/forges";
 import { isSafeHtml } from "../src/console/html.mjs";
 import { NEED_KINDS } from "../src/console/needs-you.mjs";
-import { countNeeds } from "../src/console/pages.mjs";
+import { countNeeds, loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
+import { askedIn } from "../src/zero-touch-data.mjs";
 import { raisedKindOf } from "../src/console/task-board.mjs";
 import { NEEDS_NOW, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import * as ui from "../src/console/kit.mjs";
-import { NO_REASON_SHORT, outcomeCell } from "../src/console/panels/common.mjs";
+import { NO_REASON_SHORT, outcomeCell, outcomeParts } from "../src/console/panels/common.mjs";
 import {
   RUNS_DAY_UNKNOWN,
   RUNS_EMPTY,
@@ -21,18 +22,26 @@ import {
   RUNS_WINDOW_PARTIAL,
   RUNS_WINDOW_TEXT,
   RUNS_WINDOW_UNREAD,
+  RUNS_ASIDE_WORDS,
+  RUNS_ASKS_MAX,
+  RUNS_TABLE_HEADS,
+  runsAsks,
+  runsAsksModel,
+  runsDelivered,
   runsFiltersModel,
+  runsFind,
+  runsList,
+  runsShowModel,
   runsSourceText,
-  runsSummary,
   runsSummaryModel,
   runsTableModel,
   runsTruncatedText,
 } from "../src/console/panels/runs.mjs";
-import { RUN_FILTER_FIELDS, parseRunFilter } from "../src/run-filter.mjs";
+import { RUN_FILTER_FIELDS, parseRunFilter, triggerFilterValueOf } from "../src/run-filter.mjs";
 import { NO_EXPLANATION, NO_REASON_FAILED, OUTCOME_KEYS, OUTCOME_KEY_WORDS, shortSentence } from "../src/words.mjs";
 
-// Issue #737: the runs screen's three panels (the RunsScreen, RunsPhone and DataTable cards) and the outcome cell the
-// runs table and the run page's chain share. Each panel is a pure model (the arguments it hands the kit) and its
+// Issue #1360: the runs screen's panels (the WorkRuns card) and the outcome cell of the run page's chain, whose words the
+// runs table says too. Each panel is a pure model (the arguments it hands the kit) and its
 // drawing, so these tests read the models; the pages' goldens hold the markup they draw.
 
 const NOW = Date.UTC(2026, 9, 8, 15, 39, 8);
@@ -87,6 +96,9 @@ const WINDOW = Object.freeze({
   spentMicros: 6_130_000,
   unpriced: 2,
 });
+
+/** A project's tag as this page draws it: in its colour where the projects file was read, else plain. */
+const tag = (project, slot = null) => `<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
 
 const base = { kind: "github", target: "acme/web#1", host: "mini1", endedAt: "2026-10-08T15:00:00Z", tokens: { total: 5, cost: 0.1 } };
 
@@ -151,7 +163,7 @@ test("outcomeCell prints a reason only when it is a token: free text, markup and
   assert.ok(!String(outcomeCell({ ...base, outcome: "completed", reason: "<img src=x>" })).includes("img"));
 });
 
-// ---- p-filters -------------------------------------------------------------------------------------------------------
+// ---- p-wrs-find -------------------------------------------------------------------------------------------------------
 
 test("the filters: the search pill, the project chips with their counts, a closed list per field and the repository, in the card's order", () => {
   const m = runsFiltersModel(viewOf({ data: { runsWindow: WINDOW } }));
@@ -159,8 +171,8 @@ test("the filters: the search pill, the project chips with their counts, a close
   assert.equal(m.folded, 0);
   assert.deepEqual(m.projects.map((p) => [String(p.label), p.count, p.href, p.on]), [
     ["All", 28, "/runs", true],
-    [String(ui.ptag("web")), 11, "/runs?project=web", false],
-    [String(ui.ptag("billing")), 11, "/runs?project=billing", false],
+    [tag("web"), 11, "/runs?project=web", false],
+    [tag("billing"), 11, "/runs?project=billing", false],
   ], "All counts every run of the window; the runs with no project have no chip of their own");
   assert.deepEqual(m.selects.map((s) => [s.label, s.select.name]), [["Outcome", "outcome"], ["Forge", "kind"], ["Reason", "reason"], ["Flow", "flow"], ["Trigger", "trigger"], ["Host", "host"], ["Venue", "backend"], ["Model", "model"]]);
   const opts = Object.fromEntries(m.selects.map((s) => [s.select.name, s.select.options.map((o) => [o.value, o.label])]));
@@ -195,9 +207,9 @@ test("the filters keep the query's values: each select shows its value chosen, o
   assert.equal(drawn.match(/ selected/g).length, 1);
   assert.match(drawn, /<option value="far-host" selected>far-host<\/option>/);
   // A project the window does not count still has its chip, chosen; Apply keeps it and Only problems as hidden fields.
-  assert.deepEqual(m.projects.map((p) => [String(p.label), p.on]), [["All", false], [String(ui.ptag("web")), false], [String(ui.ptag("billing")), false], [String(ui.ptag("ops")), true]]);
+  assert.deepEqual(m.projects.map((p) => [String(p.label), p.on]), [["All", false], [tag("web"), false], [tag("billing"), false], [tag("ops"), true]]);
   assert.deepEqual(m.hidden, [["project", "ops"], ["problems", "1"]]);
-  assert.equal(m.folded, 7, "every applied filter but the search folds behind the toggle");
+  assert.equal(m.folded, 4, "repository, trigger, host and model stand in More filters: the search, the project, the outcome and Only problems stand outside it");
   // A chip keeps the rest of the filter: All drops the project alone.
   assert.deepEqual(runsLink(m.projects[0].href), { repo: "acme/web", trigger: "7", host: "far-host", outcome: "policy", model: "m9", q: "gh-2f6a", problems: "1" });
   assert.deepEqual(runsLink(m.projects[1].href), { ...queryOf(qs).filter, project: "web" });
@@ -224,33 +236,34 @@ test("the applied filters are chips, each linking to the query without that fiel
   assert.equal(lost.selects.find((s) => s.select.name === "kind").select.options.length, RUN_KINDS.length + 1);
 });
 
-// ---- p-summary -------------------------------------------------------------------------------------------------------
+// ---- the day, in p-wrs-list -------------------------------------------------------------------------------------------------------
 
-test("the summary: the five outcome counts of the window, each a link to those runs, the settled spend, Only problems, and what it counts", () => {
+test("the summary: the five outcome counts of the window, each a link to those runs, the settled spend, and what it counts", () => {
   const m = runsSummaryModel(viewOf({ data: { runsWindow: WINDOW } }));
   assert.deepEqual(m.strip.items, [
-    { n: 23, label: "completed", status: "ok", href: "/runs?outcome=completed", floor: false, hidePhone: true },
-    { n: 1, label: "refused", status: "refused", href: "/runs?outcome=refused", floor: false, hidePhone: false },
-    { n: 2, label: "failed", status: "failed", href: "/runs?outcome=failed", floor: false, hidePhone: false },
-    { n: 1, label: "awaiting input", status: "parked", href: "/runs?outcome=awaiting-input", floor: false, hidePhone: false },
-    { n: 0, label: "awaiting approval", status: "parked", href: "/runs?outcome=awaiting-approval", floor: false, hidePhone: false },
-    { n: 1, label: "cancelled", status: "cancelled", href: "/runs?outcome=cancelled", floor: false, hidePhone: false },
+    { n: 23, label: "completed", status: "ok", href: "/runs?outcome=completed", floor: false },
+    { n: 1, label: "refused", status: "refused", href: "/runs?outcome=refused", floor: false },
+    { n: 2, label: "failed", status: "failed", href: "/runs?outcome=failed", floor: false },
+    { n: 1, label: "awaiting input", status: "parked", href: "/runs?outcome=awaiting-input", floor: false },
+    { n: 0, label: "awaiting approval", status: "parked", href: "/runs?outcome=awaiting-approval", floor: false },
+    { n: 1, label: "cancelled", status: "cancelled", href: "/runs?outcome=cancelled", floor: false },
   ]);
   for (const it of m.strip.items) runsLink(it.href);
   assert.ok(m.strip.label);
   assert.deepEqual([m.spentMicros, m.unpriced], [6_130_000, 2]);
-  assert.deepEqual(m.show, [{ label: "All outcomes", href: "/runs", on: true }, { label: "Only problems", href: "/runs?problems=1", on: false }]);
   assert.equal(m.notes, RUNS_WINDOW_TEXT);
-  for (const s of m.show) runsLink(s.href);
-  // The drawn switch is the kit's segmented control of two links.
-  assert.match(String(ui.seg(m.show, { label: "Show" })), /<a href="\/runs" aria-current="page">All outcomes<\/a><a href="\/runs\?problems=1">Only problems<\/a>/);
+  // Drawn over the list as tiles: a count that asks for a look in its status's tone, the settled spend beside them.
+  const drawn = String(runsList(viewOf({ data: { runsWindow: WINDOW } })));
+  assert.match(drawn, /<a class="wf-stat" href="\/runs\?outcome=completed"><span>completed<\/span><b>23<\/b><\/a><a class="wf-stat tone-refused" href="\/runs\?outcome=refused"><span>refused<\/span><b>1<\/b><\/a><a class="wf-stat tone-failed"/);
+  assert.match(drawn, /<a class="wf-stat" href="\/runs\?outcome=awaiting-approval"><span>awaiting approval<\/span><b>0<\/b><\/a>/, "nothing to look at, no tone");
+  assert.match(drawn, /<div class="wf-stat"><span>settled spend<\/span><b><span title="\$6\.13">\$6\.13<\/span><\/b><small>2 with no settled amount<\/small><\/div>/);
+  assert.ok(!drawn.includes("at least"), "whole counts are said whole");
 });
 
 test("the summary keeps the chosen project in its links and counts that project's runs; a floor and a partial window say at least", () => {
   const web = runsSummaryModel(viewOf({ qs: "project=web&outcome=failed&problems=1", data: { runsWindow: WINDOW } }));
   assert.deepEqual(web.strip.items.map((i) => [i.n, i.href]), [[9, "/runs?project=web&outcome=completed"], [0, "/runs?project=web&outcome=refused"], [1, "/runs?project=web&outcome=failed"], [0, "/runs?project=web&outcome=awaiting-input"], [0, "/runs?project=web&outcome=awaiting-approval"], [1, "/runs?project=web&outcome=cancelled"]], "the project's own counts, so a count is what its link finds");
   assert.deepEqual([web.spentMicros, web.unpriced], [2_000_000, 1], "and that project's spend");
-  assert.deepEqual(web.show.map((s) => [s.href, s.on]), [["/runs?project=web&outcome=failed", false], ["/runs?project=web&outcome=failed&problems=1", true]]);
   // A project the window names every project of, and not this one, ran nothing in it.
   const none = runsSummaryModel(viewOf({ qs: "project=ops", data: { runsWindow: WINDOW } }));
   assert.ok(none.strip.items.every((i) => i.n === 0));
@@ -270,61 +283,104 @@ test("the summary keeps the chosen project in its links and counts that project'
   assert.deepEqual(odd.strip.items.at(-1), { n: 4, label: "outcome not known", status: "failed", href: null, floor: false });
   // An unread window is said, not drawn as zeros; a spend that is no amount is none.
   assert.equal(runsSummaryModel(viewOf({ data: { runsWindow: null } })), null);
-  assert.ok(String(runsSummary(viewOf({ data: { runsWindow: null } }))).includes(RUNS_WINDOW_UNREAD));
+  const unread = String(runsList(viewOf({ data: { runsWindow: null } })));
+  assert.ok(unread.includes(RUNS_WINDOW_UNREAD) && !unread.includes("wf-stat"));
+  // Drawn, a floor says so on every count and on the spend, but on no spend that is no amount.
+  const least = (w) => String(runsList(viewOf({ data: { runsWindow: { ...WINDOW, ...w } } }))).split("<small>at least</small>").length - 1;
+  assert.deepEqual([least({}), least({ floor: true }), least({ partial: true }), least({ partial: true, spentMicros: null })], [0, 7, 7, 6]);
   assert.equal(runsSummaryModel(viewOf({ data: { runsWindow: { ...WINDOW, spentMicros: null, unpriced: -1 } } })).spentMicros, null);
 });
 
-// ---- p-runs ----------------------------------------------------------------------------------------------------------
+test("the list's head: All, Awaiting input, Failed and Only problems, each keeping the rest of the filter and starting at the newest runs; one is on, or none for an outcome it has no link for", () => {
+  const show = (qs) => runsShowModel(viewOf({ qs, data: { runsWindow: WINDOW } }));
+  assert.deepEqual(show(""), [
+    { label: "All", href: "/runs", on: true },
+    { label: "Awaiting input", href: "/runs?outcome=awaiting-input", on: false },
+    { label: "Failed", href: "/runs?outcome=failed", on: false },
+    { label: "Only problems", href: "/runs?problems=1", on: false },
+  ]);
+  const kept = show("project=web&host=mini1&outcome=failed&before=1760000000000");
+  assert.deepEqual(kept.map((s) => [s.href, s.on]), [["/runs?project=web&host=mini1", false], ["/runs?project=web&host=mini1&outcome=awaiting-input", false], ["/runs?project=web&host=mini1&outcome=failed", true], ["/runs?project=web&host=mini1&problems=1", false]]);
+  for (const s of kept) runsLink(s.href);
+  assert.deepEqual(show("problems=1").map((s) => s.on), [false, false, false, true]);
+  assert.deepEqual(show("problems=1&outcome=failed").map((s) => s.on), [false, false, false, true], "both at once is said by the narrower one");
+  assert.deepEqual(show("outcome=refused").map((s) => s.on), [false, false, false, false]);
+  assert.match(String(runsList(viewOf({ qs: "problems=1", data: { runsWindow: WINDOW } }))), /role="group" aria-label="Show">.*<a href="\/runs\?problems=1" aria-current="page">Only problems<\/a>/);
+});
+
+test("the filter form: one GET form a browser sends with no script, its folded fields inside it, what is no control carried hidden, and the chips under it (#1360)", () => {
+  const drawn = String(runsFind(viewOf({ qs: "project=web&problems=1&host=mini1&q=acme", data: { runsWindow: WINDOW, projects: { projects: [{ id: "web" }, { id: "billing" }] } } })));
+  const form = drawn.slice(0, drawn.indexOf("</form>"));
+  assert.match(form, /^<form class="filterbar wr-find" method="get" action="\/runs" role="search" aria-label="Filter runs">/);
+  const names = [...form.matchAll(/<(?:input|select)[^>]* name="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(names.slice().sort(), [...RUN_FILTER_FIELDS].sort(), "every field of the filter, each once");
+  assert.match(form, /<input type="hidden" name="project" value="web"><input type="hidden" name="problems" value="1">/);
+  assert.match(form, /<details class="wf-fold wr-more" data-live-fold><summary>.*<b>More filters<\/b><span>1 on<\/span><\/summary>/, "closed as it is drawn, and saying how many are on inside it");
+  assert.ok(!/<details[^>]* open/.test(form));
+  assert.equal(form.match(/<button[^>]*type="submit"/g).length, 2, "Apply on the row, and at the end of the fold");
+  assert.match(form, /<label class="sr" for="rf-outcome">Outcome<\/label>/);
+  assert.match(form, /<option value="" selected>Any outcome<\/option>/);
+  // A project in its colour, its place in the projects file; the chosen one marked.
+  assert.ok(form.includes(`<a href="/runs?project=web&amp;host=mini1&amp;q=acme&amp;problems=1" aria-current="page">${tag("web", 1)} <b>11</b></a>`), form.slice(form.indexOf("projseg"), form.indexOf("projseg") + 900));
+  assert.ok(form.includes(tag("billing", 2)));
+  const chips = drawn.slice(form.length);
+  assert.equal(chips.match(/class="chip"/g).length, 4);
+  assert.match(chips, /href="\/runs"[^>]*>Clear filters<\/a>/);
+  assert.ok(!String(runsFind(viewOf({ data: { runsWindow: WINDOW } }))).includes("Clear filters"), "no filter, nothing to clear");
+});
+
+// ---- the runs, in p-wrs-list and a project's p-runs ----------------------------------------------------------------------------------------------------------
 
 /** A page of runs as `readRunsPage` answers. */
 const pageOf = (runs, extra = {}) => ({ runs, next: null, mirror: "ok", truncated: false, examined: runs.length, ...extra });
 
-test("the runs table: its columns, flow, venue, model, tokens and job cap off a phone, stacked rows naming only the host and the cost", () => {
+/** A row's cells as `RUNS_TABLE_HEADS` names them, as markup. */
+const cellsOf = (row) => Object.fromEntries(RUNS_TABLE_HEADS.map(([label], i) => [label, String(row.cells[i])]));
+const rowsOf = (v) => runsTableModel(v).rows.filter((r) => r.cells).map(cellsOf);
+
+test("the runs table: its eight columns, and what each says of a run: the task with how it ended, what started it with its flow and model, the host with its venue, how long, what it paid with its tokens and cap, and when", () => {
   const runs = [
-    { ...base, jobId: "gh-1", project: "web", flow: "fix", backend: "podman", model: "claude-sonnet-5-5", outcome: "completed", dollars: { reservedMicros: 2_000_000 } },
-    { ...base, jobId: "gh-2", project: "Not A Project", outcome: "policy", reason: "scope-cap" },
+    { ...base, jobId: "gh-1", project: "web", flow: "fix", backend: "podman", model: "claude-sonnet-5-5", outcome: "completed", startedAt: "2026-10-08T14:40:00Z", dollars: { reservedMicros: 2_000_000 } },
+    { ...base, jobId: "gh-2", project: "Not A Project", outcome: "policy", reason: "scope-cap", tokens: null },
   ];
-  const m = runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } }));
-  assert.deepEqual(m.card, { title: "Runs", sub: "newest first", flush: true });
-  assert.equal(m.table.stack, true);
-  assert.equal(m.table.caption, "Runs");
-  const heads = m.table.heads.map((h) => (typeof h === "string" ? [h, false, false] : [h.label, h.num === true, h.hidePhone === true]));
-  assert.ok(m.table.heads[0] === ui.MARK_HEAD, "the status slot has the first column to itself");
-  assert.deepEqual(heads.slice(1), [["Ended", false, false], ["Job", false, false], ["Target", false, false], ["Flow", false, true], ["Host", false, false], ["Venue", false, true], ["Outcome", false, false], ["Model", false, true], ["Tokens", true, true], ["Cost", true, false], ["Job cap", true, true]]);
-  const rows = m.table.rows.filter((r) => r.cells);
-  assert.ok(rows.every((r) => r.cells.length === heads.length));
-  // Drawn by the kit (its group rows aside): the five columns the phone leaves to the run page are hidden there, head
-  // and cells, so a narrower desktop can leave them out too.
-  const drawn = String(ui.tbl({ ...m.table, rows }));
-  const tds = [...drawn.matchAll(/<td([^>]*)>/g)].map((x) => x[1]);
-  assert.equal(tds.length, rows.length * heads.length);
-  const hidden = tds.slice(0, heads.length).map((a) => /hide-phone/.test(a));
-  assert.deepEqual(hidden, heads.map((h) => h[2]));
-  assert.deepEqual([...drawn.matchAll(/<th scope="col"([^>]*)>/g)].map((x) => /hide-phone/.test(x[1])), heads.map((h) => h[2]), "each head marked as its cells are");
-  // On a phone the RunsPhone card names only the host and the cost: of the cells it shows, those two alone carry a
-  // label; the status slot, the end time, the job, the target and the outcome stand with none (no data-l at all, so nothing is drawn).
-  const shown = tds.slice(0, heads.length).filter((a) => !/hide-phone/.test(a));
-  assert.deepEqual(shown.map((a) => / data-l="([^"]*)"/.exec(a)?.[1] ?? null), [null, null, null, null, "Host", null, "Cost"]);
-  assert.ok(!drawn.includes('data-l=""'), "an empty label is never written");
-  // When it ended is an age, as everywhere (when.mjs); the whole instant is the element's datetime, and its UTC text on hover.
-  assert.match(drawn, /<td class="when"><time datetime="2026-10-08T15:00:00.000Z" title="2026-10-08 15:00 UTC">39m ago<\/time><\/td>/);
-  assert.match(drawn, /<td class="id"><span class="code"><a href="\/run\?id=gh-1">gh-1<\/a><\/span><\/td>/);
-  // A host, a flow and a model are each a box of their own (`.val`, bounded on a desktop by RUNS_TABLE.valueMaxCh), so
-  // a long one breaks inside it; a record naming none reads "-", with no box.
-  assert.match(drawn, /<td class="hide-phone" data-l="Flow"><span class="val">fix<\/span><\/td>/);
-  assert.match(drawn, /<td data-l="Host"><span class="val">mini1<\/span><\/td>/);
-  assert.match(drawn, /<td class="hide-phone" data-l="Model"><span class="val">claude-sonnet-5-5<\/span><\/td>/);
-  assert.match(drawn, /<td class="hide-phone" data-l="Flow">-<\/td>.*<td class="hide-phone" data-l="Model">-<\/td>/, "the second run names no flow and no model");
-  // A host, flow or model that is the empty string names none either: "-", never an empty box.
-  const blank = runsTableModel(viewOf({ data: { runsPage: pageOf([{ ...base, jobId: "gh-3", outcome: "completed", flow: "", host: "", model: "" }]) } })).table.rows.find((r) => r.cells);
-  assert.deepEqual(["Flow", "Host", "Model"].map((h) => String(blank.cells[heads.findIndex(([label]) => label === h)])), ["-", "-", "-"]);
-  assert.match(drawn, /<td class="wide"><span class="badge tone-idle">/, "the outcome cell spans the row on a phone");
-  assert.match(drawn, /<span class="vtag">podman<\/span>/);
-  assert.match(drawn, /<span class="vtag">local<\/span>/, "a record naming no venue is a local run");
-  assert.match(drawn, /data-l="Job cap"><span title="\$2.00">\$2.00<\/span><\/td>/);
-  // The target with its project's tag, a project id only.
-  assert.match(drawn, /acme\/web#1<\/a> <span class="ptag">web<\/span><\/td>/);
-  assert.ok(!drawn.includes("Not A Project"), "a project that is no id is not tagged");
+  const v = viewOf({ data: { runsPage: pageOf(runs), projects: { projects: [{ id: "api" }, { id: "web" }] } } });
+  assert.deepEqual(RUNS_TABLE_HEADS.map((h) => h[0]), ["Status", "Run", "Task", "Started by", "Host", "Took", "Paid, or the plan", "When"]);
+  assert.ok(runsTableModel(v).rows.filter((r) => r.cells).every((r) => r.cells.length === RUNS_TABLE_HEADS.length));
+  const [one, two] = rowsOf(v);
+  assert.equal(one.Run, '<a class="link code" href="/run?id=gh-1">gh-1</a>');
+  // The target after its project's tag, in the project's colour; a project that is no id is not tagged.
+  assert.ok(one.Task.startsWith(`<span class="wt__t">${tag("web", 2)} <b>`) && one.Task.includes(">acme/web#1</a></b><small>Completed</small></span>"), one.Task);
+  assert.ok(!two.Task.includes("Not A Project") && !two.Task.includes("wf-ptag"));
+  assert.ok(two.Task.includes("<small>Refused: "), two.Task);
+  assert.ok(two.Task.replace(/<[^>]+>/g, "").endsWith(`Refused: ${shortSentence(REASONS["scope-cap"].sentence).replace(/`/g, "").replace(/'/g, "&#39;")}`), "a run that did not complete says why");
+  assert.equal(one["Started by"], '<span class="wt__r">fix<small>claude-sonnet-5-5</small></span>');
+  assert.equal(two["Started by"], '<span class="wt__r">-</span>', "it names no flow and no model");
+  assert.equal(one.Host, '<span class="wt__r">mini1<small>podman</small></span>');
+  assert.equal(two.Host, '<span class="wt__r">mini1<small>local</small></span>', "a record naming no venue is a local run");
+  assert.deepEqual([one.Took, two.Took], ["20m", "-"]);
+  assert.match(one["Paid, or the plan"], /^<span class="wt__r">.*\$0\.10.*<small>5 tokens, cap <span title="\$2\.00">\$2\.00<\/span><\/small><\/span>$/);
+  assert.match(two["Paid, or the plan"], /<small>no cap recorded<\/small>/, "a refused run never started, so it misses no tokens");
+  assert.match(rowsOf(viewOf({ data: { runsPage: pageOf([{ ...runs[0], tokens: null }]) } }))[0]["Paid, or the plan"], /<small>tokens not recorded, cap /);
+  assert.equal(one.When, '<time datetime="2026-10-08T15:00:00.000Z" title="2026-10-08 15:00 UTC">39m ago</time>', "an age, the whole instant on hover");
+  // A host, a flow or a model that is the empty string names none, and a record whose ends do not follow has no length.
+  const [blank] = rowsOf(viewOf({ data: { runsPage: pageOf([{ ...base, jobId: "gh-3", outcome: "completed", flow: "", host: "", model: "", startedAt: "2026-10-08T15:30:00Z" }]) } }));
+  assert.deepEqual([blank["Started by"], blank.Host, blank.Took], ['<span class="wt__r">-</span>', '<span class="wt__r">-<small>local</small></span>', "-"]);
+  // Drawn: each cell carries the class a phone's stacked row places it by, and the money is at the right.
+  const drawn = String(runsList(v));
+  const classes = [...drawn.slice(drawn.indexOf("gh-1")  - 300).matchAll(/<td(?: class="([^"]*)")?>/g)].slice(0, 8).map((m) => m[1] ?? "");
+  assert.deepEqual(classes, RUNS_TABLE_HEADS.map((h) => h[1]));
+  assert.match(drawn, /<th scope="col"><span class="sr">Status<\/span><\/th><th scope="col">Run<\/th>.*<th scope="col" class="num">Paid, or the plan<\/th>/);
+  assert.match(drawn, /<tr class="wt__g"><th scope="rowgroup" colspan="8">2026-10-08 UTC<\/th><\/tr>/);
+});
+
+test("Started by says the name today's triggers file gives that very trigger, never another's that holds the row now (#1359, #1360)", () => {
+  const run = { ...base, jobId: "gh-1", flow: "fix", model: "m1", outcome: "completed", triggerIndex: 0, triggerType: "label" };
+  const by = (record, triggers) => rowsOf(viewOf({ data: { runsPage: pageOf([record]), runTriggers: { triggers } } }))[0]["Started by"];
+  const value = triggerFilterValueOf(run);
+  assert.ok(value !== null, "the fixture's run names its trigger");
+  assert.equal(by(run, [{ index: 0, forge: "github", type: "label", name: "Fix what is labelled" }]), '<span class="wt__r">Fix what is labelled<small>fix · m1</small></span>');
+  for (const other of [[{ index: 0, forge: "github", type: "comment", name: "Another" }], [{ index: 1, forge: "github", type: "label", name: "Another" }], [{ index: 0, forge: "gitlab", type: "label", name: "Another" }], [{ index: 0, forge: "github", type: "label" }], null]) assert.equal(by(run, other), '<span class="wt__r">fix<small>m1</small></span>', JSON.stringify(other));
+  assert.equal(by(run, [{ index: 0, forge: "github", type: "label", name: "<b>x</b>" }]), '<span class="wt__r">&lt;b&gt;x&lt;/b&gt;<small>fix · m1</small></span>');
 });
 
 test("a run starts with what it asks of a person, as Needs you counts it: never from its outcome alone, which an answer does not change (#1325)", () => {
@@ -338,7 +394,7 @@ test("a run starts with what it asks of a person, as Needs you counts it: never 
     { ...base, jobId: "gh-done", outcome: "completed" },
     { ...base, jobId: "__proto__", outcome: "failed" },
   ];
-  const marks = (data) => runsTableModel(viewOf({ data: { runsPage: pageOf(runs), ...data } })).table.rows.filter((r) => r.cells).map((r) => /class="mk(?: mk--([a-z]+))?"/.exec(String(r.cells[0]))?.[1] ?? null);
+  const marks = (data) => runsTableModel(viewOf({ data: { runsPage: pageOf(runs), ...data } })).rows.filter((r) => r.cells).map((r) => /class="mk(?: mk--([a-z]+))?"/.exec(String(r.cells[0]))?.[1] ?? null);
   // The sidebar's kept count carries the marks of what it counts, which is what a page that reads no snapshot has.
   const counted = { count: 3, atLeast: false, runs: { "gh-open": "ask", "gh-raise": "decide", "gh-kept": "fix" }, projects: {}, ready: true };
   assert.deepEqual(marks({ parkedCount: counted }), ["ask", null, "decide", "fix", null, null, "ready", null]);
@@ -362,12 +418,12 @@ test("a run whose task still needs a person is marked by that and is not Ready: 
   const s = await raisedSnapshot();
   const raised = s.work.cards.you.filter((card) => card.asks.length === 0 && typeof card.last?.runId === "string");
   const runs = raised.map((card) => ({ ...base, jobId: card.last.runId, target: card.item.replace(/^\w+:/, ""), outcome: "completed", reason: null }));
-  const rows = runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf(runs), parkedCount: countNeeds(s, NEEDS_NOW) } })).table.rows.filter((r) => r.cells);
+  const rows = runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf(runs), parkedCount: countNeeds(s, NEEDS_NOW) } })).rows.filter((r) => r.cells);
   const got = Object.fromEntries(rows.map((r, i) => [raisedKindOf(raised[i]), /class="mk(?: mk--([a-z]+))?"/.exec(String(r.cells[0]))[1] ?? null]));
   assert.ok(raised.length >= 3 && Object.hasOwn(got, "merge-left"), Object.keys(got).join(", "));
   assert.deepEqual(got, Object.fromEntries(Object.keys(got).map((kind) => [kind, NEED_KINDS[kind].mark])));
   // An earlier run of the same task is no longer the one it waits on.
-  const mark = (parkedCount, jobId) => /class="mk(?: mk--([a-z]+))?"/.exec(String(runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf([{ ...runs[0], jobId }]), parkedCount } })).table.rows.filter((r) => r.cells)[0].cells[0]))[1] ?? null;
+  const mark = (parkedCount, jobId) => /class="mk(?: mk--([a-z]+))?"/.exec(String(runsTableModel(viewOf({ now: NEEDS_NOW, data: { runsPage: pageOf([{ ...runs[0], jobId }]), parkedCount } })).rows.filter((r) => r.cells)[0].cells[0]))[1] ?? null;
   assert.equal(mark(countNeeds(s, NEEDS_NOW), "gh-earlier"), "ready");
   // A task kept without its last run, as an older worker keeps it, could be waiting on any completed run: none is called ready.
   const older = { ...s, work: { ...s.work, cards: { ...s.work.cards, you: s.work.cards.you.map((card) => (card === raised[0] ? { ...card, last: null } : card)) } } };
@@ -383,18 +439,18 @@ test("the runs are grouped by the UTC day they ended, a group row before each da
     { ...base, jobId: "gh-d", endedAt: null, startedAt: "2026-10-06T12:00:00Z", outcome: "completed" },
     { ...base, jobId: "gh-e", endedAt: null, startedAt: null, outcome: "completed" },
   ];
-  const shape = (now) => runsTableModel(viewOf({ now, data: { runsPage: pageOf(runs) } })).table.rows.map((r) => r.group ?? String(r.cells[2].html).replace(/<[^>]+>/g, ""));
+  const shape = (now) => runsTableModel(viewOf({ now, data: { runsPage: pageOf(runs) } })).rows.map((r) => r.group ?? String(r.cells[1]).replace(/<[^>]+>/g, ""));
   assert.deepEqual(shape(NOW), ["2026-10-08 UTC", "gh-a", "2026-10-07 UTC", "gh-b", "gh-c", "2026-10-06 UTC", "gh-d", RUNS_DAY_UNKNOWN, "gh-e"]);
   assert.deepEqual(shape(Date.UTC(2027, 0, 1)), shape(NOW), "a day is said by its date, never relative to now");
-  assert.ok(runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } })).table.rows.filter((r) => r.group).every((r) => Object.keys(r).length === 1), "a group row is { group } alone");
-  // Each run's Ended cell is its UTC time alone, the day being its group row's: the row above it names the date its
+  assert.ok(runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } })).rows.filter((r) => r.group).every((r) => Object.keys(r).length === 1), "a group row is { group } alone");
+  // Each run's When cell is its UTC time alone, the day being its group row's: the row above it names the date its
   // datetime holds. A run with no instant to draw says "unknown", under the undated group.
-  const rows = runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } })).table.rows;
+  const rows = runsTableModel(viewOf({ data: { runsPage: pageOf(runs) } })).rows;
   let day = null;
   const ended = [];
   for (const r of rows) {
     if (r.group) { day = r.group; continue; }
-    const t = String(r.cells[1].html);
+    const t = String(r.cells.at(-1));
     const at = /^<time datetime="([^"]+)"[^>]*>([^<]+)<\/time>$/.exec(t);
     if (at) assert.equal(`${at[1].slice(0, 10)} UTC`, day, `${t} stands under its own day`);
     ended.push(at ? at[2] : t);
@@ -403,7 +459,7 @@ test("the runs are grouped by the UTC day they ended, a group row before each da
 });
 
 test("a run dated past the year 9999 or before 1970 is grouped under the undated words, never a garbled or negative day", () => {
-  const groups = (endedAt) => runsTableModel(viewOf({ data: { runsPage: pageOf([{ ...base, jobId: "gh-far", endedAt, outcome: "completed" }]) } })).table.rows.filter((r) => r.group).map((r) => r.group);
+  const groups = (endedAt) => runsTableModel(viewOf({ data: { runsPage: pageOf([{ ...base, jobId: "gh-far", endedAt, outcome: "completed" }]) } })).rows.filter((r) => r.group).map((r) => r.group);
   assert.deepEqual(groups("+275760-09-13T00:00:00.000Z"), [RUNS_DAY_UNKNOWN], "the last instant a Date holds, a six-digit year");
   assert.deepEqual(groups("1969-12-31T12:00:00.000Z"), [RUNS_DAY_UNKNOWN], "before the epoch");
   assert.deepEqual(groups("1970-01-01T00:00:00.000Z"), ["1970-01-01 UTC"], "the epoch itself is a day");
@@ -426,35 +482,120 @@ test("the table's foot says each sentence when its condition holds, and only the
   assert.deepEqual(pager(pageOf(two)), { newer: null, older: null, newerLabel: "Newest" });
   assert.deepEqual(pager(pageOf(two, { next: 1760000000000 }), "outcome=failed&before=1760000099999"), { newer: "/runs?outcome=failed", older: "/runs?outcome=failed&before=1760000000000", newerLabel: "Newest" });
   assert.deepEqual(pager(null, "before=5"), { newer: "/runs", older: null, newerLabel: "Newest" }, "an unread page below the top still leads back to it");
-  assert.equal(runsTableModel(viewOf({ data: { runsPage: pageOf([]) } })).table, null, "no table with no run");
+  assert.equal(runsTableModel(viewOf({ data: { runsPage: pageOf([]) } })).rows, null, "no table with no run");
+  assert.ok(!String(runsList(viewOf({ data: { runsPage: pageOf([]) } }))).includes("<table"));
 });
 
 test("the runs list is the same for both roles, and neither is shown a job's failure text or a reason that is no token", () => {
   const runs = [
-    { ...base, jobId: "gh-f", outcome: "failed", reason: "GET /repos/acme/secret failed: Bad credentials", failedReason: "FREE-TEXT trace <b>" },
+    { ...base, jobId: "gh-f", outcome: "failed", reason: "GET /repos/acme/secret failed: Bad credentials", failedReason: "FREE-TEXT trace <u>" },
     { ...base, jobId: "gh-p", outcome: "policy", reason: "<img src=x onerror=alert(1)>" },
     { ...base, jobId: "gh-l", outcome: "policy", reason: `LONG${"z".repeat(500)}` },
     { ...base, jobId: "gh-ok", outcome: "failed", reason: "container-never-started" },
-    { ...base, jobId: "gh 1<b>&x", outcome: "completed", target: "acme/web#9<script>" },
+    { ...base, jobId: "gh 1<u>&x", outcome: "completed", target: "acme/web#9<script>" },
   ];
   const model = (role) => runsTableModel(viewOf({ role, data: { runsPage: pageOf(runs) } }));
   assert.equal(plain(model("viewer")), plain(model("operator")));
-  // As the kit draws it (its group rows aside), where every value is escaped.
-  const m = model("viewer");
-  const out = `${ui.tbl({ ...m.table, rows: m.table.rows.filter((r) => r.cells) })}${m.foot.join(" ")}`;
-  for (const bad of ["Bad credentials", "secret", "FREE-TEXT", "trace", "<img", "onerror", "LONGzz", "<script>", "<b>"]) assert.ok(!out.includes(bad), `no ${bad}`);
+  // As the page draws it, where every value is escaped.
+  const out = String(runsList(viewOf({ role: "viewer", data: { runsPage: pageOf(runs) } })));
+  for (const bad of ["Bad credentials", "secret", "FREE-TEXT", "trace", "<img", "onerror", "LONGzz", "<script>", "<u>"]) assert.ok(!out.includes(bad), `no ${bad}`);
   assert.ok(out.includes(shortSentence(REASONS["container-never-started"].sentence).replace(/'/g, "&#39;")), "a token's catalog sentence is shown");
   assert.equal(out.split(NO_REASON_SHORT).length - 1, 3, "each reason that is no token says none was recorded");
   // An id the run page would refuse is text, escaped, never a link.
-  assert.ok(out.includes("gh 1&lt;b&gt;&amp;x") && !out.includes("/run?id=gh%201"));
+  assert.ok(out.includes("gh 1&lt;u&gt;&amp;x") && !out.includes("/run?id=gh%201"));
   assert.ok(out.includes("acme/web#9&lt;script&gt;"));
 });
 
 test("a run's target links out to its forge when the deployment can build the link, and is text otherwise", () => {
   const run = { ...base, jobId: "gh-1", outcome: "completed" };
-  const target = (r, env) => String(runsTableModel(viewOf({ env, data: { runsPage: pageOf([r]) } })).table.rows[1].cells[3].html);
+  const target = (r, env) => /<b>(.*)<\/b>/.exec(String(runsTableModel(viewOf({ env, data: { runsPage: pageOf([r]) } })).rows[1].cells[2]))[1];
   assert.equal(target(run), String(ui.outLink({ href: "https://github.com/acme/web/issues/1", label: "acme/web#1" })));
   assert.equal(target({ ...run, kind: "gitlab" }, {}), "acme/web#1", "a GitLab run on a deployment with no GITLAB_URL");
   assert.equal(target({ ...run, kind: "gitlab" }, { GITLAB_URL: "https://gitlab.example.com" }), String(ui.outLink({ href: "https://gitlab.example.com/acme/web/-/issues/1", label: "acme/web#1" })));
   assert.equal(target({ ...run, target: null }), "-");
+});
+
+// ---- beside the list -------------------------------------------------------------------------------------------------
+
+/** Zero touch's answer, as its own role projection hands it on (`zeroTouchView`). */
+const groupOf = (id, asked, over = {}) => ({ id, name: `Group ${id}`, repo: "acme/web", project: null, asked, ...over });
+const zeroOf = (groups, over = {}) => ({ state: "ready", groups, coverage: { partial: false }, grouping: { enabled: true, state: "ready", partial: false }, ...over });
+
+test("Questions runs keep asking: the groups asked in the window, the most questions first, a few of them and how many more; what is not known is never said as none (#1360)", () => {
+  const asked = (runs, questions, runIds = ["gh-1"]) => ({ runs, questions, runIds });
+  const model = (zeroTouch) => runsAsksModel(viewOf({ data: { zeroTouch } }));
+  const many = model(zeroOf([groupOf("a", asked(1, 1)), groupOf("b", asked(2, 9)), groupOf("c", asked(3, 3)), groupOf("d", asked(2, 3)), groupOf("e", asked(0, 0)), groupOf("f", null)]));
+  assert.deepEqual([many.state, many.groups.map((g) => g.id), many.more, many.part], ["groups", ["b", "c", "d"], 1, false], "each question of a set counts, then the runs");
+  assert.equal(RUNS_ASKS_MAX, 3);
+  assert.deepEqual([model(zeroOf([groupOf("e", asked(0, 0))])).state, model(zeroOf([])).state], ["none", "none-yet"]);
+  assert.deepEqual([model(zeroOf([], { grouping: { enabled: false, state: "ready", partial: false } })).state, model(zeroOf([groupOf("a", asked(1, 1))], { grouping: { enabled: false, state: "ready", partial: false } })).state], ["off", "groups"], "grouping that is off says so, and hides no group it made");
+  for (const part of [{ coverage: { partial: true } }, { grouping: { state: "ready", partial: true } }]) {
+    assert.deepEqual([model(zeroOf([], part)).state, model(zeroOf([groupOf("e", asked(0, 0))], part)).state], ["part", "part"], "none in what was read is not none");
+    assert.deepEqual([model(zeroOf([groupOf("a", asked(1, 1))], part)).state, model(zeroOf([groupOf("a", asked(1, 1))], part)).part], ["groups", true]);
+  }
+  for (const unread of [null, { state: "unavailable" }, zeroOf([groupOf("a", asked(1, 1))], { grouping: { state: "unavailable", partial: true } }), zeroOf([], { grouping: { state: "configuration-unavailable", partial: true } })]) assert.equal(model(unread).state, "unread", JSON.stringify(unread));
+  assert.deepEqual([model({ state: "not-started" }).state, model({ state: "waiting" }).state], ["not-started", "waiting"]);
+  // Drawn, each state in its own words, and only its own.
+  const said = (zeroTouch) => String(runsAsks(viewOf({ data: { zeroTouch } })));
+  const W = RUNS_ASIDE_WORDS;
+  for (const [z, words] of [[null, W.unread], [{ state: "not-started" }, W.notStarted], [{ state: "waiting" }, W.waiting], [zeroOf([groupOf("e", asked(0, 0))]), W.none], [zeroOf([]), W.noneYet], [zeroOf([], { grouping: { enabled: false, state: "ready", partial: false } }), W.off], [zeroOf([], { coverage: { partial: true } }), W.part]]) {
+    const html = said(z);
+    assert.ok(html.includes(words), words);
+    for (const other of [W.unread, W.notStarted, W.waiting, W.none, W.noneYet, W.off, W.part]) if (other !== words) assert.ok(!html.includes(other), `${words}: not ${other}`);
+  }
+  const drawn = said(zeroOf([groupOf("a", asked(7, 9, ["gh-1", "gh-2"])), groupOf("b", asked(1, 1), { name: null, repo: null })], { coverage: { partial: true } }));
+  assert.match(drawn, /<b>Group a<\/b><small>acme\/web · 7 runs, 9 questions<\/small>/);
+  assert.match(drawn, /<b>Similar questions, not named yet<\/b><small>Repository not known · 1 run, 1 question<\/small>/);
+  assert.match(drawn, /href="\/run\?id=gh-1"/);
+  assert.match(drawn, /and 5 more/, "the runs it does not link are counted");
+  assert.ok(drawn.includes(W.part));
+  assert.ok(said(zeroOf([groupOf("a", asked(1, 1), { name: "<script>x</script>" })])).includes("&lt;script&gt;"));
+});
+
+test("Questions runs keep asking is an operator's: a viewer's panel says so and holds nothing of a group, even were one handed to it (#1360)", () => {
+  const z = zeroOf([groupOf("a", { runs: 7, questions: 9, runIds: ["gh-secret"] }, { name: "SECRET-NAME" })]);
+  for (const role of ["viewer", "agent"]) {
+    const html = String(runsAsks(viewOf({ role, data: { zeroTouch: z } })));
+    for (const bad of ["SECRET-NAME", "gh-secret", "acme/web", "7 runs", "9 questions"]) assert.ok(!html.includes(bad), `${role}: ${bad}`);
+    assert.ok(html.includes("for operators"));
+  }
+});
+
+test("Delivered names the issue that measures it, and shows no number (#1308, #1360)", () => {
+  const html = String(runsDelivered());
+  assert.ok(html.includes("Waits for #1308"));
+  assert.doesNotMatch(html.replace(/<[^>]+>|&#39;/g, " ").replace("#1308", "").replace("last 7 days", ""), /\d/, "no made-up number");
+});
+
+test("outcomeParts: the word, whether it is quiet, and why, which the table says as text and the chain as its cell (#1360)", () => {
+  const parts = (r) => { const p = outcomeParts({ ...base, ...r }); return [p.word, p.why === null ? null : String(p.why)]; };
+  assert.deepEqual(parts({ outcome: "completed" }), ["Completed", null]);
+  assert.deepEqual(parts({ outcome: "completed", reason: "awaiting-input" }), ["Awaiting input", null]);
+  assert.equal(parts({ outcome: "failed", reason: "<img src=x>" })[1], NO_REASON_SHORT);
+  assert.ok(parts({ outcome: "failed", reason: "brand-new-reason" })[1].includes(NO_EXPLANATION));
+});
+
+test("issue #1360: a group's count is of the runs in the window and of every question they asked", () => {
+  const rec = (jobId, day, questions) => [jobId, { jobId, endedAt: `2026-11-${day}T09:00:00.000Z`, ...(questions === undefined ? {} : { request: { questions } }) }];
+  const records = new Map([rec("gh-1", "10", 3), rec("gh-2", "12"), rec("gh-3", "11", 1)]);
+  assert.deepEqual(askedIn({ runIds: ["gh-1", "gh-2", "gh-3", "gh-3", "gh-gone"] }, records), { runs: 3, questions: 5, runIds: ["gh-2", "gh-3", "gh-1"] }, "newest first, each run once, a run outside the window left out");
+  // A count a record cannot hold is one question: the run did ask.
+  for (const junk of [0, -1, 1.5, "7", null, NaN]) assert.equal(askedIn({ runIds: ["gh-9"] }, new Map([rec("gh-9", "10", junk)])).questions, 1, String(junk));
+  assert.deepEqual(askedIn({}, records), { runs: 0, questions: 0, runIds: [] });
+  assert.equal(askedIn({ runIds: Array.from({ length: 8 }, (_, i) => `r${i}`) }, new Map(Array.from({ length: 8 }, (_, i) => rec(`r${i}`, "10")))).runIds.length, 5);
+});
+
+test("issue #1360: the question groups beside the runs are read for an operator's page alone, once, for seven days", async () => {
+  const calls = [];
+  const load = async (who, zeroTouch) => loadPageData("runs", parsePageQuery("runs", new URLSearchParams()).query, { now: () => NOW, env: {}, fleet: { parkedCount: async () => 0 }, zeroTouch }, who);
+  const read = async (q) => { calls.push(q); return { state: "not-started" }; };
+  assert.equal((await load({ role: "operator" }, read)).zeroTouch.state, "not-started");
+  assert.deepEqual(calls.map(({ windowDays, project, scopeId, role }) => ({ windowDays, project, scopeId, role })), [{ windowDays: 7, project: null, scopeId: null, role: "operator" }]);
+  for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", live: true }]) assert.equal((await load(who, read)).zeroTouch, undefined, JSON.stringify(who));
+  assert.equal(calls.length, 1);
+  // A live tick leaves the panel the page was opened with where it is.
+  const tick = await load({ role: "operator", live: true }, read);
+  const ids = (await pagePanels("runs", { session: { id: "s", name: "ops", role: "operator" }, query: parsePageQuery("runs", new URLSearchParams()).query, data: tick, readOnly: false })).map((p) => p.id);
+  assert.ok(ids.includes("p-wrs-list") && !ids.includes("p-wrs-asks"));
+  assert.equal((await load({ role: "operator" }, async () => { throw new Error("ECONNREFUSED"); })).zeroTouch.state, "unavailable");
 });

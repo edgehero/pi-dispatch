@@ -53,9 +53,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   SpendScreen: 749, SpendBudgetSplit: 749, SpendCapacity: 749, SpendBreakdown: 749, SpendPhone: 749,
   FleetScreen: 6, FleetPartPaused: 6, HostDetail: 6, VenueDetail: 6,
   ModelPoolChecks: 1108,
-  ArtifactPage: 1192,
-  ArtifactButtonPreview: 1192,
-  ArtifactStates: 1192,
   RunMergeGate: 834,
   FleetChat: 1191, FleetChatConfirm: 1191, FleetChatStates: 1191, FleetChatEngine: 1191, FleetChatSidebar: 1191, FleetChatOverlay: 1191,
   // Issue #1259: the Projects section and Automation's All.
@@ -116,6 +113,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
   // WorkZeroTouch card, which took the ZeroTouch cards (#777).
   WorkSystem: 1360, WorkZeroTouch: 1360,
+  // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
+  WorkRuns: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,
   SignIn: 2,
   AccessStates: 2,
@@ -128,8 +127,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   FieldsDiffCommand: 2,
   SetupScreen: 784,
   TimelineAndWaitlists: 3,
-  RunsScreen: 4,
-  RunsPhone: 4,
   DataTable: 4,
 });
 

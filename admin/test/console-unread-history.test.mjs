@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { childrenOf, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mjs";
-import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFilters, runsFiltersModel, runsSummary, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
+import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
 import { PROJECT_HOLDS_PART, PROJECT_HOLDS_UNREAD, PROJECT_RUNS_UNREAD, PROJECT_SIZING_PART } from "../src/console/panels/project.mjs";
 import { BREAKDOWN_SCOPE_TEXT, HELD_PART_TEXT, SPEND_PANELS, SPLIT_HOSTS_PART_TEXT, SPLIT_UNREAD_TEXT, heldLabel } from "../src/console/panels/spend.mjs";
@@ -42,16 +42,16 @@ test("/runs: the All chip, the project chips and the settled spend are floors ov
     const view = runsView({ runsWindow: { ...WINDOW, ...mark } });
     const m = runsFiltersModel(view);
     assert.deepEqual(m.projects.map((p) => [p.count, p.floor]), [[4, true], [4, true]], JSON.stringify(mark));
-    assert.match(wordsOf(runsFilters(view)), /All at least 4 /);
+    assert.match(wordsOf(runsFind(view)), /All at least 4 /);
     assert.equal(runsSummaryModel(view).spentFloor, true);
-    assert.match(wordsOf(runsSummary(view)), /at least \$0\.11 settled spend/);
+    assert.match(wordsOf(runsList(view)), /settled spend \$0\.11 at least/);
   }
   const whole = runsView({ runsWindow: WINDOW });
   assert.deepEqual(runsFiltersModel(whole).projects.map((p) => p.floor), [false, false]);
-  assert.ok(!wordsOf(runsFilters(whole)).includes("at least"), "a window read whole counts what it counts");
-  assert.match(wordsOf(runsFilters(whole)), /All 4 /);
-  assert.match(wordsOf(runsSummary(whole)), / \$0\.11 settled spend/);
-  assert.ok(!wordsOf(runsSummary(whole)).includes("at least"));
+  assert.ok(!wordsOf(runsFind(whole)).includes("at least"), "a window read whole counts what it counts");
+  assert.match(wordsOf(runsFind(whole)), /All 4 /);
+  assert.match(wordsOf(runsList(whole)), /settled spend \$0\.11 /);
+  assert.ok(!wordsOf(runsList(whole)).includes("at least"));
 });
 
 test("/runs: an empty page over a mirror that was not read says so, and \"No run matches.\" only of sides that answered", async () => {
@@ -89,7 +89,7 @@ test("/runs: an empty page over a mirror that was not read says so, and \"No run
   const outage = wordsOf(await drawPanelState("runs-outage.viewer"));
   assert.ok(outage.includes(RUNS_MIRROR_DEGRADED_EMPTY) && !outage.includes(RUNS_EMPTY), "the page in an outage");
   assert.match(outage, /All at least \d/);
-  assert.match(outage, /at least \$\d+\.\d\d settled spend/);
+  assert.match(outage, /settled spend \$\d+\.\d\d at least/);
   assert.ok(wordsOf(await drawPanelState("runs-empty.viewer")).includes(RUNS_EMPTY), "the control: a mirror that answered with none");
 });
 

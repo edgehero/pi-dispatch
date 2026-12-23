@@ -42,7 +42,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkIntegrations: "Planned by #1323: an integration in one Confirm; its ledger arrives when it is built.",
   WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
   WorkOutcomes: "Planned by #1308: outcomes and #1327's delivered work; its ledger arrives when it is built.",
-  WorkKeptPage: "Planned by #1360, part of #1352: a kept page in the one layout, kept whole; its ledger arrives when it is built.",
   WorkSpendViews: "Planned by #1361, part of #1352: Spend's views, kept whole; its ledger arrives when it is built.",
   WorkSandboxes: "Planned by #1360, part of #1352: Sandboxes, kept whole; its ledger arrives when it is built.",
   WorkJobs: "Planned by #1361, part of #1352: Fleet's jobs, queues and schedules, kept whole; its ledger arrives when it is built.",
@@ -58,10 +57,14 @@ const OUTSIDE_LEDGERS = Object.freeze({
   ZeroTouchScreen: "Replaced by WorkZeroTouch, #1360, whose ledger accounts for it; its folder goes with the last of design/legacy.",
   ZeroTouchPhone: "Replaced by WorkZeroTouch at phone width, #1360; its folder goes with the last of design/legacy.",
   ZeroTouchViewer: "Replaced by WorkZeroTouch as a viewer, #1360; its folder goes with the last of design/legacy.",
+  RunsScreen: "Replaced by WorkRuns, #1360, whose ledger accounts for it; its folder goes with the last of design/legacy.",
+  RunsPhone: "Replaced by WorkRuns at phone width, #1360; its folder goes with the last of design/legacy.",
+  ArtifactPage: "Replaced by WorkKeptPage, #1360, whose ledger accounts for it; its folder goes with the last of design/legacy.",
+  ArtifactStates: "Replaced by WorkKeptPage's own states, #1360; its folder goes with the last of design/legacy.",
+  ArtifactButtonPreview: "Replaced by WorkKeptPage's ask, #1360; its folder goes with the last of design/legacy.",
   WorkFirstRun: "Planned by #1365, part of #1352: Home before the first task; its ledger arrives when it is built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkProjects: "Planned by #1363, part of #1352: Projects as cards; its ledger arrives when it is built.",
-  WorkRuns: "Planned by #1360, part of #1352: Runs in the new shell; its ledger arrives when it is built.",
   WorkFleet: "Planned by #1361, part of #1352: Fleet in the new shell; its ledger arrives when it is built.",
   WorkSpend: "Planned by #1361, part of #1352: Spend in the new shell; its ledger arrives when it is built.",
   WorkModels: "Planned by #1361, part of #1352: Models in the new shell; its ledger arrives when it is built.",
@@ -93,6 +96,9 @@ const CARDS = Object.freeze({
   ModelsScreen: { page: "models", path: "/spend/models" },
   SandboxesScreen: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },
+  WorkRuns: { page: "runs", path: "/runs", live: true },
+  WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
+  WorkKeptPage: { page: "artifact", path: "/runs/kept" },
   SecretsScreen: { page: "secrets", path: "/settings/secrets" },
   ConnectionsScreen: { page: "connections", path: "/settings/connections" },
   UpdatesScreen: { page: "updates", path: "/settings/updates" },
@@ -149,7 +155,7 @@ test("the three #751 cards map to real viewer routes and every README/preview pa
   for (const [card, spec] of Object.entries(CARDS)) {
     assert.equal(PAGES[spec.page]?.path, spec.path, card);
     assert.equal(PAGES[spec.page]?.auth, spec.auth ?? "viewer", card);
-    assert.equal(PAGES[spec.page]?.live, spec.page === "sandboxes", `${card}: drawn on demand`);
+    assert.equal(PAGES[spec.page]?.live, spec.live ?? spec.page === "sandboxes", `${card}: drawn on demand, but for these`);
     const ledger = JSON.parse(readFileSync(new URL(`${card}.json`, LEDGERS), "utf8"));
     const readmePanels = cardReadmePanels(card);
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);

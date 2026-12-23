@@ -16,8 +16,8 @@
       "el": "p-loaded-runs",
       "kind": "panel",
       "status": "new",
-      "as": "p-runs",
-      "source": "admin/src/console/panels/common.mjs#outcomeCell",
+      "as": "p-wrs-list",
+      "source": "admin/src/console/panels/common.mjs#outcomeParts",
       "golden": [
         "panels/runs-loaded-problems.operator"
       ],
@@ -402,7 +402,7 @@
       "el": "In the Runs list and the banner the word a person reads is the note, and the record's outcome stays completed",
       "kind": "readme",
       "status": "new",
-      "panel": "p-runs",
+      "panel": "p-wrs-list",
       "source": "admin/src/loaded-words.mjs#outcomeNote",
       "golden": [
         "panels/runs-loaded-problems.operator"

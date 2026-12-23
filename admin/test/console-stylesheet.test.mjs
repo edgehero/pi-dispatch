@@ -26,7 +26,8 @@ import { CONFIRM_CLASSES } from "../src/console/confirm-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { LIVE_GLYPHS, LIVE_STATES } from "../src/console/shell.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
-import { RUNS_CSS, RUNS_PHONE_MAX, RUNS_TABLE } from "../src/console/runs-css.mjs";
+
+import { RUNS_TABLE_HEADS } from "../src/console/panels/runs.mjs";
 import { QCARD_CSS } from "../src/console/parked-css.mjs";
 import { CHAT_DOCK_PHONE_CSS, FLEET_CHAT_CSS } from "../src/console/chat-css.mjs";
 
@@ -43,7 +44,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "87edf62bfb2031e7dbcc4b0760c6645183d3b27c8f9592a5d7742bb021f687a1", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "1ee96b067704b670fa6a5e459d840458b1fe0b839551ebf8b653d70698d8001a", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -93,10 +94,11 @@ test("the shell and configuration declarations hold no colour literal: every col
   assert.match(SHELL_CSS, /(?:^|\n)main:focus\{outline:none\}/, "main is the skip link's target");
 });
 
-test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview; PR 4: runs), each served only under its own body", () => {
+test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "sandboxes", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "runs", "answer-rules", "fleet", "resident", "artifact", "chat", "host", "venue"]);
-  assert.equal(PAGE_CSS.runs, RUNS_CSS);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "sandboxes", "insights", "insights-budget-split", "insights-capacity", "insights-breakdown", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "project", "trigger-history", "trigger-edit", "answer-rules", "fleet", "resident", "chat", "host", "venue"]);
+  assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
+  assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
@@ -580,16 +582,14 @@ test("main stacks the head and the cards in one column that never widens a phone
 
 
 
-
-
-
 /** A declaration's value with the space after each comma dropped, as the console writes them and the cards do not. */
 const tightDecls = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.replace(/,\s+/g, ",")]));
 
 /** bundle.css's one rule for `selector` (outside its phone block unless `phone`), as `{property: value}`. */
 function bundleRule(selector, { phone = false } = {}) {
-  const at = PULSE_CSS.indexOf("@media (max-width: 760px) {");
-  const text = phone ? PULSE_CSS.slice(at) : PULSE_CSS.slice(0, at);
+  // Every phone block's text, or all that stands in no @media block: a page's rules follow the first phone block since #1360.
+  const blocks = [...PULSE_CSS.matchAll(/\n(@media [^{]*) \{ ?\n?((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
+  const text = phone ? blocks.filter((b) => b[1] === "@media (max-width: 760px)").map((b) => `\n${b[2]}`).join("\n") : blocks.reduce((rest, b) => rest.replace(b[0], "\n"), PULSE_CSS);
   const m = new RegExp(`(?:^|\\n|\\} )\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{ ([^}]*) \\}`).exec(text);
   assert.ok(m, `bundle.css has a rule for ${selector}`);
   return declsOf(m[1]);
@@ -640,14 +640,15 @@ test("the overview's page rules: the first run's checklist as SetupScreen writes
   assert.deepEqual(O.top[".tp-l--run .tp-sub"], { "fill-opacity": "1" });
   // The four KPI cards one height: the grid stretches each panel's section, and the card inside fills it.
   assert.deepEqual(O.top["main>.cards-4>section>.card"], { height: "100%" });
-  // The project chips: links drawn as bundle.css draws the card's buttons (less a button's own border, ground and
-  // cursor), the current one as its pressed one, and the row scrolling inside itself as bundle.css lets it on a phone.
+  // The project chips: links drawn as bundle.css draws the card's buttons (less a button's own border, ground and cursor),
+  // the current one as its pressed one. Both are bundle.css's own since issue #1360, which Runs' project filter shares.
   const { border, background, cursor, ...look } = bundleRule(".projseg button");
   assert.deepEqual([border, background, cursor], ["0", "transparent", "pointer"]);
-  for (const [k, v] of Object.entries(look)) assert.equal(O.top[".projseg a"][k], v, `.projseg a ${k}`);
-  assert.deepEqual(O.top[".projseg a b"], bundleRule(".projseg button b"));
-  assert.deepEqual(O.top['.projseg a[aria-current="page"]'], bundleRule('.projseg [aria-pressed="true"]'));
-  assert.deepEqual(O.top['.projseg a[aria-current="page"] b'], bundleRule('.projseg [aria-pressed="true"] b'));
+  for (const [k, v] of Object.entries(look)) assert.equal(bundleRule(".projseg a")[k], v, `.projseg a ${k}`);
+  assert.deepEqual(bundleRule(".projseg a b"), bundleRule(".projseg button b"));
+  assert.deepEqual(bundleRule('.projseg a[aria-current="page"]'), bundleRule('.projseg [aria-pressed="true"]'));
+  assert.deepEqual(bundleRule('.projseg a[aria-current="page"] b'), bundleRule('.projseg [aria-pressed="true"] b'));
+  assert.ok(!Object.keys(O.top).some((sel) => sel.startsWith(".projseg a")), "and drawn nowhere twice");
   // Grounded on the inset, as the card's segmented controls beside it are: bundle.css grounds the row on the card's
   // own colour, for the title bar over the canvas; in a card it was invisible and its 16 px lead read as an indent.
   assert.equal(bundleRule(".projseg").background, "var(--surface)");
@@ -815,100 +816,38 @@ function pageRulesHold(label, css, page) {
   assert.deepEqual([...declared(css)], [], `${label} declares no property of its own`);
 }
 
-test("the runs page's rules: the filter bar's pills, a chip row that scrolls inside itself on a phone, the summary strip, the day rows, the RunsPhone card's stacked rows", () => {
-  assert.equal(RUNS_PHONE_MAX, SHELL_LAYOUT.phoneMax, "bundle.css's phone breakpoint, as the shell names it");
-  pageRulesHold("RUNS_CSS", RUNS_CSS, "runs");
-  const R = rulesOf(RUNS_CSS);
-  const NARROW = `@media not all and (min-width: ${RUNS_TABLE.allMin}px)`;
-  assert.deepEqual(Object.keys(R.media), [DESKTOP, NARROW, PHONE]);
-  // Every part of a filter bar's row stands on its bottom edge, where a labelled list's pill ends, and Apply is the
-  // controls' height: bundle.css centres the row and draws a button 38 px high, which stood 8 px above the lists' edge.
-  assert.match(PULSE_CSS, /\n\.filterbar \{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; \}/);
-  assert.match(PULSE_CSS, /\n\.btn \{[^}]*height: 38px;/);
-  assert.match(PULSE_CSS, /\n\.field \{ display: grid; gap: 6px; min-width: 0; \}/, "a field's label stands above its control");
-  assert.deepEqual(R.top[".filterbar"], { "align-items": "flex-end" });
-  assert.deepEqual(R.top[".filterbar>.btn"], { height: "var(--control-h)" });
-  // The filter bar: the search pill grows from the card's 320 px to its 420, ringed when its bare field has the focus
-  // (bundle.css draws the field with no outline); a list is a pill of its own width that never passes the row.
+test("the Runs, Kept pages and kept page rules (issue #1360): the search pill's ring, filters that wrap or scroll inside themselves, a long value in a box of its own, each run and each file a stacked row on a phone, every cell placed", () => {
+  // The search pill rings when its bare field has the focus (bundle.css draws the field with no outline).
   assert.match(PULSE_CSS, /\n\.search input \{ flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; \}/);
-  assert.deepEqual(R.top[".filterbar .search"], { flex: "1 1 320px", "max-width": "420px" });
-  assert.deepEqual(R.top[".filterbar .search:focus-within"], { outline: "2px solid var(--focus)", "outline-offset": "2px" });
-  assert.deepEqual(R.top[".filterbar>.field"], { flex: "0 1 auto", "min-width": "0", "max-width": "100%", "grid-template-columns": "minmax(0,1fr)" });
-  assert.equal(R.top[".filterbar .select"]["min-width"], "0");
-  assert.equal(R.top[".filterbar .select"]["max-width"], "100%");
-  assert.deepEqual(R.media[PHONE][".filterbar>.field,.filterbar>.select"], { flex: "1 1 100%" });
-  // bundle.css folds the bar on a phone by the class the script sets, all but the search and the toggle, and shows the
-  // toggle there alone; this page adds nothing to that.
-  assert.match(PULSE_CSS, /\n {2}\.filterbar--collapsible > :not\(\.filterbar__toggle\):not\(\.search\) \{ display: none; \}/);
-  assert.match(PULSE_CSS, /\n\.filterbar__toggle \{ display: none; \}/);
-  assert.ok(CONSOLE_SCRIPT.includes('bar.classList.add("filterbar--collapsible")'), "the script's class");
-  // A chip row wraps above a phone, and on one is a line scrolling inside itself, padded for a focus ring; a chip whose
-  // value is wider than the row breaks it above a phone.
-  assert.deepEqual(R.top[".chiprow"], { display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "8px", "min-width": "0", "max-width": "100%" });
-  assert.equal(R.top[".chiprow>.chip"]["overflow-wrap"], "anywhere");
-  assert.equal(R.top[".chiprow>.chip>.code"]["overflow-wrap"], "anywhere");
-  assert.deepEqual(R.media[PHONE][".chiprow"], { flex: "1 1 100%", "flex-wrap": "nowrap", "overflow-x": "auto", "scrollbar-width": "none", margin: "-4px", padding: "4px" });
-  assert.deepEqual(R.media[PHONE][".chiprow>*"], { flex: "none" });
-  // The summary strip: equal columns, four or more to a phone's card, an item marked off a phone not drawn there; a
-  // label wraps between its icon and its words before it breaks a word, and a count breaks only where it is wider than
-  // its column (break-word, which unlike anywhere keeps a word's width as the least the item takes); the idle tone's
-  // count in ink, as the card writes it.
-  assert.equal(R.top[".sumstrip"]["grid-template-columns"], "repeat(auto-fit,minmax(120px,1fr))");
-  assert.equal(R.media[PHONE][".sumstrip"]["grid-template-columns"], "repeat(auto-fit,minmax(72px,1fr))");
-  assert.ok(4 * 72 <= 375 - 2 * 16 - 2 * 16, "four columns of 72 px in a 375 px phone's card");
-  assert.deepEqual(R.media[PHONE][".sumstrip>.hide-phone"], { display: "none" });
-  assert.equal(R.top[".sumstrip__i>b"]["overflow-wrap"], "break-word");
-  assert.equal(R.top[".sumstrip__i>span"]["flex-wrap"], "wrap");
-  assert.equal(R.top[".sumstrip__i>span"]["overflow-wrap"], "break-word");
-  assert.equal(R.media[PHONE][".sumstrip__i"].padding, "10px 6px");
-  assert.equal(R.top[".sumstrip__i>b"]["min-width"], "0");
-  assert.deepEqual(R.top[".sumstrip__i.tone-idle>b"], { color: "var(--ink)" });
-  // A day row: a header across the table on the inset's ground, never sticky as bundle.css makes a column head.
+  assert.deepEqual(bundleRule(".wr-find > .search:focus-within"), { outline: "2px solid var(--focus)", "outline-offset": "2px" });
+  // The projects wrap above a phone and are one line scrolling inside itself on one; an applied chip breaks its own value.
+  assert.equal(bundleRule(".wr-find > .projseg")["flex-wrap"], "wrap");
+  assert.deepEqual(bundleRule(".wr-find > .projseg", { phone: true }), { "flex-wrap": "nowrap", "overflow-x": "auto", "scrollbar-width": "none" });
+  assert.equal(bundleRule(".wr-find > .select")["max-width"], "100%");
+  assert.equal(bundleRule(".wr-on > .chip > .code")["overflow-wrap"], "anywhere");
+  // A job id stands in a box as wide as it is, up to 12 characters, and breaks inside that: a forge delivery's id (`gh-` and
+  // a GUID, a re-run's `-r2` too) takes four lines and widens no column; a short one stands on its line.
+  const id = bundleRule(".wt--runs .wr-id .code");
+  assert.deepEqual([id.width, id["max-width"], id["white-space"], id["overflow-wrap"]], ["max-content", "12ch", "normal", "anywhere"]);
+  for (const short of ["gh-e9a0", "gh-a91e", "cron:nightly"]) assert.ok(short.length <= 12, short);
+  assert.ok("gh-1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6-r2".length <= 4 * 12);
+  for (const sel of [".wt--runs .wf-ptag", ".wf-lines li", ".wt--kept .code"]) assert.equal(bundleRule(sel)["overflow-wrap"], "anywhere", sel);
+  // On a phone each run and each file is a block of its own whose every cell has its place: a cell with none would be put
+  // wherever the grid had room.
+  const placed = (sel) => typeof bundleRule(sel, { phone: true })["grid-area"] === "string";
+  for (const [table, cells] of [["wt--runs", RUNS_TABLE_HEADS.map(([, cls]) => cls.replace("num ", "")).filter((c) => c !== "")], ["wt--kept", ["kl-file", "kl-whose", "kl-host", "kl-size", "kl-at", "kl-until", "kl-open"]]]) {
+    assert.equal(bundleRule(`.${table} tr`, { phone: true }).display, "grid", table);
+    for (const cls of cells) assert.ok(placed(`.${table} .${cls}`), `${table}: ${cls} has a place`);
+    assert.ok(placed(`.${table} td:first-child`), `${table}: its status or kind`);
+    // Its column heads are read, never drawn, since no column is left to stand over.
+    assert.equal(bundleRule(`.${table} thead`, { phone: true })["clip-path"], "inset(50%)");
+  }
+  const areas = (table) => [...PULSE_CSS.slice(PULSE_CSS.indexOf("@media (max-width: 760px) {")).matchAll(new RegExp(`\\n  \\.${table} [^{]*\\{ grid-area: ([^;]+);`, "g"))].map((m) => m[1]);
+  for (const table of ["wt--runs", "wt--kept"]) assert.equal(new Set(areas(table)).size, areas(table).length, `${table}: no two cells in one place`);
+  // A day's row in a table of the kit's own (Updates, Named locks) is a header across it, never sticky as a column head is.
   assert.match(PULSE_CSS, /\n\.tbl th \{ position: sticky; top: 0;/);
-  assert.equal(R.top[".tbl .tbl-group>th"].position, "static");
-  assert.equal(R.top[".tbl .tbl-group>th"].background, "var(--surface-2)");
-  assert.deepEqual(R.media[PHONE][".tbl--stack tr.tbl-group"], { display: "block", padding: "0" });
-  // The table on a desktop, as the RunsScreen card draws it: the outcome's sentence at least 240 px, every other cell
-  // but the target's on one line (a model or a flow never breaks at its hyphens), and a value of no fixed length a box
-  // of its own, as wide as the value up to its bound and broken inside itself past it, so a long one grows its own row
-  // and widens no column past the bound: a job id in its code face up to 22 characters, which holds a forge delivery's
-  // id in two lines, and a host, a flow or a model (`.val`) up to 20, which hold the card's values (`build3`,
-  // `claude-sonnet-5-5`) on their line.
-  const box = (ch) => ({ display: "inline-block", width: "max-content", "max-width": `${ch}ch`, "white-space": "normal", "overflow-wrap": "anywhere" });
-  assert.deepEqual(R.media[DESKTOP], {
-    ".tbl td.wide": { "min-width": "240px" },
-    ".tbl td:not(.wide):not(.tgt)": { "white-space": "nowrap" },
-    ".tbl .id .code": box(22),
-    ".tbl .val": box(20),
-  });
-  assert.deepEqual(RUNS_TABLE, { allMin: 1440, idMaxCh: 22, valueMaxCh: 20 });
-  assert.ok(Object.isFrozen(RUNS_TABLE));
-  for (const id of ["gh-e9a0", "gh-a91e", "gh-2f6a"]) assert.ok(id.length <= RUNS_TABLE.idMaxCh, `${id} stands on one line`);
-  // A forge delivery's id (`gh-` and a GUID, a re-run's `-r2` too) in two lines of the box.
-  for (const id of ["gh-1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6", "gh-1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6-r2"]) assert.ok(id.length <= 2 * RUNS_TABLE.idMaxCh, `${id} in two lines`);
-  for (const v of ["build3", "mini2", "openshell", "triage", "portfolio-manager", "claude-sonnet-5-5", "claude-haiku-5-5"]) assert.ok(v.length <= RUNS_TABLE.valueMaxCh, `${v} stands on one line`);
-  // Below the RunsScreen card's own width the columns a phone leaves to the run page (the kit marks their heads and
-  // cells hide-phone) are left out on a desktop too, so the table fits a 1,280 px window; on a phone bundle.css already
-  // hides them in a stacked table.
-  assert.deepEqual(R.media[NARROW], { ".tbl .hide-phone": { display: "none" } });
-  assert.match(PULSE_CSS, /\n {2}\.tbl--stack \.hide-phone \{ display: none; \}/);
-  // The RunsPhone card's stacked row, by the kit's cell flags: the id, then when it ended at the right; the outcome; the
-  // target and its tag across the row; the host and the cost at the right.
-  const order = Object.fromEntries(Object.entries(R.media[PHONE]).filter(([, d]) => d.order !== undefined).map(([sel, d]) => [sel, Number(d.order)]));
-  assert.deepEqual(order, { ".tbl--stack td": 5, ".tbl--stack td.id": 1, ".tbl--stack td.when": 2, ".tbl--stack td.wide": 3, ".tbl--stack td.tgt": 4, ".tbl--stack td.num": 6 });
-  assert.equal(R.media[PHONE][".tbl--stack td.tgt"]["grid-column"], "1/-1");
-  assert.equal(R.media[PHONE][".tbl--stack td.when"]["text-align"], "right");
-  assert.equal(R.media[PHONE][".tbl--stack td.num"]["text-align"], "right");
-  // A cell shrinks below its content and breaks where it must; an id is a box of its own as wide as its line at most
-  // (bundle.css keeps an id cell and the code face on one line).
-  assert.match(PULSE_CSS, /\n\.tbl \.id \{ white-space: nowrap; \}/);
-  assert.deepEqual(R.media[PHONE][".tbl--stack td"], { order: "5", "min-width": "0", "overflow-wrap": "anywhere" });
-  assert.deepEqual(R.media[PHONE][".tbl--stack .id .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere", "vertical-align": "top" }, "on its line's top, by the row's first line");
-  // The RunsPhone card labels the host and the cost alone: the kit writes no data-l for a column whose label is "",
-  // so no rule here switches a label off.
-  assert.ok(!RUNS_CSS.includes("data-l"), "no rule keyed to a phone label");
-  // A filter pill that is a link draws no underline: bundle.css draws the pill for a button.
-  assert.deepEqual(R.top["a.fpill"], { "text-decoration": "none" });
+  assert.equal(bundleRule(".tbl .tbl-group > th").position, "static");
+  assert.deepEqual(bundleRule(".tbl.tbl--stack tr.tbl-group", { phone: true }), { display: "block", padding: "0" });
 });
 
 test("the Question card's rules, the run page's: the question on the parked tint, its form a grid, and nothing else moves with the width", () => {
@@ -1056,7 +995,6 @@ test("the audit log: the side card beside the log from 1600 px and under it belo
   // layout, whose rules a browser that does not know them would drop.
   assert.doesNotMatch(PAGE_CSS.audit, /@container|:has\(/);
 });
-
 
 test("the plain-selector specificity helper weighs ids, classes, attributes, pseudo-classes and types independently", () => {
   const tuple = (n) => [Math.floor(n / 10000), Math.floor(n / 100) % 100, n % 100];

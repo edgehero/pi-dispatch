@@ -216,11 +216,11 @@ test("a run id outside the run-id charset is shown as escaped text with no link 
   const data = { runsPage: { runs: [{ ...base, jobId: "gh-ok.1:2" }, { ...base, jobId: odd }, { ...base, jobId: "x".repeat(201) }], next: null, mirror: "ok" } };
   const q = parsePageQuery("runs", "").query;
   const out = (await pagePanels("runs", ctxOf("viewer", data, q))).map((p) => p.html).join("");
-  assert.match(out, /<td class="id"><span class="code"><a href="\/run\?id=gh-ok.1%3A2">gh-ok.1:2<\/a><\/span><\/td>/, "a well-formed id is linked, in the id face that never breaks");
+  assert.match(out, /<td class="wr-id"><a class="link code" href="\/run\?id=gh-ok.1%3A2">gh-ok.1:2<\/a><\/td>/, "a well-formed id is linked, in the id face");
   const links = [...out.matchAll(/href="\/run\?id=([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
   for (const id of links) assert.equal(parsePageQuery("run", new URLSearchParams({ id })).refusal, undefined, `every run link is one /run accepts: ${id}`);
   assert.deepEqual(links, ["gh-ok.1:2"]);
-  assert.match(out, /<td class="id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
+  assert.match(out, /<td class="wr-id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
   assert.ok(out.includes(`<span class="code">${"x".repeat(201)}</span>`), "an over-long id too");
 });
 
@@ -1666,7 +1666,7 @@ test("the spend screen makes zero external requests: every reference is this con
 
 // ---- one vocabulary, reasons as sentences (issue #710, PR 2) -----------------------------------------------------------
 
-test("the runs table: the outcome as the panel's word on a badge, quiet when completed, and the reason as a short sentence linked to its runs (#710, #737)", async () => {
+test("the runs table: the outcome as the panel's word under its task, and the reason as a short sentence linked to its runs (#710, #737, #1360)", async () => {
   const { REASONS } = await import("@edgehero/pi-dispatch/reason-catalog");
   const { NO_EXPLANATION, shortSentence } = await import("../src/words.mjs");
   const { NO_REASON_SHORT } = await import("../src/console/panels/common.mjs");
@@ -1689,25 +1689,25 @@ test("the runs table: the outcome as the panel's word on a badge, quiet when com
     { ...base, jobId: "gh-f2v", outcome: "policy", reason: "model-not-allowed", why: "fallback-unlisted" },
   ];
   const out = (await pagePanels("runs", ctxOf("viewer", { runsPage: { runs, next: null, mirror: "ok" } }, parsePageQuery("runs", "").query))).map((p) => p.html).join("");
-  const rowOf = (id) => out.match(new RegExp(`<tr><td class="mkc"[^>]*>(?:(?!</tr>).)*?<a href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
-  const cellOf = (id) => (rowOf(id).match(/<td class="wide">(.*?)<\/td>/)?.[1] ?? "").replace(/<svg class="ic" aria-hidden="true"><use href="#i-[a-z-]+"><\/use><\/svg>/g, "");
-  const badge = (tone, word) => `<span class="badge tone-${tone}">${word}</span>`;
-  // Completed is quiet: the idle tone, nothing more. A word that says why stands alone.
-  assert.equal(cellOf("gh-c"), badge("idle", "Completed"));
-  assert.equal(cellOf("gh-a"), badge("parked", "Awaiting input"), "the word says it all: no reason part");
-  assert.equal(cellOf("gh-x"), badge("idle", "Cancelled"));
+  const rowOf = (id) => out.match(new RegExp(`<tr><td>(?:(?!</tr>).)*?href="/run\\?id=${id}">.*?</tr>`))?.[0] ?? "";
+  // What stands under the target in the task's cell: how the run ended.
+  const cellOf = (id) => rowOf(id).match(/<td class="wr-task">.*?<small>(.*?)<\/small>/)?.[1] ?? "";
+  // Completed says nothing more. A word that says why stands alone.
+  assert.equal(cellOf("gh-c"), "Completed");
+  assert.equal(cellOf("gh-a"), "Awaiting input", "the word says it all: no reason part");
+  assert.equal(cellOf("gh-x"), "Cancelled");
   const scope = shortSentence(REASONS["scope-cap"].sentence);
-  assert.equal(cellOf("gh-r"), `${badge("refused", "Refused")}<span class="reason"><a href="/runs?outcome=refused&amp;reason=scope-cap" title="scope-cap">${scope.replace(/'/g, "&#39;")}</a></span>`);
-  assert.match(cellOf("gh-f"), /^<span class="badge tone-failed">Failed<\/span><span class="reason"><a href="\/runs\?outcome=failed&amp;reason=container-never-started" title="container-never-started">/);
+  assert.equal(cellOf("gh-r"), `Refused: <a href="/runs?outcome=refused&amp;reason=scope-cap" title="scope-cap">${scope.replace(/'/g, "&#39;")}</a>`);
+  assert.match(cellOf("gh-f"), /^Failed: <a href="\/runs\?outcome=failed&amp;reason=container-never-started" title="container-never-started">/);
   // A recovery end the worker records as policy reads failed, its link by the word, its sentence kept.
-  assert.equal(cellOf("gh-k"), `${badge("failed", "Failed")}<span class="reason"><a href="/runs?outcome=failed&amp;reason=recovery-cap" title="recovery-cap">${shortSentence(REASONS["recovery-cap"].sentence).replace(/'/g, "&#39;")}</a></span>`);
+  assert.equal(cellOf("gh-k"), `Failed: <a href="/runs?outcome=failed&amp;reason=recovery-cap" title="recovery-cap">${shortSentence(REASONS["recovery-cap"].sentence).replace(/'/g, "&#39;")}</a>`);
   // REQ-CONSOLE-SECURITY (l): a job's free text never reaches a list row, only the closed enum.
   assert.ok(!out.includes("FREE-TEXT"), "no failedReason in a list row");
   // An unknown token: shown in the code face, with no explanation, still linked.
-  assert.equal(cellOf("gh-n"), `${badge("refused", "Refused")}<span class="reason"><a href="/runs?outcome=refused&amp;reason=brand-new-reason" title="brand-new-reason"><span class="code">brand-new-reason</span>, ${NO_EXPLANATION}</a></span>`);
+  assert.equal(cellOf("gh-n"), `Refused: <a href="/runs?outcome=refused&amp;reason=brand-new-reason" title="brand-new-reason"><span class="code">brand-new-reason</span>, ${NO_EXPLANATION}</a>`);
   // A reason that is no token is shown to nobody (issue #737): markup, an over-long string, an older worker's error text.
-  for (const id of ["gh-h", "gh-l"]) assert.equal(cellOf(id), `${badge("refused", "Refused")}<span class="reason">${NO_REASON_SHORT}</span>`, id);
-  assert.equal(cellOf("gh-i"), `${badge("failed", "Failed")}<span class="reason">${NO_REASON_SHORT}</span>`);
+  for (const id of ["gh-h", "gh-l"]) assert.equal(cellOf(id), `Refused: ${NO_REASON_SHORT}`, id);
+  assert.equal(cellOf("gh-i"), `Failed: ${NO_REASON_SHORT}`);
   for (const bad of ["img src", "LONGzz", "infra failure"]) assert.ok(!out.includes(bad), bad);
   // The why variant changes the row's sentence, as the catalog's variant does.
   const { explainReason } = await import("@edgehero/pi-dispatch/reason-catalog");
@@ -1718,11 +1718,11 @@ test("the runs table: the outcome as the panel's word on a badge, quiet when com
     assert.ok(cellOf(plainId).includes(`>${shortOf(null)}</a>`), cellOf(plainId));
   }
   // An outcome this release does not know: shown as itself, as a failure.
-  assert.equal(cellOf("gh-u"), `${badge("failed", "vapour")}<span class="reason">${NO_REASON_SHORT}</span>`);
+  assert.equal(cellOf("gh-u"), `vapour: ${NO_REASON_SHORT}`);
   // Every link in the column is one the runs filter accepts.
   for (const m of out.matchAll(/href="\/runs\?([^"]*)"/g)) assert.equal(parsePageQuery("runs", new URLSearchParams(m[1].replace(/&amp;/g, "&"))).refusal, undefined, m[1]);
   assert.ok(!/style=/.test(out), "no inline style (the CSP forbids it)");
-  assert.match(out, /<th scope="col" class="hide-phone">Venue<\/th>/);
+  assert.match(out, /<th scope="col">Host<\/th>/);
 });
 
 test("the run summary and the chain say the panel's words; the nav, the spend page and the held panel use its titles", async () => {
@@ -1873,10 +1873,10 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   assert.match(caps, /aria-valuenow="99" [^>]*aria-label="Paid this month, the deployment"[^]*?width="99\.0%"[^]*?title="\$99\.999">\$99\.99 <span>\/ \$100\.00<\/span>/, "a window short of its cap never reads as the cap");
   assert.ok(caps.includes(COUNT_WINDOWS_UTC_TEXT), "the windows are UTC, and say so");
   assert.match(COUNT_WINDOWS_UTC_TEXT, /UTC/);
-  // The runs list's Job cap column.
+  // The runs list's job cap, under what a run paid.
   const runs = [{ jobId: "gh-1", kind: "github", target: "acme/web#1", outcome: "completed", endedAt: "2026-10-08T15:00:00Z", dollars: { reservedMicros: 2_500_001 } }];
   const list = (await pagePanels("runs", ctxOf("viewer", { runsPage: { runs, next: null, mirror: "ok" } }, parsePageQuery("runs", "").query))).map((p) => p.html).join("");
-  assert.match(list, /<td class="num hide-phone" data-l="Job cap"><span title="\$2\.500001">\$2\.50<\/span><\/td><\/tr>/);
+  assert.match(list, /<td class="num wr-paid">(?:(?!<\/td>).)*cap <span title="\$2\.500001">\$2\.50<\/span>(?:(?!<\/td>).)*<\/td>/);
   // Fleet hosts: hundredths as cores; off and unknown as before; a value that is not hundredths shown as it is.
   const hosts = [
     { name: "h1", concurrency: "2", jobs: [], staleMs: 1000, budgetMemMiB: "8192", usedMemMiB: "2048", budgetCpuCenti: "800", usedCpuCenti: "150" },

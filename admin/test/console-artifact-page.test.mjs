@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { CONSOLE_ENV_KEYS, consoleConfig } from "../src/console/config.mjs";
 import { SECURITY_HEADERS } from "../src/console/headers.mjs";
 import { PAGES, loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
+import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { PAGE_CSS } from "../src/console/page-css.mjs";
-import { ARTIFACT_CSS, ARTIFACT_DESIGN_CSS } from "../src/console/artifact-css.mjs";
-import { artifactStrip } from "../src/console/panels/artifact.mjs";
+import { ARTIFACT_BESIDE_MAX, artifactStrip } from "../src/console/panels/artifact.mjs";
 import { runArtifacts } from "../src/console/panels/run.mjs";
 import { artifactFileHref, artifactFrameHref, artifactPageHref } from "../src/artifact-links.mjs";
 import { handTime } from "./helpers/hand-time.mjs";
@@ -32,6 +32,10 @@ const draw = async (query, data, role = "operator") => {
   return { status: out.status, html: String(out.html) };
 };
 
+/** The page's list of facts about its file, as words. */
+const factsOf = (page) => Object.fromEntries([...page.slice(page.indexOf('id="p-wkp-side"')).matchAll(/<div><dt>([^<]*)<\/dt><dd>(.*?)<\/dd><\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "")]));
+const sideOf = (page) => page.slice(page.indexOf('id="p-wkp-side"'), page.indexOf('id="p-wkp-states"'));
+
 test("the page: a viewer's, not live, takes /api/artifact's own query and holds each part to its rule before any read (issue #1192)", () => {
   assert.deepEqual(PAGES.artifact, { path: "/runs/kept", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs", section: "runs" });
   const q = (s) => parsePageQuery("artifact", new URLSearchParams(s));
@@ -54,7 +58,7 @@ test("the links: text opens the console's page, which frames the frame's route; 
 
 test("the read: a run's file by its manifest entry once the record is read, a resident's through its pages, every state the page draws, never the bytes, never for an agent (issue #1192)", async () => {
   const kept = await load({ id: "gh-9575", name: "decisions.html", host: null });
-  assert.deepEqual(kept.artifactEntry, { state: "kept", name: "decisions.html", type: "text/plain", size: 9216, changedAt: "2026-12-03T09:05:00.000Z", host: "mini1", remote: false }, "a local file names its record's host, which Pin needs (issue #1192)");
+  assert.deepEqual(kept.artifactEntry, { state: "kept", name: "decisions.html", type: "text/plain", size: 9216, changedAt: "2026-12-03T09:05:00.000Z", host: "mini1", remote: false, keepUntil: null, beside: [{ name: "after.png", size: 2048, type: "image/png", changedAt: null, leftAt: null, keepUntil: null }, { name: "trace.zip", size: 4096, type: "application/octet-stream", changedAt: null, leftAt: null, keepUntil: null }] }, "a local file names its record's host, which Pin needs (issue #1192)");
   assert.deepEqual(kept.artifactSettings, { renderHtml: true, scripts: true });
   const remote = await load({ id: "gh-9575", name: "after.png", host: null }, fleetOf({ artifacts: { state: "kept", counts: RECORD.artifacts, files: FILES, dropped: {}, keepUntil: null, host: "mini2" } }));
   assert.deepEqual([remote.artifactEntry.state, remote.artifactEntry.host, remote.artifactEntry.remote], ["kept", "mini2", true]);
@@ -82,16 +86,17 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     assert.equal(status, 200, role);
     assert.match(html, /<h1>decisions\.html<\/h1>/);
     assert.match(html, /<a class="back" href="\/run\?id=gh-9575">/);
-    assert.match(html, /gh-9575&#39;s file on mini1 · updated <time[^>]*>2026-12-03 09:05 UTC<\/time> · 9 KB/);
+    assert.match(html, /<p class="wf-sub">A file gh-9575 kept · <a class="link" href="\/runs\/kept-pages">All kept pages<\/a><\/p>/);
+    assert.deepEqual(factsOf(html), { Whose: "gh-9575, a run", "Kept on": "mini1", Updated: "55m ago", Size: "9 KB", "Kept until": "no end set", Pinned: "not known: the pins could not be read" });
     // Its address in data-src: the console's script loads it once its message listener is attached.
-    assert.match(html, /<iframe class="ap-frame__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
+    assert.match(html, /<iframe class="kp__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
     assert.doesNotMatch(html, /allow-same-origin/);
     assert.match(html, /Runs sealed: no cookie, no console, nothing loaded or sent by address\./);
-    assert.match(html, /<a class="btn btn--ghost ap-dl" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
+    assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
     assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/runs\/kept\?id=gh-9575&amp;name=decisions\.html">[\s\S]*?Reload<\/a>/, "Reload keeps the query");
   }
   const image = await draw({ ...query, name: "after.png" }, await load({ ...query, name: "after.png" }));
-  assert.match(image.html, /<img class="ap-img ap-img--page" src="\/api\/artifact\?id=gh-9575&amp;name=after\.png" alt="after\.png">/);
+  assert.match(image.html, /<img class="kp__img" src="\/api\/artifact\?id=gh-9575&amp;name=after\.png" alt="after\.png">/);
   assert.doesNotMatch(image.html, /<iframe/);
   const other = await draw({ ...query, name: "trace.zip" }, await load({ ...query, name: "trace.zip" }));
   assert.match(other.html, /Neither text nor an image, so it is not drawn here: Download gives the file\./);
@@ -100,11 +105,14 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
   const pages = { state: "kept", host: "mini2", readAt: "x", maxFiles: 20, files: [{ name: "decisions.html", size: 9216, type: "text/plain", changedAt: "2026-12-03T09:30:00.000Z", leftAt: null, keepUntil: null }], dropped: {} };
   const resident = await draw(residentQuery, await load(residentQuery, fleetOf({ pages })));
   assert.match(resident.html, /<a class="back" href="\/automation\/residents\/triage">/);
-  assert.match(resident.html, /triage&#39;s page on mini2/);
+  assert.match(resident.html, /<p class="wf-sub">A page triage keeps · /);
+  const facts = factsOf(resident.html);
+  assert.deepEqual([facts.Whose, facts["Kept on"], facts["Kept until"]], ["triage, always on", "mini2", "while it is there"]);
   assert.match(resident.html, /data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);
   const missing = await draw({ ...query, name: "gone.txt" }, await load({ ...query, name: "gone.txt" }));
   assert.match(missing.html, /No longer kept: this host keeps no file of this name for gh-9575\./);
-  assert.doesNotMatch(missing.html, /Download/);
+  assert.doesNotMatch(missing.html, /download="|Open alone/, "no way to a file that is not there");
+  assert.deepEqual(factsOf(missing.html), { Whose: "gh-9575, a run" }, "and nothing said of a size, an end or a pin");
   const agent = await draw(query, {}, "agent");
   assert.equal(agent.status, 403);
   assert.doesNotMatch(agent.html, /<iframe/);
@@ -112,7 +120,7 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
 
 test("the strip says what this console's two settings allow, in their own words (issue #1192)", () => {
   assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /Runs sealed: no cookie, no console, nothing loaded or sent by address\..*own scripts run here, in a frame with no origin of its own/);
-  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /Drawn as a page with no scripts, forms or loads\..*Turning on a kept page's scripts, on Settings/);
+  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /Drawn as a page with no scripts, forms or loads\..*Turning on a kept page&#39;s scripts, on Settings/);
   assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /Shown as its text\..*Turning on kept HTML pages as pages, on Settings/);
   assert.match(String(artifactStrip(undefined)), /Shown as its text\./, "settings that were not read are the default");
 });
@@ -133,17 +141,16 @@ test("PI_ARTIFACTS_SCRIPTS: 1 beside PI_ARTIFACTS_RENDER_HTML=1, refused alone o
   for (const key of ["PI_ARTIFACTS_RENDER_HTML", "PI_ARTIFACTS_SCRIPTS"]) assert.ok(CONSOLE_ENV_KEYS.includes(key), `${key}: a .env line reaches the console`);
 });
 
-test("the page's rules are the ArtifactPage card's own, copied intact and served on this page alone (issue #1192)", () => {
-  const source = readFileSync(new URL("../../design/legacy/components/ArtifactPage/preview.html", import.meta.url), "utf8");
-  const reference = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";
-  for (const rule of ARTIFACT_DESIGN_CSS.trim().split("\n")) assert.ok(reference.includes(rule), `on the card: ${rule}`);
-  assert.equal(PAGE_CSS.artifact, ARTIFACT_CSS);
+test("the page has no rules of its own any more: the WorkKeptPage card's are bundle.css's, which every page is served (issue #1360)", () => {
+  assert.ok(!Object.hasOwn(PAGE_CSS, "artifact"));
+  assert.match(PULSE_CSS, /\n\.kp__if \{[^}]*border: 0;/, "the frame has no edge of the browser's own");
+  assert.match(PULSE_CSS, /\n\.kp__img \{[^}]*max-width: 100%;/, "an image never passes the card");
 });
 
 test("the page is not live, so its panel is drawn once and never swapped by the stream (issue #1192)", async () => {
   const data = await load({ id: "gh-9575", name: "decisions.html", host: null });
   const panels = await pagePanels("artifact", { query: { id: "gh-9575", name: "decisions.html", host: null }, data, session: { role: "viewer" } });
-  assert.deepEqual(panels.map((p) => p.id), ["p-artifact"]);
+  assert.deepEqual(panels.map((p) => p.id), ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"]);
 });
 
 test("a manifest read that never answers is cut at the page's deadline: the page is drawn, saying the file was not read (issue #1192)", async () => {
@@ -173,4 +180,92 @@ test("a run whose record only its own host keeps is read with that host, as a ru
   assert.ok(readOnly.includes(ARTIFACT_ASK_READ_ONLY.replace("'", "&#39;")) && !readOnly.includes(ARTIFACT_ASK_VIEWER));
   const viewer = (await draw(query, data, "viewer")).html;
   assert.ok(viewer.includes(ARTIFACT_ASK_VIEWER) && !viewer.includes(ARTIFACT_ASK_READ_ONLY.replace("'", "&#39;")));
+});
+
+test("what is kept with it: this run's other files, as the reader may see them; a file its request named is an operator's, never named, counted or addressed for anyone else (issue #1360, #1405)", async () => {
+  const request = [{ name: "customer-list.png", size: 59_392, type: "image/png", sha256: "d".repeat(64), request: true }];
+  const artifacts = { state: "kept", counts: { ...RECORD.artifacts, kept: 4 }, files: FILES, requestFiles: request, dropped: {}, keepUntil: "2027-03-03T09:10:00.000Z" };
+  const query = { id: "gh-9575", name: "decisions.html", host: null };
+  const names = (data) => data.artifactEntry.beside.map((f) => f.name);
+  const operator = await load(query, fleetOf({ artifacts }));
+  assert.deepEqual(names(operator), ["after.png", "trace.zip", "customer-list.png"]);
+  const page = (await draw(query, operator)).html;
+  assert.match(sideOf(page), /customer-list\.png<\/a><small>58 KB, named by its request: operators only<\/small>/);
+  assert.equal(factsOf(page)["Kept until"], "2027-03-03 09:10 UTC");
+  // A viewer, a viewer's live tick (which holds no session of its own) and a chat of an operator's: no name, no count.
+  for (const who of [{ role: "viewer" }, { role: "viewer", live: true }, { role: "operator", chat: true }]) {
+    const data = await load(query, fleetOf({ artifacts }), who);
+    assert.deepEqual(names(data), ["after.png", "trace.zip"], JSON.stringify(who));
+    assert.ok(!JSON.stringify(data).includes("customer-list"), JSON.stringify(who));
+    assert.ok(!(await draw(query, data, "viewer")).html.includes("customer-list"), JSON.stringify(who));
+  }
+  // Opened by its own address: an operator's page says who opens it and offers no pin; a viewer's names nothing beside it.
+  const own = { ...query, name: "customer-list.png" };
+  const mine = (await draw(own, { ...(await load(own, fleetOf({ artifacts }))), pins: { pins: [] } })).html;
+  assert.equal(factsOf(mine)["Who opens it"], "operators only: its run&#39;s request named it");
+  assert.ok(!Object.hasOwn(factsOf(mine), "Pinned") && !mine.includes("artifact-pin"), "no pin, which would put it before every viewer");
+  // Where the request could not be read every file is an operator's, and the page never says the request named one.
+  const unread = { ...artifacts, files: [], requestFiles: [...FILES.map((f) => ({ ...f, request: true })), ...request], requestUnread: true };
+  const guessed = (await draw(own, { ...(await load(own, fleetOf({ artifacts: unread }))), pins: { pins: [] } })).html;
+  assert.equal(factsOf(guessed)["Who opens it"], "operators only: its run&#39;s request could not be read");
+  assert.match(sideOf(guessed), /after\.png<\/a><small>[^<]*, operators only<\/small>/);
+  assert.ok(!guessed.includes("named by its request") && !guessed.includes("request named it"));
+  const theirs = await load(own, fleetOf({ artifacts }), { role: "viewer" });
+  assert.deepEqual([theirs.artifactEntry.state, theirs.artifactEntry.beside], ["operators", undefined]);
+  const refused = (await draw(own, theirs, "viewer")).html;
+  assert.ok(!refused.includes("Kept with it") && !refused.includes("/api/artifact"), "and no address of the file");
+});
+
+test("what is kept with it stops at a number and says how many more, with the way to them all; a file a page left behind says so (issue #1360)", async () => {
+  const files = Array.from({ length: ARTIFACT_BESIDE_MAX + 4 }, (_, i) => ({ name: `f${i}.png`, size: 1024, type: "image/png", sha256: "1".repeat(64) }));
+  const query = { id: "gh-9575", name: "f0.png", host: null };
+  const side = async (n) => sideOf((await draw(query, await load(query, fleetOf({ artifacts: { state: "kept", counts: RECORD.artifacts, files: files.slice(0, n), dropped: {}, keepUntil: null } })))).html);
+  const many = await side(files.length);
+  assert.equal(many.match(/<li><svg/g).length, ARTIFACT_BESIDE_MAX);
+  assert.match(many, /<a class="link" href="\/run\?id=gh-9575">3 more files<\/a>/);
+  assert.match(await side(ARTIFACT_BESIDE_MAX + 2), />1 more file<\/a>/);
+  assert.doesNotMatch(await side(ARTIFACT_BESIDE_MAX + 1), /more file/);
+  assert.doesNotMatch(await side(1), /Kept with it/);
+  const pages = { state: "kept", host: "mini2", readAt: "x", maxFiles: 20, files: [{ name: "a.html", size: 9216, type: "text/plain", changedAt: "2026-12-03T09:30:00.000Z", leftAt: null, keepUntil: null }, { name: "old.html", size: 1024, type: "text/plain", changedAt: "2026-12-01T09:30:00.000Z", leftAt: "2026-12-02T09:30:00.000Z", keepUntil: "2026-12-15T09:30:00.000Z" }], dropped: {} };
+  const resident = { resident: "triage", name: "a.html", host: "mini2" };
+  const html = (await draw(resident, await load(resident, fleetOf({ pages })))).html;
+  assert.match(sideOf(html), /href="\/runs\/kept\?resident=triage&amp;name=old\.html&amp;host=mini2">old\.html<\/a><small>1 KB, left its \/pages <time[^>]*>yesterday 09:30 UTC<\/time>, kept until <time[^>]*>2026-12-15 09:30 UTC<\/time><\/small>/);
+  const old = (await draw({ ...resident, name: "old.html" }, await load({ ...resident, name: "old.html" }, fleetOf({ pages })))).html;
+  assert.equal(factsOf(old)["Kept until"], "2026-12-15 09:30 UTC");
+  assert.match(sideOf(old), />a\.html<\/a><small>9 KB, <time[^>]*>30m ago<\/time><\/small>/, "one still in its folder says when it was updated");
+});
+
+test("Pinned says by whom, or no, or that it is not known; Pin and Unpin are an operator's on a console that takes changes, each opening its own preview (issue #1360)", async () => {
+  const { artifactPinId } = await import("@edgehero/pi-dispatch/artifact-pins");
+  const query = { resident: "triage", name: "decisions.html", host: "mini2" };
+  const pages = { state: "kept", host: "mini2", readAt: "x", maxFiles: 20, files: [{ name: "decisions.html", size: 9216, type: "text/plain", changedAt: "2026-12-03T09:30:00.000Z", leftAt: null, keepUntil: null }], dropped: {} };
+  const where = { kind: "resident", host: "mini2", subject: "triage", name: "decisions.html" };
+  const pin = { id: artifactPinId(where), ...where, by: { role: "operator", who: "ops" }, at: "2026-12-03T09:40:00.000Z" };
+  const data = await load(query, fleetOf({ pages }));
+  const at = async (pins, role = "operator", readOnly = false) => String((await renderPage("artifact", { session: { name: role, role }, query, data: { ...data, pins }, readOnly })).html);
+  const forms = (html) => [...sideOf(html).matchAll(/data-action="(artifact-(?:un)?pin)"|\/actions\/(artifact-(?:un)?pin)\//g)].map((m) => m[1] ?? m[2]);
+  const pinned = await at({ pins: [pin] });
+  assert.equal(factsOf(pinned).Pinned, "Pinned by ops, on every console's Home".replace("'", "&#39;"));
+  assert.ok(forms(pinned).length > 0 && forms(pinned).every((a) => a === "artifact-unpin"), JSON.stringify(forms(pinned)));
+  assert.ok(sideOf(pinned).includes(`value="${pin.id}"`), "the pin it takes away is this one");
+  const free = await at({ pins: [{ ...pin, id: artifactPinId({ ...where, name: "other.html" }), name: "other.html" }] });
+  assert.equal(factsOf(free).Pinned, "no");
+  assert.ok(forms(free).length > 0 && forms(free).every((a) => a === "artifact-pin"));
+  for (const [pins, role, readOnly] of [[{ pins: [pin] }, "viewer", false], [{ pins: [] }, "viewer", false], [{ pins: [pin] }, "operator", true], [{ pins: [] }, "operator", true], [{ unread: "ETIMEDOUT" }, "operator", false], [null, "operator", false]]) assert.deepEqual(forms(await at(pins, role, readOnly)), [], JSON.stringify([pins, role, readOnly]));
+  for (const pins of [{ unread: "ETIMEDOUT" }, null, { pins: "x" }]) assert.equal(factsOf(await at(pins)).Pinned, "not known: the pins could not be read");
+});
+
+test("what a button may send is said where a page's own scripts run here, and nowhere else; a viewer and a read-only console are told that nothing is sent (issue #1360)", async () => {
+  const query = { id: "gh-9575", name: "decisions.html", host: null };
+  const ask = async (settings, { role = "operator", readOnly = false, name = query.name } = {}) => {
+    const q = { ...query, name };
+    const html = String((await renderPage("artifact", { session: { name: role, role }, query: q, data: await load(q, fleetOf(), { role }, settings), readOnly })).html);
+    return html.slice(html.indexOf('id="p-wkp-ask"'), html.indexOf('id="p-wkp-side"'));
+  };
+  const on = { renderHtml: true, scripts: true };
+  const operator = await ask(on);
+  for (const words of ["Nothing happens until you confirm it.", "Confirm is ready a second after the preview opens", "What a button may send", "Never a setup action", "One ask is open at a time", "Nothing is ever sent back to the page."]) assert.ok(operator.includes(words), words);
+  assert.match(await ask(on, { role: "viewer" }), /Only an operator can confirm one, so nothing is sent\./);
+  assert.match(await ask(on, { readOnly: true }), /This console is read-only, so nothing is sent\./);
+  for (const quiet of [await ask({ renderHtml: true, scripts: false }), await ask({ renderHtml: false, scripts: false }), await ask(null), await ask(on, { name: "after.png" }), await ask(on, { name: "gone.txt" })]) assert.doesNotMatch(quiet, /When the page asks/);
 });

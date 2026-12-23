@@ -239,16 +239,18 @@ test("every address the roadmap pages had before #1556, with its old queries and
   for (const view of ["lanes", "timeline"]) assert.deepEqual(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&view=${view}`)).query, { id: "web", view });
 });
 
-/** The panels System and Runs > Zero touch drew before issue #1360, each the id a link named it by, and the one that took its part. */
+/** The panels System, Runs, Runs > Zero touch and a kept page drew before issue #1360, each the id a link named it by, and the one that took its part. */
 const OLD_PANELS_1360 = Object.freeze({
   system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
+  runs: { "p-filters": "p-wrs-find", "p-summary": "p-wrs-list", "p-runs": "p-wrs-list" },
+  artifact: { "p-artifact": "p-wkp-page" },
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
 });
 
-test("issue #1360: System and Zero touch keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
+test("issue #1360: System, Runs, Zero touch and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts stay", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  assert.deepEqual([hrefOf("system"), hrefOf("zero-touch")], ["/system", "/runs/zero-touch"]);
+  assert.deepEqual([hrefOf("system"), hrefOf("runs"), hrefOf("zero-touch"), hrefOf("artifact"), hrefOf("kept-pages")], ["/system", "/runs", "/runs/zero-touch", "/runs/kept", "/runs/kept-pages"]);
   for (const [name, moved] of Object.entries(OLD_PANELS_1360)) {
     for (const role of ["operator", "viewer"]) {
       const page = readFileSync(new URL(`./fixtures/console/${name}.${role}.html`, import.meta.url), "utf8");
@@ -261,6 +263,8 @@ test("issue #1360: System and Zero touch keep their addresses, and each old pane
   }
   const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
   for (const id of ["p-active", "p-hosts"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: `/fleet#${id}` }).location.hash, `#${id}`, `Fleet draws ${id} itself`);
+  const own = readFileSync(new URL("./fixtures/console/project-runs.operator.html", import.meta.url), "utf8");
+  assert.equal(runConsoleScript(CONSOLE_SCRIPT, own, { url: "/projects/web/runs#p-runs" }).location.hash, "#p-runs", "a project's Runs tab draws p-runs itself");
 });
 
 // Issue #1363, its last part: a link or a bookmark to an old roadmap panel by its anchor lands on what took its part, swapped in

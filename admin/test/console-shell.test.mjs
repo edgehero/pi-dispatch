@@ -192,7 +192,7 @@ test("frameHtml marks a section's item current only where the page stands for on
 test("the head and the crumbs: the page's title, its section and System above it, and a kept file's way back to whose it is", async () => {
   const crumbs = (page) => /<nav class="wf-crumbs" aria-label="Where you are">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
   const sep = ' <span aria-hidden="true">/</span> ';
-  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
+  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><p class="wf-sub">[^<]+<\/p><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
   assert.equal(crumbs((await draw("parked")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Needs you</span>`, "a section's view: its section, then its own name");
   assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");

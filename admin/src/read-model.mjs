@@ -54,7 +54,7 @@ import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:p
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
-import { ARTIFACTS_READ_MS, openHostArtifactTransfer, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
+import { ARTIFACTS_READ_MS, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
 import { settingsFilePath, readOverlay, readOverlayDocument, writeOverlay, KNOWN_KEYS, OPERATOR_ONLY_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
@@ -5744,6 +5744,9 @@ export function createFleetReader(
     // request a busy host refused is made again. Seams, so a test hands answers without a Valkey and waits for none.
     readHostArtifactsManifestFn = readHostArtifactsManifest,
     openHostArtifactTransferFn = openHostArtifactTransfer,
+    // Issue #1271: a page of what another host keeps, and of what this host's own store does (`keptFiles`).
+    readHostArtifactsListFn = readHostArtifactsList,
+    listKeptFilesFn = listKeptFiles,
     artifactsWaitFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     artifactsSlotWaitMs = HOST_ARTIFACT_SLOT_WAIT_MS,
     // Issue #1405: how long one read of whether a request's images are still kept waits for other hosts, in all.
@@ -6043,6 +6046,63 @@ export function createFleetReader(
     } catch {
       return { state: "unreadable", counts };
     }
+  };
+
+  // Issue #1271: one page of every file the deployment's hosts keep, for `keptFiles` below, which says what it answers.
+  // Reads of the same page asked for while one is being made share it, an operator's apart from anyone else's: a host
+  // makes one list at a time, so two tabs opening together would otherwise have the second told that it is busy.
+  const keptReading = new Map();
+  const keptFilesRead = async ({ after, operator, within }) => {
+    const bounded = (ms) => (typeof within === "function" ? within(ms) : ms);
+    const self = doctorSelfName(dollarEnvFn() ?? {});
+    const late = Symbol("late");
+    const got = await withTimeout(fleetRead().catch(() => null), bounded(FLEET_READ_TIMEOUT_MS), late);
+    const view = got === late || got === null ? null : got.view;
+    // Every host the registry names, one whose row did not answer too: its channel is asked by its name alone.
+    const known = [...(view?.hosts ?? lastHosts).map((h) => h?.name), ...(view?.unread ?? []).map((u) => u?.name)];
+    const others = [...new Set(known)].filter((h) => typeof h === "string" && h !== self && WORKER_NAME_RE.test(h)).sort((a, b) => a.localeCompare(b));
+    const own = async () => {
+      if (typeof paths.artifactsDir !== "string") return { why: "unreadable" };
+      try {
+        const list = await withTimeout(listKeptFilesFn({ storeDir: paths.artifactsDir, limit: KEPT_FILES_PAGE, after, operator }), bounded(ARTIFACTS_READ_MS), late);
+        return list === late ? { why: "no-answer" } : { list };
+      } catch { return { why: "unreadable" }; }
+    };
+    const theirs = async (host, n) => {
+      if (n >= KEPT_FILES_HOSTS_MAX) return { why: "not-asked" };
+      const answer = await askHost(() => readHostArtifactsListFn({ redis, host, limit: KEPT_FILES_PAGE, after, operator, timeoutMs: bounded(ARTIFACTS_READ_MS) }), HOST_ARTIFACT_BUSY_WAITS_MS, () => bounded(Infinity) <= HOST_ARTIFACT_BUSY_WAITS_MS[0]);
+      if (answer?.list) return { list: answer.list };
+      return { why: { "host-busy": "busy", "host-unavailable": "no-answer", "host-earlier": "earlier" }[answer?.error] ?? "unreadable" };
+    };
+    const names = [self, ...others];
+    const answers = await Promise.all([own(), ...others.map(theirs)]);
+    const hosts = names.map((name, i) => {
+      const { list, why } = answers[i];
+      return { name, self: i === 0, ...(list ? { state: "read", cut: list.cut === true, unread: list.unread } : { state: "unread", why }) };
+    });
+    // Each host sent its own first page behind the cursor, so the first page of them all is in what they sent.
+    const all = answers.flatMap(({ list }, i) => (list ? list.entries.filter((e) => operator || e.request !== true).map((e) => ({ ...e, host: names[i] })) : []));
+    all.sort((a, b) => keptOrder(a, b) || a.host.localeCompare(b.host));
+    let end = Math.min(KEPT_FILES_PAGE, all.length);
+    // Two hosts can keep one always-on automation's page under one name and time. The cursor cannot tell them apart, so they
+    // are on one page together.
+    while (end > 0 && end < all.length && keptOrder(all[end - 1], all[end]) === 0) end += 1;
+    const entries = all.slice(0, end);
+    const last = entries.at(-1);
+    const more = end < all.length || answers.some(({ list }) => list?.more === true);
+    // Hosts with files of runs in the window every page reads that the registry does not name now: not asked, and named.
+    let stopped = [];
+    try {
+      const w = await withTimeout(wideRuns(), bounded(FLEET_READ_TIMEOUT_MS), null);
+      stopped = [...new Set((w?.runs ?? []).filter((r) => (recordedArtifacts(r?.artifacts)?.kept ?? 0) > 0).map((r) => r.host))].filter((h) => typeof h === "string" && WORKER_NAME_RE.test(h) && !names.includes(h)).sort((a, b) => a.localeCompare(b));
+    } catch { /* the page's fixed sentence says that a host not running is not asked */ }
+    return {
+      entries,
+      next: more && last ? { at: last.at, ...(Object.hasOwn(last, "run") ? { run: last.run } : { resident: last.resident }), name: last.name } : null,
+      hosts,
+      stopped,
+      registry: view === null || (view.degraded !== null && view.partial !== true) ? "unread" : view.unasked === true && (view.unread ?? []).length === 0 ? "partial" : "read",
+    };
   };
 
   // Issue #1405: what `requestImages` heard of each run from another host, `{ at, value }`, the newest last.
@@ -8149,6 +8209,26 @@ export function createFleetReader(
     // `{ unasked: true }` and the page keeps the card it drew, so an open page costs that host one request, not one every
     // tick, and a host that does not answer never holds a tick for its wait. The manifest only, never a file. Never throws.
     artifacts: keptFilesOf,
+    // One page of every file the deployment's hosts keep, newest first (issue #1271, the Kept pages list), at most
+    // `KEPT_FILES_PAGE` behind `after` (`{ at, run | resident, name }`): this host's store read here, every other host the live
+    // registry names asked over its artifacts channel, all of them at once. `{ entries, next, hosts, stopped, registry }`:
+    //   - `entries`, each as the channel sends it with `host`, the host that answered, never one the entry says itself;
+    //   - `next`, the cursor of the page behind it, or null;
+    //   - `hosts`, every host that was to be read, this one first: `state` `read`, with `cut` (it keeps more than it looks
+    //     through) and `unread` (folders it could not read), or `unread` with `why`: `no-answer`, `busy`, `earlier` (a release
+    //     from before the list), `unreadable` or `not-asked` (past `KEPT_FILES_HOSTS_MAX`);
+    //   - `stopped`, hosts whose runs kept files lately and that the registry does not name now;
+    //   - `registry`, `read`, `partial` (a row not read and not named) or `unread`: which hosts there are is then not known.
+    // The files a request named (issue #1405) only where `operator` is true. `{ unreadable: true }` where the read itself
+    // failed. Nothing is kept of an answer. Never throws.
+    async keptFiles({ after = null, operator = false, within = null } = {}) {
+      const key = JSON.stringify([operator === true, after]);
+      const reading = keptReading.get(key);
+      if (reading) return reading;
+      const read = keptFilesRead({ after, operator: operator === true, within }).catch(() => ({ unreadable: true })).finally(() => keptReading.delete(key));
+      keptReading.set(key, read);
+      return read;
+    },
     // One kept file of run `jobId`, for `/api/artifact` (issue #920): `{ bytes, type, name }`, `{ missing: true }` for a
     // name the run's manifest does not list or a file that is gone, or `{ unreadable: true }`. The name is looked up in the
     // manifest and never joined from the request; the file is opened without following a link, and its size must be the
@@ -9586,6 +9666,10 @@ export const HOST_ARTIFACT_SLOT_WAIT_MS = 15_000;
 export const HOST_ARTIFACT_SLOT_WAITERS_MAX = 32;
 /** The waits before a request a busy host refused is made again (issue #942): a file's every request; the card's once. */
 export const HOST_ARTIFACT_BUSY_WAITS_MS = Object.freeze([100, 200, 400]);
+/** How many kept files one page of the Kept pages list holds (issue #1271): what each host is asked for. */
+export const KEPT_FILES_PAGE = 50;
+/** How many other hosts one page of that list asks (issue #1271): each holds a reply subscription while it answers. */
+export const KEPT_FILES_HOSTS_MAX = 32;
 const RUNS_PAGE_BATCH = 200;
 
 /**

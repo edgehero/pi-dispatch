@@ -65,9 +65,9 @@ test("each read of these pages that fails is said by a panel and by the pill, in
   const mirrorDown = () => failing(healthy(HOST), ["zrevrangebyscore"]);
   const cases = [
     // /runs: the mirror is on and does not answer, so the page and the day's window are this host's alone.
-    ["runs", "", "viewer", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-runs: .*Other hosts' runs could not be read/, /p-summary: Part of the run history could not be read/], (d) => [/unreachable/.test(d.runsPage.mirror), d.runsWindow.partial]],
+    ["runs", "", "viewer", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-wrs-list: .*Other hosts' runs could not be read/, /p-wrs-list: Part of the run history could not be read/], (d) => [/unreachable/.test(d.runsPage.mirror), d.runsWindow.partial]],
     // This host's run files, which no mirror stands in for.
-    ["runs", "", "viewer", () => ({ redis: healthy(HOST), logs: "file" }), [/p-runs: .*This host's run history could not be read/, /p-summary: Part of the run history could not be read/], (d) => [typeof d.runsPage.unreachable === "string", d.runsPage.mirror === "off", d.runsWindow.partial]],
+    ["runs", "", "viewer", () => ({ redis: healthy(HOST), logs: "file" }), [/p-wrs-list: .*This host's run history could not be read/, /p-wrs-list: Part of the run history could not be read/], (d) => [typeof d.runsPage.unreachable === "string", d.runsPage.mirror === "off", d.runsWindow.partial]],
     // A run's page: the record this host does not hold, behind a mirror that did not answer.
     ["run", "id=gh-far", "viewer", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-outcome: The fleet's run mirror could not be read/, /p-progress: .*The run's progress could not be read/], (d) => [typeof d.run.unreadable, Boolean(d.progress.unreachable)]],
     // The transcript's state.
@@ -191,8 +191,10 @@ test("the words of a failed read and the sentences that are never the pill's are
     "\\b[Tt]his run's request could not be read\\b",
     "The queue was not read\\. Nothing was queued: try again\\.",
     "\\bunreadable, line \\d+\\b|\\b[\\w-]+: steps unreadable\\b",
+    "The question groups could not be read on this load\\b",
+    "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
   ]);
-  assert.equal(NOT_THE_PILLS.length, 21);
+  assert.equal(NOT_THE_PILLS.length, 23);
   for (const [sentence, why] of NOT_THE_PILLS) assert.ok(sentence.global && typeof why === "string" && why.length > 20, `${sentence.source}: every entry says why`);
   // Each phrase is seen where a page says it, and a sentence on the second list is not.
   assert.equal(saysUnread("Held jobs 2 cron schedules; held jobs unreadable"), true);
