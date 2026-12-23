@@ -114,7 +114,7 @@ def projectsettings_page():
     record = (stats([("Agreed", "8 of 9", "you chose what it would have"), ("Came to you", "7", "outside the mandate, split or too little context"), ("Councils", "16", "30 days, $0.87")]) + note("Agreed counts this council&#39;s settings only; the others count 30 days.") +
               '<p>The miss: <a class="link" href="#">api#122</a>. It would have kept the v1 client; you dropped it. One it settled itself says what it chose, and how you said no: you stopped its run.</p>')
     floor_ = """<ul class="ny__list"><li>Security: secrets, credentials, permissions, network reach.</li><li>Money over an automation&#39;s declared cap, and a gate pi-dispatch cannot enforce.</li>
-    <li>A request with no named choices, or one a member flags.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>"""
+    <li>A request with no named choices, or one a member flags.</li><li>What a person answered on the task before, and how a task ends.</li><li>Merging, which is never a gate.</li></ul><p>The floor is code: no page, file or tool puts one of these in a mandate, the Assistant included.</p>"""
     knows = nexts([("folder", "About api", "AGENTS.md and README.md at each run&#39;s base, 14 standing answers, and 23 earlier decisions by a person"),
                    ("eye", "About you", "your decision notes above, and what you chose on similar requests")])
     seg = lambda label, opts: f'<div class="seg" role="radiogroup" aria-label="{label}">' + "".join(
