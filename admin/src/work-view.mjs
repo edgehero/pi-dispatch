@@ -11,6 +11,7 @@ import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_JOB_CAUSES, TASK_ENDS, followUpNumbers, taskEndFacts, taskRounds } from "@edgehero/pi-dispatch/follow-up";
@@ -129,8 +130,8 @@ export function workRounds(record) {
 const roundsSaid = (rounds) => (Array.isArray(rounds) ? rounds : []).slice(-FOLLOW_UPS_KEPT).filter((r) => r !== null && typeof r === "object").map((r) => ({ cause: word(r.cause, FOLLOW_UP_JOB_CAUSES), n: int(r.n), at: int(r.at), runId: RUN_ID_RE.test(r.runId ?? "") ? r.runId : null, micros: int(r.micros), ...(TASK_ENDS.includes(r.end) && { end: r.end }) }));
 /** How a person said the task ends, rebuilt from its closed words, or nothing. */
 const endSaid = (end) => (end === null || typeof end !== "object" || !TASK_ENDS.includes(end.choice) ? {} : { end: { choice: end.choice, at: int(end.at), ...(end.sent === true && { sent: true }), ...(end.done === true && { done: true }), ...(int(end.refused) !== null && { refused: end.refused }) } });
-/** What stands beside the state only where there is something to say: what one task may cost, how many went, that no more may, since when one more is asked for, and how a person said the task ends. */
-const followUpExtras = (f) => ({ ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }), ...endSaid(f.end) });
+/** What stands beside the state only where there is something to say: the machine it waits for or that never ran it (issue #1321), what one task may cost, how many went, that no more may, since when one more is asked for, and how a person said the task ends. */
+const followUpExtras = (f) => ({ ...(WORKER_NAME_RE.test(f.machine ?? "") && { machine: f.machine }), ...(int(f.limit) !== null && { limit: f.limit }), ...(int(f.ran) !== null && { ran: f.ran }), ...(f.full === true && { full: true }), ...(int(f.asked) !== null && { asked: f.asked }), ...endSaid(f.end) });
 /** The shown form held to its own shape, for a copy handed on (an agent's). */
 function followUpsSaid(f) {
   if (f === null || typeof f !== "object") return null;

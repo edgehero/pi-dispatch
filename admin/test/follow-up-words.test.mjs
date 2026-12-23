@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FOLLOW_UP_HELD, FOLLOW_UP_STOPS, FOLLOW_UP_UNABLE, followUpDeliveryId } from "@edgehero/pi-dispatch/follow-up";
 import { forgeDeliveryJobId } from "@edgehero/pi-dispatch/job-id";
-import { activeFollowUpOf, followUpDoingText, followUpFactText, followUpProblemText, followUpTryText, followUpWaitText, followUpWhyText, isFollowUpJobId } from "../src/follow-up-words.mjs";
+import { activeFollowUpOf, followUpDoingText, followUpFactText, followUpMachineText, followUpProblemText, followUpStoppedText, followUpTryText, followUpWaitText, followUpWhyText, followUpWhyYouText, isFollowUpJobId } from "../src/follow-up-words.mjs";
 
 // Issue #1357: the board's words for a follow-up (#1309 part 3), from closed words and numbers alone.
 
@@ -26,6 +26,14 @@ test("each reason a follow-up waits, stops or cannot go has its own sentence, fo
   const what = { cause: "checks", checks: 2, pr: null };
   const waits = FOLLOW_UP_HELD.map((why) => followUpWaitText(what, why));
   assert.match(followUpWaitText(what, "machine-away"), /once the machine it was placed on runs again/, "issue #1321");
+  const away = { word: "held", why: "machine-away", cause: "checks", try: 1, of: 3, machine: "mini2" };
+  assert.equal(followUpWaitText(what, away.why, followUpMachineText(away)), "Goes back to pi for 2 failed checks, once mini2 runs again", "by its name where the look said it");
+  assert.equal(followUpMachineText({ ...away, why: "in-flight" }), null);
+  // Given up after an hour without it: never said as a failure that came back, for it was never sent.
+  const lost = { word: "stopped", why: "follow-up-repeat", cause: "checks", try: 2, of: 3, machine: "mini2" };
+  assert.equal(followUpStoppedText(lost, { pr: "PR #167" }), "Stopped: its last round was placed on mini2, which did not come back, and never ran.");
+  assert.equal(followUpWhyYouText(lost), "its machine did not run for an hour: a round goes to another one only if a person asks");
+  assert.match(followUpStoppedText({ ...lost, machine: undefined }, { pr: "PR #167" }), /failed the same checks again/);
   for (const text of waits) assert.match(text, /^Goes back to pi for 2 failed checks(?:, (?:once [a-zA-Z ]+|in a few minutes))?$/);
   assert.equal(new Set(waits).size, 8, "seven say until when; what the next look decides has no more to say");
   assert.equal(followUpWaitText(what, "in-flight", "once a machine is free"), "Goes back to pi for 2 failed checks, once a machine is free");

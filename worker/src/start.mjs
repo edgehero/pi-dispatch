@@ -242,7 +242,7 @@ import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
-import { makeOwnPlacement, taskQueueOf } from "./job-placement.mjs";
+import { makeDriveQueues, makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makeFolderTaskRuntime } from "./folder-task-runtime.mjs";
 import { makeFolderTaskTaker } from "./folder-task-taker.mjs";
@@ -2245,7 +2245,7 @@ export async function startWorker(
 	// Issue #1321: where a job this worker starts by itself goes (job-placement.mjs), and whether a queue it may go on is paused: the
 	// shared queue's pause holds every such start, and a machine's own holds what is placed on it.
 	const ownPlacement = makeOwnPlacement({ readFleet: () => readLiveHosts(redis, { now, prune: false }), now });
-	const ownQueuePaused = async (queue) => (await runtimeQueue.isPaused()) === true || (queue !== undefined && (await queueNamed(queue).isPaused()) === true);
+	const ownQueuePaused = makeOwnQueuePaused({ shared: runtimeQueue, queueNamed });
 	const enqueueRecovery = makeRecoveryEnqueuerFn({ redis, queues: recoveryQueues, hostQueueName, now, log });
 	// Issue #686 part 3, review round 1 (#714): on the openshell-bind venue a lost attempt's job dir is a sandbox's bind,
 	// and that sandbox may still be writing it, so the salvage first has the venue end it and confirm it gone. Resolved at
@@ -3044,8 +3044,9 @@ export async function startWorker(
 	// The issues being worked: a queued or running job for one on any queue of the deployment (a label's job may be on a machine's
 	// own, issue #1321), and an open question parked on one (its run ended and waits for a person). Drive never starts what is
 	// already being worked.
+	const driveQueues = makeDriveQueues({ every: everyJobQueue, before: () => (cronQueue === runtimeQueue ? [runtimeQueue] : [runtimeQueue, cronQueue]), runs: () => entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers).map((t) => t.run) });
 	const busyRefs = async () => {
-		const queues = await everyJobQueue();
+		const queues = await driveQueues();
 		const lists = await Promise.all(queues.flatMap((q) => [q.getJobs(["active", "waiting", "prioritized", "paused"], 0, 999), q.getJobs(["delayed"], 0, 999)]));
 		const busy = new Set(lists.flat().map((job) => jobIssueRefOf(job?.data)).filter(Boolean));
 		const open = await questionStore.openIds(200);

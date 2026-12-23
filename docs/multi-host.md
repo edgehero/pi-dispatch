@@ -715,7 +715,8 @@ person on the host uses ([settings per host](console.md#settings-per-host)):
 - one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart. Its
   labels (`hostLabels`, [which machine runs it](triggers.md#which-machine-runs-it)) and its description
   (`hostDescription`, one line of at most 80 characters, such as where the machine stands) are two of these: read on its next
-  beat, and a person's alone. A description shows on the machine's page and nowhere an agent reads.
+  beat, and a person's alone. A description shows on the machine's page and nowhere an agent reads. One written into the file by
+  hand that is too long, or not one plain line, is left out and doctor says why; no job is refused for it.
 
 Not every key travels. Each `.env.example` key is classed once (`INT-ENV-REGISTRY` in the specs): a key may be changed
 on any host, or only on the console's own host (a key that names a path, a script, a program or the job image the host

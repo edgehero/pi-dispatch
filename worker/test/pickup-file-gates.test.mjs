@@ -498,7 +498,7 @@ const FILE_READERS = {
 	declaredLocks: { not: "the lock names the boot sweep clears this host's own claims of (issue #1394), before any job" },
 	createSandboxPreparerFn: { not: "a sandbox's preparation, a queue of its own" },
 	makeWatchClosePolicy: { not: "a watch issue's quiet close, long after its run" },
-	parseTriggersDocument: { count: 5, not: "the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
+	parseTriggersDocument: { count: 6, not: "whether any trigger asks something of a machine, for the queues the roadmap's drive reads (#1321), the question capture switch, after a run, a resident's folder check before it starts, the skills folders a Skills page asks of (#1355), the standing answers a council's members read (#1240), and the follow-ups (issue #1309), whose look and pickup ask whether the trigger still sends them: a job the worker queued by itself, which an edit may end, and no trigger queues as its job in line" },
 	parseTriggers: { not: "whether to start the approval sweep at boot" },
 	makeNewTaskTaker: { not: "a person's new task (issue #1358), whose trigger is held to the digest they confirmed before its job is queued; that job is a trigger's in line like any other, and meets every gate above" },
 	makeTaskDraftRuntime: { not: "pi's draft of a task (issue #1358), which is offered the repository's automations by name and starts none; no trigger queues it as its job in line" },

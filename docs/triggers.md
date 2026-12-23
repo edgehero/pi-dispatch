@@ -1371,6 +1371,7 @@ What happens to a job:
 - Where every live machine can, it goes on the shared queue, as a trigger without these fields does.
 - Where none can, or a machine without the label takes it from the shared queue, it is refused before it spends anything:
   `host-requirement-unmet` for a label, `backend-unblessed` for a venue ([reasons](reasons.md)). It is not tried again.
+  One machine must have all of it: a secret on one and the label on another is none, and doctor says so.
 - A schedule and a local command run on a machine of their own, so a label only checks that machine.
 
 `pi-dispatch doctor` warns of each trigger no live machine can run, and the automation's History tab says which machines can.
@@ -1381,8 +1382,13 @@ The jobs a worker starts by itself follow the same rule: a [follow-up](follow-up
 machine is chosen once. If it is gone by the time the job should run, the job waits for it and its page says so. It is never
 sent to a second machine, which could run and pay for it twice. When a machine is gone for good:
 
-- A follow-up that waits on it holds back the next one. Cancel its waiting job on the run's page. The task then asks how it
-  should end, and a round you ask for there goes to a machine that runs.
+- A follow-up whose job waits in that machine's queue holds back the next one, for as long as it is there. Cancel that job on the
+  run's page. The task then asks how it should end, and a round you ask for there goes to a machine that runs.
+- A follow-up with no job there yet, because the worker that placed it stopped in between, is given up after an hour. The task then
+  asks the same by itself. If that machine comes back later, it does not run the old one beside yours.
+- The task's card names the machine, and `pi-dispatch doctor` says how many follow-ups wait for it.
+- A roadmap drive's start waits, and the next item in Now goes ahead of it. Take the item out of Now and put it back, and it is
+  placed anew.
 - A review that waits on it ends without a verdict after six hours. The next run of the task asks for another.
 
 ## Thinking level

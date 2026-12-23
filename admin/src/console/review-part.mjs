@@ -98,7 +98,7 @@ export function foundBody(read, v, operator) {
 export function rejectionWent(followUps) {
   const f = followUps ?? null;
   if (f === null || f.cause !== "review") return null;
-  if (f.word === "stopped" && f.why === "follow-up-repeat") return { word: "twice" };
+  if (f.word === "stopped" && f.why === "follow-up-repeat" && typeof f.machine !== "string") return { word: "twice" };
   if (f.word === "held" || f.word === "stopped") return { word: f.word === "held" ? "back" : "stopped", try: f.try, of: f.of, why: f.why };
   return null;
 }

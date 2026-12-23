@@ -1,9 +1,13 @@
 // Issue #1321: what `pi-dispatch doctor` says about the triggers that ask something of a machine (REQ-MACHINE-LABELS), a venue
-// (`run.backend`) or a label (`run.requires`), from plain facts: what each asks, and the live registry rows doctor read. Pure.
+// (`run.backend`) or a label (`run.requires`), from plain facts: what each asks, and the live registry rows doctor read; and about the
+// follow-ups that wait for a machine that is gone, off the work records' facts (`readMachineWaits`). The checks are pure.
 
 import { hostAgainstNeeds, hostsForNeeds, hostsPlacedOn, jobNeeds } from "./capabilities.mjs";
 
-const NEED_WORDS = { b: "the venue", l: "the label" };
+import { FORGE_KINDS } from "./forges.mjs";
+import { parseWorkDueMember, workDueKey, workFactsKey } from "./work-record.mjs";
+
+const NEED_WORDS = { b: "the venue", l: "the label", s: "the secret profile", w: "the wait profile" };
 const LABEL_FIX = "give a host the label (its own settings, `hostLabels`; an `arch:` label is its default venue's own and is never set by hand), or change run.requires";
 const VENUE_FIX = "add the venue to PI_BACKENDS on a host that runs it, or change run.backend";
 const worded = (needs) => needs.map((need) => `${NEED_WORDS[need.slice(0, 1)] ?? "a need"} ${need.slice(2)}`).join(" and ");
@@ -26,7 +30,19 @@ export function machineNeedChecks({ asks = [], hosts = [], whole = true, selfNam
 		const alone = rows.length === 1 && rows[0].name === selfName;
 		const needs = jobNeeds({ ...(alone ? {} : { backend: ask.backend }), requires: ask.requires });
 		const found = hostsForNeeds({ hosts: rows, needs });
-		if (needs.length === 0 || !found.nobody) continue;
+		if (needs.length === 0) continue;
+		if (!found.nobody) {
+			// A host has the venue and the labels, but its secret or wait profile is on another one. A profile no host has is its own line's.
+			const profiles = ask.own === null ? (ask.needs ?? []).filter((need) => /^[sw]:/.test(need)) : [];
+			if (!profiles.every((need) => hostsForNeeds({ hosts: rows, needs: [need] }).serving.length > 0) || !hostsForNeeds({ hosts: rows, needs: [...needs, ...profiles] }).nobody) continue;
+			checks.push({
+				ok: false,
+				warn: true,
+				label: `no live host can run ${ask.label}: it asks for ${worded([...needs, ...profiles])}, and none of ${found.live.join(", ")} has them all, so its jobs are refused before they spend anything`,
+				fix: `give one host all of them: the profile where the ${needs.some((need) => need.startsWith("l:")) ? "label" : "venue"} is, or the other way round. A host that was switched off counts as none`,
+			});
+			continue;
+		}
 		const lacks = rows.filter((h) => found.live.includes(h.name)).map((h) => hostAgainstNeeds(h, needs).lacks);
 		const reasons = [...new Set(lacks.map((missing) => (missing.some((need) => need.startsWith("b:")) ? "backend-unblessed" : "host-requirement-unmet")))].sort();
 		// What no live host has is what to give one. Where each has a part, one host must come to have both.
@@ -40,6 +56,36 @@ export function machineNeedChecks({ asks = [], hosts = [], whole = true, selfNam
 		});
 	}
 	return checks;
+}
+
+/** The most items one forge has looks due for, which is every one a follow-up of can still wait (`makeWorkLook`'s own bound). */
+const DUE_READ_MAX = 500;
+/**
+ * How many follow-ups wait for each machine, by its name: the items with a look due whose card says `machine-away`. `bound(promise)`
+ * bounds each command; a read that fails is the caller's to take as no answer.
+ */
+export async function readMachineWaits(client, { bound = (p) => p } = {}) {
+	const due = await Promise.all(FORGE_KINDS.map((kind) => bound(client.zrange(workDueKey(kind), 0, DUE_READ_MAX - 1))));
+	const items = due.flat().map((member) => parseWorkDueMember(member)?.item).filter((item) => typeof item === "string");
+	const facts = items.length === 0 ? [] : await bound(client.mget(...items.map((item) => workFactsKey(item))));
+	const waits = {};
+	for (const text of facts) {
+		let f = null;
+		try { f = JSON.parse(text)?.followUp ?? null; } catch {}
+		if (f?.word === "held" && f.why === "machine-away" && typeof f.machine === "string") Object.defineProperty(waits, f.machine, { value: (Object.hasOwn(waits, f.machine) ? waits[f.machine] : 0) + 1, enumerable: true, writable: true, configurable: true });
+	}
+	return waits;
+}
+
+/** One WARNING for each machine that follow-ups wait for and that is not live. Nothing for a registry read in part. */
+export function machineWaitChecks({ waits = null, hosts = [], whole = true } = {}) {
+	if (!whole || waits === null) return [];
+	return Object.keys(waits).filter((name) => !hosts.some((h) => h.name === name)).sort().map((name) => ({
+		ok: false,
+		warn: true,
+		label: `${waits[name]} ${waits[name] === 1 ? "follow-up waits" : "follow-ups wait"} for ${name}, which is not running, and ${waits[name] === 1 ? "goes" : "go"} to no other machine`,
+		fix: `start the worker of ${name}. If it is gone for good, cancel the jobs that wait for it on their run pages; a follow-up with no job there yet is given up after an hour, and its task then asks a person`,
+	}));
 }
 
 /**

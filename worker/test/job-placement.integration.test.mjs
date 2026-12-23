@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { parseConnection } from "../src/connection.mjs";
 import { makeFollowUpAsks } from "../src/follow-up-asks.mjs";
-import { makeOwnPlacement, placeJob, taskQueueOf } from "../src/job-placement.mjs";
+import { makeDriveQueues, makeOwnPlacement, makeOwnQueuePaused, placeJob, taskQueueOf } from "../src/job-placement.mjs";
 import { makeMergeGate } from "../src/merge-gate.mjs";
 import { makeMergeGateStore, placedKey } from "../src/merge-gate-store.mjs";
 import { makeMergeReview, makeReviewStart, reviewJobIdOf } from "../src/merge-review.mjs";
@@ -12,7 +12,8 @@ import { stageReviewKey } from "../src/review-stage.mjs";
 import { driveRealKey } from "../src/roadmap-drive.mjs";
 import { driveClaimsKey, makeDriveStarter } from "../src/roadmap-drive-start.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
-import { makeWorkStore } from "../src/work-record.mjs";
+import { makeWorkStore, workFactsOf } from "../src/work-record.mjs";
+import { lastFollowUpEnded } from "../src/follow-up.mjs";
 import { ITEM, MIN, redWorld } from "./helpers/follow-up-world.mjs";
 
 // Issue #1321 (REQ-MACHINE-LABELS): the jobs a worker starts by itself go to a machine that can run them, over a real Valkey and real
@@ -182,6 +183,65 @@ test("a waiting follow-up of a machine that is gone for good: a person cancels i
 	assert.notEqual(second.jobId, first.jobId);
 });
 
+test("a claim whose job no queue ever got is given up after an hour without its machine: the task asks a person, and that machine never runs it beside what they chose", { skip }, async (t) => {
+	const f = await followUps(t);
+	await f.look(f.engine({ enqueue: dies("before") }));
+	const [first] = await f.sent();
+	f.hosts = GONE;
+	for (let i = 0; i < 12; i += 1) await f.look();
+	assert.equal(await f.state(), "held machine-away", "55 minutes after it was first missed");
+	assert.equal(workFactsOf(await f.record()).followUp.machine, "mini2", "the board and doctor read the lane facts");
+	assert.equal(lastFollowUpEnded(await f.record()), false);
+	await f.look();
+	assert.equal(lastFollowUpEnded(await f.record()), true, "nothing waits in line any more");
+	assert.equal(await f.state(), "stopped follow-up-repeat");
+	assert.deepEqual([(await f.record()).followUps.state.machine, (await f.sent())[0].gone, await f.jobs()], ["mini2", true, []]);
+	await f.look();
+	assert.equal((await f.record()).followUps.state.machine, "mini2", "said as long as the stop holds");
+	const { pr } = await f.record();
+	assert.equal((await makeFollowUpAsks({ store: f.store, now: () => f.w.at }).end({ item: ITEM, choice: "last", pullRequest: pr.number, head: pr.head })).ok, true);
+	// The machine is back, and with it a worker that had only been asleep between the claim and the add.
+	f.hosts = FLEET;
+	await f.look();
+	const [, second] = await f.sent();
+	assert.notEqual(second.jobId, first.jobId);
+	const job = await f.queueNamed(second.queue).getJob(second.jobId);
+	assert.deepEqual(await f.engine().checkPickup(job.data, { jobId: first.jobId }), { refused: "follow-up-stale" });
+	assert.deepEqual(await f.engine().checkPickup(job.data, { jobId: second.jobId }), { ok: true });
+});
+
+test("a given up claim's job is refused at its pickup before anyone chose anything, and a job that is really in the machine's queue is never given up", { skip }, async (t) => {
+	const f = await followUps(t);
+	await f.look(f.engine({ enqueue: dies("before") }));
+	const [claim] = await f.sent();
+	f.hosts = GONE;
+	for (let i = 0; i < 13; i += 1) await f.look();
+	assert.equal(await f.state(), "stopped follow-up-repeat");
+	assert.deepEqual(await f.engine().checkPickup({ kind: "forgejo", repo: "acme/web", target: { type: "issue", number: 12 }, flow: "fix", trigger: { matched: (await f.record()).followUps.made.matched } }, { jobId: claim.jobId }), { refused: "follow-up-stale" });
+	assert.equal((await f.sent())[0].unrun, undefined, "it gives no round back, so nothing sends the failure again by itself");
+	// The worker died after the add and before the claim's mark: the job is there.
+	const g = await followUps(t);
+	await g.look(g.engine({ enqueue: dies("after", g.seams.enqueue) }));
+	g.hosts = GONE;
+	for (let i = 0; i < 30; i += 1) await g.look();
+	assert.equal(await g.state(), "held machine-away");
+	const [there] = await g.sent();
+	assert.deepEqual([there.gone, await g.jobs()], [undefined, [["pi-jobs@mini2", there.jobId]]]);
+	// And a registry that was not read whole says of no machine that it is gone, however long.
+	const h = await followUps(t);
+	await h.look(h.engine({ enqueue: dies("before") }));
+	for (let i = 0; i < 30; i += 1) await h.look(h.engine({ enqueue: dies("before"), placement: makeOwnPlacement({ readFleet: async () => ({ hosts: GONE, incomplete: "1 host row not read" }) }) }));
+	assert.equal((await h.sent())[0].gone, undefined);
+	// Nor at the hour itself, where it read whole until then: the claim is tried again and stays.
+	const i = await followUps(t);
+	await i.look(i.engine({ enqueue: dies("before") }));
+	i.hosts = GONE;
+	for (let n = 0; n < 12; n += 1) await i.look();
+	assert.equal(await i.state(), "held machine-away");
+	await i.look(i.engine({ enqueue: dies("before"), placement: makeOwnPlacement({ readFleet: async () => ({ hosts: GONE, incomplete: "1 host row not read" }) }) }));
+	assert.equal((await i.sent())[0].gone, undefined);
+});
+
 test("a machine's own queue that is paused holds a follow-up before its claim, and one that asks nothing of a machine is claimed and queued as before", { skip }, async (t) => {
 	const f = await followUps(t);
 	f.paused.add("pi-jobs@mini2");
@@ -241,13 +301,36 @@ test("drive waits for a machine that is gone and for one whose queue is paused, 
 	assert.deepEqual([await f.jobs(), f.notes], [[], []]);
 	f.hosts = FLEET;
 	f.paused.add("pi-jobs@mini2");
-	assert.equal(await f.start(), "paused");
+	assert.equal(await f.start(), "machine-paused", "this item alone waits");
+	f.paused.add("pi-jobs");
+	assert.equal(await f.start(), "paused", "the kill switch holds every one");
+	let asked = 0;
+	assert.equal(await f.start(f.starter({ queuePaused: async () => (asked += 1) > 1 })), "paused", "one that came while the item was read too");
 	f.paused.clear();
 	assert.equal(await f.start(), "started");
 	assert.equal((await f.jobs()).length, 1);
 	const plain = await drive(t, { run: {} });
 	assert.equal(await plain.start(plain.starter({ placement: makeOwnPlacement({ readFleet: async () => assert.fail("the fleet is not read") }) })), "started");
 	assert.deepEqual([Object.keys(await plain.claim()), (await plain.jobs()).map(([queue]) => queue)], [["d", "q"], ["pi-jobs"]]);
+});
+
+test("a machine's own paused queue holds what is placed on it alone, and the shared queue's pause every start", { skip }, async (t) => {
+	const f = await fleetOf(t);
+	const paused = makeOwnQueuePaused({ shared: f.queueNamed(), queueNamed: f.queueNamed });
+	assert.deepEqual([await paused(), await paused("pi-jobs@mini2")], [false, false]);
+	await f.queueNamed("pi-jobs@mini2").pause();
+	assert.deepEqual([await paused(), await paused("pi-jobs@mini1"), await paused("pi-jobs@mini2")], [false, false, true]);
+	await f.queueNamed("pi-jobs@mini2").resume();
+	await f.queueNamed().pause();
+	assert.deepEqual([await paused(), await paused("pi-jobs@mini1")], [true, true]);
+});
+
+test("host queues that cannot be listed stop drive only where a trigger asks something of a machine", async () => {
+	const many = async () => { throw Object.assign(new Error("65 names"), { code: "queues-unread" }); };
+	const queues = (runs, every = many) => makeDriveQueues({ every, before: () => ["shared", "own"], runs: () => runs })();
+	assert.deepEqual(await queues([{ flow: "fix" }, {}]), ["shared", "own"], "as before machines had labels");
+	assert.deepEqual(await queues([{ flow: "fix" }], async () => ["every"]), ["every"]);
+	for (const run of [{ requires: ["gpu"] }, { backend: "podman" }, { secretsProfile: "prod", secrets: { A: "b" } }]) await assert.rejects(queues([{ flow: "fix" }, run]), /65 names/);
 });
 
 // ── A review ──────────────────────────────────────────────────────────────────────────────────────────────────────────

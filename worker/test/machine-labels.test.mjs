@@ -11,7 +11,7 @@ import { enqueueForgeJob, enqueueLocalJob } from "../src/queue.mjs";
 import { recoveryDataOf } from "../src/recovery-queue.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "../src/roadmap-drive-start.mjs";
 import { buildRecord, lacksOfRecord, needsOfRecord } from "../src/run-history.mjs";
-import { KNOWN_KEYS, OPERATOR_ONLY_KEYS, readOverlay, writeOverlay } from "../src/runtime-settings.mjs";
+import { KNOWN_KEYS, OPERATOR_ONLY_KEYS, readOverlay, readOverlayDocument, writeOverlay } from "../src/runtime-settings.mjs";
 import { cronForgeRunData, loadSchedules } from "../src/schedules.mjs";
 import { HOST_LIMITS } from "../src/setup-contract.mjs";
 import { AUTHORED_NARROWING_FIELDS, LOCK_EXEMPT_FIELDS, makeFindRequires } from "../src/triggers-file.mjs";
@@ -320,7 +320,19 @@ test("both are a person's keys: the settings file holds them, and no key list a 
 	}
 	const read = (value) => readOverlay("/s.json", { fs: { readFileSync: () => JSON.stringify(value) } });
 	assert.deepEqual(read({ hostLabels: ["gpu"], hostDescription: "Under the stairs" }).overlay, { hostLabels: ["gpu"], hostDescription: "Under the stairs" });
-	for (const bad of [{ hostLabels: ["GPU"] }, { hostLabels: "gpu" }, { hostDescription: "a\nb" }]) assert.equal(typeof read(bad).invalid, "string", JSON.stringify(bad));
-	assert.equal(read({ hostDescription: "secret\nplace" }).invalid.includes("secret"), false, "the refusal names the rule, never the text");
+	for (const bad of [{ hostLabels: ["GPU"] }, { hostLabels: "gpu" }]) assert.equal(typeof read(bad).invalid, "string", JSON.stringify(bad));
+	// A description decides nothing about a job, so a bad one typed into the file is left out and refuses none of them; a write of one is refused.
+	const long = "x".repeat(81);
+	assert.deepEqual(read({ hostDescription: long, hostLabels: ["gpu"] }).overlay, { hostLabels: ["gpu"] });
+	const events = [];
+	const kept = readOverlayDocument("/s.json", { fs: { readFileSync: () => JSON.stringify({ hostDescription: "secret\nplace", maxTurns: 5 }) }, log: (event, fields) => events.push([event, JSON.stringify(fields).includes("secret")]) });
+	assert.deepEqual(events, [["settings_host_description_ignored", false]], "the line names the rule, never the text");
+	const writes = [];
+	const fs = { mkdirSync() {}, writeFileSync: (_, text) => writes.push(JSON.parse(text)), renameSync() {}, unlinkSync() {}, rmSync() {} };
+	assert.ok(writeOverlay("/s.json", { hostDescription: long }, { fs }).invalid);
+	assert.deepEqual(writes, []);
+	writeOverlay("/s.json", { maxTurns: 6 }, { fs, carry: kept.carry });
+	writeOverlay("/s.json", { maxTurns: 5, hostDescription: "Under the stairs" }, { fs, carry: kept.carry });
+	assert.deepEqual(writes, [{ hostDescription: "secret\nplace", maxTurns: 6 }, { hostDescription: "Under the stairs", maxTurns: 5 }], "kept by a write of another key, and replaced by a good one");
 	assert.ok(writeOverlay("/s.json", { hostLabels: ["arch:arm64"] }, { fs: { mkdirSync() {}, writeFileSync() { throw new Error("written"); }, renameSync() {} } }).invalid);
 });

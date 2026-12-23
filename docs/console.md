@@ -1674,7 +1674,8 @@ what is so now:
 - **In line**: what it waits for, in the words Home uses, with when that ends where it is known. A dated task and one
   held on a check offer **Start now** ([what it skips](#starting-a-held-job-now)); a wait only a person can clear links
   the page that clears it. A red pull request that goes back to pi is here too, with what for and what it waits for: "Goes
-  back to pi for 2 failed checks on PR #167, once its other checks end".
+  back to pi for 2 failed checks on PR #167, once its other checks end", or "once mini2 runs again" where the machine it was placed
+  on is gone ([which machine runs it](triggers.md#which-machine-runs-it)).
 - **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
   [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
   its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
@@ -1684,7 +1685,7 @@ what is so now:
   needs first, and the rest in the open task. A task whose last run could not start for
   [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
   left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
-  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, someone else's push, what
+  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, its machine gone for an hour, someone else's push, what
   its trigger may spend, a person who stopped them, or follow-ups in shadow. The same review findings twice say so ("Stopped: the
   reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose rounds ended leads to its page with
   **Choose how it ends** ([below](#how-a-task-ends)); one that someone else pushed to has **Stop following**. Where pi asks about a task and its checks failed or it no

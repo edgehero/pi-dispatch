@@ -30,7 +30,9 @@ export const DRIVE_JOURNAL_MAX = 200;
 export const DRIVE_COMPARED_MAX = 50;
 /** The shadow record a person reads before real starts: of the last ten compared starts, nine matched. */
 export const DRIVE_BAR = Object.freeze({ compared: 10, same: 9 });
-export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "waits-for-blockers", "no-trigger", "queue-unread"]);
+export const DRIVE_REASONS = Object.freeze(["next-in-now", "now-empty", "now-full", "nothing-to-start", "not-placed-by-a-person", "waits-for-blockers", "waits-for-machine", "no-trigger", "queue-unread"]);
+/** What the starter says of one item whose own machine holds it up (issue #1321): it is gone, or its queue is paused. The next of Now goes. */
+export const DRIVE_MACHINE_WAITS = Object.freeze(["machine-away", "machine-paused"]);
 export const driveKeys = (p) => ({ journal: `roadmap:${p}:drive`, compared: `roadmap:${p}:drive:compared` });
 
 /** The label triggers of `triggers` (a parsed file) that opt in to `project`'s drive: `[{ index, trigger }]`. */
@@ -146,7 +148,7 @@ export function openBlockers(ref, { facts, needs = new Map() }) {
  * (roadmap-store.mjs `personsNow`; null counts every item, as a roadmap kept before edits was), `needs` what `blockersOf`
  * reads (issue #1310): an item with an open blocker waits and is passed over, and where every one waits, `waits` names the first;
  * one whose blockers the read could not judge is drive's with `check`, which the starter reads one by one before its claim.
- * `skip` the items the starter just found blocked, passed over as waiting.
+ * `skip` the items the starter just found blocked, passed over as waiting, or one of `DRIVE_MACHINE_WAITS`.
  */
 export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = null, servedMembers = new Set(), persons = null, needs = new Map(), skip = new Map() }) {
 	const now = Array.isArray(roadmap?.lanes?.now) ? roadmap.lanes.now : [];
@@ -167,6 +169,10 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 			continue;
 		}
 		// It waits until every issue it needs is closed, and the next one in Now that needs nothing open goes first.
+		if (DRIVE_MACHINE_WAITS.includes(skip.get(ref))) {
+			waits ??= { ref, on: [], machine: true };
+			continue;
+		}
 		const blockers = skip.has(ref) ? { open: skip.get(ref), closed: [], unknown: [], many: false } : blockersOf(ref, { facts, needs });
 		if (skip.has(ref) || blockers.open.length > 0 || blockers.many) {
 			waits ??= { ref, on: [...blockers.open, ...blockers.unknown, ...blockers.closed].slice(0, 8) };
@@ -174,6 +180,7 @@ export function driveCandidate({ roadmap, facts, busy = new Set(), nowLimit = nu
 		}
 		return { would: ref, reason: "next-in-now", ...(blockers.unknown.length > 0 && { check: blockers.unknown }) };
 	}
+	if (waits?.machine === true) return { would: null, reason: "waits-for-machine", waits: { ref: waits.ref, on: [] } };
 	if (waits !== null) return { would: null, reason: "waits-for-blockers", waits };
 	return { would: null, reason: notAPersons ? "not-placed-by-a-person" : "nothing-to-start" };
 }

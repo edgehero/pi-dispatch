@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { runDoctor } from "./helpers/doctor.mjs";
-import { machineNeedChecks, venueServedElsewhere } from "../src/machine-needs-doctor.mjs";
+import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "../src/machine-needs-doctor.mjs";
 import { jobNeeds } from "../src/capabilities.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -35,6 +35,35 @@ test("a trigger no live host can run is one warning that names the need, the hos
 	const [split] = machineNeedChecks({ hosts: [row("a", "b:podman"), row("b", "b:local,l:gpu")], asks: [ask("x", { backend: "podman", requires: ["gpu"] })] });
 	assert.match(split.label, /\(backend-unblessed or host-requirement-unmet\)$/);
 	assert.match(split.fix, /^add the venue to PI_BACKENDS .*; or give a host the label .* on that trigger, so that one host has them all\./);
+});
+
+test("a secret on one host and the label on another is one warning, and a profile no host has is its own line's", () => {
+	const run = { requires: ["gpu"], secretsProfile: "prod", secrets: { A: "ref" } };
+	const [split, ...more] = machineNeedChecks({ hosts: [row("a", "b:local,s:prod"), row("b", "b:local,l:gpu")], asks: [ask('"Bench"', run)] });
+	assert.deepEqual(more, []);
+	assert.equal(split.warn, true);
+	assert.equal(split.label, 'no live host can run "Bench": it asks for the label gpu and the secret profile prod, and none of a, b has them all, so its jobs are refused before they spend anything');
+	assert.match(split.fix, /^give one host all of them/);
+	const said = (hosts, more = {}) => machineNeedChecks({ hosts, asks: [ask("x", run, more)] }).length;
+	assert.equal(said([row("a", "b:local,s:prod,l:gpu"), row("b", "b:local")]), 0, "one has both");
+	assert.equal(said([row("a", "b:local"), row("b", "b:local,l:gpu")]), 0, "no host has the profile");
+	assert.equal(said([row("a", "b:local,s:prod"), row("b", "b:local,l:gpu")], { own: "b" }), 0, "a schedule's own host is judged by its own lines");
+});
+
+test("the follow-ups that wait for a machine that is gone are counted off the items whose looks are due, one warning a machine", async () => {
+	const fact = (followUp) => JSON.stringify({ followUp });
+	const away = (machine) => fact({ word: "held", why: "machine-away", cause: "checks", try: 1, of: 3, machine });
+	const facts = { "work:f:github:acme/web#1": away("mini2"), "work:f:github:acme/web#2": away("mini2"), "work:f:forgejo:acme/web#3": away("mini3"), "work:f:github:acme/web#4": fact({ word: "held", why: "busy", machine: "mini4" }), "work:f:github:acme/web#5": "{" };
+	const due = { "work:due:github": ["web github:acme/web#1", "- github:acme/web#2", "web github:acme/web#4", "web github:acme/web#5", "web github:acme/web#6"], "work:due:forgejo": ["- forgejo:acme/web#3"] };
+	const client = { zrange: async (key) => due[key] ?? [], mget: async (...keys) => keys.map((key) => facts[key] ?? null) };
+	const waits = await readMachineWaits(client);
+	assert.deepEqual(waits, { mini2: 2, mini3: 1 });
+	assert.deepEqual(await readMachineWaits({ zrange: async () => [], mget: async () => assert.fail("nothing to read") }), {});
+	const checks = machineWaitChecks({ waits, hosts: [row("mini3", "")] });
+	assert.deepEqual(checks.map((c) => [c.warn, c.label]), [[true, "2 follow-ups wait for mini2, which is not running, and go to no other machine"]]);
+	assert.match(checks[0].fix, /given up after an hour, and its task then asks a person/);
+	assert.deepEqual(machineWaitChecks({ waits, hosts: [], whole: false }), [], "a host that was not read may be running");
+	assert.deepEqual(machineWaitChecks({ waits: null, hosts: [] }), []);
 });
 
 test("the reason and what to do name what is lacking: a venue nobody runs is the venue's, whatever labels are held", () => {
@@ -82,12 +111,12 @@ test("a venue only this host lacks is served elsewhere only where the routing ru
 test("doctor says both: a label nobody has is a warning, and a venue another host runs is no failure", async () => {
 	const dir = tempDir("pd-1321-doctor-");
 	const file = join(dir, "triggers.json");
-	const lines = async (run, hosts) => {
+	const lines = async (run, hosts, more = {}) => {
 		writeFileSync(file, JSON.stringify({ version: run.requires ? 24 : 1, triggers: [{ on: { type: "label", any: ["pi:x"] }, run: { kind: "github", flow: "fix", ...run } }] }));
 		const out = [];
 		const code = await runDoctor(
 			{ PI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-x", PI_EGRESS: "0", PI_WORKER_NAME: "build1", PI_TRIGGERS_FILE: file, GITHUB_TOKEN: "t" },
-			{ out: (s) => out.push(s), cwd: tmpdir(), spawn: quietSpawn, readHosts: async () => ({ hosts }), fileExists: () => true, nodeVersion: "22.19.0", agentDir: join(dir, "none") },
+			{ out: (s) => out.push(s), cwd: tmpdir(), spawn: quietSpawn, readHosts: async () => ({ hosts, ...more }), fileExists: () => true, nodeVersion: "22.19.0", agentDir: join(dir, "none") },
 		);
 		return { code, text: out.join("") };
 	};
@@ -98,4 +127,6 @@ test("doctor says both: a label nobody has is a warning, and a venue another hos
 	assert.match(routed.text, /✓ run\.backend "podman" is not in this host's PI_BACKENDS \(local\); the jobs of .* go to build2, which runs it, once the receiver and the console run this release too: an earlier one, which doctor cannot see, still queues them for any host, and this one refuses its share \(backend-unblessed\)/);
 	assert.match((await lines({ backend: "podman" }, [TWO[0]])).text, /✗ run\.backend "podman" is not in this host's PI_BACKENDS/);
 	assert.doesNotMatch((await lines({}, TWO)).text, /no live host|PI_BACKENDS \(local\)/, "a trigger that asks nothing");
+	assert.match((await lines({}, TWO, { machineWaits: { gone: 1, build2: 1 } })).text, /⚠ 1 follow-up waits for gone, which is not running, and goes to no other machine/);
+	assert.doesNotMatch((await lines({}, TWO, { machineWaits: { build2: 1 } })).text, /follow-up waits for/);
 });

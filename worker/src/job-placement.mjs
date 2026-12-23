@@ -60,3 +60,23 @@ export function makeOwnPlacement({ readFleet, now = Date.now }) {
 		},
 	};
 }
+
+/**
+ * Whether a start may go on `queue` now, absent for the shared one: the shared queue's pause, the kill switch, holds every start of
+ * this deployment's own, and a machine's own holds what is placed on it.
+ */
+export const makeOwnQueuePaused = ({ shared, queueNamed }) => async (queue) => (await shared.isPaused()) === true || (queue !== undefined && (await queueNamed(queue).isPaused()) === true);
+
+/**
+ * The queues the roadmap's drive looks for an item's jobs on: every one of the deployment. Where they cannot be listed (`every`
+ * throws: a scan cut short, more than 64 names), drive starts nothing while any trigger of the file asks something of a machine,
+ * whose jobs may be on one of them. Where none does, it looks where it looked before machines had labels, `before()`.
+ */
+export const makeDriveQueues = ({ every, before, runs }) => async () => {
+	try {
+		return await every();
+	} catch (error) {
+		if (runs().some((run) => jobNeeds(run).length > 0)) throw error;
+		return before();
+	}
+};

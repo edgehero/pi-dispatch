@@ -492,6 +492,8 @@ resident (or pinned there).
 
 - Each item starts once per time it enters Now. A run that ends with the item still in Now is not started again; move
   it out and back, or start it with its label.
+- An item placed on [a machine of its own](triggers.md#which-machine-runs-it) that is gone, or whose queue is paused, is passed over,
+  and the next one in Now goes. **Passed over**, beside what drive would start, names it. Moving it out of Now and back places it anew.
 - Every start is written to the roadmap's audit file before the job is queued, the issue gets a note that drive started
   the run, and the run's record says so.
 - **Switch real starts off** stops one project's starts. **Stop every project's drive** stops them all; an agent may

@@ -64,7 +64,9 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /const ownPlacement = makeOwnPlacement\(\{ readFleet: \(\) => readLiveHosts\(redis, \{ now, prune: false \}\), now \}\);/);
 	// A follow-up and a drive's start: placed, asked after, held for a pause and added by their claim's queue.
 	for (const [part, more] of [[start.slice(start.indexOf("makeFollowUpsFn({"), start.indexOf("makeFollowUpsFn({") + 6_000), /jobState: async \(jobId, queue\) => \{\n\t\t\tconst job = await queueNamed\(queue\)\.getJob\(jobId\);/], [start.slice(start.indexOf("makeDriveStarter({"), start.indexOf("makeDriveStarter({") + 2_500), /\n\t\tbusyRefs,/]]) for (const wired of [/enqueue: \(kind, fields, queue\) => enqueueLateForgeJob\(queueNamed\(queue\), kind, fields\),/, /queuePaused: ownQueuePaused,/, /placement: ownPlacement,/, more]) assert.match(part, wired);
-	assert.match(start, /const busyRefs = async \(\) => \{\n\t\tconst queues = await everyJobQueue\(\);/, "an item worked on another machine is being worked");
+	assert.match(start, /const driveQueues = makeDriveQueues\(\{ every: everyJobQueue, before: \(\) => \(cronQueue === runtimeQueue \? \[runtimeQueue\] : \[runtimeQueue, cronQueue\]\), runs: /);
+	assert.match(start, /const busyRefs = async \(\) => \{\n\t\tconst queues = await driveQueues\(\);/, "an item worked on another machine is being worked");
+	assert.match(start, /const ownQueuePaused = makeOwnQueuePaused\(\{ shared: runtimeQueue, queueNamed \}\);/);
 	assert.match(start, /enqueueReview: reviewStart\.ask,\n\t\treviewAway: reviewStart\.away,/);
 	assert.equal([...start.matchAll(/onReview: reviewNote,/g)].length, 2, "the gate's deadline and the review's verdict note the same work record (issue #1310)");
 	assert.match(start, /enqueueStep: \(step, subject\) => enqueueMergeGateJob\(runtimeQueue, step, subject, \{ jobId: mergeGateJobId\(subject\.runId, step\) \}\)/);

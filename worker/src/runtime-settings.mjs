@@ -176,14 +176,14 @@ export { settingsFilePath } from "./config.mjs";
  * that needs a higher version than the file declares is refused by name: such a file was written by hand or by a
  * writer that dropped the stamp, and an older build would read it without the key.
  */
-export function validateOverlay(parsed, log = () => {}, { supported = SETTINGS_VERSION, table = SETTINGS_KEY_VERSIONS, valueTable = SETTINGS_VALUE_VERSIONS } = {}) {
+export function validateOverlay(parsed, log = () => {}, { supported = SETTINGS_VERSION, table = SETTINGS_KEY_VERSIONS, valueTable = SETTINGS_VALUE_VERSIONS, reading = false } = {}) {
 	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
 		return { invalid: "root must be a JSON object" };
 	}
 	const declared = Object.hasOwn(parsed, "version") ? parsed.version : undefined;
 	const problem = versionProblem(declared, { supported, what: "settings file" });
 	if (problem) return problem.newer ? { invalid: problem.message, newer: true } : { invalid: problem.message };
-	const result = validateKeys(parsed, log);
+	const result = validateKeys(parsed, log, { reading });
 	if (result.invalid) return result;
 	const short = underDeclared(Object.keys(result.overlay), table, declared);
 	if (short) return { invalid: `${short.field} needs settings version ${short.needs}, and the file declares ${declared ?? 1}` };
@@ -197,7 +197,7 @@ export function validateOverlay(parsed, log = () => {}, { supported = SETTINGS_V
  * or `{ invalid }`. `version` is skipped here, never copied: the file's is judged by `validateOverlay`, and a
  * candidate's is ignored because the writer computes the version from what it writes.
  */
-function validateKeys(candidate, log) {
+function validateKeys(candidate, log, { reading = false } = {}) {
 	if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
 		return { invalid: "root must be a JSON object" };
 	}
@@ -305,9 +305,14 @@ function validateKeys(candidate, log) {
 				break;
 			}
 			case "hostDescription": {
+				// Nothing of a job goes by it, so a bad one written by hand is no reason to refuse every job: a read leaves it out, says so
+				// and carries it as a key it does not know. A write of one is still refused.
 				const problem = hostDescriptionProblem(value);
-				if (problem !== null) return { invalid: problem };
-				overlay[key] = value;
+				if (problem !== null && !reading) return { invalid: problem };
+				if (problem !== null) {
+					log("settings_host_description_ignored", { rule: problem });
+					unknownKeys.push(key);
+				} else overlay[key] = value;
 				break;
 			}
 			case "maxCostUsd":
@@ -395,7 +400,7 @@ function judgeOverlayText(text, log, versions) {
 	// is named, never a value. `writeOverlay` serialises an object, so a file it wrote never has one.
 	const duplicate = findDuplicateKey(text);
 	if (duplicate) return { invalid: `settings file has a duplicate key ${JSON.stringify(duplicate.key)}: JSON keeps the last value, so the file that reads and the file that runs differ` };
-	const result = validateOverlay(parsed, log, versions);
+	const result = validateOverlay(parsed, log, { ...versions, reading: true });
 	if (result.invalid) return result;
 	return { ...result, doc: parsed };
 }
@@ -494,8 +499,8 @@ function overlayText(validated, carry, versions) {
 		const unknown = new Set(Array.isArray(carry.unknownKeys) ? carry.unknownKeys : []);
 		for (const key of Object.keys(doc)) {
 			if (key === "version") continue;
-			if (unknown.has(key)) put(key, doc[key]);
-			else if (Object.hasOwn(validated, key)) put(key, validated[key]);
+			if (Object.hasOwn(validated, key)) put(key, validated[key]);
+			else if (unknown.has(key)) put(key, doc[key]);
 		}
 	}
 	for (const key of Object.keys(validated)) {

@@ -87,7 +87,8 @@ import { privateEndpointChecks, privateRunsOf, sharedServerChecks } from "./priv
 import { limitedRunsOf, noLimitChecks } from "./no-limit-doctor.mjs";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_IDLE_MINUTES_MAX, JOB_MINUTES_MAX, JOB_STALL_MINUTES_DEFAULT } from "./job-limit-rules.mjs";
 import { DEFAULT_MAX_TURNS, isNoLimit } from "./no-limit.mjs";
-import { machineNeedChecks, venueServedElsewhere } from "./machine-needs-doctor.mjs";
+import { hostDescriptionProblem } from "./host-labels.mjs";
+import { machineNeedChecks, machineWaitChecks, readMachineWaits, venueServedElsewhere } from "./machine-needs-doctor.mjs";
 import { jobNeeds } from "./capabilities.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { forgejoMergeNetworkChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf } from "./merge-doctor.mjs";
@@ -3808,6 +3809,7 @@ export async function collectChecks(shellVars, seams) {
 		}
 		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
 	}
+	checks.push(...machineWaitChecks({ waits: fleet.machineWaits ?? null, hosts: (fleet.hosts ?? []).map((h) => ({ name: printable(h.name) })), whole: !fleet.incomplete && !fleet.unreachable }));
 	// Issue #1394: each named lock the triggers file names, who holds it and how many wait (named-locks-doctor.mjs), from the
 	// Valkey the worker pins. Nothing at all where the file names none.
 	if (!parseError && lockedTriggers.length > 0) {
@@ -5548,7 +5550,9 @@ export async function collectChecks(shellVars, seams) {
 				// release on keeps. An earlier panel or console (4.3.1 included) drops every key it does not know when it writes
 				// the file (`secretBundles` included, which it predates), so the fix says to upgrade those first. NAMES only,
 				// sorted and capped, never a value.
-				const unknown = [...(overlay.carry?.unknownKeys ?? [])].map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
+				const description = overlay.carry?.unknownKeys?.includes("hostDescription") ? hostDescriptionProblem(overlay.carry.doc.hostDescription) : null;
+				if (description !== null) checks.push({ ok: false, warn: true, label: `settings overlay ${settingsFile}: ${description}. This machine shows no description`, fix: "correct it in that file, or set it on the machine's page" });
+				const unknown = [...(overlay.carry?.unknownKeys ?? [])].filter((key) => key !== "hostDescription").map((key) => printable(key).slice(0, UNKNOWN_KEY_NAME_MAX)).sort();
 				if (unknown.length > 0) {
 					const shown = unknown.slice(0, UNKNOWN_KEYS_SHOWN);
 					const more = unknown.length - shown.length;
@@ -10775,7 +10779,9 @@ async function defaultReadHosts(url) {
 			// Issue #1359: the pollers' too, which take events in as a receiver does.
 			const { readPollerStatus } = await import("./poller-status.mjs");
 			const pollers = await readPollerStatus(client).catch(() => null);
-			return { ...fleet, consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
+			// Issue #1321: how many follow-ups wait for a machine that is gone.
+			const machineWaits = await readMachineWaits(client, { bound: (p) => boundedOp(p, DOCTOR_VALKEY_OP_TIMEOUT_MS) }).catch(() => null);
+			return { ...fleet, ...(machineWaits ? { machineWaits } : {}), consumerStatus: await readConsumerStatus(client, fleet.hosts ?? []), ...(receivers ? { receivers } : {}), ...(pollers ? { pollers } : {}) };
 		});
 	} catch (err) {
 		return { unreachable: err?.message ?? "registry unreadable" };

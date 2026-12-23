@@ -33,7 +33,7 @@ import { readIsIncomplete } from "./roadmap-collect.mjs";
 export { DRIVE_STARTED_BY };
 export const driveClaimsKey = (p) => roadmapKeys(p).claims;
 export const driveSeqKey = (p) => `roadmap:${p}:drive:seq`;
-export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "blocked", "busy", "now-full", "claimed", "machine-away", "unrecorded", "unread", "refused"]);
+export const DRIVE_START_OUTCOMES = Object.freeze(["started", "off", "stopped", "paused", "no-trigger", "not-open", "not-in-now", "not-a-persons", "blocked", "busy", "now-full", "claimed", "machine-away", "machine-paused", "unrecorded", "unread", "refused"]);
 /** How long one read of the forge before a start may take: past it nothing starts, and the next update asks again. */
 export const DRIVE_READ_TIMEOUT_MS = 15_000;
 
@@ -230,7 +230,8 @@ export function makeDriveStarter({ redis, store, projects = () => [], driveTrigg
 				const deliveryId = claim.d;
 				// Its machine's queue may hold the job already, so it is never added to another: it goes once that machine is back.
 				if (await placement.away(claim.queue)) return says("machine-away", { ref: would });
-				if (claim.queue !== undefined && (await queuePaused(claim.queue))) return says("paused", { ref: would });
+				// Its own queue's pause holds this item alone, the kill switch every one of Now.
+				if (claim.queue !== undefined && (await queuePaused(claim.queue))) return says((await queuePaused()) ? "paused" : "machine-paused", { ref: would });
 				try {
 					audit.append({ at: new Date(now()).toISOString(), project, outcome: "drive-start", ref: would, deliveryId, roadmap: current.id, trigger: serving.index, writer: { kind: DRIVE_STARTED_BY } });
 				} catch {

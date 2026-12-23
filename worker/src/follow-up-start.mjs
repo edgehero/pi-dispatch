@@ -18,7 +18,7 @@
  */
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_MACHINE_GONE_MS, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpMachineOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -122,9 +122,9 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 	/** Set what the item's card says, keeping when it began to say it. A stop is also kept apart, for it outlives the state. */
 	const stateOf = (verdict, at, before) => {
 		if (verdict === null) return null;
-		const { word, why, cause, sig, limit } = verdict;
+		const { word, why, cause, sig, limit, machine } = verdict;
 		const same = before !== null && before.word === word && before.why === why && before.cause === cause && before.sig === sig;
-		return { word, why, cause, sig, try: verdict.try, of: verdict.of, ...(limit !== undefined && { limit }), at: same ? before.at : at };
+		return { word, why, cause, sig, try: verdict.try, of: verdict.of, ...(limit !== undefined && { limit }), ...(machine !== undefined && { machine }), at: same ? before.at : at };
 	};
 	async function settle(item, record, verdict, at) {
 		const askedFor = followUpsOf(record).again;
@@ -150,7 +150,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 	/** Whether the last follow-up sent still waits or runs: `{ live: true }`, `{ live: false }`, or `{ unqueued: entry }`; `away` where its machine is gone. */
 	async function lastSentOf(record, at) {
 		const last = followUpsOf(record).sent.at(-1);
-		if (last === undefined) return { live: false };
+		if (last === undefined || last.gone === true) return { live: false };
 		if ((record.runs ?? []).some((r) => r.runId === last.jobId && r.final === true)) return { live: false };
 		const state = await jobState(last.jobId, last.queue);
 		if (state === null) return last.queued === true ? { live: false } : { unqueued: last, away: await placement.away(last.queue) };
@@ -368,10 +368,18 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			try { sent = await lastSentOf(record, at); } catch { return record; }
 		}
 		const entry = sent.unqueued ?? null;
-		const verdict = judgeFollowUp(record, policy, { at, inFlight: sent.live === true, except: entry?.jobId ?? null });
-		// A claim that was never queued, for a failure that is not there any more: it is given up, and its round stays used.
-		if (entry !== null && (verdict === null || verdict.sig !== entry.sig || verdict.word !== "send")) {
-			record = await write(item, record, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === entry.jobId ? { ...s, queued: true } : s)), ...withoutRound(g, entry.jobId) }));
+		let verdict = judgeFollowUp(record, policy, { at, inFlight: sent.live === true, except: entry?.jobId ?? null });
+		// A claim that was never queued, for a failure that is not there any more: it is given up, and its round stays used. Since issue #1321
+		// one whose machine is away for an hour is too, and says so (`gone`), so that the task asks a person. Its queue was just asked and
+		// holds no such job; one that a worker adds after all is refused at its pickup.
+		const changed = verdict === null || verdict.sig !== entry?.sig || verdict.word !== "send";
+		const lost = !changed && sent.away === true && f.state?.why === "machine-away" && at - f.state.at >= FOLLOW_UP_MACHINE_GONE_MS;
+		if (entry !== null && (changed || lost)) {
+			record = await write(item, record, (g) => ({ ...g, sent: g.sent.map((s) => (s.jobId === entry.jobId ? { ...s, queued: true, ...(lost && { gone: true }) } : s)), ...withoutRound(g, entry.jobId) }));
+			if (lost) {
+				log("follow_up_machine_gone", { forge: kind, jobId: entry.jobId });
+				verdict = judgeFollowUp(record, policy, { at });
+			}
 			if (verdict?.word === "send") return settle(item, record, held(verdict, "moved"), at);
 		}
 		if (verdict?.word === "stopped" && verdict.why === "follow-up-head-taken" && !(f.stopped?.why === verdict.why && f.stopped.pr === record.pr.number)) {
@@ -392,7 +400,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			if (why !== null) return settle(item, record, held(verdict, why), at);
 		}
 		// Its machine is gone, and that machine's queue may hold the job: it goes once the machine is back, and never to another.
-		if (sent.away === true && (verdict?.why === "in-flight" || verdict?.word === "send")) return settle(item, record, held(verdict, "machine-away"), at);
+		if (sent.away === true && (verdict?.why === "in-flight" || verdict?.word === "send")) return settle(item, record, { ...held(verdict, "machine-away"), machine: followUpMachineOf(f.sent.at(-1)) }, at);
 		if (verdict === null || verdict.word !== "send") {
 			const written = await settle(item, record, verdict, at);
 			// Said where a person has to come; shadow says `would-stop` and stays silent.
@@ -514,6 +522,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		const f = followUpsOf(record);
 		const entry = f.sent.find((s) => s.jobId === jobId);
 		if (ref === null || entry === undefined || f.made === null || forges[ref.kind] === undefined) return { refused: FOLLOW_UP_STALE_REASON };
+		// Issue #1321: given up while its machine was away, and a person was asked instead: what they chose may be running.
+		if (entry.gone === true) return { refused: FOLLOW_UP_STALE_REASON };
 		const { kind, number } = ref;
 		const { repo } = f.made;
 		const forge = forges[kind];

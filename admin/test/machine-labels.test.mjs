@@ -28,7 +28,7 @@ const LABEL = { type: "label", runKind: "github" };
 
 test("which machines can run a trigger's jobs: the ones that hold it all, and nobody only where every one certainly lacks something", () => {
   const found = machinesFor({ ...LABEL, backend: "podman", requires: ["gpu"] }, TWO);
-  assert.deepEqual([found.serving, found.lacking, found.unsure, found.nobody, found.placed], [["build2"], ["build1"], [], false, ["build2"]]);
+  assert.deepEqual([found.serving, found.lacking, found.unsure, found.nobody], [["build2"], ["build1"], [], false]);
   assert.deepEqual(found.lacks.build1.sort(), ["b:podman", "l:gpu"]);
   assert.equal(machinesFor({ ...LABEL, requires: ["tpu"] }, TWO).nobody, true);
   // A release that says no venue may run it, so a venue is not known there, while a label it does not publish it certainly lacks.

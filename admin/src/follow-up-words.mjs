@@ -63,6 +63,11 @@ const HELD_UNTIL = Object.freeze({
   "machine-away": "once the machine it was placed on runs again",
 });
 
+/** What a follow-up waits for whose machine is gone (issue #1321), by that machine's name where the look said it. */
+export const followUpMachineText = (f) => (f?.why === "machine-away" && typeof f.machine === "string" ? `once ${f.machine} runs again` : null);
+/** Whether it stopped because its machine did not come back: the failure was never sent, so no words of a repeat fit it. */
+const machineLost = (f) => f?.why === "follow-up-repeat" && typeof f.machine === "string";
+
 /** Where a red pull request goes next while a follow-up waits: `Goes back to pi for 2 failed checks on PR #167, once ...`. */
 export const followUpWaitText = (what, why, until = null) => {
   const when = until ?? (Object.hasOwn(HELD_UNTIL, why ?? "") ? HELD_UNTIL[why] : null);
@@ -77,6 +82,7 @@ export function followUpStopWhyText(f) {
   if (f?.word !== "stopped" || !Object.hasOwn(FOLLOW_UP_STOP_WORDS, f.why ?? "")) return null;
   if (followUpAtMost(f)) return "One task gets no more runs than this, those refused at their pickup included.";
   if (noneUsed(f)) return "It had more runs than pi keeps of one task, so none goes by itself any more.";
+  if (machineLost(f)) return "Its machine did not run for an hour. A round goes to another one only if a person asks.";
   const words = f.cause === "conflict" || f.cause === "review" ? FOLLOW_UP_STOP_WORDS[f.why][f.cause] ?? FOLLOW_UP_STOP_WORDS[f.why] : FOLLOW_UP_STOP_WORDS[f.why];
   // After as many as it had: its automation may allow more by now, and what a person asked for is not one of them.
   const used = usedOf(f);
@@ -129,6 +135,7 @@ export function followUpWhyText(f) {
 export function followUpStoppedText(f, { pr = null, findings = null } = {}) {
   const it = pr ?? "its pull request";
   const conflict = f.cause === "conflict";
+  if (machineLost(f)) return `Stopped: its last round was placed on ${f.machine}, which did not come back, and never ran.`;
   // Issue #1310: the same keys at the next head, which are never sent twice.
   if (f.cause === "review" && f.why === "follow-up-repeat") return `Stopped: the reviewer found the same ${Number.isSafeInteger(findings) && findings > 0 ? `${findings} ${findings === 1 ? "thing" : "things"}` : "things"} again on ${it}.`;
   if (followUpAtMost(f)) return "Stopped: this task had the most runs one task ever gets.";

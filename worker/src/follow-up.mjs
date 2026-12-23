@@ -72,6 +72,13 @@ export const FOLLOW_UP_STOP_WORDS = Object.freeze({
 	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next round would pass what one task may cost.", came: "at the task's limit" }),
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
+/**
+ * How long a claim whose job no queue ever got waits for the machine it was placed on (issue #1321) before it is given up and a person is
+ * asked. It cannot go to another one: that machine's queue might have the job.
+ */
+export const FOLLOW_UP_MACHINE_GONE_MS = 60 * 60_000;
+/** The machine an entry's job goes to, off its own queue's name (`pi-jobs@<name>`), or null for the shared one. */
+export const followUpMachineOf = (entry) => /^pi-jobs@(.+)$/.exec(entry?.queue ?? "")?.[1] ?? null;
 /** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
 export const FOLLOW_UP_HELD = Object.freeze(["in-flight", "machine-away", "checks-pending", "asked", "on-hold", "busy", "paused", "unread", "moved", "pull-request-changed", "item-closed"]);
 export const FOLLOW_UP_UNABLE = Object.freeze(["draft", "push-unread", "author-not-writer", "author-unread", "labels-changed", "too-many-checks"]);
@@ -356,7 +363,10 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	const shadow = policy.mode === "shadow";
 	const tries = followUpTries(record, { except, shadow });
 	const say = (word, why = null) => ({ word, why, cause: problem.cause, sig: problem.sig ?? null, try: Math.min(tries + 1, 99), of: policy.maxTries, ...(policy.maxItemMicros !== null && { limit: policy.maxItemMicros }) });
-	const stop = (why) => say(shadow ? "would-stop" : "stopped", why);
+	// Given up because its machine never came back (issue #1321): until a run someone asked for ends, the card names that machine, for
+	// the failure was never sent and did not come back.
+	const lost = !shadow && f.sent.at(-1)?.gone === true && lastAskedAt(record, { reviews: true }) <= f.sent.at(-1).at ? followUpMachineOf(f.sent.at(-1)) : null;
+	const stop = (why) => ({ ...say(shadow ? "would-stop" : "stopped", why), ...(why === "follow-up-repeat" && lost !== null && { machine: lost }) });
 	if (f.off !== null) return say("stopped", "person");
 	// What is under way is the one that was sent, whatever its checks say by now.
 	const last = f.sent.at(-1);
@@ -462,10 +472,10 @@ function stopHolds(record) {
 	return stopped !== null && stopped.pr === record.pr?.number && lastAskedAt(record, { reviews: true }) <= stopped.at;
 }
 
-/** Whether the last follow-up sent is over by the record alone: its run ended, or its pickup refused it. */
+/** Whether the last follow-up sent is over by the record alone: its run ended, its pickup refused it, or its machine never came back. */
 export function lastFollowUpEnded(record) {
 	const entry = followUpsOf(record).sent.at(-1);
-	return entry === undefined || (entry.unrun === true && entry.passed !== true) || (record.runs ?? []).some((r) => r.runId === entry.jobId && r.final === true);
+	return entry === undefined || entry.gone === true || (entry.unrun === true && entry.passed !== true) || (record.runs ?? []).some((r) => r.runId === entry.jobId && r.final === true);
 }
 
 /** What keeps a follow-up from going as an item stands, beside a stop and what `FOLLOW_UP_UNABLE` names. */

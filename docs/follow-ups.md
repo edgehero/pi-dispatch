@@ -183,7 +183,7 @@ The first three ask [how the task should end](#how-a-task-ends). The fourth asks
 | Reason | What happened |
 |---|---|
 | [`follow-up-cap`](reasons.md#follow-up-cap) | **After 3 rounds** of one task: checks, conflicts and a review's findings together. As many as `maxTries` says. [What counts as one](#what-counts-as-a-round) |
-| [`follow-up-repeat`](reasons.md#follow-up-repeat) | **The same checks fail again.** The same failures are never sent twice. That holds at whatever commit they come back, and for a conflict too: a branch that still does not merge into the same commit |
+| [`follow-up-repeat`](reasons.md#follow-up-repeat) | **The same checks fail again.** The same failures are never sent twice. That holds at whatever commit they come back, and for a conflict too: a branch that still does not merge into the same commit. It is also the reason where a follow-up was given up because [its machine did not come back](triggers.md#which-machine-runs-it): the card then names the machine |
 | [`follow-up-item-spend`](reasons.md#follow-up-item-spend) | **The task's limit.** The next round would pass what one task may cost. That is the trigger's `maxItemUsd` |
 | [`follow-up-head-taken`](reasons.md#follow-up-head-taken) | **Someone else pushed** to its branch: a person took over. |
 
@@ -263,7 +263,7 @@ while one waits, and why none goes once a person has it. A stopped one counts in
 | `held` | What it waits for |
 |---|---|
 | `in-flight` | the follow-up that was sent waits in line or runs |
-| `machine-away` | the follow-up was placed on [a machine of its own](triggers.md#which-machine-runs-it) that is not running. It goes once that machine is back, and never to another one, which could run it twice |
+| `machine-away` | the follow-up was placed on [a machine of its own](triggers.md#which-machine-runs-it) that is not running. It goes once that machine is back, and never to another one, which could run it twice. With no job in that machine's queue it is given up after an hour, and the task asks a person |
 | `checks-pending` | a check beside the failed one still runs |
 | `asked` | a question or an approval on the issue or the pull request is not answered yet |
 | `on-hold` | a [To do](questions.md#a-to-do) on the issue or the pull request is not reported yet, held until a day or not |
