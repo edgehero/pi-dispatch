@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1ee96b067704b670fa6a5e459d840458b1fe0b839551ebf8b653d70698d8001a";
+export const PULSE_CSS_SHA256 = "c83dd31d6bc1ffaa4aa12d9b8ca2d9e3e256cec1bd1993f57cb59aec232d4a85";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1883,7 +1883,7 @@ input.cst-n { width: 76px; }
   .wr-fields { grid-template-columns: minmax(0, 1fr); }
   .tbl.tbl--stack tr.tbl-group { display: block; padding: 0; }
   .tbl.tbl--stack tr.tbl-group > th { display: block; padding: 10px var(--space-4); }
-  .wr-find > .projseg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .wr-find > .projseg { width: 0; min-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }  /* it scrolls in the row: by its chips' width it would widen the page */
   .wt--runs, .wt--runs tbody { display: block; }
   .wt--runs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .wt--runs tr { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
