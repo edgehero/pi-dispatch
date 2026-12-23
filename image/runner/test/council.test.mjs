@@ -250,7 +250,7 @@ test("the rules are pinned to their version: a word or a number of them changed 
 	assert.deepEqual(kept, [], "a list or a number of the count that this pin would not see");
 	const numbers = { ...COUNTED, bounds: { ...BOUNDS }, clocks: COUNCIL_CLOCKS_MS, floor: COUNCIL_FLOOR_CLASSES, mandate: [COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES], acts: COUNCIL_ACTS, reason: COUNCIL_REASON_MAX, quote: COUNCIL_QUOTE_MIN, passage: COUNCIL_PASSAGE, noThing: COUNCIL_NO_THING, question: ANSWER_CATEGORY_QUESTION };
 	const digest = createHash("sha256").update(JSON.stringify([samples, numbers, COUNCIL_READING])).digest("hex").slice(0, 16);
-	assert.deepEqual([COUNCIL_RULES_VERSION, digest], [2, "e557e679a27c951e"], "a rule a council goes by changed: raise COUNCIL_RULES_VERSION (worker/src/council-settings.mjs), say so in docs/upgrading.md, and pin the new digest here");
+	assert.deepEqual([COUNCIL_RULES_VERSION, digest], [2, "7d9622c2217344d5"], "a rule a council goes by changed: raise COUNCIL_RULES_VERSION (worker/src/council-settings.mjs), say so in docs/upgrading.md, and pin the new digest here");
 });
 
 test("one round asks each member once", async () => {

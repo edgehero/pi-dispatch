@@ -16,10 +16,11 @@ import { agentCouncil, COUNCILS_KEPT_MS, COUNCILS_SHOWN, councilIdOfRow, council
 import { stateOf } from "../src/console/live.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { councilHref, councilLead, councilViewerText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
+import { COUNCIL_KEPT } from "../../worker/src/council-settle.mjs";
+import { councilHref, councilLead, councilViewerText, councilWhy, KEPT, keptText, NO_CLASS_WORDS, votedText } from "../src/console/council-part.mjs";
 import { planCouncilTakeOver, takeCouncil } from "../src/job-actions.mjs";
 import { fakeCouncilRedis } from "../../worker/test/helpers/council-redis.mjs";
-import { agreed, API_COUNCIL, AT_WORK, HEARD, LET_GO_ON, SETTLED_BY, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
+import { agreed, API_COUNCIL, AT_WORK, HEARD, LET_GO_ON, SETTLED_BY, ASK, CARD, CARD_VOTES, CONVENTION, COUNCIL_NOW, councilData, DECIDING, drawCouncil, ended, hex, NO_MODEL, opened, parkedOf, PERSONS, PRODUCT, ROADMAP_COUNCIL, ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE, ROADMAP_WAITS, VOTING, WAITING, WOULD } from "./helpers/council-goldens.mjs";
 
 // Issue #1240 (REQ-PROJECT-COUNCIL, REQ-CONSOLE-SECURITY (l)): a project's council page, who reads what of it, the one reader
 // behind it, `/api/state`'s and an agent's copy, and Decide now's plan and write.
@@ -610,4 +611,19 @@ test("a local command's listener on the forge's comments takes no answer: the re
   assert.equal(answers.got.enqueue, true);
   assert.ok((await tile(answers.snapshot)).includes("So does a reply on the issue by an owner, member or collaborator"));
   assert.equal(repliesHere({ triggersPath, fs: nodeFs, members: ["github:acme/api"] }), "all");
+});
+
+test("a question a person settled before and how a task ends are a person's: the council's page says which, and so does the request, and no member was asked (issue #1568)", async () => {
+  for (const [never, why] of [["settled-answer", "a person answered this before, and what a person settled only a person changes"], ["task-end", "it is how a task ends, which is always a person's"]]) {
+    const { record } = PERSONS(never);
+    assert.ok(said(await drawCouncil({ councils: [PERSONS(never)] }), "p-wco-states").includes(`Always a person's It never started: ${why}. It came straight to you, and nothing was spent.`), never);
+    assert.equal(councilWhy(record, { now: COUNCIL_NOW }), `api's council may not decide it: ${why}`);
+    // Too little to go on besides changes nothing of whose it is.
+    assert.ok(councilWhy({ ...record, outcomes: ["thin-context", "floor"] }, { now: COUNCIL_NOW }).endsWith(why));
+  }
+});
+
+test("every reason a deciding council keeps a request for has words on the page (issue #1241)", () => {
+  assert.deepEqual(Object.keys(KEPT).sort(), [...COUNCIL_KEPT].sort());
+  assert.equal(keptText({ why: "kept-ending" }), "how its task ends is a person's to say, or they said it");
 });

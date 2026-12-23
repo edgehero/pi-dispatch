@@ -44,11 +44,11 @@ import { questionContinuationJobId } from "./question-runtime.mjs";
 /**
  * Why a council that decides left one it would have settled to its person, as the record's `why` (`kept-<word>`): `fleet` a live worker that does not read
  * its decision, or nobody knows; `item` the issue closed, changed, commented on or unread; `request` the request or its trigger moved; `waits` another job on the item;
- * `before` the same was settled there once; `item-full` three were, `day-full` the project had its ten in the last 24 hours; `uncapped` the run would go on at no dollar cap; `unstarted` it was settled, and its run ended before it started; `restored` Valkey's
+ * `ending` how its task ends is a person's to say now, or was said; `before` the same was settled there once; `item-full` three were, `day-full` the project had its ten in the last 24 hours; `uncapped` the run would go on at no dollar cap; `unstarted` it was settled, and its run ended before it started; `restored` Valkey's
  * data was put back; `settings` the file; `switch` the switch or its bar; `count` the votes; `unrecorded` the audit file; `moved` something in the
  * moment of the write; `unread` a store that did not answer.
  */
-export const COUNCIL_KEPT = Object.freeze(["fleet", "item", "request", "waits", "before", "item-full", "day-full", "uncapped", "unstarted", "restored", "settings", "switch", "count", "unrecorded", "moved", "unread"]);
+export const COUNCIL_KEPT = Object.freeze(["fleet", "item", "request", "waits", "ending", "before", "item-full", "day-full", "uncapped", "unstarted", "restored", "settings", "switch", "count", "unrecorded", "moved", "unread"]);
 const NO_REPLY = Object.freeze({ "/decline": "/decline", "/approve": "/approve", "/choose": "/choose and another of the keys the question names" });
 const sayNoHere = ({ kind, way, no, runId }) => {
 	const stop = `in the console or with \`pi-dispatch cancel ${runId}\`.`;
@@ -111,7 +111,7 @@ const maySettle = (record) => record !== null && record.newer !== true && record
 /**
  * `approvals` and `questions` are the two request stores, with their one-step `settle`; `standing(record)` and `counted(record)` the
  * runtime's own judgement of a record as it stands; `itemStands(record)` whether the item is open and what the members read of it still is all there
- * is; `projectsNow()` the projects file as it is on disk at this moment, throwing where it does not load; `hosts()` the live host rows, or
+ * is; `taskEnds(source)` whether how the item's task ends is asked or was said (issue #1568); `projectsNow()` the projects file as it is on disk at this moment, throwing where it does not load; `hosts()` the live host rows, or
  * null where they are not all known; `answerWaits(source)` whether any other job is on that item, waiting or running, since it may carry a person's answer
  * or move what was judged; `capped(request)` whether the run a question's answer would start, under its
  * trigger as it is now, has a dollar cap, its own or the deployment's; `seen` what this host has seen of Valkey
@@ -119,7 +119,7 @@ const maySettle = (record) => record !== null && record.newer !== true && record
  * `enqueue(kind, request)` queues the run that goes on, under its own id; `replyWay(kind, request)` what a reply on its item comes to (`councilReplyWay`), throwing
  * where nobody can say, and then the comment names the way that always holds; `comment(kind, request, text)` posts on its item.
  */
-export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, replyWay, comment, now, log }) {
+export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, taskEnds, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, replyWay, comment, now, log }) {
 	const rowOf = (record, phase, over = {}) => ({
 		v: 1, at: new Date(now()).toISOString(), actor: "council", action: "council-settle", phase, project: record.project, council: record.id,
 		request: { kind: record.request.kind, id: record.request.id, generation: record.request.generation, item: record.request.item }, askedRunId: record.request.runId, ...over,
@@ -154,6 +154,10 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 			if (live.newer || live.race !== null) return stays();
 			why = "waits";
 			if ((await answerWaits({ ...live.view.source, runId: first.request.runId })) !== false) return stays();
+			why = "unread";
+			const ends = await taskEnds(live.view.source);
+			why = "ending";
+			if (ends !== false) return stays();
 			// Taken now and never given back: where the write then loses, the next one is closer to a person.
 			const room = await store.takeSettle({ id, project: first.project, item: live.view.item, ask: askOf(live.view) });
 			if (room !== "ok") { why = room; return stays(); }

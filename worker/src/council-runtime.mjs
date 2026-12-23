@@ -26,7 +26,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { COUNCIL_DECISIONS_MIN, councilClass, councilLooks, proofAt } from "./council-count.mjs";
+import { COUNCIL_DECISIONS_MIN, COUNCIL_UNASKED, councilClass, councilLooks, proofAt } from "./council-count.mjs";
 import { councilCounted, councilEnded } from "./council-end.mjs";
 import { commentsDigest, councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
 import { approvalActor } from "./approval-policy.mjs";
@@ -47,6 +47,8 @@ import { projectOf } from "./projects.mjs";
 import { readReply } from "./question-runtime.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { requestCounts } from "./request-contract.mjs";
+import { settledEntries } from "./settled.mjs";
+import { workItemOf } from "./work-record.mjs";
 
 export const COUNCIL_KIND = "council";
 /** The reasons this runtime gives a council's job that ends without a vote (reason-catalog.mjs words them). */
@@ -84,7 +86,8 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * `projects()` is the live projects list; `approvals` and `questions` the two request stores; `approvalPolicy(job, request)` the
  * live check of a parked approval's declaration (`approvalPolicyOf`) and `questionPolicy(record)` that of the trigger a question
  * was asked under (`makeCheckQuestionPolicy`); `councilOff({ job, triggerIndex })` whether that trigger leaves the council out
- * (`makeCheckCouncilOff`); `roadmapRequests` the requests of a project's roadmap (`makeRoadmapRequests`, null where none are read);
+ * (`makeCheckCouncilOff`); `taskEnds(source)` whether how the item's task ends is a person's to say now or was said (`taskEnding`, follow-up.mjs), throwing where
+ * nobody knows; `settledAnswers` what people settled on an item (`makeSettled`), which a person's word on a settled request joins; `roadmapRequests` the requests of a project's roadmap (`makeRoadmapRequests`, null where none are read);
  * `standingAnswers()` the reviewed answers of the triggers
  * file, throwing an error marked `newer` for a file a later release wrote; `mint(source)` and `remoteUrlFor(source)` a token that
  * reads the item's repository and its address; `readItem({ repo, type, number, signal })` the item with the worker's own
@@ -93,7 +96,7 @@ const clean = (text, max) => (typeof text === "string" && text.trim() !== "" ? A
  * asks beside them (`makeCouncilSettle`: `projectsNow`, `hosts`, `answerWaits`, `capped`, `seen`, `audit`, `enqueue`, `comment`, and `stop({ runId, request, by })`, which ends
  * the run a settle started and says whether there was one to end): without both, `decide` is shadow.
  */
-export function makeCouncilRuntime({ store, switches = null, settling = null, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
+export function makeCouncilRuntime({ store, switches = null, settling = null, projects, approvals, questions, approvalPolicy, questionPolicy, councilOff = () => false, taskEnds = async () => false, settledAnswers = null, roadmapRequests = null, standingAnswers = () => [], mint, remoteUrlFor, readItem = null, selfId = () => null, resolveClassifier = () => null, enqueue, jobState = async () => "unknown", git = defaultHostGit, askpass = createAskpassHelper, env = process.env, fs = nodeFs, now = Date.now, every = setInterval, stopEvery = clearInterval, log = () => {} }) {
 	const redact = makeRedactor();
 	const projectNow = (project) => (projects() ?? []).find((p) => p?.id === project) ?? null;
 	const settingsOf = (project) => projectNow(project)?.council ?? null;
@@ -256,7 +259,9 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		// A reply is already on its way to the run, or the members would know too little to settle anything whatever they said:
 		// both are known for free, so nothing is queued and nothing is spent. The record still says what came of it.
 		const thin = !knows.notes || knows.decisions < COUNCIL_DECISIONS_MIN || !knows.whole || knows.files === 0;
-		const first = taken || thin ? ended(record, { stop: "unasked", race: taken ? "taken-over" : null }, { why: taken ? "council-taken-over" : knows.whole ? "thin-context" : "request-unreadable" }) : record;
+		// Known before a member is asked: this one is a person's whatever they would say, so nobody is paid to say it.
+		const persons = COUNCIL_UNASKED.includes(view.never);
+		const first = taken || persons || thin ? ended(record, { stop: "unasked", race: taken ? "taken-over" : null }, { why: taken ? "council-taken-over" : persons ? "floor" : knows.whole ? "thin-context" : "request-unreadable" }) : record;
 		const opened = await store.open(first, text, { open: first.state === "finished" ? null : at + 60_000, waiting: at + COUNCIL_LOOK_MS });
 		if (!opened) return { council: id };
 		log("council_asked", { council: id, project, state: first.state, why: first.why ?? null });
@@ -278,7 +283,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		return !item.unread && !item.changed && !item.cut && item.since === 0 && item.commentsLeftOut === 0 && commentsDigest(item) === record.commentsDigest;
 	}
 	const overruled = switches === null ? async () => false : makeCouncilOverrule({ store, switches, now, log });
-	const settler = switches === null || settling === null ? null : makeCouncilSettle({ ...settling, store, switches, approvals, questions, standing, counted: councilCounted, itemStands, overruled, now, log });
+	const settler = switches === null || settling === null ? null : makeCouncilSettle({ ...settling, store, switches, approvals, questions, standing, counted: councilCounted, itemStands, taskEnds, overruled, now, log });
 
 	const api = {
 		/**
@@ -293,8 +298,9 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				const settings = settingsOf(project);
 				if (!councilOn(settings) || councilOff({ job }) === true) return null;
 				const raw = await readRequest(request.kind, request.id);
-				const view = councilRequestOf(request.kind, raw);
-				if (view === null || (request.kind === "question" && view.generation !== request.generation)) return null;
+				const seen = councilRequestOf(request.kind, raw);
+				if (seen === null || (request.kind === "question" && seen.generation !== request.generation)) return null;
+				const view = seen.never === undefined && (await taskEnds(seen.source)) !== false ? { ...seen, never: "task-end", settles: false } : seen;
 				return await ask({ view, project, settings, base: SHA.test(baseSha ?? "") ? baseSha : null, given: councilGiven(job?.target, { redact, on: forgeOf(view.source) }), taken });
 			} catch (error) {
 				log("council_unavailable", { code: typeof error?.code === "string" ? error.code : "error" });
@@ -599,6 +605,8 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				for (const id of ids) {
 					const record = await store.stored(id);
 					if (!record?.settled || !record.request.choices.includes(said)) continue;
+					// A person's own answer to the question, in words of its keys: settled on the task as any answer is (issue #1568), which the council's never was.
+					if (record.request.kind === "question") await keepAnswer({ job, record, reply });
 					const answer = (word, how) => ({ word, text: councilAfterComment({ project: record.project, choice: record.would, how }) });
 					if (said === record.would) return answer("same", "same");
 					// This very comment's no, whose reply never got out: it is told what came of its own, and not that somebody was before it.
@@ -682,6 +690,18 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		return store.lookAgain("open", id, now() + COUNCIL_LOOK_MS);
 	}
 
+	/** Best effort: an answer that was not kept costs a question asked twice, and must not cost the no it came with. */
+	async function keepAnswer({ job, record, reply }) {
+		if (settledAnswers === null) return;
+		try {
+			const raw = await readRequest("question", record.request.id);
+			// Asked again since: what they said is to the question as it was, and that one is not there any more.
+			if (raw === null || raw.generation !== record.request.generation) return;
+			const choice = raw.options === "choice" ? (raw.choices ?? []).find((c) => c.key === reply.choice) ?? null : null;
+			const answered = settledEntries(raw, { words: reply.text, decision: raw.options === "approve-decline" ? reply.decision : null, choice, at: now(), by: "forge" });
+			await settledAnswers.forRun({ item: workItemOf(job.kind, job.repo, job.target), answered });
+		} catch { log("settled_unread", { reason: "council" }); }
+	}
 	/**
 	 * The run of an overruled council told to stop, now and at every look until it has ended: a no that nobody confirmed is a run that may still be working and spending. Answers
 	 * `makeCouncilStop`'s word. The no itself counts whatever the word is.

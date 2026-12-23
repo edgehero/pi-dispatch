@@ -35,7 +35,14 @@ function itemOf(record) {
 export const standsOnPerson = (job) => job !== null && typeof job === "object" && job.trigger?.sender?.bot !== true && (job.followUp === undefined || job.followUp?.byPerson === true) && ["startedBy", "roadmapDrive", "parentJobId", "chainDepth", "agentStart", "cron", "watch", "workflowStep", "localEvent", "purpose"].every((field) => job[field] === undefined);
 
 /** The word of a request that no council ever settles (`COUNCIL_NEVER`): an approval's action where it is one, whatever a question says it is `about`. Null for every other. */
-const neverOf = (kind, record) => (kind === "approval" ? (COUNCIL_NEVER.includes(record.action) ? record.action : null) : typeof record.about === "string" ? record.about : null);
+const neverOf = (kind, record) => {
+	const said = kind === "approval" ? (COUNCIL_NEVER.includes(record.action) ? record.action : null) : typeof record.about === "string" ? record.about : null;
+	if (said !== null) return said;
+	// Issue #1568: what a task's last round asks is about how the task ends, which its person chose: "Make it smaller" shows them the split first.
+	if ((kind === "approval" ? record.resumeJob : record.continueJob)?.followUp?.end !== undefined) return "task-end";
+	// Read off the record as it is: what a later run asked under another id still says that a person settled it.
+	return kind === "question" && record.request?.changed !== undefined ? "settled-answer" : null;
+};
 
 /**
  * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a To do

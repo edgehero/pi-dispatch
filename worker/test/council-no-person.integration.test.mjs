@@ -83,6 +83,11 @@ test("a follow-up a council lets go on is asked again what a follow-up is asked,
 		const after = record([first, run(cause, NOW - 30_000)]);
 		assert.deepEqual([judgeFollowUp(after, policy, { at: NOW }).word, followUpTries(after)], [word, tries], cause);
 	}
+	// Nor does what comes after a settle: the reply that overrules it, a run that ended before it started and the question put back to its person.
+	// Only the label put on again, or the roadmap's start, begins the count anew, and how often councils settle on the item is no part of that count.
+	const policy0 = (cause) => ({ ...run(cause, NOW - 20_000), outcome: "policy" });
+	for (const later of [policy0("comment"), policy0("council"), run("answer", NOW - 20_000)]) assert.equal(followUpTries(record([first, run("council", NOW - 30_000), later])), 3, `${later.cause} ${later.outcome}`);
+	assert.equal(followUpTries(record([first, policy0("council"), run("start", NOW - 10_000)])), 0);
 	// And the item's record names that run for what it is, also where the job in the queue lost its mark.
 	const worked = (job, over = {}) => workRunOf({ job: { data: job }, record: { outcome: "completed", attempt: 1, endedAt: NOW, ...over }, final: true, runId: "gh-council-1" }).run.cause;
 	assert.deepEqual([worked(data), worked(asPersons(data), { startedBy: "council" }), worked(asPersons(data))], ["council", "council", "answer"]);

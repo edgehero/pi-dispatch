@@ -227,6 +227,7 @@ import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
+import { taskEnding } from "./follow-up.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
 import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
 import { makeMergeReview, reviewJobIdOf } from "./merge-review.mjs";
@@ -4562,6 +4563,12 @@ export async function startWorker(
 		approvalPolicy: approvalPolicyOf(checkApprovalPolicy),
 		questionPolicy: checkQuestionPolicy,
 		councilOff: makeCheckCouncilOff({ triggersPath: onceTriggersFile }),
+		taskEnds: async (source) => {
+			const got = await workStore.read(workItemOf(source.kind, source.repo, source.target));
+			if (got.error !== undefined || got.newer) throw new Error("the task's work record could not be read");
+			return taskEnding(got.record ?? null);
+		},
+		settledAnswers,
 		roadmapRequests: makeRoadmapRequests({ store: roadmapStore, projects: () => projects.current, redact: makeRedactor() }),
 		standingAnswers: () => parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).standingAnswers ?? [],
 		mint: (source) => readTokenFor(source.repo, source.kind, "a council"),

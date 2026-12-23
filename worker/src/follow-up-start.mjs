@@ -18,7 +18,7 @@
  */
 import { issueBranch } from "./branch.mjs";
 import { labelsMatchRequires, requiresOf } from "./deferred-start.mjs";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, verdictAt } from "./follow-up.mjs";
+import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, FOLLOW_UP_HELD, FOLLOW_UP_OFF_REASON, FOLLOW_UP_STALE_REASON, FOLLOW_UP_STOPS, checksSignature, conflictSignature, followUpChecksOf, followUpDeliveryId, followUpFindingsOf, followUpPolicyOf, followUpsOf, isFixable, judgeFollowUp, pastItemLimit, roundToCome, taskEndOf, verdictAt } from "./follow-up.mjs";
 import { standsOnPerson } from "./council-request.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
 import { forgeDeliveryJobId } from "./job-id.mjs";
@@ -544,6 +544,8 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 		const jobCapMicros = byCouncil && Number.isSafeInteger(capMicros) ? Math.max(capMicros, ownCapMicros ?? 0) : ownCapMicros;
 		const left = followUpsOf(record).pushed?.head;
 		if (byCouncil && attemptsMade === 0 && typeof left === "string" && record.pr?.head !== left) return refuse("follow-up-head-taken");
+		// Issue #1568: a person said meanwhile how the task ends, and their word is newer than the council's.
+		if (byCouncil && taskEndOf(record) !== null) return refuse(FOLLOW_UP_OFF_REASON);
 		if (under) {
 			if (pastItemLimit(record, policy, jobCapMicros)) return refuse("follow-up-item-spend");
 		} else {

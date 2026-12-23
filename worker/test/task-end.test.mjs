@@ -6,49 +6,13 @@ import { TASK_END_TRY_MS, closeComment, lastRoundLines, makeTaskEnds } from "../
 import { laneOf } from "../src/work-lanes.mjs";
 import { workFactsOf } from "../src/work-record.mjs";
 import { nextLookOf, WORK_LOOK_BUSY_MS, WORK_LOOK_IDLE_MS } from "../src/pr-look.mjs";
-import { ITEM, MIN, followUpWorld } from "./helpers/follow-up-world.mjs";
+import { ITEM, MIN } from "./helpers/follow-up-world.mjs";
+import { ask, reviewedWorld } from "./helpers/task-end-world.mjs";
 
 // Issue #1568 (REQ-TASK-ROUNDS): how a task ends, asked once and done once. The follow-ups' own world, with a review that finds
 // things, the module that ends a task, and a forge that closes.
 
 const FOUND = [{ key: "cursor", line: "The cursor is lost when the list is filtered" }, { key: "token", line: "The token is written to the log" }];
-
-/** A world whose pull request passed its checks and whose review rejected it three rounds in a row, each for something else. */
-async function reviewedWorld({ rounds = 3, findings = (n) => [{ key: `k${n}`, line: `Round ${n} is wrong` }], holds = {} } = {}) {
-	const w = followUpWorld({ run: { review: { flow: "review", maxCostUsd: "0.30" } } });
-	Object.assign(w, { kept: [], left: [], closes: [], closeFails: null, busy: false });
-	w.store.findingsOf = async () => ({ findings: { [ITEM]: w.kept.slice(-3) } });
-	const reject = (list) => {
-		const { head } = w.record().pr;
-		const runId = `review-${head}`;
-		w.kept.push({ runId, head, pr: 40, at: w.at, findings: list, ...(Object.keys(holds).length > 0 && { holds }) });
-		w.records.get(ITEM).verdicts = [...(w.record().verdicts ?? []), { head, pr: 40, of: "r", runId, verdict: "reject", reason: null, count: list.length, sig: reviewSignature(list.map((f) => f.key)), at: w.at, by: "automation" }].slice(-6);
-	};
-	w.reject = reject;
-	w.ends = makeTaskEnds({
-		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), busy: async () => w.busy,
-		left: async (seen) => { if (w.leftFails) throw new Error("no"); w.left.push(seen); }, comment: async (target, text) => void w.comments.push({ number: target.target.number, text }),
-		close: async (what) => { w.closes.push(what); if (w.closeFails) throw w.closeFails; w.forge.pr.state = "closed"; w.forge.issue.state = "closed"; w.forge.issue.closedAt = w.at; },
-	});
-	const { consider } = w.engine;
-	w.engine = { ...w.engine, consider: async (looked) => consider({ ...looked, record: await w.ends.consider(looked) }) };
-	w.lane = () => laneOf(workFactsOf(w.record()), {}, w.at)?.lane ?? null;
-	await w.endRun();
-	w.openPr();
-	w.wait(5 * MIN);
-	await w.look();
-	reject(findings(0));
-	await w.look();
-	for (let n = 1; n <= rounds; n += 1) {
-		await w.runFollowUp(w.queued[n - 1]);
-		w.wait(5 * MIN);
-		await w.look();
-		reject(findings(n));
-		await w.look();
-	}
-	return w;
-}
-const ask = (w, choice) => w.asksOf.end({ choice, item: ITEM, pullRequest: 40, head: w.record().pr.head });
 
 test("after three rounds the task asks once how it ends, whatever was found each time, and one last round is for what is left alone", async () => {
 	const w = await reviewedWorld();

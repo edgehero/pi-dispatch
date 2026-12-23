@@ -138,7 +138,7 @@ test("THE FLOOR: security and money are never decided, however sure the members 
 
 test("THE FLOOR: a change to a protected file, a decision a goal waits for and how a task ends are a person's by what they are (issue #1241)", () => {
 	// The closed words the later parts attach to: #1571, #1573 and #1568. One more is a line here and a sentence on the page.
-	assert.deepEqual(COUNCIL_NEVER, ["protected-change", "goal-decision", "task-end"]);
+	assert.deepEqual(COUNCIL_NEVER, ["protected-change", "goal-decision", "task-end", "settled-answer"]);
 	const wide = { classes: [...COUNCIL_MANDATE_CLASSES, ...COUNCIL_NEVER], gates: ["budget-raise", ...COUNCIL_NEVER] };
 	const why = (got) => got.conditions.find((c) => c.name === "floor");
 	for (const never of COUNCIL_NEVER) for (const request of [{ kind: "question", never }, { kind: "approval", gate: never, never }, { kind: "approval", gate: "budget-raise", raiseMicros: 1, declaredMicros: 1, never }]) {

@@ -9235,6 +9235,9 @@ test("issue #1240: the council runtime reads the live projects, the standing ans
 	assert.equal(options.remoteUrlFor({ kind: "forgejo", repo: "acme/web" }), "https://forge.example/acme/web.git");
 	assert.equal(typeof options.readItem, "function");
 	assert.equal(typeof options.resolveClassifier, "function");
+	// Issue #1568: how a task ends is read off its work record, and what a person says of a settled request joins what is settled there.
+	await assert.rejects(options.taskEnds({ kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } }), /work record could not be read/, "a store that does not answer is not a no");
+	assert.equal(options.settledAnswers, captured.deps.settled, "the one its runs read");
 	assert.equal(state, "missing", "a job nobody queued");
 	assert.equal(typeof captured.deps.councilRuntime.resolve, "function", "handed to the pickup and the processor");
 	assert.equal(preparer.councilRuntime, captured.deps.councilRuntime, "and the same one to the preparer");

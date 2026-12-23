@@ -21048,7 +21048,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   Its run that ends before its container started gives it back by the same `giveBack` as a person's answer (#1470), never without the council's record: refused `question-council` where `beside`, as `settle`'s, is not given, and `question-moved` where
   its bytes moved. The question is `open` again with `returned.council: true`, which says that it was a council's and no person's, and the answer a person then gives queues a job the queue has not seen.
 - **What it is about (ADDED 2026-12-22, #1241)**: a record may carry `about`, a word that makes it a person's whatever a council votes (`COUNCIL_NEVER`: `goal-decision` and `task-end`; an approval says `protected-change` as its `action`). Nothing writes one yet:
-  #1571, #1573 and #1568 do. A word this build does not know is a person's too.
+  #1571 and #1573 do. AMENDED 2026-12-23 (#1568): how a task ends is asked by no such record. `task-end` is read off the asking job's `followUp.end` and the item's work record, and `settled-answer` off a request that holds `changed`. A word this build does not know is a person's too.
 - **Keys** (`@edgehero/pi-dispatch/question-record`, `QUESTION_PREFIX` `run:question:`): `run:question:q:<id>` the record
   (JSON); `run:question:item:<sha256 of [kind, repo lowercased, type, number]>` a set of the item's open ids;
   `run:question:open` a sorted set of open ids by their latest ask (the console's index); `run:question:due` open ids by

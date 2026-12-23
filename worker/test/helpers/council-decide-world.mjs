@@ -8,6 +8,8 @@ import { COUNCIL_PREFIX, utcDay } from "../../src/council-record.mjs";
 import { councilIdentity } from "../../src/council-settings.mjs";
 import { makeQuestionStore, QUESTION_PREFIX, questionKeys } from "../../src/question-record.mjs";
 import { questionContinuationJobId } from "../../src/question-runtime.mjs";
+import { makeSettled } from "../../src/settled.mjs";
+import { makeWorkStore } from "../../src/work-record.mjs";
 import { convention, councilWorld, hex, lookedAt, NOW, outputOf, settingsOf } from "./council-world.mjs";
 
 const RUN = randomBytes(6).toString("hex");
@@ -58,6 +60,9 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 		const readable = (store, name) => ({ read: async (id) => (w.readable[name] ? store.read(id) : { error: "timeout" }), settle: store.settle, giveBack: store.giveBack, ...more });
 		return {
 			approvals: readable(makeApprovalStore({ redis: raced, now }), "approval"), questions: readable(makeQuestionStore({ redis: raced, now, prefix: asked }), "question"), switches: w.switches,
+			// Issue #1568: whether how the item's task ends is asked, and what people settled on it.
+			taskEnds: async (source) => { w.endsAsked = source; if (w.ends instanceof Error) throw w.ends; return typeof w.ends === "function" ? w.ends() : w.ends; },
+			settledAnswers: (w.settledAnswers = makeSettled({ store: makeWorkStore({ redis, now, prefix: `run:council-decide-${n}:work:` }) })),
 			settling: {
 				projectsNow: () => { if (w.file instanceof Error) throw w.file; return w.file ?? w.projects; },
 				hosts: async () => { const act = w.afterCount; w.afterCount = null; if (act) await act(); if (w.hosts instanceof Error) throw w.hosts; return w.hosts; },
@@ -73,7 +78,7 @@ export async function decideWorld(kind, { settings = settingsOf({ mode: "decide"
 			},
 		};
 	};
-	const runtime = (w) => { Object.assign(w, { afterCount: null, beforeRead: null, beforeWrite: null, lostAnswer: false, capped: true, saw: null, stopped: [], stops: "stopped", feed: [], hosts: [{ name: "a", jobDataVersion: 28 }], answerWaits: false, audit: [], runs: new Map(), adds: 0, comments: [] }); return seams(w); };
+	const runtime = (w) => { Object.assign(w, { ends: false, afterCount: null, beforeRead: null, beforeWrite: null, lostAnswer: false, capped: true, saw: null, stopped: [], stops: "stopped", feed: [], hosts: [{ name: "a", jobDataVersion: 28 }], answerWaits: false, audit: [], runs: new Map(), adds: 0, comments: [] }); return seams(w); };
 	const world = await councilWorld({ settings, redis, prefix, project, members: [`github:${repo}`], runtime });
 	Object.assign(world, { kind, prefix, repo, settings, project });
 	world.entry = () => world.projects[0];

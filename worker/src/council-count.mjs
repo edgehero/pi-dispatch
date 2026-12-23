@@ -49,9 +49,12 @@ export const COUNCIL_ENFORCED_GATES = Object.freeze([REQUEST_BUDGET_GATE]);
  * What is a person's by what it IS, whatever it is worded like, how it is voted on and what the mandate names (issue #1241): a change to a protected
  * file (#1571), a decision a goal waits for (#1573) and how a task ends after three rounds of a review (#1568). Each is named here before the first of
  * them is asked anywhere, so none can be asked for a day without it: whatever asks one parks it as an approval whose `action` is its word, or as
- * a question whose `about` is (`neverOf`, council-request.mjs). A word a later release adds is a person's here as well.
+ * a question whose `about` is (`neverOf`, council-request.mjs). A word a later release adds is a person's here as well. And what a person settled on
+ * the task (#1568), which pi asks again with what changed: what a person settled, a person changes.
  */
-export const COUNCIL_NEVER = Object.freeze(["protected-change", "goal-decision", "task-end"]);
+export const COUNCIL_NEVER = Object.freeze(["protected-change", "goal-decision", "task-end", "settled-answer"]);
+/** Those of them no member is asked about either: a person was asked already, or answered already, and a vote on it is a vote on them. */
+export const COUNCIL_UNASKED = Object.freeze(["task-end", "settled-answer"]);
 /** How many earlier decisions on the project, each with a choice a person made, the members must have READ before they have enough context. */
 export const COUNCIL_DECISIONS_MIN = 5;
 /** The three texts a class is asked of (image/runner/src/council.mjs `COUNCIL_CLASSED`), held equal by a test. */

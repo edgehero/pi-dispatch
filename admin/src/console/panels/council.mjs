@@ -226,6 +226,8 @@ export function councilNow(view) {
     const votes = record.votes.length > 0 ? `the ${plural(record.votes.length, "vote")} it had stay as advice` : councilStarted(record) ? "it had no vote" : "no member was asked, and nothing was spent";
     return tile(NO_MARK, changed ? "What it judged changed" : "It was taken over", `${why}, so ${votes}.`);
   }
+  // Known before a member is asked (#1568): a person answered it before, or it is about how the task ends.
+  if (record.why === "floor") return tile(NO_MARK, "Always a person's", `It never started: ${FLOOR[conditionOf(record, "floor")?.why] ?? "no setting lets a council decide it"}. ${straight}, and nothing was spent.`);
   if (said.includes("thin-context") && !councilStarted(record)) return tile(NO_MARK, "Too little context", `It never started: ${shortText(record)}. ${straight}, and nothing was spent.`, operatorOf(view) && (conditionOf(record, "context")?.short ?? []).includes("notes") ? setButton(record.project, COUNCIL_WORDS.write, "edit") : null);
   if (said.includes("no-class") && !councilStarted(record)) return tile(NO_MARK, "Its kind could not be said", `It never started: the decision model its council names is none this worker can ask, and without one nobody knows whether a roadmap's request is about security or money. ${straight}, and nothing was spent.`, operatorOf(view) ? setButton(record.project, COUNCIL_WORDS.model, "edit") : null);
   if (said.includes("failed")) {

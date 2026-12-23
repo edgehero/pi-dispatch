@@ -140,7 +140,10 @@ security, or money over a cap, in what a council decides.
 A council is asked when a run waits on an [approval](approval-gates.md), or asks a [question](questions.md) whose answers have
 names: `approve-decline` or `choice`. A free text question goes where it always went, to a person or to an
 [answer rule](answer-rules.md). So does a [set of questions](questions.md), always to a person: a council votes on one choice and a set
-is several, so none is asked about it, and one that decides never settles it. While a council has a question, no answer rule drafts for it.
+is several, so none is asked about it, and one that decides never settles it. Two more never reach a council, whatever its mode, and the
+council's page says which: a question that says what changed since [you answered it](questions.md#what-is-settled), and whatever is asked while a task asks
+[how it should end](follow-ups.md#how-a-task-ends) or after you said so, the question of its last round among them. No member is asked, nothing is spent, and it
+counts neither for nor against the council. While a council has a question, no answer rule drafts for it.
 
 The members read:
 
@@ -331,6 +334,10 @@ open and still says what the members read, whether anybody commented or another 
 that knows of councils. If one thing moved, the request waits for you with the votes beside it, and the council's record says which it was (`why`, `kept-item` for
 the issue). It does not try again later.
 
+**What a council settled is no answer of yours.** It is not under [What is settled](questions.md#what-is-settled) on the task, so a later run may ask you the same thing. The run it lets go on does get what you
+settled there before, like any other. Say `/choose` or `/approve` there yourself, with the council's choice or another, and that is your answer and stays settled. That run is also no new
+[round](follow-ups.md#what-counts-as-a-round) and gives the task no new ones, and neither does your no to it.
+
 **It never settles**, and you always decide:
 
 - the same thing twice on one issue: a second budget raise, or the same question again, also under another name or in other punctuation. Something is then not going as it should
@@ -341,7 +348,7 @@ the issue). It does not try again later.
 - a request on a pull request or merge request. A review can say no there, and a council does not read reviews
 - a question of an automation that keeps its conversation (`resume`), where a reply goes straight to the run
 - a roadmap's request
-- a change to a protected file, a decision a goal waits for, and how a task ends: these are yours by what they are, whatever the members, the mandate or the kind say
+- a change to a protected file, a decision a goal waits for, what you answered on the task before, and how a task ends: these are yours by what they are, whatever the members, the mandate or the kind say
 - a request [without a kind](#when-a-request-has-no-kind), so one that is not in English
 - on Azure DevOps, one on a work item, since pi-dispatch cannot tell there whether it is still open
 

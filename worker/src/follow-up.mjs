@@ -565,6 +565,9 @@ export function followUpNumbers(followUps) {
 	return { ran: sent.filter(counts).length, ...(sent.length >= FOLLOW_UPS_KEPT && { full: true }) };
 }
 
+/** Whether how the task ends is a person's to say now, or said already (issue #1241): what its runs ask then is no council's. */
+export const taskEnding = (record) => record !== null && (taskEndOf(record) !== null || mayEndTask(record).ok);
+
 /** What each of those words says to the person who said how it ends. */
 export const TASK_END_REFUSALS = Object.freeze({
 	person: "Follow-ups are off for this item: someone pressed Stop following. Take that back first.",

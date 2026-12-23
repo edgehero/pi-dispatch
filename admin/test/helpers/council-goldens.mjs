@@ -191,6 +191,9 @@ const LATEST = () => {
   return [more[0], more[1], decided("c", "github:acme/api#122", 5, "per-key", agreed("per-key"), true), decided("d", "github:acme/api#119", 8, "per-account", agreed("per-key"), false), { record: { ...ended(opened({ name: "e", item: "github:acme/api#117", ...at(20) }), { stop: "cap", why: "council-day-cap" }), person: person(null, { by: null, ended: "expired", at: ago(60 * MIN) }) }, text: { ...ASK, reasons: [] } }, more[2]];
 };
 
+/** What only a person may say, in the word of the floor it is on. */
+export const PERSONS = (never = "settled-answer") => { const at = opened({ name: "persons", at: ago(2 * MIN) }); return { record: ended({ ...at, request: { ...at.request, never } }, { stop: "unasked", why: "floor" }), text: { ...ASK, reasons: [] } }; };
+
 const CARD_STATES = Object.freeze({
   "council.operator": () => drawCouncil(),
   "council.viewer": () => drawCouncil({ role: "viewer" }),
@@ -207,6 +210,8 @@ const CARD_STATES = Object.freeze({
   "council-flagged.operator": () => drawCouncil({ councils: [FLAGGED()] }),
   "council-flagged.viewer": () => drawCouncil({ councils: [FLAGGED()], role: "viewer" }),
   "council-thin.operator": () => drawCouncil({ councils: [THIN()], council: QUIET }),
+  // Known before a member is asked: a person answered it before, and pi says what changed (#1568).
+  "council-persons.operator": () => drawCouncil({ councils: [PERSONS()] }),
   "council-capped.operator": () => drawCouncil({ councils: [CAPPED("council-day-cap")], day: { spent: 2_900_000, held: 0 } }),
   "council-failed.operator": () => drawCouncil({ councils: [LATE()] }),
   "council-overtaken.operator": () => drawCouncil({ councils: [OVERTAKEN()] }),

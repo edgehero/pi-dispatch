@@ -133,10 +133,12 @@ export const KEPT = Object.freeze({
   item: () => "its issue changed, closed, was commented on or did not open",
   request: () => "the request, or the automation it was asked under, changed",
   waits: () => "another job waits or works on its issue",
+  ending: () => "how its task ends is a person's to say, or they said it",
   before: () => "a council settled the same there once already",
   "item-full": () => `councils settled ${COUNCIL_SETTLES.item} requests on this issue in 35 days, which is all they may`,
   "day-full": (record) => `${record.project}'s councils settled ${COUNCIL_SETTLES.project} requests in 24 hours, which is all they may`,
   uncapped: () => "the run it would let go on has no dollar cap",
+  unstarted: () => "the run it let go on ended before it started",
   restored: () => "Valkey's data was put back, or whether it was could not be told",
   settings: () => "the council's settings in projects.json changed",
   switch: () => "the council no longer decided",
@@ -191,6 +193,7 @@ export const FLOOR = Object.freeze({
   "protected-change": "it is a change to a protected file, which is always a person's",
   "goal-decision": "a goal waits for it, and what a goal waits for is always a person's",
   "task-end": "it is how a task ends, which is always a person's",
+  "settled-answer": "a person answered this before, and what a person settled only a person changes",
   "named-choice": "it offers a choice of its own beside approve and decline",
   "over-cap": "it asks for more than its automation may raise",
   "no-choices": "it has no named choices",
@@ -252,7 +255,7 @@ export const councilAdvice = (record, labelOf) => html`<b>${keyWords(record.woul
 
 /** Which of a record's outcomes says most of why a person decides: the first of these it holds, else whatever it does. */
 const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "no-class", "floor", "outside-mandate"]);
-export const councilLead = (record) => LEADS.find((word) => record?.outcomes?.includes(word)) ?? record?.outcomes?.[0] ?? null;
+export const councilLead = (record) => (record?.why === "floor" ? "floor" : null) ?? LEADS.find((word) => record?.outcomes?.includes(word)) ?? record?.outcomes?.[0] ?? null;
 
 /**
  * Why a request came to the person who reads it, in plain words (#1239's fourth part), or null with no council: who disagreed, who

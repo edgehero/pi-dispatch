@@ -11,7 +11,7 @@ import { removeQueuedJob, requestCancel } from "../src/cancel-state.mjs";
 import { makeProcessor } from "../src/index.mjs";
 import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
 import { parseConnection } from "../src/connection.mjs";
-import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES } from "../src/council-count.mjs";
+import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES, COUNCIL_UNASKED } from "../src/council-count.mjs";
 import { commentTriggerOf, councilNoWords, councilRepliers, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
 import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
@@ -649,7 +649,10 @@ test("what is always a person's is never settled, whatever a deciding council vo
 	for (const word of COUNCIL_NEVER) {
 		const w = await decideWorld("question");
 		await about(w, word);
-		await w.decide();
+		// Two of them no member is even asked about.
+		if (COUNCIL_UNASKED.includes(word)) w.council = (await w.ask()).council;
+		else await w.decide();
+		assert.equal(w.jobs.size, COUNCIL_UNASKED.includes(word) ? 0 : 1, word);
 		const record = await w.record();
 		assert.deepEqual([await w.by(), w.runs.size, record.settled, record.settles, record.outcomes.includes("floor"), record.conditions.find((c) => c.name === "floor").why], [null, 0, null, false, true, word]);
 		const late = await decideWorld("question");
