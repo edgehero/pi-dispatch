@@ -28,7 +28,8 @@
  * A TEST NOBODY RAN (issue #1573) is told apart by a closed word of the review's, on an image that declares `reviewMissingTest`, and never
  * read out of a sentence. One the `pipeline` can run is a finding like any other: it is counted, signed and sent back to the job as a round.
  * One only a `person` can do is nothing pi can fix: it is in no count, no signature and no follow-up (`yours`), and once nothing else holds
- * the change back it is asked for as a To do (review-todo.mjs). Until it is done, the verdict stays a rejection, so no grant merges it.
+ * the change back it is asked for as a To do (review-todo.mjs). Until a person says it is done it is open on the task, whatever a later review
+ * says, and no grant merges it (person-tests.mjs).
  */
 import { createHash } from "node:crypto";
 import { GRANT_FORGES, reviewFieldOf } from "./merge-grant.mjs";

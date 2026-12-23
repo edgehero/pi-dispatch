@@ -13,6 +13,7 @@ const FACT = REVIEWED.find((f) => f.item === END_ITEM);
 const FOUND = REVIEWED_FINDINGS.byItem[END_ITEM][0];
 
 /** The card's task, its facts and its review's holds changed by `over` and `holds`. */
+export const END_VERDICT = FACT.verdict;
 export async function endTask(over = {}, { holds = null, rounds = null, finish = null, ...opts } = {}) {
   const fact = { ...FACT, ...over, followUp: { ...FACT.followUp, ...over.followUp } };
   const snapshot = await tasksSnapshot({ list: [fact], running: opts.running ?? [], waiting: [], parked: [] });

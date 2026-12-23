@@ -71,7 +71,7 @@ import { artifactFileHref, artifactPageHref } from "../../artifact-links.mjs";
 import { pinControl } from "./pins.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { REVIEW_WORDS, findingsCount, foundBody, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
+import { REVIEW_WORDS, findingsCount, foundBody, foundCount, rejectionStays, rejectionWent, reviewOfAutomation, testsSaid, verdictMark, verdictOf, verdictWord } from "../review-part.mjs";
 import { VERDICT_REASON_WORDS } from "../../work-view.mjs";
 import { preText } from "../transcript.mjs";
 import { STEER_MAX_MESSAGES, STEER_TOTAL_MAX_BYTES } from "@edgehero/pi-dispatch/steer-inbox";
@@ -1895,13 +1895,15 @@ export function runReview(view) {
     state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
   // Issue #1573: a rejection that goes nowhere says why, and a test only a person can do says whether that person was asked.
-  const stays = rejectionStays(v, r.followUps, t);
+  // A review that another came after says what it asked itself: where the task went since is the newer one's to say.
+  const newest = (Array.isArray(r.verdicts) ? r.verdicts : []).at(-1) === v;
+  const stays = newest ? rejectionStays(v, r.followUps, t) : null;
   if (stays !== null) state(ui.mark("fix"), REVIEW_WORDS.staysTitle, `${capitalised([...testsSaid({ missing: v.missing }), stays].join("; "))}. ${REVIEW_WORDS.stays}`);
-  if (v.yours > 0) state(ui.mark("todo"), REVIEW_WORDS.yoursTitle, `${capitalised(testsSaid({ ...v, missing: 0 }).join("; "))}. ${REVIEW_WORDS.yours}`);
+  if (v.yours > 0) state(ui.mark("todo"), REVIEW_WORDS.yoursTitle, `${capitalised(testsSaid({ ...v, missing: 0 }, newest ? r.followUps ?? null : undefined).join("; "))}. ${REVIEW_WORDS.yours}`);
   // Each a state of its own across the card, not the card's grid of other tasks' states.
   const lines = states.length === 0 ? null : states.length === 1 ? states : html`<div class="wf-stack">${states}</div>`;
   // A viewer reads the word and how many, never a key or a line (the card's As a viewer).
-  const found = n === null || n + (v.yours ?? 0) === 0 ? null : operator ? html`<h3 class="wf-h3">${REVIEW_WORDS.found} · ${count(n + (v.yours ?? 0))}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${findingsCount(n + (v.yours ?? 0))}. ${REVIEW_WORDS.viewerFound}</span></p>`;
+  const found = n === null || n + (v.yours ?? 0) === 0 ? null : operator ? html`<h3 class="wf-h3">${n === 0 ? REVIEW_WORDS.yoursFound : REVIEW_WORDS.found} · ${count(n === 0 ? v.yours : n)}</h3>${foundBody(view.data?.workFindings, v, operator)}` : went?.word === "back" ? null : html`<p class="wf-say"><span>${verdictWord(v).charAt(0).toUpperCase()}${verdictWord(v).slice(1)}, ${foundCount(v)}. ${REVIEW_WORDS.viewerFound}</span></p>`;
   // Under a grant the review is the grant's too, which its Merging tab draws.
   const merging = Number.isSafeInteger(t?.index) ? hrefOf("trigger-merging", { index: t.index }) : null;
   const foot = html`<p class="wf-sys__l">${operator ? REVIEW_WORDS.foot : REVIEW_WORDS.footViewer}${v.by === "grant" ? html` ${REVIEW_WORDS.grant} ${merging === null ? "merge grant" : html`<a class="link" href="${merging}">merge grant</a>`}.` : null}</p>`;

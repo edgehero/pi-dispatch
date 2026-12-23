@@ -83,7 +83,7 @@ If a step keeps failing (GitHub answering errors, a fetch timing out), its last 
 edit a trigger that holds a grant, whatever field it sends: change it by hand in the file.
 
 The outcome is **would merge** (shadow), **merged** (merge mode), or **left** with a reason word: `job-not-clean`, `task-options`, `floor`, `file-off-paths`,
-`review-rejected`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
+`review-rejected`, `test-open`, `checks-failed`, `unknown` and the others the run page names. Anything the gate could not read is `unknown`, never a
 pass.
 
 ## A second agent's review
@@ -134,6 +134,8 @@ A grant may ask a second agent to read the change before the gate decides:
 - **What it decides.** One condition, never the only one and never a GitHub approval. `reject` leaves the pull request as
   `review-rejected`. No verdict, a verdict for another head, or a review that failed or was refused leaves it as
   `review-missing`.
+- **A test only a person can do** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)) that a review named on the task leaves it as `test-open` until a person reports it as done,
+  also where a later review approves. Where it cannot be read whether one is open, it is left too.
 - **What it runs with.** The trigger's model, image and time limits, on the worker's own provider credential. The
   trigger's secrets, MCP servers, private endpoints and injected skills never reach it.
 - **What it costs.** It runs under `maxCostUsd` when given, else the trigger's cap, and under the trigger's subscription

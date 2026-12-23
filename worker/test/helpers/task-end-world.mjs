@@ -8,7 +8,7 @@ import { ITEM, MIN, followUpWorld } from "./follow-up-world.mjs";
 /** A world whose pull request passed its checks and whose review rejected it three rounds in a row, each for something else. */
 export async function reviewedWorld({ rounds = 3, findings = (n) => [{ key: `k${n}`, line: `Round ${n} is wrong` }], holds = {} } = {}) {
 	const w = followUpWorld({ run: { review: { flow: "review", maxCostUsd: "0.30" } } });
-	Object.assign(w, { kept: [], left: [], closes: [], closeFails: null, busy: false });
+	Object.assign(w, { kept: [], left: [], closes: [], closeFails: null, busy: false, openTests: [] });
 	w.store.findingsOf = async () => ({ findings: { [ITEM]: w.kept.slice(-3) } });
 	const reject = (list) => {
 		const { head } = w.record().pr;
@@ -18,7 +18,7 @@ export async function reviewedWorld({ rounds = 3, findings = (n) => [{ key: `k${
 	};
 	w.reject = reject;
 	w.ends = makeTaskEnds({
-		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), busy: async () => w.busy,
+		store: w.store, now: () => w.at, log: (event, fields) => w.logs.push({ event, ...fields }), busy: async () => w.busy, openTests: async () => w.openTests,
 		left: async (seen) => { if (w.leftFails) throw new Error("no"); w.left.push(seen); }, comment: async (target, text) => void w.comments.push({ number: target.target.number, text }),
 		close: async (what) => { w.closes.push(what); if (w.closeFails) throw w.closeFails; w.forge.pr.state = "closed"; w.forge.issue.state = "closed"; w.forge.issue.closedAt = w.at; },
 	});

@@ -32,7 +32,9 @@ const CASES = {
   "an approval": [{ lane: "you", ask: { kind: "approval", n: 1 } }, ["done: once", "later", "later", "you: an approval", "later: yours, on GitHub"]],
   "a To do": [{ lane: "you", ask: { kind: "todo", n: 1 } }, ["you: a To do", "later", "later", "later", "later: yours, on GitHub"]],
   "a test only a person can do": [{ lane: "you", ask: { kind: "review", n: 1 }, pr: OPEN, checks: PASSED, verdict: { verdict: "reject", count: 0, yours: 1, asked: true } }, ["done: once", "done: 9 of 9 passed", "you: a test to do", "skip: nothing to decide", "later: yours, on GitHub"]],
-  "a To do held until a day": [{ lane: "line", held: true, queued: false }, ["now: waits for a day", "later", "later", "later", "later: yours, on GitHub"]],
+  "a To do held until a day": [{ lane: "line", held: "pi", queued: false }, ["now: waits for a day", "later", "later", "later", "later: yours, on GitHub"]],
+  "a review's test held until a day": [{ lane: "line", held: "review", queued: false, pr: OPEN, checks: PASSED, verdict: { verdict: "reject", count: 0, yours: 1 } }, ["done: once", "done: 9 of 9 passed", "now: waits for a day", "skip: nothing to decide", "later: yours, on GitHub"]],
+  "approved, with a person's test still open": [{ lane: "you", need: "merge-left", gate: { mode: "merge", outcome: "left", reason: "test-open" }, grant: true, pr: OPEN, checks: PASSED, verdict: { verdict: "approve", count: 0, yours: 1 } }, ["done: once", "done: 9 of 9 passed", "done: a person's test is left", "you: a test to do", "later: by its merge grant"]],
   "a question while its checks failed and it conflicts": [{ lane: "you", ask: { kind: "question", n: 1 }, pr: OPEN, checks: FAILED, mergeable: "conflict" }, ["you: 1 question", "back: 2 of 9 failed", "later", "later", "back: does not merge"]],
   // On its way round, and what a person said of it.
   "it goes back at the next look": [{ lane: "line", queued: false, pr: OPEN, checks: FAILED, round: round("checks", 2, 1, { ahead: true }) }, ["now: round 1 of 3", "back: 2 of 9 failed", "later", "later", "later: yours, on GitHub"]],

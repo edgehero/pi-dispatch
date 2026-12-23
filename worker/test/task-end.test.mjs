@@ -152,3 +152,32 @@ test("a list of its own in place of the finish line marks nothing on it", () => 
 	assert.equal(lastRoundLines({ ...long, followUps: { ...long.followUps, sent: [{ ...round, cause: "checks" }] } }, long.kept, "b".repeat(40)), null, "a round for checks is reviewed as every round is");
 	assert.equal(lastRoundLines(long, [], "b".repeat(40)), null, "findings that are gone leave the whole review");
 });
+
+test("merge it as it is makes an issue for each test a person has still to do too, and for none that they did", async () => {
+	const button = { key: "press-button", line: "Press the reset button." };
+	const w = await reviewedWorld({ findings: (n) => (n === 3 ? FOUND : [{ key: `k${n}`, line: "x" }]), holds: { token: "security" } });
+	w.openTests = [button, { key: "leak", line: "Read the token off the log.", security: true }];
+	await ask(w, "merge");
+	await w.look();
+	assert.deepEqual(w.left[0].findings, [FOUND[0], button]);
+	// The list does not answer: what the last review itself named is asked for.
+	const unread = await reviewedWorld();
+	unread.openTests = null;
+	unread.kept.at(-1).yours = [button];
+	await ask(unread, "merge");
+	await unread.look();
+	assert.deepEqual(unread.left[0].findings.map((f) => f.key), ["k3", "press-button"]);
+	const done = await reviewedWorld();
+	done.openTests = [];
+	done.kept.at(-1).yours = [button];
+	await ask(done, "merge");
+	await done.look();
+	assert.deepEqual(done.left[0].findings.map((f) => f.key), ["k3"]);
+	// Where no review stands for the head, as after a failed check, the test alone is.
+	const checks = await reviewedWorld();
+	checks.openTests = [button];
+	checks.kept.length = 0;
+	await ask(checks, "merge");
+	await checks.look();
+	assert.deepEqual([checks.left[0].findings, typeof checks.left[0].runId], [[button], "string"]);
+});

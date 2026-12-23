@@ -39,7 +39,7 @@ import { makeApprovalSessionCheck } from "./approval-session.mjs";
 import { APPROVAL_FINISHED_TTL_MS, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
 import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, councilApprovalFields } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
-import { makeQuestionStore } from "./question-record.mjs";
+import { makeQuestionStore, questionAskerOf } from "./question-record.mjs";
 import { makeEnqueueContinuation } from "./question-enqueue.mjs";
 import { continuationFields, makeCheckQuestionPolicy, makeCheckResidentQuestionPolicy, makeQuestionRuntime } from "./question-runtime.mjs";
 import { APPROVAL_LABEL } from "./parked.mjs";
@@ -226,7 +226,8 @@ import { forgejoRemoteUrl } from "./forgejo-host.mjs";
 import { makeMergeGateStore } from "./merge-gate-store.mjs";
 import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
-import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, workItemOf } from "./work-record.mjs";
+import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workItemOf } from "./work-record.mjs";
+import { makePersonTests } from "./person-tests.mjs";
 import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
 import { taskEnding } from "./follow-up.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy } from "./follow-up-start.mjs";
@@ -2702,6 +2703,8 @@ export async function startWorker(
 	let askReviewTodo = async () => false;
 	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
+	// Issue #1573: the tests of a task that only a person can do, which the review writes, their report closes and the merge gate waits for.
+	const personTests = makePersonTests({ store: workStore, itemOf: reviewedItemOf, askedBy: questionAskerOf, log });
 	mergeReview = makeMergeReview({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
@@ -2724,6 +2727,7 @@ export async function startWorker(
 		onJudged: (seen) => foundIssues.after(seen),
 		// Issue #1573: a test only a person can do, asked as a To do on the task once nothing goes back to pi.
 		onYours: (seen) => askReviewTodo(seen),
+		personTests,
 		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
 		onReview: reviewNote,
 		redact: publishRedactor(secretValuesIn(env)),
@@ -2850,6 +2854,7 @@ export async function startWorker(
 		stopped: async () => config.mergeGate === false || (await mergeGateStore.stopOf()) !== null,
 		forges: gateForges,
 		ownOptions: ownOptionsOn,
+		testOpen: (subject, pullRequest) => personTests.open(subject, pullRequest),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -2891,14 +2896,19 @@ export async function startWorker(
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
 	taskEnds = makeTaskEnds({
-		store: workStore, left: (seen) => foundIssues.left(seen), comment: (item, text) => comment(item, text), now, log,
+		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item) => personTests.openOn(item), comment: (item, text) => comment(item, text), now, log,
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		close: async ({ kind, repo, ...both }) => {
 			if (!Object.hasOwn(ITEM_CLOSERS, kind)) throw Object.assign(new Error("no closer for this forge"), { notSent: true });
 			return ITEM_CLOSERS[kind]({ request: await forgeWriteRequest(kind, repo, CLOSE_GITHUB_PERMISSIONS) })(repo, both);
 		},
 	});
-	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: async (looked) => followUps.consider({ ...looked, record: await taskEnds.consider(looked) }), now, log });
+	const workLook = makeWorkLook({ store: workStore, forges: workForges, onLook: async (looked) => {
+		const record = await taskEnds.consider(looked);
+		// Issue #1573: what a person merged, they took with the tests that were open on it.
+		if (record?.pr?.state === "merged") await personTests.merged(looked.item, record.pr.number);
+		return followUps.consider({ ...looked, record });
+	}, now, log });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	const dispatcherRuntime = makeDispatcherRuntime({ store: dispatcherStore, triggersPath: onceTriggersFile, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields) => enqueueDispatcherDecisionJob(runtimeQueue, fields) });
@@ -4179,6 +4189,9 @@ export async function startWorker(
 	questionRuntime.before = async (...args) => {
 		const out = await questionBefore(...args);
 		if (out?.answered || out?.continuation) startQuestionSweep();
+		// Issue #1573: a person's report of a test a review asked for, noted before its run starts, and again as that run does, where Valkey did not take it.
+		const told = out?.answered?.record ?? out?.continuation?.record;
+		if (told !== undefined) await personTests.reported(told);
 		return out;
 	};
 	for (const held of [questionStore.openIds(1), questionStore.checkable()]) void held.then((got) => {

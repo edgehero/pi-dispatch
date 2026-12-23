@@ -6,6 +6,8 @@
  * own (`work:fd:<item>`), which an operator's page alone reads; `html` escapes every one where it is drawn. A viewer reads the word
  * and how many, and an agent token the same on `work`, never a key or a line.
  */
+import { PERSON_ASKS_MAX } from "@edgehero/pi-dispatch/person-tests";
+import { isAsked } from "../follow-up-words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 
@@ -38,7 +40,7 @@ export const REVIEW_WORDS = Object.freeze({
   staysTitle: "Rejected, and it stays here",
   stays: "The pull request waits for a person, and nothing merges it by itself.",
   yoursTitle: "A test only a person can do",
-  yours: "The verdict stays a rejection, so the merge is a person's.",
+  yours: "No merge grant merges this change while that test is open.",
   yoursFound: "What only a person can test",
   missing: "A test the pipeline can run is missing",
 });
@@ -50,20 +52,34 @@ export const verdictMark = (v) => (v?.verdict === "approve" ? ui.mark("ready") :
 
 /** `3 findings`, `1 finding`, or null where the image named none (an older one). */
 export const findingsCount = (n) => (Number.isSafeInteger(n) ? `${n} ${n === 1 ? "finding" : "findings"}` : null);
+/** What a verdict found, both halves of it: `2 findings, 1 test for a person`, or the one that is there. A test nobody ran is no fault that was found (issue #1573). */
+export const foundCount = (v) => [...(v?.count > 0 || !(v?.yours > 0) ? [findingsCount(v?.count ?? 0)] : []), ...(v?.yours > 0 ? [`${v.yours} ${v.yours === 1 ? "test" : "tests"} for a person`] : [])].join(", ");
 
 /**
  * What a review says of tests nobody ran (issue #1573), a clause each, or none: how many of its findings are one the pipeline can run,
- * which go back to pi as every finding does, and how many more only a person can do, with whether a To do asks for them.
+ * which go back to pi as every finding does, and how many more only a person can do, with who asks for them and when, or that nobody will.
+ * `followUps` is the item's follow-ups as every role reads them: only a round on its way brings the review that asks. It is left out for a review
+ * that another came after, which says of its own time alone.
  */
-export function testsSaid(v) {
+export function testsSaid(v, followUps) {
   const missing = Number.isSafeInteger(v?.missing) ? v.missing : 0;
   const yours = Number.isSafeInteger(v?.yours) ? v.yours : 0;
-  const asked = v?.asked === true ? "asked with a To do" : (v?.count ?? 0) > 0 ? "asked once the rest is done" : "and no To do could be left for it";
+  const it = yours === 1 ? "it" : "them";
+  const asked = v?.asked === true ? "asked with a To do"
+    : v?.unasked === "reported" ? `and a person said already what came of ${it}`
+    : v?.unasked === "limit" ? `and a person was asked ${PERSON_ASKS_MAX} times, so nobody is asked again: do ${it} before you merge`
+    : followUps === undefined ? "and this review asked nobody"
+    : (v?.count ?? 0) === 0 ? `and no To do could be left for ${it}: do ${it} before you merge`
+    : roundComes(followUps) ? "asked once the rest is done"
+    : `and nobody will ask for ${it}: do ${it} before you merge`;
   return [
     ...(missing > 0 ? [missing === 1 ? "a test the pipeline can run is missing" : `${missing} tests the pipeline can run are missing`] : []),
     ...(yours > 0 ? [`${yours === 1 ? "a test is only a person's to do" : `${yours} tests are only a person's to do`}, ${asked}`] : []),
   ];
 }
+
+/** Whether pi goes back to the task: a round that waits to be sent, or one a person asked for. */
+const roundComes = (f) => f?.word === "held" || isAsked(f);
 
 /**
  * Why a rejection that names something to fix went nowhere (issue #1573: a task never stands still without a word), one clause, or null
@@ -79,13 +95,13 @@ export function rejectionStays(v, followUps, row = null) {
 
 /** The same in a card's few words: what it was rejected for, the test left to a person, and why nothing goes back. */
 export function rejectionShort(v, followUps, row = null) {
-  if (v?.verdict !== "reject") return [];
+  if (v?.verdict !== "reject" && !(v?.yours > 0)) return [];
   const stays = rejectionStays(v, followUps, row);
   const missing = Number.isSafeInteger(v.missing) ? v.missing : 0;
   const what = missing === 0 ? findingsCount(v.count) : missing === v.count ? (missing === 1 ? "a missing test" : `${missing} missing tests`) : `${findingsCount(v.count)}, ${missing} a missing test`;
   return [
     ...(stays !== null ? [`rejected: ${what}`] : []),
-    ...(v.yours > 0 ? [v.asked === true ? "a test is a person's to do" : "a test is left to a person, and no To do asks for it"] : []),
+    ...(!(v.yours > 0) || (v.asked !== true && v.unasked === undefined && roundComes(followUps)) ? [] : [v.asked === true ? "a test is a person's to do" : v.unasked === "reported" ? "a person said what came of its test" : "a test is left to a person, and nobody asks for it"]),
     ...(stays !== null ? [stays.split(",")[0]] : []),
   ];
 }
@@ -134,10 +150,11 @@ export function findingsHtml(findings, holds = {}, missing = []) {
   })}</ul>`;
 }
 
-/** What a kept review found: its findings, and under a heading of their own what only a person can test (issue #1573). */
-export function keptFindings(kept) {
+/** What a kept review found: its findings, and under a heading of their own what only a person can test (issue #1573); `named` false where the heading over it all says that already. */
+export function keptFindings(kept, { named = true } = {}) {
   const yours = kept.yours ?? [];
   if (yours.length === 0) return findingsHtml(kept.findings, kept.holds, kept.missing);
+  if (kept.findings.length === 0 && !named) return findingsHtml(yours, kept.holds);
   return html`${kept.findings.length > 0 ? findingsHtml(kept.findings, kept.holds, kept.missing) : null}<h3 class="wf-h3">${REVIEW_WORDS.yoursFound}</h3>${findingsHtml(yours, kept.holds)}`;
 }
 
@@ -145,7 +162,7 @@ export function keptFindings(kept) {
 export function foundBody(read, v, operator) {
   if (!operator) return html`<p class="wf-sys__l">${REVIEW_WORDS.viewerFound}</p>`;
   const got = findingsFor(read, v);
-  if (got.findings) return keptFindings(got);
+  if (got.findings) return keptFindings(got, { named: v?.count > 0 });
   return html`<p class="wf-sys__l">${got.unread ? REVIEW_WORDS.unread : REVIEW_WORDS.gone}</p>`;
 }
 

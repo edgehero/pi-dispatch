@@ -74,6 +74,12 @@ function askOf(requests, card, view) {
   return { kind: todos.every((p) => p.question?.review === true) ? "review" : "todo", n: todos.length };
 }
 
+/** Whose To do a person holds until a day: a review's test, or pi's own. */
+function heldFrom(requests, view) {
+  const held = requests.filter((p) => todoHeld(p.question, view.now) !== null);
+  return held.length > 0 && held.every((p) => p.question?.review === true) ? "review" : "pi";
+}
+
 /** The round a task is in or about to start: the running job's own, or the one its follow-ups hold. */
 function roundOf(card, view) {
   const running = card.lane === "work" ? activeRow(view, card.jobs[0])?.followUp ?? null : null;
@@ -99,7 +105,7 @@ export function chainInput({ s, item, card, record, requests }, view) {
   return {
     lane: at.lane, ask, need: at.lane === "you" && ask === null && at.asks.length === 0 ? raisedKindOf(at) : null,
     working: step?.at ? stepWords(step) : null, since: at.since ?? null,
-    held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0, queued: at.waits.length > 0,
+    held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0 ? heldFrom(requests, view) : null, queued: at.waits.length > 0,
     reviewing: reviewingOf(s, record?.pr ?? pr), round: at.lane === null ? null : roundOf(at, view), rounds: record?.rounds ?? [],
     runs: at.runs ?? (Array.isArray(record?.runs) ? record.runs.length : null), pr, checks: at.checks ?? null, verdict: pr?.state === "open" ? currentVerdict(at) : at.verdict ?? null,
     forgeReview: at.review ?? record?.review ?? null, mergeable: pr?.state === "open" ? at.mergeable ?? null : null, measured: (at.measured ?? record?.measured) !== false, gate: at.gate ?? null, grant: row?.mergeGrant?.mode === "merge",
@@ -115,8 +121,8 @@ function standsText(task, t, steps, view) {
   if (card === null) return null;
   const row = automationRowFor(card, view);
   const stays = card.lane === "review" ? rejectionStays(currentVerdict(card), card.followUp, row) : null;
-  if (stays !== null) return { lead: CHAIN_WORDS.stays, text: `${capitalised([...testsSaid(currentVerdict(card)), stays].join("; "))}.` };
-  if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict).join("; "))}.` };
+  if (stays !== null) return { lead: CHAIN_WORDS.stays, text: `${capitalised([...testsSaid(currentVerdict(card), card.followUp ?? null), stays].join("; "))}.` };
+  if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict, card.followUp ?? null).join("; "))}.` };
   if (card.lane === "line") {
     const wait = waitLine(card, view);
     const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });

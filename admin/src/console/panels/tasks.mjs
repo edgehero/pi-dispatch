@@ -28,7 +28,7 @@ import { STEP_STATE_WORDS, stepStates, stepsFileText } from "../../skill-steps-w
 import { startedAgain, WORK_OUTCOME_WORDS, workAskedWord, workItemOfRun, workSpentTail } from "../../work-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { findingsCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
+import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_WHY, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
@@ -225,13 +225,12 @@ export const rejectionSaid = (card, view) => rejectionShort(currentVerdict(card)
  */
 export function reviewFold(card, view, { title, open = false }) {
   const v = card?.verdict;
-  const n = (v?.count ?? 0) + (v?.yours ?? 0);
-  if (!operatorOf(view) || n === 0) return null;
+  if (!operatorOf(view) || !(v?.count > 0 || v?.yours > 0)) return null;
   const read = view.data?.boardFindings;
   const reviews = read?.byItem?.[card.item] ?? [];
   const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
   const body = kept !== null ? keptFindings(kept) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
-  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(n)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
+  return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${foundCount(v)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
 }
 
 /** Where a task's open pull request stands, as a card says it: an operator's names the pull request first. */

@@ -7,6 +7,8 @@
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
+ *   work:pt:<item>                 the tests of it that only a person can do (issue #1573, person-tests.mjs), for operators, its reviews and the
+ *                                  merge gate, which merges nothing while one is open
  *   work:dm:<item>                 its finish line, Done means (issue #1568, finish-line.mjs), for operators and its later runs alone
  *   work:s:<item>                  what is settled on it (issue #1568, settled.mjs): the answers people gave to its runs' questions,
  *                                  for operators and its later runs alone, beside the record
@@ -39,6 +41,7 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 import { finishOf, finishText } from "./finish-line.mjs";
+import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
 import { mergeSettled, projectEntries, projectSettledOf, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
@@ -101,6 +104,8 @@ export const workSettledKey = (item, prefix = WORK_PREFIX) => `${prefix}s:${item
 export const projectSettledKey = (project, prefix = WORK_PREFIX) => `${prefix}sp:${project}`;
 /** A task's finish line, Done means (issue #1568): `{ v: 1, lines, by, at, ... }`, as finish-line.mjs keeps and judges it. Read by an operator's page and by the item's runs and reviews. */
 export const workFinishKey = (item, prefix = WORK_PREFIX) => `${prefix}dm:${item}`;
+/** A task's tests that only a person can do (issue #1573): `{ v: 1, tests, reports }`, as person-tests.mjs keeps and judges them. */
+export const workTestsKey = (item, prefix = WORK_PREFIX) => `${prefix}pt:${item}`;
 /** Writes a value beside the record only where it is still what was read, so two writers at once both land. ARGV[1] is what was read, "" for none. */
 const BESIDE_CAS = `local now = redis.call('GET', KEYS[1]) or ''
 if now ~= ARGV[1] then return 0 end
@@ -597,6 +602,13 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				// without a record: a run settles an answer as it starts, and its record comes only at its end.
 				const settled = settledOf(await redis.get(workSettledKey(pullRequest, prefix)));
 				if (settled.length > 0 && (await changeSettled(item, (list) => mergeSettled(list, settled))).error === undefined) await redis.del(workSettledKey(pullRequest, prefix));
+				// Issue #1573: and a test somebody has still to do is the issue's, before a merge gate asks about it there.
+				const tests = personTestsOf(await redis.get(workTestsKey(pullRequest, prefix)));
+				if (tests !== null) {
+					const moved = await changeBeside(workTestsKey(item, prefix), personTestsOf, personTestsText, (current) => testsTogether(current, tests));
+					if (moved.error !== undefined) return moved;
+					await redis.del(workTestsKey(pullRequest, prefix));
+				}
 				const got = workRecordOf(await redis.get(workRecordKey(pullRequest, prefix)));
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
@@ -738,6 +750,23 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				if (got.error !== undefined) return got;
 				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
 				return { ...got, finish: value };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * Change the tests of `item` that only a person can do (issue #1573), or of the issue a pull request was joined to, by
+		 * `change(current)`, null for none: `{ tests, wrote? }`, `tests` the value as it then stands, or `{ error }`. Its keeping starts
+		 * again, by a read (`change` that answers what it was given) too.
+		 */
+		async changeTests(item, change) {
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				const key = workTestsKey((await aliasOf(item)) ?? item, prefix);
+				const { value, ...got } = await changeBeside(key, personTestsOf, personTestsText, change);
+				if (got.error !== undefined) return got;
+				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
+				return { ...got, tests: value };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -905,9 +934,11 @@ const endFacts = (record) => {
 const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, ...testCounts(v), by: v?.by ?? null, at: v?.at ?? null });
 /**
  * What a verdict says of tests nobody ran (issue #1573), closed words alone, or nothing: `missing` how many of its findings are one the
- * pipeline can run, `yours` how many only a person can do, and `asked` whether that person was asked with a To do.
+ * pipeline can run, `yours` how many only a person can do, `asked` whether that person was asked with a To do, and `unasked` why not:
+ * they said already what came of it (`reported`), or were asked as often as one task may ask (`limit`).
  */
-const testCounts = (v) => ({ ...(Number.isSafeInteger(v?.missing) && v.missing > 0 && { missing: v.missing }), ...(Number.isSafeInteger(v?.yours) && v.yours > 0 && { yours: v.yours, asked: v.asked === true }) });
+export const YOURS_UNASKED = Object.freeze(["reported", "limit"]);
+const testCounts = (v) => ({ ...(Number.isSafeInteger(v?.missing) && v.missing > 0 && { missing: v.missing }), ...(Number.isSafeInteger(v?.yours) && v.yours > 0 && { yours: v.yours, asked: v.asked === true, ...(YOURS_UNASKED.includes(v.unasked) && { unasked: v.unasked }) }) });
 
 /**
  * `target` with `source`'s runs folded in: a run `target` does not list is added whole, with its spend; the total is
@@ -1085,7 +1116,7 @@ export function makeWorkReviewNote({ store, log = () => {} }) {
 				sig: Array.isArray(findings) && findings.length > 0 ? reviewSignature(findings.map((f) => f.key)) : null,
 				// Issue #1573: how many of those are tests the pipeline can run, how many more only a person can do, and whether a To do asks for them.
 				...(missing.length > 0 && { missing: missing.length }),
-				...(yours.length > 0 && { yours: yours.length, asked: tests.asked === true }),
+				...(yours.length > 0 && { yours: yours.length, asked: tests.asked === true, ...(YOURS_UNASKED.includes(tests.unasked) && { unasked: tests.unasked }) }),
 				at,
 				by: subject.stage === true ? "automation" : "grant",
 			};

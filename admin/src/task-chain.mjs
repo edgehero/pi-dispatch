@@ -18,7 +18,7 @@
  *   working    how far its run is, words or null; `since` when it entered its lane, `reviewing` a review's run, `{ running, since }`, or null
  *   round      the round it is in or about to start, `{ cause, found, n, of, ahead }`: `found` how many things it goes back for, `ahead` where
  *              no run was started for it yet; or null. `rounds` those it had, oldest first (`workRounds`)
- *   queued     whether a job of it is in line, and `held` whether a person holds its To do until a day
+ *   queued     whether a job of it is in line, and `held` whose To do a person holds until a day, `pi` or `review`, or null
  *   runs       how many runs it had, or null for not known
  *   pr, checks, verdict, forgeReview, mergeable, measured, itemState, closedAt, end   the record's or the lane facts' own
  *   gate       the merge gate's word, `{ mode, outcome, reason }`, or null; `grant` whether its automation merges by itself
@@ -44,7 +44,7 @@ const checksOf = (c) => {
 };
 
 /** What a merge gate left to a person, in a step's few words: a protected file by name, since it is the common one. */
-const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check" });
+const LEFT = Object.freeze({ floor: "a protected file", "file-off-paths": "a file outside its grant", "review-rejected": "the review said no", "review-missing": "no review came back", "checks-failed": "a failed check", "test-open": "a test to do" });
 const NEEDS = Object.freeze({ "task-end": "how should it end?", "follow-ups-stopped": "what is left", "checks-failed": "a failed check", conflict: "a conflict" });
 
 /** The step the task stands at, `{ at, ...step }`, or null where nothing of it goes on: it ended, or no lane holds it. */
@@ -59,7 +59,7 @@ function here(t) {
   if (lane === "work") return { at: "build", ...step("now", t.round !== null && roundText(t.round) !== "" ? roundText(t.round) : t.working ?? "at work", t.working === null && t.round === null ? { since: t.since } : {}) };
   if (lane === "line") {
     if (t.end?.choice === "close") return { at: "you", ...step("now", "being closed") };
-    if (t.held === true) return { at: "build", ...step("now", "waits for a day") };
+    if (t.held !== null) return { at: t.held === "review" ? "review" : "build", ...step("now", "waits for a day") };
     return { at: "build", ...step("now", t.queued === false && roundText(t.round) !== "" ? roundText(t.round) : "in line", t.queued === false ? {} : { since: t.since }) };
   }
   if (lane === "you") {
@@ -98,7 +98,7 @@ const SETTLED = Object.freeze({
     if (t.building) return t.round?.cause === "review" ? step("back", isCount(t.round.found) ? things(t.round.found) : "said no") : step("later");
     if (t.pr === null) return t.at !== null ? step("later") : step("skip", "no pull request");
     const v = t.verdict;
-    if (v?.verdict === "approve") return step("done", v.count === 0 ? "found nothing" : isCount(v.count) ? `noted ${things(v.count)}` : "approved");
+    if (v?.verdict === "approve") return step("done", isCount(v.yours) ? "a person's test is left" : v.count === 0 ? "found nothing" : isCount(v.count) ? `noted ${things(v.count)}` : "approved");
     if (v?.verdict === "reject") return step("back", isCount(v.count) ? things(v.count) : isCount(v.yours) ? "a person's test" : "said no");
     if (v !== null) return step("skip", "none came back");
     if (t.forgeReview === "approved") return step("done", "approved");
@@ -122,7 +122,7 @@ const SETTLED = Object.freeze({
 
 /** The five steps in order, `[{ step, state, text, since?, when? }]`: at most one of them `now` or `you`, the one it stands at. */
 export function taskChain(input) {
-  const t = { ask: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, forge: "its forge", viewer: false, ...input };
+  const t = { ask: null, held: null, need: null, working: null, reviewing: null, round: null, rounds: [], runs: null, pr: null, checks: null, verdict: null, forgeReview: null, mergeable: null, gate: null, grant: false, reviews: null, end: null, since: null, forge: "its forge", viewer: false, ...input };
   const stands = here(t);
   const facts = { ...t, at: stands?.at ?? null, building: stands?.at === "build" };
   return CHAIN_STEPS.map((name) => {

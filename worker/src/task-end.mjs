@@ -3,13 +3,14 @@
  * The page only writes the record (follow-up-asks.mjs), since the console holds no forge credential; the next look at the item does
  * the rest here, under the item's lease, before the follow-ups are considered.
  *
- *   merge   each finding the last review left becomes an issue of its own (found-issues.mjs), so that nothing is lost when a person
- *           merges the change as it is. pi-dispatch merges nothing for it: that stays the person's, or a merge grant's.
+ *   merge   each finding the last review left, and each test a person has still to do (issue #1573, person-tests.mjs), becomes an issue of its
+ *           own (found-issues.mjs), so that nothing is lost when a person merges the change as it is. pi-dispatch merges nothing for it: that stays the person's, or a merge grant's.
  *   close   the pull request is closed and then its issue, unmerged and with the branch left where it is, with one comment that says
  *           why. Never while a run of the task is under way: its push would go to a pull request that nobody has open.
  *
  * WHAT IS LEFT OF THE LAST ROUND is all its review looks at (`lastRoundLines`): the task went round as often as it may, and a review of
- * the whole change again is what made each round find something new.
+ * the whole change again is what made each round find something new. A test that a person has still to do is no line of it: it stays open on the
+ * task, so that review hands it on and no merge grant merges past it.
  *
  * ONCE. The comment is claimed on the record before it is posted. A close is one the forge may be asked again, so an answer that did
  * not come is asked for at the next look, for an hour; one that says no is written down, and the page tells the person to close it
@@ -54,9 +55,9 @@ export function lastRoundLines(record, reviews, head) {
 /**
  * `consider({ item, record })` does what is left of how the task ends and answers the record as it then stands. `left(seen)` makes the
  * findings issues (found-issues.mjs), `close({ kind, repo, number, pullRequest })` closes both on the forge, `busy(items)` whether a run
- * of any of them waits or runs, `comment(item, text)` posts one. Never throws for the forge; `log` gets codes.
+ * of any of them waits or runs, `comment(item, text)` posts one, `openTests(item)` the tests a person has still to do there, null where that is not known. Never throws for the forge; `log` gets codes.
  */
-export function makeTaskEnds({ store, left, close, busy, comment = async () => {}, now = () => Date.now(), log = () => {} }) {
+export function makeTaskEnds({ store, left, close, busy, comment = async () => {}, openTests = async () => null, now = () => Date.now(), log = () => {} }) {
 	return {
 		async linesForReview(item, head) {
 			const got = await store.read(item);
@@ -87,8 +88,12 @@ export function makeTaskEnds({ store, left, close, busy, comment = async () => {
 					const kept = await store.findingsOf([item]);
 					if (kept.error !== undefined) return record;
 					const found = foundAt(record, kept.findings?.[item], end.head);
+					// Where the list does not answer, what the last review itself named is asked for: an issue too many is better than a test nobody hears of.
+					const tests = (await openTests(item)) ?? found?.yours ?? [];
+					const runId = found?.runId ?? record.verdicts?.findLast((v) => typeof v?.runId === "string")?.runId ?? null;
 					// A security finding stays on the task's page alone: an issue may be read by everyone.
-					if (found !== null) await left({ item, kind, repo, pullRequest: end.pr, runId: found.runId, findings: found.findings.filter((f) => found.holds?.[f.key] !== "security") });
+					const findings = [...(found?.findings ?? []), ...tests].filter((f) => f.security !== true && found?.holds?.[f.key] !== "security").map(({ key, line }) => ({ key, line }));
+					if (runId !== null && (found !== null || findings.length > 0)) await left({ item, kind, repo, pullRequest: end.pr, runId, findings });
 					await note({ done: at });
 				} else {
 					if (await busy(new Set([item, workItemOf(kind, repo, { type: "pull_request", number: end.pr })]))) return record;

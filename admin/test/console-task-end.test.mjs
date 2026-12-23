@@ -8,11 +8,11 @@ import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
-import { END_WORDS, endChoiceText, endTagText } from "../src/console/task-end-part.mjs";
+import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../src/console/task-end-part.mjs";
 import * as rm from "../src/read-model.mjs";
 import { agentWorkRecord, workShown } from "../src/work-view.mjs";
 import * as plans from "../src/write-plans.mjs";
-import { END_DRAW, END_ITEM, endTask } from "./helpers/end-goldens.mjs";
+import { END_DRAW, END_ITEM, END_VERDICT, endTask } from "./helpers/end-goldens.mjs";
 import { FINISH } from "./helpers/finish-goldens.mjs";
 import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
@@ -68,6 +68,14 @@ test("the question offers what can still be done, suggests by the worker's rule,
     assert.equal(markup.split('data-action="task-end"').length, 2);
     assert.match(markup, /type="submit"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Send answer<\/button><button class="btn" type="submit" name="choice" value="close"/);
   }
+});
+
+test("issue #1573: Merge it now says that a test only a person can do becomes an issue too", async () => {
+  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wt-ask")), /It opens one for the test that only a person can do, unless it is done by then\./);
+  const body = (over) => text(String(taskEndBody({ item: "github:acme/web#538", f: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3 }, rounds: [], n: 1, red: false, conflict: false, spentMicros: null, limitText: null, forge: "GitHub", lead: "Stopped.", detail: null, fold: null, finish: null, acts: true, viewer: false, ...over })));
+  assert.doesNotMatch(body({}), /only a person can do/);
+  assert.match(body({ yours: 1 }), /pi-dispatch opens an issue for the finding\. It opens one for the test that only a person can do, unless it is done by then\./);
+  assert.match(body({ yours: 2, n: 2, red: true, f: { word: "stopped", why: "follow-up-cap", cause: "checks", try: 4, of: 3 } }), /Its failed checks stay failed until someone fixes them\. pi-dispatch opens an issue for each test that only a person can do, unless it is done by then\./);
 });
 
 test("a viewer reads the rounds and that a person decides, and a console that takes no changes offers none", async () => {
@@ -135,6 +143,12 @@ test("a merge as it is and a close start no run and cost nothing: each says what
   const merge = await w.preview({ choice: "merge" });
   assert.deepEqual([merge.free, merge.danger, merge.costNote], [true, undefined, undefined]);
   assert.match(merge.summary.join("\n"), /^Merge web#538 as it is\nYou merge PR #540 on GitHub: pi-dispatch merges nothing for this\nA check failed on it, so pi-dispatch advises against it\nAt the next look pi-dispatch opens an issue for each of the 2 things its last review found, which anyone who reads the repository can read\. A security finding gets none/);
+  // Issue #1573: a test only a person can do becomes one too, beside the findings or alone, whatever the verdict.
+  const tests = async (over) => (await world(stopped({ verdicts: [{ head: HEAD, pr: 540, verdict: "reject", count: 2, at: NOW, ...over }] })).preview({ choice: "merge" })).summary;
+  const one = "It opens an issue too for the test that only a person can do, unless it is done by then";
+  assert.deepEqual([merge.summary.some((line) => line === null || /only a person/.test(line)), (await tests({ yours: 1 })).filter((line) => line === one).length], [false, 1]);
+  for (const alone of [{ count: 0, yours: 1 }, { verdict: "approve", count: 0, yours: 1 }]) assert.deepEqual((await tests(alone)).slice(3), [one, "Nothing goes back to pi and this task does not ask again"]);
+  assert.ok((await tests({ count: 0 })).includes("Its last review left nothing that becomes an issue"));
   assert.equal(w.action.confirmLabel(merge), "Merge it as it is");
   assert.equal((await w.confirm(merge)).ok, true);
   assert.deepEqual([w.held.record.followUps.end, w.held.record.followUps.again, w.held.record.followUps.state.why], [{ choice: "merge", at: NOW, pr: 540, head: HEAD }, null, "ended"]);

@@ -10,7 +10,7 @@
 import { folderTaskFacts } from "@edgehero/pi-dispatch/folder-tasks";
 import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
-import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
+import { WORK_CAUSES, WORK_FORGE_ITEM_RE, WORK_ITEM_RE, YOURS_UNASKED, makeWorkStore, parseWorkDueMember, workAliasKey, workDueKey, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_JOB_CAUSES, TASK_ENDS, followUpNumbers, taskEndFacts, taskRounds } from "@edgehero/pi-dispatch/follow-up";
@@ -100,9 +100,9 @@ export function workVerdicts(verdicts) {
     verdict: word(v.verdict, ["approve", "reject"]),
     reason: WORD_RE.test(v.reason ?? "") ? v.reason : null,
     count: int(v.count),
-    // Issue #1573: how many of them are a test the pipeline can run, how many more only a person can do, and whether a To do asked for those.
+    // Issue #1573: how many of them are a test the pipeline can run, how many more only a person can do, and whether a To do asked for those, or why nobody was asked.
     ...(int(v.missing) > 0 && { missing: v.missing }),
-    ...(int(v.yours) > 0 && { yours: v.yours, asked: v.asked === true }),
+    ...(int(v.yours) > 0 && { yours: v.yours, asked: v.asked === true, ...(YOURS_UNASKED.includes(v.unasked) && { unasked: v.unasked }) }),
     by: word(v.by, ["grant", "automation"]),
     at: int(v.at),
   }));

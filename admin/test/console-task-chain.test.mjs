@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHAIN_WORDS, chainCard, chainInput } from "../src/console/panels/task-chain.mjs";
 import { CHAIN_DRAW, CHAIN_ITEM, FOUND, chainTask } from "./helpers/chain-goldens.mjs";
+import { drawTodo, todoRecord, todoRow } from "./helpers/todo-acts-goldens.mjs";
 import { ASK, TASK_DRAW, drawTask, gh, only } from "./helpers/task-page-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./helpers/task-goldens.mjs";
 
@@ -55,6 +56,12 @@ test("what is open stands at the step it came from: a set counts its questions, 
   assert.equal(stepsOf(await drawTask(gh("api", 131), { snapshot: two }))[0], "Build you: 1 question", "one answered beside one that waits");
   assert.match(text(chain(await TASK_DRAW["task-approval.viewer"]())), new RegExp(`${CHAIN_WORDS.theirs.replace(".", "\\.")} It uses no round\\.`));
   assert.equal(stepsOf(await TASK_DRAW["task-answered.operator"]())[0], "Build now: in line, 1m");
+});
+
+test("a review's test that a person holds until a day waits at Review, and pi's own To do at Build", async () => {
+  const held = async (review) => stepsOf(await drawTodo(todoRecord({ hold: { kind: "ordered", until: TASKS_NOW + 9 * 86_400_000, at: TASKS_NOW - 60_000, by: "ops" } }), { row: review ? { question: { ...todoRow(todoRecord({ hold: { kind: "ordered", until: TASKS_NOW + 9 * 86_400_000, at: TASKS_NOW - 60_000, by: "ops" } })).question, review: true } } : {} }));
+  assert.equal((await held(false))[0], "Build now: waits for a day");
+  assert.equal((await held(true))[2], "Review now: waits for a day");
 });
 
 test("a folder's task and one nothing is known of have no steps", () => {

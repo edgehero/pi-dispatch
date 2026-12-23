@@ -6,7 +6,8 @@
  * WHO ASKS is the run whose change was reviewed, under its automation as the file has it now. That automation need not ask questions
  * itself: the record says a review asked (`asker.review`), and what holds it is that the automation still has a review
  * (question-runtime.mjs `askerEntryOf`). Its report starts that automation's next run on the task, as every To do's report does, so pi
- * reads what the person saw and goes on with it or has nothing left to do. The verdict stays a rejection, so the merge is a person's.
+ * reads what the person saw and goes on with it or has nothing left to do. Until they say it is done the test is open on the task, and no merge
+ * grant merges it (person-tests.mjs, which also says how often one is asked).
  *
  * ONE A TASK, under one key: a later review that still misses a test asks under the same record, and a person who holds it keeps holding it.
  *
@@ -32,7 +33,7 @@ export function reviewTodoAsk({ yours, change }) {
 	const steps = yours.slice(0, REQUEST_TODO_STEPS_MAX).map((f) => cut(f.line, REQUEST_TODO_STEP_MAX));
 	return {
 		key: REVIEW_TODO_KEY, cue: "action", options: "todo", text,
-		request: { priority: "normal", todo: { steps, report: { note: true }, effects: { done: "pi reads what you saw. Where all went well, the merge is yours.", cannot: "pi reads why, and says what is left." } } },
+		request: { priority: "normal", todo: { steps, report: { note: true }, effects: { done: "pi reads what you saw. Until then no merge grant merges this change.", cannot: "pi reads why. No merge grant merges this change, so its merge is yours." } } },
 	};
 }
 
