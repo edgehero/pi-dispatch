@@ -65,7 +65,7 @@ import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS,
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
@@ -11560,7 +11560,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   // far a run got from `progress`, as numbers.
   const hasSteps = Object.hasOwn(record, "skillSteps");
   // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
-  const hasNeeds = Object.hasOwn(record, "needs");
+  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks");
   if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds) return record;
   const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
@@ -11570,9 +11570,10 @@ export function modelRunRecord(record, { list = false } = {}) {
   }
   if (freeReason) out.reason = null;
   if (hasNeeds) {
-    delete out.needs;
-    const needs = needsOfRecord(record);
-    if (needs.length > 0) out.needs = needs;
+    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)]]) {
+      delete out[key];
+      if (tokens.length > 0) out[key] = tokens;
+    }
   }
   const lacked = outcomeNote(record);
   if (lacked !== null) out.note = lacked;

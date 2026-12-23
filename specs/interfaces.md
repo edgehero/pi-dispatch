@@ -11185,8 +11185,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   regenerated (`--next-only`); the released shapes are untouched.
   **`needs` (ADDED 2026-12-23, #1321) is what the job asked of a host**, the tokens it was placed by (`jobNeeds`): `s:`, `w:`,
   `b:` and `l:`, sorted, at most 32. CONDITIONAL, after `skillSteps`: absent for a job that asked nothing, so such a record is byte
-  for byte what it was. It is what the job carried, not which host was chosen (`host` says that). `needsOfRecord` reads it back
-  through the tokens this build knows. No version moved: an older reader leaves an unknown key.
+  for byte what it was. It is what the job carried, not which host was chosen (`host` says that). A run refused
+  `host-requirement-unmet` keeps the labels its pickup judged as well, its live trigger's among them, and beside it **`lacks`**,
+  those the machine did not hold (`l:` tokens, that refusal alone), so a job queued before a label was set names it too.
+  `needsOfRecord` and `lacksOfRecord` read them back through the tokens this build knows. No version moved: an older reader leaves an unknown key.
   **`skillSteps` (issue #1355, `DES-SKILL-STEPS`) is the steps the run's skill declares**, for a page that draws them
   after the commit has moved on. `skill` and `source` say which file the job loaded, in the loader's own precedence,
   `commit` (`repository` alone) the commit it was read at and `package` (`package` alone) the staged package. `file`

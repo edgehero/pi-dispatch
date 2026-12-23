@@ -10,7 +10,7 @@ import { runJob } from "../src/processor.mjs";
 import { enqueueForgeJob, enqueueLocalJob } from "../src/queue.mjs";
 import { recoveryDataOf } from "../src/recovery-queue.mjs";
 import { DRIVE_RUN_FIELDS, driveRunFields } from "../src/roadmap-drive-start.mjs";
-import { buildRecord, needsOfRecord } from "../src/run-history.mjs";
+import { buildRecord, lacksOfRecord, needsOfRecord } from "../src/run-history.mjs";
 import { KNOWN_KEYS, OPERATOR_ONLY_KEYS, readOverlay, writeOverlay } from "../src/runtime-settings.mjs";
 import { cronForgeRunData, loadSchedules } from "../src/schedules.mjs";
 import { HOST_LIMITS } from "../src/setup-contract.mjs";
@@ -206,7 +206,7 @@ const holds = (labels, archUnknown = false) => ({ machineLabels: async () => ({ 
 test("a machine without a label refuses the job before the mint and every reserve, returned and never thrown", async () => {
 	const p = pickup(holds(["big", "arch:arm64"]));
 	const result = await runJob({ ...ISSUE, requires: ["gpu", "big", "tpu"] }, p.deps);
-	assert.deepEqual(result, { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: "anthropic", model: "m", budgetReserved: false });
+	assert.deepEqual(result, { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: "anthropic", model: "m", budgetReserved: false, requires: ["gpu", "big", "tpu"], lacksLabels: ["gpu", "tpu"] });
 	assert.deepEqual(p.steps, [], "nothing was inspected, minted, resolved, cloned or reserved");
 	assert.deepEqual(p.comments, ['Refused: this trigger\'s jobs run only on a machine that holds the labels "gpu", "tpu", and the machine that took this one does not. Not run.']);
 	assert.deepEqual(p.logs.filter(([event]) => event === "refused_host_requirement"), [["refused_host_requirement", { missing: ["gpu", "tpu"], invalid: false }]]);
@@ -225,7 +225,17 @@ test("a wiring that forgot the labels refuses a job that asks for one, a carried
 	assert.equal((await runJob(ISSUE, plain.deps)).outcome, "completed");
 	// A label the trigger gained after the job was queued, through the live file.
 	const later = pickup({ ...holds([]), findRequires: makeFindRequires({ triggersPath: "/t.json", fs: liveFile({ requires: ["gpu"] }).fs }) });
-	assert.equal((await runJob(ISSUE, later.deps)).reason, "host-requirement-unmet");
+	const refused = await runJob(ISSUE, later.deps);
+	assert.deepEqual([refused.reason, refused.requires, refused.lacksLabels], ["host-requirement-unmet", ["gpu"], ["gpu"]]);
+	assert.match(later.comments[0], /holds the label "gpu"/);
+	// Its record names the label, though the job never carried it; and of two, only the one that was missing is said to be.
+	const recordOf = (data, result) => buildRecord({ job: { id: "gh-1", name: "github", data }, result, startedAt: 0, endedAt: 1 });
+	assert.deepEqual([recordOf(ISSUE, refused).needs, recordOf(ISSUE, refused).lacks], [["l:gpu"], ["l:gpu"]]);
+	const some = pickup({ ...holds(["ssd"]), findRequires: makeFindRequires({ triggersPath: "/t.json", fs: liveFile({ requires: ["gpu"] }).fs }) });
+	const half = recordOf({ ...ISSUE, requires: ["ssd"] }, await runJob({ ...ISSUE, requires: ["ssd"] }, some.deps));
+	assert.deepEqual([half.needs, half.lacks], [["l:gpu", "l:ssd"], ["l:gpu"]]);
+	assert.deepEqual(lacksOfRecord({ lacks: ["l:gpu", "/etc/passwd"] }), ["l:gpu"]);
+	assert.equal(Object.hasOwn(recordOf({ ...ISSUE, requires: ["ssd"] }, { outcome: "completed", reason: "ok" }), "lacks"), false);
 });
 
 test("a machine whose runtime has not named its processor gives the attempt back, unless another label is missing for certain", async () => {

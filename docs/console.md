@@ -1032,10 +1032,13 @@ the labels live machines hold now. Taking one away is said on its own line in th
 machine without it. New automation's **Machine labels** card lists the same labels.
 
 - **History**, above what its jobs get on each machine: which live machines can run its jobs and what each other one lacks, or
-  **No live host can run this**. It says so only when every live machine was read and lacks something for certain: a worker of an
-  earlier release does not say which venues it runs, and is named as not known. An automation that names no venue and no label has no such line.
-- **What applies**, on its Overview: a **Labels** row beside Venue, with the machines that hold them, or that no live host can.
-- **A run's page**: **Its host needs**, what the job asked of its machine, on a run that asked for something.
+  **No live host can run this**. It says so only when every live machine was read and lacks something for certain. Where a
+  machine's row was not read it says **Not known**, and a worker of an earlier release, which does not say which venues it runs,
+  is named as not known. An automation that names no venue and no label has no such line.
+- **What applies**, on its Overview: a **Labels** row beside Venue, with the machines that hold them, that no live host can, or
+  that it is not known while a machine was not read.
+- **A run's page**: **Its host needs**, what the job asked of its machine, on a run that asked for something, and which label
+  its machine did not hold on one refused for it.
 - **A machine's page**: its labels and its description, one line a person wrote about it. A viewer reads both. An agent token
   does not read its description.
 

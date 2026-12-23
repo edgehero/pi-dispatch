@@ -1,7 +1,7 @@
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { answererRun, offeredAnswerDraft } from "./answerer.mjs";
 import { sandboxLinks, sandboxBrowserLink, sandboxCopy, sandboxNativeLink, sandboxDriverLine } from "../sandbox-links.mjs";
-import { modelRolesTelemetryOf, needsOfRecord, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { lacksOfRecord, modelRolesTelemetryOf, needsOfRecord, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 import { needWords } from "../trigger-sandbox.mjs";
 
 /** Issue #1233: the class a job's roles settled on, in words. */
@@ -1162,8 +1162,14 @@ function forkRows(record) {
   return [["Forked from", runLink(f.fromJob)], ["Fork point", `${f.position} ${f.fromEntry}`], ["Fork model", typeof f.model === "string" && modelIdProblem(f.model) === null ? f.model : null]];
 }
 
-/** Issue #1321: what its job asked of a host, as its record keeps it, or null (no row) for a run that asked nothing or an older record. */
-const neededText = (r) => { const needs = needsOfRecord(r); return needs.length === 0 ? null : listed(needs.map(needWords)); };
+/**
+ * Issue #1321: what its job asked of a host, as its record keeps it, and which label the host that refused it did not hold; or null
+ * (no row) for a run that asked nothing or an older record.
+ */
+const neededText = (r) => {
+  const [needs, lacks] = [needsOfRecord(r), lacksOfRecord(r)];
+  return needs.length === 0 ? null : `${listed(needs.map(needWords))}${lacks.length === 0 ? "" : `; its host did not hold ${listed(lacks.map(needWords))}`}`;
+};
 const recordSummary = withRun("Run", (r, view, source) => {
   const started = msOf(r.startedAt);
   const ended = msOf(r.endedAt);

@@ -38,6 +38,11 @@ test("which machines can run a trigger's jobs: the ones that hold it all, and no
   // A schedule runs on the machine it names, whatever another one holds.
   assert.equal(machinesFor({ type: "cron", worker: "build1", requires: ["gpu"] }, TWO).nobody, true);
   assert.equal(machinesFor({ type: "cron", worker: "build2", requires: ["gpu"] }, TWO).nobody, false);
+  // A machine whose row was not read may be the one, so nobody is said to be able: not of any, but a schedule's own that was read.
+  const part = { queue: { fleetDegraded: "1 host row not read", registryReadInPart: true }, hostBudgets: [TWO.hostBudgets[0]] };
+  assert.deepEqual([machinesFor({ ...LABEL, requires: ["gpu"] }, part).nobody, machinesFor({ ...LABEL, requires: ["gpu"] }, part).inPart], [false, true]);
+  assert.equal(machinesFor({ type: "cron", worker: "build1", requires: ["gpu"] }, part).nobody, true);
+  assert.equal(machinesFor({ type: "cron", worker: "build2", requires: ["gpu"] }, part).nobody, false);
   assert.equal(machinesFor(LABEL, TWO), null, "a trigger that asks for neither says nothing");
   assert.equal(machinesFor({ ...LABEL, requires: ["gpu"] }, {}), null, "nor where no machine was read");
 });
@@ -81,11 +86,16 @@ test("the automation's pages say which live machine can run its jobs, or that no
   assert.match(none, /would refuse its jobs as host-requirement-unmet/);
   assert.match(wordsOf(await AUTOMATION_DRAW["automation-labels-nobody.operator"]()), /arch:amd64: no live host can run this, since none holds it\. Refused before it spends anything/);
   assert.match(wordsOf(await AUTOMATION_DRAW["automation-new-labels.operator"]()), /Machine labels Its jobs run on any machine that runs its venue\.[^]* Held now: gpu \(mini2\), arch:arm64 \(mini1, mini2\)\./);
+  const part = wordsOf(await HISTORY_DRAW["automation-history-labels-part.operator"]());
+  assert.match(part, /Not known No live machine is known to run its jobs, which ask for the label arch:amd64; mini1[^.]* cannot; not every machine was read\./);
+  assert.doesNotMatch(part, /No live host can run this/);
+  assert.match(wordsOf(await AUTOMATION_DRAW["automation-labels-part.operator"]()), /arch:amd64; which machines hold it was not read/);
   assert.doesNotMatch(wordsOf(await HISTORY_DRAW["automation-history.operator"]()), /No live host can run this|can run its jobs, which ask/, "an automation that asks for neither says nothing new");
 });
 
 test("a run's record gives a model the needs it knows, and nothing else that stood there", () => {
   assert.deepEqual(modelRunRecord({ jobId: "gh-1", outcome: "completed", reason: "ok", needs: ["l:gpu", "b:podman", "x:odd", "free words"] }).needs, ["l:gpu", "b:podman"]);
+  assert.deepEqual(modelRunRecord({ jobId: "gh-1", outcome: "policy", reason: "ok", lacks: ["l:gpu", "free words"] }).lacks, ["l:gpu"]);
   assert.equal(Object.hasOwn(modelRunRecord({ jobId: "gh-1", outcome: "completed", reason: "ok", needs: ["free words"] }), "needs"), false);
 });
 

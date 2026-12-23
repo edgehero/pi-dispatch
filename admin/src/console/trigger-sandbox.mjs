@@ -28,10 +28,11 @@ export function triggerSandboxHosts(trigger, snapshot = {}) {
 }
 
 /**
- * Which live machines can run a trigger's jobs (issue #1321), for its pages: `{ needs, placed, serving, lacking, unsure, nobody }`,
+ * Which live machines can run a trigger's jobs (issue #1321), for its pages: `{ needs, placed, serving, lacking, unsure, nobody, inPart }`,
  * names each. `nobody` is true where there is a live machine and every one certainly lacks its venue or a label, and false where
- * one never said which venues it runs. A schedule and a local command run on a machine of their own, so only that one is asked,
- * where the trigger names it. Null where the machines were not read, or the trigger asks nothing of a machine.
+ * one never said which venues it runs, or where a machine's row was not read (`inPart`): that one may be the machine. A schedule
+ * and a local command run on a machine of their own, so only that one is asked, where the trigger names it. Null where the
+ * machines were not read, or the trigger asks nothing of a machine.
  */
 export function machinesFor(trigger, snapshot = {}) {
   const needs = jobNeeds({ backend: trigger?.backend, requires: trigger?.requires });
@@ -39,7 +40,8 @@ export function machinesFor(trigger, snapshot = {}) {
   const rows = placementRows(snapshot.hostBudgets).filter((h) => !trigger.worker || h.name === trigger.worker);
   const lacks = Object.fromEntries(rows.map((h) => [h.name, hostAgainstNeeds(h, needs).lacks]));
   const { live: _live, ...found } = hostsForNeeds({ hosts: rows, needs });
-  return { needs, ...found, lacks, placed: trigger.type === "cron" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(snapshot.hostBudgets), needs: triggerNeeds(trigger) }) };
+  const inPart = snapshot.queue?.registryReadInPart === true && !(trigger.worker && snapshot.hostBudgets.some((h) => h.name === trigger.worker && h.notRead !== true));
+  return { needs, ...found, nobody: found.nobody && !inPart, inPart, lacks, placed: trigger.type === "cron" || trigger.runKind === "local" ? [] : hostsPlacedOn({ hosts: placementRows(snapshot.hostBudgets), needs: triggerNeeds(trigger) }) };
 }
 
 const NEED_WORDS = Object.freeze({ b: "the venue", l: "the label", s: "the secret profile", w: "the check" });

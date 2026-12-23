@@ -1004,10 +1004,16 @@ What to do: add the venue to `PI_BACKENDS` on the worker, or change the trigger'
 ### host-requirement-unmet
 
 The trigger's `run.requires` names machine labels, and the machine that took the job does not hold all of them. Nothing
-was spent, and the job is not tried again. It happens when no live machine holds the labels: a job is sent to a machine
-that does whenever there is one.
+was spent, and the job is not tried again. The run's page names the label that was missing. It happens in three cases:
 
-What to do: give a machine the label, start the one that holds it, or change the trigger's `run.requires`. An `arch:`
+- No live machine held the labels when the job was queued. A job is sent to one that does whenever there is one.
+- The label was set on the trigger after the job was queued. A new label binds the jobs already in line, and those were sent
+  without it, so a machine that does not hold it may have taken this one while another machine holds it.
+- The job runs on one machine only, as a schedule and a local command do, or was made by another job, and that machine does not
+  hold the label.
+
+What to do: for a job that was in line when the label was set, run it again: it goes to a machine that holds the label. Else give
+a machine the label, start the one that holds it, or change the trigger's `run.requires`. An `arch:`
 label cannot be given: it is the processor the machine's container runtime names. `pi-dispatch doctor` names every
 trigger no live machine can run. See [triggers.md](triggers.md#which-machine-runs-it).
 

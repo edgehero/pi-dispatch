@@ -978,17 +978,29 @@ export const RECORD_NEEDS_MAX = 32;
  * The record's `needs` (issue #1321): what its job asked of a machine, as the tokens it was placed by (`jobNeeds`,
  * capabilities.mjs): `s:<profile>`, `w:<profile>`, `b:<venue>`, `l:<label>`, sorted. Null for a job that asked nothing, which
  * is most of them, so their record is byte for byte what it was. Names of operator config alone, each held to its class's
- * charset; read back through `parseCaps`, which drops a class this build does not know.
+ * charset; read back through `parseCaps`, which drops a class this build does not know. `judged` is the labels a pickup that
+ * refused the job asked of its machine: its live trigger's among them, which a job queued before they were set does not carry.
  */
-export function recordedNeeds(data) {
-	const needs = jobNeeds(data);
+export function recordedNeeds(data, judged = undefined) {
+	const needs = [...new Set([...jobNeeds(data), ...jobNeeds({ requires: judged })])].sort();
 	return needs.length > 0 ? needs.slice(0, RECORD_NEEDS_MAX) : null;
+}
+
+/** The record's `lacks` (issue #1321): which of those the machine that refused the job did not have, as `l:<label>` tokens, else null. */
+export function recordedLacks(missing) {
+	const lacks = jobNeeds({ requires: missing });
+	return lacks.length > 0 ? lacks.slice(0, RECORD_NEEDS_MAX) : null;
 }
 
 /** A record's `needs` read back: its known tokens, or an empty list for a record without any. */
 export function needsOfRecord(record) {
-	return Array.isArray(record?.needs) ? [...parseCaps(record.needs.slice(0, RECORD_NEEDS_MAX).filter((t) => typeof t === "string").join(","))] : [];
+	return tokensOf(record?.needs);
 }
+/** A record's `lacks` read back, the same way. */
+export function lacksOfRecord(record) {
+	return tokensOf(record?.lacks);
+}
+const tokensOf = (list) => (Array.isArray(list) ? [...parseCaps(list.slice(0, RECORD_NEEDS_MAX).filter((t) => typeof t === "string").join(","))] : []);
 
 /**
  * The record's `steered` (issue #646): `{ delivered, late, withdrawn }`, three non-negative safe integers counted off the
@@ -1504,7 +1516,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const backend = resolveBackendName(data, defaultBackend);
 	const openshell = recordedOpenshell(source.openshell, backend);
 	const secretsProfile = recordedSecretsProfile(data);
-	const needs = recordedNeeds(data);
+	const needs = recordedNeeds(data, source.requires);
+	const lacks = recordedLacks(source.lacksLabels);
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -1887,10 +1900,12 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// declares steps, so every other record is byte-identical. Additive, so `v` stays.
 		...(skillSteps !== null ? { skillSteps } : {}),
 		// What the job asked of a machine (issue #1321, INT-RUN-HISTORY-FILE-CONTRACT): the tokens it was placed by at enqueue,
-		// REBUILT from the job's own data (`recordedNeeds`), names of operator config alone. CONDITIONAL, after `skillSteps`:
+		// REBUILT from the job's own data (`recordedNeeds`), with the labels its refusal judged, names of operator config alone. CONDITIONAL, after `skillSteps`:
 		// present only for a job that needs a profile, names a venue or requires a label, so every other record is
 		// byte-identical. Additive, so `v` stays.
 		...(needs !== null ? { needs } : {}),
+		// Which of its labels the machine that refused it did not hold. CONDITIONAL, after `needs`: on that refusal alone.
+		...(lacks !== null ? { lacks } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

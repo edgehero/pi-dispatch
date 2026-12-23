@@ -419,7 +419,7 @@ function placeLine(place) {
   const lacking = place.lacking.length === 0 ? "" : `; ${listed(place.lacking.map((name) => `${name} (no ${listed(place.lacks[name].map((need) => need.slice(2)))})`))} cannot`;
   const unsure = place.unsure.length === 0 ? "" : `; whether ${listed(place.unsure)} can is not known, since ${place.unsure.length === 1 ? "its release does" : "their releases do"} not say which venues ${place.unsure.length === 1 ? "it runs" : "they run"}`;
   const lead = place.serving.length === 0 ? "No live machine is known to run its jobs" : `${listed(place.serving)} can run its jobs`;
-  return html`${place.serving.length === 0 ? ui.badge("attention", "Not known") : ui.mark("ready")} ${lead}, which ask for ${asks}${lacking}${unsure}.`;
+  return html`${place.serving.length === 0 ? ui.badge("attention", "Not known") : ui.mark("ready")} ${lead}, which ask for ${asks}${lacking}${unsure}${place.inPart ? "; not every machine was read" : ""}.`;
 }
 
 /** One cell's words, its mark and the line under it. */

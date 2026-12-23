@@ -121,12 +121,14 @@ const hostCron = (fp, count, tz = "Europe/Amsterdam") => ({ fpCron: fp, cronCoun
  * them, and each variant's state: a quiet window now (`quiet`), every machine's network proxy down (`proxy`), Valkey not answering for the
  * counters (`unread`), the machines' labels (`labels`), their files apart (`apart`), a schedule nobody serves (`unserved`) or one another machine serves.
  */
-async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true, labels = null } = {}) {
+async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, apart = false, zones = false, minority = false, putBack = false, installed = false, records = null, history = true, labels = null, part = false } = {}) {
   const base = await tasksSnapshot();
   const view = readTriggers({ triggersPath: path });
   const hosts = base.hostBudgets.map((h, i) => ({ ...h, image: "pi-job:5.7.3", version: "5.7.3", triggersVersion: "23", jobDataVersion: "26", settingsVersion: "2", pauseWindowsVersion: "1", credProviders: ["openrouter", "anthropic"], backends: { default: "local", blessed: ["local"] }, concurrency: "2", budgetRunning: String(Array.isArray(h.jobs) ? h.jobs.length : 0), usedMemMiB: "0", usedCpuCenti: "0", ...(zones && i === 1 ? hostCron("5be09a7d21c4f836", 1, "UTC") : minority && i === 1 ? hostCron("0c4e8b2a6f1d3957", 0) : hostCron("9f3a1c0d4b2e7a61", 1)), ...(putBack && i === 1 ? { putBack: ELSEWHERE_PUT_BACK } : {}) }));
   // Issue #1321: machines that publish their venues and the labels they hold (`labels`, by name), and read a file that asks for one.
   if (labels !== null) for (const [i, h] of hosts.entries()) hosts[i] = { ...h, triggersVersion: "24", jobDataVersion: "28", routes: true, capsSeen: true, staleMs: 4000, caps: ["b:local", ...(labels[h.name] ?? []).map((label) => `l:${label}`)] };
+  // Its registry read in part: mini2's row was not read, so nobody says what it holds.
+  if (part) hosts.splice(1);
   const all = apart ? [...hosts, { ...hosts[0], name: "build3", jobs: [], ...hostCron("0c4e8b2a6f1d3957", 0) }] : hosts;
   return {
     ...base,
@@ -148,7 +150,7 @@ async function snapshotOf(path, { quiet = false, proxy = "ok", unread = false, a
     scopedLimits: { limits: [] },
     ...(unread
       ? { queue: { pausedState: null, pausedPartial: true, counts: {}, fleetDegraded: "registry" }, budget: null, dollars: null, scopedBudget: null }
-      : { queue: { ...base.queue, pausedState: false }, budget: { day: 19, week: 60, month: 180, tokensToday: 9_200_000 }, dollars: { rows: [{ ledger: "deployment", name: null, index: null, window: "day", counterMicros: 15_040_000 }, { ledger: "deployment", name: null, index: null, window: "week", counterMicros: 61_200_000 }] }, scopedBudget: { rows: [] } }),
+      : { queue: { ...base.queue, pausedState: false, ...(part && { fleetDegraded: "1 host row not read (mini2)", registryReadInPart: true, unreadHosts: ["mini2"] }) }, budget: { day: 19, week: 60, month: 180, tokensToday: 9_200_000 }, dollars: { rows: [{ ledger: "deployment", name: null, index: null, window: "day", counterMicros: 15_040_000 }, { ledger: "deployment", name: null, index: null, window: "week", counterMicros: 61_200_000 }] }, scopedBudget: { rows: [] } }),
     schedulers: installed ? [{ key: "tidy-site", name: "tidy-site", pattern: "0 4 * * *", every: null, next: NOW + 12 * HOUR, overdueMs: null, project: "ops" }] : [],
     schedulersReadInPart: false,
     subscriptionAuth: { state: "ready", partial: false, connections: [] },
@@ -282,6 +284,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit.operator": () => drawAutomation({ page: "trigger-edit" }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   "automation-labels-nobody.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
+  "automation-labels-part.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD, part: true } }),
   "automation-new-labels.operator": () => drawNew({ state: { labels: LABELS_HELD } }),
   // Issue #1310: an automation with no grant and a review of its own: Its chain on the Edit tab switches it, with its skill and what one
   // may cost; its Overview's chain counts what it reviewed and rejected, and the same findings twice that came to a person.
@@ -377,6 +380,7 @@ export const HISTORY_DRAW = Object.freeze({
   "automation-history-elsewhere.operator": () => drawHistory({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
   "automation-history-labels.operator": () => drawHistory({ file: { run: { ...HISTORY_RUN, requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   "automation-history-labels-nobody.operator": () => drawHistory({ file: { run: { ...HISTORY_RUN, requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
+  "automation-history-labels-part.operator": () => drawHistory({ file: { run: { ...HISTORY_RUN, requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD, part: true } }),
   "automation-history-one-shot.operator": () => drawHistory({ index: 4, file: { once: "spent" }, skew: { rows: [], queued: [], incomplete: false } }),
 });
 

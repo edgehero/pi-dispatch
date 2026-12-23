@@ -1392,8 +1392,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			return { outcome: "policy", reason: "backend-unblessed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
 		}
 		// Issue #1321: and WHICH MACHINE, by the labels it holds (`run.requires`). Placed at enqueue by `routeForgeJob`, and
-		// checked here because placement abstains (no live machine holds them, or the registry could not be read) and
-		// because a schedule and a job made by another job are not placed by it at all. Free and before every read, like the
+		// checked here because placement abstains (no live machine holds them, or the registry could not be read), because a
+		// schedule and a job made by another job are not placed by it at all, and because a label added to a trigger binds the
+		// jobs already in line (`findRequires`), which were placed without it: one of those is refused here though another
+		// machine may hold the label, and is run again by a person. So the record names what was judged, not what was queued. Free and before every read, like the
 		// venue above: nothing is spawned, minted or reserved for a job this machine may not run. RETURNED, never retried:
 		// a retry would land on this machine again or on another like it, and the labels do not change by waiting.
 		const required = findRequires(job);
@@ -1410,7 +1412,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				await comment(job, `Refused: this trigger's jobs run only on a machine that holds ${wanted}, and the machine that took this one does not. Not run.`);
 				// Label names are operator-authored config, as the venue's is, so naming them is PII-safe.
 				log("refused_host_requirement", { missing, invalid: held === null });
-				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(held !== null && { requires: required.requires, lacksLabels: missing }) }; // return => not retried
 			}
 		}
 		// Issue #683: a folder job (a local run, a cron trigger's folder) on a venue that declares `localFolders` absent.
