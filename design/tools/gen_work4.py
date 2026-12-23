@@ -13,39 +13,80 @@ from gen_work3 import *
 
 
 # ---------------------------------------------------------------- WorkKeptPage
+KEPT_LEAD = "Every page and file a run or an always-on automation kept, newest first. Each stays on the host that kept it."
+
+
+# ---------------------------------------------------------------- WorkKeptPages (#1271)
+def keptlist_page():
+    row = lambda g, name, kind, whose, sub, host, size, kept, until, act="Open": [sm(g), f'<span class="wt__t"><b><a class="sk-name" href="#">{name}</a></b><small>{kind}</small></span>',
+        f'<span class="wt__r">{whose}<small>{sub}</small></span>', host, size, kept, until, btn(act, "")]
+    rows = [
+        row("layers", "decisions.html", "a page or text", '<a class="link" href="#">triage</a>', "always on", "mini2", "41 KB", "6m ago", "while it is there"),
+        row("eye", "screenshot-after.png", "an image", '<a class="link code" href="#">gh-4c2e</a>', "a run", "mini1", "212 KB", "52m ago", "7 Mar 2027"),
+        row("eye", "screenshot-before.png", "an image", '<a class="link code" href="#">gh-4c2e</a>', "a run", "mini1", "208 KB", "52m ago", "7 Mar 2027"),
+        row("box", "export-sample.csv", "a page or text", '<a class="link code" href="#">gh-91c3</a>', "a run", "mini1", "3 KB", "yesterday 11:10", "8 Mar 2027"),
+        row("layers", "report-1-dec.html", "a page or text", '<a class="link" href="#">triage</a>', "always on, no longer in /pages", "mini2", "38 KB", "1 Dec 09:00", "14 Dec 2026"),
+    ]
+    listed = wcard("Kept pages and files", wt([("", False), ("File", False), ("Whose", False), ("Machine", False), ("Size", True), ("Kept", False), ("Until", False), ("", False)], rows) +
+                   f'<div class="wr-foot"><p class="wf-sys__l">5 shown, from 2 of 3 machines.</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>', sub="newest first", id_="p-wkl-list")
+    hosts = wcard("Where they are", "".join(f'<p class="wf-sys"><span class="dot tone-{t}"></span><span><b>{n}</b> {w}</span></p>' for t, n, w in [
+        ("ok", "mini1", "this console&#39;s host, read"), ("ok", "mini2", "read"), ("attention", "build3", "did not answer in time, so what it keeps is not in this list. Reload to ask again.")]) +
+        '<p class="wf-sys__l">Files a request named are not here for a viewer: they are listed for an operator only.</p><p class="wf-sys__l">A machine whose worker is not running now is not asked. How long a run&#39;s files are kept is a setting of the machine that keeps them.</p>', id_="p-wkl-hosts")
+    states = wcard("The page in its other states", '<div class="stts">' + "".join(f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p></div></article>' for m, a, b in [
+        (None, "Nothing kept", "Said only where every machine was read whole."),
+        ("fix", "A machine not read", "It is named, with why: not answering, busy, an earlier release, or a store it cannot read. The rest is listed."),
+        ("fix", "A store not read whole", "A machine that keeps more than it looks through in one answer says so, and files may be missing."),
+        ("fix", "No machine read", "The list says so, never that nothing is kept."),
+        (None, "As a viewer", "The same list without the files a request named. It says they are left out, never how many."),
+        (None, "As an agent", "An agent token opens no kept file and gets no list."),
+    ]) + "</div>")
+    inner = (head("Kept pages", KEPT_LEAD) + subtabs(SYSTEM_TABS["Runs"], "Kept pages", "Runs views") +
+             f'<div class="wf-cols wf-cols--list"><div class="wf-stack">{listed}</div><div class="wf-stack">{hosts}</div></div>' + states)
+    return wshell("Runs", ["System", "Runs", "Kept pages"], inner)
+
+
+# ---------------------------------------------------------------- WorkKeptPage
 def keptpage_page():
     frame = f"""<section class="wf-card kp" id="p-wkp-page" data-panel aria-label="decisions.html">
   <p class="kp__strip">{sm("shield")}<span>Sealed: its scripts run with no cookie, no console and nothing loaded or sent by address. <b>2 messages</b> it sent had no shape the console takes, and were dropped.</span></p>
-  <div class="kp__frame" role="img" aria-label="The page: triage's decisions this week, a bar chart and a table">
+  <div class="kp__frame kp__page" role="img" aria-label="The page: triage's decisions this week, a bar chart and a table">
     <div class="kp__h"><b>Triage decisions, this week</b><span class="kp__tabs"><i class="on">By day</i><i>By label</i></span></div>
     <div class="kp__bars">{"".join(f'<span class="kp__b kp--{i}"></span>' for i in range(7))}</div>
     <div class="kp__rows"><span>api#171 · labelled pi:fix</span><span>web#537 · asked a person</span><span>docs#92 · closed as a duplicate</span></div>
     <div class="kp__btns"><span class="kp__btn">Open attempt gh-03a9</span><span class="kp__btn kp__btn--on">Queue a fix</span></div>
   </div>
 </section>"""
+    may = fold("What a button may send", """<ul class="wf-lines"><li><b>Go somewhere</b>: a run, an always-on automation, an automation by its number, a machine, or one of the console&#39;s own pages.</li>
+  <li><b>Ask for an action</b>: its own preview opens here, with what the page filled in. Never a setup action: its preview starts a sign-in.</li>
+  <li>Anything else is dropped and counted. One ask is open at a time; another is dropped and counted too. Nothing is ever sent back to the page.</li></ul>""")
     ask = wcard("The page asks: Queue a fix", f"""{say("<b>decisions.html asks</b> to answer triage&#39;s question with &#34;fix&#34;. Check it is the answer you mean.", "attention", "decide")}
   {props([("The question", "api#171: fix it now, or wait for the refactor?"), ("The answer", "fix"), ("Goes to", "triage&#39;s inbox, read-only; audited with the page that asked")])}
-  <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Confirm", "primary", "done")}<span class="muted">Confirm is ready a second after this opens, and only with the pointer off the page.</span></div>""", id_="p-wkp-ask")
+  <div class="tk__acts">{btn("Cancel", "ghost")}{btn("Confirm", "primary", "done")}<span class="muted">Confirm is ready a second after this opens, and only with the pointer off the page.</span></div>{may}""", id_="p-wkp-ask")
     side = f"""<aside class="wf-card wf-side2" id="p-wkp-side" data-panel aria-label="About this page">
-  {props([("Whose", '<a class="link" href="#">triage</a>, always on'), ("Kept on", "mini2"), ("Updated", "6m ago, 41 KB"), ("Pinned", "to Home, by ops")])}
+  {props([("Whose", '<a class="link" href="#">triage</a>, always on'), ("Kept on", "mini2"), ("Updated", "6m ago"), ("Size", "41 KB"), ("Kept until", "while it is there"), ("Pinned", "Pinned by ops, on every console&#39;s Home")])}
   <div class="tk__acts">{btn("Unpin from Home", "", "pie")}{btn("Download", "ghost")}</div>
   <h3 class="wf-h3">Kept with it</h3>
-  {nexts([("eye", "screenshot-before.png", "gh-4c2e, web#516 · Open · Pin"), ("eye", "screenshot-after.png", "gh-4c2e, web#516 · Open · Pin"), ("box", "export-sample.csv", "gh-91c3 · Download"), ("clock", "report-1-dec.html", "no longer kept: its host&#39;s retention ended it")])}
+  {nexts([("layers", '<a class="link" href="#">inbox.html</a>', "12 KB, 2h ago"), ("eye", '<a class="link" href="#">by-label.png</a>', "88 KB, yesterday 18:00"), ("clock", "report-1-dec.html", "left /pages 1 Dec, kept until 14 Dec")])}
+  {fold("How a page is drawn", """<ul class="wf-lines"><li><b>Scripts on</b>: an HTML page runs its own scripts, sealed.</li><li><b>Scripts off</b>: an HTML page is drawn with no scripts, forms or loads.</li><li><b>HTML off</b>: it is shown as its text.</li></ul><p>Two settings of the machine this console runs on, under Settings. Now: scripts on.</p>""")}
+  {fold("The frame, and who sees what", """<ul class="wf-lines"><li>The page has no origin of its own: no cookie, no storage, no console route in your name, no form, no popup, nothing by address.</li><li>No policy closes everything: WebRTC and DNS lookups stay open, so a page could tell a server that it was opened. It holds nothing of the console&#39;s to send.</li>
+  <li>An operator and a viewer open every page here. A file a request named opens for an operator only. An agent token opens none.</li><li>Pinned to Home, everyone sees it. An always-on automation pins its own pages only.</li></ul>""")}
 </aside>"""
+    unpin = f"""<div class="confirm"><p class="confirm__h">{ic("pie")}Unpin decisions.html, triage&#39;s page on mini2</p><ul class="wf-lines"><li>It leaves Home on every console; the file itself is not touched</li><li>triage pinned it: it may not pin it again for 7 days</li><li>Audited as artifact-unpin</li></ul><div class="tk__acts">{btn("Cancel", "ghost")}{btn("Unpin it", "primary")}</div></div>"""
     tiles = "".join([
         state_tile(None, "Pin", "A preview first: every console shows it to everyone until unpinned. 8 pins at most.", ""),
-        state_tile(None, "As a viewer", "The same button shows what the page asks for, with no Confirm.", ""),
-        state_tile(None, "Scripts off", "The page as text, with its links. A setting under Settings > General.", ""),
-        state_tile("fix", "No longer kept", "The host&#39;s retention removed the file. The pin says so until someone unpins it.", ""),
-        state_tile("fix", "Host not answering", "mini2 does not answer. The frame says so; nothing else on the page waits.", ""),
+        state_tile(None, "As a viewer", "The same button shows what the page asks for, with no Confirm. So does a read-only console.", ""),
+        state_tile(None, "Scripts off", "An HTML page with no scripts, forms or loads; or, with HTML off too, as its text.", ""),
+        state_tile(None, "Not a page", "An image is drawn whole. Anything that is neither text nor an image is a Download.", ""),
+        state_tile("fix", "No longer kept", "The host&#39;s retention removed the file, or it keeps none of this name. The pin says so until someone unpins it.", ""),
+        state_tile("fix", "Host not answering", "Not running, busy, an earlier release or no answer in time: the page says which, and nothing else on it waits.", ""),
+        state_tile(None, "A file a request named", "Only an operator opens it. Anyone else reads that, and it is never pinned.", ""),
+        state_tile("fix", "Not known", "The file could not be read on this load, or no run with this id is kept. Never said as no longer kept.", ""),
         state_tile(None, "A message dropped", "A message of no known shape is counted on the strip, never acted on.", ""),
     ])
-    states = wcard("Around a kept page", f'<div class="stts">{tiles}</div>', id_="p-wkp-states")
-    inner = (head("decisions.html", 'A page triage keeps · <a class="link" href="#">Back to triage</a>', end=btn("Open alone", "", "eye")) +
+    states = wcard("Around a kept page", f'<div class="wf-cols"><div>{unpin}</div></div><div class="stts">{tiles}</div>', id_="p-wkp-states")
+    inner = (head("decisions.html", 'A page triage keeps · <a class="link" href="#">All kept pages</a>', end=btn("Open alone", "", "eye")) +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{frame}{ask}</div>{side}</div>' + states)
     return wshell("Runs", ["System", "Runs", "Kept pages", "decisions.html"], inner)
-
-
 
 
 # ---------------------------------------------------------------- WorkSpendViews
@@ -223,9 +264,7 @@ def timeline_page():
 
 
 CSS4 = """
-.kp { gap: 10px; }
-.kp__strip { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.kp__frame { display: grid; gap: 12px; padding: 16px; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--line-strong); background: var(--canvas); }
+.kp__page { display: grid; gap: 12px; padding: 16px; background: var(--canvas); }  /* what the page itself draws, on this card alone: the console draws nothing in its frame */
 .kp__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kp__tabs { display: flex; gap: 6px; font-size: 12.5px; }
 .kp__tabs i { font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); }
@@ -243,11 +282,18 @@ CSS4 = """
 
 P4 = "**Planned (#1352).** Not built. A feature of the old layout kept whole in the one layout: the owner decided on 9 Dec that no feature is removed."
 README4 = {
+    "WorkKeptPages": rd("System > Runs > Kept pages: every page and file a run or an always-on automation kept, on whichever machine kept it, newest first.",
+                        "- **The list**: the file and its kind, whose it is (a run or an always-on automation), the machine that keeps it, its size, when it was kept, until when, and Open (WorkKeptPage). Newest and Older go by time.\n- **Where they are**: each machine that was asked, and one line for each that could not be read whole, with why. A list with a machine missing never says that nothing is kept.\n- **A viewer** reads the list without the files a request named (#1405), and that they are left out, never how many. An agent token gets no list, as it opens no file.",
+                        ["p-wkl-list", "p-wkl-hosts"],
+                        "This host's store, and each other live host's own list over the artifacts channel (`INT-ARTIFACTS-CHANNEL`, op `list`), merged newest first. Nothing is kept in Valkey.",
+                        "A page a run kept was found only on that run's own page. The files stay on the machine that kept them, so the list is asked for and says who did not answer.",
+                        "**Built by #1360** (#1271), at `/runs/kept-pages`."),
     "WorkKeptPage": rd("A kept page open in the shell: the sealed frame and its strip, a button's ask with its own preview, pinning, the files kept with it, and every state around a kept page.",
-                       "- **The strip**: what the frame allows in one line, and how many messages it dropped.\n- **The page** runs its own scripts, sealed; the console draws nothing inside it.\n- **A button asks**: the console opens that action's own preview, naming the page that asked; Confirm is ready a second later, with the pointer off the page.\n- **The side**: whose it is, its host, when it was updated, Pin or Unpin to Home, Download, and the files kept with it (a run's files, #920).\n- **Around a kept page**: pin, viewer, scripts off, no longer kept, host not answering, a message dropped.",
+                       "- **The strip**: what the frame allows in one line, and how many messages it dropped.\n- **The page** runs its own scripts, sealed; the console draws nothing inside it.\n- **A button asks**: the console opens that action's own preview, naming the page that asked; Confirm is ready a second later, with the pointer off the page. Folded under it: what a button may send.\n- **The side**: whose it is, its host, when it was updated, until when it is kept, Pin or Unpin, Download, and the files kept with it (a run's files, #920). Folded: how a page is drawn by the two settings, and what the frame allows and who sees what.\n- **Around a kept page**: the unpin's preview, a viewer, scripts off, an image or another file, no longer kept, host not answering, a file a request named, not known, a message dropped.",
                        ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"],
                        "The kept file from its host through the sealed frame route, pins (8 at most), the closed message shapes, the action previews and their tickets, the audit.",
-                       "It keeps ArtifactPage, ArtifactStates and ArtifactButtonPreview whole: the page never confirms; a person does, in the console's own preview.", P4),
+                       "The page never confirms; a person does, in the console's own preview.",
+                       "**Built by #1360, part of #1352**, at `/runs/kept`. As built, an ask's preview opens above the page and not under it, where a frame most of a screen tall would hide it."),
     "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
                          "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
                          ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
@@ -284,6 +330,7 @@ README4 = {
 }
 
 CARDS4 = [
+    ("WorkKeptPages", 1000, 1440, "Kept pages: every file a run or an always-on automation kept, on every machine", "Kept pages", keptlist_page),
     ("WorkKeptPage", 1500, 1440, "A kept page open: its sealed frame, a button's ask, pinning, kept files", "decisions.html", keptpage_page),
     ("WorkSpendViews", 1100, 1440, "Spend: Budget split, Capacity, Breakdown", "Budget split", spendviews_page),
     ("WorkSandboxes", 1000, 1440, "Sandboxes: kept workspaces, a fresh one, how it opens", "Sandboxes", sandboxes_page),

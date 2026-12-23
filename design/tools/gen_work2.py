@@ -195,33 +195,77 @@ ai-trigger: allow
 
 
 # ---------------------------------------------------------------- WorkRuns
+# mark, run, venue, project, task, how it ended (word, reason), started by, model, machine, took, paid or the plan, its tokens and cap, when
 RUNS_W = [
-    (None, "gh-8d14", "web", "Date format for exports", "Fix frontend issues", "mini1", "14m, running", "ChatGPT Pro", "14m ago"),
-    (None, "gh-5e7a", "api", "Clear error for expired keys", "Fix api issues · follow-up 1 of 3", "mini2", "3m, running", "Google AI Ultra", "3m ago"),
-    ("ask", "gh-2f6a", "api", "Export limit: per API key or per account?", "Triage new api issues", "mini1", "asked after 11m", "Google AI Ultra", "26m ago"),
-    ("fix", "gh-e9a0", "billing", "Round refunds to the cent", "Fix billing issues", "build3", "could not start", "$0.00", "47m ago"),
-    ("ready", "gh-4c2e", "web", "Sort exports by date", "Fix frontend issues", "mini1", "18m", "Claude Max", "52m ago"),
-    ("decide", "gh-7b21", "web", "Finish the browser tests", "Fix frontend issues", "mini2", "asked after 38m", "$4.71", "1h ago"),
-    ("ready", "gh-a40b", "api", "Rotate the staging key", "Fix api issues", "mini2", "22m", "$0.54", "3h ago"),
-    ("ready", "gh-91c3", "api", "Bump the SDK pin", "Fix api issues", "mini1", "9m", "$0.22", "4h ago"),
+    (None, "gh-4c2e", "local", "web", "acme/web#516", "Completed", "", "Fix frontend issues", "gpt-6.2-sol", "mini1", "18m", "Claude Max", "61,204 tokens, no dollar cap", "52m ago"),
+    ("fix", "gh-e9a0", "podman", "billing", "acme/billing#260", "Refused", "a declared secret could not be read", "Fix billing issues", "", "build3", "", "$0.00", "cap $5.00", "47m ago"),
+    ("decide", "gh-7b21", "local", "web", "acme/web#415", "Awaiting input", "", "Fix frontend issues", "z-ai/glm-6.2", "mini2", "38m", "$4.71", "212,480 tokens, cap $20.00", "1h ago"),
+    ("fix", "gh-22d0", "openshell", "api", "acme/api#160", "Failed", "<code class=\"code\">quota-odd</code>, no explanation yet", "Fix api issues", "gpt-6.2-sol", "mini2", "6m", "$0.31", "20,118 tokens, cap $5.00", "2h ago"),
+    ("ready", "gh-a40b", "openshell", "api", "acme/api#155", "Completed, without its flow", "", "Fix api issues", "gpt-6.2-sol", "mini2", "22m", "$0.54", "48,902 tokens, cap $5.00", "3h ago"),
+    ("DAY", "2026-12-08 UTC"),
+    ("ready", "gh-91c3", "local", "api", "acme/api#157", "Completed", "", "Fix api issues", "gpt-6.2-sol", "mini1", "9m", "$0.22", "19,377 tokens, cap $5.00", "8 Dec 11:10"),
 ]
+RUNS_FOOT = "6 runs, read from 3 hosts through the fleet&#39;s run mirror."
+
+
+def runs_find():
+    """The filter row (WorkShell's), on the page's ground: a search, the projects with their runs of the last 24 hours, the
+    outcome, and every other filter in a fold; what is applied under it, each to take off."""
+    projects = '<a href="#" aria-current="page">All <b>31</b></a>' + "".join(f'<a href="#">{ptag(q)} <b>{n}</b></a>' for q, n in [("api", 12), ("web", 11), ("billing", 5), ("docs", 3)])
+    sel = lambda l, v: f'<div class="field"><label>{l}</label><select class="select" aria-label="{l}"><option>{v}</option></select></div>'
+    more = "".join(sel(l, "Any") for l in ["Forge", "Reason", "Flow", "Trigger", "Host", "Venue", "Model"]) + '<div class="field"><label>Repository</label><input class="input" placeholder="owner/name" aria-label="Repository"></div>'
+    return f"""<section class="wr" id="p-wrs-find" data-panel aria-label="Find a run"><form class="wr-find">
+  <label class="search">{ic("search")}<input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>
+  <div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>{projects}</div>
+  <select class="select" aria-label="Outcome"><option>Any outcome</option></select>{btn("Apply", "", sm=False)}
+  <details class="wf-fold wr-more"><summary>{sm("chev-r")}<b>More filters</b><span>1 on</span></summary><div class="wf-fold__b"><div class="wr-fields">{more}</div><div class="tk__acts">{btn("Apply", "")}</div></div></details>
+</form>
+<div class="wf-chips wr-on" role="group" aria-label="Applied filters"><span class="chip"><span>Host: mini2</span><a class="chip__x" href="#" aria-label="Remove Host">{sm("failed")}</a></span>{btn("Clear filters", "ghost")}</div></section>"""
+
+
+def runs_table(rows=RUNS_W):
+    out = '<tr class="wt__g"><th scope="rowgroup" colspan="8">2026-12-09 UTC</th></tr>'
+    for r in rows:
+        if r[0] == "DAY":
+            out += f'<tr class="wt__g"><th scope="rowgroup" colspan="8">{r[1]}</th></tr>'
+            continue
+        m, run, venue, proj, task, word, why, by, model, host, took, paid, cap, when = r
+        ended = f'{word}{": " if why else ""}{f"<a href={chr(34)}#{chr(34)}>{why}</a>" if why else ""}'
+        out += (f'<tr><td>{mark(m)}</td><td class="wr-id"><a class="link code" href="#">{run}</a></td><td class="wr-task"><span class="wt__t">{ptag(proj)} <b><a class="sk-name" href="#">{task}</a></b><small>{ended}</small></span></td>'
+                f'<td class="wr-by"><span class="wt__r">{by}{f"<small>{model}</small>" if model else ""}</span></td><td class="wr-host"><span class="wt__r">{host}<small>{venue}</small></span></td><td class="wr-took">{took or "-"}</td>'
+                f'<td class="num wr-paid"><span class="wt__r">{paid}<small>{cap}</small></span></td><td class="wr-when">{when}</td></tr>')
+    heads = "".join(f'<th scope="col"{c}>{h}</th>' for h, c in [('<span class="sr">Status</span>', ""), ("Run", ""), ("Task", ""), ("Started by", ""), ("Machine", ""), ("Took", ""), ("Paid, or the plan", ' class="num"'), ("When", "")])
+    return f'<div class="wt-wrap"><table class="wt wt--slot wt--groups wt--runs"><thead><tr>{heads}</tr></thead><tbody>{out}</tbody></table></div>'
 
 
 def runs_page():
-    rows = [[mark(m), code(r), f'{ptag(p)} <b>{t}</b>', a, h, took, c, w] for m, r, p, t, a, h, took, c, w in RUNS_W]
-    table = wcard("Every attempt", wt([("", 0), ("Run", 0), ("Task", 0), ("Started by", 0), ("Machine", 0), ("Took", 0), ("Paid, or the plan", 1), ("When", 0)], rows),
-                  sub="today, newest first; a run on a plan names it, one on OpenRouter shows what it paid once it ends", id_="p-wrs-list",
-                  end='<div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Needs you</button><button aria-pressed="false">Failed</button></div>')
-    delivered = wcard("Delivered, last 7 days", stats([("Pull requests", "31", "opened"), ("Merged", "24", "of 27 closed"), ("First pass", "19", "of 24"),
-                                                      ("Per merged change", "$1.31", "")]) + '<a class="link" href="#">Outcomes</a>', id_="p-wrs-delivered")
-    asks = wcard("Questions runs keep asking", f"""<div class="kn"><span class="kn__h"><b>Export tests command</b><small>a group sam named · 6 runs in api this week</small></span>
-  <span class="kn__h">{pi_avatar("sm")}<b>Drafted by run gh-d3a1, for Fix api issues&#39; instructions</b></span>
-  <p>Run the export tests with <code class="wf-mono">npm run test:exports</code> from the repository root.</p>
-  <div class="tk__acts">{btn("Try on 5 kept runs", "", "play")}{btn("Add to instructions", "primary", "done")}</div>
-  <span class="kn__s">Groups show a name, counts and run links, never the question text. Read a question on its run.</span></div>""", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
+    count = lambda n, w, t: f'<a class="wf-stat{f" tone-{t}" if t else ""}" href="#"><span>{w}</span><b>{n}</b></a>'
+    day = ('<div class="wf-stats wr-day" role="group" aria-label="Runs that ended in the last 24 hours, by outcome">' + count(24, "completed", "") + count(3, "refused", "refused") + count(2, "failed", "failed") + count(2, "awaiting input", "parked") +
+           count(0, "cancelled", "") + '<div class="wf-stat"><span>settled spend</span><b>$15.04</b><small>2 with no settled amount</small></div></div><p class="wf-sys__l">Counts are of the runs that ended in the last 24 hours.</p>')
+    seg = lambda on: '<div class="seg" role="group" aria-label="Show">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == on else ""}>{n}</a>' for n in ["All", "Awaiting input", "Failed", "Only problems"]) + "</div>"
+    table = wcard("Every attempt", day + runs_table() +
+                  f'<div class="wr-foot"><p class="wf-sys__l">{RUNS_FOOT}</p><span class="pager">{btn("Newest", "ghost")}{btn("Older", "")}</span></div>',
+                  sub="newest first", id_="p-wrs-list", end=seg("All"))
+    later = lambda t, x: f'<article class="stt">{mark(None)}<div><b>{t}</b><p>{x}</p></div></article>'
+    delivered = wcard("Delivered, last 7 days", later("Waits for #1308", "Pull requests opened and merged, how many passed the first time and what a merged change cost. Until then a task&#39;s own page says what became of its pull request."), id_="p-wrs-delivered")
+    ask = lambda n, small, runs: f'<li><div class="wzt-q__h"><span><b>{n}</b><small>{small}</small></span></div><p>{" ".join(f"<a class={chr(34)}link code{chr(34)} href={chr(34)}#{chr(34)}>{r}</a>" for r in runs)}</p></li>'
+    asks = wcard("Questions runs keep asking", '<ol class="wzt-qs">' + ask("Export tests command", "api · 4 runs, 6 questions", ["gh-2f6a", "gh-e911", "gh-77aa"]) + ask("Which package manager", "web · 2 runs, 2 questions", ["gh-1b9d", "gh-0c4e"]) + "</ol>" +
+                 later("Waits for #1314", "pi drafts the sentence that answers a group, and tries it on kept runs before you add it.") +
+                 '<p class="wf-sys__l">Groups show a name, counts and run links, never the question text: read that on a run&#39;s page. Each question of a set counts on its own.</p>', sub="operators only, last 7 days", id_="p-wrs-asks", end='<a class="link" href="#">Zero touch</a>')
+    states = wcard("The page in its other states", '<div class="stts">' + "".join(f'<article class="stt">{mark(m)}<div><b>{a}</b><p>{b}</p></div></article>' for m, a, b in [
+        (None, "The run mirror is off", "The list says it shows this host&#39;s runs."),
+        ("fix", "Other hosts not read", "Their runs may be missing, and the list says so: with none here either, it says that and never No run matches."),
+        ("fix", "This host not read", "The rows are the mirror&#39;s, and what the mirror does not hold is said to be missing."),
+        (None, "Stopped after 2,000 runs", "The list says how many it examined. Older goes on from there."),
+        (None, "Counts not whole", "Each says at least, and so does the spend. A day not read has no counts and says why."),
+        (None, "No run matches", "Said only where every host that was asked answered."),
+        (None, "As a viewer", "The same list, with no word on the questions runs ask, and no Sandboxes tab."),
+        (None, "From Zero touch", "The runs a person stepped into over its window, with the way back."),
+        (None, "On a phone", "The search stays and Filters folds the rest; a run is a stacked row."),
+    ]) + "</div>")
     inner = (head("Runs", "Every attempt pi made, on every task. Open a task to see its attempts in its story.") +
-             subtabs(SYSTEM_TABS["Runs"], "Runs", "Runs views") +
-             f'<div class="wf-cols"><div class="wf-stack">{table}</div><div class="wf-stack">{delivered}{asks}</div></div>')
+             subtabs(SYSTEM_TABS["Runs"], "Runs", "Runs views") + runs_find() +
+             f'<div class="wf-cols wf-cols--list"><div class="wf-stack">{table}</div><div class="wf-stack">{delivered}{asks}</div></div>' + states)
     return wshell("Runs", ["System", "Runs"], inner)
 
 
@@ -451,7 +495,7 @@ ISSUES = [
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it would change, and Wake only its own workflow: tiles until then; How it runs, whose steps start no job yet), WorkAutomations (release-watch, opened)"),
-    (1271, "Runs: a Kept pages tab", "WorkRuns (its tab)"),
+    (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
@@ -487,7 +531,7 @@ ISSUES = [
     (1357, "Build 2: Tasks, the task page and the council", "WorkBoard, WorkRequests, WorkTask, WorkCouncil"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTask"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
-    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPage, WorkSandboxes"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
@@ -660,19 +704,22 @@ README2 = {
 
 {FIX}
 """,
-"WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the question runs keep asking with pi's drafted fix.
+"WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-{P2}
+**Built by #1360, part of #1352.** Delivered waits for #1308 and the drafted sentence for #1314: the page draws one tile for each, naming its issue, and no number stands in for one. The Outcomes tab comes with #1308.
 
 **How a person uses it.**
-- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (#1271). Sandboxes shows once one is kept.
-- **Every attempt**: a status mark (#1325), the run, its task by title, what started it, the machine, how long, the cost (a running one shows its limit, and what it spent once it ends) and a relative time. Filter to what needs you or what failed.
-- **Delivered, last 7 days** (#1308).
-- **Questions runs keep asking** (#1314): a group a person named, how often, a sentence drafted by a run for the automation's instructions, Try on kept runs, Add to instructions.
+- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
+- **Find a run**: the filter row of WorkShell on the page's ground. A search by repository, target or job id; the projects with the runs of theirs that ended in the last 24 hours; the outcome; and under More filters the forge, reason, flow, trigger, host, venue, model and repository, each a list of what those runs hold. What is applied stands under it as chips, each to take off, with Clear filters. The address keeps it all.
+- **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
+- **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
+- **The foot** says where the list was read from and what may be missing.
+- **Delivered, last 7 days** waits for #1308.
+- **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
 
-**Panels.** `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
+**Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** Run records with their tasks; outcome records (#1308); Zero touch's question groups and a drafted fix (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups. Later: outcome records (#1308) and a drafted sentence (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 
@@ -815,7 +862,7 @@ CARDS2 = [
     ("WorkProjects", 1100, 1440, "Projects as cards: goal, lanes, delivered, spend, health", "Projects", projects_page),
     ("WorkProject", 1500, 1440, "A project's Overview: goal, board, delivered, health, knowledge, council, views", "Project api", project_page),
     ("WorkSkills", 1200, 1440, "A project's skills and the steps each declares in its SKILL.md", "Project web, Skills", skills_page),
-    ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, delivered work, a drafted fix", "Runs", runs_page),
+    ("WorkRuns", 1000, 1440, "Runs: every attempt with a status mark, its filters, the questions runs keep asking", "Runs", runs_page),
     ("WorkRun", 1200, 1440, "One attempt: outcome, what pi did, what the agent could read", "Attempt gh-4c2e", run_page),
     ("WorkFleet", 1000, 1440, "Fleet: machines with labels and versions, what is in line and its lever", "Fleet", fleet_page),
     ("WorkSpend", 1000, 1440, "Spend: what it cost and what it delivered, by day and project", "Spend", spend_page),
