@@ -1,7 +1,7 @@
 {
   "card": "WorkRun",
   "pr": 1309,
-  "words": "f0737f452a404e802cf672ebe3dd3f01815253b7763891a400e75e06ce47eac9",
+  "words": "0f13b358582362086bbad6d8c25247cef594845adb7a223942778f3505ebd1cd",
   "elements": [
     {"el":"p-wr-outcome","kind":"panel","status":"illustrative","reason":"the attempt's outcome from its outcome record, which #1308 builds; today's run page says how a run ended in its own outcome card (the RunEnded ledger)"},
     {"el":"p-wr-review","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runReview","golden":["panels/run-review.operator"],"shows":["The review","by a second agent, after the checks passed","approved, at the head 3f2a1c9","once the 9 checks had passed","$0.09","of its $0.30","What it found · 2","<code>sort-not-stable</code>","One review serves this and the automation&#39;s"],"reason":"built on today's run page between Outcome and This work, as the card orders them, in its frame (`card__head`) with the card's facts, list, states and line inside (`wf-props`, `fnd`, `stts`, `wf-sys__l`); its run is a link to the review's own page and merge grant one to its Merging tab; the card's words that the grant is in shadow are not said, since the grant's mode is on that tab"},

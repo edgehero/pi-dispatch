@@ -494,6 +494,19 @@ function withCanaryLoad(result, facts) {
 	return { ...result, ...(facts.load !== null ? { canaryLoad: facts.load } : {}), ...(facts.loaded !== null ? { loaded: facts.loaded } : {}), ...((facts.thinkingLevel ?? null) !== null ? { thinkingLevel: facts.thinkingLevel } : {}), ...((facts.thinkingRequested ?? null) !== null ? { thinkingRequested: facts.thinkingRequested } : {}), ...((facts.thinkingSkipped ?? null) !== null ? { thinkingSkipped: facts.thinkingSkipped } : {}) };
 }
 
+/**
+ * Issue #1241: `/approve`, `/decline` or `/choose` on an item whose request a council settled already, with nothing open there that it would answer. A person has the
+ * last word, and these are no request for a run: another choice than the council's stops its run, and neither starts one. The result it ends with, or null for every
+ * other job. The worker asks it before every gate of the pickup (index.mjs), since those judge a run: behind them a no waited until the run it says no to had ended.
+ */
+export async function councilSaid(job, deps) {
+	const after = await deps.councilRuntime?.personSays?.({ job });
+	if (after?.error) throw new InfraRetry("council state could not be read", { reason: "container-never-started", budgetReserved: false });
+	if (!after) return null;
+	await deps.comment?.(job, after.text);
+	return { outcome: "policy", reason: after.word === "same" ? "council-decided" : "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+}
+
 async function runJobInner(job, deps) {
 	// Queue fields never confer approval authority. Resolve the host-owned decision before the mint or any reserve.
 	job = { ...job };
@@ -508,15 +521,9 @@ async function runJobInner(job, deps) {
 	// an answer started. Before the approval read, the mint and every reserve (CONST-BUDGET-BEFORE-TOKENS): an answer ends
 	// here with no container and no spend, a refusal is RETURNED (CONST-RETRY-INFRA-ONLY), and only a store that did not
 	// answer throws, so the queue retries it. A forge comment that answers nothing runs exactly as it would have.
-	// Issue #1241: `/approve`, `/decline` or `/choose` on an item whose request a council settled already, with nothing open there that it would answer. A
-	// person has the last word, and these are no request for a run: another choice than the council's stops its run, and neither starts one.
-	const after = await deps.councilRuntime?.personSays?.({ job });
-	if (after?.error) throw new InfraRetry("council state could not be read", { reason: "container-never-started", budgetReserved: false });
-	if (after) {
-		await deps.comment?.(job, after.text);
-		if (after.word === "same") return { outcome: "policy", reason: "council-decided", budgetReserved: false, exitCode: null, turns: null, tokens: null };
-		return { outcome: "policy", reason: "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };
-	}
+	// Issue #1241: asked here again for a job whose pickup could not say (`councilSaid`): it must never go on and start a run.
+	const said = await councilSaid(job, deps);
+	if (said !== null) return said;
 	const questionJob = job.questionAnswer !== undefined || job.questionContinuation !== undefined;
 	if (questionJob || (deps.questionRuntime && isAnswerCandidate(job))) {
 		const id = deps.queueJobId ?? forgeDeliveryJobId(job.kind, job.trigger?.deliveryId, job.replica);

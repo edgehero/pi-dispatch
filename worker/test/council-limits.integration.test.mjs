@@ -8,9 +8,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { removeQueuedJob, requestCancel } from "../src/cancel-state.mjs";
+import { makeProcessor } from "../src/index.mjs";
+import { makeInFlight, parseScopedLimits } from "../src/scoped-limits.mjs";
 import { parseConnection } from "../src/connection.mjs";
 import { councilBar, COUNCIL_NEVER, COUNCIL_SETTLES } from "../src/council-count.mjs";
-import { commentTriggerOf, councilNoWords, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
+import { commentTriggerOf, councilNoWords, councilRepliers, councilOf, councilReplyWay, councilWritesKey, COUNCIL_WRITES_KEPT, makeCouncilSwitches, uncappedTriggers } from "../src/council-decide.mjs";
 import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
 import { makeCouncilStop } from "../src/council-overrule.mjs";
@@ -743,7 +745,7 @@ test("the issue closed while the council's run worked: a person was done with it
 });
 
 /** What the receiver's own filter makes of `body` as a comment on the item of `w`, under a triggers file with one label rule and, where `comment` is not null, that comment trigger. */
-function received(w, comment, body) {
+function received(w, comment, body, by = "MEMBER") {
 	const triggersPath = join(tempDir("pi-council-reply-"), "triggers.json");
 	const { off, ...run } = comment ?? {};
 	const entries = [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "triage", awaitInput: true } }, ...(comment === null ? [] : [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...run }, ...(off && { off }) }])];
@@ -751,7 +753,7 @@ function received(w, comment, body) {
 	writeFileSync(triggersPath, text);
 	const cfg = {};
 	assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
-	const got = filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: w.repo }, issue: { number: 131, title: "T", body: "B", labels: [] }, comment: { body, author_association: "MEMBER" } }, cfg, 1, `reply-${++deliveries}`);
+	const got = filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: w.repo }, issue: { number: 131, title: "T", body: "B", labels: [] }, comment: { body, author_association: by } }, cfg, 1, `reply-${++deliveries}`);
 	return { got, rule: commentTriggerOf(entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers), "github") };
 }
 
@@ -764,9 +766,12 @@ test("the reply the comment asks for arrives: through the receiver's own filter,
 		await w.decide();
 		const [, asks, further] = /pi-dispatch comment phrase followed by (\/[a-z]+)( and another of the keys the question names)?\. /.exec(w.comments[0]);
 		const words = further ? `${asks} per-account` : asks;
+		assert.match(w.comments[0], /An owner, member or collaborator says no by replying/, what);
 		for (const dropped of [words, "Stop, use per account"]) assert.deepEqual([received(w, comment, dropped).got.enqueue, received(w, comment, dropped).got.reason], [false, "no-trigger-phrase"], what);
 		const { got } = received(w, comment, `@pi ${words}`);
 		assert.equal(got.enqueue, true, what);
+		// Who may say it is the receiver's own author gate, and nobody the comment does not name.
+		for (const [by, heard] of [["OWNER", true], ["COLLABORATOR", true], ["CONTRIBUTOR", false], ["NONE", false]]) assert.deepEqual([received(w, comment, `@pi ${words}`, by).got.enqueue, received(w, comment, `@pi ${words}`, by).got.reason === "author-not-allowed"], [heard, !heard], `${what} ${by}`);
 		// While the run works a trigger that steers hands it to that run; in every other moment it is a job, which the worker hears as a no.
 		assert.equal(got.job.steerMode !== undefined, comment.steer === true, what);
 		assert.equal((await w.runtime.personSays({ job: { ...got.job, id: "gh-reply", kind: "github" } })).word, "overruled", what);
@@ -790,16 +795,89 @@ test("with no comment trigger, or where nobody can say whether there is one, the
 test("the one comment: the choice with its label, as text no forge reads anything into, and how a person takes over where no reply reaches the run", () => {
 	const base = { project: "billing", choice: "keep-old", agreed: 3, of: 3, runId: "gh-council-3c90a1b2c3d4" };
 	const said = "The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. ";
-	assert.equal(councilSettledComment({ ...base, choice: "approve", way: "reply", no: "/decline" }), `${said}To say no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.`);
-	assert.equal(councilSettledComment({ ...base, choice: "approve", way: "steer", no: "/choose" }), `${said}To say no, reply with this repository's pi-dispatch comment phrase followed by /choose and another of the keys the question names. While the run works it reads that as a message and goes on: stop it in the console or with \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
+	assert.equal(councilSettledComment({ ...base, choice: "approve", kind: "github", way: "reply", no: "/decline" }), `${said}An owner, member or collaborator says no by replying with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
+	assert.equal(councilSettledComment({ ...base, choice: "approve", kind: "gitlab", way: "steer", no: "/choose" }), `${said}A member with the Developer role or higher says no by replying with this repository's pi-dispatch comment phrase followed by /choose and another of the keys the question names. While the run works it reads that as a message and goes on: stop it in the console or with \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
 	assert.equal(councilSettledComment({ ...base, choice: "approve" }), `${said}To take over, stop it in the console or with \`pi-dispatch cancel gh-council-3c90a1b2c3d4\`.`);
 	for (const [label, shown] of [["Rename every column now", "keep-old, `Rename every column now`"], ["@owner `x`\n[a](http://b) <img>", "keep-old, `@owner x [a](http://b) <img>`"], ["y".repeat(90), `keep-old, \`${"y".repeat(40)}\``], ["`` ‮", "keep-old"], [null, "keep-old"]]) {
 		for (const way of ["steer", "reply", null]) {
 			const text = councilSettledComment({ ...base, label, way });
 			assert.ok(text.startsWith(`The council of project billing settled this request: ${shown} (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. `), text);
-			assert.equal(/Reply here|reply with this repository's pi-dispatch comment phrase/.test(text), way !== null, text);
+			assert.equal(/Reply here|replying with this repository's pi-dispatch comment phrase/.test(text), way !== null, text);
 			assert.equal(text.split("\n").length, 1);
 			assert.equal(isOwnComment(text), true, "and a later council on that item knows it for pi-dispatch's");
 		}
 	}
+});
+
+/** The real pickup over the council of `w`: `limits` as the limits file has them, the container held open until `release`. */
+function pickup(w, { limits = [], councilRuntime = w.runtime } = {}) {
+	const seen = { started: [], texts: [], records: [], reserved: 0 };
+	const releases = [];
+	const processor = makeProcessor({
+		redis: { incr: async () => ++seen.reserved, decr: async () => 0, expire: async () => {} },
+		cancelJob: () => {}, stopContainer: () => {}, applyConcurrency: () => {}, pauseUntil: () => null,
+		getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, weeklyCap: null, monthlyCap: null, concurrency: 3, softHoldPct: null }),
+		scopedLimits: () => parseScopedLimits(JSON.stringify({ version: 1, limits }), "limits.json"), inFlight: makeInFlight(), now: () => NOW, recordRun: (row) => seen.records.push(row), timeoutMs: 100_000,
+		deps: {
+			councilRuntime, mintToken: async () => "tok", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j" }),
+			runContainer: async (ctx) => { seen.started.push(ctx); await new Promise((resolve) => releases.push(resolve)); return { code: 0, aborted: false, turns: 1 }; },
+			cleanup: async () => {}, comment: async (_job, text) => { seen.texts.push(text); }, log: () => {},
+		},
+	});
+	const take = async (id, data) => {
+		const moved = [];
+		try {
+			return { result: await processor({ id, name: data.kind, attemptsMade: 0, opts: { attempts: 2 }, timestamp: NOW, data, moveToDelayed: async (until) => moved.push(until) }, "tok", new AbortController().signal), moved };
+		} catch (error) {
+			return { error: error.name, moved };
+		}
+	};
+	return { seen, take, release: () => releases.shift()?.() };
+}
+
+test("a person's no is judged before every gate of the pickup: behind the council's own run on a repository with one job at a time, and under the comment trigger's own wait (issue #1241)", { skip }, async () => {
+	for (const [kind, no, other] of [["approval", "/decline not now", "/approve"], ["question", "/choose per-account", "/choose per-key"]]) {
+		const w = await decideWorld(kind);
+		await w.decide();
+		const p = pickup(w, { limits: [{ scope: w.repo, concurrent: 1 }] });
+		const on = { kind: "github", repo: w.repo, target: { type: "issue", number: 131 }, flow: "fix" };
+		const reply = (body, over = {}) => { const { trigger, ...rest } = received(w, {}, `@pi ${body}`).got.job; return { ...rest, kind: "github", trigger, ...over }; };
+		const [runId] = [...w.runs.keys()];
+		const works = p.take(runId, { ...on, trigger: { deliveryId: "d-1", sender: { id: 7 } } });
+		while (p.seen.started.length === 0) await new Promise((resolve) => setImmediate(resolve));
+		// The gates hold what would start work there, the same words where nothing was settled among them.
+		const work = reply("please look at the tests");
+		assert.deepEqual([(await p.take("gh-work", work)).error, (await p.take("gh-else", { ...reply(no), target: { type: "issue", number: 8 } })).error], ["DelayedError", "DelayedError"], kind);
+		const waits = { waitFor: [{ after: new Date(NOW + 3_600_000).toISOString() }] };
+		assert.equal((await p.take("gh-later", { ...work, repo: "acme/elsewhere", ...waits })).error, "DelayedError", kind);
+		const reserved = p.seen.reserved;
+		const first = await p.take("gh-no", reply(no, waits));
+		assert.deepEqual([first.result?.reason, first.result?.outcome, first.result?.budgetReserved, first.moved], ["council-overruled", "policy", false, []], kind);
+		assert.match(p.seen.texts.at(-1), /Your no counts against it, and its run stops\.$/);
+		assert.deepEqual([w.stopped.length, w.stopped[0].runId, await misses(w)], [1, runId, 1], "stopped while it works, and counted");
+		// The same no heard twice, from the same comment and from another: told, and neither counted nor sent again.
+		const same = reply(no, waits);
+		assert.equal((await p.take("gh-no-2", same)).result.reason, "council-overruled");
+		assert.equal((await p.take("gh-no-2", same)).result.reason, "council-overruled");
+		assert.deepEqual([w.stopped.length, await misses(w), p.seen.started.length, p.seen.reserved], [1, 1, 1, reserved], "one stop, one miss, no container and nothing reserved");
+		assert.equal((await p.take("gh-yes", reply(other))).result.reason, "council-decided");
+		assert.deepEqual(p.seen.records.slice(-1).map((row) => [row.reason ?? row.result?.reason]), [["council-decided"]], "each has its record");
+		p.release();
+		await works;
+	}
+});
+
+test("a no whose council could not be read is tried again by the queue and starts no run, and one nobody sent is no person's (issue #1241)", { skip }, async () => {
+	const w = await decideWorld("question");
+	await w.decide();
+	const { trigger, ...rest } = received(w, {}, "@pi /choose per-account").got.job;
+	const p = pickup(w, { councilRuntime: { personSays: async () => ({ error: true }) } });
+	const failed = await p.take("gh-no", { ...rest, kind: "github", trigger });
+	assert.deepEqual([failed.error, failed.moved, p.seen.started, await misses(w)], ["InfraRetry", [], [], 0]);
+	assert.equal(await w.runtime.personSays({ job: { ...rest, kind: "github", trigger: { ...trigger, sender: { id: null } } } }), null);
+	assert.equal(await misses(w), 0);
+});
+
+test("who may answer is said in the words of each forge's own gate (issue #1241)", () => {
+	assert.deepEqual(["github", "gitlab", "forgejo", "azure"].map(councilRepliers), ["an owner, member or collaborator", "a member with the Developer role or higher", "somebody with write access", "somebody who may start its jobs"]);
 });

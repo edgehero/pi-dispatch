@@ -474,7 +474,7 @@ test("a council is said to be back in shadow only where its file still lets it d
 test("a task whose request a council settled says that nobody was asked while its run works, and its story keeps it and a person's no", async () => {
   const page = async (item, opts = {}) => (await drawWith("task", `item=${encodeURIComponent(`github:acme/${item}`)}`, opts)).html;
   const html = await COUNCIL_REQUEST_DRAW["task-council-settled.operator"]();
-  assert.ok(said(html, "p-wt-states").includes("Settled by the council 3 of 3 chose approve, so pi went on at 14:42 UTC without asking you. Steer or stop its run, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain \"no\" there counts for nothing. Its votes"), said(html, "p-wt-states"));
+  assert.ok(said(html, "p-wt-states").includes("Settled by the council 3 of 3 chose approve, so pi went on at 14:42 UTC without asking you. Steer or stop its run or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline. A plain \"no\" there counts for nothing. Its votes"), said(html, "p-wt-states"));
   assert.ok(said(html, "p-wt-story").includes("api's council settled what pi asked, 3 of 3, and its run went on"), said(html, "p-wt-story"));
   assert.ok(said(await COUNCIL_REQUEST_DRAW["task-council-settled.viewer"](), "p-wt-states").includes("without asking a person."));
   const world = await decidedWorld({ more: [settledBy({ name: "api-118", item: "api#118", hours: 20, no: "steered" })] });
@@ -514,13 +514,13 @@ test("Home says in one line what councils settled in the last day with nobody as
 
 test("a run in line that a council let go on says so on its task and its own page, with the Cancel there is for it and not a steer", async () => {
   const html = await COUNCIL_REQUEST_DRAW["task-council-line.operator"]();
-  assert.ok(said(html, "p-wt-states").includes("without asking you. Cancel its run, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain \"no\" there counts for nothing."), said(html, "p-wt-states"));
+  assert.ok(said(html, "p-wt-states").includes("without asking you. Cancel its run or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline. A plain \"no\" there counts for nothing."), said(html, "p-wt-states"));
   assert.match(html, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const queued = await drawPanelState("run-let-go-on-queued.operator");
-  assert.ok(said(queued, "p-outcome").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council."), said(queued, "p-outcome"));
+  assert.ok(said(queued, "p-outcome").includes("api's council let it go on, with nobody asked: 3 of 3 chose approve. Cancel it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline."), said(queued, "p-outcome"));
   assert.match(queued, new RegExp(`data-action="cancel-queued"[^>]*><input type="hidden" name="jobId" value="${WENT_ON}">`));
   const working = await drawPanelState("run-let-go-on-working.operator");
-  assert.ok(said(working, "p-outcome").includes("Steer or stop it, reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council.") && working.includes('data-action="cancel-active"'));
+  assert.ok(said(working, "p-outcome").includes("Steer or stop it or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline.") && working.includes('data-action="cancel-active"'));
   assert.ok(said(working, "p-run").includes("Let go on by api's council: 3 of 3 chose approve, and no person answered"));
   const viewer = await drawPanelState("run-let-go-on-working.viewer");
   assert.ok(said(viewer, "p-outcome").includes("api's council let it go on") && !viewer.includes("data-action=\"cancel-"));

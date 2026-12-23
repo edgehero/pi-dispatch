@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import * as nodeFs from "node:fs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { repliesHere } from "../src/council-door.mjs";
+import { readTriggers } from "../src/read-model.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { councilEnded } from "@edgehero/pi-dispatch/council-end";
 import { COUNCIL_CLASSABLE, COUNCIL_FILE_MISSING, COUNCIL_KEPT_MS, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { COUNCIL_CONDITIONS, COUNCIL_OUTCOMES, COUNCIL_STOPS } from "@edgehero/pi-dispatch/council-count";
@@ -560,14 +566,14 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
 test("what a council settled is told by what its run does now: steer or stop only while it works, cancel while it waits, and once it has ended what still counts (issue #1241)", async () => {
   const over = (record) => ({ runById: async () => ({ record }) });
   const tile = async (snapshot, given = {}) => said(await drawCouncil({ councils: [SETTLED_BY(given.record ?? {})], council: DECIDING, snapshot, ...given }), "p-wco-states");
-  const reply = 'reply on the issue with the comment phrase and /decline, or close the issue, and it counts against the council. A plain "no" there counts for nothing.';
-  assert.ok((await tile(AT_WORK)).includes(`Steer or stop its run, ${reply}`));
+  const reply = 'or close the issue, and it counts against the council. So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline. A plain "no" there counts for nothing.';
+  assert.ok((await tile(AT_WORK)).includes(`Steer or stop its run ${reply}`));
   const row = { jobId: LET_GO_ON, state: "waiting" };
-  assert.ok((await tile({ ...HEARD, waiting: { rows: [row] } })).includes(`Cancel its run, ${reply}`));
+  assert.ok((await tile({ ...HEARD, waiting: { rows: [row] } })).includes(`Cancel its run ${reply}`));
   // A run whose host was lost goes on under a name of its own, and its first job has a record already.
-  assert.ok((await tile({ ...HEARD, active: [{ jobId: `${LET_GO_ON}.r1`, host: "mini2" }] })).includes(`Steer or stop its run, ${reply}`));
+  assert.ok((await tile({ ...HEARD, active: [{ jobId: `${LET_GO_ON}.r1`, host: "mini2" }] })).includes(`Steer or stop its run ${reply}`));
   const ended = await tile(HEARD);
-  assert.ok(ended.includes('Its run has ended, so what it did stands. A reply on the issue with the comment phrase and /decline still counts against the council, up to 35 days after it settled. A plain "no" there counts for nothing.'), ended);
+  assert.ok(ended.includes('Its run has ended, so what it did stands. A reply on the issue by an owner, member or collaborator, with the comment phrase and /decline, still counts against the council, up to 35 days after it settled. A plain "no" there counts for nothing.'), ended);
   assert.doesNotMatch(ended, /[Ss]teer|stop its run|close the issue/);
   // Past those days, and with no comment trigger on its forge, no reply counts, and none is promised.
   const late = await tile(HEARD, { record: { settled: { at: COUNCIL_NOW - COUNCIL_KEPT_MS - 1, runId: LET_GO_ON } } });
@@ -577,7 +583,31 @@ test("what a council settled is told by what its run does now: steer or stop onl
   assert.doesNotMatch(await tile(other), /A reply on the issue/);
   assert.ok((await tile({ ...other, active: AT_WORK.active })).includes("Steer or stop its run or close the issue, and it counts against the council. No comment trigger hears a reply on the issue."));
   // A run nobody could read is neither.
-  assert.ok((await tile(HEARD, { over: over(null) })).includes(`If its run has not ended, steer or stop it, ${reply}`), await tile(HEARD, { over: over(null) }));
+  assert.ok((await tile(HEARD, { over: over(null) })).includes(`If its run has not ended, steer or stop it ${reply}`), await tile(HEARD, { over: over(null) }));
   // Another word where the council itself declined.
-  assert.ok((await tile(AT_WORK, { record: { would: "decline" } })).includes("with the comment phrase and /approve,"));
+  assert.ok((await tile(AT_WORK, { record: { would: "decline" } })).includes("with the comment phrase and /approve."));
+});
+
+test("a local command's listener on the forge's comments takes no answer: the receiver drops the reply, and the comment, the pages and the Decide preview offer none (issue #1241)", async () => {
+  const triggersPath = join(tempDir("pd-1241-listener-"), "triggers.json");
+  const { reloadTriggers } = await import("../../receiver/src/config.mjs");
+  const { filter } = await import("../../receiver/src/filter.mjs");
+  const at = (entry) => {
+    const text = JSON.stringify({ version: 21, triggers: [entry] });
+    writeFileSync(triggersPath, text);
+    const cfg = {};
+    assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
+    const got = filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "acme/api" }, issue: { number: 118, title: "T", body: "B", labels: [] }, comment: { body: "@pi /decline", author_association: "MEMBER" } }, cfg, 1, "d-1");
+    return { got, snapshot: { triggers: readTriggers({ triggersPath }) } };
+  };
+  const tile = async (snapshot) => said(await drawCouncil({ councils: [SETTLED_BY()], council: DECIDING, snapshot: { ...snapshot, active: AT_WORK.active } }), "p-wco-states");
+  const local = at({ on: { type: "comment", forge: "github", id: "sweep", phrase: "@pi" }, run: { kind: "local", folder: "/srv/automation", command: "sweep", worker: "mini1" } });
+  assert.deepEqual([local.got.enqueue, local.got.reason], [false, "no-trigger-phrase"]);
+  assert.equal(local.snapshot.triggers.triggers[0].type, "comment");
+  assert.ok((await tile(local.snapshot)).includes("No comment trigger hears a reply on the issue.") && !(await tile(local.snapshot)).includes("So does a reply"));
+  assert.equal(repliesHere({ triggersPath, fs: nodeFs, members: ["github:acme/api"] }), "none");
+  const answers = at({ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } });
+  assert.equal(answers.got.enqueue, true);
+  assert.ok((await tile(answers.snapshot)).includes("So does a reply on the issue by an owner, member or collaborator"));
+  assert.equal(repliesHere({ triggersPath, fs: nodeFs, members: ["github:acme/api"] }), "all");
 });

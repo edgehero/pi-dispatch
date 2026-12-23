@@ -587,7 +587,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				if (["approvalRequestId", "questionContinuation", "questionAnswer", "recoveryOf", "fork"].some((field) => job[field] !== undefined)) return null;
 				const reply = readReply(job.trigger.comment.body, { phrase: job.trigger.matched.phrase });
 				const said = reply.decision === "approved" ? "approve" : reply.decision === "declined" ? "decline" : reply.choice ?? null;
-				const item = said === null ? null : councilItemOf(job);
+				const item = said === null || approvalActor(job)?.kind !== "forge" ? null : councilItemOf(job);
 				if (item === null) return null;
 				const ids = await store.settledOn(item);
 				if (ids.length === 0) return null;

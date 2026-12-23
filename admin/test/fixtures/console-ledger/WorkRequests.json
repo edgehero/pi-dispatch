@@ -1,7 +1,7 @@
 {
   "card": "WorkRequests",
   "pr": 1357,
-  "words": "58fde8ab949e2d4635f3298235ea1c476d81e0b17b43c6d3d0316ed6ac9836b0",
+  "words": "0aa83391ae86ce0d4c768eda59a87d1d4dd3a34376e38d21a729ef4e6484f082",
   "elements": [
     {"el":"p-wrq-needs","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsList","golden":["parked.operator","parked.viewer","panels/needs-story.operator"],"shows":"class=\"wt\"","reason":"20 rows to a page with how many there are, since a request's words are read for the rows drawn alone; the card draws ten and no pager. Its heads with no words are named by attribute: hidden text in a cell stood outside the box that scrolls the table and pushed a phone's page aside. Two columns from 1438 px, and one below, the side cards beside each other under the list, so no row's button is cut off at a laptop's width"},
     {"el":"p-wrq-council","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsCouncil","golden":["panels/needs-council.operator","panels/needs-council.viewer","panels/needs-story.operator"],"shows":"With the council","reason":"with no council anywhere it says so and how to turn one on; a viewer reads the same rows with no words of the request and no button"},

@@ -225,14 +225,17 @@ const asksCouncil = (run) => run.awaitInput === true && run.resume !== true && r
 /** Whether a request of this automation may be a council's to settle at all: such a question, or a raise. */
 export const councilMayAnswer = (run) => asksCouncil(run) || (run.council !== false && Array.isArray(run.gates) && run.gates.includes(REQUEST_BUDGET_GATE));
 /**
- * What a person's reply on the forge comes to while a council's run goes on: `steer` where the run reads it as a message, `reply` where it is judged as an
- * answer and stops the run, null where no comment trigger would take it at all, so only the console and the command line say no. `comment` is the forge's one
+ * What a person's reply on the forge comes to while a council's run goes on: `steer` where the run reads it as a message, `reply` where it is a job that is judged as an
+ * answer before every gate of a pickup and stops the run, once a worker has a slot to take it, null where no comment trigger would take it at all, so only the console and the command line say no. `comment` is the forge's one
  * comment trigger as `{ steer }`, or null (one that is switched off still hears of what was begun), and `steer` whether the run itself takes messages. Either way
  * the reply needs that trigger's phrase: a comment without it is dropped by the receiver (`no-trigger-phrase`).
  */
 export const councilReplyWay = (comment, { steer = false } = {}) => (comment === null || comment === undefined ? null : steer === true && comment.steer === true ? "steer" : "reply");
 /** The one comment trigger of the forge `kind` among the file's entries as they are written (`entriesAsWritten`: one that is off too), as `councilReplyWay` takes it. */
 export const commentTriggerOf = (triggers, kind) => { const found = triggers.find((entry) => entry?.on?.type === "comment" && entry.run?.kind === kind); return found === undefined ? null : { steer: found.run.steer === true }; };
+/** Who may say it, in the words of each forge's own author gate in the receiver (filter.mjs, gitlab-members.mjs, forgejo-members.mjs): anybody else's reply is dropped there. */
+const REPLIERS = Object.freeze({ github: "an owner, member or collaborator", gitlab: "a member with the Developer role or higher", forgejo: "somebody with write access" });
+export const councilRepliers = (kind) => REPLIERS[kind] ?? "somebody who may start its jobs";
 /** What such a reply says after the phrase to choose otherwise than `would`: one of the two words an approval has, or another key. */
 export const councilNoWords = (choices, would) => (Array.isArray(choices) && choices.length > 0 && choices.every((key) => ["approve", "decline"].includes(key)) ? (would === "decline" ? "/approve" : "/decline") : "/choose");
 

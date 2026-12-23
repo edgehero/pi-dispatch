@@ -22,7 +22,7 @@ import { scrubCredentials } from "./redact.mjs";
 import { cleanTouch } from "./touch-state.mjs";
 import { BACKEND_NOT_REGISTERED } from "./backend-registry.mjs";
 import { CANCEL_ACK_TTL_MS, cancelAckKey, cancelReqKey, agentCancelReqKey, agentCancelAckKey } from "./cancel-state.mjs";
-import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, runJob, checkDraftAnswerSource } from "./processor.mjs";
+import { InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, NewerReleaseHold, TERMINAL_COMMENTS, councilSaid, runJob, checkDraftAnswerSource } from "./processor.mjs";
 import { answersOnly } from "./question-runtime.mjs";
 import { CANCELLED_BEFORE_START_COMMENT, LOCK_COMMENTS, SIZE_REFUSAL_COMMENTS, lockWaitExpiredComment } from "./comment-tables.mjs";
 import { attemptComment, refusalNetText } from "./refusal-net.mjs";
@@ -570,12 +570,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 	 * limits, since it holds none. Like the other references answered before the pickup (a council, a draft), a throw records
 	 * nothing: a report whose item another job holds waits as it does at the pickup (`item-busy`), a newer record waits for
 	 * this host's upgrade, a store or queue that does not answer is retried by the queue, and anything else is a bug that must
-	 * not retry forever. Its waits name its project, as the pickup's named it, from the same read as its record.
+	 * not retry forever. Its waits name its project, as the pickup's named it, from the same read as its record. `step` is `councilSaid` for a
+	 * person's word on what a council settled (issue #1241), which answers null for every job that is no such word.
 	 */
-	const answerOnly = async (job, token, said) => {
+	const answerOnly = async (job, token, said, step = runJob) => {
 		let result;
 		try {
-			result = await runJob(job.data, {
+			result = await step(job.data, {
 				...deps,
 				queueJobId: String(job.id),
 				...(Number.isSafeInteger(job.timestamp) ? { queuedAt: job.timestamp } : {}),
@@ -611,7 +612,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			}
 			throw new UnrecoverableError(error?.message ?? String(error));
 		}
-		return recordBeforePickup(job, result);
+		return result === null ? null : recordBeforePickup(job, result);
 	};
 	// Issue #1298: the pause gate's judgement with the window that decides it (`pauseHoldOf`, pause-windows.mjs). A wiring
 	// that hands only `pauseUntil` (a bare test, an older caller) still pauses, and its records name no window.
@@ -3218,6 +3219,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// answer starts (the continuation) meets every gate at its own pickup. The heads above still hold an answer: a job, a
 		// triggers file or a settings file a newer pi-dispatch wrote waits for this host's upgrade, as every job does.
 		if (answersOnly(job.data)) return answerOnly(job, token, said);
+		// Issue #1241: and a person's bare word on what a council settled, for the same reason and one more: the gates hold it behind the very run it says no to (one
+		// job at a time on the repository, the comment trigger's own wait, a lock), and then it stops nothing. Who may say it was the receiver's to judge before
+		// it queued this. A comment that would start or go on with a run is none, and meets every gate below.
+		const heard = deps?.councilRuntime ? await answerOnly(job, token, said, councilSaid) : null;
+		if (heard !== null) return heard;
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);

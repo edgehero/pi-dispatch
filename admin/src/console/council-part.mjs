@@ -9,7 +9,7 @@
  */
 import { COUNCIL_QUESTION_MAX } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, COUNCIL_SETTLES, councilClass } from "@edgehero/pi-dispatch/council-count";
-import { councilNoWords } from "@edgehero/pi-dispatch/council-decide";
+import { commentTriggerOf, councilNoWords, councilRepliers } from "@edgehero/pi-dispatch/council-decide";
 import { COUNCIL_KEPT_MS } from "@edgehero/pi-dispatch/council-record";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
 import { listed, shortRef } from "../words.mjs";
@@ -161,7 +161,8 @@ export function replyArrives(view, council) {
   if (run === "all" || run === "none") return run === "all";
   const rows = view?.data?.snapshot?.triggers?.triggers;
   const forge = /^([a-z]+):/.exec(council?.request?.item ?? "")?.[1] ?? null;
-  return !Array.isArray(rows) || forge === null ? null : rows.some((row) => row?.type === "comment" && row.forge === forge);
+  // The worker's own rule over the same rows: a local command's listener hears comments of the forge too, and no answer (`runKind`).
+  return !Array.isArray(rows) || forge === null ? null : commentTriggerOf(rows.map((row) => ({ on: { type: row?.type }, run: { kind: row?.runKind ?? row?.forge } })), forge) !== null;
 }
 /**
  * How a person says no to what `council` settled, after the sentence that says it settled it (issue #1241). `state` is its run's: `waits`, `works`, `ended`, or null where nobody
@@ -170,14 +171,14 @@ export function replyArrives(view, council) {
 export function sayNoText(view, council, { it = "its run", state = null } = {}) {
   const reply = replyArrives(view, council);
   const no = councilNoWords(council?.request?.choices, council?.would);
-  const answer = `with the comment phrase and ${no === "/choose" ? "another /choose" : no}`;
+  const by = `reply on the issue by ${councilRepliers(/^([a-z]+):/.exec(council?.request?.item ?? "")?.[1])}, with the comment phrase and ${no === "/choose" ? "another /choose" : no}`;
   const plain = reply ? ' A plain "no" there counts for nothing.' : reply === false ? " No comment trigger hears a reply on the issue." : "";
   if (state === "ended") {
     const late = view?.now - (council?.settled?.at ?? 0) > COUNCIL_KEPT_MS;
-    return `Its run has ended, so what it did stands.${reply && !late ? ` A reply on the issue ${answer} still counts against the council, up to 35 days after it settled.${plain}` : ""}`;
+    return `Its run has ended, so what it did stands.${reply && !late ? ` A ${by}, still counts against the council, up to 35 days after it settled.${plain}` : ""}`;
   }
   const first = state === "waits" ? `Cancel ${it}` : state === null ? "If its run has not ended, steer or stop it" : `Steer or stop ${it}`;
-  return `${first}${reply ? `, reply on the issue ${answer},` : ""} or close the issue, and it counts against the council.${plain}`;
+  return `${first} or close the issue, and it counts against the council.${reply ? ` So does a ${by}.` : ""}${plain}`;
 }
 /** Whether a council settled it by itself, whatever a person did after. */
 export const settledBy = (record) => record?.settled !== null && record?.settled !== undefined;

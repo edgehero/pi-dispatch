@@ -11894,8 +11894,8 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
     "At most 3 requests on one issue in 35 days, and 10 of web in 24 hours. The rest come to you",
     "At most $20.00 in 24 hours: 10 runs, none over $2.00, the highest limit of an automation it may settle for. Its councils cost at most $3.00 a UTC day beside that, and follow-ups of such a run come on top",
     "Never: security, money over a limit, a question in words or a set of questions, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
-    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works, or reply on the issue with the comment phrase and /decline or another /choose, up to 35 days after",
-    'A plain "no" on the issue counts for nothing',
+    "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works. The console and pi-dispatch cancel are how you stop it",
+    'So does a reply on the issue by an owner, member or collaborator, with the comment phrase and /decline or another /choose, up to 35 days after. A plain "no" there counts for nothing',
     "At 8 of its newest 10 or fewer it is back in shadow by itself",
     "Settled requests stay on Needs you for 7 days, each with its council run",
     "For requests asked from now on. Kept in projects.json, with a switch in Valkey",
@@ -11906,7 +11906,7 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
   // Where no comment trigger hears an issue of its repositories, no reply is promised.
   const deaf = await decideDeployment({ comment: "gitlab" });
   const quiet = (await (await start({ paths: deaf.d.paths, a: deaf.d.a, env: deaf.d.a.env })).act("council-decide-on", { project: "web" })).json().summary;
-  assert.deepEqual(quiet.slice(5, 7), ["Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works", "No comment trigger hears a reply on its issues, so the console and pi-dispatch cancel are how you stop that run"]);
+  assert.deepEqual(quiet.slice(5, 7), ["Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works. The console and pi-dispatch cancel are how you stop it", "No comment trigger hears a reply on its issues"]);
   // A project over two forges of which one has such a trigger, and a triggers file nobody can read.
   const { repliesHere } = await import("../src/council-door.mjs");
   const here = (members, triggersPath = w.d.paths.triggersPath) => repliesHere({ triggersPath, fs: nodeFs, members });

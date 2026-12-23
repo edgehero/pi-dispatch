@@ -293,10 +293,11 @@ zero. Let it decide less, or change a cap, and it stays what it was.
 
 **When it settles one**, the issue gets one comment, in fixed words:
 
-> The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. To say no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.
+> The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. An owner, member or collaborator says no by replying with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel gh-council-3c90a1b2c3d4`.
 
 A question's choice goes with the label it had. A question says `/choose` and another of its keys. The phrase is the one of the forge's comment
-trigger (`on.phrase`). Once the council has settled, the question is no longer open, so a reply without the phrase reaches nothing. Two cases end otherwise: where a reply goes to the working run as a message (`run.steer`), the
+trigger (`on.phrase`). Once the council has settled, the question is no longer open, so a reply without the phrase reaches nothing. Who may reply is who may start its jobs there, and the comment says it in the forge's own words:
+an owner, member or collaborator on GitHub, a member with the Developer role or higher on GitLab, somebody with write access on Forgejo. Anybody else's reply is dropped without a word. Two cases end otherwise: where a reply goes to the working run as a message (`run.steer`), the
 comment says so too, and where no comment trigger hears a reply, it says only how to stop the run: in the console, or with `pi-dispatch cancel` and its id.
 
 The run is the one that asked, with the same automation, the same limits and the same rights, no more. It reads that no person decided. The run's
@@ -305,7 +306,8 @@ record, the audit file and every page say that the council did it. It is not cou
 **You are always first.** Answer before it settles and your answer is the one. Afterwards:
 
 - **say no, however you like**: steer the run, stop it, take the decision back before the run starts, reply on the issue with your comment phrase followed by `/decline` or another `/choose`, up to 35 days after, or close
-  the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run, and the reply you get says
+  the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run. It is judged before everything that holds a run back,
+  so one job at a time on the repository, or a wait on the comment trigger, does not keep it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says
   whether it stops, had ended already, or could not be reached. In that last case it is told to stop again every minute until it has ended. That holds for a run that goes on after its host was lost (`run.recover`) as well. One thing to know: while a run works that takes replies (`run.steer`), all you write on the issue goes to that run as a steer, a `/decline` too. It counts as a miss, and to
   stop the run you stop it in the console or with `pi-dispatch cancel`. What a run did before that stays done. A plain "no" on the issue, or "no, wait", counts for nothing: with the phrase it does what any comment there does, without it nothing reads it
 - **every answer of yours counts**, not only these: where the council left a request to you and you chose otherwise than it would have, that is a miss too
