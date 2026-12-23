@@ -270,7 +270,8 @@ import { makeContainerActivity } from "./container-activity.mjs";
 import { declaredProviderKey, piProviders, providerKeyCandidates, resolveProviderCredential } from "./env-allowlist.mjs";
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
-import { makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
+import { mcpGrantsFor } from "./mcp-grants.mjs";
+import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { servableSecretProfiles } from "./secret-profiles.mjs";
 import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviousRun, makeLogReaper, makeLogSink, makeReadRecord, makeRecordWriter, makeSettledRecord, newerRecord, recordOfThisJob, recordReadable, RUNNER_POLICY_REASONS, sanitizeJobId, UNREADABLE_RECORD } from "./run-history.mjs";
@@ -5045,6 +5046,18 @@ export async function startWorker(
 				allowlist: readEgressAllowlist,
 				endpoints: () => modelEndpoints.current,
 			}),
+			// Issue #1264: the servers this host is signed in to. Read from the same mcp.json at each pickup, and each token from the host's own
+			// store, renewed there when it is due; a job is handed the token and nothing else of the sign-in.
+			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir }),
+			keepsMcpSignIn: (host) => host === config.workerName,
+			...(mcpAuth ? {
+				mcpGrants: (servers, options) => mcpGrantsFor(mcpAuth, servers, options),
+				currentMcpGrant: async (grant, { renew, signal } = {}) => {
+					const read = await mcpAuth.snapshot(grant.server, { binding: grant.binding, refresh: renew === true, signal });
+					return read.ok ? read.snapshot : null;
+				},
+				watchMcpGrant: (grant, changed) => mcpAuth.watch(grant.server, changed),
+			} : {}),
 			// #227. What PI_BACKENDS blessed, so a trigger naming an unblessed venue refuses pre-spend. The
 			// panel's picker is bounded by the same list, and this is the half that binds: the overlay is
 			// not the reviewed artifact (DES-PER-TRIGGER-SECRET-PROFILE).

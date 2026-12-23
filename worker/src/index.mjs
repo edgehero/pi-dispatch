@@ -2557,6 +2557,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				pickupProject: project,
 				// Issue #704 review: a bundle profile this host lacks defers a job on a multi-host worker's SHARED queue
 				// (another host may serve it), the never-fits gate's predicate above; elsewhere it refuses.
+				// Issue #1264: no attempt follows this one, so a vendor that does not answer is said as the reason instead of retried.
+				lastTry: !(attemptsBefore + 1 < job.opts?.attempts),
 				bundleProfileDeferrable: multiHost && (job.queueName ?? QUEUE) === QUEUE,
 				// Issue #918: this host's declaration as the private endpoint gate above read it, and the same hand-back rule.
 				...(privateIds.length > 0 ? { privateEndpointsDeclared: privateDeclared, privateEndpointsDeferrable: multiHost && (job.queueName ?? QUEUE) === QUEUE, privateEndpointsHeld: privateHeld } : {}),
@@ -3004,6 +3006,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (error?.privateEndpointHold === true && error.slot !== true) {
 				deps?.log?.("private_endpoint_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, slot: false });
 				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "private-endpoint-host", { project, ...(typeof error.endpoint === "string" ? { endpoint: error.endpoint } : {}) });
+			}
+			// Issue #1264: another host is signed in to an MCP server this job names (`McpSignInHold`): handed back for it, like a bundle's.
+			if (error?.mcpSignInHold === true) {
+				deps?.log?.("mcp_sign_in_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS });
+				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "mcp-sign-in-host", { project });
 			}
 			if (error?.bundleProfileHold === true) {
 				deps?.log?.("secret_bundle_profile_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, reason: typeof error.reason === "string" ? error.reason : null });

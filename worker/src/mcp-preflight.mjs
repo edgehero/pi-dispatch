@@ -6,6 +6,8 @@
  *
  * One of:
  *   { ok: true, document }        `document` null when the job names no server
+ *                                 `signIn` beside it lists the servers whose access token this host has to hand the job, and
+ *                                 `signInHost` the host that holds them (issue #1264; neither is there without one)
  *   { refused, name, why }        a determinate refusal, returned (CONST-RETRY-INFRA-ONLY): `refused` is the reason
  *   { unavailable: code }         the overlay could not be read just now, an errno that may pass: retried
  *
@@ -16,6 +18,7 @@
  *                            job names a server other than `forge`);
  *   mcp-server-unknown       a name the file does not offer, offers disabled, or refuses (doctor names why); or
  *                            `forge` on a job that is not a github or gitlab one;
+ *   mcp-sign-in-split        two of them keep their sign-ins on different hosts (issue #1264), and a job runs on one;
  *   mcp-secret-reserved      a reference to a variable this deployment writes or pi reads for the job itself (a
  *                            credential the job spends with, `providerKeyNames`; a minted forge token; the egress or
  *                            runner variables): a server must never be handed the job's own credentials. Asked of
@@ -143,6 +146,9 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 			if (!server) return { refused: "mcp-server-unknown", name, why: refusedHere.has(name) ? "the overlay's mcp.json refuses it" : "the overlay's mcp.json does not offer it" };
 			if (server.enabled === false) return { refused: "mcp-server-unknown", name, why: "the overlay's mcp.json turns it off" };
 		}
+		const signIn = overlayNames.filter((name) => servers[name].signIn !== undefined);
+		const holders = new Set(signIn.map((name) => servers[name].signIn.host));
+		if (holders.size > 1) return { refused: "mcp-sign-in-split", name: null, why: `their sign-ins are kept on ${[...holders].join(" and ")}, and a job runs on one host` };
 		// A forwarded name reaches the job only when the worker holds a value for it (env-allowlist.mjs buildContainerEnv).
 		const forwarded = forwardEnv.filter((ref) => typeof hostEnv[ref] === "string" && hostEnv[ref] !== "");
 		const mapped = new Set([...Object.keys(job.secrets ?? {}), ...forwarded]);
@@ -214,7 +220,7 @@ export function makeMcpCheck({ globalPiDir, forwardEnv = [], hostEnv = {}, egres
 				throw error;
 			}
 		}
-		return { ok: true, document: jobMcpDocument({ ...parsed, servers }, names) };
+		return { ok: true, document: jobMcpDocument({ ...parsed, servers }, names), ...(signIn.length > 0 ? { signIn, signInHost: servers[signIn[0]].signIn.host } : {}) };
 	};
 }
 
@@ -276,6 +282,20 @@ export function mcpRouteProblem(servers, names, excluded, options) {
 }
 
 /**
+ * Whether a job names a server of the overlay whose access token its host hands it (issue #1264), which needs an image that takes one. Asked
+ * before the whole check, for the image's; a file that cannot be read answers no, and that check says why.
+ */
+export function jobTakesMcpToken(job, { globalPiDir, read = readOverlayMcp } = {}) {
+	if (!Array.isArray(job?.mcp) || !globalPiDir) return false;
+	try {
+		const servers = read(globalPiDir)?.servers ?? {};
+		return job.mcp.some((name) => typeof name === "string" && Object.hasOwn(servers, name) && servers[name].signIn !== undefined);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * The refusal's public sentence, per reason. Fixed text: the comment posts on the issue, and `why` can name an
  * internal host or a variable, which belong in the worker's log, not in a thread anyone can read.
  */
@@ -288,6 +308,14 @@ export const MCP_REFUSAL_COMMENT = Object.freeze({
 	"mcp-excluded": "this trigger's run.excludeTools removes every way the job could reach that server",
 	"mcp-egress-unreachable": "the egress policy does not let a job reach that server",
 	"mcp-package-runner": "the egress policy does not let a job reach the registry that server is fetched from",
+	// Issue #1264: the servers a host signs in to. No machine is named: the comment is public.
+	"mcp-sign-in-needed": "nobody is signed in to that server on the machine that keeps its sign-in",
+	"mcp-sign-in-ended": "the sign-in to that server has ended, so a person has to sign in again",
+	"mcp-sign-in-changed": "that server's entry changed since a person signed in to it, so a person has to sign in again",
+	"mcp-sign-in-unconfirmed": "its vendor did not answer when its access was due for renewal, so there was no token to start with",
+	"mcp-sign-in-other-host": "another machine keeps its sign-in, and this job can run only on this one",
+	"mcp-sign-in-split": "their sign-ins are kept on different machines, and a job runs on one",
+	"mcp-sign-in-venue": "a job in this trigger's venue cannot be handed a token that is renewed while it runs",
 });
 
 /**

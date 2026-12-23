@@ -390,6 +390,8 @@ export const WAIT_REASONS = Object.freeze({
 	"model-selection": { short: "choosing a model", selfClears: true, levers: () => [] },
 	"host-budget": { short: "on a full host budget", selfClears: true, levers: (row) => [...hostPage(row), limits] },
 	"bundle-profile": { short: "waiting for a host that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
+	// Issue #1264: the host that is signed in to an MCP server they use is away, or full.
+	"mcp-sign-in-host": { short: "waiting for the host signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
 	"private-endpoint-host": { short: "waiting for a host with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.

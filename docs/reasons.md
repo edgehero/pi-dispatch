@@ -947,6 +947,11 @@ requires. See [backends.md](backends.md).
 The image does not declare MCP support, so its runner would not connect the servers `run.mcp` names. See
 [mcp.md](mcp.md).
 
+### job-image-mcp-sign-in-unsupported
+
+The image's runner cannot use the short-lived token of an MCP server the host is signed in to, so the job was refused
+before anything was spent. See [mcp.md](mcp.md#sign-in-to-a-server).
+
 ### job-image-forge-mcp-unsupported
 
 The image does not carry the forge's own MCP server, which `run.mcp` names as `forge`. See [mcp.md](mcp.md).
@@ -1376,6 +1381,12 @@ created by a later login is protected too.
 What to do: keep `PI_AUTH_STORE_DIR` outside every local job's folder, including any home or dotfiles repository.
 See [subscription-auth.md](subscription-auth.md).
 
+### local-folder-holds-mcp-sign-ins
+
+The local folder contains this host's private sign-ins to MCP servers. Mounting it would hand them to the job.
+
+What to do: keep the folder that holds them outside every local job's folder. See [backup.md](backup.md).
+
 ### local-folder-project-changed
 
 The folder now leads, through a link, into another project's folder than the one the job was billed to.
@@ -1644,6 +1655,50 @@ What to do: add the server's host to the egress allowlist, or drop the server. S
 The egress policy does not let a job reach the package registry the server is fetched from.
 
 What to do: allow the registry in the egress allowlist, or install the server in the job image.
+
+### mcp-sign-in-needed
+
+The trigger names an MCP server its host signs in to, and nobody is signed in to it. Nothing was spent.
+
+What to do: sign in on the console's Connections page, or run `pi-dispatch mcp login <server>` on the host that keeps the
+sign-in. See [mcp.md](mcp.md#sign-in-to-a-server).
+
+### mcp-sign-in-ended
+
+The vendor ended the sign-in, or its token ran out and cannot be renewed. Nothing was spent.
+
+What to do: sign in again, as above.
+
+### mcp-sign-in-changed
+
+The server's `url`, `signIn.host` or `signIn.scopes` in `mcp.json` changed after someone signed in, so the sign-in is not
+used for it. Nothing was spent.
+
+What to do: check that the entry is the server you mean, then sign in again.
+
+### mcp-sign-in-unconfirmed
+
+The server's access was due for renewal and its vendor did not answer, on the job's last try. Nothing was spent.
+
+What to do: run the job again once the vendor answers. If it stays this way, sign in again.
+
+### mcp-sign-in-other-host
+
+Another host is signed in to the server, and only this host takes the job. Nothing was spent.
+
+What to do: name this host in the server's `signIn` and sign in there, or let the automation run on the other host.
+
+### mcp-sign-in-split
+
+The trigger names servers whose sign-ins are kept on different hosts, and a job runs on one. Nothing was spent.
+
+What to do: keep the sign-ins of the servers one automation uses on one host.
+
+### mcp-sign-in-venue
+
+The job runs in a venue that has no way to renew a token while it runs. Nothing was spent.
+
+What to do: run the automation in the `local` or `podman` venue, or drop the server from `run.mcp`.
 
 ### mcp-unavailable
 

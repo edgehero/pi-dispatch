@@ -879,6 +879,15 @@ jobs:
             || { echo "::error::the built image's capabilities label does not declare mcp -- a job whose trigger names MCP servers could not be admitted on this image."; exit 1; }
           echo "OK: the label declares mcp, and the CORE checklist ran its proof"
 
+      # --- INT-CONTAINER-RUNTIME-CONTRACT (mcpSignIn, issue #1264, DES-MCP-HOST-SIGN-IN) ---
+      # Same reason: a job naming a server its host is signed in to is refused on an image without the token, and the CORE
+      # checklist runs the baked runner's own transport and drop reader offline to prove it.
+      - name: "RUNNER: the built image declares mcpSignIn"
+        run: |
+          docker image inspect --format '{{index .Config.Labels "dev.pi-dispatch.capabilities"}}' "$IMAGE_REF" | tr ',' '\n' | grep -qx "mcpSignIn" \
+            || { echo "::error::the built image's capabilities label does not declare mcpSignIn -- a job whose MCP server its host signs in to could not be admitted on this image."; exit 1; }
+          echo "OK: the label declares mcpSignIn, and the CORE checklist ran its proof"
+
       # --- INT-CONTAINER-RUNTIME-CONTRACT (forgeMcp, DES-FORGE-MCP) ---
       # Same reason again: a github or gitlab trigger naming `forge` in run.mcp is refused on an image without the
       # token, and the CORE checklist runs both baked servers offline as the job user to prove it.

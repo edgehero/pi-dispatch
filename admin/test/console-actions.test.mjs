@@ -562,7 +562,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
-  assert.equal(ACTIONS.length, 192 + SETUP_ACTION_NAMES.length);
+  // Issue #1264: a host's sign-in to an MCP server and its end.
+  assert.equal(ACTIONS.length, 194 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
