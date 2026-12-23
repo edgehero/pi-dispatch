@@ -36,9 +36,9 @@ OpenRouter or a local model. `explorer` uses `cheap` unless you map it. A part y
 
 ## What to connect
 
-A starter wires in no outside server: a job's MCP servers take a token from the reviewed file and never an OAuth
-sign-in, and most of these tools offer nothing else. Connect one yourself when you want it, as the MCP page of the
-pi-dispatch docs describes, and name it in the trigger's `run.mcp`.
+A starter wires in no outside server. Connect one yourself when you want it, as the MCP page of the pi-dispatch docs
+describes, and name it in the trigger's `run.mcp`. A server that takes a token gets it from the reviewed file. One that
+takes only an OAuth sign-in is signed in to once, by a person, from the console's Connections page.
 
 | Tool | What it adds | How |
 |---|---|---|

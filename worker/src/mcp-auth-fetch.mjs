@@ -77,6 +77,8 @@ function noProxyFor(host, list) {
  * again and nothing is kept open between a sign-in and its next renewal.
  */
 export function makeMcpAuthFetch({ env = process.env, request = undiciFetch, lookup = dnsLookup, timeoutMs = MCP_AUTH_TIMEOUT_MS, maxBytes = MCP_AUTH_MAX_BYTES } = {}) {
+	// env-internal HTTPS_PROXY: the host's own convention for outgoing requests, not a setting of pi-dispatch's.
+	// env-internal NO_PROXY: the same convention's exceptions.
 	const proxy = env.HTTPS_PROXY ?? env.https_proxy ?? null;
 	return async (input, init = {}) => {
 		const url = new URL(String(input));

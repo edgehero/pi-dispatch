@@ -1797,6 +1797,15 @@ refactor apart.
 
 ## INT-CREDENTIAL-DROP
 
+- **MCP servers a host is signed in to (AMENDED 2026-12-23, #1264)**: for a job that holds such a token, and for no other, the
+  file gains `mcp`: `[{ server, expiresAt, token }]`, at most 8 rows, one per server the job names, `server` its overlay name,
+  `expiresAt` milliseconds or null, `token` 8 to 4,096 printable characters with no space (`credentialDropTokenAllowed`). A file
+  of any other job is byte for byte what it was, and the version stays 1: the image capability `mcpSignIn` says that the runner
+  reads the key. A renewal is asked for from `renewAt` on, once a minute, in a lane of its own per server; a sibling job's renewal,
+  or a new sign-in, is picked up at the store file's change and at each check. A row is taken only for the same server and binding,
+  a newer generation and a later end. The redactor knows a token before it is published. Two minutes before the published token
+  ends with nothing newer, the job stops as `credential-expired`. The runner applies a row only to a server whose token it was
+  started with, so a drop never gives a job a server.
 - **The Google AI Ultra plan (AMENDED 2026-12-10, #1397)**: a `subscriptions` row may be `google-ai-ultra`. Its
   `token` is the plan's access token alone, of the route's `google-bearer` shape (printable ASCII with no space, 20 to
   4096 characters, never a Gemini API key's `AIza`). Unlike a key route's, it is NOT written into the runner's
@@ -3919,7 +3928,9 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
     read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
     key off its shape and an eleventh finding); `reviewFinishLine` (issue #1568), NOT a gate: the baked runner reads version 3 and its `merge_verdict` takes `holds`. On an image without it the worker
-    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection); `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
+    beside it (`job-image-mcp-sign-in-unsupported`): the baked runner takes an MCP server's access token out of its environment, sends it to that server alone and uses the one
+    the drop replaces it with. Its evidence runs the runner's own document check, transport and drop reader offline) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -9845,7 +9856,10 @@ validator rather than a second copy of it.
   A reference is `${NAME}`, NAME matching `[A-Z_][A-Z0-9_]*`, and every `${` opens a whole one. Every header, env and
   query VALUE is a reference: an env or query value is exactly `${NAME}`, a header value is `${NAME}` or an auth
   scheme and a space before it (`MCP_HEADER_SCHEMES`: Bearer, Basic, Token, Bot, ApiKey, Key, Splunk, SSWS, Digest,
-  without case). A literal argument or literal url path is written as is. Refused with a reason: `auth`,
+  without case). A literal argument or literal url path is written as is. **`signIn` (AMENDED 2026-12-23, #1264)**, on an HTTP
+  server alone: `{ host, scopes? }`, `host` a worker's name and `scopes` a list of scope names; its url is `https` with no
+  reference, and it has no `Authorization` header (`REQ-MCP-HOST-SIGN-IN`). The job's document carries, in its place, the header
+  `Bearer ${PI_DISPATCH_MCP_TOKEN_<NAME>}` (the name in capitals, `-` as `_`) with that one variable in `refs`. Refused with a reason: `auth`,
   `oauth`, `cwd`, `protocol` (pi 1.8.0's choice of MCP revision: a job connects with the handshake and refuses a server
   pi speaks the stateless revision to, `DES-MCP-TARGETED-LIFECYCLE`), `type: "sse"`, and any other key. A file that is
   not JSON (the parser's message, which quotes the file, is never shown), holds a duplicate key, is not an object, has
@@ -9857,6 +9871,25 @@ validator rather than a second copy of it.
   **Consumers**: `pi-dispatch doctor`; the worker's pickup (`mcp-preflight.mjs`), which writes the job's
   `/job/mcp.json` from it; and the job.
 - **Location**: worker/src/mcp-config.mjs -> parseOverlayMcp, readOverlayMcp, MCP_* constants.
+
+## INT-MCP-SIGN-IN-STORE
+
+**the worker's host → itself.** Issue #1264, `REQ-MCP-HOST-SIGN-IN`, `DES-MCP-HOST-SIGN-IN`.
+
+- **Location**: `mcp-auth/` beside `PI_AUTH_STORE_DIR` where that is set, else beside the settings file (`mcpAuthStoreDir`), 0700,
+  made at the first sign-in, one `<server>.json` each, 0600, written whole beside itself and renamed, under the store's own lock
+  (`auth-store.mjs`, shared with the subscription store). A sign-in is refused where the folder would lie inside the overlay, the
+  jobs folder or the sandbox folder (`auth-store-location`), and a local job whose folder holds it is refused
+  (`local-folder-holds-mcp-sign-ins`), once it exists.
+- **A file**: `{ version: 1, id, generation, state, binding, url, signedInAt, lastRefreshAt, client, provider, credential }`.
+  `state` is `connected`, `refresh-uncertain`, `reauth-required` or `disconnected`, the first two exactly where `credential` is
+  held. `binding` is the SHA-256 of the entry's name, url, host and scopes. `client` is `{ id, secret, own }`; `provider`
+  `{ issuer, tokenEndpoint, revocationEndpoint, authMethods, resource }`, as the sign-in found them; `credential`
+  `{ access, refresh, expires, lifetimeMs }`. A file that is not whole is refused, never half used (`checkMcpSignInRow`).
+- **Writers**: a sign-in, a renewal (marked `refresh-uncertain` before the request leaves, settled after) and a sign-out, on the
+  host named in the entry alone. `generation` rises at each. **Readers**: `snapshot` (the access token, its end and its
+  generation), `status` (what `mcpSignIns` and doctor say) and nothing else. `pi-dispatch backup` takes the folder as a secret.
+- **Location**: worker/src/mcp-auth.mjs, worker/src/mcp-auth-config.mjs, worker/src/private-store-boundary.mjs.
 
 ## INT-ARTIFACTS-STORE-CONTRACT
 
@@ -15724,6 +15757,11 @@ workers as unknown. No run-record or job-data version changes.
   read back by `parsePutBack` as `{ before, copy }`, null for anything else and for a worker before the field. Display alone:
   the console offers Put back for that host on Fleet's schedules and on a schedule's Overview, and the host's own plan checks
   the pair again, so a forged value asks nothing a person's preview does not show and its host refuses.
+- **`mcpSignIns` (AMENDED 2026-12-23, #1264)**: this host's sign-ins to MCP servers as JSON, at most 32 rows
+  (`mcp-sign-in-view.mjs`, the one grammar both sides read): `{ server, ownerHost, state, where, issuer, signedInAt, lastRefreshAt,
+  expiresAt, lifetimeMs, renewable, revocable }`, `state` one of `MCP_SIGN_IN_STATES`. Never a token, a client id, a scope, a
+  digest or a path. `[]` says the host has none; absent (a worker before the field) reads as null, which is how the console tells
+  the two apart. Display alone: a pickup reads the host's own store.
 - **`sealKey` and `sealKeyId` (AMENDED 2026-12-10, #1293, PR 5)**: the public half of the host's seal key
   (`INT-HOST-SEAL-KEY`), base64url of its 32 raw bytes, 43 characters, and its id, the first 16 hex of their SHA-256; ""
   for none (a worker that answers no host requests, one on Windows, or one that refused its key file). `readLiveHosts`
@@ -18468,6 +18506,15 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     under `node_modules` at 775 or 664, and the plan to 5.6.1 was refused `unsafe-entry` naming
     `node_modules/@edgehero/pi-dispatch/src/cli.mjs` and mode 775; an `npm install` of 5.6.1 run by hand under 002 over a
     022 install left 625 paths group-writable, and the entry check refused it.
+- **AMENDED 2026-12-23 (#1264), `mcp-login` and `mcp-logout` as built** (`worker/src/host-auth.mjs`, `mcpStartPlan` and
+  `mcpLogoutPlan`; the console's `admin/src/console/host-mcp.mjs`): the sign-in to an MCP server on the host its entry names, and
+  its end. The inputs, the session, its seal, its record and its transport are `auth-login`'s below, `connection` being the
+  server's name; what differs: the start's plan is read from the server itself (its sign-in site, whether the vendor registers a
+  client by itself, whether access can be taken back), and its digest binds the entry, both sites, the bound and the seal key; the
+  child is `pi-dispatch mcp login <server> --frames --expect <digest>`, which ends as `mcp-auth-changed` where the server says
+  something else by then; a link is published only for the site of the plan, and the record carries that `site`; one sign-in at a
+  time on a host, of either kind. A sign-out's digest binds the state and when the person signed in, its answer `revoked`. A
+  worker of an earlier release has neither operation and answers `unsupported`.
 - **AMENDED 2026-12-10 (#1293, PR 6b), `auth-login`, `auth-logout`, `auth-usage` and `auth-trial` as built**
   (`worker/src/host-auth.mjs`, the console's `admin/src/console/host-auth.mjs`): a subscription connection is signed in,
   signed out, read and trialled by the worker of the host that owns it (its `ownerHost`, where its credentials file
@@ -23754,3 +23801,4 @@ is said before a run draws it.
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
 | 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`INT-WORK-RECORD` AMENDED**: `followUps.end`, `n` and `end` on an entry of `sent`, the state's why `ended`, the lane facts' `end` and the shown record's `rounds`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.followUp.maxTries` 1 to 5, NEW paragraph "Version 24"; job data version 28. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: a follow-up's `end`. **`INT-MERGE-GATE-STATE` AMENDED**: a stored review's `base` and `by`, and a review that ends `merge-review-same-change` (**`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**, its reason). **`INT-CONSOLE-AUDIT-LOG` AMENDED**: NEW kind `task-end`, in place of `follow-up-again`. **UNCHANGED, checked**: `/job/merge-review.json` (a last round's review is version 3 with lines, as any); the backup's key families (no new key). |
+| 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
