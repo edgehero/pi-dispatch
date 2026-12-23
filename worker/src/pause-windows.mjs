@@ -390,7 +390,8 @@ export function windowStartAfter(w, nowMs, { days = 8, formatters = null } = {})
 	const today = zonedParts(w.tz, nowMs, clocks);
 	let best = null;
 	let foundOn = null;
-	for (let i = 0; i <= days; i++) {
+	// From yesterday: far ahead of UTC a change early today is more than a day before today's own start.
+	for (let i = -1; i <= days; i++) {
 		// A change is looked for up to a day past the day's own start, so the day after a found one may still hold an earlier.
 		if (foundOn !== null && i > foundOn + 1) break;
 		const p = i === 0 ? today : shiftDay(w.tz, today, i, clocks);

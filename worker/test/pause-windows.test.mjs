@@ -307,12 +307,15 @@ test("near a clock change windowStartAfter names the minute windowEndAt opens at
 	assert.equal(windowStartAfter(amsterdam("01:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 0, 30));
 	assert.equal(windowStartAfter(amsterdam("02:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1));
 	assert.equal(windowStartAfter(amsterdam("03:30", "05:00"), UTC(2026, 3, 28, 20)), UTC(2026, 3, 29, 1, 30));
+	// Sydney goes back at 03:00 on 5 April 2026, 16:00 UTC the day before: the clock is back inside a window that had ended.
+	const [sydney] = parse([{ scope: "*", from: "22:00", to: "02:30", tz: "Australia/Sydney" }]);
+	assert.equal(windowStartAfter(sydney, UTC(2026, 4, 4, 15, 40)), UTC(2026, 4, 4, 16));
 	// And against windowEndAt itself, asked every five minutes, over windows and zones either side of Greenwich.
 	const formatters = new Map();
 	const holds = (w, at) => (windowEndAt(w, at, formatters) ?? 0) > at;
 	const step = 5 * 60_000;
-	for (const [tz, change] of [["Europe/Amsterdam", UTC(2026, 3, 29, 1)], ["Europe/Amsterdam", UTC(2026, 10, 25, 1)], ["America/New_York", UTC(2026, 3, 8, 7)], ["America/New_York", UTC(2026, 11, 1, 6)]]) {
-		for (const [from, to] of [["00:30", "01:30"], ["01:30", "02:30"], ["02:30", "03:30"], ["23:00", "02:15"], ["14:00", "02:30"]]) {
+	for (const [tz, change] of [["Europe/Amsterdam", UTC(2026, 3, 29, 1)], ["Europe/Amsterdam", UTC(2026, 10, 25, 1)], ["America/New_York", UTC(2026, 3, 8, 7)], ["America/New_York", UTC(2026, 11, 1, 6)], ["Australia/Sydney", UTC(2026, 4, 4, 16)], ["Australia/Sydney", UTC(2026, 10, 3, 16)], ["Australia/Lord_Howe", UTC(2026, 4, 4, 15)]]) {
+		for (const [from, to] of [["00:30", "01:30"], ["22:00", "02:30"], ["21:00", "01:45"], ["01:30", "02:30"], ["02:30", "03:30"], ["23:00", "02:15"], ["14:00", "02:30"]]) {
 			const [w] = parse([{ scope: "*", from, to, tz }]);
 			for (const now of [change - 4 * 3_600_000, change - 3_600_000, change - 1_800_000, change + 900_000]) {
 				let opens = now + step;

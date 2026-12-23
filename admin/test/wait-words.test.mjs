@@ -129,7 +129,13 @@ test("a paused dispatcher's lever opens that dispatcher; a one-model wait says i
 	assert.ok(!String(waitMoreHtml(one, { href })).includes("The first frees up"), "one model: its own until says it");
 	const missing = waitContextOf({ scopedLimits: { missing: true }, pauseWindows: { missing: true } }, "operator");
 	assert.equal(partsText(explainWait(row({ why: "scope-repo", scope: "0123456789abcdef", limit: 1 }), missing).blocker), "A limit on its repository or folder, 1 at once");
-	assert.equal(partsText(explainWait(row({ why: "pause-window", bucket: "pause", window: "0123456789abcdef" }), missing).blocker), "A pause window over its repository or folder");
+	assert.equal(partsText(explainWait(row({ why: "pause-window", bucket: "pause", window: "0123456789abcdef" }), missing).blocker), "A pause window");
+	// Issue #1586: a dispatcher's decision waits under a window over everything, and is told of no repository or folder.
+	const everything = { scope: "*", from: "22:00", to: "06:00", tz: "UTC", fromMin: 1320, toMin: 360 };
+	const held = row({ why: "pause-window", bucket: "pause", window: pauseWindowDigest(everything) });
+	const said = (role) => partsText(explainWait(held, waitContextOf({ pauseWindows: { windows: [everything] } }, role)).blocker);
+	assert.equal(said("viewer"), "A pause window over everything");
+	assert.match(said("operator"), /^The pause window \* 22:00 to 06:00 UTC$/);
 	assert.match(String(waitMoreHtml(row({ why: "scope-repo", scope: "x", limit: 1 }), { href, operator: false })), /Where an operator changes it: /);
 	assert.match(String(waitMoreHtml(row({ why: "scope-repo", scope: "x", limit: 1 }), { href, operator: true })), /What you can do: /);
 });

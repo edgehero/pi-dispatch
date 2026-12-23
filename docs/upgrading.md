@@ -423,7 +423,9 @@ What it stores is [below](#next-release).
 - **On the night the clocks change a window now follows the clock** (#1587). It could end up to an hour early, so that jobs
   started in it, or up to an hour late ([how it works](pause-windows.md#how-it-works)).
 
-Both are the worker's, so they hold on a host once its worker runs this release. The files do not change.
+Upgrade every worker, and the console with them. Decisions and steps wait in the line all workers share, so while one worker
+still runs an earlier release it can take them during a window and spend, although System of this release says they are held.
+The files do not change.
 
 ### System and Zero touch in the one layout
 

@@ -303,9 +303,10 @@ function blockerOf(row, ctx) {
 	if (why === "pause-window") {
 		if (typeof row.window !== "string") return null;
 		const w = windowOf(row, ctx);
-		if (w === null && !Array.isArray(ctx?.windows)) return [t("A pause window over its repository or folder")];
+		// A dispatcher's decision or step waits here too (issue #1586), and it runs on neither.
+		if (w === null && !Array.isArray(ctx?.windows)) return [t("A pause window")];
 		if (w === null) return [t("A pause window no longer in this console's copy of the file")];
-		return sees(ctx) ? [t("The pause window "), code(w.scope), t(` ${w.from} to ${w.to} ${w.tz ?? "UTC"}`)] : [t("A pause window over its repository or folder")];
+		return sees(ctx) ? [t("The pause window "), code(w.scope), t(` ${w.from} to ${w.to} ${w.tz ?? "UTC"}`)] : [t(w.scope === "*" ? "A pause window over everything" : "A pause window over its repository or folder")];
 	}
 	// Issue #1340: a dispatcher's id is an operator's name, as a trigger's is (`sees`); a person's link still opens that
 	// dispatcher (as a trigger's opens it by index), an agent's opens the list.
