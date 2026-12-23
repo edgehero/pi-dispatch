@@ -58,13 +58,14 @@
 import { createHash } from "node:crypto";
 import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
 import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
@@ -728,6 +729,35 @@ elseif op == 'deliver' then
  if r.generation ~= p.generation then return {'refused', 'question-stale'} end
  r.state = 'claimed'; r.answer.claimedAt = at; r.answer.delivered = {seq = p.seq, at = at}
  unindex(r.id); redis.call('SADD', KEYS[2], r.id); save(KEYS[1], r, true)
+elseif op == 'wake' then
+ -- Issue #1567: the run that asked waited paused, and takes the answer itself: from answered alone, so of it and the continuation
+ -- the answer queued one goes on and never both. It is written as started in the same step, since the sandbox goes on right after.
+ -- KEYS[6] says which way this answer went (wokenKey): here, beside the record, so that no step in between can say otherwise.
+ local taken = p.undo or p.goesAt
+ if taken and (r.state ~= 'claimed' or not r.answer or r.answer.continuation ~= p.jobId or r.answer.startedAt ~= taken) then return {'refused', 'question-closed'} end
+ local went = taken and redis.call('GET', KEYS[6])
+ if p.goesAt then
+  -- The last word before anything may run with it: from here on only its own worker, or whoever finds its job over, may take it back.
+  if went then return {'refused', 'question-started'} end
+  redis.call('SET', KEYS[6], p.goes, 'PX', p.goesFor)
+  return {'ok', cjson.encode(r)}
+ end
+ if p.undo then
+  -- The sandbox did not go on after all. Only the wake that wrote this instant is taken back, and the queued run has the answer again.
+  -- One that said it read the answer keeps it; one that may have, for all this caller knows (p.others), does too.
+  if went == '${WOKEN}' or (went and p.others == true) then return {'refused', 'question-started'} end
+  if p.keep == true then redis.call('SET', KEYS[6], '${LOST}', 'PX', p.goesFor) elseif went then redis.call('DEL', KEYS[6]) end
+  r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
+  redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
+  save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
+  return {'ok', cjson.encode(r)}
+ end
+ if r.state ~= 'answered' then return {'refused', r.state == 'open' and 'question-not-answered' or 'question-closed'} end
+ if r.generation ~= p.generation or r.mode ~= 'fresh' or r.askedRunId ~= p.jobId then return {'refused', 'question-stale'} end
+ r.state = 'claimed'; r.answer.continuation = p.jobId; r.answer.claimedAt = at; r.answer.startedAt = at
+ unindex(r.id); save(KEYS[1], r, true)
+ -- Until that run read it, the sweep looks whether it still goes on (sweep in question-runtime.mjs).
+ redis.call('ZADD', KEYS[5], at + interval, r.id)
 elseif op == 'claim' then
  if r.state == 'claimed' and r.answer and r.answer.continuation == p.jobId then
   -- Issue #1470: the same job says that its container starts now (p.started): from here on its run did something with the
@@ -772,7 +802,8 @@ elseif op == 'return' then
    found = true
    if not redis.call('HGET', KEYS[i], '${JOB_FIELD.finished}') then return {'refused', 'question-run-waits'} end
    local read, value = pcall(cjson.decode, redis.call('HGET', KEYS[i], '${JOB_FIELD.result}') or '')
-   if read and type(value) == 'table' and type(value.outcome) == 'string' then
+   -- Issue #1567: one that ended since a paused run had the answer (question-answered) took nothing itself.
+   if read and type(value) == 'table' and type(value.outcome) == 'string' and value.reason ~= 'question-answered' then
     if value.outcome ~= 'policy' or (value.startOnRecord ~= true and (value.budgetReserved == true or type(value.exitCode) == 'number')) then return {'refused', 'question-started'} end
     if type(value.reason) == 'string' and #value.reason <= 64 and string.match(value.reason, '^[a-z0-9][a-z0-9-]*$') then reason = value.reason end
    end
@@ -783,6 +814,8 @@ elseif op == 'return' then
   if not besideStands() then return {'refused', 'question-moved'} end
   writeBeside()
  end
+ -- Issue #1567: what was said of the way this answer went ends with it, in the step that opens the question: the next answer has none yet.
+ redis.call('DEL', p.wokenKey)
  r.returned = {at = at, reason = reason, continuation = p.jobId}
  if council then r.returned.council = true end
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
@@ -820,6 +853,8 @@ elseif op == 'withdraw' then
  if p.cause == 'flow' and (r.flow ~= p.flow or not (p.startedAt > r.askedAt)) then return {'refused', 'question-withdraw-stale'} end
  -- The policy's generation is exact: a run that asked again since, whatever it asked, asked under the trigger as it is now.
  if p.generation and (p.cause == 'policy' and p.generation ~= r.generation or not stands(r, p.generation)) then return {'refused', 'question-stale'} end
+ -- Issue #1567: an answer of the kind p.actor alone. A question that opened again keeps its generation, so what stands there now may be another's.
+ if p.actor and not (r.state == 'answered' and type(r.answer) == 'table' and type(r.answer.actor) == 'table' and r.answer.actor.kind == p.actor) then return {'refused', 'question-stale'} end
  -- Issue #1470: a To do somebody holds was ordered all the same, so a changed trigger ends it only once its day came. Judged
  -- here, in the step a hold is written in: one that landed after the sweep looked stands.
  if p.cause == 'policy' and r.state == 'open' and heldNow(r) then return {'refused', 'question-held'} end
@@ -1016,6 +1051,15 @@ function pageRequestFacts(record) {
 	return { priority: REQUEST_PRIORITIES.includes(r.priority) ? r.priority : REQUEST_DEFAULT_PRIORITY, blocks: n(r.blocks), choices: n(record.choices), details: n(r.details), links: n(r.links) };
 }
 
+/**
+ * The same of a job's question that waits on its own record (issue #1567): while its sandbox waits paused its run is not over, so no run
+ * record says yet how many questions it asked, and the console draws them by that count. A run that ended has it on its own record.
+ */
+function freshRequestFacts(record) {
+	if (record.mode !== "fresh" || !isObject(record.request) || record.request.askedRunId !== record.askedRunId) return null;
+	return requestCounts(record.request, { choices: Array.isArray(record.choices) ? record.choices.length : 0 });
+}
+
 export function publicQuestion(record) {
 	if (!record || record.newer === true) return record?.newer === true ? { newer: true, id: record.id ?? null } : null;
 	// Issue #1166: a resident's question by its resident's name, with no item, no run and no words: when its answer
@@ -1053,6 +1097,7 @@ export function publicQuestion(record) {
 		// Issue #1461: when it opened under its key, as a resident's question carries it: a flow that asks the same question again
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
+		...(freshRequestFacts(record) !== null ? { request: freshRequestFacts(record) } : {}),
 		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
@@ -1195,14 +1240,14 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 	const besideOf = (list) => list.map(({ key, was, next }) => ({ key, was: sha1(was), ...(typeof next === "string" ? { next } : {}) }));
 	// Each move reads the record first, so the item set key comes from the record itself, never from the caller.
 	// `job` (issue #1357), a question's taker: KEYS[6] on are then its continuation's job, which the script asks for.
-	const move = (op, id, payload, fence = null, { job = false } = {}) => safe(async () => {
+	const move = (op, id, payload, fence = null, { job = false, beside = null } = {}) => safe(async () => {
 		const got = await read(id);
 		if (!got.ok) return got;
 		if (got.newer) return { refused: "question-newer" };
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
 		const taker = job && startsJob(got.record) ? takerKeys(got.record) : null;
-		const result = await run(op, id, got.record, { ...payload, ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, taker?.all ?? null);
+		const result = await run(op, id, got.record, { ...payload, ...(op === "return" ? { wokenKey: wokenKey(id, got.record.generation) } : {}), ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null);
 		const out = decode(result);
 		// A tick names the steps it changed, which its undo takes back and no other.
 		if (out.ok && op === "tick") return { ...out, changed: String(result[2] ?? "").split(",").filter((step) => step !== "").map(Number) };
@@ -1337,6 +1382,17 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		claim: ({ id, generation, jobId, started = false, unstarted = null } = {}) =>
 			Number.isSafeInteger(generation) && RUN_ID.test(jobId ?? "") && (unstarted === null || instant(unstarted)) ? move("claim", id, { generation, jobId, started: started === true, ...(unstarted !== null ? { unstarted } : {}) }) : Promise.resolve({ refused: "job-invalid" }),
 		/**
+		 * Issue #1567: the run `runId` asked this and waited paused in its sandbox, which now goes on with the answer: `{ ok, record }`,
+		 * answered to claimed as `claim` moves it, so of the two one takes the answer. `undo`, the instant this call wrote
+		 * (`record.answer.startedAt`), gives the answer back to `continuation`, the queued run it was bound to, where the sandbox did not go on:
+		 * by its own worker, by `others`, who may only while nothing says that it goes on, or by who ends a lost run (`keep`), whose word is then
+		 * LOST in the same step, so that a late one of that run finds none of its own, until the question is open again (`giveBack`). `goes`, `{ at, job }`, writes that word: the last step before anything runs, `job` the key of its queue job.
+		 */
+		wake: async ({ id, generation, runId, undo = null, continuation = null, others = false, keep = false, goes = null } = {}) => {
+			if (!Number.isSafeInteger(generation) || !RUN_ID.test(runId ?? "") || (undo !== null && (!instant(undo) || !RUN_ID.test(continuation ?? ""))) || (goes !== null && (!instant(goes.at) || !word(goes.job, 400)))) return { refused: "job-invalid" };
+			return move("wake", id, { generation, jobId: runId, ...(undo !== null ? { undo, continuation, others, keep, goesFor: WOKEN_TTL_MS } : {}), ...(goes !== null ? { goesAt: goes.at, goes: goesOf(goes.job), goesFor: WOKEN_TTL_MS } : {}) }, null, { beside: [wokenKey(id, generation)] });
+		},
+		/**
 		 * Issue #1470: the continuation `jobId` ended with no container started, for `reason` (a record reason's token): the
 		 * question is open again as it was before the answer, a To do with its ticks, its hold and what was reported
 		 * (`returned`). `question-started` once the run began, `question-closed` where another move came first. `settled` is the
@@ -1360,12 +1416,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/**
 		 * `fence` (issue #1166): a resident's holder's lease, behind which its `page` and `policy` withdrawals run. `lost` (issue
 		 * #1357): the job a claimed question's new run had, for an operator's withdraw of one whose job is gone (`taken`).
+		 * `actor` (issue #1567): only an answer nobody took yet that this kind gave (`council`), judged in the step that withdraws it.
 		 */
-		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null } = {}) => {
+		withdraw: ({ id, cause, by = "", flow = null, startedAt = null, generation = null, fence = null, lost = null, actor = null } = {}) => {
 			if (!QUESTION_CLOSE_CAUSES.withdrawn.includes(cause) || cause === "cancel" || typeof by !== "string" || by.length > 200 || (cause === "flow" && (!word(flow, 200) || !instant(startedAt))) || (generation !== null && !Number.isSafeInteger(generation))) return Promise.resolve({ refused: "withdraw-invalid" });
 			if (cause === "page" && fenceOf(fence) === null) return Promise.resolve({ refused: "question-fenced" });
 			if (lost !== null && (cause !== "operator" || !RUN_ID.test(lost))) return Promise.resolve({ refused: "withdraw-invalid" });
-			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}) }, fenceOf(fence), { job: lost !== null });
+			return move("withdraw", id, { cause, by, ...(flow !== null ? { flow } : {}), ...(startedAt !== null ? { startedAt } : {}), ...(generation !== null ? { generation } : {}), ...(lost !== null ? { lost } : {}), ...(actor !== null ? { actor } : {}) }, fenceOf(fence), { job: lost !== null });
 		},
 		/**
 		 * Issue #1436: end the question whose answer the waiting job `jobId` carries, as that job is cancelled: an answered

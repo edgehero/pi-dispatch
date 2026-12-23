@@ -10,6 +10,7 @@ import {
 	makeCredentialRefresher,
 	makeCredentialsDir,
 	removeCredentialsDir,
+	renewedForStart,
 	SUBSCRIPTION_RENEW_BEFORE_MS,
 	writeCredentialDrop,
 } from "../src/credential-refresh.mjs";
@@ -220,4 +221,50 @@ test("the drop folder is made fresh and owner-only beside the job directory, wri
 	removeCredentialsDir(dir);
 	assert.equal(fs.existsSync(dir), false);
 	assert.equal(makeCredentialsDir(""), null);
+});
+
+test("issue #1567: a frozen job's credentials are not renewed and stop nothing; before its thaw it has a new token, and one that cannot be had or handed over keeps it frozen", async () => {
+	const h = harness({ subscriptions: [{ ...SNAP, deadlineAt: 40 * MIN }] });
+	h.r.suspend();
+	await h.at(5 * HOUR);
+	assert.deepEqual([h.writes.length, h.mints, h.extends, h.stops], [0, 0, 0, []]);
+	assert.equal(await h.r.resume(), true);
+	assert.deepEqual([h.mints, h.extends], [1, 1]);
+	assert.deepEqual([h.writes.at(-1).forge.token, h.writes.at(-1).subscriptions.length], ["ghs_renewed_1", 1]);
+	await h.at(5 * HOUR + 25 * MIN);
+	assert.equal(h.extends, 2, "and the checks go on");
+	const young = harness({ subscriptions: [SNAP] });
+	young.r.suspend();
+	young.t = 5 * MIN;
+	assert.equal(await young.r.resume(), true);
+	assert.deepEqual([young.mints, young.extends], [1, 0], "always a new token, a lease only near its end");
+	const down = harness({ mint: async () => Promise.reject(new Error("down")) });
+	down.r.suspend();
+	down.t = 50 * MIN;
+	assert.equal(await down.r.resume(), false);
+	await down.at(5 * HOUR);
+	assert.deepEqual(down.stops, [], "still suspended: it is not thawed");
+	const unwritten = harness();
+	unwritten.r.suspend();
+	unwritten.failWrites = true;
+	assert.equal(await unwritten.r.resume(), false);
+});
+
+test("issue #1567: a run that slept starts its next container with a new forge token and no lease near its end, and with none where one is not to be had", async () => {
+	const t = 5 * HOUR;
+	const forge = { expiresAt: HOUR, mint: async () => ({ token: "ghs_after_sleep", expiresAt: t + HOUR }) };
+	const extend = async (lease, { deadlineAt }) => ({ ...lease, generation: 4, deadlineAt, expiresAt: deadlineAt + HOUR, env: { ANTHROPIC_OAUTH_TOKEN: "sk-ant-oat-after-sleep" } });
+	const now = () => t;
+	const got = await renewedForStart({ forge, subscriptions: [SNAP], extend }, { now });
+	assert.deepEqual([got.token, got.refresh.forge.expiresAt, got.refresh.subscriptions[0].env.ANTHROPIC_OAUTH_TOKEN, got.refresh.subscriptions[0].deadlineAt], ["ghs_after_sleep", t + HOUR, "sk-ant-oat-after-sleep", t + 30 * MIN]);
+	const young = { ...SNAP, deadlineAt: t + 25 * MIN, expiresAt: t + HOUR };
+	const kept = await renewedForStart({ forge: null, subscriptions: [young], extend: async () => assert.fail("it is young") }, { now });
+	assert.deepEqual([kept.token, kept.refresh.subscriptions], [undefined, [young]]);
+	for (const bad of [
+		{ forge: { ...forge, mint: async () => { throw new Error("down"); } }, subscriptions: [], extend },
+		{ forge: { ...forge, mint: async () => ({ token: "ghs_after_sleep", expiresAt: t }) }, subscriptions: [], extend },
+		{ forge: null, subscriptions: [SNAP], extend: async () => null },
+		{ forge: null, subscriptions: [SNAP], extend: async (lease, at) => ({ ...(await extend(lease, at)), connectionId: "another" }) },
+	]) await assert.rejects(renewedForStart(bad, { now }));
+	await assert.rejects(renewedForStart({ forge: { ...forge, mint: () => new Promise((resolve) => setTimeout(resolve, 200)) }, subscriptions: [], extend }, { now, renewalTimeout: () => AbortSignal.timeout(5) }), /too long/);
 });

@@ -468,6 +468,7 @@ const FILE_READERS = {
 	makeFindThinkingLevel: { not: "the thinking level a job runs at (issue #1409): a job that carries none takes its trigger's live level, one that carries one keeps it, and an unreadable file leaves the job as it arrived, so no edit of the file refuses a job in line" },
 	makeCheckModelSelectionPolicy: { gate: "pool", call: ["index.mjs", "deps.checkModelSelectionPolicy(job.data"] },
 	makeCheckQuestionPolicy: { gate: "question", call: ["processor.mjs", "deps.questionRuntime.before("] },
+	makeFindQuestionPause: { not: "how long a question's sandbox may wait paused (issue #1567), read once a run asks: it judges a run that lives, never a job in line, and a wait it does not allow is a run that ends as it always did" },
 	makeCheckApprovalPolicy: { gate: "approval", call: ["processor.mjs", "deps.approvalRuntime.before("] },
 	makeCheckOnceSpent: { gate: "once-spent", call: ["processor.mjs", "checkOnceSpent(job)"] },
 	makeCheckMergePolicy: { gate: "merge", call: ["processor.mjs", "checkMergePolicy(job,"] },

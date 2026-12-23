@@ -124,10 +124,11 @@ const maySettle = (record) => record !== null && record.newer !== true && record
  * or move what was judged; `capped(request)` whether the run a question's answer would start, under its
  * trigger as it is now, has a dollar cap, its own or the deployment's; `seen` what this host has seen of Valkey
  * (`makeCouncilSeen`); `feed(event, fields)` writes a line of the job lifecycle feed; `overruled` `makeCouncilOverrule`'s; `audit` `makeCouncilAudit`'s;
- * `enqueue(kind, request)` queues the run that goes on, under its own id; `replyWay(kind, request)` what a reply on its item comes to (`councilReplyWay`), throwing
+ * `enqueue(kind, request)` queues the run that goes on, under its own id; `waitsPaused(kind, request)` whether the run that asked waits in its sandbox and takes the
+ * decision there (issue #1567), so that the comment names that one; `replyWay(kind, request)` what a reply on its item comes to (`councilReplyWay`), throwing
  * where nobody can say, and then the comment names the way that always holds; `comment(kind, request, text)` posts on its item.
  */
-export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, taskEnds, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, replyWay, comment, now, log }) {
+export function makeCouncilSettle({ store, switches, approvals, questions, standing, counted, itemStands, taskEnds, projectsNow, hosts, answerWaits, capped, seen, overruled, feed = () => {}, audit, enqueue, waitsPaused = async () => false, replyWay, comment, now, log }) {
 	const rowOf = (record, phase, over = {}) => ({
 		v: 1, at: new Date(now()).toISOString(), actor: "council", action: "council-settle", phase, project: record.project, council: record.id,
 		request: { kind: record.request.kind, id: record.request.id, generation: record.request.generation, item: record.request.item }, askedRunId: record.request.runId, ...over,
@@ -241,7 +242,7 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 				await enqueue(kind, request);
 			}
 			if (await store.once(`settled:${record.id}`)) {
-				const said = { ...voted(record), runId: record.settled.runId };
+				const said = { ...voted(record), runId: (await waitsPaused(kind, request)) ? record.request.runId : record.settled.runId };
 				await switches.keep(record.project).catch(() => {});
 				try { audit.append(rowOf(record, "settled", said)); } catch { log("council_audit_unavailable", { council: record.id }); }
 				feed("settled", { jobId: said.runId, project: record.project, council: record.id, request: kind, ...lifecycleJobFields(jobOf(kind, request)) });

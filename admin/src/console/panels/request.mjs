@@ -30,6 +30,7 @@ import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
+import { waitsPaused } from "../pause-part.mjs";
 import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -57,6 +58,10 @@ export const REQUEST_WORDS = Object.freeze({
   preview: "Preview the answer",
   resume: "Opens a preview first. pi goes on after each answer, as a new run in the same session.",
   fresh: "Opens a preview first. The answer starts a new run of the flow that asked, with the question and your answer.",
+  // Issue #1567: the same three where the sandbox that asked still waits.
+  waits: "Opens a preview first. pi goes on in the same sandbox, from where it stopped. If that closes first, a new run starts.",
+  waitsYes: "pi goes on with your yes.",
+  waitsNo: "pi goes on with your no.",
   terminal: "Or answer from your own pi",
   cannotTitle: "What an approval cannot do",
   council: "Council",
@@ -227,7 +232,8 @@ function formOf(p, item, view, { id, draft = null, drew }) {
 function freshForm(p, item, view, id, drew) {
   const q = p.question;
   const hidden = [["questionId", q.id], ["generation", q.generation, "int"]];
-  const base = { action: "question-answer", id, hidden, after: REQUEST_WORDS.fresh };
+  const waits = waitsPaused(p, view);
+  const base = { action: "question-answer", id, hidden, after: waits ? REQUEST_WORDS.waits : REQUEST_WORDS.fresh };
   const extra = keepOne(p);
   if (q.options === "choice") {
     const rows = optionsOf(p, item, view, null);
@@ -236,7 +242,7 @@ function freshForm(p, item, view, id, drew) {
   }
   if (q.options === "approve-decline") {
     const pis = (key) => { const effect = own(item.asked.text?.request?.effects, key); return effect === null ? null : byAgent(effect); };
-    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? "A new run of its flow starts with your yes." }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? "A new run of its flow starts with your no." }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
+    return ui.requestForm({ ...base, submit: REQUEST_WORDS.decide, suggested: item.asked.suggested, suggestedBy: suggestedBy(item), options: [{ value: "approve", send: "decision", label: "Approve", effect: pis("approve") ?? (waits ? REQUEST_WORDS.waitsYes : "A new run of its flow starts with your yes.") }, { value: "decline", send: "decision", label: "Decline", effect: pis("decline") ?? (waits ? REQUEST_WORDS.waitsNo : "A new run of its flow starts with your no.") }], words: [{ with: "decline", label: REQUEST_WORDS.why, placeholder: "Why not?" }] });
   }
   const set = setForm(p, item, view, { ...base, drew });
   if (set !== null) return set;
@@ -491,7 +497,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     answer: null, acts: null, after: null, answerHref: null, ...(facts.refHref === undefined ? {} : { refHref: facts.refHref, refOut: false }),
     counts: operator ? null : requestCountsText(p.request), councilText: operator || !item.council ? null : councilOutcomeText(item.council, view.now),
     ...(facts.beside === null ? { beside: null } : {}),
-    ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council && !(p.request?.questions > 0) ? { why: NEED_WHY["question-fresh"] } : {}),
+    ...(p.question?.mode === "fresh" && !isTodo(p.question) && !item.council && !(p.request?.questions > 0) ? { why: NEED_WHY[waitsPaused(p, view) ? "question-paused" : "question-fresh"] } : {}),
     ...(guarded ? { word: CHANGE_WORDS.kind, todo: null } : {}),
     detail: operator && !guarded && typeof facts.title === "string" && approval && !item.lead ? html`Approval for ${code(p.approval?.action ?? "an action")}` : null,
   };

@@ -328,6 +328,7 @@ record, the audit file and every page say that the council did it. It is not cou
 
 **You are always first.** Answer before it settles and your answer is the one. Afterwards:
 
+- **the run that goes on may be the one that asked**: with `run.pauseHours` it [waits in its sandbox](questions.md#a-sandbox-that-waits), and the comment names it. All of this holds for it as well
 - **say no, however you like**: steer the run, stop it, take the decision back before the run starts, reply on the issue with your comment phrase followed by `/decline` or another `/choose`, up to 35 days after, or close
   the issue while the run works. Each counts as a miss for the council, from the moment you said it. A `/decline` or `/choose` also stops its run. It is judged before everything that holds a run back,
   so one job at a time on the repository, or a wait on the comment trigger, does not keep it, and another comment of the last ten minutes does not swallow it. A worker whose slots are all taken cannot hear it until one is free: the console and `pi-dispatch cancel` do not need a slot. The run may end first, and the reply you get says

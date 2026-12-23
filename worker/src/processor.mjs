@@ -33,7 +33,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
@@ -60,12 +60,16 @@ import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
-import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
+import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, QUESTION_ANSWERED_PAUSED_COMMENT, QUESTION_COMMENTS, questionOpenComment } from "./comment-tables.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
+import { runWithPauses } from "./question-pause.mjs";
+import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
+import { makePauseAsk } from "./question-pause-run.mjs";
+import { renewedForStart } from "./credential-refresh.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
@@ -557,7 +561,12 @@ async function runJobInner(job, deps) {
 		if (asked.error) throw new InfraRetry("question state could not be read", { reason: "container-never-started", budgetReserved: false });
 		if (asked.newer === true) throw new NewerReleaseHold("a question record or the triggers file");
 		// Issue #1470: a report's run takes its item's window, as a parked answer's does, and another job holds it: this one waits.
+		// Issue #1567: and so does the run queued for an answer while the sandbox that asked may still take it.
 		if (asked.busy === true) throw new ItemBusyHold();
+		// It was lost as it did, and nobody knows whether it read the answer: the question is open again, which its item heard, and nothing runs with it.
+		if (asked.reopened === true) return { outcome: "policy", reason: "question-superseded", itemTold: true, ...fact(asked.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+		// It did take it: the run that asked goes on, so this one ends with nothing to say.
+		if (asked.woken === true) return { outcome: "completed", reason: "question-answered", ...fact(asked.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		if (asked.refused) {
 			// Nobody replied on the item where a person reported a To do on the console, so a report that came second, or to one that
 			// was asked again or ended, says nothing there: its run's own record says it. What ended the To do itself is said.
@@ -578,7 +587,9 @@ async function runJobInner(job, deps) {
 			const todo = isTodo(record);
 			const trail = todo ? todoTrailComment(by, record.answer?.report?.outcome) : by === null ? null : answerTrailComment(by, job.trigger?.comment?.body);
 			if (trail !== null && deps.redis && (await claimConsoleTrail(deps.redis, job, deps.log ?? (() => {})))) await deps.comment?.(job, trail);
-			if (!todo) await deps.comment?.(job, QUESTION_COMMENTS["question-answered"]);
+			// Issue #1567: which run goes on with it, where the one that asked waits paused, or took it in the moment since.
+			const waits = !todo && ["live", "woken"].includes(await deps.questionPauses?.store.standing(record.id, record.generation));
+			if (!todo) await deps.comment?.(job, waits ? QUESTION_ANSWERED_PAUSED_COMMENT : QUESTION_COMMENTS["question-answered"]);
 			return { outcome: "completed", reason: "question-answered", ...fact(record, "answer"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 		}
 		if (asked.continuation) {
@@ -595,6 +606,9 @@ async function runJobInner(job, deps) {
 		}
 		if (asked.todo === true) deps = { ...deps, todoOpen: true };
 	}
+	// Issue #1567: a reply taken before its pickup's gates (index.mjs `answerPaused`) that answers nothing after all, since another came first: it
+	// goes back to those gates, and nothing of it runs here.
+	if (deps.answerOnly === true) return null;
 	// Issue #1501: an answer ends in the step above, whatever the runtime answered, and nothing of it ever runs. The worker takes
 	// one before every gate of its pickup on that promise (index.mjs `answerOnly`), so one that came this far would otherwise meet
 	// the mint and the reserve with none of those gates behind it.
@@ -1190,6 +1204,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	// step, issue #1149): only then do its settle and release go through the ledger's compare-and-set. A reserve that did not
 	// answer may have recorded, so it counts as recorded. An unarmed run's hold has none and is given back directly.
 	let holdRecorded = false;
+	// The container number a recorded hold is under (issue #1567): a run that waited takes a new one for the hold it goes on with.
+	let holdSeq = null;
 	// Issue #1149: the reserve of that hold did not answer, so whether it ran is known only from the release's answer.
 	let holdUnanswered = false;
 	// Issue #645: the job-count slot an armed run carries from an earlier attempt (`claimSlot` answered "carried"). It is
@@ -3210,6 +3226,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("the run's container number could not be taken", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null });
 			}
 			durable.seq = seq;
+			holdSeq = seq;
 			if (isRecovery) {
 				const crashed = await runBudgetLedger.settleCrashed(runId, seq);
 				if (Array.isArray(crashed?.settled)) log("run_budget_settled_crashed", { holds: crashed.settled.length });
@@ -3380,6 +3397,73 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			}
 		}
 
+		// Issue #1567: what the holds this run settled before took, in all and by model window, and how many there were.
+		// `tokensRecorded` is the same for the day's token counter.
+		let tokensRecorded = 0;
+		const paid = { micros: 0, models: new Map(), holds: 0 };
+		const settleDollarHold = async ({ tokens, usage, trusted }) => {
+			// Issue #1567: a run that waited paused settles at every wait and at its end, each time by what it used SO FAR under its whole
+			// cap, and this hold takes what is new (`paid`). So no split of a run can count a call twice, or lose the floor one part earned.
+			// A run that never waited has nothing before it, and its hold is its cap.
+			const heldMicros = dollarHold.amountMicros;
+			const reservedMicros = paid.micros + heldMicros;
+			const { settledMicros: soFar, basis } = dollarSettlement({ tokens, usage: usage ?? null, reservedMicros, trusted });
+			const settledMicros = Math.max(0, soFar - paid.micros);
+			// The deployment, the repo or folder and the project windows settle to the job's cost; each model window to its
+			// own row of the usage ledger (`modelDollarSettlement`), never to the job's total.
+			const models = new Map();
+			for (const part of dollarHold.ledgers ?? []) {
+				const ref = modelPrefixes.get(part.keyPrefix);
+				if (ref === undefined) continue;
+				const m = modelDollarSettlement({ ref, basis, tokens, usage: usage ?? null, reservedMicros, trusted });
+				models.set(part.keyPrefix, { ref, part, m: { ...m, settledMicros: Math.max(0, m.settledMicros - (paid.models.get(part.keyPrefix) ?? 0)) } });
+			}
+			// Issue #645: a recorded hold is settled through the run's ledger, `held` -> `settled`, and only the call that
+			// MOVED it adjusts a window key. Since issue #1156 that call is one script that moves every window of the hold by
+			// its own delta too (`settleHold`), so no crash between the two leaves a settled hold whose windows keep the
+			// reservation. Anything else leaves the reservation in every window, the floor, which is the safe side and what
+			// the record then says: "not-held" (someone already finished it), or a ledger error, after which the script may
+			// have run whole, so the record names no window as holding it (`unanswered`), as an unanswered reserve's does.
+			let ledgerMoved = true;
+			let unanswered = false;
+			if (holdRecorded) {
+				const moved = await runBudgetLedger.settleHold(runId, holdSeq, dollarHold, { deltas: holdDeltas(dollarHold, (prefix) => (jobCostPrefixes.has(prefix) ? settledMicros : models.get(prefix)?.m.settledMicros ?? null)) });
+				ledgerMoved = moved?.moved === true;
+				unanswered = !ledgerMoved && moved !== "not-held";
+				if (ledgerMoved) logSettledKeys(dollarHold.keys, moved.statuses, log);
+				else log("run_budget_settle_skipped", { result: typeof moved === "string" ? moved : typeof moved?.error === "string" ? moved.error : "unknown" });
+			}
+			// A part the ledger's script settled moved whole with the hold; an unrecorded hold settles part by part here.
+			const settlePart = (part, target) => (holdRecorded ? { applied: part.keys.length, of: part.keys.length } : settleDollars(redis, part, target, { log }));
+			const jobPart = holdPart(dollarHold, (prefix) => jobCostPrefixes.has(prefix));
+			const { applied, of } = ledgerMoved ? await settlePart(jobPart, settledMicros) : { applied: 0, of: 1 };
+			let modelBasis = null;
+			for (const { ref, part, m } of ledgerMoved ? models.values() : []) {
+				const done = await settlePart({ amountMicros: heldMicros, keys: part.keys }, m.settledMicros);
+				// The deployment rule below, per model window: a fault that adjusted none of its keys left the reservation.
+				const mBasis = done.applied === 0 && done.of > 0 && m.settledMicros !== heldMicros ? "floor" : m.basis;
+				paid.models.set(part.keyPrefix, (paid.models.get(part.keyPrefix) ?? 0) + (mBasis === "floor" ? heldMicros : m.settledMicros));
+				modelBasis = modelBasis === "floor" || mBasis === "floor" ? "floor" : "metered";
+				// The model is operator configuration (a scoped-limits row), and the key a hash; no value but the amounts.
+				log("dollar_model_settled", { model: ref, key: part.keyPrefix, settledMicros: m.settledMicros, basis: mBasis });
+			}
+			// A fault that adjusted no key leaves the whole reservation in every window, which is a floor whatever the
+			// basis would have been, and the record says so. A partial one is logged (dollar_settle_error) and recorded
+			// as computed: the keys that were adjusted hold the settled amount.
+			if (!ledgerMoved && modelPrefixes.size > 0) modelBasis = "floor";
+			const kept = applied === 0 && of > 0 && (settledMicros !== heldMicros || !ledgerMoved);
+			// Issue #761: the deployment windows whose keys hold what this record states, along the keys the settle walked
+			// (`jobPart`, the deployment's first): a key it moved holds the settled amount, one it did not the reservation.
+			const reservedIn = unanswered ? null : deploymentWindowsOf(jobPart, { applied, target: settledMicros, recorded: kept ? heldMicros : settledMicros, valkey: valkeyTag });
+			paid.micros += kept ? heldMicros : settledMicros;
+			paid.holds += 1;
+			// A run that waited may have reserved in two days' windows, so its record names none.
+			dollars = dollarsRecord({ reservedMicros, settledMicros: paid.micros, basis: kept ? "floor" : basis, modelBasis, reservedIn: paid.holds === 1 ? reservedIn : null });
+			dollarHold = null;
+			publishDollarHold(null);
+			log("dollar_settled", { reservedMicros: dollars.reservedMicros, settledMicros: dollars.settledMicros, basis: dollars.basis, ...(modelBasis !== null ? { modelBasis } : {}) });
+		};
+
 		// Issue #642: ONE trail comment says who answered from the operator console and quotes what (console-answer.mjs:
 		// mentions neutralised, no control byte). Posted HERE, after every pre-spend gate and every reserve has passed and
 		// just before the container starts, so the issue never reads "answered" above a refusal that then dropped the
@@ -3425,6 +3509,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const timeLimit = deps.timeLimit !== null && typeof deps.timeLimit === "object" && Number.isSafeInteger(deps.timeLimit.limitMs) && deps.timeLimit.limitMs > 0 && typeof deps.timeLimit.left === "function" ? deps.timeLimit : null;
 		let activityWatch = null;
 		let credentialRefresh = null;
+		// Issue #1567: whether the job holds a credential that runs out, which a paused one must be able to renew.
+		let expiringCredential = subscriptionAuth.length > 0;
 		if (activityLimits !== null && typeof activityLimits === "object") {
 			const caps = img.capabilities ?? [];
 			const idleWatch = caps.includes(IDLE_WATCH_CAPABILITY);
@@ -3432,6 +3518,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// that does expire, 50 minutes after this mint (an installation token's hour, with room), never as one that does not.
 			const forgeExpiresAt = typeof token === "string" && typeof deps.tokenExpiresAt === "function" ? await Promise.resolve(deps.tokenExpiresAt(job, token)).catch(() => Date.now() + 50 * 60_000) : null;
 			const forgeExpires = Number.isSafeInteger(forgeExpiresAt);
+			expiringCredential = expiringCredential || forgeExpires;
 			const credential = subscriptionAuth.length > 0 ? "subscription" : forgeExpires ? "forge-token" : null;
 			if (idleWatch) activityWatch = { idleMs: activityLimits.idleMinutes * 60_000, stallMs: activityLimits.stallMinutes > 0 ? activityLimits.stallMinutes * 60_000 : null, keepWallClock: credential !== null, why: credential };
 			// Issue #888, part 3: an expiring credential renewed while the job runs, on an image whose runner applies it and a
@@ -3516,6 +3603,117 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
 		}
+		const containerArgs = () => ({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
+		// Issue #1567 (DES-QUESTION-PAUSE): whether a question of this run may wait paused in its sandbox (`run.pauseHours`, read live at
+		// pickup by index.mjs), and where it may not, why, for the page. A To do and an approval never wait: they are a person's for days.
+		const pausePlan = job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
+		let pauseWhy = pausePlan === null ? null : pausePlan.why ?? ((img.capabilities ?? []).includes(QUESTION_PAUSE_CAPABILITY) && exitAuth ? null : "image");
+		// What the last question that waited was published as, so that a sandbox closed on it says nothing twice.
+		let waited = null;
+		// Where the default branch stood as it went to wait, for what it is told came in since.
+		let tipThen = null;
+		// The job whose reply it last went on with.
+		let answeredBy = null;
+		const startPausing = async ({ pausing, waking, used }) => {
+			const args = containerArgs();
+			if (waking !== null && args.credentialRefresh) {
+				let renewed;
+				try {
+					renewed = await renewedForStart(args.credentialRefresh);
+				} catch (cause) {
+					throw new InfraRetry("the credentials of a run that goes on could not be renewed", { cause, reason: "container-never-started", budgetReserved: true });
+				}
+				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
+			}
+			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
+		};
+		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
+			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
+			capped: () => Number.isSafeInteger(job.maxCostMicros),
+			mayStart: pausePlan.mayStart,
+			claimed: (record) => (answeredBy = record.answer?.decisionId ?? null),
+			settled: settledFor === null ? null : async (entries) => deps.settled.forRun({ item: settledItem, scope: job, answered: entries }),
+			moved: async () => pausePlan.moved(job, await tipThen),
+			async publish(facts) {
+				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null });
+				if (handoff.refused) log("question_file_refused", { reason: handoff.refused });
+				if (handoff.refused || !handoff.ask || isTodo(handoff.ask)) return { why: isTodo(handoff.ask) ? "todo" : "failed" };
+				await pausePlan.keepFiles({ facts, prepared });
+				if (deps.finishLines && prepared.doneMeansAsked === true && typeof facts.doneMeansDigest === "string") {
+					const wrote = readDoneMeans({ dir: requestHandoffDir(prepared), digest: facts.doneMeansDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
+					if (!wrote.refused) await deps.finishLines.drafted({ item: workItemOf(job.kind, job.repo, job.target), lines: wrote.lines, runId: sourceRunId });
+				}
+				if (handoff.ask.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
+				const facted = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff, parked: true, verified: true, waits: true, queue: deps.queueName ?? null }).catch(() => null);
+				if (!facted?.question || facted.failed) return { why: "failed" };
+				waited = { digest: facts.askDigest, facts: facted, request: handoff.ask.request ? requestCounts(handoff.ask.request, { choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 }) : null };
+				// The steps a run that ends on a fresh question takes, in their order: the window first, so that whatever its person does next is a job of its own.
+				// Under a trigger that keeps its conversation, the marker as well, since a reply without the phrase answers there, and what was
+				// held for this run while it asked, which is an answer too.
+				const keepsTalk = askModeOf(job) === "resume";
+				const several = (handoff.ask.request?.questions?.length ?? 0) > 1;
+				if (keepsTalk) await parkedLabel(job, true);
+				await Promise.resolve().then(() => releaseParkedWindow(answeredBy)).catch(() => {});
+				const taken = keepsTalk ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
+				if (taken?.taken === "here" || taken?.taken === "other") await comment(job, HELD_TAKEN_COMMENT);
+				else if (facted.opened) await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
+				tipThen = pausePlan.tip(job).catch(() => null);
+				if (deps.councilRuntime) await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) });
+				return { question: facted.question, closing: { question: facted.question, provider: job.provider ?? null, model: job.model ?? null } };
+			},
+			async settle({ tokens, usage }) {
+				const spent = tokens?.total ?? 0;
+				if (tokenCap !== null && tokenCap !== undefined && spent > tokensRecorded) await recordSpend(redis, spent - tokensRecorded, { now: new Date() }).catch((err) => log("token_spend_error", { reason: err?.message }));
+				tokensRecorded = Math.max(tokensRecorded, spent);
+				if (dollarHold !== null) await settleDollarHold({ tokens, usage, trusted: true });
+				return { budgetReserved: true, exitCode: 0, ...(dollars !== null ? { dollars } : {}) };
+			},
+			async reserve() {
+				if (tokenCap !== null && tokenCap !== undefined) {
+					const day = await checkTokenCap(redis, { cap: tokenCap, now: new Date() }).catch(() => null);
+					if (day === null) return { wait: true };
+					if (day.allowed === false) return { why: "budget" };
+				}
+				// A job that reserved nothing at its start has nothing to reserve now either.
+				if (paid.holds === 0) return { ok: true };
+				const left = job.maxCostMicros - paid.micros;
+				if (left <= 0) return { why: "budget" };
+				const at = new Date();
+				let reservation;
+				try {
+					if (armed) {
+						const seq = await runBudgetLedger.nextSeq(runId);
+						if (!Number.isSafeInteger(seq) || seq < 1) return { wait: true };
+						holdSeq = seq;
+						reservation = await runBudgetLedger.reserveHold(runId, seq, { ledgers, amountMicros: left, now: at });
+						if (typeof reservation?.allowed !== "boolean") {
+							// It may have run whole: given back by the hold's own step where it did, and asked for again.
+							if (reservation?.hold) await runBudgetLedger.releaseHold(runId, seq, reservation.hold);
+							return { wait: true };
+						}
+					} else reservation = await reserveDollars(redis, { ledgers, amountMicros: left, now: at, log });
+				} catch (error) {
+					log("dollar_reserve_error", { code: typeof error?.code === "string" ? error.code : "error" });
+					return { wait: true };
+				}
+				if (!reservation.allowed) return { why: "budget" };
+				dollarHold = reservation.hold;
+				holdRecorded = armed;
+				publishDollarHold({ amountMicros: left, at: at.getTime() });
+				return { ok: true };
+			},
+			async unreserve({ ran = false } = {}) {
+				if (dollarHold === null) return;
+				const hold = dollarHold;
+				dollarHold = null;
+				publishDollarHold(null);
+				const back = ran ? false : holdRecorded ? (await runBudgetLedger.releaseHold(runId, holdSeq, hold))?.moved === true : (({ applied, of }) => applied === of)(await releaseDollars(redis, hold, { log }));
+				if (back) return;
+				// Nobody can say it went back, or that nothing of it was used (`ran`), so it is spent: the floor every other failed give-back keeps.
+				paid.micros += hold.amountMicros;
+				dollars = dollarsRecord({ reservedMicros: job.maxCostMicros, settledMicros: paid.micros, basis: "floor", modelBasis: modelPrefixes.size > 0 ? "floor" : null });
+			},
+		});
 		// Issue #1470: the run an answer started says on its question that its container starts here, so that only one that never
 		// did gives the answer back. Not written, not started, for the reason above.
 		if (deps.questionTaken) {
@@ -3534,7 +3732,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => keepJobDirYoung(prepared.jobDir) })), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -3701,8 +3899,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// reported a positive total. NEVER throws: money is already spent, so a Redis blip here must not turn
 		// a completed paid job into a failure (mirrors the sink/comment/cleanup fault-isolation posture).
 		const tokensSpent = tokens?.total ?? 0;
-		if (tokenCap !== null && tokenCap !== undefined && tokensSpent > 0) {
-			await recordSpend(redis, tokensSpent, { now }).catch((err) => log("token_spend_error", { reason: err?.message }));
+		if (tokenCap !== null && tokenCap !== undefined && tokensSpent > tokensRecorded) {
+			await recordSpend(redis, tokensSpent - tokensRecorded, { now }).catch((err) => log("token_spend_error", { reason: err?.message }));
 		}
 
 		// SETTLE the dollar reservation (issue #501, part 4), ONCE, here, for every exit where the container ran:
@@ -3714,56 +3912,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// The exit line is trusted only when the container exited ON ITS OWN (the worker did not abort, cancel, time
 			// out or detach it, so the runner had the chance to write its genuine last line) AND that line's own `code` is
 			// the container's real exit code (PR #542's review, round 3: a job's tool can forge a $0 line before a stop).
-			const trusted = !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code;
-			const reservedMicros = dollarHold.amountMicros;
-			const { settledMicros, basis } = dollarSettlement({ tokens, usage: usage ?? null, reservedMicros, trusted });
-			// The deployment, the repo or folder and the project windows settle to the job's cost; each model window to its
-			// own row of the usage ledger (`modelDollarSettlement`), never to the job's total.
-			const models = new Map();
-			for (const part of dollarHold.ledgers ?? []) {
-				const ref = modelPrefixes.get(part.keyPrefix);
-				if (ref !== undefined) models.set(part.keyPrefix, { ref, part, m: modelDollarSettlement({ ref, basis, tokens, usage: usage ?? null, reservedMicros, trusted }) });
-			}
-			// Issue #645: a recorded hold is settled through the run's ledger, `held` -> `settled`, and only the call that
-			// MOVED it adjusts a window key. Since issue #1156 that call is one script that moves every window of the hold by
-			// its own delta too (`settleHold`), so no crash between the two leaves a settled hold whose windows keep the
-			// reservation. Anything else leaves the reservation in every window, the floor, which is the safe side and what
-			// the record then says: "not-held" (someone already finished it), or a ledger error, after which the script may
-			// have run whole, so the record names no window as holding it (`unanswered`), as an unanswered reserve's does.
-			let ledgerMoved = true;
-			let unanswered = false;
-			if (holdRecorded) {
-				const moved = await runBudgetLedger.settleHold(runId, durable.seq, dollarHold, { deltas: holdDeltas(dollarHold, (prefix) => (jobCostPrefixes.has(prefix) ? settledMicros : models.get(prefix)?.m.settledMicros ?? null)) });
-				ledgerMoved = moved?.moved === true;
-				unanswered = !ledgerMoved && moved !== "not-held";
-				if (ledgerMoved) logSettledKeys(dollarHold.keys, moved.statuses, log);
-				else log("run_budget_settle_skipped", { result: typeof moved === "string" ? moved : typeof moved?.error === "string" ? moved.error : "unknown" });
-			}
-			// A part the ledger's script settled moved whole with the hold; an unrecorded hold settles part by part here.
-			const settlePart = (part, target) => (holdRecorded ? { applied: part.keys.length, of: part.keys.length } : settleDollars(redis, part, target, { log }));
-			const jobPart = holdPart(dollarHold, (prefix) => jobCostPrefixes.has(prefix));
-			const { applied, of } = ledgerMoved ? await settlePart(jobPart, settledMicros) : { applied: 0, of: 1 };
-			let modelBasis = null;
-			for (const { ref, part, m } of ledgerMoved ? models.values() : []) {
-				const done = await settlePart({ amountMicros: reservedMicros, keys: part.keys }, m.settledMicros);
-				// The deployment rule below, per model window: a fault that adjusted none of its keys left the reservation.
-				const mBasis = done.applied === 0 && done.of > 0 && m.settledMicros !== reservedMicros ? "floor" : m.basis;
-				modelBasis = modelBasis === "floor" || mBasis === "floor" ? "floor" : "metered";
-				// The model is operator configuration (a scoped-limits row), and the key a hash; no value but the amounts.
-				log("dollar_model_settled", { model: ref, key: part.keyPrefix, settledMicros: m.settledMicros, basis: mBasis });
-			}
-			// A fault that adjusted no key leaves the whole reservation in every window, which is a floor whatever the
-			// basis would have been, and the record says so. A partial one is logged (dollar_settle_error) and recorded
-			// as computed: the keys that were adjusted hold the settled amount.
-			if (!ledgerMoved && modelPrefixes.size > 0) modelBasis = "floor";
-			const kept = applied === 0 && of > 0 && (settledMicros !== reservedMicros || !ledgerMoved);
-			// Issue #761: the deployment windows whose keys hold what this record states, along the keys the settle walked
-			// (`jobPart`, the deployment's first): a key it moved holds the settled amount, one it did not the reservation.
-			const reservedIn = unanswered ? null : deploymentWindowsOf(jobPart, { applied, target: settledMicros, recorded: kept ? reservedMicros : settledMicros, valkey: valkeyTag });
-			dollars = kept ? dollarsRecord({ reservedMicros, settledMicros: reservedMicros, basis: "floor", modelBasis, reservedIn }) : dollarsRecord({ reservedMicros, settledMicros, basis, modelBasis, reservedIn });
-			dollarHold = null;
-			publishDollarHold(null);
-			log("dollar_settled", { reservedMicros: dollars.reservedMicros, settledMicros: dollars.settledMicros, basis: dollars.basis, ...(modelBasis !== null ? { modelBasis } : {}) });
+			await settleDollarHold({ tokens, usage, trusted: !aborted && detached !== true && Number.isSafeInteger(exitLineCode) && exitLineCode === code });
 		} else if (dollars?.basis === "unreserved") {
 			// Nothing was held, so nothing is written. A BILLED cost above 0 here would mean the runner's cap of 0 let a
 			// priced call through, which it cannot by construction, or (issue #1008) that a job whose every route the worker
@@ -3890,7 +4039,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// held replies, the answer draft and the question capture) belongs to RESUME mode, where a saved conversation
 				// waits; a fresh-mode ask keeps no transcript and is the question record's alone (`freshAsked`).
 				const askMode = job.awaitInput === true ? askModeOf(job) : null;
-				const parks = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true && askMode === "resume";
+				// Issue #1567: a sandbox that waited and was closed. Its question is published, by the rules of a fresh one in either mode, and
+				// said, so the run ends on it here with nothing left to do for it but its record.
+				const wasWaiting = pauseClosed && waited !== null && waited.digest === askDigest;
+				const parks = (exitReason === "awaiting-input" || approvalParked) && job.awaitInput === true && askMode === "resume" && !wasWaiting;
 				// The run's verified question file (its ask and the questions it withdrew), read now that a copying venue has brought
 				// the session folder back, only off a signed digest. Before the promotion, whose mark says whether the conversation
 				// waits for a reply or, since issue #1470, for a To do's report.
@@ -3913,7 +4065,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// A question whose runner handed over no text has nothing for that run to go on from, and stays as it was.
 				const unsaved = parks && !approvalParked && promoted?.promoted !== true && typeof handoff?.ask?.question === "string" && Boolean(deps.questionRuntime);
 				const parked = parks && !unsaved;
-				const freshAsked = unsaved || (exitReason === "awaiting-input" && askMode === "fresh");
+				const freshAsked = unsaved || wasWaiting || (exitReason === "awaiting-input" && askMode === "fresh");
 				if (unsaved) log("question_conversation_unsaved", { reason: promoted?.reason ?? "no-session" });
 				if (parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.questionCaptureEnabled?.() === true && deps.questionGroupStore && sourceRunId) {
 					try {
@@ -4003,7 +4155,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					askedSet = askedQuestions && handoff.ask.request.questions.length > 1;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
-					questionFacts = await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
+					questionFacts = wasWaiting ? { ...waited.facts, opened: null } : await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
 					if (questionFacts.failed && askMode === "resume" && !asksTodo && !unsaved) {
 						log("question_record_unsaved", { mode: "resume" });
 						questionFacts = { ...questionFacts, question: null, failed: null };
@@ -4018,8 +4170,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				const questionFields = questionFacts ? { ...(questionFacts.question ? { question: questionFacts.question } : {}), ...(questionFacts.withdrawn.length ? { questionsWithdrawn: questionFacts.withdrawn } : {}) } : {};
 				// Fresh mode: the window is released (as a park releases it), and the fixed comment saying how to answer is
 				// posted only when the record OPENED, never on a re-ask of an open one. No forge label: the record is the truth.
-				if (freshAsked && questionFacts?.question) {
-					await Promise.resolve().then(releaseParkedWindow).catch(() => {});
+				// So is that of the reply a run queued for an answer went on with: kept, it would swallow the next answer for ten minutes (issue #1567).
+				if (freshAsked && !wasWaiting && questionFacts?.question) {
+					await Promise.resolve().then(() => releaseParkedWindow(deps.questionTaken?.record.answer?.decisionId ?? null)).catch(() => {});
 					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet }));
 				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,
@@ -4037,14 +4190,15 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// marker: set on a park, cleared when a run on a key that could park ends without parking; it decides nothing,
 				// the sidecar the promotion just wrote does.
 				if (parked && !asksTodo && changeAsked !== "sent-back") await parkedLabel(job, true, approvalParked);
-				else if (askMode === "resume" || job.parkedReply === true) await parkedLabel(job, false);
+				// A question that outlived its sandbox (issue #1567) is still answered by a reply the marker routes, so it stays on.
+				else if (!wasWaiting && (askMode === "resume" || job.parkedReply === true)) await parkedLabel(job, false);
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
 				const taken = parked && !asksTodo ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				// Issue #1240 (`REQ-PROJECT-COUNCIL`): the request this run waits on, an approval or a question of either mode, goes to its
 				// project's council, if it has one and the request names its choices. A stage of this run, which its gate admitted: nothing
 				// but a park starts one, and it never throws. The request waits for its person whatever comes of it.
 				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
-				const council = asked && !asksTodo && changeAsked === null && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				const council = asked && !asksTodo && changeAsked === null && !wasWaiting && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
@@ -4062,6 +4216,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				} else if (parked) await comment(job, changeAsked === "asked" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
+				// Issue #1567: why a question that might have waited paused did not, for the line under it.
+				if (pausePlan !== null && !wasWaiting && questionFacts?.question && exitReason === "awaiting-input") await pausePlan.noPause(questionFacts.question, asksTodo ? "todo" : pauseWhy ?? pauseSkipped ?? "failed");
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });
 				return {
 					outcome: "completed",
@@ -4189,10 +4345,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// have run, so its hold counts as recorded too, and a release that finds it held proves the script ran. Since
 				// issue #1156 that release gives the windows back in its own script (`releaseHold`), so no crash between the
 				// two leaves a released hold whose windows keep it.
-				const answer = holdRecorded ? await runBudgetLedger.releaseHold(runId, durable.seq, hold) : null;
+				const answer = holdRecorded ? await runBudgetLedger.releaseHold(runId, holdSeq, hold) : null;
 				const moved = answer?.moved === true ? "moved" : answer;
 				const releasable = !holdRecorded || moved === "moved";
-				if (!releasable) log("run_budget_release_skipped", { seq: durable.seq });
+				if (!releasable) log("run_budget_release_skipped", { seq: holdSeq });
 				if (moved === "moved") logSettledKeys(hold.keys, answer.statuses, log);
 				const { applied, of } = !holdRecorded ? await releaseDollars(redis, hold, { log }) : releasable ? { applied: hold.keys.length, of: hold.keys.length } : { applied: 0, of: 1 };
 				const heldModel = (hold.ledgers ?? []).some((l) => modelPrefixesOf(modelDollars).has(l.keyPrefix));

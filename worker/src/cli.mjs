@@ -1104,6 +1104,10 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const { states, per, codes, answered, failure } = settleQueueReads(names, rawStates, rawPer);
 			if (failure !== null && connectionError === null) connectionError = failure;
 			const unread = names.filter((_, i) => states[i] === null || per[i] === null);
+			// Issue #1567: how many of the active jobs only wait in a paused sandbox, for hours: "until status shows no active job" is not for them.
+			const { restingIn } = await import("./question-pause-store.mjs");
+			const rests = await answeredWithin(queues.map((q, i) => (Number(per[i]?.active) > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)), within(deadlineMs));
+			const pausedSandboxes = rests.reduce((sum, n) => sum + (Number.isSafeInteger(n) ? n : 0), 0);
 			const counts = per.reduce((acc, c) => {
 				for (const [k, v] of Object.entries(c ?? {})) acc[k] = (acc[k] ?? 0) + (Number(v) || 0);
 				return acc;
@@ -1124,7 +1128,7 @@ async function killSwitch(cmd, url, { env, write, label, urlShown, valkeyRefusal
 			const listMayBeShort = blind !== null || registryShort !== null || Boolean(existing?.incomplete);
 			const errored = Object.keys(codes).length > 0 ? { queueErrors: codes } : {};
 			const councils = await councilsRead;
-			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
+			const out = { ...(label ? { valkey: urlShown(url) } : {}), pausedState, ...(pausedPartial ? { pausedPartial, pausedQueues: names.filter((_, i) => states[i] === true) } : {}), ...counts, ...(pausedSandboxes > 0 ? { pausedSandboxes } : {}), ...(unread.length > 0 ? { partial: true, unavailableQueues: unread, ...errored } : {}), ...(listMayBeShort ? { queuesMayBeShort: true } : {}), ...(blind ? { fleet: blind } : {}), ...(registryShort ? { fleetIncomplete: registryShort } : {}), ...hostErrorsShown(registryHostErrors(fleet)), waitingDetails: waiting, consumers, pollers, ...(councils === null ? {} : { councils }), ...(neverStart.length === 0 ? {} : { councilsThatNeverStart: neverStart }) };
 			write(`${JSON.stringify(out)}\n`);
 			if (listMayBeShort) process.stderr.write(`warning: ${label}${statusShortNote(false, shortCause)}\n`);
 			// The line is printed with what was read, and the exit code says status could not read what it exists to say, as

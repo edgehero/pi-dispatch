@@ -104,7 +104,8 @@ From any terminal:
 - `pi-dispatch service restart --drain` restarts the worker without stopping a job halfway. It pauses the queues this host's worker takes
   jobs from: the shared one and, when `PI_WORKER_NAME` is set, the host's own (`pi-jobs@<name>`, where its cron, chained and manual runs and
   the forge deliveries [routed to it](multi-host.md#a-forge-delivery-that-needs-one-particular-machine) wait). It waits until none of them has
-  a running job (600 seconds, or `--drain-timeout <seconds>`), restarts the worker, and resumes the queues it paused. A queue you paused
+  a running job (600 seconds, or `--drain-timeout <seconds>`; a run that only [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer
+  is not waited for: it closes, and its question stays open), restarts the worker, and resumes the queues it paused. A queue you paused
   before stays paused. It reads `PI_WORKER_NAME` as `pi-dispatch run` does, from the shell or else the `.env`, and refuses when the two
   disagree. That is the name the next worker will run, not the running worker's: rename or remove `PI_WORKER_NAME` in the `.env` just
   before `--drain` and the old `pi-jobs@<name>` is not watched, and a name your `--env-setup` script sets is not seen, as `pi-dispatch run`
@@ -146,7 +147,9 @@ From any terminal:
 
 `pi-dispatch status` prints JSON for the shared queue and the named hosts' queues. The existing `waiting`, `active`,
 `paused`, `delayed` and `failed` fields are queue counts; `pausedState` says whether every queue is paused, with
-`pausedPartial` and `pausedQueues` when only some are.
+`pausedPartial` and `pausedQueues` when only some are. `pausedSandboxes` is there when some of its `active` jobs only
+[wait in their sandbox](questions.md#a-sandbox-that-waits) for an answer, and says how many: a restart closes them and
+their questions stay open, so an upgrade need not wait for them.
 
 `status` waits about five seconds on a Valkey, its first check of that Valkey included, so a Valkey that takes the
 connection and answers nothing (a frozen server, a stopped container behind a live port) no longer holds the command

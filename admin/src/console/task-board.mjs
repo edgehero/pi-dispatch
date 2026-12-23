@@ -55,7 +55,7 @@ export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `
  *
  * Every lane is oldest first, as the lanes read gives it ("the longest waiting first"), but two: Needs you keeps the order
  * every Needs you list has (Blocking, then High, then the oldest), and Done, where nothing waits, has what ended last
- * first. Done is folded: it draws none until it is opened.
+ * first. Done is folded: it draws none until it is opened, or until a search (`q`, issue #1449) looks for what may be in it.
  */
 export function boardOf(snapshot, query = {}) {
   const block = snapshot?.work ?? null;
@@ -63,7 +63,7 @@ export function boardOf(snapshot, query = {}) {
   const project = typeof query?.project === "string" ? query.project : null;
   const who = TASK_WHO.includes(query?.who) ? query.who : null;
   // Issue #1359: an automation's Tasks tab keeps the cards it can tie to that automation (`automationCards`), a predicate a
-  // page's load builds and never a query a person types.
+  // page's load builds and never a query a person types. Issue #1449: the board's own search builds one too (`taskMatcher`).
   const mine = typeof query?.keep === "function" ? query.keep : null;
   const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card)) && (mine === null || mine(card) === true);
   const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[todoPriority(p.question, p.request?.priority, query?.now)] ?? 2]));
@@ -77,7 +77,7 @@ export function boardOf(snapshot, query = {}) {
     const kept = all.filter(keeps);
     if (lane === "you") kept.sort((a, b) => held(a) - held(b) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
     if (lane === "done") kept.reverse();
-    const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" ? 0 : TASK_LANE_SHOWN;
+    const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" && typeof query?.q !== "string" ? 0 : TASK_LANE_SHOWN;
     // Issue #1358: `own`, how many have no forge, drawn or not, for what the lane says of itself.
     const own = kept.filter((card) => card.folder).length;
     lanes[lane] = { total: kept.length, cards: kept.slice(0, shown), more: Math.max(0, kept.length - shown), ...(own > 0 && { own }), ...(lane === "you" ? { council: kept.filter(held).length } : {}) };
@@ -102,6 +102,22 @@ export function shortBoardOf(snapshot, project, now = null) {
   return { read: board.read, lanes, flight: board.total - lanes.done.total };
 }
 
+/**
+ * How many open tasks each project has, for the sidebar (issue #1449): `{ read, of }`, `of` a map of project id to the number in the
+ * five lanes before Done, the same number as `shortBoardOf`'s `flight` (a test holds the two together) in one pass over the cards, since
+ * the sidebar lists every project on every page. A project with none is not in the map. Null where the lanes were not read.
+ */
+export function openTasksOf(snapshot) {
+  const cards = snapshot?.work?.cards ?? null;
+  if (cards === null || typeof cards !== "object") return null;
+  const of = new Map();
+  for (const lane of WORK_LANES) {
+    if (lane === "done") continue;
+    for (const card of Array.isArray(cards[lane]) ? cards[lane] : []) if (typeof card.project === "string") of.set(card.project, (of.get(card.project) ?? 0) + 1);
+  }
+  return { read: snapshot.work.read, of };
+}
+
 /** Every card the board draws, lane by lane. */
 export const drawnCards = (board) => (board === null ? [] : WORK_LANES.flatMap((lane) => board.lanes[lane].cards));
 
@@ -113,11 +129,18 @@ export function cardOf(snapshot, item) {
   return null;
 }
 
-/** The cards a load reads for: the ones drawn, and the one open in the side panel. */
+/**
+ * The cards a load reads for: the ones drawn, and the one open in the side panel. `query.keepToo` is a second rule beside `keep` (issue
+ * #1449): a live load that several roles share is drawn by each role's own search, and a viewer's draws the first tasks of a number where
+ * an operator's draws the first of a title. What is read is then what either draws. Read for the operator's alone, a viewer's task went
+ * without its progress exactly where other tasks' titles held the words, which told the viewer that they did.
+ */
 export function cardsToRead(snapshot, query = {}) {
   // A task's own page (issue #1357) draws one task, and its load reads for that one alone.
   if (query?.only === true) return [cardOf(snapshot, query.open)].filter((card) => card !== null);
-  const drawn = drawnCards(boardOf(snapshot, query));
+  const own = drawnCards(boardOf(snapshot, query));
+  const others = typeof query?.keepToo === "function" ? drawnCards(boardOf(snapshot, { ...query, keep: query.keepToo })) : [];
+  const drawn = [...own, ...others.filter((card) => !own.some((c) => c.item === card.item))];
   const open = cardOf(snapshot, query?.open);
   return open === null || drawn.some((card) => card.item === open.item) ? drawn : [...drawn, open];
 }

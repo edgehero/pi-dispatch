@@ -397,7 +397,8 @@ export function makeHostUpgrade({
 		try { consoleHere = (await consoleInstalled()) === true; } catch { consoleHere = false; }
 		const packages = install.packages.map((p) => ({ name: p.name, from: p.version, to: p.name === UPGRADE_PI_PACKAGE ? piTarget : releaseOf(p.name) }));
 		const trust = entryLoose(names);
-		const jobs = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object").length;
+		// Those its drained restart waits for: not one that waits in a paused sandbox (issue #1567).
+		const jobs = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object" && j.paused !== true).length;
 		const plan = {
 			packages,
 			pi: pin,

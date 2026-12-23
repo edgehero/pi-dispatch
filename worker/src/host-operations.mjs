@@ -193,7 +193,8 @@ export function makeHostOperations({
 		// counted nor bound, so a preview could say nothing is interrupted while it was). Its id is published as the
 		// registry row publishes one (`publishedJobId`: itself where safe to show, else its digest), and the digest binds
 		// the ids themselves; an entry with no id at all is still counted, by its pickup.
-		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object");
+		// One that waits in a paused sandbox (issue #1567) is interrupted by a restart now, and is not waited for by a drained one.
+		const all = (runningJobs() ?? []).filter((j) => j !== null && typeof j === "object" && (input.mode === "now" || j.paused !== true));
 		const rows = all.map((j, i) => ({ id: publishedJobId(j.id) ?? `unnamed-${i + 1}`, raw: typeof j.id === "string" ? j.id : null, ageSec: Number.isSafeInteger(j.at) ? Math.max(0, Math.floor((at - j.at) / 1000)) : 0 })).sort((a, b) => b.ageSec - a.ageSec || a.id.localeCompare(b.id));
 		const jobs = rows.slice(0, HOST_LIMITS.jobsListed).map(({ id, ageSec }) => ({ id, ageSec }));
 		const plan = { mode: input.mode, deadlineMin: input.mode === "drained" ? input.deadlineMin : null, managed: managed === true, manager, jobs, jobsMore: rows.length - jobs.length, underWay: restart?.underWay?.() === true, exitCode: EXIT_WORKER_RESTART };

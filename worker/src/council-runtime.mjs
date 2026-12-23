@@ -584,11 +584,16 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		},
 
 		/**
-		 * A run starts by what a council settled (`council`, as the request's own store names it): kept by the run's id, so that a person
-		 * who steers or ends it is known to overrule that council. Never throws.
+		 * A run starts by what a council settled (`council`, as the request's own store names it), or the run that asked goes on with it in its own
+		 * sandbox (issue #1567): kept by the run's id, so that a person who steers or ends it is known to overrule that council. And the record names it
+		 * as the run that goes on, for its pages, which until then named the one queued for the answer. Never throws.
 		 */
 		async started({ council, runId }) {
-			try { await store.noteRun(runId, council); } catch { log("council_unavailable", { code: "started" }); }
+			try {
+				await store.noteRun(runId, council);
+				const goesOn = runId.replace(/\.r[1-9]$/, "");
+				await store.update(council, (record) => (record.settled && record.settled.runId !== goesOn ? { record: { ...record, settled: { ...record.settled, runId: goesOn } } } : null));
+			} catch { log("council_unavailable", { code: "started" }); }
 		},
 		/** The run `runId` that was to go on by `council` has no dollar cap on this worker, so its request is a person's again. Answers whether it is. Throws where a store did not answer. */
 		uncapped: async ({ council, runId }) => {
@@ -602,7 +607,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		overruled: ({ runId, ended }) => overruled({ runId, ended }),
 		/**
 		 * The run `runId` that went on by a council has ended. Where its issue closed while it worked, and by anybody but this worker's own account, a person was
-		 * done with it: they overruled the council. A forge that does not say who closed it counts as one. Never throws.
+		 * done with it: they overruled the council. A run that waited in its sandbox started before it settled (issue #1567), so only what closed since then counts. A forge that does not say who closed it counts as one. Never throws.
 		 */
 		async runEnded({ runId, startedAt }) {
 			try {
@@ -612,7 +617,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 				const raw = await readRequest(record.request.kind, record.request.id, record);
 				const view = raw === null ? null : councilRequestOf(record.request.kind, raw);
 				const item = view === null ? null : await itemNow(view.source);
-				if (item === null || item.state === "open" || !Number.isFinite(item.closedAt) || item.closedAt < startedAt) return false;
+				if (item === null || item.state === "open" || !Number.isFinite(item.closedAt) || item.closedAt < Math.max(startedAt, record.settled.at)) return false;
 				const self = selfId(view.source.kind);
 				if (item.closedBy !== null && item.closedBy !== undefined && self !== null && String(item.closedBy).toLowerCase() === String(self).toLowerCase()) return false;
 				return await overruled({ council: id, ended: "closed" });

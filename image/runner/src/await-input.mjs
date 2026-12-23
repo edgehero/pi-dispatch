@@ -116,6 +116,15 @@ export const AWAIT_INPUT_SUMMARY_DESCRIPTIONS = Object.freeze({
 	fresh: [AWAIT_INPUT_REQUEST_DESCRIPTIONS.fresh, REQUEST_SUMMARY_WORDS].join(" "),
 });
 
+/**
+ * Added when the job may wait paused (issue #1567): the call may then come back with the answer, so the words above, which say
+ * the run ends, are not the whole of it. Both ends are named, since which one it is depends on when a person answers.
+ */
+export const AWAIT_INPUT_PAUSE_WORDS = [
+	"This job may also wait where it is: when a person answers in time, this call returns with the answer and you go on in",
+	"this same conversation, with your files as they are. Call it on its own, with no other tool in the same message, or it cannot wait.",
+].join(" ");
+
 export const WITHDRAW_QUESTION_DESCRIPTION = [
 	"Say that this issue or pull request no longer needs a question an earlier run asked with await_human_input under",
 	"key (for example the change it asked about was fixed). It does not end the run, and it takes effect only when",
@@ -182,7 +191,7 @@ const refusal = (text) => ({ content: [{ type: "text", text }], details: {}, isE
  * that does not terminate leaves pi's loop running. `state.ask` is the last call's normalized arguments and
  * `state.withdraw` the keys withdrawn, both read only by `writeQuestionFile` at a completed exit.
  */
-export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, questions = false, settled = null, writeFile = writeFileSync } = {}) {
+export function createAwaitInput({ sessionFile = null, mode = "resume", choice = false, request = null, summary = false, images = false, todo = false, questions = false, settled = null, pause = null, writeFile = writeFileSync } = {}) {
 	// Issue #1238: `request` is the forge the request fields are judged against, offered only beside `choice`.
 	const forge = request !== null && choice === true ? request : null;
 	// Issue #1356: a question's summary, offered only beside the request fields.
@@ -197,7 +206,9 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 	const settledOffered = forge !== null && Array.isArray(settled);
 	const offered = offeredOptions(choice === true, todoOffered);
 	const cues = offeredCues(todoOffered);
-	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [] };
+	// `pause` (issue #1567, question-wait.mjs): the call's own wait, or null on a job that ends when it asks. `pauseSkipped` is
+	// why the last question of a job that may wait ended the run instead.
+	const state = { called: false, questionRefDigest: null, ask: null, withdraw: [], pauseSkipped: null };
 	const factories = [
 		{
 			name: AWAIT_INPUT_FACTORY,
@@ -205,10 +216,10 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 				registerExact(api, {
 					name: AWAIT_INPUT_TOOL,
 					label: "await human input",
-					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${REQUEST_SETTLED_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}`,
+					description: `${(summaryOffered ? AWAIT_INPUT_SUMMARY_DESCRIPTIONS : forge !== null ? AWAIT_INPUT_REQUEST_DESCRIPTIONS : choice === true ? AWAIT_INPUT_CHOICE_DESCRIPTIONS : AWAIT_INPUT_DESCRIPTIONS)[mode] ?? AWAIT_INPUT_DESCRIPTIONS.resume}${imagesOffered ? ` ${REQUEST_IMAGE_WORDS}` : ""}${questionsOffered ? ` ${REQUEST_QUESTIONS_WORDS}` : ""}${settledOffered ? ` ${REQUEST_SETTLED_WORDS}` : ""}${todoOffered ? ` ${REQUEST_TODO_WORDS}` : ""}${pause !== null ? ` ${AWAIT_INPUT_PAUSE_WORDS}` : ""}`,
 					promptSnippet: "end the run and wait for a person's answer to a question you posted",
 					parameters: parametersFor(mode, { choice: choice === true, request: forge !== null, summary: summaryOffered, images: imagesOffered, todo: todoOffered, questions: questionsOffered, settled: settledOffered }),
-					async execute(_id, args = {}) {
+					async execute(callId, args = {}, signal = undefined) {
 						// Issue #1238: every bound of the request fields at once, a choice's own bounds among them, before anything
 						// else is judged; then the ask without them (its choices as `{ key, label }`, the rule older readers hold).
 						let fields = null;
@@ -260,6 +271,16 @@ export function createAwaitInput({ sessionFile = null, mode = "resume", choice =
 						}
 						state.ask = fields !== null ? { ...ask, request: fields } : ask;
 						state.called = true;
+						// Issue #1567: wait here for the answer. `called` stays set meanwhile, so nothing is handed to a run that waits.
+						// Answered, the question is behind the run: a later question starts from nothing, and an end after it is no park.
+						if (pause !== null) {
+							const waited = await pause({ toolCallId: callId, signal });
+							if (waited.skipped === undefined) {
+								Object.assign(state, { called: false, questionRefDigest: null, ask: null, withdraw: [] });
+								return { content: [{ type: "text", text: waited.text }], details: {} };
+							}
+							state.pauseSkipped = waited.skipped;
+						}
 						return {
 							content: [{ type: "text", text: mode === "fresh" ? "The run ends here. A new run of this flow starts with the question and the person's answer." : "The run ends here. The next run continues from this point with the reply." }],
 							details: {},

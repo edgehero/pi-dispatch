@@ -119,6 +119,8 @@ import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
 import { dropKept, keepAsked, keepNow, keptByAnswer } from "./project-keep.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
+import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
+import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
@@ -953,12 +955,13 @@ export const TRIGGER_FORM = "this form";
  * given, is the bar's lines in place of the planner's (the same words, with markup: a change's values in bold), and
  * `unchanged(plan)` what the no-change bar says beyond `UNCHANGED` (`{ unchanged, unchangedHtml }`).
  */
-function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false, after = null, keep = null }) {
+function fileAction({ name, kind, build, target, write, bar = null, unchanged = null, privateResolvers = false, after = null, keep = null, movesTask = false }) {
   return {
     name,
     kind,
     paid: false,
     bulk: false,
+    ...(movesTask && { movesTask }),
     needs: FILE_NEEDS,
     async preview(body, ctx) {
       const resolverPaths = privateResolvers ? resolverPathsOf(ctx, body, name.endsWith("-add")) : [];
@@ -1467,6 +1470,7 @@ const configActions = [
   fileAction({
     name: "project-add",
     kind: "project-add",
+    movesTask: true,
     build: (body, ctx) => ctx.a.plans.planProjectAdd({ params: { id: str(body, "id", { required: true, max: 64 }), name: str(body, "name"), members: membersOf(body, true) }, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
@@ -1474,6 +1478,7 @@ const configActions = [
   optOutEndAction(fileAction({
     name: "project-edit",
     kind: "project-edit",
+    movesTask: true,
     build: (body, ctx) => {
       // A sent empty name removes it (the tool's rule); an absent one keeps it.
       const name = body.name === "" ? "" : str(body, "name");
@@ -1508,6 +1513,7 @@ const configActions = [
   optOutEndAction(fileAction({
     name: "project-delete",
     kind: "project-delete",
+    movesTask: true,
     build: (body, ctx) => ctx.a.plans.planProjectDelete({ id: str(body, "id", { required: true, max: 64 }), paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }),
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
@@ -1751,6 +1757,9 @@ const todoChange = (name, change, read, words) => ({
 const askLine = (ask, plan) => (typeof ask === "string" && ask !== "" ? `pi asked${typeof plan?.target === "string" && plan.target !== "" ? ` on ${plan.target} (${FORGE_LABELS[plan.forge] ?? plan.forge})` : ""}: “${ask}”` : null);
 
 /** Issue #1566: what a question back does, over the answers sent with it. */
+/** Issue #1567: what an answer does where the sandbox that asked still waits, and what a question back does there. */
+const GOES_ON = "The run that asked still waits in its sandbox, so it goes on with this answer in the same conversation, once it holds what is left of its limit again. If its sandbox closes before that, the worker starts a new run of the flow that asked instead.";
+const BACK_WHERE_IT_WAITS = `The same run answers you and waits in its sandbox again, which costs a model call or more of its own limit. One sandbox takes ${PAUSE_ASKS_MAX} questions back; after that, each starts a new run.`;
 const SET_ASKS_FIRST = "pi answers your question first and then asks again what is still open. What you answered already goes with it and stands.";
 
 /** The label of the choice a resumed question's reply carries (`Chosen: <key> (<label>)`, #1165), or null for any other. */
@@ -2607,7 +2616,7 @@ const jobActions = [
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         afterDigest: sha256(answer),
-        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
+        summary: beforeLast([p.said?.set ? (p.said.set.asks ? `Ask pi something first on ${shortItem(p.target)}` : p.said.set.questions === 1 ? `Answer ${shortItem(p.target)}` : `Answer all ${p.said.set.questions} questions on ${shortItem(p.target)}`) : p.choice ? `Answer ${shortItem(p.target)}: ${p.choice.label}` : `${decision === "approve" ? "Approve" : decision === "decline" ? "Decline" : "Answer"} ${shortItem(p.target)}`, ...(askLine(got.ask, p) === null ? answeredWhere(p) : []), p.waits === true ? GOES_ON : "The worker takes the answer before it spends anything, then starts a new run of the flow that asked, with the question and this answer as its input; that run is the one that costs money.", ...(p.said?.set?.asks ? [SET_ASKS_FIRST, ...(p.waits === true ? [BACK_WHERE_IT_WAITS] : [])] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), `Once it is taken, your answer is posted on ${shortItem(p.target)} as a comment, with your name, ${ctx.session.name}.`, "Audited as question-answer, with your name."], [...kept.lines, ...(await councilLines(ctx, (row) => row?.question?.id === id, p.choice?.key ?? (decision === "choice" ? null : decision)))]),
         diff: textHtml(answer),
       };
     },
@@ -3703,6 +3712,7 @@ const WRITE_RULES = {
   ...FILE_FORM_WRITE_RULES,
   ...FOLLOW_UP_ASK_WRITE_RULES,
   ...SETTLED_WRITE_RULES,
+  ...PAUSE_WRITE_RULES,
   ...FINISH_WRITE_RULES,
   ...ROADMAP_WRITE_RULES,
   // Central lists (list-actions.mjs): their declarations, a person's, and their items' moves and pins.
@@ -4584,7 +4594,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4613,7 +4623,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -5246,6 +5256,7 @@ async function confirmBulk(ctx, action, entry, { actor, tag, actx, flight = { ab
  * question reads are dropped (`forgetQuestions`) and so are the live hub's kept page loads (`forget`), so the redraw that
  * follows (`tickHub`) and the page the browser reloads count the question as its record now stands, on every page. Issue
  * #1357: after a cancel or a start (`movesTask`) the lanes are (`forgetLanes`), so the task's card moves with its job.
+ * So they are after a change to the projects file, which says whose each task is.
  */
 function forgetKept(deps, what) {
   try {
@@ -5260,8 +5271,17 @@ function forgetKept(deps, what) {
   }
 }
 
-/** Ask the live hub for a tick now, so open tabs show the change; a hub that fails is the hub's own business. */
+/**
+ * Ask the live hub for a tick now, so open tabs show the change; a hub that fails is the hub's own business. What the sidebar says is dropped
+ * first, after any change (issue #1449): a project comes and goes by more ways than its own form (a starter, an Undo), and a page drawn
+ * once would list one that is gone until its next load. It costs one count, worked out again by the first page that asks.
+ */
 function tickHub(deps) {
+  try {
+    deps.actionDeps?.fleet?.forgetNeeds?.();
+  } catch {
+    // it runs out within NEEDS_COUNT_KEEP_MS anyway
+  }
   try {
     const t = deps.hub?.tick?.();
     if (t && typeof t.catch === "function") t.catch(() => {});

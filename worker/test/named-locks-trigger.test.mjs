@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isLocksNearMiss, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION, TRIGGER_RUN_FIELD_VERSIONS, triggersFileVersionFor } from "../src/triggers.mjs";
-import { LOCK_EXEMPT_FIELDS, makeFindLocks } from "../src/triggers-file.mjs";
+import { declaredRunLocks, isLocksNearMiss, lockPauseRules, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION, TRIGGER_RUN_FIELD_VERSIONS, triggersFileVersionFor } from "../src/triggers.mjs";
+import { LOCK_EXEMPT_FIELDS, makeFindLocks, makeFindQuestionPause } from "../src/triggers-file.mjs";
 import { isLockList, lockHash, lockUnion, LOCK_NAME_RE, LOCKS_MAX } from "../src/named-locks.mjs";
 import { hash16 } from "../src/fleet-lease.mjs";
 import { localRunData } from "../src/local-job.mjs";
@@ -215,4 +215,53 @@ test("repositoryLock refuses ambiguous, misplaced and unsupported selectors", ()
 	for (const on of [{ type: "pull_request", action: ["opened"] }, { ...LABEL.on, repositoryLock }]) {
 		assert.throws(() => load({ on, run }), /repositoryLock/);
 	}
+});
+
+// Issue #1567 (REQ-QUESTION-PAUSE): what a waiting sandbox does with each lock, and how long its trigger lets it wait.
+test("issue #1567: a lock may say what a paused sandbox does with it; the job still carries names, and only a file that says it needs version 24", () => {
+	const said = { ...LABEL, run: { ...LABEL.run, locks: ["web-test-stack", { name: "web", whilePaused: "give-back" }, { name: "bench", whilePaused: "keep" }, { name: "plain" }] } };
+	assert.deepEqual(load(said).run.locks, ["web-test-stack", "web", "bench", "plain"]);
+	assert.deepEqual(lockPauseRules(said.run, "acme/web"), { "web-test-stack": "keep", web: "give-back", bench: "keep", plain: "keep" });
+	assert.deepEqual(declaredRunLocks(said.run), ["web-test-stack", "web", "bench", "plain"]);
+	assert.equal(triggersFileVersionFor({ triggers: [said] }), 24);
+	assert.equal(triggersFileVersionFor({ triggers: [LABEL] }), 19, "names alone keep their version");
+	assert.throws(() => load(said, 23), /version 24/);
+	assert.throws(() => parseTriggersDocument(doc([said]), "/t.json", { supported: 23 }), (error) => error.newer === true);
+	const at = (lock) => () => load({ ...LABEL, run: { ...LABEL.run, locks: [lock] } });
+	assert.throws(at({ name: "web", whilePaused: "release" }), /whilePaused must be "keep" or "give-back"/);
+	assert.throws(at({ name: "web", whilepaused: "keep" }), /whilepaused is not a field of a lock/);
+	assert.throws(at({ whilePaused: "keep" }), /must be a lock name/);
+	assert.throws(at(["web"]), /must be a lock name/);
+	assert.throws(() => load({ ...LABEL, run: { ...LABEL.run, locks: ["web", { name: "web" }] } }), /names "web" twice/);
+	const turns = { repositoryLock: { default: "repo-any", byRepo: { "github:acme/web": "repo-web" } } };
+	assert.deepEqual(lockPauseRules(turns, "acme/web"), { "repo-web": "give-back" }, "a repository's lock only makes runs take turns");
+	assert.deepEqual(lockPauseRules({}, "acme/web"), {});
+});
+
+test("issue #1567: run.pauseHours is 1 to 24 whole hours beside run.awaitInput, and a near miss is refused rather than dropped", () => {
+	const at = (run, on = LABEL.on) => () => load({ on, run: { kind: "github", flow: "x", awaitInput: true, ...run } });
+	for (const hours of [1, 24]) assert.doesNotThrow(at({ pauseHours: hours }));
+	assert.equal(at({ pauseHours: 4 })().run.pauseHours, undefined, "read live by the worker, never carried");
+	for (const bad of [0, 25, 1.5, "4", null, true]) assert.throws(at({ pauseHours: bad }), /run\.pauseHours must be a whole number of hours from 1 to 24/, String(bad));
+	assert.throws(at({ pauseHours: 4, awaitInput: undefined }), /needs run\.awaitInput: true/);
+	for (const near of ["pausehours", "pauseHour", "pauseFor", "keepPaused"]) assert.throws(at({ [near]: 4 }), /did you mean run\.pauseHours/, near);
+	assert.throws(() => load({ ...CRON, run: { ...CRON.run, locks: undefined, command: "deploy", flow: undefined, task: undefined, pauseHours: 4 } }), /pauseHours|command/);
+	assert.equal(triggersFileVersionFor({ triggers: [{ on: LABEL.on, run: { kind: "github", flow: "x", resume: true, awaitInput: true, pauseHours: 4 } }] }), triggersFileVersionFor({ triggers: [{ on: LABEL.on, run: { kind: "github", flow: "x", resume: true, awaitInput: true } }] }), "an older worker ends the run at its question, which is what the absence means");
+});
+
+test("issue #1567: how long a job may wait is read live, for a run of its own trigger as it stands, and is nothing on a guess", () => {
+	const entry = { on: LABEL.on, run: { ...LABEL.run, awaitInput: true, pauseHours: 4 } };
+	const files = { text: doc([entry]), mtimeMs: 1 };
+	const fs = { statSync: () => ({ mtimeMs: files.mtimeMs, size: files.text.length }), readFileSync: () => files.text };
+	const find = makeFindQuestionPause({ triggersPath: "/t.json", fs });
+	const job = (over = {}) => labelJob({ awaitInput: true, ...over });
+	assert.deepEqual(find(job()), { hours: 4, locks: { "web-test-stack": "keep" } });
+	assert.equal(find(job({ awaitInput: undefined })), null);
+	for (const copy of LOCK_EXEMPT_FIELDS) assert.equal(find(job({ [copy]: "x" })), null, copy);
+	files.text = doc([{ on: LABEL.on, run: { ...LABEL.run, awaitInput: true } }]);
+	files.mtimeMs += 1;
+	assert.equal(find(job()), null, "off when absent");
+	files.text = "{";
+	files.mtimeMs += 1;
+	assert.equal(find(job()), null);
 });

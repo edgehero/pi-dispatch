@@ -164,6 +164,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"not-parked": "a reply to a run that is not parked",
 		"approval-session-unavailable": "a reply whose saved session is gone",
 		"model-selection-continuation-unavailable": "a continuation whose model cannot be read",
+		"question-answered": "a question's answer, or the run an earlier answer queued, that the paused sandbox took (issue #1567)",
 		"deferred-start-pending": "a label job beside its own dated request",
 		"recovery-cap": "a recovery",
 		"recovery-checkpoint-absent": "a recovery",

@@ -28,6 +28,74 @@ knows only what the question says.
 A file with a fresh-mode trigger is written as triggers file version 13. Older workers wait for an upgrade rather than
 run it ([upgrading.md](upgrading.md)).
 
+In both modes the run ends at its question. With `run.pauseHours` it [waits in its sandbox](#a-sandbox-that-waits) first.
+
+## A sandbox that waits
+
+`run.pauseHours`, a whole number from 1 to 24 beside `run.awaitInput: true`, keeps the sandbox of a run that asked for that many
+hours. It is off where the field is absent. The answer then goes to the same run, in the same conversation, with its files as they
+were: no new clone, nothing read twice. This holds beside a secret too, since nothing is saved to resume from.
+
+```json
+{
+  "on": { "type": "label", "any": ["pi:deploy-check"] },
+  "run": { "kind": "github", "flow": "deploy-check", "awaitInput": true, "pauseHours": 4,
+    "locks": ["staging-stack", { "name": "billing-turns", "whilePaused": "give-back" }] }
+}
+```
+
+**While it waits** the container is frozen, so nothing in it runs. The job gives back its job slot, its project's, its models' and the
+part of its reservation it did not spend. Its idle and time limits stand still. It keeps its memory, its files, **and its forge token
+and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+
+**The line under the question** on [its task's page](console.md#a-tasks-page) says which step it is in:
+
+| Line | What it means | What a person can do |
+|---|---|---|
+| Paused | It waits, for the time the line says | Answer, **Keep a day longer** or **Free it now** |
+| Gave its turn | It is answered, and another job has the lock, the slot or the room it needs | **Keep a day longer** or **Free it now**. It goes on when it is its turn |
+| In line | It is answered, and pi-dispatch is paused (`pi-dispatch pause`) or its worker is about to restart | The same. It goes on once pi-dispatch is resumed. A restart closes it, and the answer starts a new run |
+| Holds a lock | It keeps something shared, for at most 15 minutes over all the questions of one run | Answer, or **Free it now** |
+| Asleep | Another job needed the memory, so its container is gone. Its files and its conversation are on that machine's disk | Answer, **Keep a day longer** or **Free it now** |
+| Time is over | The sandbox is closed, and the line says why. The question stays open | Answer: it starts a new run |
+| Working | It took the answer and goes on | Nothing |
+
+**Keep a day longer** adds 24 hours. A sandbox closes 48 hours after its run first waited, whatever is pressed: over all its questions and what it worked
+between them, and asleep too. Once nothing can be added the button is gone and the line says so. An answer after that starts a new run. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
+operator's, and never an agent's.
+
+**When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
+not changed; the locks, the slot and the room are free again; the money it may still spend is reserved; a fresh forge token is in
+place. The agent is told how long it waited and how many commits the default branch got meanwhile. One run is one job in the day's
+count, however often it waited, and its caps count over the whole of it. Where something it needs is taken, it waits its turn. Where
+something refuses it, the sandbox is closed and the answer starts a new run, as without the field. If its worker dies in the moment it goes
+on, nobody can say whether it read your answer: the question opens again, and its item says so.
+
+**A project's [council](council.md)** may answer a sandbox that waits, as you may, where the run has a dollar cap. A set wakes it only
+when the council settles every question of it; else it waits on for you. Say no afterwards and the run that went on stops, or, where it
+had not gone on yet, the answer is taken back. A follow-up's sandbox is closed instead, and a new run goes on with the answer.
+
+**A question back to pi** (This is a question for pi) goes to the same sandbox: pi answers in the same conversation and asks again what
+is still open. It costs a model call, and one run takes 5 of them. After the fifth, an answer starts a new run.
+
+**A lock on something shared** (`run.locks`), such as a test stack, is kept, because a half finished change may stand there. After 15
+minutes, counted over all the questions of one run, the sandbox is closed, not put to sleep, and the lock is free. A lock that only makes jobs take turns is given back at once and
+taken again before the run goes on: `"whilePaused": "give-back"` on an entry of `run.locks`, and every `run.repositoryLock`
+([locks.md](locks.md#while-a-question-waits)).
+
+**Memory.** A sandbox that waits still counts in the machine's memory. When a job does not fit the machine or its project's
+share of it, the one that has waited longest is put to sleep, for a share one of that project. An answer starts a new container on the same files and the same conversation. Below 5% free on the disk of the job folders,
+every waiting sandbox on that machine is closed.
+
+**A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one: nor does
+`pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. `backup --drain` and
+`restore --drain` do the same. So does a reboot. The questions stay open. `pi-dispatch status` counts such a sandbox as an active job
+and says how many there are: `pausedSandboxes`.
+
+**It ends the run at its question, as without the field**, and the line says so, where the job image is older than this feature, on the
+`openshell` venue, on Podman with cgroup v1, on a worker with no host memory budget, for a [To do](#a-to-do), and where the agent asked beside another
+tool call or while a model call was still open.
+
 ## What the agent calls
 
 The agent first posts its question on the issue or pull request with the forge CLI it already uses, so the person sees
@@ -531,9 +599,9 @@ purple, until its day. An answer whose run never started puts a question back to
 
 | State | Means | Shown |
 |---|---|---|
-| open | waiting for an answer | purple |
+| open | waiting for an answer; with `run.pauseHours`, maybe in [a sandbox that waits](#a-sandbox-that-waits) | purple |
 | answered | answered; the new run is queued (queued again every half hour until it takes the answer) | not purple |
-| claimed | answered, and the new run started (or, in resume mode, the conversation resumed) | not purple |
+| claimed | answered, and the new run started (or, in resume mode, the conversation resumed; or the sandbox that waited went on) | not purple |
 | withdrawn | by the flow, an operator, a cancel of the run that carried its answer, or because the trigger changed; a resident's, by its page or its entry | not purple |
 | closed | the item merged, closed or is gone; a resident's answered question whose block left its page | not purple |
 | expired | unanswered 30 days after its latest ask, or answered and never taken by the new run within 30 days | not purple |

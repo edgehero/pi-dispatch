@@ -691,7 +691,8 @@ const within = (promise, ms, what) =>
 /**
  * The reads and writes the commands make in the deployment's Valkey, every one through a fail-fast client opened for
  * it and closed after, since Valkey itself is stopped and started in between:
- *   runningJobs()  this host's running jobs `[{ id, what }]` (its own queue's, and the shared queue's it processes);
+ *   runningJobs()  this host's running jobs `[{ id, what, waits? }]` (its own queue's, and the shared queue's it processes), `waits`
+ *                  where one only waits in a paused sandbox for an answer (issue #1567): stopping the worker closes that, and nothing waits for it;
  *   pause()        pauses this host's queues not already paused, `{ held, kept }`;
  *   resume(names)  resumes those;
  *   facts(nowMs)   `{ valkey, dollarWindows, held }` for a later `restore --check`;
@@ -730,17 +731,19 @@ export function defaultLive({ env, cwd }) {
 		async runningJobs() {
 			const { QUEUE } = await import("./queue.mjs");
 			const { targetFor } = await import("./run-history.mjs");
+			const { restingIn } = await import("./question-pause-store.mjs");
 			const me = workerName(env);
 			return withQueues(async (queues) => {
 				const jobs = [];
 				for (const { name, queue } of queues) {
+					const resting = await restingIn(queue, name);
 					for (const job of await queue.getJobs(["active"], 0, 999)) {
 						if (!job || (name === QUEUE && job.processedBy !== me)) continue;
 						let target = null;
 						try {
 							target = targetFor(job.data?.kind ?? job.name, job.data ?? {});
 						} catch {}
-						jobs.push({ id: String(job.id), what: [job.data?.kind ?? job.name, target, job.data?.flow ? `flow ${job.data.flow}` : null].filter(Boolean).join(", ") });
+						jobs.push({ id: String(job.id), what: [job.data?.kind ?? job.name, target, job.data?.flow ? `flow ${job.data.flow}` : null].filter(Boolean).join(", "), ...(resting.has(String(job.id)) ? { waits: true } : {}) });
 					}
 				}
 				return jobs;
@@ -1193,6 +1196,9 @@ async function runningJobsGate(ctx, live, values, verb) {
 		refuse(ctx, `which jobs run on this host could not be read (${error.message}), so nothing was stopped. Pass --yes to ${verb} anyway (a running job is interrupted)`, "jobs-unread");
 		return false;
 	}
+	const waits = jobs.filter((j) => j.waits === true).length;
+	jobs = jobs.filter((j) => j.waits !== true);
+	if (waits > 0) ctx.out(`note: ${waits} job(s) wait in a paused sandbox for an answer. Stopping the worker closes them; their questions stay open, and an answer starts a new run.\n`);
 	if (jobs.length === 0) return true;
 	ctx.out(`${jobs.length} job(s) run on this host now: ${listed(jobs.map((j) => `${j.id} (${j.what})`))}\n`);
 	if (values.drain) return true;
@@ -1222,6 +1228,7 @@ async function drainFirst(ctx, live, seconds) {
 	ctx.out(`paused ${paused.held.join(" and ") || "nothing (already paused)"}: no new job starts here; waiting for the running ones to finish\n`);
 	if (paused.held.length > 0) reportPaused(ctx, paused.held);
 	const deadline = ctx.now() + seconds * 1000;
+	let looked = false;
 	for (;;) {
 		if (ctx.stopping) {
 			if (await resumeHeld(ctx, live, paused.held)) (ctx.did ?? (ctx.did = newDid())).queuesResumed += paused.held.length;
@@ -1235,13 +1242,16 @@ async function drainFirst(ctx, live, seconds) {
 			jobs = null;
 			ctx.out(`  could not read the running jobs (${error.message}), asking again\n`);
 		}
-		if (jobs !== null && jobs.length === 0) return paused;
-		if (ctx.now() >= deadline) {
+		// One that waits paused is not waited for, but may have been about to go on as the queues were paused: looked at once more.
+		const running = jobs === null ? null : jobs.filter((j) => j.waits !== true).length;
+		if (running === 0 && (looked || jobs.length === 0)) return paused;
+		looked = running === 0;
+		if (running !== 0 && ctx.now() >= deadline) {
 			await resumeHeld(ctx, live, paused.held);
 			refuse(ctx, `the drain timed out after ${seconds} s with job(s) still running, so nothing was stopped`, "drain-timeout");
 			return null;
 		}
-		if (jobs !== null) ctx.out(`  ${jobs.length} running, waiting\n`);
+		if (running > 0) ctx.out(`  ${running} running, waiting\n`);
 		await ctx.sleep(2000);
 	}
 }

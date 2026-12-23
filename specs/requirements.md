@@ -3120,6 +3120,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what it can reach, to undo it, and the lines, folded over 12 of them. Approve and apply shall be offered only where every line of every file was drawn. It shall say above the lines why it is asked again: the branch moved, or the merge
   identity could not push it, and then alone the patch to copy. One that stands on the branch is said there with its commit, who approved it and Take it back, until its pull request is over. Needs you leads to the lines and offers no
   approval. A read-only console and a viewer get no control (`admin/test/console-protected-change.test.mjs`).
+- **AMENDED 2026-12-23 (#1449), the projects, the health dot and one search** (the WorkShell card). On every signed-in page:
+  - The sidebar shall list every project of the projects file, in its order, by its colour, each opening its page, with its open tasks: those
+    in every lane but Done, the number its own page counts. None is 0; a number over lanes read in part is a floor ("5+"); over lanes not
+    read it is "?". A projects file that could not be read, or does not load, shall be one line in the list's place, and break no page.
+  - One dot beside System shall say how many problems the machines have, the number Home's line says, and open System. It shall be
+    drawn while there is one, or while a read that may hold one failed ("3+ problems", or that they are not known), and never otherwise.
+  - Both shall move with the live stream; while the page is not live the dot and the projects' numbers are hidden. They are drawn from one read
+    every page shares, and no page shall ask the store more for them. A change made on this console to the projects or to a resident's pause shall show on
+    the next page. An agent's page has neither.
+  - The top line's search (`GET /search?q=`) shall answer with a redirect within the console, and never a page: to the run of that id, the
+    project of that id or name (an agent's words by its id alone, for no agent reads a project's name), the one task the words name (its reference, or a number no other task has), else Tasks as a list with the words. It
+    shall read no title.
+  - Tasks shall take the same words (`q`, 1 to 200 characters of any language, no control character) and leave the tasks they find, Done
+    included: by number, a pull request's too, or, for an operator, by every word being in the title. For a viewer no title shall be
+    read, and nothing on the page shall say whether one matched. Titles that could not be read shall be said. A line shall lead to the projects
+    whose id or name has them and to Runs with the same words, where Runs takes them.
+  - On a phone the shell draws none of the three, as the card; Tasks' own search is there.
 - **AMENDED 2026-12-23 (#1568), how a task ends** (`REQ-TASK-ROUNDS`, the WorkQuestions card's How should this task end?). Where a task's rounds ended and nothing else waits on it, its page
   shall ask that in place of its request: each round, oldest first, with what it went back for and what that cost, what is left, what the review found folded for an operator, and the ways it can still end, one of them
   marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
@@ -3373,19 +3390,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
   pi (an operator's, where a fleet chat is declared) and who is signed in, a menu that says the name and role (and
   "remembered" on a remembered browser), when this session signed in, the theme button and Sign out. A top line shall
   hold where the page stands (the section, and the page when it is not the section's first or is about one run, host
-  or resident), a search that opens the runs page with its words (a GET form, so it works without a script), the live
+  or resident), a search (a GET form, so it works without a script; AMENDED 2026-12-23, #1449, below: for tasks, projects and runs, until
+  then the runs page with its words), the live
   pill on a live page, the read-only chip on a read-only console and Ask pi; under it the page's head (its title, its
   line, and on a page drawn once when it was drawn with Reload). A section's other pages shall be views under the head
   until each page's own issue redraws it. On a phone (760 px or less) the sidebar shall be a row of the mark and the
   person's avatar, the top line the live pill's slot alone (none where the page has no live pill), and a tab bar at the
   window's foot shall hold Home, Tasks, Ask pi where there is one, and System (Runs); until the System page and Home
-  carry the other sections, the person menu shall list every section there. The top line's search shall say, before it
-  sends, the rule the runs page's search holds a word to (its field's `pattern` and `maxlength`), and send its words
-  trimmed. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
+  carry the other sections, the person menu shall list every section there. Until #1449 the top line's search said, before it
+  sent, the rule the runs page's search holds a word to; now it takes any words, up to 200 characters. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
   clause names them it now reads the sidebar's items, the top line's search, no More menu, and the head. Each page's
   breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
-  px a page's phone layout. The health dot beside System and the projects listed under Projects are drawn by later
-  pull requests of #1356 (the health dot with the System page it opens; the projects with their tasks, #1309).
+  px a page's phone layout. The health dot beside System and the projects listed under Projects are #1449's, below.
 - **AMENDED 2026-12-11 (#1356), the live states as the WorkLive card draws them**: the kept-still note shall be the
   card's say line (its title in bold, then `HELD_NOTE_TEXT`) with one button, Show it now (`HELD_SHOW_NOW`), which shall
   close what holds the panel open and unchanged (its preview, an editor in it, the focus in a field of it) and show the
@@ -3520,7 +3536,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     words of pi or of a request, no check name, no control and no sentence that asks them to act: a person decides
     (`REQ-CONSOLE-SECURITY`, `REQ-RUN-PROGRESS`). On a read-only console nobody has a control.
   - **What was not read is said**: lanes read in part say a lane may hold more, above the board; lanes not read say so,
-    never an empty board; both hold the pill at Not live. No task in flight and no task under a filter are said apart.
+    never an empty board; both hold the pill at Not live, and so does a read the Needs you lane says failed, on the board that draws that
+    line and on no other view (#1583). No task in flight and no task under a filter are said apart.
   - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) is in the page's
     head and at the foot of In line, an operator's. A change in two repositories as one card (#1319) is not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
@@ -5865,6 +5882,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
+- **AMENDED 2026-12-23 (#1567), a sandbox that waits.** Two person-only actions on a question whose run waits (`action-policy.mjs`: no agent token, tool, fleet chat card or kept page): `question-keep`, a day longer up to 7 in all, and
+  `question-free`, closed at once. Each is free, previewed with what it does to the machine, audited with the question's id, and refused where the sandbox no longer waits. `trigger-run-set` writes `run.pauseHours` and `locks` with `giveBack`; New automation writes both.
+
 - **AMENDED 2026-12-21 (#1363 row C), a roadmap's settings narrow at once.** `roadmap-settings`' preview shall say that it
   applies at once (`atOnce`) where its plan only narrows what the flow may do (`narrows`): a mode no higher (off, advise,
   keep, drive), a Now limit and a number of moves an update no higher, nothing more it may change alone, and its goals and
@@ -7889,6 +7909,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-NAMED-LOCKS
 
+- **AMENDED 2026-12-23 (#1567).** "For the job's whole life" has one exception: a job that waits for a person's answer keeps a lock of `run.locks` for at most 15 minutes, and gives back at once one that says
+  `whilePaused: "give-back"` or that `run.repositoryLock` chose, which it takes again before it goes on (`REQ-QUESTION-PAUSE`).
+
 - **AMENDED 2026-12-19.** A GitHub issue label trigger may select one lock by repository instead of
   naming a static list. The receiver and all equivalent starts carry only the selected name. At pickup
   an invalid selector target yields `lock-invalid` before spending. The declared inventory includes
@@ -7978,6 +8001,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   re-run preview, a fork).
 
 ## REQ-HOST-BUDGET
+
+- **AMENDED 2026-12-23 (#1567).** A job that waits for a person's answer keeps its memory in the budget and no slot, no CPU and no place in the count. A job refused for memory puts the longest waiting to sleep, and
+  that one asks for its room again before it goes on (`REQ-QUESTION-PAUSE`).
 
 - **AMENDED 2026-11-29 (#1136), LANDED 2026-11-29 (#1136): residents come off the budget first.** CORRECTED, as
   built: a resident reserves from the moment it passes its start's budget check (starting, running, restarting inside a
@@ -10693,6 +10719,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 ## REQ-AWAIT-INPUT
 
+**Extension (#1567, AMENDED 2026-12-23):** beside `run.pauseHours` the run waits in its frozen container and goes on there with the answer (`REQ-QUESTION-PAUSE`). Every
+way such a wait ends without its answer is the park below.
+
 **Extension (#649):** typed approval gates follow `REQ-APPROVAL-GATES` and `INT-APPROVAL-STATE-CONTRACT`; the existing untyped path remains unchanged.
 
 **Extension (#917):** `run.awaitInput: true` WITHOUT `run.resume` arms **fresh mode** (`REQ-QUESTION-LIFECYCLE`): the
@@ -11083,6 +11112,42 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
+
+## REQ-QUESTION-PAUSE
+
+The sandbox of a run that asked a person waits, paused, for the answer (issue #1567, 2026-12-23).
+
+- **Statement**: Where a trigger sets `run.pauseHours` (1 to 24) beside `run.awaitInput`, a run that asks a question shall keep its container frozen for that long, and the answer
+  shall go to that run, in the same conversation, with its files as they were. Without the field nothing changes.
+- **While it waits** no process of the job runs. The job holds no job slot, no slot of its repository, project or models, and only what it spent of its
+  reservation. It keeps its memory in the host budget, its files, its token and its secrets. Its idle limit, its stall limit and its time limit stand still.
+- **Locks.** One of `run.locks` is kept for at most 15 minutes, over all the waits of one run, after which the sandbox is closed and the lock is free, whatever a person pressed. One that only takes turns
+  (`whilePaused: "give-back"`, every `run.repositoryLock`) is free at once and taken again before the run goes on. A run with both follows the first rule.
+- **Memory.** When a job is refused for memory, the machine's or its project's share (that project's sandboxes then), the sandbox that waited longest is put to sleep: its container is gone, its files and its conversation stay on that host, and the answer goes on in
+  a new container under what is left of every limit. One that keeps something shared is closed instead. Under 5% free on the disk of the job folders every one is closed.
+- **Before it goes on**, in this order: the trigger is there, on and the same; its locks; its slots and its room; what is left of its cap, reserved; a new forge token; the answer, taken once.
+  What is taken by others is waited for, and so is a paused fleet, with the reason on the page. Limits are the ones that hold now. What refuses closes the sandbox. The run is told how long it waited and what the default branch got.
+- **An answer is used once, and never lost**: by the run that waited, once it says that it read it, or by the run queued for it. Where a run was lost as it went on, its question opens again. Nothing that ends a wait gives the answer, a lock or a slot away before the container is gone. It is settled once, uses no round, and a wake is no second job in the day's count.
+- **Every other end** (the time, a person's Free it now, a stop, restart or crash of its worker, a full disk, a refusal) is the end of a run on its question: completed, its money settled by what it used,
+  the question open, and an answer starts a new run. A worker never waits for one when it stops, and neither does a drained restart, upgrade, backup or restore, and a canary may run beside it; a run that went on counts for each as any job at work. While a canary runs, an answer waits in line. A Valkey that does not answer delays no stop, cancel or limit.
+- **A question back to pi** goes to the same run, which answers and waits again, at most 5 times in a run.
+- **A council's answer** (`REQ-PROJECT-COUNCIL`, AMENDED 2026-12-24) goes to the sandbox that waits, as a person's does and under the same checks, where the run has a dollar cap. A set wakes it only where the council settled every question of it: one left to a person leaves the
+  sandbox waiting. In a follow-up it closes the sandbox and the queued run takes it, under what holds for a follow-up. The comment and the pages name the run that goes on, which is the one that asked.
+- **A person's no to it** stops the run that went on and counts once (AMENDED 2026-12-24). Said while the answer waits in line, or as the sandbox starts again, it takes the answer back and nothing goes on with it. The worker says that the run stops only once its host stopped it, and the answer was read or is taken back.
+- **What the run that goes on is told** is what a new run would be: every settled answer of its task and of its project, each once, and of words on a question with choices that they are none of them (AMENDED 2026-12-24). A question back settles nothing.
+- **Where it cannot wait** (an older image, a venue that copies files or cannot freeze, no host budget, a credential nothing renews, an ask beside another call) the question ends the run as before, and the page says why.
+- **A person sees and decides.** The line under the question says its step and its time to every role. Keep a day longer (24 hours) and Free it now are an operator's, never an agent's, free, previewed and audited. A press is for the ask it was made for, never for the run's next one.
+  The preview of an answer says which of the two it does. New automation and the Edit tab set the hours and `whilePaused`, each said as a widening where it is one.
+- **48 hours, and no longer** (the owner's decision of 2026-12-24): counted from the first moment the run waited, over all its waits, the work between them and the time it sleeps, since its job directory, its forge token and its
+  keys are held until then. Nothing pressed moves it, and a question that comes back begins no new 48 hours. Once it is reached the page draws no Keep a day longer and says that an answer after it starts a new run, and a late press is
+  refused in words. The container with its token and its keys, its network and the job's directory then go as at
+  any end of a run: what `REQ-RESURRECTABLE-SANDBOX` keeps of it holds neither token nor key.
+- **Rationale**: 252 answers on the maintainer's deployment each started a run that cloned and read again what the one before it knew.
+- **Acceptance**: Given a flow with a secret that asked and was answered an hour later, the same run goes on, with no new clone, its processes alive and its limits unspent by the hour. Given a job in line for the slot, it starts while the question waits; given one that needs the memory, it
+  starts once the sandbox sleeps. Given a test stack's lock, the next job starts within 16 minutes; given a turn-taking one, at once. Given the time is over, or its worker is killed at any step, the question is open or its answer queued, one run takes it, and what a wait holds of its cap is what the run used (a worker killed after the reserve and before the thaw leaves that reserve, as any crashed run does). Given an automation edited,
+  switched off or gone, nothing goes on in the sandbox (`worker/test/question-pause.test.mjs`, `question-pause-parts.test.mjs`, `question-pause-wiring.test.mjs`, `question-pause-wakes.test.mjs`, `question-pause-council.test.mjs`, `run-container-pause.test.mjs`, `processor-question.test.mjs`, `question-answer-pickup.test.mjs`, `image/runner/test/question-wait.test.mjs`,
+  `admin/test/console-pause.test.mjs`, `.github/scripts/question-pause-smoke.mjs`).
+- **Traces to**: `DES-QUESTION-PAUSE`, `INT-QUESTION-WAIT-CONTRACT`, `REQ-QUESTION-LIFECYCLE`, `REQ-AWAIT-INPUT`, `REQ-NAMED-LOCKS`, `REQ-HOST-BUDGET`, `REQ-SETTLED-ANSWERS`, `CONST-ISOLATION-CONTAINER-PER-JOB`
 
 ## REQ-TASK-ROUNDS
 
@@ -16105,6 +16170,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
 | 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`REQ-TASK-ROUNDS` NEW**: one count for a task, the one question where it ends, its five answers, what each does and what puts the question back, and that the same change is reviewed once. **`REQ-FOLLOW-UPS` AMENDED**: `maxTries` is 1 to 5 rounds a task and was 3 a pull request, what starts the count again, and the question in place of Try once more. **`REQ-OPERATOR-CONSOLE-SCREENS` and `REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, a dated bullet each and one for New automation. **`REQ-WORK-ITEMS` AMENDED**: how a task ends on its page. **UNCHANGED, checked**: `REQ-FINISH-LINE` (a last review's lines are no finish line and mark nothing on it), `REQ-DELEGATED-MERGE` (a grant merges on an approval of the head it judges, which a carried verdict is, and on the head's own checks), `REQ-SETTLED-ANSWERS`, `REQ-NEW-TASK`, `REQ-CONSOLE-SECURITY`. |
+| 2026-12-23 (#1449, the projects, the health dot and one search) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: what the sidebar says of each project and of the machines, and what it says where a read failed; the top line's search for tasks, projects and runs, and Tasks' own, by number for a viewer; the one shell's bullet points to it. **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (l) (a title is an operator's: the redirect reads none and a viewer's page asks for none), `REQ-WORK-ITEMS` (the lanes and their counts are as they were), `REQ-OPERATOR-CONSOLE-ACTIONS` (nothing is written). |
+| 2026-12-23 (#1583, the pill on Tasks) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, one line in the Tasks page's bullet: a read its Needs you lane says failed holds the pill at Not live, on the board that draws that line alone. The rule that the pill agrees with the page (#988) was written already and Tasks did not keep it: its test did not draw Tasks, and does now. `DES-OPERATOR-CONSOLE` UNCHANGED, checked: the same rule and the same table by page. |
 | 2026-12-23 (#1241 beside #1568) | **`REQ-PROJECT-COUNCIL` AMENDED**, two NEW bullets: a question that says what changed and how a task ends are a person's in every mode, and a council's settle is no person's answer, no round and no new count. NEW: a person's no is judged before the gates of the pickup, and the comment and pages say who may say it. **`REQ-SETTLED-ANSWERS` AMENDED**: when a person's word on a council's settle is kept. `REQ-TASK-ROUNDS` UNCHANGED, checked. |
 | 2026-12-23 (#1241, a no that the window swallowed) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a person's bare word on what a council settled is queued with no semantic window. `REQ-PROJECT-COUNCIL` and `REQ-SETTLED-ANSWERS` UNCHANGED, checked: what the word means is what it was. |
 | 2026-12-23 (#1566, a council votes on a set) | **`REQ-PROJECT-COUNCIL` AMENDED**, NEW bullet "A set of questions is voted on whole and settled whole": one vote, count and class a question, one settle for the set, what makes it a person's, what counts as a miss and how a no is said. **`REQ-AWAIT-INPUT` AMENDED**: who decides a set. `REQ-SETTLED-ANSWERS`, `REQ-PARKED-ANSWERER` UNCHANGED, checked: a council's settle of a set is no person's answer, and no rule drafts for one. |
@@ -16114,3 +16181,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, an answer for the whole project) | **`REQ-SETTLED-ANSWERS` AMENDED**, NEW bullet "An answer kept for the whole project": a person's own tick, who may not, what is kept and what is not, by the project's id, and what it does not reach. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the field `keep`, `settled-project-drop`, and what a withdraw takes off. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the box, the line on a task and the list in a project's Settings. |
 | 2026-12-23 (#1573, #1568, #1241, #1566: a person's test, a kept answer and a late word) | **`REQ-DELEGATED-MERGE` AMENDED**: a test only a person can do is open on the task until a person reports it as done, no grant merges past it (`test-open`), the next review reads the report, and a task asks at most 3 times. NEW: the rule in one sentence, by which what is unread, unwritten, damaged or unclear is `unknown`, and that done frees no change a review rejected. **`REQ-SETTLED-ANSWERS` AMENDED**: a project's list knows a question by its words, capitals and marks aside, and the preview names the answer that goes. **`REQ-PROJECT-COUNCIL` AMENDED**: a set is one of the five requests, and a bare word nobody hears any more starts no run (`council-word-late`). |
 | 2026-12-23 (#1571, a change to a protected file) | **`REQ-PROTECTED-CHANGE` NEW**, built and off on every forge until a lab on github.com. **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet: the floor passes a protected file that is exactly what a person approved. **`REQ-APPROVAL-GATES` AMENDED**: the gate `protected-change`, approved in the console alone. **`REQ-FOLLOW-UPS` AMENDED**: a commit the worker made for a person is the jobs' own and uses no round. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** and **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the lines are an operator's, the task's page shows them, and two actions of a person's alone. |
+| 2026-12-23 (#1567, a sandbox that waits for its answer) | **`REQ-QUESTION-PAUSE` NEW**: what a waiting run gives back and keeps, its locks and its memory, what is checked before it goes on, that an answer is used once, how every other end is the run's end on its question, and what a person sees and decides. **AMENDED**: `REQ-AWAIT-INPUT` (an extension), `REQ-NAMED-LOCKS` (its one exception), `REQ-HOST-BUDGET` (memory without a slot), `REQ-OPERATOR-CONSOLE-ACTIONS` (`question-keep`, `question-free`). **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (one record, its states and who answers), `REQ-SETTLED-ANSWERS`, `REQ-TASK-ROUNDS`, `REQ-PROJECT-COUNCIL` (a council's settle wakes a run under a dollar cap alone, as it starts one), `REQ-STEER-RUNNING-JOB`, `REQ-CONSOLE-SECURITY` (the line holds closed words, times and a lock's name). |
+| 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`REQ-QUESTION-PAUSE` AMENDED**: a press is for the ask it was made for; `backup --drain`, `restore --drain`, the console's drained steps and the canary wait for no paused sandbox either, and an answer waits while a canary runs. |
+| 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`REQ-QUESTION-PAUSE` AMENDED**: a sandbox that waits closes 48 hours after its run first waited, whatever is pressed. It was 7 days of waiting. |
+| 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`REQ-QUESTION-PAUSE` AMENDED**: a council's answer goes to the sandbox that waits, a set only whole, a follow-up's to its queued run; a person's no stops the run that went on, or takes the answer back; that run is told its project's answers too, and that a person's own words are none of the choices. |

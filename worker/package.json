@@ -87,6 +87,7 @@
     "./folder-changes": "./src/folder-apply-operation.mjs",
     "./new-task": "./src/new-task.mjs",
     "./finish-line": "./src/finish-line.mjs",
+    "./question-pause": "./src/question-pause-store.mjs",
     "./new-task-job": "./src/new-task-job.mjs",
     "./task-draft": "./src/task-draft.mjs",
     "./task-draft-cost": "./src/task-draft-cost.mjs",

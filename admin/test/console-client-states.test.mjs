@@ -1690,6 +1690,8 @@ stateTest(T.unread, async () => {
   const live = { cls: LIVE_STATES.on.cls, word: "Live", title: null };
   const pillOf = (w) => ({ ...pill(w), title: w.document.getElementById("live-status").getAttribute("title") });
   const count = (w) => w.document.getElementById("p-nav-parked");
+  // Issue #1449: the health dot goes with it, and the projects stay without their numbers (`[data-stale]`, the shell's stylesheet).
+  const side = (w) => [w.document.getElementById("p-nav-health").hidden, w.document.getElementById("p-nav-projects").getAttribute("data-stale"), w.document.getElementById("p-nav-projects").hidden];
   // Stale: the hub could not read the page's data and the browser keeps its panels.
   const w = boot(fleetPage());
   const es = w.streams[0];
@@ -1698,6 +1700,7 @@ stateTest(T.unread, async () => {
   es.emit("stale", { since: NOW - 90_000, what: "data" });
   assert.deepEqual(pillOf(w), held, "stale gives Not live, with the sentence that says why");
   assert.equal(count(w).hidden, true, "the Parked count last seen is not shown as the count now");
+  assert.deepEqual(side(w), [true, "", false], "nor the problems, nor a project's number, while the projects stay");
   // A panel that arrives meanwhile, and a stream that drops and opens again, say nothing about the data.
   es.emit("panel", { id: "p-fleet-state", html: "<p>as last seen</p>" });
   assert.deepEqual(pillOf(w), held, "a panel while stale stays Not live");
@@ -1711,6 +1714,7 @@ stateTest(T.unread, async () => {
   assert.equal(count(w).hidden, true, "its panel is swapped, still hidden");
   es.emit("fresh", {});
   assert.deepEqual([pillOf(w), count(w).hidden, text(count(w))], [live, false, "5"], "fresh gives Live");
+  assert.deepEqual(side(w), [false, null, false], "and they are shown again");
   es.emit("panel", { id: "p-fleet-state", html: "<p>now</p>" });
   assert.deepEqual(pillOf(w), live);
   // The tokens file and a held device are a page that is not being read either.

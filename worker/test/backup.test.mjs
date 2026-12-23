@@ -463,6 +463,28 @@ test("running jobs are listed and, with no terminal to ask, refuse unless --yes 
 	assert.equal(drained.manifest.scope, "files-only");
 });
 
+test("issue #1567: a job that only waits in a paused sandbox is no running job: it is said, never asked about and never waited for, and one that goes on meanwhile is", async () => {
+	const waits = { id: "78", what: "github, acme/web#4, flow fix", waits: true };
+	const works = { ...waits, waits: undefined };
+	const run = async (argv, jobs) => {
+		let at = NOW;
+		return backedUp(deployment(), { argv, now: () => at, sleep: async (ms) => void (at += ms), live: () => fakeLive([], { jobs }) });
+	};
+	const plain = await run([], [[waits]]);
+	assert.equal(plain.code, 0, plain.printed.err);
+	assert.match(plain.printed.out, /note: 1 job\(s\) wait in a paused sandbox for an answer\. Stopping the worker closes them; their questions stay open/);
+	assert.doesNotMatch(plain.printed.out, /run on this host now/);
+	const drained = await run(["--drain", "--drain-timeout", "4"], [[waits]]);
+	assert.equal(drained.code, 0, drained.printed.err);
+	assert.doesNotMatch(drained.printed.out, /running, waiting/);
+	const wakes = await run(["--drain", "--drain-timeout", "4"], [[waits], [waits], [works], []]);
+	assert.equal(wakes.code, 0, wakes.printed.err);
+	assert.match(wakes.printed.out, /1 running, waiting/, "looked at once more, since it may have been about to go on");
+	const works2 = await run(["--drain", "--drain-timeout", "4"], [[works]]);
+	assert.equal(works2.code, 1);
+	assert.match(works2.printed.err, /the drain timed out after 4 s/);
+});
+
 test("sessions and checkpoints are copied only with --with-sessions", async () => {
 	const d = deployment({ sessions: true });
 	seed(d);

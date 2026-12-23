@@ -67,7 +67,7 @@ import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMiss
 import { hrefOf } from "../addresses.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
+import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { CHANGE_WORDS } from "../protected-change-part.mjs";
@@ -76,6 +76,7 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
+import { waitsPaused } from "../pause-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -402,6 +403,8 @@ export const NEEDS_READS = Object.freeze([
 export const OLDER_MACHINE_TEXT = "An approval that an older machine asked for may be missing here.";
 /** The reads of `need` that failed, named; what an older machine does not keep is none of them (`OLDER_MACHINE_TEXT`). */
 const unreadNouns = (need, but = []) => NEEDS_READS.filter(([key]) => key !== "requests" && !but.includes(key) && need.unread.includes(key)).map(([, noun]) => noun);
+/** Whether a read that number stands on failed, over a page's snapshot: when `needsUnreadText` names one. Tasks' pill turns by it (#1583). */
+export const needsReadFailed = (s) => s !== null && typeof s === "object" && unreadNouns(needsOf(s)).length > 0;
 /**
  * Why the one number is a floor ("at least 9", "9+"), for a place that does not list the reads one by one: which were not made, and
  * that more may wait. Null where every one was.
@@ -666,6 +669,25 @@ export function marksOf(s, now) {
   const need = s === null || s === undefined ? null : needsOf(s, { now });
   if (need === null || !need.questionsKnown) return null;
   return { runs: runMarksOf(need), projects: projectMarksOf(need, s, now), ready: Array.isArray(s.work?.cards?.you) && !need.unread.includes("lanes") && need.raised.every((card) => typeof card?.last?.runId === "string") };
+}
+
+/**
+ * What the sidebar says beside its links (issue #1449), from a snapshot that holds what Needs you stands on: `{ projects, problems }`.
+ * `projects` is every project of the projects file, in its order, `{ id, slot, open, atLeast }`: `open` its open tasks, the number its own
+ * page says (`openTasksOf`), null where the lanes were not read, `atLeast` where they were read in part; and null in place of the list where
+ * the file could not be read or does not load. `problems` is the machines', `{ count, atLeast }`, counted by the one rule Home's line of
+ * health and System count by (`healthOf`), `atLeast` where a read behind it was not made. Ids, places and numbers alone: no task's title
+ * and no problem's words are in it, so it is the same for every role.
+ */
+export function sideOf(s, now, need = needsOf(s, { now })) {
+  const tasks = openTasksOf(s);
+  const file = s.projects;
+  const listed = Array.isArray(file?.projects) ? file.projects.map((p) => p?.id).filter((id) => projectId(id) !== null) : [];
+  const health = healthOf(s, { role: "viewer", now, data: { snapshot: s } }, need);
+  return {
+    projects: file?.unreadable !== undefined || file?.invalid !== undefined ? null : listed.map((id) => ({ id, slot: projectSlot(id, s), open: tasks === null ? null : tasks.of.get(id) ?? 0, atLeast: tasks !== null && tasks.read !== "whole" })),
+    problems: { count: health.problems.length, atLeast: health.unread.length > 0 },
+  };
 }
 
 /**
@@ -977,7 +999,7 @@ export function needsItemsOf(need, view, projects) {
       : guarded ? null
       : approval ? "Your decision is recorded and starts another run. Check the preview for where it is shared."
       : todo ? `Reporting starts another run.${forge ? ` Only your name and the outcome appear on ${forge}.` : ""}`
-      : fresh ? `Your answer starts a new run.${forge ? ` It is posted on ${forge} with your name.` : ""}`
+      : fresh ? `${waitsPaused(p, view) ? "Your answer goes to the run that waits for it." : "Your answer starts a new run."}${forge ? ` It is posted on ${forge} with your name.` : ""}`
       : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
       kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, limits: check?.ok === true ? check : null,
@@ -1090,6 +1112,24 @@ export function needsItemsOf(need, view, projects) {
   for (const it of items) if (it.request && typeof it.request.target === "string") it.beside = meanwhileText(cardOf(view?.data?.snapshot, workItemOfRun(it.request)));
   // Issue #1356: each item's project as the card colours it, by its place in the projects file.
   return needsYouOrder(items).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
+}
+
+/** The Needs you kinds that are the machinery's problems (issue #1356); a request or a failed job is not one. */
+const HEALTH_KINDS = Object.freeze(["doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
+/** The reads those problems stand on (`NEEDS_READS`). */
+const HEALTH_READS = Object.freeze(["doctor", "registry", "residents", "subscriptions", "waiting"]);
+
+/**
+ * The machinery's problems, Needs you's own items of those kinds and that no worker is online, with the reads behind them that
+ * were not made, `{ key, label }`. ONE LIST for Home's line of health and the System page (issue #1360), so the two never count
+ * differently and neither judges a host's health a second time.
+ */
+export function healthOf(s, view, need = needsOf(s, { now: view.now }), listed = needsItemsOf(need, view, projectsByJob(s))) {
+  const worker = need.noWorker ? [{ kind: "worker", title: NO_WORKER_TEXT.replace(/\.$/, ""), short: "no worker is online", acts: ui.btn({ href: hrefTo(view, "fleet"), kind: ["sm"], icon: "chev-r", label: "Open Fleet" }) }] : [];
+  return {
+    problems: [...worker, ...listed.filter((it) => HEALTH_KINDS.includes(it.kind) && String(it.title ?? "") !== "")],
+    unread: NEEDS_READS.filter(([key]) => HEALTH_READS.includes(key) && need.unread.includes(key)).map(([key, label]) => ({ key, label })),
+  };
 }
 
 /**
@@ -1282,7 +1322,8 @@ export function slotsOf(h, lastSeen = false) {
   if (h?.jobsUnreadable === true) return { unknown: "unread", run: 0, hold: 0, free: 0, total };
   const jobs = Array.isArray(h?.jobs) ? h.jobs : [];
   const hold = jobs.filter((j) => j?.o === true).length;
-  const run = jobs.length - hold + (Number.isSafeInteger(h?.jobsMore) && h.jobsMore > 0 ? h.jobsMore : 0);
+  // Issue #1567: a job whose sandbox waits paused for an answer gave its slot back.
+  const run = jobs.length - hold - jobs.filter((j) => j?.w === true).length + (Number.isSafeInteger(h?.jobsMore) && h.jobsMore > 0 ? h.jobsMore : 0);
   return { unknown: null, run, hold, free: total === null ? 0 : Math.max(0, total - run - hold), total };
 }
 

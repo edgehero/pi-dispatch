@@ -439,6 +439,26 @@ test("the stop a person's no makes: what no run took is taken back, a job in lin
 	for (const kind of ["question", "approval"]) for (const over of [{ unread: true, queued: 0 }, { kept: true, queued: 0 }, { down: true, taken: true }]) assert.equal((await go({ kind, ...over }))[0], "unconfirmed", JSON.stringify([kind, over]));
 });
 
+test("the run to stop is the one the question's record names, whichever the council's still does: a run that waited in its sandbox, and never one that took a later question's answer (#1567)", async () => {
+	const go = async ({ record, words = ["woken"], ack = "w1" }) => {
+		const did = [];
+		let looks = 0;
+		const stop = makeCouncilStop({
+			approvals: {}, questions: { read: async () => ({ ok: true, record: typeof record === "function" ? record(looks) : record }), withdraw: async () => (did.push("withdraw"), { ok: true }) }, queues: async () => [{ getJob: async (id) => ({ id, data: {}, getState: async () => (id === "gh-asked" ? "active" : "delayed") }) }],
+			remove: async ({ jobId }) => (did.push(`remove ${jobId}`), { ok: true }), cancel: async ({ jobId }) => (did.push(`stop ${jobId}`), ack === null ? { timedOut: true } : { ack }), standing: async () => words[Math.min(looks++, words.length - 1)], sleep: async () => {},
+		});
+		return [await stop({ runId: "gh-council-1", request: { kind: "question", id: "q", generation: 2 } }), did, looks];
+	};
+	const claimed = (over = {}) => ({ state: "claimed", generation: 2, askedRunId: "gh-asked", answer: { continuation: "gh-asked" }, ...over });
+	assert.deepEqual(await go({ record: claimed() }), ["stopped", ["stop gh-asked"], 1]);
+	assert.deepEqual(await go({ record: claimed(), words: ["live", "live", "woken"] }), ["stopped", ["stop gh-asked"], 3], "looked at until it said that it read the answer");
+	assert.deepEqual(await go({ record: (looks) => (looks < 2 ? claimed() : { ...claimed(), state: "answered" }), words: ["live"] }), ["stopped", ["stop gh-asked", "withdraw"], 2], "or until its answer is back");
+	assert.deepEqual(await go({ record: claimed(), words: ["unread"] }), ["unconfirmed", ["stop gh-asked"], 20], "neither seen is no word that it stopped");
+	assert.deepEqual((await go({ record: claimed(), ack: null })).slice(0, 2), ["unconfirmed", ["stop gh-asked"]]);
+	assert.deepEqual(await go({ record: claimed({ answer: { continuation: "gh-council-1" } }) }), ["stopped", ["remove gh-council-1"], 0]);
+	assert.deepEqual(await go({ record: claimed({ generation: 3 }) }), ["stopped", ["remove gh-council-1"], 0]);
+});
+
 test("a run whose host was lost goes on under a job of its own, and a no reaches that one, on whichever queue it stands", async () => {
 	const go = async (jobs, { ack = "w1", taken = true, recover = true } = {}) => {
 		const did = [];

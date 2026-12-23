@@ -609,7 +609,7 @@ const never = () => new Promise(() => {});
  * no answer (issue #1053). `probe` stands in for the probe when given, and `probeError` is an error the probe reports
  * as it connects. `status` is null where nothing was printed.
  */
-async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, deadlineMs = 300, probeAnswers = false, probe = null, probeError = null } = {}) {
+async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, deadlineMs = 300, probeAnswers = false, probe = null, probeError = null, waits = null } = {}) {
 	let output = "";
 	const asked = [], closed = [], dropAfter = [];
 	const errs = [];
@@ -646,6 +646,7 @@ async function silentStatus({ argv = ["status"], queues = { "pi-jobs": null }, d
 						name, client: paused === null ? never() : { async zrange() { return []; } },
 						isPaused: () => (paused === null ? never() : Promise.resolve(paused)),
 						getJobCounts: () => (counted ? Promise.resolve({ waiting: 2, active: 1, paused: paused ? 3 : 0, delayed: 0, failed: 0 }) : never()),
+						...(waits === null ? {} : { getRanges: async () => ["job"], client: Promise.resolve({ zrange: async () => [], get: async (key) => (key.startsWith("run:question:pause:run:") ? JSON.stringify({ question: { id: "a".repeat(64) } }) : JSON.stringify({ v: 1, generation: 1, state: waits })) }) }),
 						async close() { closed.push(name); },
 					};
 				},
@@ -682,6 +683,13 @@ test("status against a Valkey that takes the connection and answers nothing prin
 	const unreached = await silentStatus({ probeError: "nothing answers VALKEY_URL (127.0.0.1:6379), so whose Valkey it is cannot be judged yet" });
 	assert.equal(unreached.code, 1);
 	assert.match(unreached.err, /\nerror: could not reach Valkey at redis:\/\/127\.0\.0\.1:6379: is it running\? .*\n {2}nothing answers VALKEY_URL \(127\.0\.0\.1:6379\), so whose Valkey it is cannot be judged yet\n {2}the line above leaves out the paused state and counts of pi-jobs\n$/);
+});
+
+test("issue #1567: status says how many of the active jobs only wait in a paused sandbox, and nothing where none does", { timeout: 15_000 }, async () => {
+	for (const [waits, shown] of [["paused", 1], ["waking", undefined], [null, undefined]]) {
+		const { status, code } = await silentStatus({ probeAnswers: true, queues: { "pi-jobs": true }, waits });
+		assert.deepEqual([status.active, status.pausedSandboxes, code], [1, shown, 0], String(waits));
+	}
 });
 
 test("status counts the queues that answered by its deadline and names the one that did not, and pausedState is decided only by what answered (issue #1003)", { timeout: 15_000 }, async () => {

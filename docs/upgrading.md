@@ -87,8 +87,9 @@ the console cannot reach.
 
 1. **Pause.** `pi-dispatch pause` stops every worker from taking a job. It is stored in the queue, so it holds for the
    whole fleet and across restarts. Deliveries still queue up and wait.
-2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job. Parked, held and recovering runs may
-   stay where they are: none of them holds a container.
+2. **Wait for the running jobs**, until `pi-dispatch status` shows no active job, or no more than its `pausedSandboxes`
+   counts: those only wait for an answer, the restart closes them, and their questions stay open. Parked, held and
+   recovering runs may stay where they are: none of them holds a container.
 3. **Upgrade the job image.** Pull the release's image and point `PI_JOB_IMAGE` at it. An image a trigger names in
    `run.image` moves too, on every host that runs it: point the trigger at the release's image, or rebuild yours from it
    ([job-image.md](job-image.md)). The image goes before the worker ([why](#why-this-order)).
@@ -145,7 +146,7 @@ paused. It is not the fleet's pause, so two hosts need the whole pause instead. 
 
 ```bash
 pi-dispatch pause                     # every queue, this host's own included
-pi-dispatch status                    # again, until it shows no active job
+pi-dispatch status                    # again, until it shows no active job (or only its pausedSandboxes)
 pi-dispatch service install --force   # rootless Podman only
 pi-dispatch service restart
 pi-dispatch service restart --receiver
@@ -413,6 +414,23 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
   question and choice in its text and one answer box. An answer typed there is sent, and the agent reads it.
 - **A skill of yours that says "ask one question at a time"** should now say that the agent asks everything it needs in one
   call. The tool's own words say so too.
+
+**A sandbox can wait for the answer** (#1567). It is off until a person sets `run.pauseHours` on an automation
+([a sandbox that waits](questions.md#a-sandbox-that-waits)). Before you do:
+
+- **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
+  as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
+  a receiver of an earlier release holds that file's jobs or keeps its last good file.
+- **The forge token and the keys stay in the container for as long as it waits**: up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
+- **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
+  earlier release, stop the workers with this one: it closes them all.
+- `pi-dispatch status` counts a waiting sandbox in `active`, and says how many of those there are in the new field `pausedSandboxes`, which is
+  there only where there are any. A script that waits for `active` to reach zero should take them off.
+- **`PI_QUESTION_PAUSE` and `PI_WAKE` are pi-dispatch's own names now.** A `run.secrets` entry or a project's secret of either name is
+  refused; rename it first.
+- The console shows the line under a question from this release on. An earlier console shows the question without it, and its answer
+  reaches the waiting run all the same.
 
 What it stores is [below](#next-release).
 
@@ -1417,6 +1435,26 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### Next release
+
+#### Projects, problems and one search in the console (#1449)
+
+Nothing stored moves: the console reads what it read, so the order of the upgrade does not change.
+
+| What | What changed |
+|---|---|
+| The search in the top line | It goes to `/search` and opens the run, the project or the task you name, or Tasks with your words. It used to open Runs with them. A saved address `/runs?q=` works as before. |
+| `/search` | A NEW address, for every role that may read the console. If a proxy in front of the console lets named paths through, add it. |
+| `/tasks?q=` | A NEW parameter: the words the board is searched for. |
+
+#### A sandbox that waits for its answer (#1567)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW `run.pauseHours`, with no version of its own: an earlier release passes over it and the run ends at its question. A `run.locks` entry may be `{ "name": ..., "whilePaused": ... }`, version 24, which the console writes. A list of bare names keeps version 19. |
+| Valkey keys | NEW under `run:question:pause:*` ([backup.md](backup.md)), only where a sandbox waits. Nothing to move. |
+| Question records | No new field, and the same version. An answer to a run that waited names that run as the one that took it. |
+| Job directories | A run that waits keeps its folder in `PI_JOBS_DIR` for as long as it waits, asleep too: its clone and its conversation. The worker that made it removes it at the run's end, or at its next start. |
+| Host live rows | `w` on a job in the list of running jobs: it waits paused and holds no slot. An earlier console passes over it and counts it as running. |
 
 #### A council that decides (#1241)
 

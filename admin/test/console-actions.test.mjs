@@ -405,6 +405,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "settled-project-drop": "settled-project-drop",
     // And sets what the task is done by.
     "finish-set": "finish-set",
+    // Issue #1567: and says how long the sandbox that asked waits for an answer.
+    "question-keep": "question-keep", "question-free": "question-free",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -527,10 +529,10 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
     "merge-grant-on": ["index", "pageDigest"], "merge-grant-shadow": ["index", "pageDigest"],
-    "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
+    "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -564,8 +566,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1241: a council let decide, and put back in shadow.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
-  // Issue #1571: a change to a protected file, approved and taken back.
-  assert.equal(ACTIONS.length, 197 + SETUP_ACTION_NAMES.length);
+  // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
+  assert.equal(ACTIONS.length, 199 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -675,6 +677,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
     ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
+    ["question-keep", { plan: {} }, twice("It closes by itself once the time is over, or when its question is answered or withdrawn."), null, "Keep it longer", "pi keeps its place longer"],
+    ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
@@ -1067,7 +1071,7 @@ test("every form a golden draws names a known action and sends only fields that 
       }
       if (structured === "resolver") assert.ok(["secret-profile-add", "secret-bundle-add"].includes(action), `${file}: the resolver picker uses an existing declaration action`);
       else assert.ok(structured === "trigger" ? ["trigger-add", "automation-add"].includes(action) : action === (structured === "priorities" ? "priorities-set" : "envelope-set"), `${file}: ${action}`);
-      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
+      for (const name of names) assert.ok(structured === "resolver" ? ["kind", "name", "path", "format"].includes(name) : structured === "trigger" ? Object.values(WP.TRIGGER_ADD_FIELDS).some(fields=>fields.includes(name)) || (action === "automation-add" && ["name", "maxCostUsd", "maxCostUsdNone", "maxSubscriptionUsd", "maxTurnsNone", "reviewOn", "reviewFlow", "reviewMaxCostUsd", "roundsOn", "rounds", "asksOn", "pauseHours", "locks", "giveBack"].includes(name)) : structured === "priorities" ? name === "validDays" || /^weight:(?:_other|[a-z0-9-]+)$/.test(name) : ["window", "totalUsd", "enabled", "writers", "maxStepPct", "minIntervalHours", "maxPlanDays"].includes(name) || /^(?:floor|weight):(?:_other|[a-z0-9-]+)$/.test(name), `${file}: structured ${name} is packed by bodyOf`);
     }
     for (const n of sent) assert.ok(a.fields.includes(n), `${file}: ${action} sends ${n}, which it does not take`);
   }
@@ -4402,7 +4406,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, or ends what it waits for");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -8605,6 +8609,80 @@ test("issue #1568: one answer of a project is taken off by a person in its Setti
   }
   failed = "read";
   assert.equal((await c.act("settled-project-drop", body)).status, 503);
+});
+
+test("issue #1567: Keep a day longer and Free it now are a person's, through the real pipeline: free, each says what it does to the machine, asks the one worker that holds the sandbox, and refuses once none waits or its answer's ask is another", async () => {
+  const { paths } = deployment();
+  const id = "c".repeat(64);
+  const DAY = 86_400_000;
+  const waits = (over = {}) => ({ generation: 2, state: "paused", live: true, since: T0, until: T0 + DAY, most: T0 + 2 * DAY + 3_600_000, keep: true, ...over });
+  let pause = waits();
+  let failed = false;
+  const told = [];
+  const questionPause = { read: async (asked) => (failed ? { unread: true } : { pause: asked === id ? pause : null }), command: async (...said) => (told.push(said), !failed) };
+  const a = { fleet: { questionPause } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { questionId: id, generation: 2 };
+  for (const name of ["question-keep", "question-free"]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, "an operator alone");
+    assert.equal((await readOnly.act(name, body)).status, 403, "not on a read-only console");
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+    for (const [bad, status] of [[{ ...body, questionId: "x" }, 400], [{ ...body, generation: 0 }, 400], [{ questionId: id }, 400], [{ ...body, generation: 1 }, 409], [{ ...body, questionId: "d".repeat(64) }, 409]]) assert.equal((await c.act(name, bad)).status, status, JSON.stringify(bad));
+  }
+  assert.deepEqual(told, [], "nothing above reached a worker");
+  const kept = await c.both("question-keep", body);
+  assert.deepEqual([kept.preview.paid, kept.confirm.status, kept.preview.summary[0]], [false, 200, "Keep pi's place a day longer"]);
+  assert.match(kept.preview.summary[1], /^It then keeps it for 2d 0h from now, and 48 hours at most in all$/);
+  pause = waits({ most: T0 + 1.5 * DAY });
+  const capped = await c.act("question-keep", body);
+  assert.deepEqual(capped.json().summary.slice(0, 2), ["Keep pi's place for 48 hours in all, the most there is", "It then keeps it for 1d 12h from now. An answer after that starts a new run"]);
+  // Pressed twice: the second Confirm is refused in words, and reaches no worker.
+  pause = waits({ keep: false, until: T0 + 1.5 * DAY, most: T0 + 1.5 * DAY });
+  const late = await c.confirm("question-keep", capped.json().ticket);
+  assert.match(late.text, /A sandbox waits 48 hours at most in all, counted from when it first waited, so this one cannot be kept longer\. An answer after that starts a new run\./);
+  assert.match(kept.preview.summary.join(" "), /It starts nothing and spends nothing\./);
+  pause = waits({ state: "lock", keep: false, lock: { name: "staging-stack", waiting: 2 } });
+  assert.match((await c.act("question-keep", body)).json().error, /shared, which is never held longer/);
+  const freed = await c.both("question-free", body);
+  assert.deepEqual([freed.confirm.status, freed.preview.summary[1]], [200, "staging-stack is free for the next job"]);
+  assert.deepEqual(told, [[id, 2, "keep"], [id, 2, "free"]]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["question-free", id, "ok"]);
+  pause = waits({ keep: false });
+  assert.match((await c.act("question-keep", body)).json().error, /48 hours at most in all/);
+  // It went on, or closed, between the preview and the Confirm; and a store that does not answer.
+  pause = waits();
+  for (const now of [waits({ state: "woken", live: false }), waits({ generation: 3 }), null]) {
+    const p = await c.act("question-free", body);
+    const stood = pause;
+    pause = now;
+    const got = await c.confirm("question-free", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, /No sandbox waits on this question any more/);
+    pause = stood;
+  }
+  const p = await c.act("question-free", body);
+  failed = true;
+  assert.notEqual((await c.confirm("question-free", p.json().ticket)).status, 200);
+  assert.equal((await c.act("question-keep", body)).status, 503);
+  assert.equal(told.length, 2);
+});
+
+test("issue #1567: the preview of an answer says whether it goes to the sandbox that waits or starts a new run, and what a question back costs there", async () => {
+  const { paths } = deployment();
+  const qid = "c".repeat(64);
+  const plan = (over) => ({ kind: "question-answer", id: qid, generation: 2, forge: "github", queue: "pi-jobs", cue: "decision", options: "free-text", target: "acme/web#1360", askedRunId: "gh-ask", said: { decision: null, label: null, words: null, set: { asks: false, questions: 3 } }, job: { questionAnswer: { id: qid, generation: 2 }, trigger: { comment: { body: "x" } } }, reserve: { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false }, ...over });
+  let planned = plan({});
+  const c = await start({ paths, a: { rm: { ...RM, planQuestionAnswer: async () => ({ plan: planned }) } } });
+  const says = async (over) => { planned = plan(over); return (await c.act("question-answer", { questionId: qid, generation: 2, text: "x" })).json().summary.join(" | "); };
+  const asks = { said: { decision: null, label: null, words: null, set: { asks: true, questions: null } } };
+  assert.match(await says({}), /then starts a new run of the flow that asked/);
+  assert.match(await says({ waits: true }), /The run that asked still waits in its sandbox, so it goes on with this answer in the same conversation, .* starts a new run of the flow that asked instead\./);
+  assert.doesNotMatch(await says({ waits: true }), /then starts a new run/);
+  assert.match(await says({ waits: true, ...asks }), /costs a model call or more of its own limit\. One sandbox takes 5 questions back; after that, each starts a new run\./);
+  assert.doesNotMatch(await says(asks), /One sandbox takes/);
 });
 
 test("issue #1568: Set Done means is a person's, through the real pipeline: free, it lists the lines as they will stand and each that goes, writes over the ones it showed alone, Undo puts them back, and its audit row holds no word", async () => {
@@ -14693,6 +14771,29 @@ test("issue #1310: New automation with a review of its own, said with what each 
   assert.match(refused.text, /run\.review is accepted only on a label, issue, cron trigger/);
 });
 
+test("issue #1567: New automation may stop and ask, keep its sandbox a while, and give a lock back meanwhile, each said before it is saved", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [] }, null, 2)}\n`);
+  const triggerEnvironment = createTriggerEnvironmentActions({ paths, env: { PI_EGRESS: "0", PI_MAX_COST_USD: "8.00" }, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", triggersVersion: "99", jobDataVersion: "99" }] }) });
+  const c = await start({ paths, a: { triggerEnvironment } });
+  const label = (over) => ({ trigger: { kind: "label", labels: ["pi:fix"], flow: "fix", maxCostUsd: "2.00", ...over } });
+  const p = await c.act("automation-add", label({ asksOn: true, pauseHours: 4, locks: ["web-test-stack", "turns"], giveBack: ["turns"] }));
+  assert.equal(p.status, 200, p.text);
+  const said = p.json().summary.join("\n");
+  assert.match(said, /keeps its container paused for up to 4 hours, with its forge token and its keys in it\. Nothing runs in it meanwhile\./);
+  assert.match(said, /While it waits, another job may take turns\./);
+  assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
+  const doc = JSON.parse(read(paths.triggersPath));
+  assert.deepEqual([doc.version, doc.triggers[0].run.awaitInput, doc.triggers[0].run.pauseHours, doc.triggers[0].run.locks], [24, true, 4, ["web-test-stack", { name: "turns", whilePaused: "give-back" }]], "a loader from before a lock could say it holds and waits");
+  for (const [over, words, field] of [[{ pauseHours: 4 }, /waits only where pi may ask/, "pauseHours"], [{ asksOn: true, pauseHours: 25 }, /whole number of hours from 1 to 24/, "pauseHours"], [{ locks: ["a"], giveBack: ["b"] }, /not one of its locks/, "giveBack"], [{ giveBack: ["b"] }, /not one of its locks/, "giveBack"], [{ locks: ["Bad Name"] }, /must be a lock name/, "locks"]]) {
+    const bad = await c.act("automation-add", label(over));
+    assert.match(bad.text, words);
+    assert.equal(bad.json().field, field, "under its box");
+  }
+  const plain = await c.act("automation-add", label({ labels: ["pi:plain"], asksOn: false }));
+  assert.doesNotMatch(plain.json().summary.join("\n"), /paused/);
+});
+
 test("issue #1568: New automation with its rounds a task, 1 to 5, said as the paid runs they are; three writes no number", async () => {
   const { paths } = deployment();
   writeFileSync(paths.triggersPath, `${JSON.stringify({ triggers: [] }, null, 2)}\n`);
@@ -14718,4 +14819,22 @@ test("issue #1568: New automation with its rounds a task, 1 to 5, said as the pa
     assert.match(p.text, words);
     assert.equal(p.json().field, "rounds", "under its box");
   }
+});
+
+test("a change made here drops what is kept for the sidebar, whatever made it: a project that is gone stands on no page after it (issue #1449)", async () => {
+  const { paths } = deployment();
+  const seen = [];
+  const fleet = { snapshot: async () => ({}), forgetNeeds: () => seen.push("needs"), forgetLanes: () => seen.push("lanes") };
+  const c = await start({ paths, a: { fleet } });
+  const go = async (name, body) => {
+    const preview = await c.act(name, body);
+    assert.equal(preview.status, 200, preview.text);
+    assert.deepEqual(seen, [], `${name}: a preview changes nothing`);
+    const done = await c.confirm(name, preview.json().ticket);
+    assert.equal(done.status, 200, done.text);
+    return seen.splice(0);
+  };
+  assert.deepEqual(await go("project-add", { id: "kept-1449", members: ["github:acme/kept-1449"] }), ["lanes", "needs"], "and the lanes, whose tasks may be this project's now");
+  assert.deepEqual(await go("project-delete", { id: "kept-1449" }), ["lanes", "needs"]);
+  assert.deepEqual(await go("setting-set", { key: "maxTurns", value: "41" }), ["needs"], "a change to anything else");
 });

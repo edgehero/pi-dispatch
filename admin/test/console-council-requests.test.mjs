@@ -535,7 +535,7 @@ test("a project's Overview says a council's mode by its switch, and that nobody 
 });
 
 test("a run a council let go on names that council, the run that goes on after its host was lost as well, for a person alone", async () => {
-  const settled = settledBy({ name: "api-118", item: "api#118", hours: 1 });
+  const settled = settledBy({ name: "api-118", item: "api#118", hours: 1, runId: "gh-council-118" });
   const world = await decidedWorld({ more: [settled] });
   const asked = [];
   const council = (await world.councils.settledOn("github:acme/api#118"))[0];
@@ -547,7 +547,12 @@ test("a run a council let go on names that council, the run that goes on after i
     assert.match(panel(html, "p-run"), new RegExp(`Let go on by.*council\\?run=${council.id}`, "s"), record.jobId);
   }
   assert.equal((await drawn({ jobId: "gh-council-118" }, { role: "agent" })).data.runCouncil, undefined);
-  assert.equal((await drawn({ jobId: "gh-council-118", startedBy: "person" })).data.runCouncil, undefined);
+  // Issue #1567: a run that waited in its sandbox started by something else, and is said so only where the council names it as the one that went on.
+  const waited = await drawn({ jobId: "gh-council-118", startedBy: undefined });
+  assert.deepEqual([waited.data.runCouncil?.id, /Let go on by/.test(panel(waited.html, "p-run"))], [council.id, true]);
+  const other = await drawWith("run", "id=gh-2f6a", { world: { ...read, councils: { ...read.councils, ofRun: async () => council } }, fleet: { runById: async () => ({ record: { kind: "github", target: "acme/api#118", project: "api", outcome: "completed", jobId: "gh-2f6a", endedAt: new Date(council.endedAt).toISOString() } }) } });
+  assert.deepEqual([other.data.runCouncil, /Let go on by/.test(panel(other.html, "p-run"))], [null, false], "its answer went back, and another run went on");
+  assert.equal((await drawn({ jobId: "local-1", kind: "local", startedBy: undefined })).data.runCouncil, undefined, "a folder's run asks nobody");
   // With no record yet it waits or works, and the page says it there, for whoever can still say no.
   for (const [role, want] of [["operator", council.id], ["viewer", council.id], ["agent", undefined]]) assert.equal((await loadPageData("run", { id: "gh-council-118" }, { now: () => NOW, fleet: { councils: read.councils, snapshot: async () => world.snapshot, runById: async () => ({ missing: true }) } }, { role })).runCouncil?.id, want, role);
   // Whether a reply on its issue arrives is read off the triggers file, a comment trigger that is off among them, and only for such a run.
@@ -558,8 +563,8 @@ test("a run a council let go on names that council, the run that goes on after i
   };
   const comment = { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix" } };
   assert.deepEqual([await replies(null), await replies([comment]), await replies([{ ...comment, off: true }]), await replies([{ ...comment, run: { ...comment.run, kind: "gitlab" } }]), await replies("{")], [null, "all", "all", "none", null]);
-  asked.splice(2);
-  assert.deepEqual(asked, ["gh-council-118", "gh-council-118"], "neither an agent's page nor a person's run asks for one");
+  asked.splice(3);
+  assert.deepEqual(asked, ["gh-council-118", "gh-council-118", "gh-council-118"], "neither an agent's page nor a folder's run asks for one");
 });
 
 test("the reader keeps a settled request seven days, ten of them, over the projects it is given, and reads no other", async () => {

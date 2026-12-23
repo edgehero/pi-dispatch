@@ -865,9 +865,20 @@ past the ones the console reads. A request that is being answered is not in it. 
 "4+" beside Tasks, "at least 4" elsewhere, and so it is while a machine runs an older release ([Fleet](#fleet-host-and-venue-detail) says
 which). Without the questions there is no number at all, and never a 0. The pages that update themselves keep it current.
 
+**The projects under Projects** are every project of your projects file, in the file's order, each with its open tasks: its
+tasks in every lane but Done, the number its own page counts. Each opens the project. A project with nothing open says 0;
+"5+" means that some lanes could not be read, so there may be more, and "?" that none could. Where the projects file itself
+could not be read, or does not load, one line says "Projects not known" and leads to Projects, which says why; no page breaks on it.
+A name too long for its row ends in an ellipsis, whole on hover.
+
+**The dot beside System** says how many problems the machines have ("3 problems"), the number Home's line says, and
+opens System. It is there on every page while there is one, and gone when there is none. Where something could not be read
+it is "3+ problems", or "Not known" where none was found. While a page is not live it hides the dot and the
+projects' numbers, as it does the number beside Tasks: a number last seen is not the number now.
+
 Above each page's head is a top line: where you are (the section, and the page when it is one of the section's
-others, or a run, a host or a resident named), a search that opens the runs page with your words ([Finding
-runs](#finding-runs)), the live pill on the pages that update themselves ([Live updates](#live-updates)), a
+others, or a run, a host or a resident named), a [search](#the-search) for tasks, projects and
+runs, the live pill on the pages that update themselves ([Live updates](#live-updates)), a
 "Read-only console" chip when `PI_CONSOLE_READ_ONLY=1` is set, and Ask pi. Under it is the page's head: its title, a
 line saying what needs you where the page has one, and on a page drawn once when it was drawn, with Reload. A
 read-only console also says so in a banner under every head ("This console is read-only"): every change is refused.
@@ -887,7 +898,8 @@ state changes, when the theme button appears or when the Tasks count changes.
   a signed-in name or role too long for the sidebar is cut the same way, the tooltip over it holding both ("ops,
   Operator").
 - On a phone (760 pixels or less) the sidebar is a row at the top with pi-dispatch and your avatar, which opens the
-  same menu, listing every section too, and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
+  same menu, listing every section too (the projects, the dot and the search in the top line are not drawn there: Projects and
+  System hold the first two, and Tasks has a search of its own), and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
   there is one, and System, which opens Runs. The top line keeps only the live pill.
 - Beside the sidebar a page has less room than the window: at 800 pixels about 520. Each page's layout follows the room
   it has, not the window: up to 988 pixels a page is laid out as it is on a phone (its cards and columns one to a row,
@@ -908,7 +920,7 @@ opens the page it pointed at.
 | Page | What it shows |
 |---|---|
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what ran and what is next, the run timeline as one row per project over the last 3 hours (`?window=1h` or `24h` for another); what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
-| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
+| `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?q=<words>` [searches them](#the-search), `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
@@ -1244,7 +1256,8 @@ results and a triggers file nobody could read; on a host's page the waiting jobs
 its own queue and the shared one, and the run records of a host with no row; the run history or its last 24 hours on Runs; a run's record, transcript, inbox or chat, and
 for a refused run its host's doctor results and the day's runs; the open shells or cleanup notices on Sandboxes, and
 its configuration where a file of it could not be read; the answer rules in Needs you where the triggers file could not
-be read, and a question's check that could not be made. A file that was read and does not load is said as that and
+be read, and a question's check that could not be made; on Tasks what its Needs you lane says was not read, on the board
+with no filter, which is where that line is. A file that was read and does not load is said as that and
 is not a read that failed. A page whose reads were cut short says Not live too. A viewer's page is judged by what a
 viewer is drawn: a read that only an operator's cards say (the search for a run's child runs, a refused run's host and
 queue) does not turn its pill. A list that is full is
@@ -1644,6 +1657,30 @@ is still here, or one click away:
 - the running jobs with their progress: the fleet page's Active jobs table ([Run progress](#run-progress)); the
   System page counts them in Running and the Timeline page draws each one.
 
+### The search
+
+The top line of every page has one field, **Search tasks, projects, runs** (issue #1449). It works without JavaScript, and it opens a page
+rather than a list of its own:
+
+| You type | It opens |
+|---|---|
+| A run's id, whole (`gh-2f6a...`) | That run |
+| A project's id or its name | That project |
+| A task: `acme/web#12`, `web#12`, or `12` or `#12` where one task has that number | That task |
+| Anything else | Tasks as a list, left to what your words find |
+
+A task's number is its issue's or its pull request's. A number that is a task's opens the task, also where a project or a run is named the
+same; one that several tasks have, or while some lanes could not be read, opens the list.
+
+**On Tasks** the same search stands before the filters, so it works on a phone too, and stays while you change them (`?q=`). It finds
+every task on the board, those that ended in the last 24 hours included, by number or by the words of its title, in any order and in any
+case. Under the filters a line leads to the projects whose id or name has your words and to [Runs](#finding-runs) with the same words, where Runs
+takes them. Words are at most 200 characters.
+
+A title is text a stranger may have written, so only an operator's search reads titles. A viewer finds a task by its number, a project by
+its id or name and a run by its id, and the page says that it searches numbers alone, whatever was typed. If the titles could not be read
+the page says that too, and searches the numbers.
+
 ### Tasks
 
 Tasks, at `/tasks`, is every task pi works on across the projects, by where it stands (issue #1357, the WorkBoard card).
@@ -1687,7 +1724,7 @@ as a failed job, and how many that makes in all, and leads to [Needs you](#needs
 its tasks.
 
 **List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
-**Everyone / pi / People** (a pull request a person opened) leave cards out. Every choice is in the address.
+**Everyone / pi / People** (a pull request a person opened) leave cards out, and the [search](#the-search) leaves the tasks it finds. Every choice is in the address.
 
 **A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
 **Open page**, which opens [its own page](#a-tasks-page); what happens now; for a task that needs you what it needs,
@@ -1827,6 +1864,11 @@ answer, and a box for your own words shows once you pick its row:
 - **A question asked without a conversation** ([questions](questions.md)): the same, each starting a new run of the flow
   that asked.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
+
+**The line under a question** says where the sandbox that asked is, on an automation that [lets it wait](questions.md#a-sandbox-that-waits)
+(`run.pauseHours`): Paused, Gave its turn, In line, Holds a lock, Asleep or Time is over, with how long pi keeps its place, and Working once it goes
+on. **Keep a day longer** and **Free it now** are beside it for as long as it waits; one that holds a lock can only be freed. A viewer reads the line and has no button. The preview of an answer says which of
+the two happens: the same run goes on where it stopped, or a new run starts. A question that never waited says why, where its automation asks for it.
 
 **Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
 it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
@@ -3261,9 +3303,8 @@ The `/dispatch` panel's live tail (`l`) reads the same transcript.
 ## Finding runs
 
 The runs page starts with its filters, a plain form that works without JavaScript. First the search, which finds a run
-by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`); the search in the top line
-opens the page with your words in it (letters, digits, spaces between words and `. _ : / # ! -`, which it says before
-sending anything else), and an address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
+by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`). It takes letters, digits, spaces between words and `. _ : / # ! -`. The [search in
+the top line](#the-search) opens a run by its whole id, and Tasks leads here with the same words. An address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
 the busiest first), a list for each field (outcome, forge, reason, flow, trigger, host, venue and model; the outcome and
 forge lists name every value, the others the values the last 24 hours' runs carry, and each keeps the one you chose),
 and the repository as text; Apply. With JavaScript the address Apply opens names only the filters you set
@@ -3398,6 +3439,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task, the board, Needs you, Home | Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-resume` costs money and says how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
@@ -4681,8 +4723,8 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
 `maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
-flow, model, caps, servers and tools in the one form, and under **Image, skills folder, locks** the job image, the skills
-folder, its locks and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
+flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks** the job image, the skills
+folder, how many hours its sandbox waits for an answer, its locks, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
@@ -4721,8 +4763,8 @@ Four parts keep forms of their own, after the one form, each with its own previe
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
-image, the skills folder, the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
+**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks** (`trigger-run-set`, a person's: the job
+image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
@@ -4771,6 +4813,9 @@ shows the change before it is saved.
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
   and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
+- **When it asks** says whether it may stop and ask a person, how many hours its sandbox then
+  [waits for the answer](questions.md#a-sandbox-that-waits) (1 to 24, empty for none), its locks, and which of them it gives back
+  while it waits. Hours without Stop and ask, and a lock given back that is not one of its locks, are refused. A schedule does not ask.
 - **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
   may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
   in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make

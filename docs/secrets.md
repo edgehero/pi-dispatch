@@ -504,6 +504,18 @@ still carry these names: they do not prove the job started or read a file. Keep 
 ([upgrade notes](upgrading.md#file-secrets-919)). File grants require triggers version 8 and job-data version 9.
 A worker detects a producer that dropped `run.secretFiles` as `trigger-skew` when it can read the authored trigger.
 
+### A sandbox that waits keeps its keys
+
+A run with `run.pauseHours` waits in its sandbox while its question is open ([questions](questions.md#a-sandbox-that-waits)). Its forge
+token, its model credential and every secret it was given stay in that container, in memory, for as long as it waits. That is
+**up to 24 hours by itself, and up to 48 hours in all** where a person presses Keep a day longer, counted from the first moment the run waited. The container is frozen, so nothing in it can use them. Whoever has root on that machine can read them,
+as from any running job. A key you revoke meanwhile is not taken out of it. A sandbox put to sleep has no container: its files and its conversation stay in the job
+folder on that machine, owner only, and what a command printed may be in that conversation. The folder goes when the run ends. The
+worker keeps the values in its own memory, as for any job it runs, and gives them to the container the run goes on in. The forge token is
+a new one then.
+
+The default is off, and an automation with a secret needs a person to set the field.
+
 ### Six things worth knowing before you wire one
 
 1. **Your exit code decides whether the job retries.** This is the same question this page asks of every
@@ -514,7 +526,7 @@ A worker detects a producer that dropped `run.secretFiles` as `trigger-skew` whe
    disk, and any command the agent ran that echoed a resolved value wrote it into that transcript, which is
    then prefilled into every later job on the same key. The file is refused at load if you write both. A flow that
    holds a secret can still ask a person: `run.awaitInput` without `run.resume` is fresh mode, which keeps no
-   transcript ([questions](questions.md)).
+   transcript after the run ends ([questions](questions.md)).
 3. **On a `local` (cron) trigger, `/workspace` is your own folder**, bind-mounted read-write with no clone.
    An agent handed a credential often persists it to make its next command simpler, and on a local job that
    `.env` lands in your real repository. Nothing scans for it. `pi-dispatch doctor` warns when a local

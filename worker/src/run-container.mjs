@@ -13,7 +13,7 @@ import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egre
 import { REATTACH_STEP_MS, detachStayed, grantOnAttach, grantText, grantsHoldAt, reattachProxy, removeGrantsOf } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource } from "./env-allowlist.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
-import { authenticExitLines, providerMessageOf } from "./run-history.mjs";
+import { answeredWait, authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
 import { extensionsNotHere, leavesOut, leftOutOf, rebuildLoaded } from "./loaded-record.mjs";
 import { withCanaryPath } from "./package-canary.mjs";
 import { parsePackageCanary } from "./package-canary-record.mjs";
@@ -28,6 +28,7 @@ import { keyFrame } from "./steer-framing.mjs";
 import { makeStderrTranscript } from "./stderr-transcript.mjs";
 import { ACTIVITY_POLL_MS, makeActivityBackstop, parseActivityCounters, readActivityFile } from "./job-limits.mjs";
 import { makeCredentialRefresher, makeCredentialsDir, removeCredentialsDir } from "./credential-refresh.mjs";
+import { makeAnswerDir, removeAnswerDir, writeAnswerFile } from "./question-pause-files.mjs";
 import { stageSecretFiles, removeSecretFiles, SECRET_FILES_SUBDIR, SECRET_FILES_DIR_SUFFIX } from "./secret-files.mjs";
 import { checkSecretFileSources } from "./secret-files-placement.mjs";
 import { AUTH_RENEWABLE_MIN_RUNWAY_MS } from "./auth-connections.mjs";
@@ -53,6 +54,8 @@ const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
  * the budget's sweep removes once the runtime answers (host-budget.mjs `sweep`).
  */
 export const RUN_CLIENT_KILL_MS = 10_000;
+/** The most of an unfinished stdout line that is held for a wait's signed line (issue #1567); the runner writes none near it. */
+const WAITING_LINE_MAX = 256 * 1024;
 
 /**
  * The bound on each runtime step of the teardown after a killed client (issue #1104): the job network's detach and
@@ -160,6 +163,8 @@ export function makeRunContainer({
 	// Issue #1104: how long after the abort the CLI child may stay before it is killed (`RUN_CLIENT_KILL_MS`), and the
 	// bound on each runtime step of the teardown after that kill. Seams so a test does not wait out the real bounds.
 	clientKillMs = RUN_CLIENT_KILL_MS,
+	// Issue #1567: how long a container whose thaw nobody confirmed has to say that it read its answer. It looks every quarter of a second.
+	answerReadMs = 5_000,
 	teardownStepMs = TEARDOWN_STEP_AFTER_KILL_MS,
 	// Issue #646: `({ runId, jobId, inboxDir, targetKey, ref, forge }) => relay`, the inbox relay's opener (inbox-relay.mjs
 	// `makeInboxRelay`, bound in start.mjs to the worker's Valkey client and host name). Null arms no job: a steer job is
@@ -281,7 +286,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -406,8 +411,26 @@ export function makeRunContainer({
 				if (credentialsDir === null) log("credential_refresh_unavailable", { container: name, reason: "no-folder" });
 			}
 		}
+		// Issue #1567: whether a question of this attempt may wait paused, and the read-only folder its answer comes in. `pausing` is
+		// `{ expiring, onWaiting(line, box), skipped(reason) }`, off the call bag like `recover`: the processor offers it only to a job
+		// that may wait. Each part it needs that is missing here is said, and the question then ends the run as it always did. A
+		// credential nothing renews is one of them: it would run out during the wait.
+		let answerDir = null;
+		if (pausing !== null) {
+			const missing = layout !== "mounts" || typeof pause !== "function" || typeof unpause !== "function" ? "venue" : exitKey === null || transcriptDir === null ? "image" : pausing.expiring === true && credentialsDir === null ? "credential" : null;
+			answerDir = missing === null ? makeAnswerDir(prepared.jobDir) : null;
+			if (answerDir === null) {
+				log("question_pause_unavailable", { container: name, reason: missing ?? "no-folder" });
+				pausing.skipped?.(missing ?? "no-folder");
+			}
+		}
+		if (waking !== null && answerDir === null) {
+			removeCredentialsDir(credentialsDir);
+			throw new InfraRetry("the answer could not be handed over", { reason: "container-never-started" });
+		}
 		const removeCredentials = () => {
 			removeCredentialsDir(credentialsDir);
+			removeAnswerDir(answerDir);
 			if (secretFilesDir !== null) removeFiles(secretFilesDir, { log });
 		};
 		if (renewableAuth.length > 0 && (credentialsDir === null || typeof credentialRefresh?.extend !== "function" || typeof requestStop !== "function")) {
@@ -655,6 +678,8 @@ export function makeRunContainer({
 			// asked for nothing and the job keeps the wall clock, so a counter no one reads is never written.
 			idleMs: activityChannel !== null ? activityWatch.idleMs : null,
 			credentialRefresh: credentialsDir !== null,
+			questionPause: answerDir !== null,
+			waking: waking !== null,
 			stallMs: activityChannel !== null && Number.isSafeInteger(activityWatch.stallMs) && activityWatch.stallMs > 0 ? activityWatch.stallMs : null,
 			timeLimitMs: timeLeftMs !== null ? timeLimit.limitMs : null,
 			timeLeftMs,
@@ -684,7 +709,7 @@ export function makeRunContainer({
 		// The redactors and checkpoint scanner keep ALL credentials this attempt has held. A renewal changes
 		// what later tools use, while earlier output can still contain the old token. Register a replacement
 		// before publishing its drop; pattern matching alone cannot recognize an opaque OAuth bearer.
-		const retainedSecrets = Array.isArray(checkpoint?.secretValues) ? checkpoint.secretValues : [];
+		const retainedSecrets = Array.isArray(checkpoint?.secretValues) ? checkpoint.secretValues : waking !== null && Array.isArray(prepared.credentialSecretValues) ? [...prepared.credentialSecretValues] : []; // issue #1567: and what it held before it slept
 		for (const value of secretValuesOf(Object.fromEntries(Object.entries(env).filter(([name]) => !fileNames.includes(name))), [token, exitKey, ...secretFileRedactionValues(secretFiles)], { workerSet: egressEnv({ proxy: egressProxy, armed: egress }) })) {
 			if (!retainedSecrets.includes(value)) retainedSecrets.push(value);
 		}
@@ -751,6 +776,7 @@ export function makeRunContainer({
 			steerInboxDir: steerArmed && !stdinSteered ? inboxDir : undefined,
 			// Issue #888, part 3: the renewed credentials' folder, read-only at /run/pi-dispatch/credentials; undefined when not armed.
 			credentialsDir: credentialsDir ?? undefined,
+			answerDir: answerDir ?? undefined, // issue #1567: read-only at /run/pi-dispatch/answer; undefined when it may not wait
 			...(secretFilesDir !== null ? { secretFilesDir: join(secretFilesDir, SECRET_FILES_SUBDIR), secretFileNames: fileNames } : {}),
 			globalPiDir, // undefined/null -> docker-run's guard skips the /opt/pi-global mount
 			name,
@@ -870,6 +896,17 @@ export function makeRunContainer({
 				// best effort: the reaper deletes what this left, by the job's label
 			}
 		};
+		if (waking !== null) {
+			try {
+				writeAnswerFile(answerDir, waking);
+			} catch (cause) {
+				removeInbox();
+				removeCredentials();
+				dropGrant();
+				if (network) await removeJobNetwork(spawnFn, { network, proxy: egressProxy, bin });
+				throw new InfraRetry("container-never-started", { cause, reason: "container-never-started" });
+			}
+		}
 		if (typeof stageRun === "function") {
 			staged = true;
 			try {
@@ -954,7 +991,7 @@ export function makeRunContainer({
 				// `run.recover` before spend). The steer acks ride it as they ride a tailed file (issue #686): the records are
 				// the session's lines, so a delivered message's `custom_message` reaches the ack consumer the same way.
 				const source = stdioArmed ? { source: "stdio", file: null } : { file: join(transcriptDir, LIVE_FILE_NAME) };
-				live = openLiveTranscript({ ...source, jobId, redact, job, ...(skillSteps !== null ? { skillSteps, carrySteps: recovering === true } : {}), ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
+				live = openLiveTranscript({ ...source, jobId, redact, job, ...(skillSteps !== null ? { skillSteps, carrySteps: recovering === true || waking !== null } : {}), ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
 			} catch {
 				live = null;
 			}
@@ -1044,8 +1081,11 @@ export function makeRunContainer({
 		// through the processor's own abort (`requestStop`), the path every worker-initiated stop takes.
 		let backstop = null;
 		let backstopTimer = null;
-		const armActivity = () => {
-			if (activityChannel === null || backstop !== null) return;
+		const stopBackstop = () => {
+			if (backstopTimer !== null) activityTimers.clearInterval(backstopTimer);
+			backstopTimer = null;
+		};
+		const startBackstop = () => {
 			backstop = makeActivityBackstop({
 				idleMs: activityWatch.idleMs,
 				stallMs: Number.isSafeInteger(activityWatch.stallMs) ? activityWatch.stallMs : null,
@@ -1062,6 +1102,10 @@ export function makeRunContainer({
 				backstop.check();
 			}, activityPollMs);
 			backstopTimer?.unref?.();
+		};
+		const armActivity = () => {
+			if (activityChannel === null || backstop !== null) return;
+			startBackstop();
 			// The wall clock this job carried until now is handed over to the watch (index.mjs clears it), unless the job keeps
 			// it: a credential that expires while it runs and that nothing renews (`keepWallClock`) still bounds it, and the
 			// record says which.
@@ -1101,8 +1145,7 @@ export function makeRunContainer({
 		// the result this function resolves stays exactly what it always was. Only for an attempt the watch was wanted for.
 		let activityNoted = false;
 		const disarmActivity = () => {
-			if (backstopTimer !== null) activityTimers.clearInterval(backstopTimer);
-			backstopTimer = null;
+			stopBackstop();
 			refresher?.stop();
 			removeCredentials();
 			if (activityNoted || !activityWanted) return;
@@ -1111,6 +1154,64 @@ export function makeRunContainer({
 				noteActivity?.(backstop !== null ? { channel: activityChannel, lastStepAt: new Date(backstop.state.lastStepAt).toISOString(), lastActivityAt: new Date(backstop.state.lastActivityAt).toISOString() } : { channel: null, unavailable: activityUnavailable });
 			} catch {}
 		};
+		// Issue #1567: what the wait does to this container (question-pause.mjs decides when). `closing` is the signed line it is closed on:
+		// the container is then killed, and this attempt answers as the run that line describes, one that ended on its question.
+		let closing = null;
+		// The line a container waits on, from its freeze until it says that it read its answer: one that ends before that ended the same way, its question open.
+		let frozenOn = null;
+		const readWaits = new Set();
+		const answerRead = async (wait) => {
+			for (const end = Date.now() + answerReadMs; !readWaits.has(wait) && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 100));
+			return readWaits.has(wait);
+		};
+		const boxOf = (line) => ({
+			// Everything that counts a silent container's time stops first, and a checkpoint in flight ends, since its own freeze
+			// would be undone by this one's thaw or undo it.
+			async freeze() {
+				stopBackstop();
+				refresher?.suspend();
+				try {
+					await ckpt?.pending?.();
+				} catch {}
+				const froze = await pause(name);
+				if (froze?.ok !== true) {
+					// A runtime that will not (rootless Podman under cgroup v1): the run ends on its question as ever, and the page says why.
+					log("question_pause_failed", { container: name, reason: froze?.reason ?? "unknown" });
+					pausing.skipped?.("venue");
+				}
+				if (froze?.ok === true) frozenOn = line;
+				return froze?.ok === true;
+			},
+			// Its fresh credentials and then the answer are in place before anything in it runs again.
+			async thaw({ waitedMs, text, settled, last = async () => true }) {
+				if (refresher !== null && !(await refresher.resume())) return "credential";
+				try {
+					writeAnswerFile(answerDir, { wait: line.wait, waitedMs, text, settled });
+				} catch (error) {
+					log("question_answer_unwritten", { container: name, code: typeof error?.code === "string" ? error.code : "error" });
+					return "answer-unwritten";
+				}
+				if (!(await last())) return "failed";
+				let thawed = await unpause(name);
+				if (thawed?.ok !== true) thawed = await unpause(name);
+				// Neither try may have been told of a thaw that took: a second one of a container that runs fails too. The container says it itself, by the
+				// line that it read its answer, which is there well inside this bound.
+				if (thawed?.ok !== true && !(await answerRead(line.wait))) {
+					log("question_thaw_failed", { container: name, reason: thawed?.reason ?? "unknown" });
+					return "thaw-failed";
+				}
+				if (backstop !== null) startBackstop();
+				return null;
+			},
+			// SIGKILL, never a stop: a stop's SIGTERM would wait in the frozen container and be the first thing a thaw runs.
+			async kill({ asleep = false } = {}) {
+				closing = { ...line, asleep };
+				const killed = await dockerStep(spawnFn, ["kill", name], checkpointStopTimeoutMs, bin);
+				const gone = killed.code === 0 || (await dockerStep(spawnFn, ["rm", "-f", name], checkpointStopTimeoutMs, bin)).code === 0;
+				// A runtime that answers neither leaves this attempt's client waiting for good, as an abort's own bound says (issue #1104).
+				if (!gone) armClientKill();
+			},
+		});
 		// Issue #1104: the evidence that this attempt's container ran, for a result whose CLI child had to be killed
 		// (`started` in the close handler): any stdout byte (nothing but the container's own output reaches the CLI's
 		// stdout), any record that verified under this attempt's key, or any activity reading. Set by the listeners below.
@@ -1175,6 +1276,7 @@ export function makeRunContainer({
 		// Issue #1104: whether this attempt's CLI child had to be killed after the abort (`RUN_CLIENT_KILL_MS`). Read by the
 		// close handler for the result and by the `finally` below, whose runtime steps are then bounded.
 		let clientKilled = false;
+		let armClientKill = () => {};
 		const run = new Promise((resolve, reject) => {
 			const timed = args.includes(`--cidfile=${cidFile}`);
 			const startClock = createdCheck.now ?? (() => Date.now());
@@ -1193,7 +1295,7 @@ export function makeRunContainer({
 			// Cleared at the child's `close` or `error`, so a child that ended in time is never signalled.
 			let childEnded = false;
 			let killTimer = null;
-			const armClientKill = () => {
+			armClientKill = () => {
 				if (childEnded || killTimer !== null) return;
 				killTimer = setTimeout(() => {
 					killTimer = null;
@@ -1267,6 +1369,36 @@ export function makeRunContainer({
 			child.stdout?.on("data", (chunk) => {
 				if (chunk?.length > 0) sawOutput = true;
 			});
+			// Issue #1567: the signed line a wait begins with, and the one that says its answer was read, each handed over once per wait, whole lines only and off a bounded buffer. What does
+			// not carry this attempt's signature is a tool's own output and hands over nothing.
+			if (answerDir !== null) {
+				let held = "";
+				const heard = new Set();
+				child.stdout?.on("data", (chunk) => {
+					held += String(chunk);
+					const cut = held.lastIndexOf("\n");
+					if (cut === -1) {
+						if (held.length > WAITING_LINE_MAX) held = "";
+						return;
+					}
+					const lines = held.slice(0, cut);
+					held = held.slice(cut + 1);
+					for (const text of lines.split("\n")) {
+						const read = text.includes('{"event":"answered"') ? answeredWait(text, exitKey) : null;
+						if (read !== null && !readWaits.has(read)) {
+							readWaits.add(read);
+							if (frozenOn?.wait === read) frozenOn = null;
+							log("question_answer_read", { container: name });
+							pausing.onAnswered?.(read);
+						}
+						const line = text.includes('{"event":"waiting"') ? waitingLine(text, exitKey) : null;
+						if (line === null || heard.has(line.wait)) continue;
+						heard.add(line.wait);
+						log("question_waiting", { container: name });
+						pausing.onWaiting(line, boxOf(line));
+					}
+				});
+			}
 			// Review round 1, M1: a stdin-steered attempt's pipe is ended as soon as the runner's exit line is out, so a CLI
 			// that waited for EOF before it exits could never wait on the relay (OpenShell 0.1.4 does not wait, measured on
 			// the real gateway; this is the defence, and the close at the relay's stop stays). A line that VERIFIES under the
@@ -1347,8 +1479,11 @@ export function makeRunContainer({
 				sink.close().catch(() => {}); // best-effort teardown; a rejecting close cannot leak an unhandled rejection
 				reject(new InfraRetry("container-never-started", { cause: err, reason: "container-never-started" }));
 			});
-			child.on("close", async (code) => {
-				const aborted = signal?.aborted === true; // capture BEFORE the await
+			child.on("close", async (exitCode) => {
+				// Issue #1567: closed while it waited, so the kill's own exit says nothing: the run ended on its question.
+				if (closing === null) closing = frozenOn;
+				const code = closing !== null ? 0 : exitCode;
+				const aborted = closing === null && signal?.aborted === true; // capture BEFORE the await
 				disarmClientKill();
 				containerUp();
 				disarmActivity();
@@ -1461,12 +1596,13 @@ export function makeRunContainer({
 				let lineLoaded = null;
 				// Issue #1409: the thinking level the session started at (parseExitThinkingLevel), a closed word, or null.
 				let ranThinking = null;
+				let pauseSkipped = null;
 				try {
 					// `context = null` is a DEFAULT rather than a plain destructure: an injected sink that
 					// predates the field returns no such key, and `undefined` would then reach the record's
 					// shape where every other absence is spelled `null`.
 					// `exitReason` defaults the same way, for the same reason.
-					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, waitDigest = null, thinkingLevel: ranThinking = null } = await sink.close());
+					({ canaryLoad = null, loaded: lineLoaded = null, turns, tokens, session, usage, context = null, exitReason = null, exitLineCode = null, exitWhy = null, exitCostRefusal = null, modelRoles = null, providerFailure = null, providerMessage = null, toolsStarted = null, replaySafe = null, exitAuth: exitAuthResult = null, resources = null, exitOomKilled = false, recovery = null, steer: steerCounts = null, approval = null, answerDraftDigest = null, questionRefDigest = null, councilDigest = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, waitDigest = null, thinkingLevel: ranThinking = null, pauseSkipped = null } = await sink.close().then((read) => closing?.facts ?? read));
 				} catch {
 					turns = null;
 					tokens = null;
@@ -1585,7 +1721,7 @@ export function makeRunContainer({
 				// resolves the object it always did, and the processor's image-only value stands.
 				const loadedShown = lineLoaded !== null || leavesOut(loadedKnown.leftOut) ? { loaded: rebuildLoaded(lineLoaded, loadedKnown) } : {};
 				// Issue #1409: the level the session ran at, only when the line said one, so every other run resolves the object it always did.
-				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}) };
+				const liveShown = { ...(liveSkipped !== null ? { liveSkipped } : {}), ...(canaryLoad !== null ? { canaryLoad } : {}), ...loadedShown, ...(ranThinking !== null ? { thinkingLevel: ranThinking } : {}), ...(pauseSkipped !== null ? { pauseSkipped } : {}), ...(closing !== null ? { asleep: closing.asleep === true } : {}) };
 				resolve(aborted ? { code: code ?? 137, aborted: true, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered, ...killed } : { code: code ?? 1, aborted: false, turns, tokens, session, usage, context, exitReason, exitLineCode, ...(approval ? { approval } : {}), ...asked, ...approved, ...lined, ...waited, ...why, ...used, ...auth, ...ranProgress, ...ranSteps, ...roadmapMovesResult, ...recovered, ...steered, ...liveShown, ...checkpointResult, ...stoppedForCheckpoint, ...lingered });
 			});
 		});

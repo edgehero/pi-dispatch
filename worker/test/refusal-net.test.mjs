@@ -53,6 +53,7 @@ test("only a returned refusal before spend, with nothing posted, on a forge item
 	assert.notEqual(refusalNetText(ok), null);
 	for (const [label, args] of [
 		["a paid stop", { ...ok, result: refused("cost-cap", { budgetReserved: true }) }],
+		["one whose item heard why from the question itself", { ...ok, result: refused("question-superseded", { itemTold: true }) }],
 		["a reservation it cannot judge", { ...ok, result: refused("settings-overlay-invalid", { budgetReserved: null }) }],
 		["no reservation field", { ...ok, result: { outcome: "policy", reason: "settings-overlay-invalid" } }],
 		["a completion", { ...ok, result: { outcome: "completed", reason: null, budgetReserved: true } }],

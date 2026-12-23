@@ -620,3 +620,28 @@ test("issue #1462: a resident's To do is ticked, held and reported by an operato
 	assert.equal(delivered.record.state, "claimed");
 	assert.deepEqual(publicQuestion(delivered.record).answer, { at: AT + 1000, actorKind: "operator", outcome: "done", deliveredAt: AT + 3000 });
 });
+
+test("issue #1567: of the paused run that asked and the run queued for the answer one takes it, at that ask alone; a sandbox that did not go on gives it back to the queued one, once", { skip }, async () => {
+	const { store, clock, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	const { id } = record;
+	const wake = (over = {}) => store.wake({ id, generation: 1, runId: "run-1", ...over });
+	assert.deepEqual(await wake(), { refused: "question-not-answered" });
+	const answer = () => store.answer({ id, generation: 1, decisionId: "job-1", actor: { kind: "forge", id: "h1" }, decision: "approved", text: "", continuation: "cont-1" });
+	await answer();
+	assert.deepEqual(await wake({ runId: "run-2" }), { refused: "question-stale" }, "another run's sandbox takes nobody's answer");
+	assert.deepEqual(await wake({ generation: 2 }), { refused: "question-stale" });
+	clock.set(AT + 1000);
+	const both = await Promise.all([wake(), store.claim({ id, generation: 1, jobId: "cont-1" })]);
+	assert.equal(both.filter((got) => got.ok).length, 1, "one of the two");
+	assert.equal(both[0].ok, true);
+	assert.deepEqual([both[0].record.state, both[0].record.answer.continuation, both[0].record.answer.startedAt], ["claimed", "run-1", AT + 1000]);
+	assert.deepEqual(await wake(), { refused: "question-closed" }, "an answer is taken once");
+	assert.deepEqual(await wake({ undo: AT + 999, continuation: "cont-1" }), { refused: "question-closed" }, "only the wake that wrote it takes it back");
+	const back = await wake({ undo: AT + 1000, continuation: "cont-1" });
+	assert.deepEqual([back.record.state, back.record.answer.continuation, back.record.answer.startedAt, back.record.answer.decision], ["answered", "cont-1", undefined, "approved"]);
+	assert.deepEqual(await wake({ undo: AT + 1000, continuation: "cont-1" }), { refused: "question-closed" });
+	assert.equal((await store.claim({ id, generation: 1, jobId: "cont-1" })).record.state, "claimed");
+	assert.deepEqual(await wake(), { refused: "question-closed" }, "and the sandbox comes too late for the queued run's");
+	for (const bad of [{ generation: "1" }, { runId: "no spaces" }, { undo: 5 }, { undo: "x", continuation: "cont-1" }]) assert.deepEqual(await wake(bad), { refused: "job-invalid" });
+});

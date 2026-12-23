@@ -571,6 +571,12 @@ export const IDLE_WATCH_CAPABILITY = "idleWatch";
  * gate: a job holding an expiring credential on an image without it keeps the 30-minute wall clock (`limits.why`).
  */
 export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
+/**
+ * The capability an image declares when its runner can wait inside `await_human_input` for an answer the worker drops into a read-only
+ * folder, and go on from a conversation that slept in such a call (issue #1567, image/runner/src/question-wait.mjs). NOT a gate: a
+ * question on an image without it ends its run as it always did, and the page says why.
+ */
+export const QUESTION_PAUSE_CAPABILITY = "questionPause";
 /** The runner accepts renewable subscription leases with a one-minute expiry floor (#895). */
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 

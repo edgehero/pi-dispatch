@@ -58,6 +58,7 @@ import { COUNCIL_SET_DRAW } from "./council-set-goldens.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
 import { CHANGE_DRAW, CHANGE_PLAN, TAKE_BACK_PLAN } from "./protected-change-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
+import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { CHAIN_DRAW } from "./chain-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
@@ -1929,6 +1930,11 @@ const DRAW = {
   ...CHANGE_DRAW,
   "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["div", "Approve and apply"] }),
   "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
+  ...PAUSE_DRAW,
+  "task-pause-keep-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { questionPause: { read: async () => ({ pause: paused() }) } }).preview("question-keep", { questionId: PAUSE_Q, generation: 1 });
+    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wt-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
+  },
   ...FINISH_DRAW,
   ...END_DRAW,
   ...CHAIN_DRAW,

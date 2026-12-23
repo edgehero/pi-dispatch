@@ -255,7 +255,7 @@ const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("question-runtime tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the lifecycle needs real Valkey";
 let redis;
-async function world({ policy = () => ({ ok: true }), readItem = null, residentPolicy = undefined } = {}) {
+async function world({ policy = () => ({ ok: true }), readItem = null, residentPolicy = undefined, pauses = null } = {}) {
 	if (!redis) {
 		const { makeRedisClient } = await import("../src/connection.mjs");
 		const liveUrl = new URL(url);
@@ -276,6 +276,7 @@ async function world({ policy = () => ({ ok: true }), readItem = null, residentP
 		store, now: clock.now, host: "host-1",
 		checkPolicy: (ref) => (checked.push(ref), policy(ref)),
 		...(residentPolicy ? { checkResidentPolicy: residentPolicy } : {}),
+		...(pauses ? { pauses } : {}),
 		enqueueContinuation: async (record, fields) => { enqueued.push({ jobId: questionContinuationJobId(record), fields }); return { jobId: questionContinuationJobId(record) }; },
 		readItem,
 		comment: async (job, text) => comments.push([job, text]),
@@ -614,4 +615,68 @@ test("issue #1166: the sweep never queues a continuation or reads a forge for a 
 	assert.equal(changed.withdrawn, 2, JSON.stringify(changed));
 	for (const id of [open, answered]) assert.deepEqual((await w.store.read(id)).record.closed.cause, "policy");
 	assert.deepEqual([reads, w.enqueued, w.comments], [[], [], []], "no item to read or comment on");
+});
+
+test("issue #1567: a run that waits in resume mode asks as in fresh mode, so a reply without a conversation finds it, and its queued run stays away while the sandbox may take the answer", { skip }, async () => {
+	let standing = "live";
+	const asked = [];
+	const w = await world({ pauses: { standing: async (...args) => (asked.push(args), standing) } });
+	const free = { ask: { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, withdraw: [] };
+	const opened = await w.runtime.afterRun({ job: asker(w.repo, { resume: true }), runId: "run-1", startedAt: AT - 1, handoff: free, parked: true, verified: true, waits: true });
+	const { record } = await w.store.read(opened.question.id);
+	assert.deepEqual([record.mode, record.asker?.unsaved], ["fresh", undefined], "its conversation is kept, so the page says no such thing");
+	const say = reply(w.repo, "@pi go left");
+	assert.equal(await w.runtime.answersPaused(say, { queuedAt: AT + 1 }), true);
+	assert.equal(await w.runtime.answersPaused(reply(w.repo, "@pi go left"), { queuedAt: AT - 1 }), false, "written before the question");
+	standing = null;
+	assert.equal(await w.runtime.answersPaused(say, { queuedAt: AT + 1 }), false, "nothing waits, so the reply meets the gates of its run");
+	assert.equal((await w.store.read(record.id)).record.state, "open", "asked, and nothing bound");
+	await w.runtime.before(say, { queuedAt: AT + 1 });
+	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
+	for (const [now, expected] of [["live", { busy: true }], ["unread", { error: "question-state-unavailable" }]]) {
+		standing = now;
+		assert.deepEqual(await w.runtime.before(cont, {}), expected, now);
+	}
+	assert.equal((await w.store.read(record.id)).record.state, "answered");
+	standing = "woken";
+	assert.equal((await w.runtime.before(cont, {})).woken, true);
+	assert.deepEqual(asked.at(-1), [record.id, 1]);
+	standing = null;
+	// Issue #1567: the worker died after the paused run took the answer and before it went on. Nobody else gives it back while that host is down.
+	const taken = (await w.store.read(record.id)).record;
+	assert.notEqual(await w.runtime.wake({ record: taken, runId: "run-1" }), null);
+	for (const [now, expected] of [["live", { busy: true }], ["woken", true]]) {
+		standing = now;
+		assert.deepEqual(now === "live" ? await w.runtime.before(cont, {}) : (await w.runtime.before(cont, {})).woken, expected, "while it may go on, or did, the answer stays its own");
+	}
+	assert.equal((await w.store.read(record.id)).record.answer.continuation, "run-1");
+	standing = null;
+	assert.deepEqual(await w.runtime.before(cont, {}), { busy: true }, "given back, and asked again in a moment");
+	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed", "with no sandbox it is today's run");
+	assert.equal((await w.runtime.before({ ...cont, id: "gh-other" }, {})).refused, "question-superseded", "a run the answer never named has no part in it");
+});
+
+test("issue #1567: a run may wake under its own automation as it was, alone; an unread file is waited for; and a wake that is taken back leaves the answer to the queued run", { skip }, async () => {
+	const entry = { on: { type: "label", any: ["x"] }, run: { kind: "github", flow: "review", provider: "anthropic", model: "m", awaitInput: true } };
+	let policy = { ok: true, entry, index: 0 };
+	const w = await world({ policy: () => policy });
+	const opened = await w.runtime.afterRun({ job: asker(w.repo, { trigger: { deliveryId: "pr-1", sender: { id: 7 }, matched: { index: 0, type: "label", label: "x" } } }), runId: "run-1", startedAt: AT - 1, handoff: handoff(), parked: true, verified: true, waits: true });
+	const { record } = await w.store.read(opened.question.id);
+	assert.deepEqual(await w.runtime.mayWake(record), { ok: true });
+	for (const [next, expected] of [[{ ok: true, entry: { ...entry, run: { ...entry.run, maxTurns: 6 } } }, { why: "changed" }], [{ refused: "question-policy-changed" }, { why: "changed" }], [{ ok: true }, { why: "changed" }], [{ newer: true }, { wait: true }], [{ unavailable: true }, { wait: true }]]) {
+		policy = next;
+		assert.deepEqual(await w.runtime.mayWake(record), expected, JSON.stringify(next));
+	}
+	policy = { ok: true, entry, index: 0 };
+	assert.deepEqual(await w.runtime.mayWake({ ...record, asker: {} }), { why: "changed" });
+	const bound = await w.runtime.before(reply(w.repo, "@pi /approve"), { queuedAt: AT + 1 });
+	const answered = bound.answered.record;
+	const { goes, undo } = await w.runtime.wake({ record: answered, runId: "run-1" });
+	assert.equal(await w.runtime.wake({ record: answered, runId: "run-1" }), null);
+	assert.deepEqual(w.runtime.told(answered).question.decision, "approved");
+	assert.equal(await undo(), true);
+	assert.equal(await undo(), true, "gone already, so there is nothing left to give back");
+	assert.equal(await goes("bull:q:run-1"), false, "and nothing may run with it now");
+	const cont = { ...w.enqueued[0].fields, id: w.enqueued[0].jobId };
+	assert.equal((await w.runtime.before(cont, {})).continuation.record.state, "claimed");
 });

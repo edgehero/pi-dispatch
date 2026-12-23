@@ -1,0 +1,103 @@
+/**
+ * The line under a question (issue #1567, `DES-QUESTION-PAUSE`, the WorkQuestions card's `p-wq-pause`): where the sandbox that asked is
+ * while its question waits, for how long pi keeps its place, and what an answer does. The worker that holds the sandbox says it
+ * (`question-pause-store.mjs`), in closed words and times, so every role reads the same line; Keep a day longer and Free it now are an
+ * operator's. A question no worker says anything of has none: its run ended, as every run did before.
+ */
+import { PAUSE_ASKS_MAX, PAUSE_TOTAL_MAX_MS, SHARED_LOCK_WAIT_MS } from "@edgehero/pi-dispatch/question-pause";
+import { html } from "./html.mjs";
+import * as ui from "./kit.mjs";
+import { ageText, plural } from "./panels/common.mjs";
+
+/** The line's fixed words, for the ledger and the tests. */
+export const PAUSE_WORDS = Object.freeze({
+  keep: "Keep a day longer",
+  free: "Free it now",
+  paused: "Its sandbox is paused: no CPU, no job slot, no model cost.",
+  turn: "Another job has its turn, so that one goes first. pi wakes when it is its turn again.",
+  fleet: "Every job is held: somebody paused pi-dispatch. pi wakes when it is resumed.",
+  restart: "Its worker is about to restart, which closes the sandbox. The answer then starts a new run.",
+  asleep: "Another job needed the memory, so the sandbox sleeps on disk. pi wakes with the same files and conversation.",
+  keys: "A paused container runs nothing, so nothing can use the keys in it. They do stay there while it waits.",
+});
+
+/** Why a sandbox closed, or why a question's run never waited in one, by the worker's own word for it. */
+export const PAUSE_WHY_WORDS = Object.freeze({
+  time: "",
+  freed: "A person freed it.",
+  stopped: "Its worker stopped or restarted, which closes every paused sandbox.",
+  memory: "A job needed the memory it held.",
+  disk: "The disk of its machine is all but full.",
+  changed: "Its automation was changed, turned off or taken away while it waited.",
+  asks: `pi answered ${PAUSE_ASKS_MAX} questions back in it, the most one sandbox takes.`,
+  budget: "What it needed to go on is over a budget now, or it has no limit a council may let it go on under.",
+  credential: "Its sign-in could not be renewed.",
+  settings: "The budgets it started under were changed while it waited.",
+  failed: "It could not go on.",
+  ended: "Its container ended by itself.",
+  venue: "Its place to run cannot pause a sandbox.",
+  image: "Its job image is from before pi-dispatch could pause one.",
+  host: "Its worker counts no memory for its jobs, so it could not be sure of room to go on in.",
+  copy: "Its place to run copies files in and out, so an answer could not reach it.",
+  "other-calls": "pi asked while it did something else, so it could not wait there.",
+  "calls-in-flight": "pi asked while a model still answered, so it could not wait there.",
+  unmetered: "What it had used could not be counted, so it could not wait there.",
+  "file-unwritten": "The question could not be handed over from inside its sandbox.",
+  "answer-unwritten": "The answer could not be handed to it.",
+  "no-folder": "There was no folder to hand it an answer in.",
+});
+
+/** The wait under request `p` as a page's data holds it (`questionPauses`), null for none: a question asked again is another wait, and the one before says nothing of it. */
+export function pauseAt(p, view) {
+  const pause = view.data?.questionPauses?.byQuestion?.[p.question?.id] ?? null;
+  return pause === null || (Number.isSafeInteger(p.question?.generation) && pause.generation !== p.question.generation) ? null : pause;
+}
+
+/** Whether the sandbox that asked `p` still waits, so that its answer goes to it. */
+export const waitsPaused = (p, view) => pauseAt(p, view)?.live === true;
+
+/** What is left of a wait, as the card says it: "12 minutes", "19h", "23h 34m". */
+const leftText = (ms) => (ms < 60_000 ? "less than a minute" : ms < 3_600_000 ? plural(Math.floor(ms / 60_000), "minute") : ageText(ms).replace(/ 0[mh]$/, ""));
+
+const line = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><li><span class="wq-pill tone-${tone}">${tag}</span><span><b>${title}</b><small>${text}</small></span>${act}</li></ul>`;
+
+/**
+ * The line for `pause` (`pauseViewOf`'s) of question `id`: null for none, and for one that says nothing new. `several` whether more than
+ * one question was asked, `you` whether the reader may answer (else it speaks of whoever does), `acts` whether its buttons are drawn,
+ * `working` that the run that waited is running, the one place where what became of an answered wait is said, `answered` that an
+ * answer is in line for it already, and `held` that pi-dispatch is paused, so that no worker takes that answer before it is resumed.
+ */
+export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false } = {}) {
+  if (pause === null || pause === undefined) return null;
+  const s = several ? "s" : "";
+  const answer = you ? "Your answer" : "An answer";
+  const place = `pi keeps its place for ${Number.isSafeInteger(pause.until) ? leftText(pause.until - now) : "a while"}`;
+  // Nothing moves its time any more. (One that holds something shared says its own.)
+  const last = pause.keep === true || pause.state === "lock" ? "" : ` That is ${PAUSE_TOTAL_MAX_MS / 3_600_000} hours in all, the longest a sandbox may wait. After that ${you ? "your" : "an"} answer starts a new run.`;
+  const act = (action, label) => ui.actForm({ action, hidden: [["questionId", id], ["generation", pause.generation, "int"]], label, kind: ["sm"] });
+  const both = acts && id !== null ? html`<span data-slot-here>${pause.keep === true ? act("question-keep", PAUSE_WORDS.keep) : null}${act("question-free", PAUSE_WORDS.free)}</span>` : null;
+  if (working || (answered && pause.state === "waking")) {
+    if (pause.state !== "waking" && pause.state !== "woken") return null;
+    const moved = Number.isSafeInteger(pause.moved) && pause.moved > 0 ? `The default branch got ${plural(pause.moved, "commit")} while it waited. pi reads ${pause.moved === 1 ? "that" : "those"} first.` : "In the same conversation, from where it stopped.";
+    return line("Working", "running", `pi goes on with ${you ? "your answer" : "the answer"}${s}`, moved);
+  }
+  // Sent, and its worker has not looked yet: what it does next is said where the answer stands.
+  if (answered && pause.state === "paused" && !held) return null;
+  // It waits for no other job: nothing starts while the fleet is paused, and nothing goes on in a worker about to restart.
+  const hold = pause.state === "paused" ? (answered && held ? "fleet" : null) : pause.state === "turn" ? pause.hold : null;
+  if (hold === "fleet" || hold === "restart") return line("In line", "parked", place, `${PAUSE_WORDS[hold]}${last}`, both);
+  if (pause.state === "paused") return line("Paused", "parked", place, `${PAUSE_WORDS.paused} It wakes when ${you ? "you send" : "it is answered"}.${last}`, both);
+  if (pause.state === "turn") return line("Gave its turn", "parked", place, `${PAUSE_WORDS.turn}${last}`, both);
+  if (pause.state === "asleep") return line("Asleep", "idle", place, `${PAUSE_WORDS.asleep}${last}`, both);
+  if (pause.state === "lock") {
+    const { name = "something shared", waiting = 0 } = pause.lock ?? {};
+    const queue = waiting > 0 ? `, and ${plural(waiting, "job")} ${waiting === 1 ? "waits" : "wait"} for it` : "";
+    return line("Holds a lock", "refused", place, `It holds ${name}${queue}. After ${SHARED_LOCK_WAIT_MS / 60_000} minutes the sandbox closes and the lock is free. ${answer} then starts a new run.`, both);
+  }
+  if (pause.state !== "closed" && pause.state !== "none") return null;
+  const why = pause.why === "lock" ? `It held something shared for ${SHARED_LOCK_WAIT_MS / 60_000} minutes, the longest a waiting sandbox may.` : PAUSE_WHY_WORDS[pause.why] ?? null;
+  const starts = `${answer} starts a new run on the same branch, with every earlier answer.`;
+  if (pause.state === "none") return why === null ? null : line("Not paused", "idle", "Its run ended as it asked", `${why} ${starts}`);
+  const title = several ? `${you ? "Your" : "Its"} questions stay open` : `${you ? "Your" : "Its"} question stays open`;
+  return line(pause.why === "time" ? "Time is over" : "Closed", "attention", title, `The sandbox is closed. ${why ? `${why} ` : ""}${starts}`);
+}

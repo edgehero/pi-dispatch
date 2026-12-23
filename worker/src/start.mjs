@@ -188,7 +188,11 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makePauseBoard, makePauseDiskWatch } from "./question-pause.mjs";
+import { makeQuestionPauseStore } from "./question-pause-store.mjs";
+import { readDiskSpace } from "./disk-space.mjs";
+import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
 import { makeBundleResolver } from "./secret-bundles.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, pauseHoldOf, pauseUntilMs } from "./pause-windows.mjs";
@@ -240,7 +244,7 @@ import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./counci
 import { makeCouncilStore } from "./council-record.mjs";
 import { makeCouncilRuntime } from "./council-runtime.mjs";
 import { makeCouncilSeen } from "./council-restored.mjs";
-import { makeCouncilStop } from "./council-overrule.mjs";
+import { councilEndOf, makeCouncilStop } from "./council-overrule.mjs";
 import { makeCouncilAudit } from "./council-settle.mjs";
 import { removeQueuedJob, requestCancel } from "./cancel-state.mjs";
 import { makeRoadmapRequests } from "./council-roadmap.mjs";
@@ -2515,10 +2519,10 @@ export async function startWorker(
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
 		// Issue #1241: and so does a person who cancels one while it runs.
-		if (record.startedBy === "council" && record.reason === "operator-cancel") void councilOverruled?.({ runId: runIdOf(job), ended: "cancelled" });
 		// One that closed the issue while the run waited, or while it worked, was done with it.
-		else if (record.startedBy === "council" && record.reason === "item-closed") void councilOverruled?.({ runId: runIdOf(job), ended: "closed" });
-		else if (record.startedBy === "council" && Number.isFinite(Date.parse(record.startedAt ?? ""))) void councilRunEnded?.({ runId: runIdOf(job), startedAt: Date.parse(record.startedAt) });
+		const end = councilEndOf(record, job?.data);
+		if (end?.ended) void councilOverruled?.({ runId: runIdOf(job), ended: end.ended });
+		else if (end) void councilRunEnded?.({ runId: runIdOf(job), startedAt: end.startedAt });
 		// Issue #644: the status comment's last edit, from the record's classification. An infrastructure failure the queue
 		// will retry says the attempt ended and is being retried, not "finished": BullMQ retries an error that is not
 		// unrecoverable while attempts are left, and this record is written while the attempt still counts as running
@@ -4195,6 +4199,7 @@ export async function startWorker(
 		now,
 		host: durableHost,
 		enqueueContinuation,
+		pauses: { standing: (...args) => pauseStore.standing(...args) },
 		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);
@@ -4205,6 +4210,17 @@ export async function startWorker(
 		comment,
 		log,
 	});
+	// Issue #1567: the sandboxes of this worker that wait paused for an answer: the word each leaves in Valkey for the page and for the run
+	// queued for its answer, who is asked for memory, and the disk they stand on.
+	const pauseStore = makeQuestionPauseStore({ redis, now, log });
+	let pauseDisk = null;
+	const pauseBoard = makePauseBoard({ log, onWaiting: () => {
+		if (pauseDisk !== null) return;
+		pauseDisk = makePauseDiskWatch({ board: pauseBoard, read: () => readDiskSpace(config.jobsDir), log });
+		extraClosers.push(pauseDisk);
+	} });
+	const defaultBranch = makeDefaultBranchLook({ forges: gateForges });
+	const questionPauses = { find: makeFindQuestionPause({ triggersPath: onceTriggersFile, log }), store: pauseStore, board: pauseBoard, fleetPaused: (name) => queueNamed(name).isPaused(), tip: defaultBranch.tip, moved: defaultBranch.moved };
 	// Every minute once there is a question to sweep, approval's lazy rule: armed by this worker's first publish, or at boot
 	// when the store already holds an open question (any worker's: expiry and the item reads are fleet-wide, and any
 	// worker may hold the claim). A host whose flows ask nothing constructs no timer. A tick with nothing due is two reads.
@@ -4632,10 +4648,11 @@ export async function startWorker(
 				approvals: approvalStore, questions: questionStore,
 				queues: async () => [runtimeQueue, ...(await discoverHostQueuesReporting(redis)).names.map((name) => recoveryQueues.host(name))],
 				remove: (found) => removeQueuedJob({ redis, ...found, touchStore, touchOutbox, now }),
-				cancel: ({ jobId }) => requestCancel({ redis, jobId, ackTimeoutMs: 5_000 }), now,
+				cancel: ({ jobId }) => requestCancel({ redis, jobId, ackTimeoutMs: 5_000 }), standing: pauseStore.standing, now,
 			}),
 			audit: makeCouncilAudit({ logsDir: config.logsDir }),
 			feed: (event, fields) => lifecycleFeed.write(event, fields),
+			waitsPaused: async (kind, request) => kind === "question" && ["live", "woken"].includes(await pauseStore.standing(request.id, request.generation)),
 			enqueue: (kind, request) => (kind === "approval" ? enqueueCouncilApproval(request) : enqueueContinuation(request, councilContinuation(request))),
 			// The run as it was queued, and the forge's comment trigger as the file has it at this moment.
 			replyWay: (kind, request) => councilReplyWay(commentTriggerOf(entriesAsWritten(parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers), request.kind), { steer: (kind === "approval" ? councilApprovalFields(request) : councilContinuation(request)).steer === true }),
@@ -5128,6 +5145,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.
 			settled: settledAnswers,
 			// And what its task is done by.
@@ -5455,7 +5473,7 @@ export async function startWorker(
 					const record = typeof raw === "string" ? parseDoctorRecord(raw) : null;
 					return record ? { at: record.at, byWorker: record.by?.worker === true } : null;
 				},
-				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], stop: () => worker.stop(), log }),
+				restart: makeWorkerRestart({ supervisor: worker.consumerSupervisor, workers: () => [worker, worker.hostWorker], atRest: () => worker.leftJobsRest?.(), stop: () => worker.stop(), log }),
 				runningJobs: () => worker.runningJobs?.list?.() ?? [],
 				// env-internal PI_SERVICE_MANAGED: the shipped units set it (systemd Environment=, launchd EnvironmentVariables,
 				// nssm AppEnvironmentExtra) to say a service manager runs this process and starts it again after exit 75; never a
@@ -5719,6 +5737,7 @@ export async function startWorker(
 		// gone), and the failure comment and on_failure are SUPPRESSED, because the run is continuing. Anything short of an
 		// enqueued recovery (no pointer, the cap, an enqueue that failed) answers false, and the caller runs today's path:
 		// the comment and the page, loudly, never a run that silently stops.
+		const endLostPause = makeEndLostPause({ store: pauseStore, questions: questionStore, runtime: questionRuntime, recordRun, now, log });
 		const recoverStall = async (job) => {
 			if (!isRecoveryArmed(job?.data)) return false;
 			const runId = runIdOf(job);
@@ -5823,6 +5842,9 @@ export async function startWorker(
 						if (pagesAsReturnedFailure(own)) onFailure({ jobId: job.id, outcome: "failed", reason: own.reason });
 						return;
 					}
+					// Issue #1567: it died with its sandbox paused. What it had asked is open, or answered with a run queued for it, so
+					// nothing failed that anybody has to hear of: the run ends on its question, as every other pause that is closed.
+					if (!ownFailure && (await endLostPause({ job, queue: job.queueName ?? w.name }).catch(() => false))) return;
 					// No settled record: the attempt died running. A run that can continue from its checkpoint does; any
 					// fault on that path falls through to the failure comment and the page.
 					let recovered = false;

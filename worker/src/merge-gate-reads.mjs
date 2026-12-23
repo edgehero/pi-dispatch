@@ -71,6 +71,19 @@ export async function branchTipOf({ request, repo, branch }) {
 	}
 }
 
+/** How many commits came in on the way from commit `from` to commit `to` (issue #1567), or null where the forge does not say. */
+export async function commitsBetweenOf({ request, repo, from, to }) {
+	const count = (n) => (Number.isSafeInteger(n) && n > 0 ? n : null);
+	try {
+		const [owner, name] = split(repo);
+		const { data } = await request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo: name, basehead: `${from}...${to}`, per_page: 1, ...bounded() });
+		return count(data?.total_commits);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** The commit GitHub diffs a pull request against, `merge_base_commit` of `base...head`, or null. */
 export async function mergeBaseOf({ request, repo, base, head }) {
 	const [owner, name] = split(repo);
