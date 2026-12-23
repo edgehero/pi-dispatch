@@ -10641,7 +10641,13 @@ decision model is still refused under a cap as `unboundable`.
   handle is registered with the worker's shutdown (`DES-WATCHERS-CLOSE-WITH-THE-WORKER`) — the exact
   `triggers.json` machinery (shared validator, atomic write, keep-last-good-on-bad-edit). The predicate
   `pauseUntilMs` and its timezone helpers are pure and injected-`now` testable; timezones use the built-in
-  `Intl` (a one-pass offset correction, DST-correct outside the ~1h transition seam).
+  `Intl`. AMENDED 2026-12-23 (#1587): the end is the first minute after `now` at which the zone's clock shows a time outside the
+  window (`windowEndAt`). Where the offset at that end is not the one at `now`, the minute of the change is looked up: the
+  window ends there if the change takes the clock out of it, and is asked again from there if not. It was one offset
+  correction, an hour out near a change either way. AMENDED 2026-12-23 (#1586): a dispatcher's decision and a workflow's step
+  ask `pauseHoldOfEverything`, the `"*"` windows alone, since a job with no scope is under no window; REJECTED: letting `"*"`
+  match a job with no scope in `pauseWindowApplies`, which would hold a council and a merge grant's review, steps of work
+  already let in.
 - **Why**:
   - **Defer, not drop.** A `{ outcome: "policy" }` return (the existing refusal shape) would *drop* the job —
     fine for over-budget, wrong for "pause then run after": a github issue job has no re-trigger, so dropping
@@ -28177,3 +28183,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, the review of System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the next pause and the end of one that is on both ask `windowEndAt` (`windowStartAfter`, `pauseRunEnd`), so near a clock change the page names the minute the worker holds from. A number tile on the page's own ground is white in whatever frame its panel stands, as the cards draw it: Zero touch's and Dispatchers'. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (when the worker holds a job and to when). |
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the state's sentence and Scheduled next read the pause windows once (`pausesOf`). REJECTED: a line of Home's health for it, since Home's head says no fleet state. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (a window defers a job at pickup by its repository or folder; a job with neither is under none). |
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |
+| 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |

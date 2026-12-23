@@ -1545,8 +1545,8 @@ WorkSystem card). It took the place of the cards the overview drew before #1356.
   what was not read as not known, never as 0. The day's spend is the deployment's day window, spent and held, against its
   cap; with no day cap it is what was spent today. While a [pause window](pause-windows.md) for everything (`"*"`) is on, it
   opens with that and its end, as Scheduled next below says it: "Paused now: everything until 2026-10-08 17:00 UTC". The window
-  holds new jobs on a repository or a folder, also one a person starts or starts again. It stops no running job and no always-on
-  automation, and it does not hold a job that has neither: a dispatcher's decision or step, a council, a merge grant's review.
+  holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps.
+  It stops no running job and no always-on automation, and it does not hold a council or a merge grant's review.
   Where a person paused the queues, or no worker is online, the sentence opens with that and says the window after it. A window
   for less than everything is under Scheduled next alone. Pause windows that could not be read, or whose file does not load,
   are said here too, and then it says "No queue is paused", never "Running".

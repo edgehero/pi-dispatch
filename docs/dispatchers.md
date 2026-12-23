@@ -95,6 +95,11 @@ An operator can pause a dispatcher on its page in the console. While paused, new
 nothing is called, including decisions already queued. A decision already running finishes. Resume clears only that
 dispatcher's pause; a dispatcher you removed from `triggers.json` stays removed.
 
+A [pause window](pause-windows.md) for everything (`"scope": "*"`) holds every dispatcher too: a decision and a workflow's
+step wait in line until it ends, with nothing held and nothing called, and no event is lost. A window for one repository or
+folder does not, since a dispatcher runs on neither. A workflow's age runs on meanwhile, so one that reaches `maxAgeHours`
+while its step waits ends as it would have.
+
 ## Workflow mode
 
 A workflow dispatcher has a `workflow` block instead of `decide`, `would` and `limits`:

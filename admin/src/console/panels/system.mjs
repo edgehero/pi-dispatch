@@ -58,7 +58,7 @@ export const SYSTEM_WORDS = Object.freeze({
   pausesMore: "Also paused now",
   pausesUnread: "The pause windows could not be read, so the next pause is not known.",
   pausesInvalid: "The pause windows file does not load, so the next pause is not known.",
-  windowHolds: "The pause window holds new jobs on a repository or a folder, also one a person starts or starts again. It stops no running job and no always-on automation.",
+  windowHolds: "The pause window holds new jobs on a repository or a folder, also one a person starts or starts again, and what a dispatcher decides or does next. It stops no running job and no always-on automation.",
   windowsUnread: "The pause windows could not be read, so whether one is on now is not known.",
   windowsInvalid: "The pause windows file does not load, so whether one is on now is not known.",
   queues: "What each queue holds",

@@ -1122,8 +1122,8 @@ Some rules load and can never do anything. The console names them under **Never 
   $4.00 cap under a project's $3.00 a day is refused every time. A cap equal to the window fits. A model on a plan holds no
   dollars, so this is said only where every model a run may draw is paid per run.
 - **No open hour in the week.** Pause windows that together cover every minute leave a repository or folder no moment to start
-  in. One pause window alone only makes a task wait until it ends. Time zones count, and so does the night a clock changes: a
-  window that ends at 02:30 leaves half an hour open on the night there is no 02:30.
+  in. One pause window alone only makes a task wait until it ends. Time zones count, and so does the night a clock changes,
+  when a window [follows what the clock shows](pause-windows.md#how-it-works).
 
 A rule that is switched off is in none of these, and takes no event from another. What it does not say: a rule a
 one-shot (`on.once`) stands before starts once the one-shot is spent; a limit of one repository or project is not held

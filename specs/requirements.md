@@ -8889,6 +8889,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   at enqueue). Distinct from the global `queue.pause()` (whole-queue, untimed) and additive to it.
   AMENDED 2026-12-16 (#1501): a job that only answers a question (a console answer, a person's report of a To do) is
   not deferred, since it starts nothing; the run its answer starts is deferred like any run.
+  AMENDED 2026-12-23 (#1586): work that runs on no repository and no folder has no scope, so no window is over it, but a
+  dispatcher's decision and a workflow's step, which a window with `"*"` shall defer to its end before anything is held or
+  spent, the wait naming the window. A council, a merge grant's review, a question grouping and a paid model check stay out.
+  AMENDED 2026-12-23 (#1587): a window is on while the clock of its `tz` shows a time from `from` up to `to`, also on the night
+  that clock changes. A time the clock skips is the moment of the change; an hour shown twice counts both times.
 - **Why**: "Pause runs for this repo/folder between certain times and resume after" is quiet-hours. Deferring
   (not dropping) is the point of "unpause after" — a github issue job paused at 22:00 runs after 06:00, not
   lost. Placing the gate before `reserveBudget` keeps it consistent with `CONST-BUDGET-BEFORE-TOKENS` (a
@@ -8904,7 +8909,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   a person; given an approved interactive confirm, it writes exactly the shown window. Given a window `github:acme/web`
   covering now (issue #498), then the GitHub job for `acme/web` is deferred and the Forgejo job for it is not;
   given a bare `acme/web` window, then both are deferred, as before; given `gitub:acme/web`, then the file is
-  refused naming the forge kinds.
+  refused naming the forge kinds. Given a window with `"*"` covering now (#1586), when a dispatcher's decision or a workflow's
+  step is picked, then it is delayed to the window's end with its event or workflow as it was; given a window of one repository
+  or folder, then it goes on. Given 00:30 to 01:30 in Amsterdam on 29 March 2026 (#1587), then a job is deferred in every
+  minute of it, to 01:30.
 
 ---
 
@@ -15943,3 +15951,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, the review of System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": Scheduled next names every pause that is on, a pause of everything first, and always the next start; it said one pause alone, so a longer one of a single repository hid a pause of everything. No pause and no start are said only of the week and the schedules looked at, and overdue schedules are counted. System has its card's line under its title. **`REQ-ZERO-TOUCH-RATE`: UNCHANGED, checked** (the rate says what it moved from again, and a project has its colour). |
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": a pause window over everything opens the state's sentence with its end and what it holds, after a person's own pause of the queues or no worker online where those hold; it said Running. Windows not read are said there, and Running is not. **UNCHANGED, checked**: `REQ-SCOPED-PAUSE-WINDOWS`. |
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Runs, the kept pages and a kept page from their cards", and clause (b), its (b3), (b4) and (b5) rewritten: the panels are the cards', every column stands at every width, More filters is a fold that works without a script, and the counts gain awaiting approval. Every filter, query key, sentence and link is as it was. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, NEW bullet "a list of what every host keeps". **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the frame, its policies, the ask's shapes, what a viewer and an agent may open), `REQ-OPERATOR-CONSOLE-ACTIONS` (pin and unpin keep their previews), `REQ-ZERO-TOUCH-RATE` (the groups are its own, each question of a set counted). |
+| 2026-12-23 (#1586, #1587, pause windows) | **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED**, Scope and Acceptance: a window over everything defers a dispatcher's decision and a workflow's step, which asked as a job with no scope and so were under none; and a window is on while its zone's clock shows a time inside it, also on the night that clock changes, where its end was up to an hour out. **UNCHANGED, checked**: `CONST-BUDGET-BEFORE-TOKENS` (a deferred decision holds and spends nothing), `REQ-DISPATCHERS` (a decision's and a step's own checks come before and after it as they did). |

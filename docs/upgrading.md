@@ -415,6 +415,16 @@ with the upgrade: there is no setting. A run that asks one question asks it as i
 
 What it stores is [below](#next-release).
 
+### Pause windows hold dispatchers, and end on time when the clock changes
+
+- **A pause window for everything (`"scope": "*"`) now holds dispatchers** (#1586): their decisions and workflow steps wait
+  until it ends. They ran and spent during it, although it was meant to hold them. If you want a dispatcher to go on during
+  quiet hours, give your windows the repositories and folders they are for in place of `"*"`.
+- **On the night the clocks change a window now follows the clock** (#1587). It could end up to an hour early, so that jobs
+  started in it, or up to an hour late ([how it works](pause-windows.md#how-it-works)).
+
+Both are the worker's, so they hold on a host once its worker runs this release. The files do not change.
+
 ### System and Zero touch in the one layout
 
 **System** says in one sentence how the factory runs, then lists every problem with its fix, the machines, what is in line and
