@@ -64,10 +64,13 @@ async function machines(ctx, snapshotOf) {
 export function heldLines(read, { remove = false } = {}) {
   if (read === null) return ["Which machines hold these lists could not be read just now"];
   const of = (test) => read.hosts.filter(test).map((h) => h.name);
-  const not = of((h) => Array.isArray(h.egressLists) && h.egressLists.some((l) => l.word !== "held"));
+  const not = of((h) => Array.isArray(h.egressLists) && h.egressLists.some((l) => !["held", "stale", "unreadable"].includes(l.word)));
+  const [stale, unreadable] = ["stale", "unreadable"].map((word) => of((h) => Array.isArray(h.egressLists) && h.egressLists.some((l) => l.word === word)));
   const none = of((h) => Array.isArray(h.egressLists) && h.egressLists.length === 0);
   const silent = of((h) => !Array.isArray(h.egressLists));
   return [
+    ...(stale.length > 0 ? [`On ${listed(stale)} everyone's block list was changed by hand and the proxy has not read it, so ${remove ? "a job that still has a list is refused there before it starts" : "its jobs are refused there before they start"} (egress-lists-unenforced). Reload that proxy: pi-dispatch doctor there gives the command`] : []),
+    ...(unreadable.length > 0 ? [`On ${listed(unreadable)} everyone's block list cannot be read, so ${remove ? "a job that still has a list is refused there before it starts" : "its jobs are refused there before they start"} (egress-lists-unenforced). pi-dispatch doctor on that machine says why`] : []),
     ...(not.length > 0 ? [`On ${listed(not)} the proxy does not hold these lists yet, so ${remove ? "a job that still has one is refused there before it starts" : "its jobs are refused there before they start"} (egress-lists-unenforced). pi-dispatch up on that machine makes its proxy again, once, which ends the connections of the jobs that run then`] : []),
     ...(none.length > 0 ? [`${listed(none)} ${none.length === 1 ? "runs" : "run"} no egress policy: jobs there reach every host, and no list holds`] : []),
     ...(silent.length > 0 ? [`${listed(silent)} ${silent.length === 1 ? "does" : "do"} not say whether ${silent.length === 1 ? "its proxy holds" : "their proxies hold"} lists: an older worker, or one that has not looked yet`] : []),

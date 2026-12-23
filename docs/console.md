@@ -4086,8 +4086,10 @@ queues, the running jobs, the parked questions, or an item's facts that did not 
 `unreadable` with `lanes` null when the lanes could not be read at all. Which lane an item is in is said in [work items](work.md#lanes); the references are on a page and in
 `dispatch_work`.
 
-`refusedHosts` (issue #1416) counts what the egress proxies refused in the last seven days: `{read, requests, hosts, suggested}`, the
-same for every role, never a host. `read` is `unreadable`, and the numbers null, when they could not be read.
+`refusedHosts` (issue #1416) counts what the egress proxies refused in the last seven days: `{read, recorded, requests, hosts, suggested}`,
+the same for every role, never a host. `read` is `unreadable`, and the numbers null, when they could not be read. `recorded` says
+whether the proxies that run now write down what they refuse, without which a 0 says nothing: `all`; `some`; `none` (a proxy from
+before the lists, or jobs on OpenShell alone); `off`, no machine has an egress policy; `unknown`, no machine said.
 
 Sign in once with a token and keep the session in a cookie file. Never put the token on a command line, where the
 process list and your shell history can see it: read it into a variable and send it on standard input instead. The

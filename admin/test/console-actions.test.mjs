@@ -8907,7 +8907,7 @@ const triggerDigest = (paths, index = 0) => createHash("sha256").update(JSON.str
 
 test("the egress lists of an automation and a project: written to their own files, one Undo, and what a machine does not hold said (#1416)", async () => {
   const { paths } = deployment();
-  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD, build3: [{ runtime: "docker", word: "rules" }], old: null, open: [] }), hostRequests: elsewhereFake({}) } });
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD, build3: [{ runtime: "docker", word: "rules" }], hand: [{ runtime: "docker", word: "stale" }], folder: [{ runtime: "podman", word: "unreadable" }], shell: [{ runtime: "openshell", word: "held" }], old: null, open: [] }), hostRequests: elsewhereFake({}) } });
   const pageDigest = triggerDigest(paths);
   const allowed = await c.both("egress-allow", { level: "automation", index: 0, pageDigest, names: "PKG.example.com, .files.example.com" });
   assert.equal(allowed.confirm.status, 200, allowed.confirm.text);
@@ -8921,6 +8921,9 @@ test("the egress lists of an automation and a project: written to their own file
   assert.ok(says.includes("A connection that is already open stays open until it ends"));
   assert.ok(says.some((l) => l.startsWith("On build3 the proxy does not hold these lists yet, so its jobs are refused there before they start (egress-lists-unenforced)")), says.join("\n"));
   assert.ok(says.some((l) => l.startsWith("open runs no egress policy")));
+  assert.ok(says.some((l) => l.startsWith("On hand everyone's block list was changed by hand and the proxy has not read it, so its jobs are refused there before they start") && l.includes("Reload that proxy")), says.join("\n"));
+  assert.ok(says.some((l) => l.startsWith("On folder everyone's block list cannot be read, so its jobs are refused there")));
+  assert.ok(!says.some((l) => /\bshell\b/.test(l)), "a machine that runs jobs on OpenShell alone holds them, and is no older worker");
   assert.ok(says.some((l) => l.startsWith("old does not say whether its proxy holds lists")));
   assert.equal(lastWrite(c).kind, "egress-allow");
   // The Undo is held to the entry this write left, and puts the file back as it was.

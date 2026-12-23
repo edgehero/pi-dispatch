@@ -112,6 +112,7 @@ import { STREAM_SHUTDOWN, streamEndOf } from "./session-ends.mjs";
 import { transcriptEntryHtml, transcriptEntryJson } from "./transcript.mjs";
 import { agentReadProjection, agentReasonToken } from "../agent-read.mjs";
 import { councilStateOf } from "../council-view.mjs";
+import { RECORDED_WORDS } from "../egress-view.mjs";
 import { agentResidents, residentNameRefusal, residentsForRole } from "../residents-view.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 
@@ -1061,11 +1062,11 @@ export function stateOf(snapshot, role, { now = Date.now() } = {}) {
   };
 }
 
-/** The refused requests' numbers for `/api/state`: `{ read, requests, hosts, suggested }`, each number null where they were not read. */
+/** The refused requests' numbers for `/api/state`: `{ read, recorded, requests, hosts, suggested }`, each number null where they were not read. */
 export function refusedShown(got) {
   const whole = got?.read === "whole";
   const n = (value) => (whole && Number.isSafeInteger(value) && value >= 0 ? value : null);
-  return { read: whole ? "whole" : "unreadable", requests: n(got?.requests), hosts: n(got?.hosts), suggested: n(got?.suggested) };
+  return { read: whole ? "whole" : "unreadable", recorded: RECORDED_WORDS.includes(got?.recorded) ? got.recorded : "unknown", requests: n(got?.requests), hosts: n(got?.hosts), suggested: n(got?.suggested) };
 }
 
 /** The lanes' counts for `/api/state`: `{ read, lanes: { <lane>: { count } } }`, or `{ read: "unreadable", lanes: null }`. */

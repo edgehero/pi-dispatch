@@ -116,7 +116,7 @@ import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SC
 import { parseSubscriptions, SUBSCRIPTIONS_VERSION } from "@edgehero/pi-dispatch/subscriptions";
 import { parseConnection, makeRedisClient, onValkeyError, killSwitchValkeyUrls, passwordDeclinedOf, refusedDatabaseOf, replyErrorCode, urlShown, useValkeyContext, valkeyContextFromKeys, VALKEY_COMMAND_TIMEOUT_MS, VALKEY_CONTEXT_KEYS, replyErrorClass, REPLY_CODES_BY_CLASS, REPLY_CODES_OF_CREDENTIALS } from "@edgehero/pi-dispatch/connection";
 import { pointerState } from "./deployment-pointer.mjs";
-import { HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { readCapacityRecords } from "@edgehero/pi-dispatch/capacity-records";
@@ -5523,7 +5523,7 @@ function hostRowOf(h) {
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
     // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
     // no policy, null where it does not say.
-    egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => ["docker", "podman"].includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
+    egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
     // Issue #1359 (row 11): where its triggers file is a copy a console made, the pair a Put back takes (the reader's `parsePutBack`).
     putBack: h?.putBack !== null && typeof h?.putBack === "object" && /^[a-f0-9]{64}$/.test(h.putBack.before ?? "") && /^[a-f0-9]{64}$/.test(h.putBack.copy ?? "") ? { before: h.putBack.before, copy: h.putBack.copy } : null,
     // Issue #1325: what its release reads of each versioned store (issue #761's registry fields, "" or null where it says
@@ -6706,7 +6706,10 @@ export function createFleetReader(
       const projects = readProjects({ projectsPath: paths.projectsFile });
       let entries = [];
       try { entries = JSON.parse(fs.readFileSync(paths.triggersPath, "utf8"))?.triggers ?? []; } catch { /* no automation is named, so none is offered */ }
-      return refusedFor(role, await refusedRead(), { entries: Array.isArray(entries) ? entries : [], projects: Array.isArray(projects?.projects) ? projects.projects : [] });
+      // Which machines record what their proxies refuse, off one registry read that writes nothing.
+      const live = await readLiveHostsFn(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS, prune: false }).catch(() => null);
+      const machines = Array.isArray(live?.hosts) && !live.unreachable ? [...live.hosts, ...(live.incomplete ? [{}] : [])] : null;
+      return refusedFor(role, await refusedRead(), { machines, entries: Array.isArray(entries) ? entries : [], projects: Array.isArray(projects?.projects) ? projects.projects : [] });
     },
     // Issue #1325: what no snapshot holds of the bounds a job meets (the canary's lease, its models' cooldowns, its locks, an
     // event's ten-minute window), in one round trip of reads (`readAppliesNow`). Null where Valkey did not answer.
@@ -7364,7 +7367,7 @@ export function createFleetReader(
         // The projects as the WORKER reads them (issue #499 part C): `{ unset }` when PI_PROJECTS_FILE is unset.
         projects: projectsView,
         // Issue #1416: how many requests the egress proxies refused, in numbers alone, for the call that asked (`/api/state`).
-        ...(refusedAsked === null ? {} : { refusedHosts: refusedCountsOf(await refusedAsked) }),
+        ...(refusedAsked === null ? {} : { refusedHosts: refusedCountsOf(await refusedAsked, registry.degraded && !registry.partial ? null : [...registry.hosts, ...(registry.partial ? [{}] : [])].map(({ egressLists }) => ({ egressLists }))) }),
         // The project secret bundles (issue #704): null when the triggers file binds none. Names, profiles and the
         // newest run's received variable names; never a reference or a value, and never resolved here.
         secretBundles: secretBundlesView({ triggers: triggersView, settings, env: dollarEnvFn() ?? {}, projects: projectsView, runs: merged.runs, fs }),

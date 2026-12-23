@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { readTriggers } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { REFUSED_KEEP_MS, makeRefusedRead, refusedCountsOf, refusedFor } from "../src/egress-view.mjs";
+import { RECORDED_WORDS, REFUSED_KEEP_MS, makeRefusedRead, recordedOf, refusedCountsOf, refusedFor } from "../src/egress-view.mjs";
 import { hostReasonWords } from "../src/console/host-actions.mjs";
 import { egressNamesOf } from "../src/egress-plans.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
@@ -18,7 +18,7 @@ const ENTRIES = [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", fl
 const GOT = { rows: [row("pkg.example.com"), row("bad.example.com", { reason: "blocked-project" }), row("pkg.example.com", { automation: { id: "nightly", flow: "tidy" }, runs: 1 })], more: 4, untied: 2, total: 31 };
 
 test("an operator reads hosts with an Allow each; every other role reads four numbers and no host", () => {
-  const counts = { read: "whole", requests: 33, hosts: 2, suggested: 1 };
+  const counts = { read: "whole", recorded: "unknown", requests: 33, hosts: 2, suggested: 1 };
   for (const role of ["viewer", "agent", undefined, null, "operator "]) {
     const got = refusedFor(role, GOT, { entries: ENTRIES });
     assert.deepEqual(got, { counts }, String(role));
@@ -32,7 +32,7 @@ test("an operator reads hosts with an Allow each; every other role reads four nu
   assert.equal(op.rows[2].allow, null, "its automation is no longer in the file");
   assert.deepEqual(op.suggestions.map((s) => s.host), ["pkg.example.com"]);
   assert.deepEqual([op.more, op.untied], [4, 2]);
-  assert.deepEqual(refusedFor("operator", { unreachable: true }), { counts: { read: "unreadable", requests: null, hosts: null, suggested: null } });
+  assert.deepEqual(refusedFor("operator", { unreachable: true }), { counts: { read: "unreadable", recorded: "unknown", requests: null, hosts: null, suggested: null } });
 });
 
 test("a row offers no Allow for a hidden host, another port, or another automation at its place, and proposes no host a list has by now", () => {
@@ -45,6 +45,26 @@ test("a row offers no Allow for a hidden host, another port, or another automati
   const now = { entries: [{ ...ENTRIES[0], run: { ...ENTRIES[0].run, egress: { allow: [".example.com"] } } }] };
   assert.deepEqual([of(row("pkg.example.com"), now).rows[0].listedSince, of(row("pkg.example.com"), now).suggestions.length], [true, 0]);
   for (const egress of [{ allow: ["pkg.example.com"] }, { block: [".example.com"] }]) assert.equal(of(row("pkg.example.com"), { entries: ENTRIES, projects: [{ id: "web", egress }] }).suggestions.length, 0);
+});
+
+test("beside a 0 stands whether the proxies record what they refuse, a closed word, from what each machine says of its own", () => {
+  const of = (...hosts) => recordedOf(hosts.map((words) => ({ egressLists: words === null ? null : words.map(([runtime, word]) => ({ runtime, word })) })));
+  const [on, old, silent] = [["docker", "held"], ["podman", "rules"], ["docker", "unread"]];
+  assert.equal(of([on]), "all");
+  for (const word of ["blocklist", "stale", "helper"]) assert.equal(of([["docker", word]]), "all", `${word}: its rules are read, and its log is written`);
+  assert.equal(of([old]), "none");
+  assert.equal(of([["docker", "not-loaded"]], [["openshell", "held"]]), "none", "nothing here reads what OpenShell refuses");
+  assert.equal(of([on, old]), "some");
+  assert.equal(of([on], null), "some");
+  assert.equal(of([old], [silent]), "unknown");
+  assert.equal(of(null), "unknown");
+  assert.equal(of([["docker", "unreadable"]]), "unknown");
+  assert.equal(of([]), "off", "no policy, so nothing is refused");
+  assert.equal(of(), "unknown");
+  assert.equal(recordedOf(null), "unknown");
+  assert.equal(refusedCountsOf({ rows: [], total: 0, untied: 0 }, [{ egressLists: [{ runtime: "docker", word: "rules" }] }]).recorded, "none");
+  for (const role of ["viewer", "agent"]) assert.equal(stateOf({ refusedHosts: { read: "whole", recorded: "evil.example" } }, role).refusedHosts.recorded, "unknown");
+  assert.deepEqual(RECORDED_WORDS, ["all", "some", "none", "off", "unknown"]);
 });
 
 test("the read is kept ten seconds, a failed one too, and never throws", async () => {
@@ -60,15 +80,15 @@ test("the read is kept ten seconds, a failed one too, and never throws", async (
 });
 
 test("/api/state and an agent's pages carry the numbers alone, whatever the block holds", () => {
-  const block = { ...refusedCountsOf(GOT), rows: GOT.rows, hosts: 2 };
+  const block = { ...refusedCountsOf(GOT, [{ egressLists: [{ runtime: "docker", word: "held" }] }]), rows: GOT.rows, hosts: 2 };
   for (const role of ["operator", "viewer", "agent"]) {
     const state = stateOf({ refusedHosts: block }, role);
-    assert.deepEqual(state.refusedHosts, { read: "whole", requests: 33, hosts: 2, suggested: 1 }, role);
+    assert.deepEqual(state.refusedHosts, { read: "whole", recorded: "all", requests: 33, hosts: 2, suggested: 1 }, role);
     assert.doesNotMatch(JSON.stringify(state), /example/);
-    assert.deepEqual(stateOf({}, role).refusedHosts, { read: "unreadable", requests: null, hosts: null, suggested: null }, role);
+    assert.deepEqual(stateOf({}, role).refusedHosts, { read: "unreadable", recorded: "unknown", requests: null, hosts: null, suggested: null }, role);
   }
   const agent = agentReadProjection({ refusedHosts: block, projects: { projects: [{ id: "web", egress: { allow: ["pkg.example.com"], block: ["ads.example.com", "x.example.com"] } }] } });
-  assert.deepEqual(agent.refusedHosts, { read: "whole", requests: 33, hosts: 2, suggested: 1 });
+  assert.deepEqual(agent.refusedHosts, { read: "whole", recorded: "all", requests: 33, hosts: 2, suggested: 1 });
   assert.deepEqual(agent.projects.projects[0].egress, { allow: 1, block: 2 });
   assert.doesNotMatch(JSON.stringify(agent), /example/);
 });
