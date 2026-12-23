@@ -4,7 +4,7 @@ A council's run: the request it judged, what it knew, each member's vote, the co
 
 **How a person uses it.**
 - **The request**, quoted as the agent wrote it, its choices with their keys and what each does, its priority, and its class with the probabilities.
-- **Votes**: each member's role and model, its vote in each round, how sure and whether it had enough context, its cost; each reason folds open under the table.
+- **Votes**: each member's role and model, its vote in each round, how sure and whether it had enough context, its cost; each reason folds open under the table. Of a set of questions (#1566) the table has a column a question, each member's reasons stand under the question they are about, and a question nobody votes on says why.
 - **The count**: seven conditions, each with its fact, decided by worker code: every member answered, inside its caps, enough context, not flagged, not on the floor, all agree, inside the mandate. When one fails it goes to a person with the council's lean.
 - **What it knew**: the project's files at the run's base and its standing answers, the issue's thread as data, earlier decisions on the project, what the person chose before on requests like it, and their decision notes.
 - **The job**: its run, what started it, how long, its cost and what it held first; read only, with no forge token.
@@ -15,7 +15,7 @@ A council's run: the request it judged, what it knew, each member's vote, the co
 - **Latest councils**: the page with no council named, the project's latest, newest first: what each came to, what a person then chose and what it cost.
 - **A roadmap's request** (#1242) is of its own kind, whatever its words read like: it is named by its task, or as the roadmap's goals, and a person decides it on the project's Roadmap tab, where each request says what the council made of it.
 
-**Panels.** `p-wco-request`, `p-wco-votes`, `p-wco-count`, `p-wco-knew`, `p-wco-records`, `p-wco-run`, `p-wco-viewer`, `p-wco-states`, `p-wco-list`.
+**Panels.** `p-wco-request`, `p-wco-votes`, `p-wco-count`, `p-wco-knew`, `p-wco-records`, `p-wco-run`, `p-wco-viewer`, `p-wco-set`, `p-wco-states`, `p-wco-list`.
 
 **The server provides.** The council run, its members' votes and the count (#1232, #1240, #1242); the request's fields (#1238); the project's standing answers, earlier decisions and decision notes.
 

@@ -39,8 +39,8 @@ def why(title, text, rows=(), extra=""):
     return f'<div class="wq-why" aria-live="polite"><h3>{title}</h3><p>{text}</p>{f"<dl>{dl}</dl>" if dl else ""}{extra}</div>'
 
 
-def ask(title, text, pic, opts, right, acts):
-    return f"""<div class="wq-ask"><div><h3 class="wq-q">{title}</h3><p>{text}</p>{fold("What pi checked", '<p class="wf-say">It read the issue, the limiter and the billing meter. The limiter counts requests per key today.</p>', sub="the agent")}</div>{pic}</div>
+def ask(title, text, pic, opts, right, acts, council=""):
+    return f"""<div class="wq-ask"><div><h3 class="wq-q">{title}</h3><p>{text}</p>{f'<p class="ny__short"><b>The council</b> {council}</p>' if council else ""}{fold("What pi checked", '<p class="wf-say">It read the issue, the limiter and the billing meter. The limiter counts requests per key today.</p>', sub="the agent")}</div>{pic}</div>
 <div class="wq-pair">{opts}{right}</div>
 <div class="ny__acts">{acts}</div>"""
 
@@ -69,7 +69,7 @@ def questions_page():
         choices("wq-1", [("Per API key", "Each key has its own limit", True), ("Per account", "All keys of a team share one", False), ("Both", "Whichever comes first", False), ("Type your own", "Or ask pi something back", False)], 0),
         why("Per API key", "The issue&#39;s example counts per key, and billing meters per key. A team can split its work over keys.",
             [("pi does next", "Adds the limit to the key check, with a test for two keys of one account"), ("If it&#39;s wrong", "One setting changes it to per account. Nothing is stored per key")]),
-        btn("Use this answer", "primary", "") + btn("Take pi&#39;s suggestions", "")) + HOLD, id_="p-wq-set", sub="a task&#39;s page, the first question open")
+        btn("Use this answer", "primary", "") + btn("Take pi&#39;s suggestions", ""), council="3 of 3 chose Per API key") + HOLD, id_="p-wq-set", sub="a task&#39;s page, the first question open")
     three = wcard("A question where pi suggests nothing", head131 + steps(2, SET3) + f"""<div class="wq-pair">{choices("wq-3", [("With the billing launch", "15 Jan, for everyone at once", False), ("At once", "As soon as it merges", False), ("Type your own", "Or ask pi something back", False)], 2)}
 <div class="wq-why"><h3><label for="wq-own">Your own answer</label></h3><textarea id="wq-own" class="input" rows="5">On 1 Feb, with a mail to customers first</textarea><label class="wq-keep"><input type="checkbox"> This is a question for pi</label><p class="wf-hint">pi answers it first and then asks again what is still open. What you answered already stands.</p></div></div>
 <div class="ny__acts">{btn("Check and submit", "primary", "")}</div>""", id_="p-wq-own", sub="When does the limit start?")
@@ -153,6 +153,7 @@ README14 = {
                         "- **The set** (#1566): 1 to 5 questions across the top, Submit last. Each step says what was answered, what pi suggests, or that it is yours to decide. A question has its text, an image and What pi checked, folded.\n"
                         "- **The choices** stand on the left, numbered: up to 4 of pi's, then Type your own, always. The picked one is explained on the right: why, what pi does next, and what to do if it is wrong. Type your own holds a box for words and This is a question for pi.\n"
                         "- **A suggestion is not an answer.** pi's is picked first, and counts once a person presses Use this answer. Take pi's suggestions takes them all and stops at the first question that has none.\n"
+                        "- **The council** (#1241), where the project has one, says under each question what its members chose, or why they have no vote on it. That picks nothing and is no answer either. It settles a whole set or none of it.\n"
                         "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks (planned, #1568). One Send, one preview, one audit row. Beside the board and in Needs you the set is one item that leads here.\n"
                         "- **What is settled** (#1568): every answer on the task with when it was given, the newest first, on its page in every lane. Later runs and reviews get them. pi's next question on one of them is refused before anybody sees it, unless it says what changed, and that line then stands first in the request. Let pi ask again takes one off: one preview, free. An approve or a decline on a pull request settles nothing, since the next push may bring something new.\n"
                         "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"

@@ -59,7 +59,7 @@ STATUS = {
     "WorkHome": (BUILT, "Built by #1356, part of #1352: Home at /. The composer takes a sentence to New task, where pi can draft it (#1358); pi suggests waits for #1314, #1268 and #1313, the merged bars for #1308, a plan's date for #1310. A To do by #1470."),
     "WorkBoard": (BUILT, "Built by #1357, part of #1352: Tasks as a board and a list, with one task open beside it. A change in two repositories waits for #1319. What a second agent found by #1310, a To do by #1470."),
     "WorkNewTask": (BUILT, "Built by #1358, part of #1352: New task by hand or from pi's draft, on a forge or on a folder of the project; a goal by #1310 (WorkGoal); No limit waits for #1456."),
-    "WorkCouncil": (BUILT, "Built by #1240, part of #1352: a project's council and its latest ones, with Decide now, and by #1241: what it settles by itself."),
+    "WorkCouncil": (BUILT, "Built by #1240, part of #1352: a project's council and its latest ones, with Decide now, and by #1241: what it settles by itself, a set of questions among it (#1566)."),
     "WorkRequests": (BUILT, "Built by #1357, part of #1352: Tasks' Needs you, at the address the Parked inbox had, and by #1240 and #1241: what a council holds, would have settled and settled. A To do by #1470."),
     "WorkTask": (BUILT, "Built by #1357 with #1239 and #1355, part of #1352: a task's page with its request in full, every way to answer and Withdraw, and the answer rule's page; and by #1240 and #1241: what its project's council made of the request, or settled; and by #1470: a To do, its steps, its report and the day it waits for."),
     "WorkZeroTouch": (PLANNED, "#1314. Zero touch, in the one layout of #1352."),
