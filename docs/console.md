@@ -1826,6 +1826,11 @@ answer, and a box for your own words shows once you pick its row:
   that asked. A choice question of this kind takes one of its choices and nothing else.
 - **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
 
+**The line under a question** says where the sandbox that asked is, on an automation that [lets it wait](questions.md#a-sandbox-that-waits)
+(`run.pauseHours`): Paused, Gave its turn, Holds a lock, Asleep or Time is over, with how long pi keeps its place, and Working once it goes
+on. **Keep a day longer** and **Free it now** are beside it. A viewer reads the line and has no button. The preview of an answer says which of
+the two happens: the same run goes on where it stopped, or a new run starts. A question that never waited says why, where its automation asks for it.
+
 **Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
 it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
 advises in place of pi's, whose own suggestion stays beside it, on the board too: "The council advises Per account, 3 of 3". One in
@@ -3350,6 +3355,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task, the board, Needs you, Home | Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-resume` costs money and says how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, up to 7 days in all. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
@@ -4632,8 +4638,8 @@ Every edit previews a diff before confirmation, with where it is written, when i
 ticket and Undo. A refusal keeps the input and stands under the field it names. A read-only console says forms are off.
 Everything a person changes on an automation is on its [Edit tab](#an-automations-edit-tab): its name, venue (`backend`),
 `maxTurns`, the progress, statusComment, steer and recover switches (cron offers neither statusComment nor recover), its
-flow, model, caps, servers and tools in the one form, and under **Image, skills folder, locks** the job image, the skills
-folder, its locks and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
+flow, model, caps, servers and tools in the one form, and under **Image, skills folder, waiting, locks** the job image, the skills
+folder, how many hours its sandbox waits for an answer, its locks, which of them it gives back meanwhile, and every other key but `run.kind`, as JSON, each `trigger-run-set`, a person's alone, with a widening said on
 its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-console)).
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
@@ -4672,8 +4678,8 @@ Four parts keep forms of their own, after the one form, each with its own previe
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
-**When it asks** (its project's council, a switch) and **Image, skills folder, locks** (`trigger-run-set`, a person's: the job
-image, the skills folder, the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
+**When it asks** (its project's council, a switch) and **Image, skills folder, waiting, locks** (`trigger-run-set`, a person's: the job
+image, the skills folder, how long [a sandbox waits](questions.md#a-sandbox-that-waits), the locks and any other field only a person sets, as JSON). A Confirm of one of them, or of the head's
 On switch, reloads the tab, so the tab says to save a change in the one form first: one not yet saved is dropped. What its jobs
 get on each machine is History's ([What a trigger's jobs get](#what-a-triggers-jobs-get)); Every field and Who and what it trusts
 stand at the tab's foot. Over a triggers file the worker refuses, the tab says so first: a change here is judged over the whole
@@ -4722,6 +4728,9 @@ shows the change before it is saved.
   phrase, a pull request in its forge's own words with review states, or a close with its number, once or every time); on a
   schedule, its name in the file, its 5 or 6 field pattern, its folder and its task. Always on leads to New always-on automation,
   and Watch something and Learning draw their own forms, below. A recipe Setup offers (`?recipe=`) fills the fields.
+- **When it asks** says whether it may stop and ask a person, how many hours its sandbox then
+  [waits for the answer](questions.md#a-sandbox-that-waits) (1 to 24, empty for none), its locks, and which of them it gives back
+  while it waits. Hours without Stop and ask, and a lock given back that is not one of its locks, are refused. A schedule does not ask.
 - **Save automation** previews it (`automation-add`, a person's): one automation added as the next row, in words, what each run
   may cost and what it holds before it starts, No limit and what still stops a run, each widening on its own line, and its lines
   in the file; Undo deletes it again. Its fields go through the add tool's own planner, so a form and `dispatch_trigger_add` make

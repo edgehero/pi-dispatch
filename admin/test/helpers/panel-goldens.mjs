@@ -56,6 +56,7 @@ import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./finish-goldens.mjs";
+import { PAUSE_DRAW, PAUSE_Q, paused } from "./pause-goldens.mjs";
 import { END_DRAW } from "./end-goldens.mjs";
 import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
@@ -1909,6 +1910,11 @@ const DRAW = {
   ...QUESTION_SET_DRAW,
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  ...PAUSE_DRAW,
+  "task-pause-keep-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { questionPause: { read: async () => ({ pause: paused() }) } }).preview("question-keep", { questionId: PAUSE_Q, generation: 1 });
+    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wt-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
+  },
   ...FINISH_DRAW,
   ...END_DRAW,
   "task-finish-preview.operator": async () => {

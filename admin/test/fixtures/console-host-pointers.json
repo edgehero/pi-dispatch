@@ -54,6 +54,7 @@
         "panels/task-folder-kept-read-only",
         "panels/task-follow-read-only",
         "panels/task-new-read-only",
+        "panels/task-pause-read-only",
         "panels/task-question-read-only",
         "panels/task-set-read-only",
         "panels/task-settled-read-only",

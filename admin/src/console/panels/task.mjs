@@ -28,6 +28,7 @@ import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf }
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
+import { PAUSE_WORDS, pauseAt, pauseLineHtml, waitsPaused } from "../pause-part.mjs";
 import { DECIDE_NOW_TEXT, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -260,6 +261,14 @@ function whoAsked(view, p) {
   return said === "" ? null : `, ${said}`;
 }
 
+/** The line under question `p` (issue #1567): where the sandbox that asked is while it waits, and what holds the keys there. */
+function pauseOf(p, view) {
+  const pause = pauseAt(p, view);
+  if (pause === null) return null;
+  const line = pauseLineHtml(pause, { id: p.question.id, now: view.now, several: (p.request?.questions ?? 0) > 1, you: operatorOf(view), acts: canAct(view), answered: answeringJobOf(p, view) !== null });
+  return line === null ? null : html`${line}${pause.live && pause.state !== "asleep" ? html`<p class="wf-sys__l">${PAUSE_WORDS.keys}</p>` : null}`;
+}
+
 /** `p-wt-ask`: the request that waits, in full; or what puts the task in front of a person, or what happens on it now. */
 export function taskAsk(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
@@ -272,7 +281,9 @@ export function taskAsk(view) {
     const title = titleOf(view, item);
     const parts = requests.map((p, i) => {
       const part = requestFull(p, view, { id: `ans-${i + 1}`, at, facts: { title, refHref: null, who: whoAsked(view, p), behind, spentMicros: spentOf(p.jobId), beside: null } });
-      return operator && RUN_ID_RE.test(p.jobId) && (requests.length > 1 || cardQuestions(card).length > 0) ? html`<div id="ask-${p.jobId}" tabindex="-1">${part}</div>` : part;
+      const waits = pauseOf(p, view);
+      const whole = waits === null ? part : html`${part}${waits}`;
+      return operator && RUN_ID_RE.test(p.jobId) && (requests.length > 1 || cardQuestions(card).length > 0) ? html`<div id="ask-${p.jobId}" tabindex="-1">${whole}</div>` : whole;
     });
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
@@ -319,7 +330,7 @@ export function taskAsk(view) {
     const note = operator ? (named !== null ? step.note ?? (typeof p?.note === "string" && p.note !== "" && p.note !== step.name ? p.note : null) : null) : null;
     const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.cancel }).slice(-1);
     const cancel = closedWhileWorking(card) === null ? acts : [];
-    return wfCard(lane.name, back === null ? null : back.tries, html`${line(lead)}${note === null ? null : html`<p class="wf-say"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> <span>${note}</span></p>`}${stepsPart(step, card.project)}${cancel.length === 0 ? null : html`<div class="tk__acts" data-slot-here>${cancel}</div>`}`);
+    return wfCard(lane.name, back === null ? null : back.tries, html`${line(lead)}${note === null ? null : html`<p class="wf-say"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span> <span>${note}</span></p>`}${pauseLineHtml(view.data?.questionPauses?.byRun?.[card.jobs[0]] ?? null, { now: view.now, you: operator, working: true })}${stepsPart(step, card.project)}${cancel.length === 0 ? null : html`<div class="tk__acts" data-slot-here>${cancel}</div>`}`);
   }
   if (card.lane === "line") {
     const wait = waitLine(card, at);
@@ -529,6 +540,11 @@ export const JOURNEY_OTHERS = Object.freeze({
     4: ["done", "It is sent", "Your Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "You confirm it", "It is sent", "Their Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item.", "An operator confirms it"],
     5: ["running", "A new run starts", "Of the flow that asked, with the question and your answer. Zero touch counts that it asked.", "pi-dispatch", "A new run starts", "Of the flow that asked, with the question and the answer. Zero touch counts that it asked.", "pi-dispatch"],
   }),
+  // Issue #1567: the sandbox that asked waits paused, so an answer goes to it, and to a new run only where it closes first.
+  paused: Object.freeze({
+    0: ["parked", "pi asks", "Its sandbox pauses. It holds no slot and runs nothing while it waits.", "pi-dispatch"],
+    5: ["running", "pi goes on", "In the same sandbox, from where it stopped. If that closes first, a new run of its flow starts.", "pi-dispatch"],
+  }),
   set: Object.freeze({
     1: ["fleet", "Nobody looks first", "No council votes on a set of questions, and no rule drafts its answers.", "pi-dispatch"],
     3: ["comment", "You answer", "Each question with a choice or your own words, all in one go, or a question back.", "You preview it", "A person answers", "Each question with a choice or their own words, all in one go, or a question back.", "An operator previews it"],
@@ -546,6 +562,7 @@ export function taskJourney(view) {
   const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
   // Issue #1566: a set of questions, in either mode, comes to a person with nobody before them.
   const set = p.request?.questions !== undefined ? JOURNEY_OTHERS.set : {};
-  const rows = ANSWER_JOURNEY.map((row, i) => set[i] ?? others[i] ?? row);
+  const paused = waitsPaused(p, view) ? JOURNEY_OTHERS.paused : {};
+  const rows = ANSWER_JOURNEY.map((row, i) => paused[i] ?? set[i] ?? others[i] ?? row);
   return wfCard(TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);
 }

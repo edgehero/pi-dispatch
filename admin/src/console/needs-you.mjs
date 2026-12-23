@@ -86,6 +86,7 @@ export const itemWordOf = (item, viewer = false) => item.word ?? needWordOf(item
 export const NEED_WHY = Object.freeze({
   question: "pi asked a person, and its run waits for the answer",
   // One a skill asked without a saved conversation (#917): its run ended, so nothing waits in it.
+  "question-paused": "pi asked a person and waits in its paused sandbox; the answer goes to it",
   "question-fresh": "pi asked a person and ended; the answer starts a new run of the flow that asked",
   // Several questions answered together (issue #1566), in either mode: nobody looks at one first (council-request.mjs, the answer rule's `choice-question`).
   "question-set": "a set of questions is a person's to answer: no council votes on one, and no rule drafts its answers",

@@ -185,6 +185,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1568: what a person settled binds the agents of a task, so only a person lets one ask again.
   // Nor may an agent move the line a task is done by: a review holds its own change to it.
   "finish-set": rule("person", "What a task is done by is a person's to say, on its task."),
+  // Issue #1567: how long a machine keeps a waiting job's memory, files and keys, or a lock others wait for.
+  "question-keep": rule("person", "How long a sandbox waits for an answer is a person's to say, on its task."),
+  "question-free": rule("person", "Whether a waiting sandbox is closed is a person's to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   "project-follow-ups": rule("person", "Whether a project's follow-ups start paid runs is a person's to say, in its Settings."),
   "answer-rule-set": rule("person", "An answer rule is a person's, on its own page; no tool can set this rule."),

@@ -1739,6 +1739,9 @@ async function together(reads) {
   if (thrown) throw thrown.reason;
 }
 
+/** How many open questions a page of many asks the wait of (issue #1567): the rest read as a run that ended, which is what most are. */
+const PAUSES_READ_MAX = 50;
+
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
  *
@@ -3072,6 +3075,19 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => deps.fleet.settledAnswers.read(boardQuery.open), { unread: true });
     data.settled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
   };
+  // Issue #1567: where the sandboxes that asked are while their questions wait, by question, and what became of the wait of the run that
+  // works now, by run: closed words and times of the worker's, for every role but an agent's.
+  const pausesRead = async () => {
+    if (who?.chat === true || who?.role === "agent" || typeof deps.fleet?.questionPause?.read !== "function") return;
+    // Every other page that draws requests says of each whether its answer goes to a run that waits; a task's own page has the line too.
+    const lists = ["overview", "tasks", "parked"].includes(name) && who?.role !== "viewer" ? (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).filter((p) => p?.question?.mode === "fresh" && p.question.state === "open").slice(0, PAUSES_READ_MAX) : null;
+    if (lists?.length === 0 || lists === null && (name !== "task" || typeof boardQuery?.open !== "string")) return;
+    const ids = (lists ?? requestsOf(data.snapshot, boardQuery.open)).map((p) => p.question?.id).filter((id) => typeof id === "string");
+    const job = lists === null && ids.length === 0 ? cardOf(data.snapshot, boardQuery.open)?.jobs[0] ?? null : null;
+    const asks = [...ids.map((id) => ["byQuestion", id, () => deps.fleet.questionPause.read(id)]), ...(job === null ? [] : [["byRun", job, () => deps.fleet.questionPause.ofRun(job)]])];
+    data.questionPauses = { byQuestion: {}, byRun: {} };
+    await Promise.all(asks.map(async ([by, id, read]) => { const got = await askedOr(read, { unread: true }); if (got.pause) data.questionPauses[by][id] = got.pause; }));
+  };
   // Issue #1568: and its finish line, Done means, by the same rule: the lines are an operator's load's, and every other role reads
   // how many there are, how many the last review found not true yet, and how many findings became issues.
   const finishRead = async () => {
@@ -3143,7 +3159,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, homeSettledRead, councilTallyRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead, taskCouncilsRead]);
-    await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), folderTaskRead()]);
+    await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), pausesRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

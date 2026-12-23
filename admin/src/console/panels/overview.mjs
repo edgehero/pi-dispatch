@@ -74,6 +74,7 @@ import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { setAskText, setLead, setWord } from "../question-set-part.mjs";
 import { TODO_WORDS, todoListText, todoPlace, todoViewerText } from "../todo-part.mjs";
+import { waitsPaused } from "../pause-part.mjs";
 import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needItemHtml, needsYouOrder, requestDetailsOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
@@ -967,7 +968,7 @@ export function needsItemsOf(need, view, projects) {
       : resident ? `Your ${todo ? "report" : decision ? "decision" : "answer"} goes to ${p.resident}. No run starts.`
       : approval ? "Your decision is recorded and starts another run. Check the preview for where it is shared."
       : todo ? `Reporting starts another run.${forge ? ` Only your name and the outcome appear on ${forge}.` : ""}`
-      : fresh ? `Your answer starts a new run.${forge ? ` It is posted on ${forge} with your name.` : ""}`
+      : fresh ? `${waitsPaused(p, view) ? "Your answer goes to the run that waits for it." : "Your answer starts a new run."}${forge ? ` It is posted on ${forge} with your name.` : ""}`
       : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
       kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, limits: check?.ok === true ? check : null,
@@ -1272,7 +1273,8 @@ export function slotsOf(h, lastSeen = false) {
   if (h?.jobsUnreadable === true) return { unknown: "unread", run: 0, hold: 0, free: 0, total };
   const jobs = Array.isArray(h?.jobs) ? h.jobs : [];
   const hold = jobs.filter((j) => j?.o === true).length;
-  const run = jobs.length - hold + (Number.isSafeInteger(h?.jobsMore) && h.jobsMore > 0 ? h.jobsMore : 0);
+  // Issue #1567: a job whose sandbox waits paused for an answer gave its slot back.
+  const run = jobs.length - hold - jobs.filter((j) => j?.w === true).length + (Number.isSafeInteger(h?.jobsMore) && h.jobsMore > 0 ? h.jobsMore : 0);
   return { unknown: null, run, hold, free: total === null ? 0 : Math.max(0, total - run - hold), total };
 }
 

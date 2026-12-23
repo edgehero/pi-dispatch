@@ -849,7 +849,7 @@ function roomOn(host, ask, { hostShare: share, minJobs }) {
   const budget = publishedBudget(host);
   const number = (value) => (typeof value === "string" && /^\d{1,15}$/.test(value) ? Number(value) : Number.isSafeInteger(value) ? value : null);
   if (neverFits(ask, budget, share) !== null) return { state: "never" };
-  const count = number(host.concurrency), running = number(host.budgetRunning) ?? (Array.isArray(host.jobs) ? host.jobs.length : null);
+  const count = number(host.concurrency), running = number(host.budgetRunning) ?? (Array.isArray(host.jobs) ? host.jobs.filter((job) => job?.w !== true).length : null);
   if (count === null || running === null) return { state: "unknown" };
   const slots = `its ${count} ${count === 1 ? "slot is" : "slots are"} taken`;
   // A machine with no budget bounds its jobs by the slot count alone.
