@@ -20,7 +20,6 @@ import { councilRequestOf, standsOnPerson } from "../src/council-request.mjs";
 import { closeIfRestored, makeCouncilSeen, markCouncilsRestored } from "../src/council-restored.mjs";
 import { makeCouncilStop } from "../src/council-overrule.mjs";
 import { questionKeys } from "../src/question-record.mjs";
-import { questionSetText } from "../src/request-contract.mjs";
 import { makeQuestionRuntime } from "../src/question-runtime.mjs";
 import { COUNCIL_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { entriesAsWritten, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
@@ -190,7 +189,7 @@ const pairs = (list) => Array.from({ length: list.length / 2 }, (_, i) => [list[
 
 test("raises and questions share an item's three, a project has ten in any 24 hours by Valkey's own clock, and twenty at once take no more than there is room for", { skip }, async () => {
 	const w = await decideWorld("question");
-	const take = (over) => w.store.takeSettle({ id: hex(JSON.stringify(over)), project: "api", item: "github:acme/api#1", ask: "x", ...over });
+	const take = (over) => w.store.takeSettle({ id: hex(JSON.stringify(over)), project: "api", item: "github:acme/api#1", asks: [over?.ask ?? "x"], ...over });
 	assert.deepEqual([await take({ ask: "a" }), await take({ ask: "b" }), await take({ ask: "a" }), await take({ ask: "c", item: "github:Acme/API#1" }), await take({ ask: "d" })], ["ok", "ok", "before", "ok", "item-full"], "an item by any spelling");
 	const got = await Promise.all(Array.from({ length: 20 }, (_, i) => take({ ask: `many ${i}`, item: `github:acme/api#${i + 10}` })));
 	assert.equal(got.filter((one) => one === "ok").length, COUNCIL_SETTLES.project - 3);
@@ -209,7 +208,7 @@ test("raises and questions share an item's three, a project has ten in any 24 ho
 	// Through a settle: the day's ten are gone, and the request is its person's with that word on its record.
 	const full = await decideWorld("approval");
 	assert.equal(await full.store.settledLately("api"), 0);
-	for (let i = 0; i < 10; i++) await full.store.takeSettle({ id: hex(`f${i}`), project: "api", item: `github:acme/x#${i}`, ask: `f${i}` });
+	for (let i = 0; i < 10; i++) await full.store.takeSettle({ id: hex(`f${i}`), project: "api", item: `github:acme/x#${i}`, asks: [`f${i}`] });
 	assert.equal((await full.decide()).collected.why, "kept-day-full");
 	assert.equal(await full.store.settledLately("api"), 10);
 	assert.equal(await full.by(), null);
@@ -280,7 +279,7 @@ test("Valkey's data went back: every switch closes, the day counts as spent, and
 	w.saw = lost;
 	assert.equal((await w.decide()).collected.why, "kept-restored");
 	assert.deepEqual([await w.by(), (await w.held()).on, (await w.held()).ended.why, (await w.switches.writes()).slice(0, 2)], [null, false, "restored", [w.saw, lost]]);
-	assert.equal(await w.store.takeSettle({ id: hex("z"), project: "web", item: "github:acme/web#1", ask: "z" }), "day-full", "in every project");
+	assert.equal(await w.store.takeSettle({ id: hex("z"), project: "web", item: "github:acme/web#1", asks: ["z"] }), "day-full", "in every project");
 	await w.runtime.tick();
 	assert.deepEqual(w.audit.filter((row) => row.action === "council-back-to-shadow").map((row) => row.why), ["restored"]);
 	const blind = await decideWorld("question");
@@ -662,26 +661,6 @@ test("what is always a person's is never settled, whatever a deciding council vo
 		late.beforeRead = () => about(late, word);
 		await late.decide();
 		assert.deepEqual([await late.by(), late.runs.size, (await late.record()).outcomes], [null, 0, ["would-settle"]], `${word}, between the votes and the settle`);
-	}
-});
-
-test("a set of questions is a person's whole: no deciding council is asked about one, and a question that holds one by the time it is settled stays open (issues #1241, #1566)", { skip }, async () => {
-	const questions = [{ key: "limit", name: "Limit", question: "Per API key, or per account?", choices: [{ key: "per-key", label: "Per API key" }, { key: "per-account", label: "Per account" }], suggested: "per-key" }, { key: "start", name: "Start", question: "When does it start?" }];
-	const w = await decideWorld("question");
-	const before = await redis.keys(`${w.prefix}r:*`);
-	const got = await w.questions.publish({ kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", key: "export", cue: "decision", options: "free-text", mode: "fresh", runId: `gh-set-${more}`, at: NOW - 5000, text: questionSetText(questions), request: { questions }, triggerIndex: 2, configDigest: hex("trigger"), continueJob: { kind: "github", repo: w.repo, target: { type: "issue", number: 900 }, flow: "triage", awaitInput: true, trigger: { deliveryId: "d-9", matched: { type: "label", index: 2 }, sender: { id: 7 } } }, queue: "pi-jobs" });
-	assert.equal(got.ok, true, JSON.stringify(got));
-	assert.deepEqual((await w.questions.read(got.record.id)).record.request.questions, questions, "stored as a set");
-	w.id = got.record.id;
-	assert.equal(await w.ask(), null);
-	assert.deepEqual([await redis.keys(`${w.prefix}r:*`), w.jobs.size, w.runs.size, w.comments, await w.by()], [before, 0, 0, [], null], "no record, no job, no vote, no run and no comment");
-	// Whatever such a record calls itself, no vote on one choice settles it: not one that turned into a set while the members voted, nor at the write itself.
-	for (const moment of ["beforeRead", "beforeWrite"]) {
-		const late = await decideWorld("question");
-		const key = `${late.prefix}q:${late.id}`;
-		late[moment] = async () => { const raw = JSON.parse(await redis.get(key)); await redis.set(key, JSON.stringify({ ...raw, request: { ...raw.request, questions } })); };
-		await late.decide();
-		assert.deepEqual([await late.by(), late.runs.size, late.comments], [null, 0, []], moment);
 	}
 });
 

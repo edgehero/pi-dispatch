@@ -134,13 +134,17 @@ const upTo = (micros) => usd(centsUp(micros));
 /** An amount a cap has to be to hold `micros`, as the form's field takes it. */
 export const capFor = (micros) => formatMicros(centsUp(micros));
 
-/** What its votes may need of the cap (`councilCostOf`): the cap is the most one costs, and whether it is enough. */
-export function councilCostLines(cost, { starts = true } = {}) {
+/**
+ * What its votes may need of the cap (`councilCostOf`): the cap is the most one costs, and whether it is enough. `set` is the same for five questions a run
+ * asks together (issue #1566), said only where the cap holds one question and not those.
+ */
+export function councilCostLines(cost, { starts = true, set = null } = {}) {
   const cap = usd(cost.capMicros);
   const most = starts ? `One council costs at most ${cap}, its cap` : `Once they start, one costs at most ${cap}, its cap`;
   if (cost.holds === "none") return [];
   if (cost.holds === "unknown") return [most, `What ${listed(cost.unknown.slice(0, 5))} may cost is not known here, so whether ${cap} holds its ${cost.calls} votes is not known either`];
-  if (cost.holds === "all") return [`${most}, and that holds its ${cost.calls} votes on these models`];
+  const five = set?.holds === "none" ? ["Five questions asked together are more than that cap holds, so a council of such a set would not start"] : set?.holds === "part" ? ["Five questions asked together may need more than that cap: such a council can stop halfway as failed"] : [];
+  if (cost.holds === "all") return [`${most}, and that holds its ${cost.calls} votes on these models`, ...five];
   return [`${most}. That may not hold its ${cost.calls} votes: it can stop halfway as failed, and what its votes cost is spent`];
 }
 /** What a cap that holds every vote would be, for the line with the press that puts it in the form. */

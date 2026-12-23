@@ -21,9 +21,9 @@
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { choiceShown } from "@edgehero/pi-dispatch/council-record";
+import { choicesShown, choiceShown } from "@edgehero/pi-dispatch/council-record";
 import { councilKindWord } from "../../council-view.mjs";
-import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, decideNowForm, keyWords, lastVotes, saidNoText, settledBy, standsText, unshownText } from "../council-part.mjs";
+import { DECIDE_NOW_TEXT, ENDED, FLAGGED_VIEWER_TEXT, councilFactHtml, choiceHtml, councilHref, councilOutcomeText, councilRefText, councilSettingsHref, decideNowForm, isSet, keyWords, labelsOf, lastVotes, saidNoText, setAnswerText, settledBy, standsText, unshownText } from "../council-part.mjs";
 import { backText } from "../../council-door.mjs";
 import { NEED_CHECK_UNREAD, NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, approvalEndForm, endWords, endsOf, firstEvidence, heldImagesText, itemMark, itemWordOf, linkedTask, markHtml, needsYouOrder, NEEDS_YOU_HELP } from "../needs-you.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -378,6 +378,7 @@ function choseHtml(record, tally, labelOf, view) {
   if (p === null) return record.taken ? "a person took it over" : operatorOf(view) ? "waits for you" : "waits for a person";
   if (p.by === null) return ENDED[p.ended] ?? "it ended with no choice";
   const of = tally !== null && tally !== undefined && tally.would > 0 ? `: ${record.project} ${count(tally.agreed)} of ${count(tally.would)}` : "";
+  if (isSet(record)) return `a person ${setAnswerText(record)}${of}`;
   return p.agreed === true ? `a person agreed${of}` : html`a person ${p.choice === null ? "answered in other words" : html`chose ${keyWords(p.choice, labelOf)}`}${of}`;
 }
 
@@ -407,13 +408,14 @@ export function needsSettled(view) {
   const rows = got.rows.map((record) => {
     if (!named) return html`<tr><td>${timeHtml(record.at, view.now)}</td><td>${councilOutcomeText(record, view.now)}</td></tr>`;
     const text = operatorOf(view) ? got.texts?.[record.id] ?? null : null;
-    const labelOf = (key) => text?.choices.find((c) => c.key === key)?.label ?? null;
+    const labelOf = labelsOf(text);
     const ref = councilRefText(record.request);
     const href = record.request.item === null ? null : hrefTo(view, "task", { item: record.request.item });
     // One a later release settled may say its choice as what was chosen, not as what it would have: never a word that is not there.
     const key = record.would ?? record.person?.choice ?? record.lean ?? null;
-    const votes = lastVotes(record).filter((v) => v.choice === key).length;
-    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}${settledBy(record) ? html`<small>${record.person === null ? "nobody was asked" : "a person said no"}</small>` : null}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
+    const set = isSet(record) ? choiceHtml(record, labelOf) : null;
+    const votes = set !== null ? record.members.length : lastVotes(record).filter((v) => v.choice === key).length;
+    return html`<tr><td><span class="wt__t">${href === null ? html`<b>${ref}</b>` : html`<a class="link" href="${href}" title="${record.request.item.replace(/^[a-z]+:/, "")}">${ref}</a>`}${text?.words ? ` “${cutWords(text.words)}”` : null}<small>${councilKindWord(record.request.kind)}, ${timeHtml(record.endedAt, view.now)}</small></span></td><td><span class="wt__t">${key === null && set === null ? "not known" : html`${record.outcomes.includes("settled") ? null : "would choose "}${set ?? keyWords(key, labelOf)}, ${count(votes)} of ${count(record.members.length)}${record.mode === "shadow" ? ", in shadow" : null}`}${settledBy(record) ? html`<small>${record.person === null ? "nobody was asked" : "a person said no"}</small>` : null}</span></td><td><a class="link" href="${councilHref(record.project, record.id)}">Its votes</a></td><td><span class="wt__t">${choseHtml(record, got.tallies?.[record.id], labelOf, view)}</span></td></tr>`;
   });
   const heads = named ? [["Request"], ["Choice"], ["Council run"], ["A person"]] : [["Asked"], ["What it came to"]];
   return cardHtml(title, got.more > 0 ? `${count(got.rows.length)} of ${count(got.rows.length + got.more)}` : count(got.rows.length), html`${back}${tableOf("What the councils settled", heads, rows)}${moreSettled(got)}${unshown}${named ? onTheIssue(got.rows.find(settledBy) ?? null, operatorOf(view) ? got.texts ?? null : null) : null}`, SETTLED_HELP);
@@ -429,7 +431,8 @@ function onTheIssue(record, texts) {
   const n = record.members.length;
   // A question's choice goes with its label there, as the worker writes it (`choiceShown`): the label is of the request's words, so only an operator reads it here.
   const label = record.request.kind === "question" ? texts?.[record.id]?.choices.find((c) => c.key === record.would)?.label ?? null : null;
-  return html`<h3 class="wf-h4">${NEEDS_WORDS_OF_PAGE.onIssue}</h3><div class="ny ny--full"><blockquote class="ny__q"><p>The council of project ${record.project} settled this request: ${choiceShown(record.would, label)} (${count(n)} of ${count(n)}). The run resumes as ${record.settled.runId}.</p><footer>The worker posts it once on ${councilRefText(record.request)}, always in these words: the project, the choice${record.request.kind === "question" && label === null ? " with its label" : ""}, the vote and the run, and then how a person takes over. Never the members' reasons.</footer></blockquote></div>`;
+  const set = isSet(record) ? record.questions.map((q) => ({ choice: q.would, label: labelsOf(texts?.[record.id])(q.would, q.key) })) : null;
+  return html`<h3 class="wf-h4">${NEEDS_WORDS_OF_PAGE.onIssue}</h3><div class="ny ny--full"><blockquote class="ny__q"><p>The council of project ${record.project} settled ${set === null ? `this request: ${choiceShown(record.would, label)}` : `these questions: ${choicesShown(set)}`} (${count(n)} of ${count(n)}). The run resumes as ${record.settled.runId}.</p><footer>The worker posts it once on ${councilRefText(record.request)}, always in these words: the project, the choice${record.request.kind === "question" && (set === null ? label === null : set.some((c) => c.label === null)) ? " with its label" : ""}, the vote and the run, and then how a person takes over. Never the members' reasons.</footer></blockquote></div>`;
 }
 
 /** The asking run's record, where the window of runs the snapshot holds has it. */

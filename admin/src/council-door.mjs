@@ -129,7 +129,7 @@ export function decideLines(project, { runMicros = null, replies = null } = {}) 
     `When all ${members} members choose the same, inside the mandate and each with enough context, the run goes on with it and nobody is asked`,
     `At most ${COUNCIL_SETTLES.item} requests on one issue in 35 days, and ${COUNCIL_SETTLES.project} of ${project.id} in 24 hours. The rest come to you`,
     costLine({ council: project.council, runMicros }),
-    "Never: security, money over a limit, a question in words or a set of questions, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
+    "Never: security, money over a limit, a question in words, a set of questions with one of those in it, the same request twice on an issue, one on a pull request or of a run no person started, and whatever it could not read whole",
     "Its issue gets one fixed comment. Your no counts against it: steer or stop that run or close its issue while it works. The console and pi-dispatch cancel are how you stop it",
     replies === "none" ? "No comment trigger hears a reply on its issues" : `So does a reply on the issue${replies === "some" ? ", where its forge has a comment trigger," : ""} by ${who}, with the comment phrase and /decline or another /choose, up to 35 days after. A plain "no" there counts for nothing`,
     `At ${COUNCIL_BAR.agreed - 1} of its newest ${COUNCIL_BAR.requests} or fewer it is back in shadow by itself`,

@@ -31,7 +31,7 @@ import { answeredWords, capitalised, FORGE_LABELS, shortItem } from "../../words
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, byAgent, endWords, endsOf, foldHtml, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
-import { councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
+import { councilBeside, councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
 import { explainWait, waitContextOf } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
 import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, clockHtml, exactTimeHtml } from "./common.mjs";
@@ -183,7 +183,7 @@ function setForm(p, item, view, { drew = {}, ...base }) {
   const kept = own(view.data?.requestImages, p.jobId);
   // Each question's images as this console draws them (#1405), from the files the run that asked kept.
   const drawn = questions.map((q) => (Array.isArray(q.details) ? { ...q, details: requestDetailsOf({ details: q.details, imagesHost }, { run: p.jobId, kept }) } : q));
-  return questionSetForm(drawn, { ...base, run: p.jobId });
+  return questionSetForm(drawn, { ...base, run: p.jobId, beside: councilBeside(item.council, item.asked.labelOf) });
 }
 
 /** The answer form of a request the planner says can be answered here, with a draft's words in it where the person opened one. */

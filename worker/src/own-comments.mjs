@@ -86,6 +86,10 @@ export const OWN_SHAPES = Object.freeze([
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
 	"The council of project {} settled this request: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
+	// The same of a set of questions (issue #1566), settled whole.
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. It counts against the council, and stops the run if a worker is free to take it in time. To stop it yourself, use the console or `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. {} says no by replying with this repository's pi-dispatch comment phrase followed by {}. While the run works it reads that as a message and goes on: stop it in the console or with `pi-dispatch cancel {}`.",
+	"The council of project {} settled these questions: {} ({} of {}). The run resumes as {}. To take over, stop it in the console or with `pi-dispatch cancel {}`.",
 	"The council of project {} had settled this request: {}. Nothing starts again.",
 	"The council of project {} had settled this request: {}. A person had overruled it before, so nothing more stops.",
 	"The council of project {} had settled this request: {}. Your no counts against it, and its run stops.",

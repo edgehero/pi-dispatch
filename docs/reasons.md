@@ -907,10 +907,11 @@ What to do: rebuild or replace the image with one declaring `mergeReview`. See [
 
 ### job-image-council-unsupported
 
-The image does not declare councils (issue #1240), so its runner cannot ask a council's members for their votes. Nothing was
+The image does not declare councils (issue #1240), or not all of what this one needs, so its runner cannot ask a council's members for their votes. A
+[set of questions](council.md#a-set-of-questions) needs `councilSets` too (issue #1566). Nothing was
 spent, and the request waits for a person, as every request does.
 
-What to do: rebuild or replace the image with one declaring `council` and `exitAuth`. See [councils](council.md).
+What to do: rebuild or replace the image with one declaring `council`, `councilLooks`, `councilSets` and `exitAuth`. See [councils](council.md).
 
 ### job-image-task-draft-unsupported
 

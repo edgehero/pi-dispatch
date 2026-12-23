@@ -62,6 +62,7 @@ import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
 import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
+import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
@@ -1272,7 +1273,8 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		/** Issue #1470: take a hold off ("it came early"), so the To do asks again now; none on it is `ok` unchanged. */
 		release: ({ id, generation } = {}) => (Number.isSafeInteger(generation) ? move("release", id, { generation }) : Promise.resolve({ refused: "question-hold-invalid" })),
 		/**
-		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, or one to approve or decline. `judge(record)` is
+		 * Issue #1241: a council's own answer, `council` its id, to a fresh question with named choices, one to approve or decline, or a set of
+		 * questions (issue #1566), whose answer is text alone, with no choice. `judge(record)` is
 		 * handed the record as it is stored now and answers at once, with no wait between its answer and the write: null for "a person's",
 		 * or `{ choice, text, continuation, beside }`: the key it chose, the fixed words the run is given, the id of the run that goes on, and what must not
 		 * have moved either, `[{ key, was, next? }]` with `was` the bytes it was read as. Refused `not-settled`, `question-moved` and every refusal of
@@ -1289,9 +1291,11 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (ruling === null || typeof ruling !== "object" || !RUN_ID.test(ruling.continuation ?? "") || typeof ruling.text !== "string" || !Array.isArray(ruling.beside)) return { refused: "not-settled" };
 			const decides = record.options === "approve-decline";
 			const decision = decides ? { approve: "approved", decline: "declined" }[ruling.choice] : "";
-			if (decision === undefined || (!decides && record.options !== "choice")) return { refused: "not-settled" };
+			// One free-text question is answered in words, which no council has: a set alone, each of whose questions has a choice in that text.
+			const set = record.options === "free-text" && questionSetOf(record.request) !== null;
+			if (decision === undefined || (!decides && !set && record.options !== "choice") || (set && ruling.choice !== null)) return { refused: "not-settled" };
 			return decode(await run("answer", id, record, {
-				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
+				generation, decisionId, actor: { kind: "council", id: council }, decision, choice: decides || set ? "" : ruling.choice, text: ruling.text, continuation: ruling.continuation, decisionKey: keys.decision(decisionId),
 				seen: sha1(raw), beside: besideOf(ruling.beside),
 			}));
 		}),

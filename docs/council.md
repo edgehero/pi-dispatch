@@ -139,11 +139,31 @@ security, or money over a cap, in what a council decides.
 
 A council is asked when a run waits on an [approval](approval-gates.md), or asks a [question](questions.md) whose answers have
 names: `approve-decline` or `choice`. A free text question goes where it always went, to a person or to an
-[answer rule](answer-rules.md). So does a [set of questions](questions.md), always to a person: a council votes on one choice and a set
-is several, so none is asked about it, and one that decides never settles it. Two more never reach a council, whatever its mode, and the
+[answer rule](answer-rules.md). A [set of questions](#a-set-of-questions) it votes on question by question. Two never reach a council, whatever its mode, and the
 council's page says which: a question that says what changed since [you answered it](questions.md#what-is-settled), and whatever is asked while a task asks
 [how it should end](follow-ups.md#how-a-task-ends) or after you said so, the question of its last round among them. No member is asked, nothing is spent, and it
 counts neither for nor against the council. While a council has a question, no answer rule drafts for it.
+
+### A set of questions
+
+A run may ask [up to five questions together](questions.md#a-set-of-questions), and you answer them in one go. The members read all of them in one call and vote
+on each question that has at least two named choices:
+
+- **Each question is judged by itself**: its own votes, its own kind, its own count of [the seven conditions](#how-the-votes-count). The rules on language and on
+  words that point elsewhere are read over each question's own text, each choice's note, why, effect and undo among it.
+- **It settles all of them or none.** Where every question passes all seven, a council that [decides](#let-it-decide) answers the whole set, and the run goes on once.
+  Where one falls short of anything, the whole set is yours.
+- **A question that takes only your own words cannot be voted on, and neither can one that says what changed since you answered it.** A set with such a question
+  is always yours, and the council's page says which question it was and why. The members still vote on the others, as advice.
+- **The votes stand beside each question** where you answer the set. They pick nothing for you and count as no answer, and what pi suggests stays pi's.
+- **One set is one request**: one settle against the caps, one of the newest ten that prove a council. You agreed with it where you chose the same on every
+  question. One other choice, or your own words on one, makes the set one miss. A question back counts neither way.
+- **Say no to a set it settled** with your comment phrase and `/decline`. A set has no `/choose`, since that names one choice. To have it otherwise on one question, stop the
+  run, or decline it, and say what you want: the run may ask you again, and nothing of the council's answer stands as yours.
+- **A flag is for the whole set**, since a member reads it as one text.
+
+An older worker never puts a set to a council, and a job image from before this release is refused before anything is spent. The set is then yours, and the
+council's page says `job-image-council-unsupported`.
 
 The members read:
 
@@ -376,15 +396,19 @@ against the project's own [limits](scoped-limits.md) and your deployment's, like
 
 | Members | Usually | At its longest | What it needs to start |
 |---|---|---|---|
-| Claude Haiku 5.5 and Gemini 3.8 Flash, the example above | $0.01 to $0.03 | $0.14 | $0.09 |
-| Claude Haiku 5.5, Gemini 3.8 Flash and GPT-5 mini | $0.02 to $0.04 | $0.24 | $0.13 |
+| Claude Haiku 5.5 and Gemini 3.8 Flash, the example above | $0.02 to $0.04 | $0.26 | $0.17 |
+| Claude Haiku 5.5, Gemini 3.8 Flash and GPT-5.6 Luna: set `"maxCostUsd": "0.35"` | $0.03 to $0.05 | $0.32 | $0.19 |
 | Claude Opus 5.5 and GPT-5.2: set `"maxCostUsd": "1.25"` | $0.09 to $0.20 | $1.21 | $0.66 |
 
-So the default of $0.30 holds two or three small, fast models (Haiku, Flash, mini, nano, luna), and no large one: Claude Sonnet 5.5 alone needs $0.38 at its longest, GPT-5.2
+So the default of $0.30 holds two small, fast models (Haiku, Flash, mini, nano, luna), and no large one: Claude Sonnet 5.5 alone needs $0.38 at its longest, GPT-5.2
 $0.46 and Claude Opus 5.5 $0.75. A cap between the last two columns starts, and can end halfway as `failed`. One below what it needs to start never starts: the **Council**
 card says "No council starts yet" with the amount, and each request comes to you with `cap-reached`. **Preview changes** works this out for your models.
 `pi-dispatch doctor` warns about such a council in any mode, and `pi-dispatch status` names it (`councilsThatNeverStart`), each with the amount: one that never
 starts in `shadow` proves nothing, however long you leave it.
+
+**A [set of questions](#a-set-of-questions) costs more**, since each member answers every question in its one call and each question is classed by itself. For five
+questions the example above needs $0.21 to start and $0.32 at its longest, and the two large models $0.84 and $1.59. **Preview changes** says so where the cap holds
+one question and not five.
 
 ## When a person is faster
 

@@ -14,7 +14,7 @@ import { ANSWER_CATEGORY_CRITERIA, ANSWER_CATEGORY_QUESTION } from "../src/answe
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { completeSimple } from "@earendil-works/pi-ai/compat";
 import { COUNCIL_EARLIER_BYTES as WORKER_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES as WORKER_EARLIER_ROW_BYTES, earlierRow } from "../../../worker/src/council-context.mjs";
-import { COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_NO_THING, COUNCIL_PASSAGE, COUNCIL_PERSON, COUNCIL_QUOTE_MIN, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_VOTE_MAX_TOKENS, COUNCIL_ACTS, COUNCIL_REFERS_MAX, councilLookRules, councilRules, executeCouncil, pickEarlier, readCouncil, readLook, readVote, validateCouncilInput } from "../src/council.mjs";
+import { COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_DEEP_THINKING_MAX_TOKENS, COUNCIL_NO_THING, COUNCIL_PASSAGE, COUNCIL_PERSON, COUNCIL_QUOTE_MIN, COUNCIL_REASON_MAX, COUNCIL_THINKING_MAX_TOKENS, COUNCIL_VOTE_MAX_TOKENS, COUNCIL_ACTS, COUNCIL_REFERS_MAX, COUNCIL_SET_REASON_MAX, councilLookRules, councilRules, executeCouncil, pickEarlier, readCouncil, readLook, readVote, validateCouncilInput } from "../src/council.mjs";
 import { councilCostBound, thinkingInTheCap } from "../src/usage-meter.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -76,7 +76,7 @@ test("the input is one closed shape, and its absence is no council", () => {
 	const file = { isFile: () => true, isSymbolicLink: () => false, size: 900 };
 	assert.equal(readCouncil({ fs: { lstatSync: () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); } } }), null);
 	assert.deepEqual(readCouncil({ fs: fs(file, JSON.stringify(input())) }), input());
-	for (const [stat, text] of [[{ ...file, size: 200_000 }, "{}"], [{ ...file, isSymbolicLink: () => true }, JSON.stringify(input())], [file, "not json"]]) assert.throws(() => readCouncil({ fs: fs(stat, text) }), (e) => e.piDispatchReason === "council-refused");
+	for (const [stat, text] of [[{ ...file, size: 600_000 }, "{}"], [{ ...file, isSymbolicLink: () => true }, JSON.stringify(input())], [file, "not json"]]) assert.throws(() => readCouncil({ fs: fs(stat, text) }), (e) => e.piDispatchReason === "council-refused");
 });
 
 test("a member's answer is exactly one closed object: anything else is no vote", () => {
@@ -245,12 +245,12 @@ test("what every member is asked first is counted before anything is sent, so a 
  * is taken for what came after. No list or number of the count is kept to itself there, so none can change unseen. How often a council agreed with a person is a record of these rules and no other (`councilSetupDigest`).
  */
 test("the rules are pinned to their version: a word or a number of them changed is another version, and every record starts again", () => {
-	const samples = [councilRules({ role: "risk", looksFor: "what cannot be undone", members: 3 }), councilRules({ role: "cost", looksFor: null, members: 2 }), councilLookRules()];
+	const samples = [councilRules({ role: "risk", looksFor: "what cannot be undone", members: 3 }), councilRules({ role: "cost", looksFor: null, members: 2 }), councilLookRules(), councilRules({ role: "risk", looksFor: null, members: 3, set: true }), councilLookRules({ set: true })];
 	const kept = readFileSync(new URL("../../../worker/src/council-count.mjs", import.meta.url), "utf8").match(/^const [A-Z][A-Z_]* = .*/gm) ?? [];
 	assert.deepEqual(kept, [], "a list or a number of the count that this pin would not see");
-	const numbers = { ...COUNTED, bounds: { ...BOUNDS }, clocks: COUNCIL_CLOCKS_MS, floor: COUNCIL_FLOOR_CLASSES, mandate: [COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES], acts: COUNCIL_ACTS, reason: COUNCIL_REASON_MAX, quote: COUNCIL_QUOTE_MIN, passage: COUNCIL_PASSAGE, noThing: COUNCIL_NO_THING, question: ANSWER_CATEGORY_QUESTION };
+	const numbers = { ...COUNTED, bounds: { ...BOUNDS }, clocks: COUNCIL_CLOCKS_MS, floor: COUNCIL_FLOOR_CLASSES, mandate: [COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES], acts: COUNCIL_ACTS, reason: [COUNCIL_REASON_MAX, COUNCIL_SET_REASON_MAX], quote: COUNCIL_QUOTE_MIN, passage: COUNCIL_PASSAGE, noThing: COUNCIL_NO_THING, question: ANSWER_CATEGORY_QUESTION };
 	const digest = createHash("sha256").update(JSON.stringify([samples, numbers, COUNCIL_READING])).digest("hex").slice(0, 16);
-	assert.deepEqual([COUNCIL_RULES_VERSION, digest], [2, "7d9622c2217344d5"], "a rule a council goes by changed: raise COUNCIL_RULES_VERSION (worker/src/council-settings.mjs), say so in docs/upgrading.md, and pin the new digest here");
+	assert.deepEqual([COUNCIL_RULES_VERSION, digest], [2, "567da02a1fc7d917"], "a rule a council goes by changed: raise COUNCIL_RULES_VERSION (worker/src/council-settings.mjs), say so in docs/upgrading.md, and pin the new digest here");
 });
 
 test("one round asks each member once", async () => {

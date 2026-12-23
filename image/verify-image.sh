@@ -647,9 +647,9 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 			council)
 				# Issue #1240. The claim is about a JOB: the runner reads the council the worker wrote into the job directory and asks
 				# its members, where a runner that ignores the file would run an agent on the prompt, with the same models and cap. So
-				# the baked run-job.mjs itself runs five councils against a provider on the container's own loopback: the three texts are classed
+				# the baked run-job.mjs itself runs six councils against a provider on the container's own loopback: the three texts are classed
 				# and two models vote twice on the whole request, each under its role, with their result's digest on the signed line;
-				# one round asks each once; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
+				# one round asks each once; a set of two questions gets a vote on both in each call; a flag ends one; the council's own time ends one; and a cap with no room for a vote sends
 				# nothing.
 				co_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
 					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/council-smoke.mjs 2>&1) && co_code=0 || co_code=$?
@@ -661,6 +661,11 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				# checks that the label stands beside it, on a runner that reads `look`.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "council_look" /app/image/runner/src/council.mjs 2>/dev/null \
 					|| fail "the image declares 'councilLooks' but its baked runner never asks a council's members what a request is"
+				;;
+			councilSets)
+				# Issue #1566. The same: one of the councils of the `council` proof is about a set of questions.
+				docker run --rm --entrypoint grep "$IMAGE_REF" -q "readSetVote" /app/image/runner/src/council.mjs 2>/dev/null \
+					|| fail "the image declares 'councilSets' but its baked runner reads no vote on a set of questions"
 				;;
 			steer)
 				# Same evidence style as 'recover': the baked runner must read the variable and carry the inbox module.

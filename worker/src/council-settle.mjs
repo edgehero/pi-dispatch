@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { APPROVAL_END_PREFIX } from "./approval-runtime.mjs";
 import { approvalCouncilJobId } from "./approval-state.mjs";
 import { councilModeNow, councilNoWords, councilRepliers, hostsWithoutCouncils } from "./council-decide.mjs";
-import { choiceShown, COUNCIL_LISTED, councilJobId } from "./council-record.mjs";
+import { choiceShown, choicesShown, COUNCIL_LISTED, councilJobId } from "./council-record.mjs";
 import { councilRequestDigest, councilRequestOf, councilRequestOutcome } from "./council-request.mjs";
 import { closeIfRestored } from "./council-restored.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
@@ -40,6 +40,7 @@ import { lifecycleJobFields } from "./lifecycle-feed.mjs";
 import { councilOn, councilSettingsDigest } from "./council-settings.mjs";
 import { projectOf } from "./projects.mjs";
 import { questionContinuationJobId } from "./question-runtime.mjs";
+import { setAnswerOf } from "./question-set.mjs";
 
 /**
  * Why a council that decides left one it would have settled to its person, as the record's `why` (`kept-<word>`): `fleet` a live worker that does not read
@@ -62,7 +63,9 @@ const sayNoHere = ({ kind, way, no, runId }) => {
  * The one comment on the request's item. Closed words, a choice with its label, two counts and a run's id: never a reason, never a name. Its end says how a person
  * says no, in words that arrive: `kind` is its forge, for who may, `way` is what a reply comes to there (`councilReplyWay`), and `no` what the reply says after the phrase (`councilNoWords`).
  */
-export const councilSettledComment = ({ project, choice, label = null, agreed, of, runId, kind = null, way = null, no = "/decline" }) => `The council of project ${project} settled this request: ${choiceShown(choice, label)} (${agreed} of ${of}). The run resumes as ${runId}. ${sayNoHere({ kind, way, no, runId })}`;
+export const councilSettledComment = ({ project, choice, label = null, choices = null, agreed, of, runId, kind = null, way = null, no = "/decline" }) => `The council of project ${project} settled ${choices === null ? `this request: ${choiceShown(choice, label)}` : `these questions: ${choicesShown(choices)}`} (${agreed} of ${of}). The run resumes as ${runId}. ${sayNoHere({ kind, way, no, runId })}`;
+/** What a settled record's council chose, as a comment names it: its one choice, or a set's in the questions' order. */
+export const councilChose = (record) => (Array.isArray(record.questions) ? choicesShown(record.questions.map((q) => ({ choice: q.would }))) : record.would);
 /** What the run that goes on reads where a person's words would be. It says whose word it is not. */
 export const councilSettledText = ({ project, choice }) => `The council of project ${project} settled this request, and no person did: ${choice}.`;
 
@@ -101,6 +104,11 @@ export const councilAfterComment = ({ project, choice, how }) => `The council of
 export const askOf = (view) => JSON.stringify(view.kind === "approval" ? ["approval", view.item.toLowerCase(), view.gate] : ["question", view.item.toLowerCase(), view.flow, lettersOf(view.ask)]);
 /** The same as one digest, which a record keeps: how often a council agreed is counted over what was asked, and no text is in it. */
 export const askDigest = (view) => createHash("sha256").update(askOf(view)).digest("hex");
+/**
+ * Everything one settle asks: that one request, or each question of a set (issue #1566) as it would be asked alone, so that a run which asks one of them again, by itself or
+ * in another set, is not answered again either.
+ */
+export const asksOf = (view) => (view.questions ? view.questions.map((q) => askOf({ kind: view.kind, item: view.item, flow: view.flow, ask: q.ask })) : [askOf(view)]);
 const lettersOf = (text) => text.replace(/\p{Cf}/gu, "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\P{L}+/gu, " ").trim();
 /** The job of the run that asked, as its store keeps it. */
 const jobOf = (kind, request) => (kind === "approval" ? request?.resumeJob : request?.continueJob) ?? null;
@@ -125,7 +133,7 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 		request: { kind: record.request.kind, id: record.request.id, generation: record.request.generation, item: record.request.item }, askedRunId: record.request.runId, ...over,
 	});
 	const wayTo = (kind, request) => { try { return replyWay(kind, request); } catch { return null; } };
-	const voted = (record) => ({ choice: record.would, agreed: record.members.length, of: record.members.length });
+	const voted = (record) => ({ ...(record.questions ? { choices: record.questions.map((q) => [q.key, q.would]) } : { choice: record.would }), agreed: record.members.length, of: record.members.length });
 
 	/**
 	 * Settle the council `id`, or leave its request to its person. Answers the record as it then is, or null for one that stays a person's.
@@ -159,7 +167,7 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 			why = "ending";
 			if (ends !== false) return stays();
 			// Taken now and never given back: where the write then loses, the next one is closer to a person.
-			const room = await store.takeSettle({ id, project: first.project, item: live.view.item, ask: askOf(live.view) });
+			const room = await store.takeSettle({ id, project: first.project, item: live.view.item, asks: asksOf(live.view) });
 			if (room !== "ok") { why = room; return stays(); }
 			why = "unread";
 			// The one list behind the bar: what people chose beside this council, up to this moment.
@@ -185,13 +193,17 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 				why = "count";
 				// What approving raises is the request's own amount, and what its trigger declares is what the request was parked under.
 				const again = counted({ ...record, mandate: settings.mandate, request: { ...record.request, gate: view.gate, raiseMicros: view.raiseMicros, declaredMicros: record.request.declaredMicros, never: view.never } });
-				if (again.outcomes.length !== 1 || again.outcomes[0] !== "would-settle" || again.would === null || again.would !== record.would) return null;
+				if (again.outcomes.length !== 1 || again.outcomes[0] !== "would-settle") return null;
+				if (record.questions ? !again.questions.every((q, i) => q.would !== null && q.would === record.questions[i].would) : again.would === null || again.would !== record.would) return null;
+				// A set's answer is the text a person's would be, each question by its choice, under a line that says whose it is.
+				const text = record.questions ? setAnswerOf(request.request?.questions, record.questions.map((q) => ({ key: q.key, choice: q.would })), { council: record.project }).text : councilSettledText({ project: record.project, choice: record.would });
+				if (text === undefined) return null;
 				const runId = kind === "approval" ? approvalCouncilJobId(request) : questionContinuationJobId(request, "council");
 				why = "unrecorded";
 				audit.append(rowOf(record, "settling", { ...voted(record), runId }));
 				why = "moved";
 				return {
-					choice: record.would, text: councilSettledText({ project: record.project, choice: record.would }), continuation: runId,
+					choice: record.would, text, continuation: runId,
 					beside: [{ key, was: raw, next: JSON.stringify({ ...record, outcomes: ["settled"], settled: { at: now(), runId } }) }, { key: switches.key(record.project), was: held.raw }],
 				};
 			};
@@ -233,8 +245,10 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 				await switches.keep(record.project).catch(() => {});
 				try { audit.append(rowOf(record, "settled", said)); } catch { log("council_audit_unavailable", { council: record.id }); }
 				feed("settled", { jobId: said.runId, project: record.project, council: record.id, request: kind, ...lifecycleJobFields(jobOf(kind, request)) });
-				const label = kind === "question" ? councilRequestOf(kind, request)?.choices.find((c) => c.key === said.choice)?.label ?? null : null;
-				await Promise.resolve(comment(kind, request, councilSettledComment({ project: record.project, ...said, label, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) }))).catch(() => log("council_comment_unavailable", { council: record.id }));
+				const view = kind === "question" ? councilRequestOf(kind, request) : null;
+				const label = view?.choices.find((c) => c.key === said.choice)?.label ?? null;
+				const choices = record.questions?.map((q, i) => ({ choice: q.would, label: view?.questions?.[i]?.choices.find((c) => c.key === q.would)?.label ?? null })) ?? null;
+				await Promise.resolve(comment(kind, request, councilSettledComment({ project: record.project, ...said, label, choices, kind: request.kind, way: wayTo(kind, request), no: councilNoWords(record.request.choices, record.would) }))).catch(() => log("council_comment_unavailable", { council: record.id }));
 			}
 		}
 		// A person who takes the decision back before its run took it, in the console or from the line, overrules the council however they did it: looked for until
@@ -246,7 +260,7 @@ export function makeCouncilSettle({ store, switches, approvals, questions, stand
 
 	/**
 	 * The run `runId` that was to go on by `council` ended for `reason` before its container started: met a worker that knows no dollar cap for it
-	 * (processor.mjs, `council-uncapped`), or any refusal or failure on the way (question-runtime.mjs `putBack`). The question is its person's again, in one step
+	 * (processor.mjs, `council-uncapped`), or any refusal or failure on the way (question-runtime.mjs `putBack`). The question, or the whole set, is its person's again, in one step
 	 * with the council's record, which then says what the council would have settled and why it was kept. One a person overruled already stays overruled,
 	 * and its question goes back all the same: they said what they did not want. Answers as the question store's own `giveBack`, whose `settled` is
 	 * the sweep's look at the job; `id` is the question's, for a council whose own record is gone. An approval has none: its raise is a cap, and its request ends with its run.

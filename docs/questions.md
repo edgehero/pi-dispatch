@@ -163,9 +163,13 @@ person's own words. Such a reply is read by the agent, as any answer in words is
 every question has an answer.
 
 **What a set does not do.** An [answer rule](answer-rules.md) drafts no answer to one and says `choice-question`, as for a
-choice question. A project's [council](council.md) does not vote on one, as on no question in words, so it comes to you. The
+choice question. The
 [fleet chat](fleet-chat.md#answering-for-you) drafts no card for one and says where to answer it. An
 [always-on automation](#questions-a-resident-asks) asks one question at a time.
+
+**A council votes on each question** that has at least two choices, where the project has [one](council.md#a-set-of-questions). You read its votes beside each question, and they
+count as no answer. One that you let decide settles a whole set or none of it. The answer the run then reads has the same lines, under one that says whose it is:
+`The council of project billing settled these 3 questions, and no person did:`.
 
 A set needs a worker of this release, which writes `PI_REQUEST_QUESTIONS` wherever it writes `PI_REQUEST_FIELDS`, and a job
 image of this release, which offers it only then. The run record says how many questions a set held, and none of their words.

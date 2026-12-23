@@ -716,7 +716,7 @@ const withinText = ({ minutes }) => (Number.isSafeInteger(minutes) ? `within its
  * record and whether the council would have chosen the same, or that the council still votes. `key` is the choice a person makes,
  * null for their own words, which no council chose. A record that is not read in time says nothing.
  */
-async function councilLines(ctx, asks, key) {
+async function councilLines(ctx, asks, key, rows = null) {
   const got = await snapshotOf(ctx, {}, COUNCIL_LINE_READ_MS);
   const record = (Array.isArray(got.snapshot?.parked) ? got.snapshot.parked : []).find(asks)?.council ?? null;
   if (record === null || record.taken || typeof record.project !== "string") return [];
@@ -724,7 +724,14 @@ async function councilLines(ctx, asks, key) {
   if (record.state === "voting") {
     return ["overdue", "decided"].includes(councilStands(record, ctx.now())) ? [] : [`${record.project}'s council votes on it now and finishes ${withinText(record)}: its votes stay beside your answer as advice.`];
   }
-  if (record.state !== "finished" || record.mode !== "shadow" || typeof record.would !== "string" || key === null) return [];
+  if (record.state !== "finished" || record.mode !== "shadow") return [];
+  // A set counts whole (issue #1566): one other choice, or words of their own, is one miss. One that asks something back counts neither way.
+  if (Array.isArray(record.questions)) {
+    if (rows === null || record.questions.some((q) => q.would === null) || !record.questions.every((q) => rows.some((row) => row?.key === q.key && (row.choice !== undefined || row.words !== undefined)))) return [];
+    const others = record.questions.flatMap((q, i) => (rows.find((row) => row.key === q.key).choice === q.would ? [] : [String(i + 1)]));
+    return [`Counts in ${record.project}'s shadow record: its council would choose ${others.length === 0 ? "the same on every question" : `another on question ${others.join(", ")}, so it counts as a miss`}.`];
+  }
+  if (typeof record.would !== "string" || key === null) return [];
   return [`Counts in ${record.project}'s shadow record: its council would choose ${record.would === key ? "the same" : "another"}.`];
 }
 /** A preview's lines with the council's before the last, which says how the answer is audited. */
@@ -2503,7 +2510,7 @@ const jobActions = [
       const p = got.plan;
       const answer = String(p.job?.trigger?.comment?.body ?? "");
       const said = answerPreviewWords(p, { label: p.approval ? null : choiceLabelOf(answer), by: ctx.session.name, ask: got.ask ?? null });
-      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice);
+      const council = await councilLines(ctx, (row) => row?.jobId === jobId, body.decision ?? choice, Array.isArray(body.answers) ? body.answers : null);
       return {
         target: jobId,
         payload: { plan: p, says: said },

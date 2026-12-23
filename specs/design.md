@@ -11541,8 +11541,8 @@ signed exit line, so its ask could not be trusted, `DES-MCP-OPERATOR-ONLY`); *sa
   - *What a person decided stands through a question back.* The alternative, an answer now for some and the rest later, needs a record
     that is half answered, which every reader of `state` would have to know. So the set is answered whole or asked about, and the run
     asks again what is open. The key makes that the same question, and `askCount` shows the rounds.
-  - *No draft, no council.* A draft answers one question in words for a person who then reads it; here each answer is a pick with what it
-    does beside it. A council votes on choices with one key each, and a set has several of them.
+  - *No draft.* A draft answers one question in words for a person who then reads it; here each answer is a pick with what it
+    does beside it. AMENDED 2026-12-23: a council votes on each question by itself (`DES-COUNCIL-COUNT-IS-CODE`).
   - **Rejected**: a record a question, linked by the run that asked (three places in the caps, three comments, and a next run that cannot
     know when the last one is answered); a set as `options: choice` with a list inside (an older console would fail its read of the
     record, where a set in words is shown whole by one); a pick by pi's suggestion sent for a question nobody opened; a bound on how often a
@@ -23907,6 +23907,10 @@ file is the last problem, after every one the card orders. No golden draws it: t
   class of a question before the container runs.
 - **Short of context stays short.** A member that says so in either round is heard: another member's reason adds nothing about
   the project or the person.
+- **A set of questions is several small councils that settle as one (2026-12-23, #1566).** Each question is counted by the same function over the same fields, as if it were alone (`councilPart`), so no rule of the count, the floor or the pages has a second form for a set. The set is settled whole or not at all: the
+  run reads one answer, and one half settled would send the person a question beside answers they never gave. One call answers every question, since a member that reads them together sees where they disagree and five calls would cost five times the reading. A flag is therefore the whole set's. REJECTED: a council a
+  question, which is five holds on the day, five settles against a cap of three and five rows of proof for one decision; settling the questions that passed and asking the rest, which needs a half answered record (`DES-QUESTION-RECORD-IS-THE-TRUTH`); and leaving a question that only words can answer out of the count, since the run would then go
+  on without the answer it asked for. RESIDUAL: a member's five answers in one call are less independent of each other than five calls would be; each question still needs every member.
 - **`cap-reached` means nothing was spent.** A cap met half way through a vote is `failed` with the caps condition false, since
   the words a person reads must not say free for one that was paid.
 - **Traces to**: `REQ-PROJECT-COUNCIL`, `INT-COUNCIL-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`
@@ -28224,3 +28228,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1568, what a person answered stays settled) | **`DES-SETTLED-ANSWERS` NEW**: one list an item, written as a run is prepared, refused in the runner's asking tool, with what was rejected and what is left. **UNCHANGED, checked**: `DES-QUESTION-RECORD-IS-THE-TRUTH`, `DES-AWAIT-INPUT-ENDS-THE-JOB`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a request field an earlier reader passes over), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's finish line) | **`DES-FINISH-LINE` NEW**: one list an item, pi's own once through a tool, a verdict that must follow from findings that each name what they hold back, and the worker opening an issue for the rest, with what was rejected and what is left. **UNCHANGED, checked**: `DES-DELEGATED-MERGE` (the review is the same one condition of the gate), `DES-SETTLED-ANSWERS`, `DES-STORE-VERSION-WHEN-NEEDED` (a new key, and a field of a review's findings an earlier reader passes over), `DES-RECOVERY-REPLAY-CLASSES` (a `done_means` call that a loss cut off is one that is not run again), `DES-WORK-RECORD-LOOK`. |
 | 2026-12-23 (#1568, a task's rounds and how it ends) | **`DES-TASK-ENDS` NEW**: one count, a question the record implies, one answer carried out by the look, the last review's list, why git and no patch id says that a change is the same, and what was rejected. **`DES-FOLLOW-UPS` AMENDED**: rounds of a task in place of tries of a pull request, and the last round in place of Try once more. **`DES-WORK-LANES` AMENDED**, a dated bullet. **UNCHANGED, checked**: `DES-FINISH-LINE`, `DES-DELEGATED-MERGE` (once per head by the same review: a carried verdict is stored under this head's key), `DES-SETTLED-ANSWERS`, `DES-WORK-RECORD-LOOK`. |
+| 2026-12-23 (#1566, a council votes on a set) | **`DES-COUNCIL-COUNT-IS-CODE` AMENDED**, NEW dated bullet: a set is several small councils that settle as one, what was rejected and what is left. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: a set has no draft, and has a council. `DES-COUNCIL-SETTLES-IN-ONE-STEP` UNCHANGED, checked: one script, one text and one continuation. |

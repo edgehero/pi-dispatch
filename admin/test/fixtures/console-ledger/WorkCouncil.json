@@ -1,10 +1,11 @@
 {
   "card": "WorkCouncil",
   "pr": 1240,
-  "words": "26b3812e195f5a341f90e7e658de6dd656eaf79f3e38a901a3f0eb50c590bb58",
+  "words": "b45b42778204f67729d1192b9969bd040be1b965fe2d457ae31f8b6833eabf87",
   "elements": [
     {"el":"p-wco-request","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilRequest","golden":["panels/council.operator","panels/council.viewer"],"shows":["The request it judged","Priority","2 blocks, 2 choices, 3 details, 2 images, 3 links"],"reason":"api#131 opens its task, where it is answered; a run's and an automation's name wait for #1359 and #1360, so Started by names the run and the issue"},
     {"el":"p-wco-votes","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilVotes","golden":["panels/council.operator","panels/council.viewer","panels/council-voting.operator"],"shows":["3 members, 2 rounds","claude-opus-5-5"],"reason":"a choice stands in the request's own words, capital and all; a vote's cost has three decimals, since a tenth of a cent is much of one"},
+    {"el":"p-wco-set","kind":"panel","as":"p-wco-votes","status":"new","source":"admin/src/console/panels/council.mjs#councilVotes","golden":["panels/council-set-words.operator","panels/council-set.viewer"],"shows":["no vote","Question 3"],"reason":"the same page's Votes and The count for a set of questions (#1566), in p-wco-votes and p-wco-count; a viewer reads a question by its place alone"},
     {"el":"p-wco-count","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilCount","golden":["panels/council.operator","panels/council.viewer"],"shows":["Every member answered","Outside the mandate"],"reason":"a member is named by its role alone, which is any word a person gave it"},
     {"el":"p-wco-knew","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilKnew","golden":["panels/council.operator"],"shows":["About api","Your decision notes"],"reason":"Change the notes opens the council in the project's Settings (#1242); what was chosen before names no one, since several people may decide and the record keeps a digest of who; an operator's alone"},
     {"el":"p-wco-records","kind":"panel","status":"new","source":"admin/src/console/panels/council.mjs#councilRecords","golden":["panels/council.operator","panels/council.viewer"],"shows":["would-settle","request-changed"]},

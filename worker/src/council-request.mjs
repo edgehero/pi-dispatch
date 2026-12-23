@@ -6,9 +6,10 @@
 import { fingerprintWhole } from "./fingerprint.mjs";
 import { semanticItemOf } from "./forges.mjs";
 import { formatMicros, parseUsdMicros } from "./money.mjs";
-import { REQUEST_APPROVAL_OWN } from "./request-contract.mjs";
+import { REQUEST_APPROVAL_OWN, requestDetailsOf } from "./request-contract.mjs";
 import { QUESTION_PAGE_MODE, questionItemOf, questionRequestOf } from "./question-record.mjs";
 import { approvalChoicesOf } from "./approval-state.mjs";
+import { questionSetOf, readSetAnswer } from "./question-set.mjs";
 import { isTodo } from "./question-todo.mjs";
 import { COUNCIL_ENFORCED_GATES, COUNCIL_NEVER, COUNCIL_PERSON } from "./council-count.mjs";
 import { ENGLISH_RULE, englishWordsIn, readsEnglish } from "./council-language.mjs";
@@ -45,16 +46,21 @@ const neverOf = (kind, record) => {
 };
 
 /**
- * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a To do
- * (issue #1470: only a person can do it, so there is nothing to vote on), a set of questions (issue #1566: one answer of several, which no vote on one
- * choice speaks for, whatever its record calls it), a resident's question, or one whose choices could not be voted on by key. `generation` is an approval's 0.
+ * A stored request as a council sees it, or null for one no council is asked about: a question without named choices, a set in which no question has
+ * any, a To do (issue #1470: only a person can do it, so there is nothing to vote on), a resident's question, or one whose choices could not be voted on
+ * by key. `generation` is an approval's 0.
  *
  *   `{ kind, id, generation, runId, item, source, gate, raiseMicros, choices: [{ key, label, effect }], ask, fields, at, images, pointersHeld,
- *      never?, oddChoices? }`
+ *      never?, oddChoices?, questions? }`
  *
  * `source` is the item on its forge, as the readers take it. `fields` are the request's own (#1238), less what the choices
  * and the ask already hold. `images` is how many pictures it showed (#1405), whether or not a person is shown them, and
  * `pointersHeld` how many links and references were held back from it for a secret in them.
+ *
+ * A SET (issue #1566) has `questions`, one row for each in its own order, and no choice of its own: `{ key, name, ask, text?, details?, changed?,
+ * suggested?, choices, images, vote, never? }`. Each is voted on, counted and judged as a question by itself (`questionView`). `vote` is false for one
+ * the members are not asked about: with fewer than two choices only a person's words answer it, and what a person settled is that person's (`never`). Either
+ * way the set as a whole is a person's to answer (`settles`), and the votes on the others stand beside them as advice.
  */
 export function councilRequestOf(kind, record) {
 	if (kind === "roadmap") return councilRoadmapRequestOf(record);
@@ -75,37 +81,66 @@ export function councilRequestOf(kind, record) {
 		choices = [...own(raiseMicros), ...(approvalChoicesOf(record) ?? []).map((c) => ({ key: c.key, label: c.label, effect: c.effect ?? null }))];
 		ask = record.summary ?? "";
 	} else {
-		if (record.mode === QUESTION_PAGE_MODE || isTodo(record) || record.request?.questions !== undefined) return null;
-		if (record.options === "approve-decline") choices = own(null);
+		if (record.mode === QUESTION_PAGE_MODE || isTodo(record)) return null;
+		if (record.request?.questions !== undefined) choices = [];
+		else if (record.options === "approve-decline") choices = own(null);
 		else if (record.options === "choice") choices = (record.choices ?? []).map((c) => ({ key: c.key, label: c.label, effect: given.effects?.[c.key] ?? null }));
 		else return null;
 		ask = record.text ?? "";
 	}
-	if (choices.length < 2 || choices.some((c) => c.key === COUNCIL_PERSON)) return null;
+	// A record that holds a set and is no free-text question is nothing a runner sends, so nobody votes on it.
+	const set = kind === "question" && record.request?.questions !== undefined ? questionRowsOf(record.options === "free-text" ? given : null) : null;
+	if (record.request?.questions !== undefined && set === null) return null;
+	if (set === null && choices.length < 2 || [...choices, ...(set ?? []).flatMap((q) => q.choices)].some((c) => c.key === COUNCIL_PERSON)) return null;
 	// A choice with more to it than its words (a picture, a later release's field) is one the members would vote on half read.
-	const odd = (kind === "approval" ? given.choices ?? [] : record.choices ?? []).some((c) => Object.keys(c ?? {}).some((key) => !["key", "label", "effect"].includes(key)));
+	const odd = set !== null ? given.questions.some((q) => (q.choices ?? []).some((c) => holdsMore(c, SET_CHOICE_FIELDS))) : (kind === "approval" ? given.choices ?? [] : record.choices ?? []).some((c) => holdsMore(c, ["key", "label", "effect"]));
 	const { choices: _choices, effects: _effects, held: _held, imagesHost: _imagesHost, ...fields } = given;
 	const count = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
 	// An image whose name held a secret is off the details and only counted.
-	const images = (Array.isArray(given.details) ? given.details : []).reduce((n, d) => n + (Array.isArray(d?.images) ? d.images.length : 0), count(given.held?.images?.secret));
+	const images = imagesIn(requestDetailsOf(given)) + count(given.held?.images?.secret);
 	const never = neverOf(kind, record);
 	return {
 		images, pointersHeld: count(given.held?.links) + count(given.held?.blocks),
 		kind, id: kind === "approval" ? record.requestId : record.id, generation: kind === "approval" ? 0 : record.generation, runId: kind === "approval" ? record.runId : record.askedRunId,
 		item: itemOf(record), source: { ...source, ...(record.projectId !== undefined ? { projectId: record.projectId } : {}), ...(record.azure !== undefined ? { azure: record.azure } : {}) },
-		gate: kind === "approval" ? record.action : null, raiseMicros, choices, ask, fields, at, ...(never === null ? {} : { never }), ...(odd ? { oddChoices: true } : {}),
+		gate: kind === "approval" ? record.action : null, raiseMicros, choices, ask, fields, at, ...(never === null ? {} : { never }), ...(odd ? { oddChoices: true } : {}), ...(set === null ? {} : { questions: set }),
 		flow: kind === "approval" ? null : record.flow ?? null,
 		// Whether a council may ever settle it (issue #1241). A question asked in resume mode it may not: there a reply resumes the run by itself and
 		// its record learns of it after, so nothing here could say who was first. Nor one on a pull request, where a person may have said no
 		// in a review that nothing here reads, nor on an Azure DevOps work item, whose state is a template's own word. Nor one of a run that stands on
-		// no person's say-so, whatever its kind. Nor one whose asker's conversation could not be saved (issue #1310), which only a person knows how to go on from.
-		settles: never === null && record.asker?.unsaved !== true && (kind === "approval" ? COUNCIL_ENFORCED_GATES.includes(record.action) : record.mode === "fresh") && source.target.type === "issue" && source.kind !== "azure" && standsOnPerson(kind === "approval" ? record.resumeJob : record.continueJob),
+		// no person's say-so, whatever its kind. Nor a set with a question in it that no member votes on. Nor one whose asker's conversation could not be saved (issue #1310), which only a person knows how to go on from.
+		settles: never === null && (set === null || set.every((q) => q.vote)) && record.asker?.unsaved !== true && (kind === "approval" ? COUNCIL_ENFORCED_GATES.includes(record.action) : record.mode === "fresh") && source.target.type === "issue" && source.kind !== "azure" && standsOnPerson(kind === "approval" ? record.resumeJob : record.continueJob),
 	};
+}
+
+/** What a choice of a set may hold beside its key and its label (issue #1566): each is words, which the members read and every rule below reads. */
+const SET_CHOICE_FIELDS = Object.freeze(["key", "label", "note", "why", "effect", "undo"]);
+const holdsMore = (choice, fields) => Object.keys(choice ?? {}).some((key) => !fields.includes(key));
+const imagesIn = (details) => (Array.isArray(details) ? details : []).reduce((n, d) => n + (Array.isArray(d?.images) ? d.images.length : 0), 0);
+/** The rows of a set's questions, or null for what is no set, or one with nothing to vote on. */
+function questionRowsOf(given) {
+	const rows = questionSetOf(given)?.map((q) => {
+		const choices = (Array.isArray(q?.choices) ? q.choices : []).map((c) => Object.fromEntries(SET_CHOICE_FIELDS.filter((field) => c?.[field] !== undefined).map((field) => [field, c[field]])));
+		const never = q?.changed !== undefined ? "settled-answer" : null;
+		return { key: q?.key, name: q?.name, ask: q?.question, ...Object.fromEntries(["text", "details", "changed", "suggested"].filter((field) => q?.[field] !== undefined).map((field) => [field, q[field]])), choices, images: imagesIn(q?.details), vote: choices.length >= 2 && never === null, ...(never === null ? {} : { never }) };
+	}) ?? null;
+	return rows === null || rows.some((q) => typeof q.key !== "string" || typeof q.ask !== "string") || !rows.some((q) => q.choices.length >= 2) ? null : rows;
+}
+/**
+ * One question of a set as a view of its own: its words and its choices, with what the whole set says beside it (what it blocks, its links). Every rule on
+ * a single question's text reads it, so a set is held to them question by question. `images` counts the one held back for its name too, since nobody knows whose it was.
+ */
+export function questionView(view, q) {
+	const { questions: _questions, ...common } = view.fields;
+	const shown = view.questions.reduce((n, row) => n + row.images, 0);
+	const { questions: _set, never: _never, ...rest } = view;
+	return { ...rest, ask: q.ask, choices: q.choices, images: q.images + Math.max(0, view.images - shown), ...(q.never === undefined ? {} : { never: q.never }),
+		fields: { ...common, name: q.name, ...(q.text === undefined ? {} : { text: q.text }), ...(q.changed === undefined ? {} : { changed: q.changed }), ...(q.details === undefined ? {} : { details: q.details.map((d) => ({ title: d?.title, body: d?.body })) }) } };
 }
 
 const stringsOf = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(stringsOf) : []);
 /** Every text of the request that the members are shown. A link, and a block's item, are judged by that they are there. */
-const requestTexts = (view) => { const { links: _links, blocks, ...fields } = view.fields; return stringsOf([view.ask, view.choices.map((c) => [c.label, c.effect]), fields, (blocks ?? []).map((b) => b?.why)]); };
+const requestTexts = (view) => { const { links: _links, blocks, ...fields } = view.fields; return stringsOf([view.ask, view.choices.map((c) => [c.label, c.note, c.why, c.effect, c.undo]), fields, (blocks ?? []).map((b) => b?.why)]); };
 /** Every text of the item that somebody wrote: its title, its body and the comments, less what pi-dispatch says there by itself (`councilItem`). */
 const itemTexts = (item) => stringsOf([item.title, item.body, item.theirs ?? item.comments.map((c) => c.body)]);
 /**
@@ -247,6 +282,9 @@ export const councilRequestDigest = (view) => fingerprintWhole([view.kind, view.
  *
  * In resume mode the record only says that a reply resumed the run, never which choice it named, so that one is `{ person:
  * null, replied: true }`: what the reply said is the resuming run's to tell (`council-runtime.mjs decided`).
+ *
+ * A set's answer is one text, so `person.answers` is what it says of each question (`readSetAnswer`), or null where nothing can hold it to
+ * them, as a comment on the forge, and `person.asks` is true where the person asked something back and has decided nothing yet.
  */
 export function councilRequestOutcome(kind, record, { generation, now = null }) {
 	if (kind === "roadmap") return councilRoadmapOutcome(record);
@@ -267,5 +305,7 @@ export function councilRequestOutcome(kind, record, { generation, now = null }) 
 	if (!a) return { ended: record.state, at: record.closed?.at ?? null };
 	if (a.actor?.kind === "council") return { ended: "council", at: a.at };
 	if (a.actor?.kind === "resume") return { person: null, replied: true, at: a.at };
-	return { person: { choice: a.decision === "approved" ? REQUEST_APPROVAL_OWN[0] : a.decision === "declined" ? REQUEST_APPROVAL_OWN[1] : a.choice ?? null, said: a.text ?? "", who: a.actor?.id ?? null, at: a.at } };
+	const set = questionSetOf(record.request);
+	const answers = set === null ? null : readSetAnswer(set, a.text);
+	return { person: { choice: a.decision === "approved" ? REQUEST_APPROVAL_OWN[0] : a.decision === "declined" ? REQUEST_APPROVAL_OWN[1] : a.choice ?? null, said: a.text ?? "", who: a.actor?.id ?? null, at: a.at, ...(set === null ? {} : { answers, asks: answers?.some((row) => row.way === "ask") === true }) } };
 }

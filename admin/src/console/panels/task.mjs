@@ -28,7 +28,7 @@ import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf }
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, count, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
 import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
-import { DECIDE_NOW_TEXT, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
+import { DECIDE_NOW_TEXT, choiceHtml, councilHref, decideNowForm, saidNoText, sayNoText, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { answeringJobOf, answersOf, draftStateOf, requestFull } from "./request.mjs";
@@ -169,7 +169,7 @@ export function taskStates(view) {
     const n = count(settled.members.length);
     const votes = html`<a class="link" href="${councilHref(settled.project, settled.id)}">Its votes</a>`;
     said.push(settled.person === null
-      ? tile({ mark: READY_MARK, title: TASK_WORDS.settled, text: html`${n} of ${n} chose <span class="code">${settled.would}</span>, so pi went on at ${clockHtml(settled.settled.at, view.now)} without asking ${operator ? "you" : "a person"}. ${sayNoText(view, settled, { state: card.lane === "line" ? "waits" : "works" })}`, acts: votes })
+      ? tile({ mark: READY_MARK, title: TASK_WORDS.settled, text: html`${n} of ${n} chose ${choiceHtml(settled) ?? "the same"}, so pi went on at ${clockHtml(settled.settled.at, view.now)} without asking ${operator ? "you" : "a person"}. ${sayNoText(view, settled, { state: card.lane === "line" ? "waits" : "works" })}`, acts: votes })
       : tile({ mark: settled.unstopped === null ? NO_MARK : FIX_MARK, title: settled.unstopped === null ? "A person said no to the council" : "Its stop was not confirmed", text: settled.unstopped === null ? `They ${saidNoText(settled)}.` : "A person said no, and no machine has said that the run stopped. It is told again every minute until it has ended.", acts: votes }));
   }
   const pr = card?.pr ?? record?.pr ?? null;
@@ -530,7 +530,7 @@ export const JOURNEY_OTHERS = Object.freeze({
     5: ["running", "A new run starts", "Of the flow that asked, with the question and your answer. Zero touch counts that it asked.", "pi-dispatch", "A new run starts", "Of the flow that asked, with the question and the answer. Zero touch counts that it asked.", "pi-dispatch"],
   }),
   set: Object.freeze({
-    1: ["fleet", "Nobody looks first", "No council votes on a set of questions, and no rule drafts its answers.", "pi-dispatch"],
+    1: ["fleet", "Others look first", "A project's council votes on each question with named choices, and settles all of them or none. No rule drafts an answer.", "pi-dispatch"],
     3: ["comment", "You answer", "Each question with a choice or your own words, all in one go, or a question back.", "You preview it", "A person answers", "Each question with a choice or their own words, all in one go, or a question back.", "An operator previews it"],
   }),
 });
@@ -544,7 +544,7 @@ export function taskJourney(view) {
   const p = taskOf(view).requests.find((r) => !isTodo(r.question) && answeringJobOf(r, view) === null && typeof view.data?.parkedChecks?.[r.jobId]?.refusal !== "string") ?? null;
   if (p === null) return html``;
   const others = JOURNEY_OTHERS[p.reason === "awaiting-approval" ? "approval" : p.question?.mode === "fresh" ? "fresh" : "asked"] ?? {};
-  // Issue #1566: a set of questions, in either mode, comes to a person with nobody before them.
+  // Issue #1566: a set of questions goes one way in either mode: a council may look at it, and no rule drafts for it.
   const set = p.request?.questions !== undefined ? JOURNEY_OTHERS.set : {};
   const rows = ANSWER_JOURNEY.map((row, i) => set[i] ?? others[i] ?? row);
   return wfCard(TASK_PAGE_WORDS.journeyTitle, TASK_PAGE_WORDS.journeySub, html`<ol class="chs chs--plain">${rows.map(([glyph, ...own]) => [glyph, ...(operatorOf(view) || own.length === 3 ? own : own.slice(3))]).map(([glyph, title, text, who]) => html`<li class="ch">${ui.icon(glyph, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`)}</ol>`);

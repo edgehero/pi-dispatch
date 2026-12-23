@@ -1889,6 +1889,9 @@ is one item that needs you, called "3 questions" wherever it stands. Home and Ne
 - **Submit** lists every answer with **Change** beside it. **Send 3 answers** opens the preview with the whole text under the
   form. One Confirm sends them as one answer, in one audit row, and starts one run.
 
+Where the project has a [council](council.md#a-set-of-questions), what its members chose stands under each question ("The council: 3 of 3 chose Per API key"), or why it has no
+vote. It picks nothing and counts as no answer. A flagged set shows none of it.
+
 A question without a suggestion says **Yours to decide** and has nothing picked. A suggestion is picked as the page opens and
 counts only once you use it, so nothing is sent that you did not press. An update of the page waits while a set is half
 answered; reloading it drops the answers you had given. A set of one question has no tabs: its choices, and **Send answer**.
@@ -5450,6 +5453,8 @@ council came to, what a person then chose and what it cost. Choose one to read i
   it chose that is folded under the table, and so is what each member said the request is before anybody voted: what it asks to allow, the language,
   and how many things it leans on were found.
 - **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
+- **Of [a set of questions](council.md#a-set-of-questions)** the votes stand in one table, a column for each question, with the reasons under each. The count says of each condition how every question stands, and
+  the page names the question that made the set yours. A viewer reads "Question 2" and never what it is called.
 - **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
   before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
   [Settings](council.md#change-it-in-the-console). The issue's text is gone once a council ended.

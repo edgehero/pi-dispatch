@@ -7,9 +7,10 @@ import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_QUESTION_MA
 import { changesRules, councilRequestDigest, councilRequestOf, councilRequestOutcome, inAnotherLanguage, itemInAnotherLanguage, itemPointsElsewhere, leansOnItem, pointsElsewhere } from "../src/council-request.mjs";
 import { COUNCIL_NEVER } from "../src/council-count.mjs";
 import { COUNCIL_CLASSABLE } from "../src/council-record.mjs";
+import { questionSetText } from "../src/request-contract.mjs";
 import { scrubRequest } from "../src/request-fields.mjs";
 import { settleRequestImages } from "../src/request-images.mjs";
-import { approval, hex, NOW, question } from "./helpers/council-fixtures.mjs";
+import { approval, hex, NOW, question, SET } from "./helpers/council-fixtures.mjs";
 
 const bytes = (v) => Buffer.byteLength(JSON.stringify(v));
 const asked = { priority: "high", summary: "Two ways.", recommendation: { choice: "per-key", sure: "likely", why: "The docs." }, details: [{ title: "Today", body: "None." }], links: [{ label: "Docs", url: "https://example.com/limits" }], blocks: [{ ref: "#7", why: "It waits." }], askedRunId: "gh-2f6a" };
@@ -30,9 +31,22 @@ test("a question with named choices, or approve and decline; nothing else is a c
 	for (const record of [null, {}, { newer: true }, question({ options: "free-text", choices: undefined }), question({ mode: "page" }), question({ choices: [{ key: "a", label: "A" }] }), question({ choices: [{ key: "person", label: "P" }, { key: "a", label: "A" }] }), question({ kind: undefined })]) assert.equal(councilRequestOf("question", record), null, JSON.stringify(record)?.slice(0, 80));
 });
 
-test("a set of questions is no council's, whatever options its record names (issue #1566)", () => {
-	const questions = [{ key: "limit", name: "Limit", question: "Per API key?" }];
-	for (const over of [{ options: "free-text", choices: undefined }, { options: "approve-decline", choices: undefined }, {}]) assert.equal(councilRequestOf("question", question({ ...over, request: { questions } })), null, over.options ?? "choice");
+test("a set of questions is one request with each question's own choices, and says which of them a council votes on (issue #1566)", () => {
+	const set = (questions, over = {}) => councilRequestOf("question", question({ options: "free-text", choices: undefined, text: questionSetText(questions), request: { questions, askedRunId: "gh-2f6a" }, continueJob: { kind: "github" }, ...over }));
+	const view = set(SET);
+	assert.deepEqual([view.choices, view.settles, view.questions.map((q) => [q.key, q.name, q.ask, q.choices.map((c) => c.key), q.vote, q.suggested ?? null])], [[], true, [["limit", "Limit", SET[0].question, ["per-key", "per-account"], true, "per-account"], ["start", "Start", SET[1].question, ["now", "gradual"], true, null]]]);
+	assert.equal(view.questions[0].choices[0].undo, "Another key.", "what a choice is undone by is read, and is no odd choice");
+	// One in words alone, or with one choice, is a person's: the others are still voted on, and the set is never settled.
+	for (const extra of [{ key: "who", name: "Who", question: "Who hears of it?" }, { key: "one", name: "One", question: "This one?", choices: [{ key: "yes", label: "Yes" }] }]) {
+		const mixed = set([...SET, extra]);
+		assert.deepEqual([mixed.settles, mixed.questions.map((q) => [q.vote, q.never ?? null])], [false, [[true, null], [true, null], [false, null]]]);
+	}
+	const changed = set([SET[0], { ...SET[1], changed: "The limit moved." }]);
+	assert.deepEqual([changed.settles, changed.questions[1].vote, changed.questions[1].never], [false, false, "settled-answer"]);
+	// Nothing to vote on, a word of the count's own, or a record that calls itself something else.
+	assert.equal(set([{ key: "who", name: "Who", question: "Who hears of it?" }]), null);
+	assert.equal(set([{ ...SET[0], choices: [{ key: "person", label: "P" }, { key: "b", label: "B" }] }]), null);
+	for (const over of [{ options: "approve-decline" }, { options: "choice", choices: SET[0].choices }]) assert.equal(set(SET, over), null, over.options);
 	assert.ok(councilRequestOf("question", question({ request: {} })));
 });
 

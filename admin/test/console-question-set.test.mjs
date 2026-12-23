@@ -169,20 +169,20 @@ test("a set is one item wherever requests are listed: its count and its first qu
   assert.ok(!/data-action="parked-answer"/.test(beside), "no box beside the board would take one answer for three questions");
 });
 
-test("the steps of an answer say that nobody looks at a set first, to each role in its own words, and what else the way it was asked changes", async () => {
+test("the steps of an answer say that a council votes on each question of a set and settles all or none, to each role in its own words, and what else the way it was asked changes", async () => {
   const steps = async (state) => { const html = await QUESTION_SET_DRAW[state](); return text(html.slice(html.indexOf('id="p-wt-journey"'))).slice(0, 1200); };
   const asked = await steps("task-set.operator");
-  assert.match(asked, /Nobody looks first No council votes on a set of questions, and no rule drafts its answers\./);
+  assert.match(asked, /Others look first A project's council votes on each question with named choices, and settles all of them or none\. No rule drafts an answer\./);
   assert.match(asked, /You answer Each question with a choice or your own words, all in one go, or a question back\. You preview it/);
   assert.match(asked, /In the same session, from where it stopped/);
-  assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Nobody looks first[^]*A new run starts/);
+  assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Others look first[^]*A new run starts/);
   assert.match(await steps("task-set.viewer"), /A person answers Each question with a choice or their own words, all in one go, or a question back\. An operator previews it/);
 });
 
-test("Why you says on the request itself that a set is a person's whole, in either mode, and a question with named choices does not (issues #1241, #1566)", async () => {
-  const why = "a set of questions is a person's to answer: no council votes on one, and no rule drafts its answers";
+test("Why you says on the request itself that a set no council looked at was asked together, in either mode, and a question with named choices does not (issues #1241, #1566)", async () => {
+  const why = "pi asked these questions together, and no rule drafts the answers to a set";
   for (const state of ["task-set.operator", "task-set-fresh.operator", "task-set-one.operator"]) assert.ok(text(ask(await QUESTION_SET_DRAW[state]())).includes(why), state);
-  assert.ok(!text(ask(await TASK_DRAW["task-question.operator"]())).includes("no council votes"));
+  assert.ok(!text(ask(await TASK_DRAW["task-question.operator"]())).includes("asked these questions together"));
 });
 
 test("asked again, a set says how many there were, and an answered one what was given", async () => {

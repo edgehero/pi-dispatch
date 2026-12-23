@@ -168,6 +168,10 @@ test("the image must say it can hold a council, and a council is nobody's worklo
 	assert.equal(lackingCapability(job, CAPS.filter((c) => c !== "council"))?.reason, "job-image-council-unsupported");
 	assert.equal(lackingCapability(job, CAPS.filter((c) => c !== "councilLooks"))?.reason, "job-image-council-unsupported", "an image of 5.8.1 would refuse the input as a whole (issue #1241)");
 	assert.equal(lackingCapability(job, CAPS), null);
+	// A set of questions (issue #1566) needs a runner that votes on each of them; one that does not still serves every other council.
+	const set = { ...job, council: { ...job.council, set: true } };
+	const lacking = lackingCapability(set, CAPS);
+	assert.deepEqual([lacking?.reason, lackingCapability(set, [...CAPS, "councilSets"]), lackingCapability({ ...job, council: { ...job.council, set: false } }, CAPS)], ["job-image-council-unsupported", null, null]);
 	assert.equal(projectOf(job, [{ id: "api", members: ["github:acme/api"] }]), null, "its project is the one pickup reads off the council");
 });
 

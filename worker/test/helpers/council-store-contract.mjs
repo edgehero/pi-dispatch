@@ -42,7 +42,7 @@ export function councilStoreContract(test, where, connect) {
 			states.push(r.state);
 			// Another worker's write, landing between this one's read and its script.
 			if (states.length === 1) { const other = JSON.stringify({ ...r, state: "voting" }); if (redis.set) redis.set(key, other); else redis.strings.set(key, other); }
-			return r.state === "queued" ? { record: { ...r, state: "finished" }, open: null, hold: 7, spend: 3, day: "2026-12-13", decision: { at: AT, kind: "question", by: "person", ask: "x" } } : null;
+			return r.state === "queued" ? { record: { ...r, state: "finished" }, open: null, hold: 7, spend: 3, day: "2026-12-13", decisions: [{ at: AT, kind: "question", by: "person", ask: "x" }] } : null;
 		});
 		assert.deepEqual(states, ["queued", "voting"], "called again with the record as it is");
 		assert.ok(lost.declined);
@@ -58,7 +58,7 @@ export function councilStoreContract(test, where, connect) {
 		await store.update(record.id, (r) => ({ record: { ...r, state: "voting" } }));
 		assert.deepEqual((await store.stored(record.id)).later, { x: 1 });
 		assert.equal((await store.read(record.id)).later, undefined);
-		assert.deepEqual(councilRecordOf({ v: 2, id: record.id }), { newer: true, id: record.id });
+		assert.deepEqual(councilRecordOf({ v: 3, id: record.id }), { newer: true, id: record.id });
 		const vote = { member: 0, round: 1, choice: "per-key", sure: "likely", enough: true, costMicros: 1, ms: 1 };
 		assert.deepEqual(councilRecordOf({ ...record, votes: [vote, { ...vote, member: 7 }, { ...vote, choice: "../x" }] }).votes, [{ ...vote, flagged: true }], "a vote that does not say it is clean is not");
 		assert.equal((await store.update(hex("none"), () => ({}))).missing, true);
@@ -106,7 +106,7 @@ export function councilStoreContract(test, where, connect) {
 		const record = recordOf();
 		await store.open(record, TEXT);
 		const decision = (i, at) => ({ at, kind: "question", class: "convention", gate: null, choice: "per-key", label: "Per API key", by: "person", who: hex("ops"), ask: `Ask ${i}`, said: null, runId: "gh-1", secret: "x" });
-		const add = (d) => store.update(record.id, (r) => ({ record: r, decision: d }));
+		const add = (d) => store.update(record.id, (r) => ({ record: r, decisions: [d] }));
 		await add(decision("old", AT - COUNCIL_DECISIONS_KEPT_MS - 1));
 		assert.deepEqual(await store.decisions("api"), [], "one past its time is never read");
 		for (let i = 0; i < COUNCIL_DECISIONS_KEPT + 3; i++) await add(decision(i, AT - 10_000 + i));

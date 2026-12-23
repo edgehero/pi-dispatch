@@ -1448,7 +1448,9 @@ Upgrade every worker, console, receiver and the job image before you press it.
 | Job data | UNCHANGED, checked. A set's answer is the text a `free-text` answer has always been, in the same field, so a worker of an earlier release takes it. |
 | Job environment | New `PI_REQUEST_QUESTIONS`, `1`, wherever `PI_REQUEST_FIELDS` is written. A runner of an earlier image ignores it and offers the tool as it was; a worker of an earlier release writes none, and a new image then offers no set. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`, as the other request names are. |
 | Run records | A request's counts gain `questions`, how many a set held, on a run that asked one. An earlier release reads the record without it. |
-| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. |
+| Audit log and run events | UNCHANGED in shape, checked. A set's answer is one `parked-answer` or `question-answer` row. A council's own file (`councils/YYYY-MM.jsonl`) names a set's choices as `choices`, each question's key and its choice's. |
+| Council records | A [council](council.md#a-set-of-questions) now votes on each question of a set. The record of such a council is version 2, with what each question came to; every other stays version 1. A worker or console of an earlier release leaves a version 2 record alone and says that a later release wrote it. |
+| Job image | NEW capability `councilSets`. A council of a set on an image without it is refused before it spends (`job-image-council-unsupported`) and the set is yours. A council of one request runs on that image as it did. |
 | Mixed versions | A set asked while an earlier console still runs is answered there in one box, or on the forge. A worker of an earlier release that takes the answer passes it on as any other; one that takes the question itself never saw a set, since its jobs are not offered one. |
 | Rolling back | Nothing to undo. An open set stays an open question in words, with its questions and choices in its text. |
 

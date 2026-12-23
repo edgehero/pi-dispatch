@@ -216,7 +216,7 @@ test("a council of another project, one that is gone, one a later release wrote 
   const other = await drawCouncil({ councils: [], run: CARD().record.id, redis, status: 404 });
   assert.ok(text(other).includes("No council with this id") && other.includes('href="/projects/api/council"'), "with its way back");
   await drawCouncil({ councils: [], run: hex("nothing"), status: 404 });
-  redis.strings.set(`council:r:${hex("later")}`, JSON.stringify({ v: 2, id: hex("later") }));
+  redis.strings.set(`council:r:${hex("later")}`, JSON.stringify({ v: 3, id: hex("later") }));
   assert.ok(said(await drawCouncil({ councils: [], run: hex("later"), redis }), "p-wco-request").includes("A newer release of pi-dispatch wrote this council's record"));
   const unread = { one: async () => { throw new Error("ECONNREFUSED"); }, ofProject: async () => { throw new Error("x"); } };
   for (const run of [CARD().record.id, null]) {
@@ -330,7 +330,7 @@ test("Decide now's plan and its write: one that votes is marked for its worker, 
   const gone = await at(null);
   assert.match((await gone.plan()).refusal, /^no council has this id any more/);
   assert.match((await gone.plan("nope")).refusal, /named by its own id/);
-  gone.redis.strings.set(`council:r:${gone.id}`, JSON.stringify({ v: 2, id: gone.id }));
+  gone.redis.strings.set(`council:r:${gone.id}`, JSON.stringify({ v: 3, id: gone.id }));
   assert.match((await gone.plan()).refusal, /newer release/);
   gone.redis.get = async () => { throw new Error("ETIMEDOUT"); };
   const unread = await gone.plan();

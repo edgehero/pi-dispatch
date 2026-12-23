@@ -526,11 +526,15 @@ LABEL dev.pi-dispatch.forges="github,gitlab,forgejo"
 # /job/council.json says so with `look`, and hands those answers back beside the votes. A runner from before it refuses
 # the file as a whole, so the worker refuses a council on an image without it before spend
 # (job-image-council-unsupported). verify-image.sh's `council` proof runs one such council offline.
+# `councilSets` (issue #1566) tells the worker this runner asks a council's members about each question of a set, where
+# /job/council.json is version 2 with `questions`: one call a member a round, with a vote on every one of them. A runner from
+# before it refuses that file as a whole, so the worker refuses the council on an image without it before spend, under the
+# same reason, and a council of a single request runs there as before. verify-image.sh's `council` proof runs one offline.
 # `reviewFinishLine` (issue #1568) tells the worker this runner's merge_verdict judges by a task's finish line when
 # /job/merge-review.json is version 3: each finding names the line it holds the change back for, or breaks, security, safety
 # or outside, and a verdict that does not follow from its findings is refused. NOT a gate: an older image is handed version 2
 # and reviews as it did. verify-image.sh records both verdicts offline.
-LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,reviewFinishLine"
+LABEL dev.pi-dispatch.capabilities="replicas,commands,excludeTools,anyUid,costCap,modelPolicy,modelRoles,modelFailover,exitAuth,mcp,forgeMcp,awaitInput,approvalGates,reportProgress,recover,steer,sandboxLayout,transcriptStderr,steerStdin,bundleEnvFile,observableRunner,fork,watch,questionGrouping,answerDraft,subscriptionAuth,loadExclusions,packageCanary,idleWatch,credentialRefresh,subscriptionLease,mergePolicy,secretFiles,subscriptionAllowance,subscriptionRoles,subscriptionChildren,questions,resident,modelPoolCheck,decisionResponseId,fleetChat,mergeReview,taskDraft,residentSubscription,desk,dispatcherWorkflow,residentMessages,residentForgeRead,googleAiUltraAuth,runThinkingLevel,progressSteps,council,reviewFindings,councilLooks,councilSets,reviewFinishLine"
 
 # The binaries in this image that may need the network, at their real paths (issue #683). A venue whose egress policy
 # names binaries rather than hosts alone (OpenShell decides every connection per executable) needs the paths before it

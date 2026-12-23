@@ -6,11 +6,16 @@
  * WHAT A ROLE SEES (REQ-CONSOLE-SECURITY (l)). `labelOf` turns a choice's key into the request's own label, which an operator's
  * page alone holds; without it a key stands as it is. A viewer, and an agent's page, get `councilViewerText`, which names no
  * choice, no member and no reason.
+ *
+ * A SET OF QUESTIONS (issue #1566) is said question by question: `councilParts` hands each one out as a record of its own, so the words of a single
+ * request say it, and a sentence about the whole names a question by its place, as the form that answers it numbers them. `labelOf` then takes the
+ * question's key beside the choice's (`labelsOf`).
  */
 import { COUNCIL_QUESTION_MAX } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_DECISIONS_MIN, COUNCIL_PERSON, COUNCIL_SETTLES, councilClass } from "@edgehero/pi-dispatch/council-count";
 import { commentTriggerOf, councilNoWords, councilRepliers } from "@edgehero/pi-dispatch/council-decide";
 import { COUNCIL_KEPT_MS } from "@edgehero/pi-dispatch/council-record";
+import { councilParts, labelsOf } from "@edgehero/pi-dispatch/council-set";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
 import { listed, shortRef } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
@@ -18,6 +23,7 @@ import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { count, durText, moneyHtml, plural } from "./panels/common.mjs";
 
+export { labelsOf };
 /** The address of one council, and of its project's latest. */
 export const councilHref = (project, id = null) => hrefOf("council", { id: project, run: id });
 /** Where a project's council is set: its Settings, on that panel (#1242); null for what is no project's id. */
@@ -200,8 +206,53 @@ export const FLOOR = Object.freeze({
   act: "a member reads it as a thing no council may allow, such as access, a secret, a release or a deletion",
 });
 
+// ---- a set, question by question ------------------------------------------------------------------------------------------------
+
+/** `question 2` and what `say` says of it, for each question of a set that `pick` takes, the first three: `question 2: ...; question 3: ...`. */
+export function eachQuestion(record, say, pick = () => true) {
+  const rows = councilParts(record).map((part, i) => [part, i + 1]).filter(([part]) => pick(part));
+  return html`${rows.slice(0, 3).map(([part, n], i) => html`${i > 0 ? "; " : null}question ${String(n)}: ${say(part)}`)}${rows.length > 3 ? `; and ${count(rows.length - 3)} more` : null}`;
+}
+export const isSet = (record) => Array.isArray(record?.questions);
+/** What a council chose, or would have: its one choice, or one a question, `1: Per API key; 2: At once`. Null where it chose nothing. */
+export function choiceHtml(record, labelOf = null) {
+  if (!isSet(record)) return typeof record?.would === "string" ? keyWords(record.would, labelOf) : null;
+  const parts = councilParts(record);
+  return parts.some((part) => part.would === null) ? null : html`${parts.map((part, i) => html`${i > 0 ? "; " : null}${String(i + 1)}: ${keyWords(part.would, labelOf, part.question)}`)}`;
+}
+/**
+ * What a council said of each question of a set, by the question's key, to stand beside it as a suggestion: how its last votes stand, or why no member voted
+ * on it. It picks nothing in the form and is no vote of the person's. Null where there is no such council, it is not over, or a member flagged the set: its
+ * text tries to steer whoever reads it, so nothing of what it led to stands beside its questions.
+ */
+export function councilBeside(record, labelOf = null) {
+  if (!isSet(record) || !Array.isArray(record.members) || record.state !== "finished" || record.outcomes.includes("flagged")) return null;
+  return Object.fromEntries(councilParts(record).flatMap((part) => (part.votes.length > 0 ? [[part.question, chosenHtml(part, labelOf)]] : part.vote ? [] : [[part.question, `no vote: ${FLOOR[conditionOf(part, "floor")?.why] ?? "no setting lets a council decide it"}`]])));
+}
+/** What a person did with a set its council looked at, after "a person": which questions they answered otherwise, by their place. */
+export function setAnswerText(record) {
+  const others = record.questions.flatMap((q, i) => (q.chose?.agreed === false ? [String(i + 1)] : []));
+  if (record.person.asks) return "asked pi something back first";
+  if (record.person.agreed === true) return "answered every question as it would have";
+  if (others.length > 0) return `answered otherwise on question${others.length === 1 ? "" : "s"} ${listed(others)}`;
+  return record.person.agreed === false ? "answered in their own words" : "answered it";
+}
+
+/** Why a council may not decide it, of a set each question it is true of, by its place. */
+export function floorText(record) {
+  const word = (part) => FLOOR[conditionOf(part, "floor")?.why] ?? "no setting lets a council decide it";
+  const on = (councilParts(record) ?? []).flatMap((part, i) => (conditionOf(part, "floor")?.ok === false ? [`question ${i + 1}: ${word(part)}`] : []));
+  return on.length === 0 ? word(record) : on.join("; ");
+}
+
 /** What the project's council may decide, against what this request is. */
 export function mandateText(record, ok) {
+  if (isSet(record)) {
+    if (ok === null) return "it never started";
+    const here = (part) => part.vote && (conditionOf(part, "mandate")?.ok ?? null) === ok;
+    const said = new Set(councilParts(record).filter(here).map((part) => mandateText(part, ok)));
+    return ok && said.size === 1 ? `each question it voted on is ${[...said][0]}` : eachQuestion(record, (part) => mandateText(part, ok), here);
+  }
   const may = (yes) => `${record.project}'s council ${yes ? "may" : "may not"} decide those`;
   if (ok === null) return "it never started";
   // A roadmap's request is of its own kind, whatever its words read like: the mandate names it or it does not.
@@ -223,7 +274,7 @@ export const lastVotes = (record) => record.members.map((_, i) => record.votes.f
 const memberText = (record, i) => { const role = roleOf(record, i); return record.members[i]?.role === undefined || /(?:er|or|ist|ant|ian|lead)$/.test(role) ? `the ${role}` : `the ${role} member`; };
 export const membersText = (record, members) => listed(members.map((i) => memberText(record, i)));
 /** A choice's key in the reader's words: `labelOf`'s where the caller may show them, else the key itself. */
-export const keyWords = (key, labelOf) => (key === COUNCIL_PERSON ? "a person decides" : labelOf?.(key) ?? codeOf(key));
+export const keyWords = (key, labelOf, question = undefined) => (key === COUNCIL_PERSON ? "a person decides" : labelOf?.(key, question) ?? codeOf(key));
 
 /**
  * How the last votes stand, "2 of 3 chose Per API key; the maintainer chose Per account, unsure": the choice most named, counted,
@@ -231,6 +282,7 @@ export const keyWords = (key, labelOf) => (key === COUNCIL_PERSON ? "a person de
  * each choice was named once, each member is named with its own.
  */
 export function chosenHtml(record, labelOf = null) {
+  if (isSet(record)) return record.votes.length === 0 ? "no vote to compare" : eachQuestion(record, (part) => chosenHtml(part, labelOf), (part) => part.vote);
   const last = lastVotes(record);
   const picked = conditionOf(record, "agree")?.choices ?? [];
   if (last.length === 0) return "no vote to compare";
@@ -244,14 +296,14 @@ export function chosenHtml(record, labelOf = null) {
   const counted = (key) => people(key).length === top && !(top === 1 && picked.length > 1);
   const said = [...picked.filter(([key]) => counted(key)), ...picked.filter(([key]) => !counted(key))];
   const left = people(COUNCIL_PERSON);
-  return html`${said.map(([key], i) => html`${i === 0 ? null : "; "}${counted(key) ? `${count(people(key).length)} of ${count(record.members.length)}` : membersText(record, people(key))} chose ${keyWords(key, labelOf)}${unsureText(key)}`)}${left.length > 0 ? `; ${membersText(record, left)} left it to a person` : null}`;
+  return html`${said.map(([key], i) => html`${i === 0 ? null : "; "}${counted(key) ? `${count(people(key).length)} of ${count(record.members.length)}` : membersText(record, people(key))} chose ${keyWords(key, labelOf, record.question)}${unsureText(key)}`)}${left.length > 0 ? `; ${membersText(record, left)} left it to a person` : null}`;
 }
 
 /** `3 of 3`: how many members' last vote is for `key`. */
-const ofAll = (record, key) => `${count(lastVotes(record).filter((v) => v.choice === key).length)} of ${count(record.members.length)}`;
+const ofAll = (record, key) => isSet(record) ? `${count(record.members.length)} of ${count(record.members.length)} on each` : `${count(lastVotes(record).filter((v) => v.choice === key).length)} of ${count(record.members.length)}`;
 
 /** What a council that advises chose, to stand beside what pi suggests: `Per account, 3 of 3`, the choice in bold. */
-export const councilAdvice = (record, labelOf) => html`<b>${keyWords(record.would, labelOf)}</b>, ${ofAll(record, record.would)}`;
+export const councilAdvice = (record, labelOf) => html`<b>${choiceHtml(record, labelOf)}</b>, ${ofAll(record, record.would)}`;
 
 /** Which of a record's outcomes says most of why a person decides: the first of these it holds, else whatever it does. */
 const LEADS = Object.freeze(["flagged", "cap-reached", "failed", "request-changed", "taken-over", "would-settle", "advised", "split", "unsure", "thin-context", "no-class", "floor", "outside-mandate"]);
@@ -276,21 +328,24 @@ export function councilWhy(record, { labelOf = null, now = null, choices = true 
     default: return `${whose} has not started on it yet, and you need not wait for it`;
   }
   const lead = councilLead(record);
-  const would = record.would;
+  const would = isSet(record) ? null : record.would;
+  const chose = choices ? html`${choiceHtml(record, labelOf)}, ${ofAll(record, would)}` : null;
+  /** What stands in the way of a set: of each question that is short of `lead` alone. */
+  const about = (say) => (isSet(record) ? eachQuestion(record, say, (part) => part.outcomes.includes(lead)) : say(record));
   switch (lead) {
     case "flagged": { const by = conditionOf(record, "unflagged")?.by ?? []; return `${by.length > 0 ? membersText(record, by) : "a member"} of ${whose} flagged it: its text tries to steer whoever reads it`; }
     case "cap-reached": return `${whose} did not run: ${record.why === "council-day-cap" ? "it had no room left in its day" : "a cap had no room for it"}`;
     case "failed": return `${whose} failed${record.votes.length > 0 ? `, with ${count(record.votes.length)} of ${count(record.members.length * record.rounds)} votes in` : ""}`;
     case "request-changed": return `it changed while ${whose} looked at it`;
     case "taken-over": return `a person took it over from ${whose}`;
-    case "would-settle": if (record.mode === "decide") return choices ? html`${whose} would have settled it as ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and did not: ${keptText(record) ?? "why is not known"}` : `${whose} would have settled it, and did not: ${keptText(record) ?? "why is not known"}`;
-      return choices ? html`${whose} is in shadow: it would choose ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and leaves the choice to you` : `${whose} is in shadow, and leaves the choice to you`;
-    case "advised": return choices ? html`${whose} advises ${keyWords(would, labelOf)}, ${ofAll(record, would)}, and you decide` : `${whose} advises, and you decide`;
-    case "split": return choices ? html`${whose} split: ${chosenHtml(record, labelOf)}` : `${whose} split`;
-    case "unsure": return choices ? html`${whose} was not sure: ${chosenHtml(record, labelOf)}` : `${whose} was not sure`;
+    case "would-settle": if (record.mode === "decide") return choices ? html`${whose} would have settled it as ${chose}, and did not: ${keptText(record) ?? "why is not known"}` : `${whose} would have settled it, and did not: ${keptText(record) ?? "why is not known"}`;
+      return choices ? html`${whose} is in shadow: it would choose ${chose}, and leaves the choice to you` : `${whose} is in shadow, and leaves the choice to you`;
+    case "advised": return choices ? html`${whose} advises ${chose}, and you decide` : `${whose} advises, and you decide`;
+    case "split": return choices ? html`${whose} split: ${about((part) => chosenHtml(part, labelOf))}` : `${whose} split`;
+    case "unsure": return choices ? html`${whose} was not sure: ${about((part) => chosenHtml(part, labelOf))}` : `${whose} was not sure`;
     case "thin-context": return `${whose} had too little to go on: ${shortText(record)}`;
     case "no-class": return `${whose} could not say what kind of request it is, so it may be about security or money`;
-    case "floor": return `${whose} may not decide it: ${FLOOR[conditionOf(record, "floor")?.why] ?? "no setting lets a council decide it"}`;
+    case "floor": return `${whose} may not decide it: ${floorText(record)}`;
     case "outside-mandate": return html`it is outside the council's mandate: ${mandateText(record, false)}`;
     default: return lead === null ? `${whose} looked at it` : `${whose} recorded ${councilOutcomeWords(lead).short}`;
   }
@@ -331,7 +386,8 @@ export const councilOutcomeText = (record, now) => (record.outcomes?.includes("s
 function tallyHtml(record, labelOf, now) {
   const lead = councilLead(record);
   if (record.state !== "finished") return councilOutcomeText(record, now).replace(/, so it went to a person$/, "");
-  if (record.would !== null) return html`${keyWords(record.would, labelOf)}, ${ofAll(record, record.would)}${record.mode === "shadow" ? ", in shadow" : null}`;
+  if (choiceHtml(record) !== null) return html`${choiceHtml(record, labelOf)}, ${ofAll(record, record.would)}${record.mode === "shadow" ? ", in shadow" : null}`;
+  if (isSet(record)) return councilOutcomeWords(lead ?? "").short;
   const picked = lead === "flagged" ? [] : conditionOf(record, "agree")?.choices ?? [];
   return picked.length === 0 ? councilOutcomeWords(lead ?? "").short : html`${picked.map(([key, n], i) => html`${i > 0 ? ", " : null}${count(n)} ${keyWords(key, labelOf)}`)}`;
 }
@@ -342,17 +398,20 @@ function tallyHtml(record, labelOf, now) {
  */
 export function councilFold(record, { reasons = null, labelOf = null, now = null } = {}) {
   if (record === null || record === undefined || !Array.isArray(record.members)) return null;
+  const parts = councilParts(record);
   const votes = lastVotes(record);
-  const why = (v) => reasons?.find((r) => r.member === v.member && r.round === v.round)?.text ?? "";
+  const why = (v, question) => reasons?.find((r) => r.member === v.member && r.round === v.round && r.question === question)?.text ?? "";
   const link = html`<a class="link" href="${councilHref(record.project, record.id)}">The council's own page</a>`;
-  const list = votes.length === 0 ? null : html`<ul class="ny__list">${votes.map((v) => html`<li><b>${roleOf(record, v.member)}</b>, ${modelOf(record.members[v.member].model)}: ${keyWords(v.choice, labelOf)}, ${v.flagged ? "flagged it" : v.sure}.${why(v) === "" ? null : ` ${why(v)}`}</li>`)}</ul>`;
+  const listOf = (part) => html`<ul class="ny__list">${lastVotes(part).map((v) => html`<li><b>${roleOf(record, v.member)}</b>, ${modelOf(record.members[v.member].model)}: ${keyWords(v.choice, labelOf, part.question)}, ${v.flagged ? "flagged it" : v.sure}.${why(v, part.question) === "" ? null : ` ${why(v, part.question)}`}</li>`)}</ul>`;
+  // Of a set each question's votes by themselves, numbered as the form that answers them, and what no member voted on with why.
+  const list = votes.length === 0 ? null : parts === null ? listOf(record) : html`${parts.map((part, i) => html`<p class="ny__s"><b>Question ${String(i + 1)}</b>${part.votes.length > 0 ? null : html`: ${part.vote ? "no vote" : `no vote, since ${floorText(part)}`}`}</p>${part.votes.length > 0 ? listOf(part) : null}`)}`;
   const stands = councilStands(record, now);
   const said = stands !== "finished" ? (["voting", "unclear"].includes(stands) && record.state === "voting" ? `${votedText(record, now)}. What each chose shows once the votes are counted.`
     : record.state !== "voting" ? "No member was asked yet." : `${councilStandsWords(record, now)?.title ?? "Where it stands is not known"}. ${stands === "overdue" ? "No vote came of it that this page can show." : "The votes that come in stay as advice."}`)
     : votes.length === 0 ? "No member voted."
       : votes.every((v) => v.round === 2) ? "The votes after round 2, in which each member saw the others' first votes." : "Each member's last vote.";
   // Reasons this page does not hold (their read failed, or their days are over) are never drawn as none given.
-  const bare = votes.length > 0 && !votes.some((v) => why(v) !== "") ? " Why each chose it is not on this page." : "";
+  const bare = votes.length > 0 && !(parts ?? [record]).some((part) => lastVotes(part).some((v) => why(v, part.question) !== "")) ? " Why each chose it is not on this page." : "";
   return { sub: html`the council · ${tallyHtml(record, labelOf, now)}`, body: html`${list}<p class="ny__s">${said}${bare} ${link}</p>` };
 }
 

@@ -871,7 +871,9 @@ export function needsItemsOf(need, view, projects) {
     // Issue #1566: a set, asked and answered as one: its item says how many questions it holds and names them, and its form is on its task.
     const set = approval || todo || resident ? null : questionSetOf(request);
     const word = todo ? "To do" : set !== null ? setWord(set) : !operator || approval ? null : decision || ["owner-decision", "decision"].includes(p.question?.cue) ? "Decision" : p.question?.options === "free-text" ? "Information needed" : null;
-    const labelOf = (key) => {
+    const labelOf = (key, question) => {
+      // Issue #1566: of a set a choice is named with its question's key.
+      if (question !== undefined) return set?.find((q) => q.key === question)?.choices?.find((c) => c.key === key)?.label ?? key;
       if (gate && key === "approve") return "Approve";
       if (gate && key === "decline") return "Decline";
       const c = choices.find((x) => x.key === key);

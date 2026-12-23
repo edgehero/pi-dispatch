@@ -29,8 +29,11 @@ export async function askedThere(job, { questions, approvals }) {
 	return !open.ok || open.records.length > 0 || !asked.ok || asked.request?.state === "pending";
 }
 
-/** Whether `said` is a word that the settled request of a council's stored `record` took. */
-export const councilTakes = (record, said) => Boolean(record?.settled) && record.request.choices.includes(said);
+/**
+ * Whether `said` is a word that the settled request of a council's stored `record` took. A set of questions (issue #1566) has no key that speaks for all of it, so there
+ * `/decline` is a person's no, and every other word is no answer to it.
+ */
+export const councilTakes = (record, said) => Boolean(record?.settled) && (Array.isArray(record.questions) ? said === "decline" : record.request.choices.includes(said));
 
 /**
  * Whether `job` says such a word about something a council settled there and nothing there waits for one, so that the worker will hear it and start no run. Every

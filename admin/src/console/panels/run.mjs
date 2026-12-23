@@ -53,7 +53,7 @@ import { PROPERTY_LABEL, DECLARATION_TEXT } from "../../read-model.mjs";
 import { QUESTION_EXPIRY_DAYS } from "./parked.mjs";
 import { cancellable, hrefTo } from "./overview.mjs";
 import { COUNCIL_ID_RE } from "../../council-view.mjs";
-import { councilHref, saidNoText, sayNoText } from "../council-part.mjs";
+import { choiceHtml, councilHref, saidNoText, sayNoText } from "../council-part.mjs";
 import { requestFull, requestOfRun } from "./request.mjs";
 import { sessionSavedOf } from "../run-api.mjs";
 import { coresText } from "@edgehero/pi-dispatch/size-suggest";
@@ -1461,7 +1461,7 @@ function letGoOnBy(view) {
   if (r && r.startedBy !== "council") return null;
   const c = view.data?.runCouncil ?? null;
   if (c === null) return r ? "its project's council: no person answered" : null;
-  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose <span class="code">${c.would ?? "-"}</span>, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
+  return html`<a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a>: ${c.members.length} of ${c.members.length} chose ${choiceHtml(c) ?? "the same"}, and no person answered${c.person === null ? null : `. A person said no to it: they ${saidNoText(c)}`}`;
 }
 
 /** The same at the top of the page of a run that waits or works, which is while a no still stops something, with how a person says it. */
@@ -1470,7 +1470,7 @@ function letGoOnHtml(view) {
   if (recordOf(view) || c === null) return null;
   if (c.person !== null) return html`<p>${c.project}'s council let it go on, and a person said no to it: they ${saidNoText(c)}.</p>`;
   const n = c.members.length;
-  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose <span class="code">${c.would ?? "-"}</span>. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
+  return html`<p><a class="link" href="${councilHref(c.project, c.id)}">${c.project}'s council</a> let it go on, with nobody asked: ${n} of ${n} chose ${choiceHtml(c) ?? "the same"}. ${sayNoText(view, c, { it: "it", state: view.data?.chat?.jobState !== "active" && !view.data?.activeRun ? "waits" : "works" })}</p>`;
 }
 
 export function runSummary(view) {

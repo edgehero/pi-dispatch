@@ -236,8 +236,8 @@ export const commentTriggerOf = (triggers, kind) => { const found = triggers.fin
 /** Who may say it, in the words of each forge's own author gate in the receiver (filter.mjs, gitlab-members.mjs, forgejo-members.mjs): anybody else's reply is dropped there. */
 const REPLIERS = Object.freeze({ github: "an owner, member or collaborator", gitlab: "a member with the Developer role or higher", forgejo: "somebody with write access" });
 export const councilRepliers = (kind) => REPLIERS[kind] ?? "somebody who may start its jobs";
-/** What such a reply says after the phrase to choose otherwise than `would`: one of the two words an approval has, or another key. */
-export const councilNoWords = (choices, would) => (Array.isArray(choices) && choices.length > 0 && choices.every((key) => ["approve", "decline"].includes(key)) ? (would === "decline" ? "/approve" : "/decline") : "/choose");
+/** What such a reply says after the phrase to choose otherwise than `would`: one of the two words an approval has, or another key. A set of questions has no choice of its own (`council-said.mjs`): `/decline`. */
+export const councilNoWords = (choices, would) => (Array.isArray(choices) && choices.length === 0 ? "/decline" : Array.isArray(choices) && choices.every((key) => ["approve", "decline"].includes(key)) ? (would === "decline" ? "/approve" : "/decline") : "/choose");
 
 /**
  * The automations whose fresh questions a council may settle and whose run may then go on at no dollar cap at all (issue #1241): none of their own and none of

@@ -122,6 +122,7 @@
     "./council-decide": "./src/council-decide.mjs",
     "./council-record": "./src/council-record.mjs",
     "./council-end": "./src/council-end.mjs",
+    "./council-set": "./src/council-set.mjs",
     "./council-cost": "./src/council-cost.mjs",
     "./follow-up-asks": "./src/follow-up-asks.mjs",
     "./merge-grant": "./src/merge-grant.mjs",

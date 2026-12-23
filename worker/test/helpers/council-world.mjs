@@ -10,7 +10,7 @@ import { agreed, approval, hex, NOW, outputOf, question } from "./council-fixtur
 import { fakeCouncilRedis } from "./council-redis.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
-export { agreed, approval, convention, hex, lookedAt, NOW, oneClass, outputOf, question } from "./council-fixtures.mjs";
+export { agreed, approval, convention, hex, lookedAt, NOW, oneClass, outputOf, question, SET, setOutputOf } from "./council-fixtures.mjs";
 export const BASE = "b".repeat(40);
 
 export const COUNCIL = Object.freeze({

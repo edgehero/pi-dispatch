@@ -10,6 +10,7 @@
 import { councilBar, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { distinctDecisions } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_LISTED } from "@edgehero/pi-dispatch/council-record";
+import { labelsOf } from "@edgehero/pi-dispatch/council-set";
 import { COUNCIL_DEFAULTS, COUNCIL_MEMBERS_MAX } from "@edgehero/pi-dispatch/council-settings";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { councilDrawn } from "./council-words.mjs";
@@ -49,9 +50,16 @@ export async function countCouncilRecord({ records, unreadable, decisions, counc
     councils: recent.length, unreadable, atLeast: records.length >= COUNCIL_LISTED,
     costMicros: recent.reduce((sum, r) => sum + (r.costMicros ?? 0), 0),
     sent: sent.length, why: [...why.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word),
-    tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: wordsOf(said[i], r.would), chose: wordsOf(said[i], r.person?.choice ?? null), ended: r.settled && r.person ? r.person.ended : null })) },
+    tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: saidOf(said[i], r, "would"), chose: saidOf(said[i], r, "choice"), ended: r.settled && r.person ? r.person.ended : null })) },
     decisions: distinctDecisions(decisions).filter((d) => d.choice !== null).length,
   };
+}
+/** What a council would have chosen (`would`) or a person chose (`choice`), in the labels of its private half: of a set each question's, by its place, one they put in their own words as that. */
+function saidOf(text, record, what) {
+  if (!Array.isArray(record.questions)) return wordsOf(text, what === "would" ? record.would : record.person?.choice ?? null);
+  if (text === null || text === undefined || (what === "choice" && record.questions.every((q) => q.chose === null))) return null;
+  const labels = labelsOf(text);
+  return record.questions.map((q, i) => { const key = what === "would" ? q.would : q.chose?.choice ?? null; return `${i + 1}: ${key === null ? "own words" : labels(key, q.key) ?? key}`; }).join("; ");
 }
 const wordsOf = (text, key) => text?.choices?.find((c) => c.key === key)?.label ?? null;
 

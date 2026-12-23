@@ -6,7 +6,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { COUNCIL_OUTPUT_MAX_BYTES, readCouncilOutput } from "../src/council-output.mjs";
-import { agreed, convention, hex, lookedAt, outputOf, oneClass } from "./helpers/council-fixtures.mjs";
+import { agreed, convention, hex, lookedAt, outputOf, oneClass, SET, setOutputOf } from "./helpers/council-fixtures.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const record = { asked: true, look: true, members: [{ role: "risk" }, { role: "cost" }], rounds: 2, request: { choices: ["per-key", "per-account"] } };
@@ -107,4 +107,28 @@ test("a file outside the one shape is no votes at all, never a smaller council",
 	assert.ok(read(outputOf([["person", { flagged: true }]], { stop: "flagged" })), "a flagged vote is the last one");
 	assert.ok(read(vote(0, { reason: "\u{1F642}".repeat(600) })), "the bound is in characters");
 	assert.ok(read(vote(0, { costMicros: null, ms: null })), "a cost nobody metered is said as none");
+});
+
+test("a set's votes are one row a question it was asked about, in order, and a flag ends them; anything else is nobody's (issue #1566)", () => {
+	const questions = [...SET.map((q) => ({ key: q.key, choices: q.choices.map((c) => c.key), vote: true, asked: true })), { key: "who", choices: [], vote: false, asked: false }];
+	const four = Array(4).fill(["per-key", "gradual", null]);
+	const of = (value) => { const { dir, digest } = left(value); return readCouncilOutput({ dir, digest, record: { ...record, questions, request: { choices: [] } } }); };
+	const whole = () => setOutputOf(four, [...SET, { key: "who" }]);
+	const got = of(whole());
+	assert.deepEqual([got.votes.length, got.questions.map((q) => q.votes?.map((v) => v.choice) ?? null), got.reasons.length], [4, [Array(4).fill("per-key"), Array(4).fill("gradual"), null], 8]);
+	const after = (change) => { const out = whole(); change(out); return of(out); };
+	for (const [what, change] of Object.entries({
+		"two questions in another order": (out) => out.votes[1].questions.reverse(),
+		"one question twice": (out) => { out.votes[0].questions[1].key = "limit"; out.votes[0].questions[1].choice = "per-key"; },
+		"one left out": (out) => out.votes[3].questions.pop(),
+		"a vote on one nobody was asked about": (out) => out.votes[0].questions.push({ ...out.votes[0].questions[0], key: "who" }),
+		"a choice of the question beside it": (out) => { out.votes[0].questions[0].choice = "gradual"; },
+		"looks in another order": (out) => out.looks[0].questions.reverse(),
+		"a class too few": (out) => out.classed.pop(),
+		"a flag before the last vote": (out) => { out.votes[1].flagged = true; out.stop = "cost"; },
+		"a flag that ended nothing": (out) => { out.votes[3].flagged = true; },
+		"the version of a single request": (out) => { out.version = 1; },
+	})) assert.equal(after(change), null, what);
+	assert.equal(after((out) => { out.votes.length = 2; out.votes[1].flagged = true; out.stop = "flagged"; }).votes[1].flagged, true);
+	assert.equal(read(whole()), null, "nor is a set's file the votes of a single request");
 });

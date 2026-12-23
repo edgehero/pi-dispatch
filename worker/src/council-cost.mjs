@@ -21,6 +21,9 @@ import { thinkingModel } from "./thinking-level.mjs";
 
 /** The most one vote may write, by the least a model thinks (image/runner/src/council.mjs, held equal by the test above). */
 export const COUNCIL_VOTE_TOKENS = Object.freeze({ off: 1200, low: 4000, deep: 16_000 });
+/** What each further question of a set (issue #1566) adds to that, and to what a member reads of another's vote in round 2. */
+export const COUNCIL_SET_VOTE_TOKENS = 600;
+const OTHER_QUESTION_BYTES = 512;
 /** A member's rules, what the others' first votes take in round 2 each, and the marks around a request: rounded up, in bytes. */
 const RULES_BYTES = 3 * 1024;
 const OTHER_VOTE_BYTES = 1024;
@@ -52,9 +55,9 @@ function thinksInTheCap(model) {
 }
 
 /** The most output one vote of `model` is counted at: its cap where the api sends one and the provider holds thinking to it, else all the model may write. Null where nothing bounds it. */
-function voteOutput(model) {
+function voteOutput(model, questions) {
 	const level = clampThinkingLevel(model, "off");
-	const cap = level === "off" ? COUNCIL_VOTE_TOKENS.off : ["minimal", "low"].includes(level) ? COUNCIL_VOTE_TOKENS.low : COUNCIL_VOTE_TOKENS.deep;
+	const cap = (level === "off" ? COUNCIL_VOTE_TOKENS.off : ["minimal", "low"].includes(level) ? COUNCIL_VOTE_TOKENS.low : COUNCIL_VOTE_TOKENS.deep) + (questions - 1) * COUNCIL_SET_VOTE_TOKENS;
 	const whole = usable(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : null;
 	// An operator's own server takes a cap as `max_tokens` alone; a host of pi's catalog takes it either way.
 	const own = model.api === "openai-completions" && !isBuiltinProviderHost(addressOf(model)?.hostname ?? "");
@@ -76,14 +79,14 @@ function boundOf(model, tables, bytes, output) {
 	return Math.ceil(dearest * serviceTierMultiplier(model));
 }
 
-/** What `model` is counted at for each round's vote, `[first, second]`, or null where its price or its length is not known. */
-export function councilVoteMicros(model, { members }) {
+/** What `model` is counted at for each round's vote on `questions` at once, `[first, second]`, or null where its price or its length is not known. */
+export function councilVoteMicros(model, { members, questions = 1 }) {
 	const tables = tablesOf(model);
 	if (tables === null || !runnerPricesApi(model.api)) return null;
-	const output = voteOutput(model);
+	const output = voteOutput(model, questions);
 	if (output === null) return null;
 	const first = COUNCIL_CONTEXT_MAX_BYTES + MARKS_BYTES + RULES_BYTES;
-	return [first, first + members * OTHER_VOTE_BYTES].map((bytes) => boundOf(model, tables, bytes, output));
+	return [first, first + members * (OTHER_VOTE_BYTES + (questions - 1) * OTHER_QUESTION_BYTES)].map((bytes) => boundOf(model, tables, bytes, output));
 }
 
 /**
@@ -115,8 +118,10 @@ export function councilClassMicros(model) {
  *   `part`     it can end halfway, and what its votes cost is spent
  *   `none`     it never starts: the cap does not hold what comes before the votes and one of them
  *   `unknown`  a price is missing, so nobody can say
+ * It is for a request with one question; `questions` counts a set of that many (issue #1566), whose members answer all of them in each call and whose classes are
+ * read for each.
  */
-export function councilCostOf(c, { modelOf, classifierOf }) {
+export function councilCostOf(c, { modelOf, classifierOf, questions = 1 }) {
 	const capMicros = parseUsdMicros(c.maxCostUsd, "maxCostUsd");
 	const unknown = [];
 	const found = (entry, of, micros) => {
@@ -126,8 +131,8 @@ export function councilCostOf(c, { modelOf, classifierOf }) {
 		if (got === null) unknown.push(entry);
 		return got;
 	};
-	const classes = c.decisionModel === null || c.decisionModel === undefined ? 0 : found(c.decisionModel, classifierOf, councilClassMicros);
-	const votes = c.members.map((m) => found(m.model, modelOf, (model) => councilVoteMicros(model, { members: c.members.length }))?.slice(0, c.rounds) ?? null);
+	const classes = c.decisionModel === null || c.decisionModel === undefined ? 0 : found(c.decisionModel, classifierOf, (model) => { const one = councilClassMicros(model); return one === null ? null : one * questions; });
+	const votes = c.members.map((m) => found(m.model, modelOf, (model) => councilVoteMicros(model, { members: c.members.length, questions }))?.slice(0, c.rounds) ?? null);
 	// What each member is asked of the request before it votes (issue #1241) holds less than its first vote, and is counted as one.
 	const looks = councilLooks(c.mode) ? 1 : 0;
 	const calls = c.members.length * c.rounds;
