@@ -74,8 +74,10 @@ export const JOB_DATA_VERSION = 28;
  * `byCouncil` (issue #1241), at 28: the run that goes on by what a project's council settled. A worker of an earlier release that asks councils knows no
  * settle: it would run it as one a person answered: past the check that its issue is still open, as a run that gives follow-ups their tries back, and with a
  * prompt that says a person did.
+ * `councilWord` (issue #1241), at 28 too: a person's bare word on what a council settled, which is no request for a run whatever became of it since. A worker that
+ * does not know the field would start one.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,

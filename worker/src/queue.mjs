@@ -831,10 +831,11 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 	}
 	// Issue #1241: a person's bare word on what a council settled there is no request for a run, so it joins none: swallowed by the window of one that waits or has
 	// just ended, it left no job, and neither the council nor anybody else heard the no. The GUID layer still holds, so one delivery is one job. A worker from before
-	// councils settled anything would take it for a request and run it, so it says which release hears it.
+	// councils settled anything would take it for a request and run it, so it says what it is (`councilWord`), and a release that does not know that
+	// leaves it. By its pickup it may answer nothing any more: it ends there all the same, since outside the window each of several such words would start a run.
 	if (councilWordOf(data) !== null && "client" in queue && (await councilHears(data, await queue.client))) {
 		if (onAdd) onAdd();
-		await queue.add(kind, stampJobData(data, Math.max(JOB_DATA_FIELD_VERSIONS.byCouncil, data[JOB_DATA_VERSION_FIELD] ?? 1), dataVersions), { jobId, ...forgeJobOpts() });
+		await queue.add(kind, stampJobData({ ...data, councilWord: true }, data[JOB_DATA_VERSION_FIELD], dataVersions), { jobId, ...forgeJobOpts() });
 		return { jobId, deduplicated: false };
 	}
 	// Only the host owning the retained session can consume this decision. Central routing also covers console

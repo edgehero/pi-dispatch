@@ -2,7 +2,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { mergePolicyJobProblem } from "./merge-policy.mjs";
-import { MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
+import { COUNCIL_LATE_COMMENT, MERGE_POLICY_COMMENTS, PRIVATE_ENDPOINT_COMMENTS, THINKING_LEVEL_INVALID_COMMENT } from "./comment-tables.mjs";
 import { readQuestionContext } from "./question-context.mjs";
 import { stageModelRoleInputs } from "./agent-snapshot.mjs";
 import { OBJECT_ALTERED } from "./git-hardening.mjs";
@@ -499,10 +499,15 @@ function withCanaryLoad(result, facts) {
  * Issue #1241: `/approve`, `/decline` or `/choose` on an item whose request a council settled already, with nothing open there that it would answer. A person has the
  * last word, and these are no request for a run: another choice than the council's stops its run, and neither starts one. The result it ends with, or null for every
  * other job. The worker asks it before every gate of the pickup (index.mjs), since those judge a run: behind them a no waited until the run it says no to had ended.
+ * One that was queued as such a word (`councilWord`) and is none by now ends too: it was never a request, and the item's window did not see it.
  */
 export async function councilSaid(job, deps) {
 	const after = await deps.councilRuntime?.personSays?.({ job });
 	if (after?.error) throw new InfraRetry("council state could not be read", { reason: "container-never-started", budgetReserved: false });
+	if (!after && job.councilWord === true) {
+		await deps.comment?.(job, COUNCIL_LATE_COMMENT);
+		return { outcome: "policy", reason: "council-word-late", budgetReserved: false, exitCode: null, turns: null, tokens: null };
+	}
 	if (!after) return null;
 	await deps.comment?.(job, after.text);
 	return { outcome: "policy", reason: after.word === "same" ? "council-decided" : "council-overruled", budgetReserved: false, exitCode: null, turns: null, tokens: null };

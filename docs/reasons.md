@@ -277,6 +277,14 @@ The same, with the choice the council had made. Nothing starts again.
 
 What to do: nothing to fix. The council's comment on the item names the run.
 
+### council-word-late
+
+The same kind of answer, where by the time a worker read it something else had been asked on the item, or what the council settled was
+no longer kept. An answer is for what stood there when it was written, so it answers nothing and starts no run. Several of them start
+none either.
+
+What to do: look at the item. Where something waits for you there now, answer that.
+
 ### council-uncapped
 
 The project's [council](council.md#let-it-decide) had let this run go on, and the worker that took it has no dollar cap for it:

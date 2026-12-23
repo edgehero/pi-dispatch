@@ -25,6 +25,7 @@ import { COUNCIL_GIVEN_BACK_COMMENT } from "../src/comment-tables.mjs";
 import { entriesAsWritten, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { reloadTriggers } from "../../receiver/src/config.mjs";
 import { filter } from "../../receiver/src/filter.mjs";
+import { COUNCIL_LATE_COMMENT } from "../src/comment-tables.mjs";
 import { askOf, councilSettledComment } from "../src/council-settle.mjs";
 import { readCouncilStatus } from "../src/council-status.mjs";
 import { isOwnComment } from "../src/own-comments.mjs";
@@ -797,7 +798,7 @@ test("the one comment: the choice with its label, as text no forge reads anythin
 /** The real pickup over the council of `w`: `limits` as the limits file has them, the container held open until `release`. */
 function pickup(w, { limits = [], councilRuntime = w.runtime } = {}) {
 	const seen = { started: [], texts: [], records: [], reserved: 0 };
-	const releases = [];
+	const releases = [], onStart = [];
 	const processor = makeProcessor({
 		redis: { incr: async () => ++seen.reserved, decr: async () => 0, expire: async () => {} },
 		cancelJob: () => {}, stopContainer: () => {}, applyConcurrency: () => {}, pauseUntil: () => null,
@@ -805,14 +806,17 @@ function pickup(w, { limits = [], councilRuntime = w.runtime } = {}) {
 		scopedLimits: () => parseScopedLimits(JSON.stringify({ version: 1, limits }), "limits.json"), inFlight: makeInFlight(), now: () => NOW, recordRun: (row) => seen.records.push(row), timeoutMs: 100_000,
 		deps: {
 			councilRuntime, mintToken: async () => "tok", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspaceDir: "/w", jobDir: "/j" }),
-			runContainer: async (ctx) => { seen.started.push(ctx); await new Promise((resolve) => releases.push(resolve)); return { code: 0, aborted: false, turns: 1 }; },
+			runContainer: async (ctx) => { seen.started.push(ctx); await new Promise((resolve) => { releases.push(resolve); onStart.pop()?.(); }); return { code: 0, aborted: false, turns: 1 }; },
 			cleanup: async () => {}, comment: async (_job, text) => { seen.texts.push(text); }, log: () => {},
 		},
 	});
-	const take = async (id, data) => {
+	// `started`: a job that starts a run is told as that, where its container would hold the test open.
+	const take = async (id, data, { started = false } = {}) => {
 		const moved = [];
 		try {
-			return { result: await processor({ id, name: data.kind, attemptsMade: 0, opts: { attempts: 2 }, timestamp: NOW, data, moveToDelayed: async (until) => moved.push(until) }, "tok", new AbortController().signal), moved };
+			const done = processor({ id, name: data.kind, attemptsMade: 0, opts: { attempts: 2 }, timestamp: NOW, data, moveToDelayed: async (until) => moved.push(until) }, "tok", new AbortController().signal);
+			if (started) onStart.push((ctx) => releases.pop()?.(ctx));
+			return { result: await done, moved };
 		} catch (error) {
 			return { error: error.name, moved };
 		}
@@ -883,6 +887,28 @@ test("a no is a job of its own beside a request that waits in the item's window,
 		const p = pickup(w);
 		for (let i = 0; i < 2; i++) assert.equal((await p.take(got.jobId, data)).result.reason, "council-overruled", what);
 		assert.deepEqual([w.stopped.length, await misses(w), p.seen.started.length], [1, 1, 0], what);
+	}
+});
+
+test("several such words that are no answer any more by their pickup start no run: each ends with a reason and says so, whether something waits by then or the council's record is gone (issue #1241)", { skip }, async (t) => {
+	for (const how of ["the run asked something new", "what was settled is gone", "the worker asks no councils"]) {
+		const { queue } = await ownQueue(t);
+		const w = await decideWorld("question", { live: true });
+		await w.decide();
+		const jobs = [];
+		for (let i = 0; i < 4; i++) jobs.push(await enqueueForgeJob(queue, "github", received(w, {}, "@pi /choose per-account").got.job));
+		assert.deepEqual([jobs.map((r) => r.deduplicated), new Set(jobs.map((r) => r.jobId)).size], [[false, false, false, false], 4], how);
+		if (how === "the run asked something new") await w.askAgain({ key: "limits-2", text: "And for the old keys?" });
+		const p = pickup(w, how === "the run asked something new" ? {} : { councilRuntime: how === "what was settled is gone" ? { personSays: async () => null } : null });
+		for (const { jobId } of jobs) {
+			const { data } = await queue.getJob(jobId);
+			assert.deepEqual([data.councilWord, data.dataVersion], [true, 28]);
+			const got = await p.take(jobId, data, { started: true });
+			assert.deepEqual([got.result?.outcome, got.result?.reason, got.result?.budgetReserved], ["policy", "council-word-late", false], how);
+		}
+		assert.deepEqual([p.seen.started, p.seen.reserved, p.seen.records.length, await misses(w), w.stopped.length], [[], 0, 4, 0, 0], how);
+		assert.deepEqual([...new Set(p.seen.texts)], [COUNCIL_LATE_COMMENT], how);
+		if (how === "the run asked something new") assert.equal((await w.runtime.personSays({ job: (await queue.getJob(jobs[0].jobId)).data })), null, "and the new question is still open");
 	}
 });
 
