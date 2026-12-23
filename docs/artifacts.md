@@ -113,6 +113,11 @@ the console, not the page, decides what a message may do.
 someone unpins it, at most 8 in all, by an operator, an agent or the resident itself
 ([the console](console.md#pinned)). A pin names the file and the host that keeps it; nothing is copied.
 
+**Listed for every host.** Runs > Kept pages (`/runs/kept-pages`, issue #1271) lists what every running host keeps, newest
+first, with each host that could not be read named beside it
+([the console](console.md#every-kept-page-and-file)). The files stay where they are: a host answers with their names, sizes
+and times, and never their contents or digests.
+
 ## A file a request shows
 
 A run that stops to ask a person may show files of `/artifacts` in its request, as images

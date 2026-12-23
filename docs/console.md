@@ -914,11 +914,12 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), each run with [its mark](#marks-and-the-help-button) and how long ago it ended, with paging. Above them the filters (one search for a repository, a target or a job id, a chip per project, a list per field, and the filters you applied as chips you can remove) and the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled and an **Only problems** switch ([Finding runs](#finding-runs)). The Outcome column says completed, refused, failed, awaiting input or cancelled on a badge with its icon; every outcome but completed and the two words that say why (awaiting input, cancelled) is followed by its reason as a short sentence ([Outcomes and reasons](#outcomes-and-reasons)), and a completed run that lacked its flow or an extension says so on its badge ([What a run loaded](#what-a-run-loaded)). On a phone each run is a block of its own, and the filters fold behind a Filters button. In a window narrower than 1696 pixels (where the page has less room than the RunsScreen card's 1440 without the sidebar), as on a phone, the table leaves out the flow, venue, model, tokens and job cap (the run's own page shows them), so it fits without scrolling sideways; a long job id (past 22 characters, so a forge delivery's id takes two lines), host, flow or model (past 20) breaks inside its own box rather than widen its column. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and a tile for the delivered work of #1308. On a phone each run is a block of its own. |
 | `/runs/sandboxes` | Operators only: kept workspaces and registered shells across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run in the Pulse main/side grid: a job id, with the run's short link beside it for an issue, pull request or merge request ([A run's short link](#a-runs-short-link)), status, project/target/host headline and state panels for live, ended, refused, parked or recovering runs. Progress and the transcript update on one connection, attaching without reload. A **Loaded** card says what the run had ([What a run loaded](#what-a-run-loaded)), and an **Artifacts** card lists the files a forge job kept ([A run's artifacts](#a-runs-artifacts)). Chat, Inbox, Sandbox, Secrets, cost/model usage, resources, sessions and chain appear where relevant. Operators get eligible Cancel, answer, re-run and terminal actions through previews; viewers see status, numbers, the Loaded card's names, versions, image and tool names and the files a run kept, with a banner explaining what is hidden. |
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` where another host keeps it. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
+| `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, the most urgent first, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with supported range/project/path choices preserved. Budget split actions and plan reasons are operator-only. See [Spend views](insights.md). |
@@ -3017,9 +3018,17 @@ and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages 
 
 ### A kept file inside the console
 
-A text file a run kept, and a resident's page, open at `/runs/kept` (issue #1192): the console's own header and title
-around it (the file's name, whose it is, the host that keeps it, its size and when it changed), Back to the run or the
-resident, and **Download** for the bare file. The file itself is drawn in a frame the console never draws into, from
+A text file a run kept, and a resident's page, open at `/runs/kept` (issue #1192, laid out by #1360): the file's name as
+the title, with a way back to the run or the automation. Beside the file stand whose it is, the host that keeps it, its
+size, when an automation's page was updated, until when it is kept, whether it is pinned with **Pin** or **Unpin from
+Home**, **Download** for the bare file, and **Kept with it**: the first 8 other files of the same run or automation.
+An automation's files each say when they were updated, or when they left its folder and until when they are kept.
+Folded under those: how a page is drawn by the two settings below and which are on, and what the frame allows and who
+sees what. Under the file, **When the page asks** says what a button on the page may send, and **Around a kept page**
+names every state a kept page can be in. A file a request named ([artifacts](artifacts.md#a-file-a-request-shows)) is in
+Kept with it for an operator alone.
+
+The file itself is drawn in a frame the console never draws into, from
 `/api/artifact/frame`, which takes `/api/artifact`'s own query and serves text alone. A strip above it says what the
 frame allows on this console:
 
@@ -3056,6 +3065,34 @@ the strip.
 | `operators` | This file is part of a request, so only an operator opens it; or the run's request could not be read, so only an operator opens the files it kept. | Ask an operator, who sees the file in the request, or on the run page where the request could not be read; the worker's log says why it could not (`request_files_operator_only`). |
 | `no-run` | No run with this id is kept on this host or in the fleet's run mirror. | Check the id; a run past the mirror's retention is gone from every console. |
 | `unread` | Not known: the file could not be read on this load. | Reload; the console's log says which read failed. |
+
+### Every kept page and file
+
+**Runs > Kept pages** (`/runs/kept-pages`, issue #1271) lists what every host keeps, newest first, 50 to a page: the file
+and its kind, whose it is (a run or an always-on automation), the host, its size, when it was kept, until when, and
+**Open**, which draws it as above. Nothing about the files is stored for it. This console reads its own host's store, and
+asks every other running host for its list over the deployment's own Valkey, as it does for one file, each time the page is
+opened; reload to ask again.
+
+So a list can be short of a host, and it says so. **Where they are** has a line for each host:
+
+| The line says | What to do |
+|---|---|
+| read | Nothing. |
+| It keeps more than it looks through at once | Its oldest files may be missing. A host looks through the names of 20,000 folders and the files of the newest 2,000; `PI_ARTIFACTS_RETENTION_DAYS` on that host keeps fewer. |
+| folders of it could not be read | Check `PI_ARTIFACTS_DIR` on that host and its permissions. |
+| did not answer in time, or was busy | Reload. |
+| runs an earlier release | Upgrade that worker. A run's own page still shows its files. |
+| could not read its store, or sent a list this console cannot take | Check that host's `PI_ARTIFACTS_DIR`. |
+| was not asked | One page asks at most 32 other hosts. |
+| is not running now | Runs of late kept files there. Start its worker, then reload. |
+
+When the list of running hosts itself could not be read, the page says that a host may be missing without its name. "Nothing
+is kept" is said only when every host was read whole.
+
+An operator and a viewer read the list, as both open a kept file. The files a run's request named, and every file of a run
+whose request could not be read, are in an operator's list alone, marked operators only. A viewer's list says that such files
+are left out, whether or not there are any, and never how many. An agent token is refused the page.
 
 A resident's [living page](residents.md#its-living-page) reaches every console through Valkey. The state's residents
 rows carry its head: its tone, its own time, the time the worker read it, its counts per kind and, after a refusal, the
@@ -3158,25 +3195,25 @@ The `/dispatch` panel's live tail (`l`) reads the same transcript.
 
 ## Finding runs
 
-The runs page starts with its filters, a plain form that works without JavaScript. First the search, which finds a run
-by any part of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`); the search in the top line
-opens the page with your words in it (letters, digits, spaces between words and `. _ : / # ! -`, which it says before
-sending anything else), and an address ending in `#q` opens it with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours,
-the busiest first), a list for each field (outcome, forge, reason, flow, trigger, host, venue and model; the outcome and
-forge lists name every value, the others the values the last 24 hours' runs carry, and each keeps the one you chose),
-and the repository as text; Apply. With JavaScript the address Apply opens names only the filters you set
-(`/runs?outcome=failed`); without it every field is sent, and an empty one means no filter. The filters you applied show
-under the form as chips, each with a link that removes it, and Clear filters removes them all. On a phone everything but
-the search folds behind a Filters button, which says how many filters are applied.
+The runs page starts with its filters (issue #1360, the WorkRuns card), a plain form that works without JavaScript.
+First the search, which finds a run by any part of its target or its job id, ignoring case (`web#12`, `acme/api`,
+`gh-2f6a`); the search in the top line opens the page with your words in it (letters, digits, spaces between words and
+`. _ : / # ! -`, which it says before sending anything else), and an address ending in `#q` opens it with the cursor
+there. Then a chip per project (All, then the projects that ran in the last 24 hours, the busiest first), the outcome,
+and Apply. **More filters** folds the rest and says how many of them are on: a list for forge, reason, flow, trigger,
+host, venue and model, and the repository as text (the outcome and forge lists name every value, the others the values
+the last 24 hours' runs carry, and each keeps the one you chose). With JavaScript the address Apply opens names only the
+filters you set (`/runs?outcome=failed`); without it every field is sent, and an empty one means no filter. The filters
+you applied show under the form as chips, each with a link that removes it, and Clear filters removes them all.
 
-Under the filters, the last 24 hours: how many runs completed, were refused, failed, are awaiting input and were
-cancelled (a phone leaves out the completed count), each number a link to those runs, and what they settled in
-dollars. With a project chosen the counts are that project's. A count says "at least" when the console could not read
-every run of the day (a busy day past the newest 1,000 runs, or a host's history it could not read). **Only problems**
-lists every run the page does not call completed: the refused, failed and cancelled runs, the runs awaiting input
-(which wait on you, though their record says completed) and any outcome this console does not know. It also lists a
-completed run that lacked its flow or an extension, whose record still says completed, so `outcome=completed` finds it
-too ([What a run loaded](#what-a-run-loaded)). The counts are of
+Over the list, the last 24 hours: how many runs completed, were refused, failed, are awaiting input, are awaiting
+approval and were cancelled, each number a link to those runs, and what they settled in dollars. With a project chosen
+the counts are that project's. A count says "at least" when the console could not read every run of the day (a busy day
+past the newest 1,000 runs, or a host's history it could not read). **All**, **Awaiting input** and **Failed** are the
+same list filtered, the other filters kept, and **Only problems** lists every run the page does not call completed: the
+refused, failed and cancelled runs, the runs awaiting input (which wait on you, though their record says completed) and
+any outcome this console does not know. It also lists a completed run that lacked its flow or an extension, whose record
+still says completed, so `outcome=completed` finds it too ([What a run loaded](#what-a-run-loaded)). The counts are of
 the runs that ended in the last 24 hours; the list below them goes back through the whole history.
 
 The same filters can be written in the query string. Each one is matched exactly, except `q`:

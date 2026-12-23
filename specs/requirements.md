@@ -839,6 +839,14 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   store shall keep recording such a file as `text/plain`, so an older console reads the same store, and with the
   setting off nothing shall change. Tests: `admin/test/console-artifacts.test.mjs`,
   `.github/scripts/console-html-artifact-browser.mjs` (a real browser).
+- **AMENDED 2026-12-23 (#1271), a list of what every host keeps**: any console of the deployment shall list the files every
+  running host keeps, a run's and an always-on automation's, newest first, a page at a time, by reading its own host's store and
+  asking each other host the registry names (`INT-ARTIFACTS-CHANNEL`, "The list"), at most `KEPT_FILES_HOSTS_MAX` (32) of them.
+  A file's host is the host that answered, whatever its answer says. The list shall name each host it is short of: one that did
+  not answer, was busy, runs a release from before the list, could not read its store or was not asked, one not running whose
+  late runs kept files, and that the registry itself was not read. Nothing of it is stored. A file a run's request named (#1405)
+  is asked for and listed for an operator alone, a host that sends one unasked not being believed. No digest and no path is in
+  it. Acceptance: `worker/test/artifacts-list.test.mjs`, `admin/test/console-kept-pages.test.mjs`.
 - **AMENDED 2026-12-03 (#1192), a kept page inside the console**: a run's text file and a resident's page shall open
   inside the console (`/runs/kept`), the console's header around a frame the console never draws into, filled from
   `/api/artifact/frame`; an image shall be drawn whole there and any other file shall stay a download. Where the
@@ -2915,6 +2923,26 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
+  WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
+  (`p-wrs-delivered`: a tile naming #1308 and no number) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
+  key, paging link, count and source sentence it had shall stay (clause (b)). `p-wrs-asks` draws, for an operator alone, the
+  groups of `REQ-ZERO-TOUCH-RATE` whose runs in the last 7 days asked the most questions, three of them and how many more, each
+  with its runs and its questions, every question of one set counted (#1566); it says grouping that is off, history that has not
+  started, counts held back until actions are settled, a read in part ("at least") and one that failed apart from each other,
+  and never as no question. It is read when the page is opened and kept by a live update. A viewer reads that it is for
+  operators and holds nothing of a group.
+  **Runs > Kept pages** (`/runs/kept-pages`, the WorkKeptPages card, `p-wkl-list` and `p-wkl-hosts`) shall list every file the
+  hosts keep (`REQ-FORGE-JOB-ARTIFACTS`), newest first and 50 to a page: whose it is, its host, its size, when it was kept, until
+  when, and Open. Each host that was to be read is named with what came of it, and "nothing is kept" is said only where every
+  host was read whole. An operator and a viewer read it; an agent token is refused the page, by the page, its read and
+  `dispatch_page`. **A kept page** (`/runs/kept`, the WorkKeptPage card) has four panels: the page (`p-wkp-page`), what a button
+  on it may send (`p-wkp-ask`), its facts with Pin or Unpin, Download, what is kept with it and, folded, the two settings and the
+  frame (`p-wkp-side`), and every state around it (`p-wkp-states`). The frame, its policies and the ask's shapes are unchanged. A
+  file a run's request named (#1405) is in the list, and beside another file of its run, for an operator alone; a viewer's page
+  holds neither its name, its digest nor how many there are. A link to an old panel by its anchor shall land on what took its part.
+  Acceptance: `admin/test/console-runs.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`,
+  `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three cards' ledgers.
 - **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the
   one shell and the card's order: the state in a sentence (`p-ws-state`: running, paused or which part is, a pause window over
   everything with its end and what it holds, the problems counted, the jobs that run and wait, the day's spend; never Running
@@ -4366,14 +4394,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
     is Valkey's measure where the reader had it, the host's own beat time only where not"),
     `worker/test/host-registry.test.mjs` ("a member or a row name no worker can have is no host: ..."),
     `admin/test/console-client-states.test.mjs` ("a bar's times are shown as the page's are: ...").
-  - (b) **Runs** (`/runs`). **REWRITTEN 2026-10-26 (#737 PR 4a): the runs page in the Pulse markup** (the RunsScreen,
-    RunsPhone and DataTable cards). It replaces the clauses #641, #668, #673, #710 and #712 wrote for the old filter
-    form and table (the revision history keeps what each said) and keeps every fact they pinned, in the panel that holds
-    it now. The page draws three panels in this order, the same for both roles, since the runs list holds no free text
-    and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`): the filters (`p-filters`), the last 24
-    hours (`p-summary`) and the runs (`p-runs`). Each panel is a pure model (`runsFiltersModel`, `runsSummaryModel`,
-    `runsTableModel`) that its renderer draws through the kit, so a test reads what a panel shows without parsing its
-    markup.
+  - (b) **Runs** (`/runs`). **REWRITTEN 2026-12-23 (#1360): the runs page from the WorkRuns card** (the RunsScreen and
+    RunsPhone cards of #737 PR 4a before it; the revision history keeps what each said). It keeps every fact they pinned, in
+    the panel that holds it now. The filters and the list are the same for both roles, since the runs list holds no free text
+    and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`). Each part is a pure model (`runsFiltersModel`,
+    `runsShowModel`, `runsSummaryModel`, `runsTableModel`, `runsAsksModel`) that its renderer draws through the kit, so a test
+    reads what a panel shows without parsing its markup. A project's own Runs tab (`p-runs`) draws the same table.
     - (b1) **The filter grammar** (`parseRunFilter` and `runMatches`, `admin/src/run-filter.mjs`). Given the filters
       `repo`, `kind`, `flow`, `trigger` (a triggers-file position, 0-based as the record holds it, or a cron trigger's
       scheduler id), `project`, `host`, `backend` (a venue name, a newer worker's included; a record naming none is a
@@ -4424,42 +4450,26 @@ writes retain their existing interactive confirmation. This adds no unattended p
       given the mirror unreachable, the page shows this host's runs and says so; given a mirror read, nothing in Valkey
       is written (no prune). Tests: `admin/test/read-model-pages.test.mjs` (the `readRunsPage` tests),
       `worker/test/run-mirror.test.mjs`, `worker/test/run-mirror.integration.test.mjs`.
-    - (b3) **The filters** (`p-filters`, `runsFilters`), the first panel under the title bar, whose markup is static
-      (`DES-OPERATOR-CONSOLE`): a plain GET form to `/runs` (`form.filterbar`, `role="search"`), so a filtered view is a
-      link and needs no script. In order: the one search pill (`ui.searchPill`, the field `#q` named `q`, "Search runs",
-      holding the query's `q`); the Filters toggle (`ui.filterToggle`, drawn `hidden` with `data-reveal`); the project
-      chips (`ui.fpill` links: All with the window's total, then each project the last 24 hours count, the most runs
-      first, at most `RUNS_WINDOW_PROJECTS_MAX` (24), then the query's own project where the window does not name it,
-      the one in force marked `fpill--on` and `aria-current="page"`, each keeping the rest of the filter); a closed list
-      (`ui.select` in a `ui.field`) each for outcome ("Any" and the five words), forge (`RUN_KINDS`), reason, flow,
-      trigger (each labelled by its row number, "row 2", its value the 0-based index), host, venue and model, each
-      offering the values the last 24 hours' runs carry (`runsWindow`'s `values`, each held to its field's filter rule
-      by the reader, so a select never offers a value whose link the page would refuse and no other host's text reaches
-      one) and the query's own value where they do not hold it, shown as chosen; the repository as text; the project and
-      Only problems carried as hidden fields, since they are links and not controls; then Apply, as tall as the controls
-      (`--control-h`), each part of the row standing on its bottom edge. With the script, a filter bar's GET carries
-      only the fields in use (`/runs?outcome=failed`): each empty field, a list left at "Any" included, is disabled
-      while the browser reads the form and enabled again a tick later, so a page brought back by Back works as it was
-      left; without it the empty fields are sent, and the page reads an empty field as no filter. Under the form, the
-      applied filters as chips (`ui.fchip`: the field's name, its value in the code face, an outcome by its word and a
-      trigger by its row number, and a remove link, "Remove <field>", to the query without that field and without a page
-      cursor) and Clear filters, a link to `/runs`; with none applied, no chip and no Clear. With the script, every
-      `.filterbar[data-collapsible]` folds on a phone behind its toggle (the script adds `filterbar--collapsible` and
-      shows the toggle, whose `aria-expanded` says which; a bar the person opened stays open across a live swap, kept by
-      its panel's id); without it every filter shows and the toggle stays hidden. The filter bar is a form in use to the
-      live script ((j)). Tests: `admin/test/console-runs.test.mjs` ("the filters: the search pill, the project chips
-      with their counts, a closed list per field and the repository, in the card's order", "the filters keep the query's
-      values: each select shows its value chosen, one the window does not offer added, and the search keeps its text",
-      "the applied filters are chips, each linking to the query without that field (and no page cursor); with none set
-      there is no chip to clear"), `admin/test/console-kit.test.mjs` ("searchPill and filterToggle: the RunsScreen
-      card's search pill and the RunsPhone card's Filters button", "fpill, fchip and chipRow: the RunsScreen card's
-      project chips and applied filters, as links a page opens without the script"),
-      `admin/test/console-client-states.test.mjs` ("a filter bar folds on a phone behind its toggle, which the script
-      shows and which opens and closes it; without the script every filter shows", "a filter bar's GET carries only the
-      fields in use: its empty fields are left out as the form is sent, and enabled again a tick later"),
-      `admin/test/console-stylesheet.test.mjs` ("the runs page's rules: the filter bar's pills, a chip row that scrolls
-      inside itself on a phone, the summary strip, the day rows, the RunsPhone card's stacked rows").
-    - (b4) **The last 24 hours** (`p-summary`, `runsSummary`): the fleet reader's `runsWindow()`
+    - (b3) **The filters** (`p-wrs-find`, `runsFind`), the first panel: a plain GET form to `/runs` (`form.filterbar`,
+      `role="search"`), so a filtered view is a link and needs no script. In order: the search pill (`ui.searchPill`, the field
+      `#q` named `q`, "Search runs"); the project chips (links: All with the window's total, then each project the last 24 hours
+      count, the most runs first, at most `RUNS_WINDOW_PROJECTS_MAX` (24), then the query's own project where the window does
+      not name it, the one in force `aria-current="page"`, each keeping the rest of the filter); the outcome; Apply; and under
+      More filters, a `<details>` that says how many of its fields are in use and is open or shut as the person left it through a
+      live update (`data-live-fold`), a closed list each for forge (`RUN_KINDS`), reason, flow, trigger (labelled by its name
+      in today's triggers file where that is the very trigger, and its row number), host, venue and model, and the repository as
+      text. A list offers the values the last 24 hours' runs carry (`runsWindow`'s `values`, each held to its field's filter rule
+      by the reader, so a select never offers a value whose link the page would refuse and no other host's text reaches one) and
+      the query's own value where they do not hold it, shown as chosen. The project and Only problems are carried as hidden
+      fields, since they are links and not controls. With the script, a filter bar's GET carries only the fields in use
+      (`/runs?outcome=failed`): each empty field is disabled while the browser reads the form and enabled again a tick later;
+      without it the empty fields are sent, and the page reads an empty field as no filter. Under the form, the applied filters
+      as chips (the field's name, its value, and a remove link to the query without that field and without a page cursor) and
+      Clear filters, a link to `/runs`; with none applied, no chip and no Clear. The filter bar is a form in use to the live
+      script ((j)). Tests: `admin/test/console-runs.test.mjs` ("the filters: ...", "the filters keep the query's values: ...",
+      "the applied filters are chips: ...", "the filter form: ..."), `admin/test/console-kit.test.mjs` ("searchPill: ...",
+      "fpill and fchip: ..."), `admin/test/console-client-states.test.mjs`, `admin/test/console-stylesheet.test.mjs`.
+    - (b4) **The last 24 hours** (over the list in `p-wrs-list`, `runsSummaryModel`): the fleet reader's `runsWindow()`
       (`INT-CONSOLE-STATE-API` is unchanged by it; `admin/src/read-model.mjs`), a fold of the same cached wide window
       `parkedCount` and the snapshot's `failures24h` read (`DOLLAR_RECORDS_TTL_MS`, 15 s), so it costs no read of its
       own, over the records whose `endedAt` (else `startedAt`) is in the 24 hours up to the reader's clock: a count per
@@ -4469,56 +4479,41 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `RUNS_WINDOW_VALUES_MAX`, 50, the most frequent), the Reason list's among them (`values.reason`, each the reason
       `recordReason` shows), so that list is bounded like every other; and the dollars the worker settled the runs at
       (`dollars.settledMicros`) with the count of runs that settled none. It never throws and is null when the window
-      cannot be read. The panel draws the five counts as a summary strip (`ui.sumStrip`, each count its status's icon
-      and word, a link to those runs with the chosen project kept; the completed count left off a phone's strip, which
-      shows the four that need a look), "at least" before every count where the window ended inside the day or a side of
-      it was not read (`floor`, `partial`, `RUNS_WINDOW_PARTIAL`), the runs of an unknown outcome counted, unlinked, as
-      "outcome not known"; then the settled spend and how many runs settled no amount, All outcomes and Only problems
-      (`problems=1`), and `RUNS_WINDOW_TEXT` ("Counts are of the runs that ended in the last 24 hours."). With a project
+      cannot be read. The list's card draws a count for
+      each word a run can end with as a tile, each a link to those runs with the chosen project kept, "at least" before every
+      count where the window ended inside the day or a side of it was not read (`floor`, `partial`, `RUNS_WINDOW_PARTIAL`), the
+      runs of an unknown outcome counted, unlinked, as "outcome not known"; then the settled spend and how many runs settled no
+      amount, and `RUNS_WINDOW_TEXT` ("Counts are of the runs that ended in the last 24 hours."). With a project
       chosen it counts and sums that project's runs, none where the window names every project that ran and not that
       one, and every project's, saying so (`RUNS_WINDOW_EVERY_PROJECT`), where more projects ran than it counts one by
       one. A window that cannot be read says `RUNS_WINDOW_UNREAD`, never zeros. The list below still pages through the
       whole history. Tests: `admin/test/console-runs.test.mjs` ("the summary: the five outcome counts of the window,
-      each a link to those runs, the settled spend, Only problems, and what it counts", "the summary keeps the chosen
+      each a link to those runs, the settled spend, and what it counts", "the summary keeps the chosen
       project in its links and counts that project's runs; a floor and a partial window say at least"),
       `admin/test/read-model-pages.test.mjs` ("createFleetReader: runsWindow counts the last 24 hours by outcome key,
       project and reason, lists each field's values, and sums the settled spend (#737)", "createFleetReader: runsWindow
       runs on the reader's clock: the window moves with it, and a record leaves it at 24 hours (#737)",
       "createFleetReader: runsWindow is a floor when the wide window ends inside the day, partial when a side was not
       read, and null when it cannot be read (#737)", "createFleetReader: runsWindow names at most 24 projects and 50
-      values per list, the most runs first, and counts the projects left out (#737)"), `admin/test/console-kit.test.mjs`
-      ("sumStrip: the RunsScreen card's counts by outcome, each a link to its runs, a lower bound said in words, an item
-      off a phone").
-    - (b5) **The runs** (`p-runs`, `runsTable`): a flush card titled Runs, newest first, 50 a page, through `ui.tbl`
-      with `stack` (on a phone each run is a stacked block as the RunsPhone card stacks it: the job id and, at its
-      right, the end time, the outcome, the target, then the host and the cost, only the host and the cost labelled,
-      since a column whose phone label is "" writes no `data-l`), a group row before each UTC day's first run
-      ("2026-10-08 UTC", `<tr class="tbl-group">` with `scope="rowgroup"`, each group a `<tbody>` of its own;
-      `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970
-      included). The columns: the status slot (NEW 2026-12-15,
-      #1325, first in a phone's block too: what Needs you counts the run or its task as, else a check for one that completed,
-      else empty, and empty on every row where what waits could not be read); Ended (AMENDED 2026-12-15, #1325: when it ended as
-      every page says it, "26m ago", `endedHtml`, (a12)); Job (the id, a link to its run
-      page where `/run?id=` takes it, else text; on a desktop a box as wide as the id and at most `RUNS_TABLE.idMaxCh`
-      (22) characters of the code face, inside which a longer id breaks, at a hyphen first, so one scheduler's
-      `repeat:<trigger>:<slot>` no longer widens the column for every row, and a forge delivery's id (`gh-` and a GUID,
-      39 to 42 characters) stands in two lines, where a box of the card's 12 characters broke it into four or five,
-      rows of about 103 px for 66); Target (linked out to its forge where the deployment's own instance URL builds the
-      link, else text, then the record's project as its tag); Flow; Host; Venue; Outcome; Model; Tokens; Cost
-      (classified as the cost fold classifies it); and Job cap (the dollar cap the job was held to). On a desktop every
-      cell but the outcome's and the target's stays on one line, so a model or a flow never breaks at its hyphens, and
-      a host, a flow or a model is a box of its own (`.val`) up to `RUNS_TABLE.valueMaxCh` (20) characters, inside which
-      a longer one breaks, so a 64-character host grows its own row and never widens the table; at 1,440 px the
-      fixture's runs stand in one-line rows but a few (45 of a page's 50), a median of 47 px. Flow, Venue, Model, Tokens
-      and Job cap (`hidePhone`, which the kit writes on each column's head as on its cells) are left off a phone, where
-      the run page shows them, and off a desktop narrower than the RunsScreen card's own width (`RUNS_TABLE.allMin`,
-      1,440 px), where the table with every column scrolled sideways inside its box. The Outcome cell is `outcomeCell`
-      (`panels/common.mjs`): the outcome's badge in the console's words (`REQ-ADMIN-VIA-PI-EXTENSION`: completed,
-      refused, failed, awaiting input, cancelled), its icon and its tone a class, never a `style=`; a completed run
-      quiet (the idle badge with its check, and nothing more), unless it lacked its flow or an extension (AMENDED
-      2026-11-03, #800), when its badge is `outcomeNote` in the attention tone ("Completed, without its flow",
-      "Completed, with a failed extension", and the forms that count them or say both), so a clean exit does not read as
-      fine; a word that says why (awaiting input, cancelled:
+      values per list, the most runs first, and counts the projects left out (#737)") and the bundle's rules
+      (`admin/test/console-stylesheet.test.mjs`).
+    - (b5) **The runs** (in `p-wrs-list`, and `p-runs` on a project's Runs tab): Every attempt, newest first, 50 a page, with
+      All, Awaiting input, Failed and Only problems (`problems=1`) in its head, each keeping the rest of the filter and
+      starting at the newest runs. A group row before each UTC day's first run ("2026-10-08 UTC", `scope="rowgroup"`;
+      `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970 included).
+      The columns: the status slot (#1325: what Needs you counts the run or its task as, else a check for one that completed,
+      else empty, and empty on every row where what waits could not be read); Run (the id, a link to its run page where
+      `/run?id=` takes it, else text, in a box of its own inside which a long one breaks); Task (the record's project as its
+      tag, the target, linked out to its forge where the deployment's own instance URL builds the link, else text, and under it
+      how the run ended); Started by (the trigger's name in today's triggers file where that is the very trigger, else the flow;
+      under it the flow and the model); Host, its venue under it; Took; Paid, or the plan (classified as the cost fold
+      classifies it, under it its tokens and the job cap); and When (`endedHtml`, (a12)). Every column stands at every width: a
+      window wide enough for the page never scrolls the table sideways, and a phone stacks a run as a block of its own. How a run
+      ended is `outcomeParts` (`panels/common.mjs`), which `outcomeCell` draws as a badge where a chain or an automation's
+      History shows it: the outcome in the console's words (`REQ-ADMIN-VIA-PI-EXTENSION`: completed, refused, failed, awaiting
+      input, awaiting approval, cancelled); a completed run says Completed and nothing more, unless it lacked its flow or an
+      extension (#800), when it is `outcomeNote` in the attention tone ("Completed, without its flow", "Completed, with a
+      failed extension", and the forms that count them or say both); a word that says why (awaiting input, cancelled:
       `outcomeWord(...).says`) alone; any other outcome followed by why, in one short sentence: the reason catalog's
       sentence cut by `shortSentence` (the leading verdict of at most four words and a colon dropped, the first sentence
       kept, backticks dropped; one over 72 characters loses its asides (every closed parenthetical and a `, which ...,`
@@ -4539,22 +4534,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
       `RUNS_NONE_WITHOUT_HOST` after `RUNS_HOST_UNREADABLE` and no sentence about the mirror, which the reader did not ask), then each of `RUNS_HOST_UNREADABLE`, `RUNS_MIRROR_OFF`, `RUNS_MIRROR_DEGRADED` and `runsTruncatedText`
       where its condition holds, and only then; with no history at all, `RUNS_UNREADABLE` or the page's refusal; then
       the pager, Newest and Older (`before`). Tests: `admin/test/console-runs.test.mjs` ("the runs page's sentences are
-      pinned, word for word", "outcomeCell: a completed run is quiet, a word that says why stands alone, any other
-      outcome carries its reason's short sentence, linked to its runs", "outcomeCell prints a reason only when it is a
-      token: free text, markup and an over-long reason read as no reason, in either outcome (REQ-CONSOLE-SECURITY (l))",
-      "the runs table: its columns, flow, venue, model, tokens and job cap off a phone, stacked rows naming only the
-      host and the cost", "the runs are grouped by the UTC day they ended, a group row before each day's first run,
-      whatever the clock", "a run dated past the year 9999 or before 1970 is grouped under the undated words, never a
-      garbled or negative day", "the table's foot says each sentence when its condition holds, and only then; the pager
-      goes newest and older", "the runs list is the same for both roles, and neither is shown a job's failure text or a
-      reason that is no token", "a run's target links out to its forge when the deployment can build the link, and is
-      text otherwise"), `admin/test/console-panels.test.mjs` ("the runs table: the outcome as the panel's word on a
-      badge, quiet when completed, and the reason as a short sentence linked to its runs (#710, #737)"),
-      `admin/test/console-kit.test.mjs` ("tbl: day rows, each the header of a body of its own, as the RunsScreen card
-      groups its runs", "tbl: a caption instead of a label, a marked row, a column hidden on a phone, head and cells,
-      and the empty case"), `admin/test/console-stylesheet.test.mjs` (the runs page's rules, above: the desktop's one
-      line, the id's and the values' boxes and the columns left out below 1,440 px),
-      `admin/test/words.test.mjs`.
+      pinned, word for word", "outcomeCell: ...", "outcomeParts: ...", "the list's head: ...", "the runs table: ...", "Started by
+      says the name today's triggers file gives that very trigger, ...", "the runs are grouped by the UTC day they ended, ...",
+      "a run dated past the year 9999 or before 1970 ...", "the table's foot says each sentence when its condition holds, and
+      only then; ...", "the runs list is the same for both roles, ...", "a run's target links out to its forge ..."),
+      `admin/test/console-panels.test.mjs`, `admin/test/console-stylesheet.test.mjs`, `admin/test/words.test.mjs`.
     - (b6) **The same words elsewhere** (#710): the live transcript's end, the Progress panel's "has ended" line, the
       browser's stream status and the topology's "last" tip say the record's outcome in the console's words, read from
       the outcome alone (`OUTCOME_WORD_OF`), so a `policy` end reads refused there whatever its reason; the run detail's
@@ -5645,7 +5629,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     its word kept for assistive technology ((p)); and no fragment the kit draws holds a Unicode symbol or an emoji.
     Tests: `admin/test/console-contrast.test.mjs`, `admin/test/console-kit.test.mjs`,
     `admin/test/console-stylesheet.test.mjs` (the phone marks' contrast). AMENDED 2026-10-26 (#737 PR 4a): the runs
-    and parked pages' own rules (`RUNS_CSS`, `PARKED_CSS`) draw colour only in pairs the test already derives, each
+    page's rules (in the bundle since #1360) and the question card's draw colour only in pairs the test already derives, each
     colour rule placed and its pair passing in both themes ("the runs page's and the question card's own colours are pinned
     pairs: each colour rule placed, each pair passing in both themes (a placement check)"; AMENDED 2026-12-13, #1357: Needs you
     has no rule of its own, and the question card is the run page's); the summary strip's every count
@@ -15958,3 +15942,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1360, System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "System from its card": the seven panels of `/system`, what each says and does, what keeps the pill from Live, and the old panels' anchors; the System holding page's bullet points to it. **`REQ-ZERO-TOUCH-RATE` AMENDED**, NEW bullet "the page from its card": its five panels, the goal's words, a cover's reasons in words, #1314 as a tile. **UNCHANGED, checked**: `REQ-OPERATOR-CONSOLE-ACTIONS` (every action of both pages with its preview, tier and audit row), `REQ-CONSOLE-SECURITY` (what a viewer reads), `REQ-SCOPED-PAUSE-WINDOWS` (what a window holds and when it ends; when the next one starts is read from the same file), `REQ-SCOPED-LIMITS`, `REQ-FLEET-CHAT` (its read of what waits). |
 | 2026-12-23 (#1360, the review of System and Zero touch) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": Scheduled next names every pause that is on, a pause of everything first, and always the next start; it said one pause alone, so a longer one of a single repository hid a pause of everything. No pause and no start are said only of the week and the schedules looked at, and overdue schedules are counted. System has its card's line under its title. **`REQ-ZERO-TOUCH-RATE`: UNCHANGED, checked** (the rate says what it moved from again, and a project has its colour). |
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "System from its card": a pause window over everything opens the state's sentence with its end and what it holds, after a person's own pause of the queues or no worker online where those hold; it said Running. Windows not read are said there, and Running is not. **UNCHANGED, checked**: `REQ-SCOPED-PAUSE-WINDOWS`. |
+| 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "Runs, the kept pages and a kept page from their cards", and clause (b), its (b3), (b4) and (b5) rewritten: the panels are the cards', every column stands at every width, More filters is a fold that works without a script, and the counts gain awaiting approval. Every filter, query key, sentence and link is as it was. **`REQ-FORGE-JOB-ARTIFACTS` AMENDED**, NEW bullet "a list of what every host keeps". **UNCHANGED, checked**: `REQ-CONSOLE-SECURITY` (the frame, its policies, the ask's shapes, what a viewer and an agent may open), `REQ-OPERATOR-CONSOLE-ACTIONS` (pin and unpin keep their previews), `REQ-ZERO-TOUCH-RATE` (the groups are its own, each question of a set counted). |

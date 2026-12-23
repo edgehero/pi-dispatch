@@ -17754,11 +17754,11 @@ activate when registered. `image/runner/test/loader.test.mjs` verifies these cas
 - **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/runs/kept?id=` or `?resident=`, with `name` and an
   optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
   console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
-  Download for the bare file; one panel, `p-artifact`, a strip saying what this console's two settings allow and the
+  Download for the bare file; one panel, `p-wkp-page` (with three more from the WorkKeptPage card since #1360), a strip saying what this console's two settings allow and the
   frame, or the image, or why there is nothing to draw (`ARTIFACT_PAGE_STATES`). Not live: it reads the manifest once
   (another host asked once, as a run page's first draw does) and no tick asks again. A viewer's page is an operator's;
   an agent token is refused the page as the file. The Artifacts card and the Pages card open text here, an image and
-  any other file as before. Its rules are the ArtifactPage card's, copied intact (`artifact-css.mjs`).
+  any other file as before. Its rules were the ArtifactPage card's, and are the bundle's since #1360.
   AMENDED again the same day, a page's buttons: the page posts a message, and the console's own script (one `message`
   listener, the frame known by `source`) goes where an `{open, id}` names or opens an `{action, body}`'s own preview
   above the frame, naming the page in `x-pi-dispatch-asked-by` (`page-ask.mjs`), which the bar's first line and the
@@ -20084,6 +20084,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
     health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
     open fold, which left the machines as they were for as long as one was open.
+  - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
+    WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
+    WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
+    `<details>`: it folds and opens without the script, where the phone's Filters button needed it. ALL EIGHT COLUMNS STAND AT
+    EVERY WIDTH, since flow and model, host and venue, and cost, tokens and cap share a cell each, so there is no set of
+    columns left out below a breakpoint. THE QUESTION GROUPS BESIDE THE RUNS ARE READ ONCE A PAGE, never on a tick, as a
+    host's capacity history is: the read folds two weeks of history, and its failure is said on its own card and does not take
+    Live from the page. THE KEPT LIST IS ASKED FOR AND NOT STORED (`fleet.keptFiles`): each host sends its own first page
+    behind one cursor (`{at, run | resident, name}`), so the first page of them all is in what they sent; two hosts' files the
+    cursor cannot tell apart stand on one page; reads of one page at one time are shared, an operator's apart from anyone
+    else's, since a host makes one list at a time. Departures from the cards: Host for the cards' machine, the console's word;
+    an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
+    manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
+    names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
   - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
     columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
     draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
@@ -21436,12 +21450,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   4a, `REQ-OPERATOR-CONSOLE-SCREENS` (b), (d) and (p), `REQ-CONSOLE-SECURITY` (l) and (n); the RunsScreen, RunsPhone,
   DataTable and ParkedPhone cards).** The two screens left the legacy layer: `LEGACY_PAGES` is run, insights, fleet and
   config.
-  - **The filters are the first panel, never the title bar.** The RunsScreen card draws its filters in the page's title
+  - **The filters are the first panel, never the title bar.** The card of #737 drew its filters in the page's title
     bar, and the title bar is the frame's static markup (`shell.mjs`), which no live swap reaches, while the project
-    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are
-    `p-filters`, the first panel, directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
-    filtered view is a link and every control works without the script; the script only folds it on a phone
-    (`data-collapsible`, the toggle drawn `hidden data-reveal`), holds it as a form in use while a field is focused,
+    chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are the first panel
+    (`p-wrs-find` since #1360), directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
+    filtered view is a link and every control works without the script; the script holds it as a form in use while a field is focused,
     typed in or a list is chosen, for either role and on a read-only console, since the panel is swapped whenever its
     counts change, and on a submit leaves out the fields that are empty (each disabled while the browser reads the
     form, enabled a tick later), so the address names only the filters in use. A changed field holds its panel until
@@ -21455,33 +21468,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     one for the page, and a viewer's or a read-only console's filter bar has no preview to close. Apply is the controls'
     height, `--control-h`, and the row stands on its bottom edge,
     where bundle.css centred it and drew the button 38 px high, 8 px above the lists' pills.
-  - **The runs table on a desktop is the card's, one line a cell, with one breakpoint** (`runs-css.mjs`,
-    `RUNS_TABLE`). The RunsScreen card draws every cell on one line, and bundle.css let a model or a flow break at its
-    hyphens ("claude-/sonnet-/5-5" stood three lines high in a 71 px column), so on a desktop every cell but the
-    outcome's sentence and the target's stays on one line. A value of no fixed length is a box of its own, as wide as
-    the value up to a bound and broken inside itself past it (at a hyphen first), so a long one grows its own row and no
-    other: a scheduler's `repeat:<trigger>:<slot>` made the Job column 282 px wide for every row, and a 64-character
-    host on one line widened the table by 221 px at 1,440. A job id's box is at most `RUNS_TABLE.idMaxCh` (22)
-    characters of the code face, not the card's Job column of about 12: 22 hold a forge delivery's id (`gh-` and a GUID,
-    39 to 42 characters, `-r2` for a replica) in two lines, where 12 broke it into four or five and made its row about
-    103 px high for 66. A host, a flow or a model is a `.val` box (`panels/runs.mjs` `valueCell`) of at most
-    `RUNS_TABLE.valueMaxCh` (20) characters, which holds the card's values (`build3`, `claude-sonnet-5-5`) on their
-    line. The Ended cell was the time alone under its day's row, since the date and the zone repeated on every row made
-    the cell 179 px for the card's 69, and it, not the id, made the rows high; AMENDED 2026-12-15 (#1325) it is an age
-    ("26m ago", `endedHtml`), by the one time rule, after the status slot's own narrow column. With it, the fixture's runs at 1,440 px
-    stand in one-line rows but a few (45 of a page's 50 at 22 characters, 46 at 12), a median of 47 px. With every
-    column the fixture's runs need a table of about 1,365 px in the macOS font and 1,404 px in DejaVu Sans, which
-    scrolled sideways by 136 px in a
-    1,280 px window, so below the card's own width (`RUNS_TABLE.allMin`, 1,440 px) a desktop leaves out the five columns
-    a phone does (flow, venue, model, tokens and job cap, which the kit marks `hide-phone` on the head as on the cells,
-    and the run page shows), and the table is about 935 px. ONE breakpoint, the card's own width, with the phone's set
-    of columns below it, so a desktop draws one of the two tables the cards draw. What it leaves, measured and accepted:
-    in DejaVu Sans, CI's font, at exactly 1,440 px with every column shown, the table scrolls 12 px sideways inside its
-    own box (`tbl-wrap`), while the page itself does not scroll; and a 60-character host, broken inside its `.val`
-    box, still widens the Host column for every row (to 188 px), so there the table scrolls 21 px inside the same box,
-    the page again not scrolling. On a phone the RunsPhone card labels the host and the
-    cost alone, so a column whose phone label is "" writes no `data-l` (`kit.tbl`), and no page rule
-    switches a label off.
+  - **The runs table** was the RunsScreen card's, one line a cell with one breakpoint, until #1360 drew the WorkRuns card's
+    ("Runs, the kept pages and a kept page from their cards", above). A value of no fixed length still stands in a box of its
+    own, broken inside itself, so a long one grows its own row and no other.
   - **The last 24 hours cost no read** (`runsWindow()`, `runsWindowOf`): one fold of the wide window the fleet reader
     already caches for `parkedCount` and the snapshot (`wideRuns`, 15 s), so the summary, the project chips and the
     lists' values add nothing to a tick; the list itself still pages through the whole history (`readRunsPage`). What it
@@ -21614,18 +21603,17 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     admin/src/words.mjs (`REASON_WORDS`' `says`, `outcomeWord`, `OUTCOME_KEYS`, `outcomeKey`, `OUTCOME_KEY_WORDS`,
     `recordReason`, `NO_REASON_FAILED`, `RECORD_REASON_RE`, `capitalised`), admin/src/run-filter.mjs
     (`RUN_FILTER_FIELDS`, `RUN_OUTCOME_VALUES`, `runMatches`, `runVenueOf`, `triggerValueOf`),
-    admin/src/console/panels/runs.mjs (`runsFilters`, `runsSummary`, `runsTable`, their models and sentences,
-    `endedHtml`, `valueCell`),
+    admin/src/console/panels/runs.mjs (`runsFind`, `runsList`, `runsTable`, their models and sentences,
+    `endedHtml`),
     admin/src/console/panels/parked.mjs (`requestWays`, `parkedCheckRows`, `PARKED_CHECKS_MAX` and the sentences),
-    admin/src/console/panels/common.mjs (`outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
+    admin/src/console/panels/common.mjs (`outcomeParts`, `outcomeCell`, `NO_REASON_SHORT`), admin/src/render.mjs (`RUN_COLUMNS`'
     REASON), admin/src/console/live.mjs and admin/src/console/run-api.mjs (the leaf's pattern),
-    admin/src/console/kit.mjs (`searchPill`, `filterToggle`, `fpill`, `fchip`, `chipRow`, `sumStrip`, `questionCard`,
+    admin/src/console/kit.mjs (`searchPill`, `fpill`, `fchip`, `questionCard`,
     `answerForm`, `textarea`'s `maxlength`, `tbl`'s group rows, `SEARCH_ID`, `RESERVED_IDS`),
-    admin/src/console/runs-css.mjs (`RUNS_CSS`, `RUNS_TABLE`, its `idMaxCh` and `valueMaxCh`),
     admin/src/console/parked-css.mjs (`QCARD_CSS`),
     admin/src/console/page-css.mjs (`PAGE_CSS`, `TOP_BAR.searchRoom`, `ERROR_CSS`), admin/src/console/shell.mjs
     (`SEARCH_HREF`, the Search button, `frameHtml`'s `here`, the held note's template on every live page),
-    admin/src/console/script.mjs (the search focus, `foldBars`, `inUse` and `picked`, `keepFocus`'s toggle, a filter
+    admin/src/console/script.mjs (the search focus, `inUse` and `picked`, `keepFocus`'s toggle, a filter
     bar's submit), admin/src/console/error-pages.mjs (`no-run`),
     admin/src/console/pages.mjs (`PAGE_PANELS`, `LEGACY_PAGES`, `PAGE_READS`, `loadPageData`'s `runsWindow`,
     `parkedChecks`, one lookup question and its reads run together, `formsDrawn`, `runPlacesOf`, `renderPage`),
@@ -28188,3 +28176,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System from its card": one list of problems with Home, the next pause window from the worker's own leaf, folds that do not hold a live page, where the soft hold's line stands, the departures from the card and what was rejected. **`DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` AMENDED**, Presentation: the WorkZeroTouch card in place of the three. **UNCHANGED, checked**: `INT-CONSOLE-EVENT-STREAM` (System is live as it was, Zero touch is not), `DES-WORK-LANES`. |
 | 2026-12-23 (#1360, the review of System and Zero touch) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the next pause and the end of one that is on both ask `windowEndAt` (`windowStartAfter`, `pauseRunEnd`), so near a clock change the page names the minute the worker holds from. A number tile on the page's own ground is white in whatever frame its panel stands, as the cards draw it: Zero touch's and Dispatchers'. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (when the worker holds a job and to when). |
 | 2026-12-23 (#1360, System's sentence under a pause window) | **`DES-OPERATOR-CONSOLE` AMENDED**, "System from its card": the state's sentence and Scheduled next read the pause windows once (`pausesOf`). REJECTED: a line of Home's health for it, since Home's head says no fleet state. **UNCHANGED, checked**: `DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` (a window defers a job at pickup by its repository or folder; a job with neither is under none). |
+| 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |

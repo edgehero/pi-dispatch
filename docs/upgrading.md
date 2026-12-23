@@ -424,6 +424,19 @@ project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). 
 had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
 needs doing.
 
+### Runs and a kept page in the one layout, and a list of every kept page
+
+**Runs** has its filters, the last 24 hours and the list in the same layout, with the questions runs keep asking beside them for
+an operator (#1360, [Finding runs](console.md#finding-runs)). A **kept page** has its facts, Pin and the files kept with it
+beside the page, and says what a button on it may send
+([a kept file](console.md#a-kept-file-inside-the-console)). Every address, filter and link of both is as it was, and so are the
+frame a kept page runs in and what it may ask for.
+
+**Runs > Kept pages** is new (#1271): every page and file the hosts keep, newest first
+([every kept page and file](console.md#every-kept-page-and-file)). It needs the worker and the console of this release. A host
+that runs an earlier worker is named on the page as one that cannot list what it keeps; its files still open from their run's
+page. An earlier console never asks for the list. Nothing new is stored in Valkey or on disk.
+
 ## 5.8.1: pi 1.11.0, the models its catalog drops, and decision and image models in the overlay
 
 5.8.1 ships everything since 5.8.0: pull requests #1563 and #1565. Jobs, the worker and the console move from pi 1.10.0
