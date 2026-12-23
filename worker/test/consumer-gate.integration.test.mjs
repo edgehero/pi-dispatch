@@ -138,16 +138,18 @@ test("a job that another one's end brought along as the hold began is started to
 
 test("a stop during a hold ends the worker, and takes no job", { skip }, async () => {
 	const b = await bench();
-	b.supervisor.hold("disk");
-	await b.add("held");
-	await wait(700);
-	b.supervisor.stop();
-	const closed = await Promise.race([b.w.close().then(() => true), wait(5_000).then(() => false)]);
-	assert.equal(closed, true, "a fetch that waits at the gate does not keep the worker open");
-	assert.deepEqual(b.started, []);
-	assert.equal(b.supervisor.hold("disk"), false, "nothing holds a worker that stops");
-	await b.q.obliterate({ force: true });
-	await b.q.close();
+	try {
+		// Its first fetch came back with nothing and the next one waits in Valkey: none is on its way as the hold begins.
+		await until(() => Boolean(b.w.waiting));
+		b.supervisor.hold("disk");
+		await b.add("held");
+		await wait(700);
+		b.supervisor.stop();
+		const closed = await Promise.race([b.w.close().then(() => true), wait(5_000).then(() => false)]);
+		assert.equal(closed, true, "a fetch that waits at the gate does not keep the worker open");
+		assert.deepEqual(b.started, []);
+		assert.equal(b.supervisor.hold("disk"), false, "nothing holds a worker that stops");
+	} finally { await b.close(); }
 });
 
 test("a hold taken before the loop's first fetch holds that too", { skip }, async () => {
