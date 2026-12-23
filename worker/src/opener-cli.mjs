@@ -48,7 +48,7 @@ export function openerRegistration({ platform, home, directory, nodePath, cliPat
 /** A blank line is the entire approval vocabulary. A pasted command, y, Escape or EOF never runs anything. */
 export async function promptSandboxCommand(command, { input = process.stdin, output = process.stdout, spawn = nodeSpawn, isTty = Boolean(input.isTTY && output.isTTY) } = {}) {
 	if (!isTty) return { refused: true, message: "the opener needs a real terminal; copy the command into your terminal instead" };
-	output.write(`\n${command.display}\n\nPress Enter to run this command, or type anything to cancel.\n`);
+	output.write(`\n${command.display}\n\n${command.note ? `${command.note}\n\n` : ""}Press Enter to run this command, or type anything to cancel.\n`);
 	const accepted = await new Promise((resolveAnswer) => {
 		const lines = createInterface({ input, output, terminal: false });
 		let answered = false;

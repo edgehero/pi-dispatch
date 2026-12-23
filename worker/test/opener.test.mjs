@@ -43,6 +43,64 @@ test("the wire grammar is canonical, single-decode, closed, and round trips comp
 	for (const link of ["pi-dispatch-open://delete/gh-1?host=mini1", "pi-dispatch-open://open/../gh-1?host=mini1", "pi-dispatch-open://open/%252e%252e?host=mini1", "pi-dispatch-open://open/%0als?host=mini1", "pi-dispatch-open://open/-x?host=mini1", "pi-dispatch-open://open/gh-1?host=-oProxyCommand=x", "pi-dispatch-open://open/gh-1?host=mini1&cmd=evil", "pi-dispatch-open://open/gh-1?host=mini1&host=other", "pi-dispatch-open://open/gh-1?host=mini1#x", "pi-dispatch-open://open/gh%2d1?host=mini1", "pi-dispatch-open://open/gh-1?host=mini%31", "pi-dispatch-open://open/%ZZ?host=mini1"]) assert.throws(() => parseSandboxOpenUrl(link), /opener/, link);
 });
 
+/** The opener's whole grammar in every release before a port could ride in the link (issue #1360), from v5.8.1's file. */
+const RELEASED_OPENER_LINK = /^pi-dispatch-open:\/\/(open|attach)\/([^/?#]+)\?host=([^&#]+)$/;
+
+test("a link may carry one checked port, in one spelling, and only to open (#1360)", () => {
+	const at = (publish, over = {}) => ({ ...fields, ...over, publish });
+	assert.equal(sandboxOpenUrl(at("3000")), "pi-dispatch-open://open/manual%3Anightly%3A1234?host=mini1&publish=3000");
+	assert.equal(sandboxOpenUrl(at("8080:3000")), "pi-dispatch-open://open/manual%3Anightly%3A1234?host=mini1&publish=8080%3A3000");
+	for (const port of ["1", "3000", "65535", "8080:3000"]) assert.deepEqual(parseSandboxOpenUrl(sandboxOpenUrl(at(port))), at(port));
+	assert.deepEqual(parseSandboxOpenUrl(uri()), fields, "a link with no port has no publish field at all");
+	const bad = ["0", "65536", "99999", "03000", " 3000", "3000 ", "3000\n", "3000:3000", "0.0.0.0:3000", "0.0.0.0:3000:3000", "[::]:3000", "*:3000", "3000/tcp", "3000-3010", "-1", "+3000", "3e3", "0x50", "\u0663\u0660\u0660\u0660", "3000 --pin", "3000;touch x", "$(id)", "", null, 3000, ["3000"], true];
+	for (const port of bad) assert.throws(() => sandboxOpenUrl(at(port)), /opener port/, `${JSON.stringify(port)} makes no link`);
+	for (const wire of bad.filter((port) => typeof port === "string")) assert.throws(() => parseSandboxOpenUrl(`${uri()}&publish=${encodeURIComponent(wire)}`), /opener/, `${JSON.stringify(wire)} is refused on arrival`);
+	for (const tail of ["&publish=3000&publish=9229", "&publish=3000&cmd=evil", "&publish=8080:3000", "&publish=%33000", "&Publish=3000", "&publish", "&publish=3000#x", "&publish=%ZZ"]) assert.throws(() => parseSandboxOpenUrl(`${uri()}${tail}`), /opener/, tail);
+	assert.throws(() => parseSandboxOpenUrl("pi-dispatch-open://open/gh-1?publish=3000&host=mini1"), /opener/, "one order");
+	assert.throws(() => sandboxOpenUrl(at("3000", { verb: "attach" })), /only when it opens a shell/);
+	assert.throws(() => parseSandboxOpenUrl("pi-dispatch-open://attach/gh-1?host=mini1&publish=3000"), /only when it opens a shell/);
+});
+
+test("an opener of an earlier release refuses a link with a port, and never opens without it (#1360)", () => {
+	assert.ok(RELEASED_OPENER_LINK.test(uri()), "the premise: a link with no port is one it opens");
+	for (const port of ["3000", "8080:3000"]) assert.equal(RELEASED_OPENER_LINK.test(sandboxOpenUrl({ ...fields, publish: port })), false);
+});
+
+test("the port reaches the host as one --publish word from the checked field, and is said before Enter (#1360)", async () => {
+	const ssh = sandboxCommand(config(), { ...fields, publish: "8080:3000" });
+	assert.equal(ssh.argv[4], "/usr/bin/node '/srv/pi dispatch/cli.mjs' sandbox manual:nightly:1234 --publish 8080:3000 --deployment '/srv/pi dispatch' --expected-host mini1");
+	assert.equal(ssh.note, "This also publishes port 3000 of the shell on 127.0.0.1:8080 of mini1, not of this computer.");
+	const local = sandboxCommand(config(), { ...fields, host: "local1", publish: "3000" });
+	assert.deepEqual(local.argv.slice(2, 6), ["sandbox", fields.id, "--publish", "3000"]);
+	assert.match(local.note, /on 127\.0\.0\.1:3000 of local1, which is this computer\./);
+	assert.equal(sandboxCommand(config(), fields).note, null);
+	assert.throws(() => sandboxCommand(config(), { ...fields, publish: "3000 --pin" }), /opener port/, "the command builder checks for itself");
+	assert.throws(() => sandboxCommand(config(), { ...fields, publish: "0.0.0.0:3000" }), /opener port/);
+	assert.throws(() => sandboxCommand(config(), { ...fields, verb: "attach", publish: "3000" }), /only when it opens/);
+	// Any page can make this link. Nothing runs until a person presses Enter below the command and what it publishes.
+	const input = new PassThrough(), output = new PassThrough();
+	let said = "", ran = 0;
+	output.on("data", (chunk) => { said += chunk; });
+	const done = promptSandboxCommand(ssh, { input, output, isTty: true, spawn: () => { ran++; throw new Error("ran"); } });
+	assert.ok(said.includes("--publish 8080:3000") && said.includes(ssh.note) && said.indexOf(ssh.note) < said.indexOf("Press Enter"), said);
+	input.write("no\n");
+	assert.deepEqual(await done, { cancelled: true, code: 0 });
+	assert.equal(ran, 0);
+});
+
+test("a hostile port in a link opens no terminal (#1360)", async () => {
+	const w = world();
+	const dir = openerDirectory(w.env);
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	fs.writeFileSync(join(dir, "hosts.json"), JSON.stringify(config()), { mode: 0o600 });
+	const opened = [], errors = [];
+	const run = (link) => runOpener(["handle", link], { env: w.env, deps: { platform: "linux", err: (s) => errors.push(s), terminal: "xterm", showTerminal: (plan) => opened.push(plan) } });
+	for (const port of ["0.0.0.0%3A3000", "3000%20--attach", "3000%0Atouch%20x", "70000", "3000%3A3000"]) assert.equal(await run(`${uri()}&publish=${port}`), 1, port);
+	assert.equal(opened.length, 0);
+	assert.equal(errors.length, 5);
+	assert.match(errors.join(""), /opener port is not a port/);
+});
+
 test("only the locally approved host supplies executable, deployment and SSH target; argv never evaluates a URL", () => {
 	const command = sandboxCommand(config(), fields);
 	assert.deepEqual(command.argv, ["ssh", "-t", "--", "rob@mini1", "/usr/bin/node '/srv/pi dispatch/cli.mjs' sandbox manual:nightly:1234 --deployment '/srv/pi dispatch' --expected-host mini1"]);
