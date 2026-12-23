@@ -3210,6 +3210,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				throw error;
 			}
 		}
+		// Issue #1571: a person's step on a proposed change to protected files, deterministic worker code with no container and no
+		// spend, so it is taken before every gate that judges a run. A throw is the queue's to retry; a step the last one leaves open is
+		// carried on by the asking host's own minute, off the store.
+		if (job.data?.kind === "protected-change") {
+			const { step, ...reference } = job.data.protectedChange ?? {};
+			const answer = !deps.protectedChanges ? { refused: "unavailable" } : step === "apply" ? await deps.protectedChanges.apply(reference) : step === "take-back" ? await deps.protectedChanges.takeBack(reference) : { refused: "invalid" };
+			deps?.log?.("protected_change_step", { jobId: job.id, step: String(step), now: answer.step ?? null, refused: answer.refused ?? null });
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false, protectedChange: answer.refused ?? answer.step ?? null };
+		}
 		// Issue #1501: a console answer or a person's report of a To do (`answersOnly`) starts no container. The processor's
 		// question step binds it or refuses it, and either way the job ends there, free. So it is answered here, before every
 		// gate of the pickup, since those judge a run: a pause window, the size, a wait, a slot, a lock, the model with its

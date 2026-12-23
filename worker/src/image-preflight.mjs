@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { imageRefProblem } from "./image-ref.mjs";
 import { FORGE_MCP_SERVER_NAME } from "./mcp-config.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 
 /**
@@ -313,6 +314,8 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	}),
 	Object.freeze({
 		token: "approvalGates",
+		// Issue #1571: a run that proposes a change to protected files needs the runner that reads and hands over its patch.
+		alsoFor: (job) => (job.gates.includes(PROTECTED_CHANGE_GATE) ? ["protectedChange"] : []),
 		needed: (job) => Array.isArray(job?.gates) && job.gates.length > 0,
 		result: "approvalGatesUnsupported",
 		reason: "job-image-approval-gates-unsupported",

@@ -35,6 +35,8 @@ import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-l
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
+import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
@@ -65,7 +67,7 @@ import { readApprovalHandoff } from "./request-fields.mjs";
 import { requestCounts } from "./request-contract.mjs";
 import { requestHandoffDir, settleRequestImages } from "./request-images.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 
 /**
@@ -523,6 +525,8 @@ async function runJobInner(job, deps) {
 	// Issue #1241: `byCouncil` is a mark and no authority. What this run goes on by is read off the request's store below, and sets it or takes it off;
 	// a recovery goes on with a run that was judged so, and keeps it.
 	if (job.recoveryOf === undefined) delete job.byCouncil;
+	// Issue #1571: and so is `byChange`.
+	if (job.recoveryOf === undefined) delete job.byChange;
 	// Issue #917 (REQ-QUESTION-LIFECYCLE): a reply that answers a fresh-mode question, a console answer, or the continuation
 	// an answer started. Before the approval read, the mint and every reserve (CONST-BUDGET-BEFORE-TOKENS): an answer ends
 	// here with no container and no spend, a refusal is RETURNED (CONST-RETRY-INFRA-ONLY), and only a store that did not
@@ -621,6 +625,8 @@ async function runJobInner(job, deps) {
 				job.byCouncil = true;
 				await deps.councilRuntime?.started?.({ council: approval.request.decision.actor.id, runId: id });
 			}
+			// Issue #1571: the change a person approved stands on the branch, or the patch came back and no person did anything.
+			if (approval.request && approvalCarried(approval.request)) job.byChange = approval.request.decision.actor.kind === SENT_BACK_BY.kind ? "sent-back" : "approved";
 			// A phrase-prefixed /approve is a decision, not a new flow override. Continue the requesting flow.
 			if (typeof approval.request?.resumeJob?.flow === "string") job.flow = approval.request.resumeJob.flow;
 			if (deps.approvalSessionCheck) {
@@ -1768,7 +1774,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// file holds are asked here: a decision on an approval request, and a comment that answers the question an issue's
 		// run parked on, which carries its trigger's phrase and no mark of its own. Neither is one where a project's council decided (issue
 		// #1241): nobody asked for that run after the close, so it is dropped like any other that waited. A check that throws starts the job.
-		const answersRun = job.byCouncil !== true && (Boolean(deps.approvalRequest) || (job.resume === true && job.trigger?.comment !== undefined && isParked(job)));
+		const answersRun = job.byCouncil !== true && job.byChange !== "sent-back" && (Boolean(deps.approvalRequest) || (job.resume === true && job.trigger?.comment !== undefined && isParked(job)));
 		const item = await Promise.resolve().then(() => checkItemClosed(job, { answers: answersRun })).catch(() => null);
 		if (item?.closed !== undefined) {
 			// No comment (`SILENT_REFUSALS`): the item is closed, and its close is what says why. The state is a fixed word.
@@ -3929,6 +3935,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				let requestFacts = null;
 				// Whether the parked approval offers named choices, so its comment says how to name one.
 				let approvalChoices = false;
+				// Issue #1571: `asked` while a person is asked about a change to protected files, `sent-back` where the run gets its patch back.
+				let changeAsked = null;
+				let changeRequest = null;
 				if (approvalParked) {
 					// The approval's private copy of its summary and request fields, read only off the signed digest a verified
 					// completed line carried (run-container.mjs `approved`). A runner that wrote none parks as before; a file that
@@ -3942,8 +3951,21 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					approvalChoices = Array.isArray(approvalHanded?.request?.choices) && approvalHanded.request.choices.length > 0;
 					// A failed publication must not re-run a paid container. Keep the saved transcript and name the repair.
 					const fingerprint = promoted?.promoted === true && deps.approvalSessionCheck?.fingerprint ? deps.approvalSessionCheck.fingerprint({ sessionKey: prepared.session.key, ...approvalMetadata }) : null;
+					// Issue #1571: a proposed change to protected files is judged on its branch first. One that does not hold is no person's: it goes back
+					// to this run with the reason, or, after a few of those in a row, the run ends in words. A forge that did not answer is
+					// said as a state that could not be saved, since nothing may be armed on a change nobody checked.
+					let proposed = null;
+					if (approvalMetadata.action === PROTECTED_CHANGE_GATE && promoted?.promoted === true) {
+						const made = deps.protectedChanges && job.fork === undefined ? await deps.protectedChanges.propose({ kind: job.kind, repo: job.repo, target: job.target, patch: approvalHanded?.patch, redact: prepared.questionRedact }).catch((error) => { log("protected_change_unread", { code: error?.code ?? "error" }); return null; }) : { given: "this run is on a branch of its own." };
+						if (made === null || made.given !== undefined) {
+							await comment(job, made === null ? APPROVAL_COMMENTS["approval-state-unavailable"] : APPROVAL_COMMENTS["protected-change-refused"]);
+							return { outcome: "policy", reason: made === null ? "approval-state-unavailable" : "protected-change-refused", exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted) };
+						}
+						proposed = made;
+					}
+					const sentBack = typeof proposed?.sentBack === "string";
 					const approvalSession = fingerprint?.ok ? { ...prepared.session, digest: fingerprint.digest } : prepared.session;
-					const published = promoted?.promoted === true && isParked(job) ? await deps.approvalRuntime.afterPark({ job: { ...job, id: deps.queueJobId ?? sourceRunId }, session: approvalSession, metadata: approvalMetadata, rawJob: deps.rawApprovalJob ?? job, handed: approvalHanded }) : { refused: "approval-session-not-saved" };
+					const published = promoted?.promoted === true && isParked(job) ? await deps.approvalRuntime.afterPark({ job: { ...job, id: deps.queueJobId ?? sourceRunId }, session: approvalSession, metadata: approvalMetadata, rawJob: deps.rawApprovalJob ?? job, handed: approvalHanded, proposed }) : { refused: "approval-session-not-saved" };
 					if (!published.ok) {
 						// Issue #761: `{ newer: true }`, the live triggers file was written by a newer pi-dispatch, so the declaration
 						// this park would be armed under cannot be judged here. NOT deferred, unlike the free gates: the container has
@@ -3955,6 +3977,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						return { outcome: "policy", reason: published.newer === true ? "approval-policy-unavailable" : (published.refused ?? "approval-state-unavailable"), exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted) };
 					}
 					approvalFacts = published.audit;
+					changeAsked = proposed === null ? null : sentBack ? "sent-back" : "asked";
+					changeRequest = published.request ?? null;
 				}
 				// Issue #917: the question record. Resume mode writes the
 				// record beside the park once the transcript is saved; fresh mode writes it instead of one. A FRESH question that
@@ -4012,7 +4036,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// throws and is guarded anyway: a fault must not cost the person the comment that says how to continue. The
 				// marker: set on a park, cleared when a run on a key that could park ends without parking; it decides nothing,
 				// the sidecar the promotion just wrote does.
-				if (parked && !asksTodo) await parkedLabel(job, true, approvalParked);
+				if (parked && !asksTodo && changeAsked !== "sent-back") await parkedLabel(job, true, approvalParked);
 				else if (askMode === "resume" || job.parkedReply === true) await parkedLabel(job, false);
 				if (parked) await Promise.resolve().then(releaseParkedWindow).catch(() => {});
 				const taken = parked && !asksTodo ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
@@ -4020,7 +4044,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// project's council, if it has one and the request names its choices. A stage of this run, which its gate admitted: nothing
 				// but a park starts one, and it never throws. The request waits for its person whatever comes of it.
 				const asked = approvalFacts ? { kind: "approval", id: approvalFacts.requestId } : questionFacts?.question ? { kind: "question", id: questionFacts.question.id, generation: questionFacts.question.generation } : null;
-				const council = asked && !asksTodo && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
+				const council = asked && !asksTodo && changeAsked === null && deps.councilRuntime ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: asked, taken: Boolean(taken?.taken || Number(taken?.resumed) > 0) }) : null;
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
 					await deps.answerDraftRuntime.afterPark({ job, prepared, runId: sourceRunId, project: pickupProject, startedAt: now.getTime(), taken: Boolean(taken?.taken || Number(taken?.resumed) > 0), options: askedQuestions ? "choice" : askedOptions }).catch(() => log("answer_draft_enqueue_unavailable", {}));
@@ -4031,7 +4055,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// again by a run that asks for the same.
 				if (parked && asksTodo) {
 					if (questionFacts?.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
-				} else if (parked) await comment(job, approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
+				} else if (parked && changeAsked === "sent-back") {
+					// Nobody is asked anything, so its item hears nothing. The run goes on with its patch back now, and by the host's own
+					// minute where this could not queue it.
+					await Promise.resolve().then(() => deps.protectedChanges.carry(changeRequest)).catch(() => {});
+				} else if (parked) await comment(job, changeAsked === "asked" ? PROTECTED_CHANGE_COMMENT : approvalParked ? (approvalChoices ? APPROVAL_CHOICE_COMMENT : APPROVAL_COMMENTS["awaiting-approval"]) : taken?.taken === "here" || taken?.taken === "other" || Number(taken?.resumed) > 0 ? HELD_TAKEN_COMMENT : parkedComment(job.target, { set: askedSet }));
 				// Issue #1136: the park's `parked` line in the job lifecycle feed, once the park sequence is done, under the queue
 				// job's id (this `job` is its data). The feed never throws.
 				if (parked) deps.lifecycleFeed?.write("parked", { jobId: deps.queueJobId ?? sourceRunId, ...lifecycleJobFields(job) });

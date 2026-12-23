@@ -36,8 +36,8 @@ import { makeWatchIssueAdapter } from "./watch-issue-adapter.mjs";
 import { checkFailoverCandidate, failoverEgressRequired, providerFailureOf } from "./model-failover.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION } from "./triggers.mjs";
 import { makeApprovalSessionCheck } from "./approval-session.mjs";
-import { APPROVAL_FINISHED_TTL_MS, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
-import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, councilApprovalFields } from "./approval-runtime.mjs";
+import { APPROVAL_FINISHED_TTL_MS, approvalChangeJobId, approvalCouncilJobId, makeApprovalStore } from "./approval-state.mjs";
+import { makeApprovalRuntime, approvalExpiryJobId, approvalPolicyOf, changeApprovalFields, councilApprovalFields } from "./approval-runtime.mjs";
 import { makeCheckApprovalPolicy } from "./approval-policy.mjs";
 import { makeQuestionStore, questionAskerOf } from "./question-record.mjs";
 import { makeEnqueueContinuation } from "./question-enqueue.mjs";
@@ -197,7 +197,10 @@ import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithout
 import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
-import { makeConsoleAuditReaper } from "./console-audit.mjs";
+import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
+import { makeProtectedChanges } from "./protected-change.mjs";
+import { gitHubChangeToken } from "./protected-change-forges.mjs";
+import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
@@ -2844,6 +2847,40 @@ export async function startWorker(
 			}),
 		}),
 	};
+	// Issue #1571: a change to a protected file a person approved. The merge identity's token for the push alone, asked for one
+	// repository, with the right to write a workflow file only where the change holds one: an App without it answers no token. It is
+	// handed the reads and the jobs' identity by name, never an adapter that holds `merge`.
+	const consoleAudit = makeConsoleAudit({ logsDir: config.logsDir, now });
+	const changeForges = {
+		github: {
+			reads: gateForges.github.reads, selfId: gateForges.github.selfId, read: mergeGateReads, remoteUrl: (repo) => cloneUrlFor(repo, "github"),
+			mint: async (repo, { workflows }) => {
+				if (config.mergeIdentity === null || config.github?.source !== "app") return null;
+				return gitHubChangeToken(async () => (mergeAuth ??= await makeAuth(config.mergeIdentity, { log })), { repo, workflows });
+			},
+		},
+		...(gateForges.forgejo && {
+			forgejo: {
+				reads: gateForges.forgejo.reads, selfId: gateForges.forgejo.selfId, read: forgejoWorkReads, remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
+				mint: async (repo) => ((await gateForges.forgejo.mergeAccess(repo)) === null ? null : config.forgejoMergeIdentity.token),
+			},
+		}),
+	};
+	const protectedChanges = makeProtectedChanges({
+		approvals: { read: (id) => approvalStore.read(id), approveChange: (ask) => approvalStore.approveChange(ask), noteChange: (ask) => approvalStore.noteChange(ask) },
+		ledger: makeProtectedChangeStore({ redis }),
+		forges: changeForges,
+		goOn: (request) => enqueueChangeApproval(request),
+		stands: (request) => approvalPolicyOf(checkApprovalPolicy)(request.resumeJob, request),
+		// One row a file, in the console's own chain, under the name of the person who approved: the file, the commit and where.
+		audit: ({ kind, by, repo, pr, path, commit }) => {
+			try {
+				const row = consoleAudit.append({ actor: { name: by, role: "worker", session: null }, action: "write-applied", kind, target: `${repo}#${pr} ${path}`, outcome: "ok", reason: `commit ${commit}` });
+				void mirrorRow(redis, row);
+			} catch (error) { log("protected_change_audit_failed", { kind, commit, code: error?.code ?? "error" }); }
+		},
+		now, log,
+	});
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
 		store: mergeGateStore,
@@ -2855,6 +2892,9 @@ export async function startWorker(
 		forges: gateForges,
 		ownOptions: ownOptionsOn,
 		testOpen: (subject, pullRequest, head) => personTests.open(subject, pullRequest, head),
+		// Issue #1571: what a person approved for a protected file, and whose the head is.
+		seenChanges: (at) => protectedChanges.seen(at),
+		ownCommit: (at) => protectedChanges.ownCommit(at),
 		onDecision: makeWorkGateNote({ store: workStore, log }),
 		onReview: reviewNote,
 		now, log,
@@ -2864,7 +2904,13 @@ export async function startWorker(
 	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
 	// answers review and mergeability `unknown` until its lab (limitedWorkReads).
 	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads };
-	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: WORK_READS[kind] ?? limitedWorkReads(adapter.read) }]));
+	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => {
+		const read = WORK_READS[kind] ?? limitedWorkReads(adapter.read);
+		// Issue #1571: a commit this worker made for a person, with the merge identity, is no push of somebody else's: the task's
+		// follow-ups go on from it, and it spends no round of theirs.
+		const pushedByOf = async (args) => ((await protectedChanges.ownCommit({ kind, repo: args.repo, branch: args.branch, head: args.head })) ? adapter.selfId() : read.pushedByOf(args));
+		return [kind, { kind, reads: adapter.reads, selfId: adapter.selfId, read: { ...read, pushedByOf } }];
+	}));
 	// Issue #1309 part 3: a job's own pull request that goes red or stops merging goes back to that job (follow-up-start.mjs).
 	// It is handed the look's reads, the author check and the queue, and nothing that merges.
 	followUps = makeFollowUpsFn({
@@ -4067,6 +4113,14 @@ export async function startWorker(
 		if (kept && (await kept.getState()) === "failed") return void (await kept.retry("failed"));
 		await queue.add(request.kind, councilApprovalFields(request), approvalExpiryJobOpts(jobId));
 	};
+	// Issue #1571: the run that goes on after a proposed change, on the queue of the host that holds its conversation, as a council's is.
+	const enqueueChangeApproval = async (request) => {
+		const queue = queueNamed(request.hostQueue);
+		const jobId = approvalChangeJobId(request);
+		const kept = typeof queue.getJob === "function" ? await queue.getJob(jobId) : undefined;
+		if (kept && (await kept.getState()) === "failed") return void (await kept.retry("failed"));
+		await queue.add(request.kind, changeApprovalFields(request), approvalExpiryJobOpts(jobId));
+	};
 	const approvalRuntime = makeApprovalRuntime({
 		store: approvalStore,
 		touchStore,
@@ -4087,6 +4141,7 @@ export async function startWorker(
 			return { ok: true };
 		},
 		enqueueCouncil: enqueueCouncilApproval,
+		carryChange: async (request) => (await protectedChanges.carry(request)).queued === true,
 		comment: async (request, text) => {
 			// One expiry comment per request: the mark lives as long as the request's finished state (MILLISECONDS, PX).
 			if (await redis.set(`run:approval:expiry-comment:${request.requestId}`, "1", "PX", APPROVAL_FINISHED_TTL_MS, "NX") === "OK") await comment(request.resumeJob, text);
@@ -4882,6 +4937,8 @@ export async function startWorker(
 			// Issue #834: a merge gate step, answered before any slot (index.mjs), and a grant's review, resolved at pickup.
 			mergeGate,
 			mergeReview,
+			// Issue #1571: and a person's step on a proposed change.
+			protectedChanges,
 			// Issue #1240: a project's council, asked by a park, resolved at pickup, counted after its container.
 			councilRuntime,
 			// Issue #1358: a draft of a task, resolved at pickup and collected after its container.
@@ -5066,6 +5123,8 @@ export async function startWorker(
 				return sessionStore.readModelSelectionBinding?.(job, context ?? {}) ?? (job.approvalRequestId || job.parkedReply === true ? { refused: "model-selection-continuation-unavailable" } : null);
 			},
 			approvalRuntime,
+			// Issue #1571: what a run proposes for a protected file, judged on its branch before a person is asked.
+			protectedChanges,
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,

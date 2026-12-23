@@ -18,7 +18,7 @@
  * forbidden paths cannot be complete.
  */
 import { createHash } from "node:crypto";
-import { AGENTS_DIR, CONTEXT_FILE_NAMES, PI_CONFIG_DIR } from "./trust-paths.mjs";
+import { protectedWord } from "./protected-paths.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
@@ -162,15 +162,8 @@ export const MANIFEST_NAMES = Object.freeze([
 ]);
 const MANIFEST_PATTERNS = Object.freeze([/^requirements[^/]*\.(?:txt|in)$/, /\.gemspec$/, /\.csproj$/, /\.fsproj$/, /\.vbproj$/]);
 
-/** CI and review-rule paths of every forge, matched from the repository root (GitHub reads CODEOWNERS from the root, `docs/` and `.github/`). */
-export const CI_PREFIXES = Object.freeze([".github/", ".gitlab/", ".forgejo/", ".gitea/", ".azure-pipelines/", ".circleci/", ".buildkite/", ".woodpecker/", ".husky/"]);
-export const CI_FILES = Object.freeze([".gitlab-ci.yml", "azure-pipelines.yml", ".travis.yml", "Jenkinsfile", "bitbucket-pipelines.yml", ".drone.yml", ".woodpecker.yml", ".gitmodules", ".pre-commit-config.yaml", "CODEOWNERS", "docs/CODEOWNERS"]);
-/**
- * Names on the floor at ANY depth: a nested `.gitattributes` can choose a filter or hide a diff from a person's review
- * (`linguist-generated`), as the root one can.
- */
-export const CI_NAMES_ANYWHERE = Object.freeze([".gitattributes"]);
-const ROOT_TRUST = new Set([PI_CONFIG_DIR, AGENTS_DIR, ...CONTEXT_FILE_NAMES].map((n) => n.toLowerCase()));
+// Issue #1571: the files a job never changes on its own are one list (protected-paths.mjs), which a proposed change is judged by too.
+export { CI_FILES, CI_NAMES_ANYWHERE, CI_PREFIXES } from "./protected-paths.mjs";
 
 /**
  * The floor word for a changed `path`, or null when the floor leaves it to the grant's paths: `trust-root` (pi's config
@@ -178,12 +171,9 @@ const ROOT_TRUST = new Set([PI_CONFIG_DIR, AGENTS_DIR, ...CONTEXT_FILE_NAMES].ma
  * `allowManifests`). Renames, symlinks and submodules are the diff's to say (`changeFloor`).
  */
 export function floorWord(path, { allowManifests = false } = {}) {
-	if (typeof path !== "string" || path === "") return "trust-root";
-	const segments = path.split("/");
-	if (ROOT_TRUST.has(segments[0].toLowerCase())) return "trust-root";
-	if (segments.slice(0, -1).some((s) => s === PI_CONFIG_DIR || s === AGENTS_DIR)) return "trust-root";
-	const base = segments[segments.length - 1];
-	if (CI_PREFIXES.some((prefix) => path.startsWith(prefix)) || CI_FILES.includes(path) || CI_NAMES_ANYWHERE.includes(base)) return "ci";
+	const word = protectedWord(path);
+	if (word !== null) return word;
+	const base = path.slice(path.lastIndexOf("/") + 1);
 	if (!allowManifests && (MANIFEST_NAMES.includes(base) || MANIFEST_PATTERNS.some((re) => re.test(base)))) return "manifest";
 	return null;
 }

@@ -80,8 +80,17 @@ function normalized(request) {
 		if (!request.request || typeof request.request !== "object" || Array.isArray(request.request) || Buffer.byteLength(JSON.stringify(request.request)) > APPROVAL_REQUEST_MAX_BYTES) return null;
 		out.request = request.request;
 	}
+	// Issue #1571: what a run proposes for protected files, as the worker judged it on the branch (protected-change.mjs). JSON in one
+	// string, so no script of this store ever re-encodes a list in it. Private: an operator's read alone.
+	if (request.change !== undefined) {
+		if (typeof request.change !== "string" || Buffer.byteLength(request.change) > APPROVAL_CHANGE_MAX_BYTES) return null;
+		out.change = request.change;
+	}
 	return out;
 }
+
+/** Issue #1571: the most bytes a proposed change takes in its record. */
+export const APPROVAL_CHANGE_MAX_BYTES = 384 * 1024;
 
 /** Issue #1238: the most bytes a request's fields take in its record, as JSON (the question record's bound). */
 export const APPROVAL_REQUEST_MAX_BYTES = 192 * 1024;
@@ -120,12 +129,22 @@ export const approvalCouncilDeliveryId = (requestId) => `council-${String(reques
 export const approvalCouncilJobId = (request) => forgeDeliveryJobId(request.kind, approvalCouncilDeliveryId(request.requestId));
 
 /**
+ * Issue #1571: the job that goes on after a proposed change stands on the branch, or that takes a patch back to the run that made it,
+ * and the id of that decision. The worker writes the decision itself, in one step, so the job exists once however often it is
+ * queued, and nothing on a queue can stand in for a person's approval.
+ */
+export const approvalChangeDeliveryId = (requestId) => `change-${String(requestId).slice(0, 12)}`;
+export const approvalChangeJobId = (request) => forgeDeliveryJobId(request.kind, approvalChangeDeliveryId(request.requestId));
+/** Whether the worker carries this decided request on by itself (`protected-change.mjs`), so no person's job is looked for. */
+export const approvalCarried = (request) => typeof request?.change === "string" && request.decision !== undefined && request.decision.decisionId === approvalChangeJobId(request);
+
+/**
  * The job that alone can finish `request` (issue #1357): the one that claimed it, or decided it for a person and has not
  * claimed it yet; null for any other request. Only a person's decision is written by the job that carries it out. A deadline's
  * own decline is the sweep's, which queues its job again, and so is a council's (issue #1241), so neither names a job
  * whose absence says that nothing goes on.
  */
-export const approvalTakerOf = (request) => (request?.state === "claimed" ? request.jobId : request?.state === "decided" && TAKEN_BY.includes(request.decision?.actor?.kind) ? request.decision.decisionId : null) ?? null;
+export const approvalTakerOf = (request) => (request?.state === "claimed" ? request.jobId : request?.state === "decided" && TAKEN_BY.includes(request.decision?.actor?.kind) && !approvalCarried(request) ? request.decision.decisionId : null) ?? null;
 const TAKEN_BY = Object.freeze(["forge", "operator", "panel"]);
 
 /** Where that job is while it exists: its BullMQ hash, on the two queues the request's own host drains, the only host that takes one. */
@@ -141,9 +160,11 @@ if prior then
 end
 if redis.call('EXISTS', KEYS[2]) == 1 then return {'refused', 'target-pending'} end
 local r = cjson.decode(ARGV[1]); r.state = 'pending'; r.identity = ARGV[2]
+if ARGV[3] and ARGV[3] ~= '' then r.decision = cjson.decode(ARGV[3]); r.state = 'decided'; r.expiresAt = nil end
 local raw = cjson.encode(r)
 redis.call('SET', KEYS[1], raw); redis.call('SET', KEYS[2], r.requestId); redis.call('ZADD', KEYS[5], r.createdAt, r.requestId)
 if r.expiresAt then redis.call('ZADD', KEYS[3], r.expiresAt, r.requestId); redis.call('ZADD', KEYS[4], r.expiresAt, r.requestId) end
+if r.decision then redis.call('ZADD', KEYS[3], r.decision.at, r.requestId); redis.call('ZADD', KEYS[4], r.decision.at, r.requestId) end
 return {'ok', raw}`;
 
 const MOVE = `local raw = redis.call('GET', KEYS[1])
@@ -163,7 +184,10 @@ if op == 'decide' or op == 'expire' then
  if r.expiresAt and at >= r.expiresAt then
   r.decision = {decisionId = 'expiry-' .. r.requestId, decision = 'declined', actor = {kind = 'system', id = 'expiry'}, text = '', at = at}
  else
-  r.decision = cjson.decode(ARGV[4]); r.decision.at = at
+  r.decision = cjson.decode(ARGV[4])
+  -- Issue #1571: a proposed change is approved by the worker's own step for it (approveChange), which binds what the person saw. No reply can.
+  if type(r.change) == 'string' and r.decision.decision == 'approved' then return {'refused', 'change-needs-console'} end
+  r.decision.at = at
  end
  r.state = 'decided'
  if r.decision.actor.kind ~= 'system' then redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId) end
@@ -182,8 +206,25 @@ elseif op == 'settle' then
  end
  for _, b in ipairs(p.beside) do if type(b.next) == 'string' then redis.call('SET', b.key, b.next, 'KEEPTTL') end end
  r.decision = p.decision; r.decision.at = at; r.state = 'decided'
+ if type(p.change) == 'string' then r.change = p.change end
  -- Due at once, whatever its deadline was: until its job claims it the host's sweep queues that job again, as it does a deadline's.
  redis.call('ZADD', KEYS[3], at, r.requestId); redis.call('ZADD', KEYS[4], at, r.requestId)
+elseif op == 'change' then
+ -- Issue #1571: what became of a proposed change, written on the request exactly as it was read, or not at all. Before a job claims it
+ -- alone. 'reopen' gives it back to its person: only a decision the worker itself carries, so no job is left holding it.
+ local p = cjson.decode(ARGV[4])
+ if redis.sha1hex(raw) ~= p.seen then return {'refused', 'moved'} end
+ if r.state ~= 'pending' and r.state ~= 'decided' then return {'refused', 'already-decided'} end
+ if r.state == 'decided' and r.decision.decisionId ~= ARGV[3] then return {'refused', 'already-decided'} end
+ r.change = p.change
+ if p.decision then
+  if r.state ~= 'decided' then return {'refused', 'not-decided'} end
+  r.decision = p.decision; r.decision.at = at
+ elseif p.reopen then
+  r.state = 'pending'; r.decision = nil
+  redis.call('ZREM', KEYS[3], r.requestId); redis.call('ZREM', KEYS[4], r.requestId)
+  if r.expiresAt then redis.call('ZADD', KEYS[3], r.expiresAt, r.requestId); redis.call('ZADD', KEYS[4], r.expiresAt, r.requestId) end
+ end
 elseif op == 'claim' then
  if r.state == 'claimed' and r.jobId == ARGV[3] then return {'ok', raw} end
  if r.state ~= 'decided' then return {'refused', 'not-decided'} end
@@ -245,6 +286,16 @@ const exposed = (raw) => {
 	} catch { return null; }
 };
 
+/** Issue #1571: who sends a proposed change back to its run: the worker, by a fixed rule. */
+export const SENT_BACK_BY = Object.freeze({ kind: "system", id: "protected-change" });
+/** The proposed change a request holds, parsed, or null. */
+export function changeOf(request) {
+	try {
+		const change = typeof request?.change === "string" ? JSON.parse(request.change) : null;
+		return change !== null && typeof change === "object" && change.v === 1 && Array.isArray(change.files) ? change : null;
+	} catch { return null; }
+}
+
 /** Methods return {ok, request}, {refused}, or {error}; missing read/find returns request:null. */
 export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 	if (!redis || typeof redis.eval !== "function") throw new TypeError("makeApprovalStore needs redis.eval");
@@ -273,14 +324,16 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 		return decode(await redis.eval(MOVE, 5 + jobs.length, key(id), approvalTargetKey(got.request), APPROVAL_DUE_KEY, approvalDueKey(got.request.host), APPROVAL_OPEN_KEY, ...jobs, op, String(at), marker, JSON.stringify(decision)));
 	});
 	return {
-		publish: (request) => safe(async () => {
+		/** `sentBack` (issue #1571): the words a proposed change goes back to its run with, decided in the step that writes the request, so it never waits on a person. */
+		publish: (request, { sentBack = null } = {}) => safe(async () => {
 			const r = normalized(request);
 			if (!r) return { refused: "request-invalid" };
 			// Issue #1238: the identity a second publish is compared with is the request's identity alone, never its private
 			// summary and fields, so the record holds that text once; for a request without them it is the whole record's
 			// JSON, byte for byte what it always was.
-			const { summary: _summary, request: _fields, ...identity } = r;
-			return decode(await redis.eval(PUBLISH, 5, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), APPROVAL_OPEN_KEY, JSON.stringify(r), JSON.stringify(identity)));
+			const { summary: _summary, request: _fields, change: _change, ...identity } = r;
+			const decision = sentBack === null ? "" : JSON.stringify({ decisionId: approvalChangeJobId(r), decision: "declined", actor: SENT_BACK_BY, text: scrubAnswerText(String(sentBack)).slice(0, 2000), at: now() });
+			return decode(await redis.eval(PUBLISH, 5, key(r.requestId), approvalTargetKey(r), APPROVAL_DUE_KEY, approvalDueKey(r.host), APPROVAL_OPEN_KEY, JSON.stringify(r), JSON.stringify(identity), decision));
 		}),
 		read,
 		find: (job) => safe(async () => {
@@ -308,11 +361,46 @@ export function makeApprovalStore({ redis, now = () => Date.now() } = {}) {
 			const request = raw === null ? null : exposed(raw);
 			if (request === null) return { refused: raw === null ? "request-missing" : "state-invalid" };
 			const at = now();
-			const ruling = instant(at) ? judge(structuredClone(request)) : null;
+			const ruling = instant(at) && request.change === undefined ? judge(structuredClone(request)) : null;
 			if (ruling === null || !REQUEST_APPROVAL_OWN.includes(ruling?.choice) || !Array.isArray(ruling.beside)) return { refused: "not-settled" };
 			const decisionId = approvalCouncilJobId(request);
 			const decision = { decisionId, decision: ruling.choice === REQUEST_APPROVAL_OWN[0] ? "approved" : "declined", actor: { kind: "council", id: council }, text: typeof ruling.text === "string" ? ruling.text.slice(0, 400) : "" };
 			return decode(await redis.eval(MOVE, 4, key(requestId), approvalTargetKey(request), APPROVAL_DUE_KEY, approvalDueKey(request.host), "settle", String(at), decisionId, JSON.stringify({ decision, seen: sha1(raw), beside: ruling.beside.map(({ key: name, was, next }) => ({ key: name, was: sha1(was), ...(typeof next === "string" ? { next } : {}) })) })));
+		}),
+		/**
+		 * Issue #1571: a person's approval of a proposed change, taken before anything is written to the branch, so a deadline, a decline or
+		 * a second person can no longer come between: `judge(request, change)` is handed what is stored now and answers the change to
+		 * keep, or null for one that is not what the person saw. `actor` is the console's, a person.
+		 */
+		approveChange: ({ requestId, actor, judge } = {}) => safe(async () => {
+			if (!ID.test(requestId ?? "") || !["operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || typeof judge !== "function") return { refused: "decision-invalid" };
+			const raw = await redis.get(key(requestId));
+			const request = raw === null ? null : exposed(raw);
+			if (request === null) return { refused: raw === null ? "request-missing" : "state-invalid" };
+			const next = judge(request, changeOf(request));
+			if (next === null) return { refused: "moved" };
+			const change = JSON.stringify(next);
+			if (Buffer.byteLength(change) > APPROVAL_CHANGE_MAX_BYTES) return { refused: "decision-invalid" };
+			const decisionId = approvalChangeJobId(request);
+			return decode(await redis.eval(MOVE, 4, key(requestId), approvalTargetKey(request), APPROVAL_DUE_KEY, approvalDueKey(request.host), "settle", String(now()), decisionId, JSON.stringify({ decision: { decisionId, decision: "approved", actor: { kind: actor.kind, id: actor.id }, text: "" }, change, seen: sha1(raw), beside: [] })));
+		}),
+		/**
+		 * Issue #1571: write what became of a proposed change. `to(change, request)` answers `{ change }`, with `text` (what the run is told) or
+		 * `sentBack` (the change goes back to the run instead) or `reopen: true` (its person is asked again), or null for nothing to write.
+		 */
+		noteChange: ({ requestId, to } = {}) => safe(async () => {
+			if (!ID.test(requestId ?? "") || typeof to !== "function") return { refused: "decision-invalid" };
+			const raw = await redis.get(key(requestId));
+			const request = raw === null ? null : exposed(raw);
+			if (request === null) return { refused: raw === null ? "request-missing" : "state-invalid" };
+			const next = to(changeOf(request), request);
+			if (next === null) return { refused: "moved" };
+			const change = JSON.stringify(next.change);
+			if (Buffer.byteLength(change) > APPROVAL_CHANGE_MAX_BYTES) return { refused: "decision-invalid" };
+			const decisionId = approvalChangeJobId(request);
+			const said = (text) => scrubAnswerText(String(text)).slice(0, 2000);
+			const decision = typeof next.sentBack === "string" ? { decisionId, decision: "declined", actor: SENT_BACK_BY, text: said(next.sentBack) } : typeof next.text === "string" ? { ...request.decision, text: said(next.text) } : null;
+			return decode(await redis.eval(MOVE, 5, key(requestId), approvalTargetKey(request), APPROVAL_DUE_KEY, approvalDueKey(request.host), APPROVAL_OPEN_KEY, "change", String(now()), decisionId, JSON.stringify({ seen: sha1(raw), change, ...(decision !== null ? { decision } : next.reopen === true ? { reopen: true } : {}) })));
 		}),
 		claim: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("claim", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),
 		finish: ({ requestId, jobId } = {}) => ID.test(jobId ?? "") ? move("finish", requestId, jobId) : Promise.resolve({ refused: "job-invalid" }),

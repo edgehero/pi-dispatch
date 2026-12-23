@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { InfraRetry, NewerReleaseHold, runJob } from "../src/processor.mjs";
 import { makeApprovalRuntime } from "../src/approval-runtime.mjs";
 import { approvalConfigDigest } from "../src/approval-policy.mjs";
-import { approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
-import { APPROVAL_PARK_NEWER_COMMENT } from "../src/comment-tables.mjs";
+import { approvalChangeJobId, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
+import { APPROVAL_COMMENTS, APPROVAL_PARK_NEWER_COMMENT, PROTECTED_CHANGE_COMMENT } from "../src/comment-tables.mjs";
+import { imageCapabilityNeeds } from "../src/image-preflight.mjs";
+import { approvalFileText } from "../src/request-contract.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 const AT = Date.parse("2026-10-28T12:00:00Z");
 const USD = 1_000_000;
@@ -393,4 +398,73 @@ test("issue #1240: an approval a run parks on goes to the project's council afte
 	failed.runtime.afterPark = async () => ({ error: "ECONNRESET" });
 	await runJob(jobOf(), failed.deps);
 	assert.deepEqual(seen.map(([name]) => name), ["decided"]);
+});
+
+/** A run that hands over a patch for a protected file (issue #1571), as its runner writes it: a file and the digest of its bytes. */
+function proposing(made, overrides = {}) {
+	const jobDir = tempDir("pi-protected-park-");
+	mkdirSync(join(jobDir, "session"));
+	const text = approvalFileText({ action: "protected-change", toolCallId: "call-2", summary: "why", patch: "THE PATCH" });
+	writeFileSync(join(jobDir, "session", "approval.json"), text);
+	const seen = { proposed: [], published: [], carried: [] };
+	const f = setup({
+		prepareWorkspace: async () => ({ workspaceDir: "/workspace", jobDir, questionRedact: (value) => value, session: { key: request.sessionKey, resume: true, hostDir: join(jobDir, "session") } }),
+		imagePreflight: async () => ({ ok: true, piVersion: "1.2.0", capabilities: ["exitAuth", "approvalGates", "protectedChange"] }),
+		runContainer: async () => ({ code: 0, aborted: false, exitAuth: "verified", exitReason: "awaiting-approval", approval: { action: "protected-change", toolCallId: "call-2" }, approvalDigest: createHash("sha256").update(text).digest("hex") }),
+		protectedChanges: { propose: async (ask) => (seen.proposed.push(ask), typeof made === "function" ? made() : made), carry: async (r) => seen.carried.push(r) },
+		councilRuntime: { decided: async () => true, afterPark: async () => { throw new Error("a council is never asked"); } },
+		...overrides,
+	});
+	f.runtime.afterPark = async (args) => (seen.published.push(args), { ok: true, request: { requestId: "c".repeat(64) }, audit: { requestId: "c".repeat(64), action: "protected-change" } });
+	return { ...f, seen, comments: () => f.calls.filter(([name]) => name === "comment").map(([, text_]) => text_) };
+}
+const proposes = (over = {}) => jobOf({ gates: ["deploy:staging", "protected-change"], ...over });
+
+test("issue #1571: a proposed change is judged before it is asked; its item hears that it waits, and no council is asked", async () => {
+	const change = { v: 1, step: "ask" };
+	const f = proposing({ change });
+	const out = await runJob(proposes(), f.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.deepEqual(f.seen.proposed.map(({ redact: _, ...ask }) => ask), [{ kind: "github", repo: "org/repo", target: { type: "issue", number: 649 }, patch: "THE PATCH" }]);
+	assert.equal(typeof f.seen.proposed[0].redact, "function");
+	assert.deepEqual(f.seen.published[0].proposed, { change });
+	assert.deepEqual([f.comments().at(-1), f.seen.carried.length], [PROTECTED_CHANGE_COMMENT, 0]);
+	assert.ok(f.calls.some(([name, on]) => name === "label" && on === true));
+	assert.equal(JSON.stringify(f.comments()).includes("THE PATCH"), false, "the lines are an operator's, never the item's");
+});
+
+test("issue #1571: a patch that goes back to its run asks nobody: no comment, no label, and the run goes on at once", async () => {
+	const f = proposing({ change: { v: 1, step: "sent-back" }, sentBack: "why it does not hold" });
+	const out = await runJob(proposes(), f.deps);
+	assert.equal(out.reason, "awaiting-approval");
+	assert.equal(f.seen.published[0].proposed.sentBack, "why it does not hold");
+	assert.deepEqual([f.seen.carried, f.comments(), f.calls.some(([name, on]) => name === "label" && on === true)], [[{ requestId: "c".repeat(64) }], [], false]);
+});
+
+test("issue #1571: one that could not be judged arms nothing and never runs the paid container again", async () => {
+	for (const [made, reason, over] of [[{ given: "x" }, "protected-change-refused"], [() => { throw new Error("private"); }, "approval-state-unavailable"], [{ change: {} }, "protected-change-refused", { protectedChanges: undefined }]]) {
+		const f = proposing(made, over);
+		const out = await runJob(proposes(), f.deps);
+		assert.deepEqual([out.outcome, out.reason, f.seen.published.length, f.comments()], ["policy", reason, 0, [APPROVAL_COMMENTS[reason]]]);
+	}
+	const fork = proposing({ change: {} });
+	await runJob(proposes({ fork: { repo: "me/repo" } }), fork.deps).catch(() => {});
+	assert.equal(fork.seen.proposed.length, 0);
+});
+
+test("issue #1571: how a run goes on after a change is read off its request, never off the queue", async () => {
+	const own = { ...request, kind: "github", change: "{}" };
+	const carried = (kind, over = {}) => ({ ...own, decision: { decision: "approved", decisionId: approvalChangeJobId(own), actor: { kind, id: "protected-change" }, ...over } });
+	for (const [held, said, want] of [[carried("operator"), undefined, "approved"], [carried("system", { decision: "declined" }), "approved", "sent-back"], [request, "approved", undefined]]) {
+		const f = setup();
+		f.runtime.before = async () => ({ ok: true, request: held, decision, audit });
+		await runJob(jobOf({ byChange: said }), f.deps);
+		assert.equal(f.captured().byChange, want);
+	}
+});
+
+test("issue #1571: a run that may propose a change needs an image that hands one over", async () => {
+	const caps = (capabilities) => imageCapabilityNeeds(proposes(), {}).flatMap(({ tokens }) => tokens).filter((token) => !capabilities.includes(token));
+	assert.deepEqual(caps(["approvalGates", "exitAuth"]).includes("protectedChange"), true);
+	assert.equal(imageCapabilityNeeds(jobOf(), {}).flatMap(({ tokens }) => tokens).includes("protectedChange"), false);
 });

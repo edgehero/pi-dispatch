@@ -38,6 +38,10 @@ nothing, and the request waits again with its deadline unchanged. Once a worker 
 container. It cannot exceed the live deployment cap or bypass deployment, repository, project or model spending
 windows. Decline, question and expiry grant no increase. Each container reserves and settles its own spending.
 
+`protected-change` is worker-enforced too: the run hands over a patch for a workflow file, a review rule or an instruction file, an operator
+approves its exact lines in the console, and the worker commits them. `/approve` on the forge does not approve one. It is off until it was
+measured on GitHub ([changes to protected files](merge-grant.md#changes-to-protected-files)).
+
 A gate needs `run.resume`, so a flow that holds a credential cannot use one. Such a flow asks a person with
 [questions](questions.md) in fresh mode instead: `await_human_input({ options: "approve-decline", ... })` takes only
 `/approve` or `/decline`, and the answer starts a new job of the same trigger rather than resuming this one.

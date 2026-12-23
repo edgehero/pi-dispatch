@@ -56,7 +56,7 @@ An unknown field, a near miss of a name or a day cap below the cap of one counci
 
 `mandate.classes` may name `convention`, `how-to`, `decided`, `scope`, `product` and `roadmap`
 ([the roadmap's requests](#the-roadmaps-requests)). It may never name `security` or `money`,
-and no setting lets it. `mandate.gates` may name `budget-raise`, the one gate pi-dispatch itself enforces.
+and no setting lets it. `mandate.gates` may name `budget-raise`, the one gate it can settle: a change to a protected file (`protected-change`) is always yours.
 
 ## Change it in the console
 

@@ -31,6 +31,7 @@ import { issueBranch, scheduleBranch } from "./branch.mjs";
 import { branchWord, githubGateAdapter } from "./merge-gate-forges.mjs";
 import { hasOwnOptions } from "./new-task-job.mjs";
 import { changeFloor, mergeGrantDigest, pathAllowed } from "./merge-grant.mjs";
+import { protectedWord } from "./protected-paths.mjs";
 import { REVIEW_CHECKS_WAIT_MINUTES, reviewIdentityOf, reviewMissOf, reviewMissedKey, stageReviewKey } from "./review-stage.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
@@ -143,6 +144,8 @@ export function stageEntryOf(entries, subject) {
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
  * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity. `ownOptions(subject)`
  * says whether the item's task was started with an option of a person's own (issue #1358), null or a throw for not known.
+ * `seenChanges({ kind, repo, branch, pr })` what a person approved for protected files on that pull request, as `judgeFiles` asks it, or null, and
+ * `ownCommit({ kind, repo, branch, head })` whether this worker put that head there for them (issue #1571, protected-change.mjs).
  * `testOpen(subject, pullRequest, head)` whether a test that only a person can do is open on the task for that head (issue #1573, person-tests.mjs), the same.
  */
 /** How long the gate waits for a review to settle before its deadline look leaves the pull request (issue #834). */
@@ -151,7 +154,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, testOpen = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, testOpen = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const entriesNow = () => entriesAsWritten(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers);
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
@@ -284,6 +287,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		}
 		const readiness = defaultBranch === null ? { word: "unknown", requiredChecks: null } : await f.readiness({ request, access, repo: subject.repo, branch: defaultBranch });
 		facts.branch = readiness.word;
+		// Issue #1571: a branch that wants the last push approved by somebody else takes no approval of the merge identity on a commit that very
+		// identity pushed, which is what an approved change to a protected file is. A person approves that one.
+		if (access !== null && facts.branch === "ready" && readiness.lastPush === true && head !== null && (await ownCommit({ kind: subject.kind, repo: subject.repo, branch, head })) === true) facts.branch = "last-push";
 		if (access !== null) {
 			if (facts.branch === "unknown") unknown();
 			else if (facts.branch !== "ready") reasons.push("branch-not-ready");
@@ -294,7 +300,11 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			if (judged === null) {
 				const base = await f.read.mergeBaseOf({ request, repo: subject.repo, base: defaultBranch, head, pullRequest: pr.number });
 				if (base === null) judged = { head, facts: { state: "unknown" }, reason: "unknown" };
-				else judged = { head, base, ...judgeFiles(await f.read.readChangeSet({ repo: subject.repo, base, head, token }), grant) };
+				else {
+					// Issue #1571: what a person approved for a protected file counts as seen. A look that fails says nothing was.
+					const seen = await Promise.resolve().then(() => seenChanges({ kind: subject.kind, repo: subject.repo, branch, pr: pr.number })).catch(() => null);
+					judged = { head, base, ...judgeFiles(await f.read.readChangeSet({ repo: subject.repo, base, head, token }), grant, seen) };
+				}
 			}
 			next.judged = judged;
 			facts.files = judged.facts;
@@ -565,10 +575,21 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 
 /** What the default branch requires, as one word: `ready`, `no-review`, `stale-kept`, `no-checks` or `unknown`. */
 
-/** The files condition: the first floor word, then a path off the grant's paths, then the limits. Counts only, never a path. */
-export function judgeFiles({ changes, lines, binary = 0 }, grant) {
-	const files = changes.length;
-	const facts = { state: "read", files, lines };
+const NO_FILE = "000000";
+const sideOf = (mode, blob) => (mode === NO_FILE ? null : { blob, mode });
+
+/**
+ * The files condition: the first floor word, then a path off the grant's paths, then the limits. Counts only, never a path.
+ *
+ * Issue #1571: `seen(path, was, now)` says whether a person approved everything the pull request does to a PROTECTED file, by the
+ * blobs and modes on both sides (`seenByAPerson`). Such a file leaves the floor and the paths, since a person looked at those very
+ * lines. It counts for the limits as any other does, and nothing else is lifted: a manifest, a rename, a link and a submodule are judged as before.
+ */
+export function judgeFiles({ changes: all, lines, binary = 0 }, grant, seen = null) {
+	const files = all.length;
+	const approved = (c) => seen !== null && ["A", "M", "D"].includes(c.status) && protectedWord(c.path) !== null && typeof c.dstBlob === "string" && seen(c.path, sideOf(c.srcMode, c.srcBlob), sideOf(c.dstMode, c.dstBlob)) === true;
+	const changes = all.filter((c) => !approved(c));
+	const facts = { state: "read", files, lines, ...(changes.length < files ? { approved: files - changes.length } : {}) };
 	if (files === 0) return { facts: { ...facts, state: "no-change" }, reason: "no-change" };
 	for (const change of changes) {
 		const word = changeFloor(change, { allowManifests: grant.allowManifests });

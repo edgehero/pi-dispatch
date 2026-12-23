@@ -248,6 +248,7 @@ const KEY_FAMILIES = new Map([
 	["resident:outbox:*", [["worker/src/resident-messages.mjs", 'RESIDENT_OUTBOX_PREFIX = "resident:outbox:"']]],
 	["resident:reads:*", [["worker/src/resident-messages.mjs", 'RESIDENT_READS_PREFIX = "resident:reads:"']]],
 	["run:approval:*", [["worker/src/approval-state.mjs", '"run:approval:"']]],
+	["run:protected:*", [["worker/src/protected-change-store.mjs", 'PROTECTED_PREFIX = "run:protected:"']]],
 	["run:question:*", [["worker/src/question-record.mjs", '"run:question:"']]],
 	["run:checkpoint:*", [["worker/src/run-checkpoint.mjs", '"run:checkpoint:"']]],
 	["run:recover:*", [["worker/src/recovery-queue.mjs", '"run:recover:claim:"'], ["worker/src/recovery-queue.mjs", '"run:recover:pending"']]],

@@ -80,7 +80,13 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	assert.match(start, /\n\t+forges: gateForges,\n/, "the gate is handed those adapters");
 	// Issue #1309: the work look reads with the same credentials and is handed the reads and the identity alone, never
 	// an adapter that holds `merge`.
-	assert.match(start, /\[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\) \}\]/);
+	assert.match(start, /const read = WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\);/);
+	assert.match(start, /return \[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: \{ \.\.\.read, pushedByOf \} \}\];/);
+	// Issue #1571: what puts a person's approved change on a branch holds the merge identity's token for a push, and nothing that merges or approves.
+	const changes = start.slice(start.indexOf("const changeForges = "), start.indexOf("const protectedChanges = "));
+	assert.ok(changes.includes("reads: gateForges.github.reads, selfId: gateForges.github.selfId") && changes.includes("reads: gateForges.forgejo.reads"));
+	assert.doesNotMatch(changes, /\.\.\.gateForges\.\w+,|merge[A-Z]\w*PullRequest|pull_requests/, "never an adapter that holds `merge`");
+	assert.match(changes, /if \(config\.mergeIdentity === null \|\| config\.github\?\.source !== "app"\) return null;/);
 	const looks = start.slice(start.indexOf("const workForges = "), start.indexOf("const workLookTicker"));
 	assert.ok(looks.includes("makeFollowUpsFn({") && looks.includes("makeWorkLook({"), "the follow-ups (issue #1309 part 3) stand on the same adapters");
 	assert.match(start, /onRun: \(ended\) => followUps\?\.afterRun\(ended\)/, "what a run pushed is noted as its record is written");

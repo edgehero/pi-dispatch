@@ -1514,6 +1514,25 @@ A review that finds a test missing may now say that only a person can do it. The
 | Merge grants | NEW reason `test-open`: a merge grant leaves a change to a person while such a test is open, and `unknown` where that is not known. A worker of an earlier release does not look, so upgrade every worker first. |
 | Rolling back | Report or withdraw the open To dos a review left, and look at the merge grants: an earlier release may merge a change whose test is still open. |
 
+#### A change to a protected file, approved in the console (#1571)
+
+A job can propose a change to a workflow file or an instruction file, a person approves its lines in the console, and the worker commits
+them ([changes to protected files](merge-grant.md#changes-to-protected-files)). It is off on every forge until it was measured on
+github.com, so nothing changes after the upgrade, but for one name.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | The gate name `protected-change` now means this, and is refused while it is off. **If one of your automations already has a gate of its own by that name, rename it before you upgrade**: the worker and the receiver do not start on such a file. No version moves. |
+| Job data | NEW kind `protected-change`, a person's step for a worker, and `byChange` on the run that goes on after one, version 28. A worker of 5.8.1 leaves both (`newer-release`). |
+| Approvals | A request may hold a private `change`. No version moves. A worker of 5.8.1 beside an upgraded one would take a forge `/approve` on such a request for an ordinary approval: nothing would be committed. Upgrade every worker before an automation names the gate. |
+| Valkey keys | NEW `run:protected:*` ([backup](backup.md)), 180 days. It starts empty. |
+| Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. |
+| Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this. |
+| Run reasons | NEW `protected-change-refused` and `approval-change-console` ([reasons](reasons.md)). |
+| Console audit | NEW `change-approve` and `change-take-back`, and the worker's rows `change-applied` and `change-taken-back`. |
+| Job image | NEW capability `protectedChange`. A job with the gate on an older image is refused before it spends (`job-image-approval-gates-unsupported`). |
+| Rolling back | Let the proposed changes that wait be answered, then take the gate out of the triggers file. Commits stay on their branches. |
+
 #### A task gets rounds, and then asks once how it should end (#1568)
 
 Three things change without a setting:

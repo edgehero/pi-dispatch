@@ -599,7 +599,9 @@ export function makeItemAsked({ questions, approvals }) {
 			const open = answered(await questions.openOnItem({ kind, repo, target }));
 			const todos = open.records.filter((record) => isTodo(record)).length;
 			if (open.records.length > todos || open.unreadable > 0) return "asked";
-			if (answered(await approvals.find({ kind, repo, target })).request?.state === "pending") return "asked";
+			// Issue #1571: a proposed change that is being put on the branch, or whose checks run, holds the item until its own run goes on.
+			const approval = answered(await approvals.find({ kind, repo, target })).request;
+			if (approval?.state === "pending" || (approval?.state === "decided" && approval.change !== undefined)) return "asked";
 			onHold ||= todos > 0;
 		}
 		return onHold ? "on-hold" : false;

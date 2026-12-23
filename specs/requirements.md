@@ -2084,6 +2084,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-23 (#1571), clause (l), a change to a protected file** (`REQ-PROTECTED-CHANGE`). Its lines, its paths, what they can reach, its commit and its
+  patch are an OPERATOR'S, escaped wherever drawn, on the task's page alone. A viewer reads that a change waits and for how long. An agent's copy of a page, `/api/state`,
+  `dispatch_work` and the fleet chat's load of an operator's page hold none of it; an audit row names the file and the commit and no line. No word of the job's stands among
+  what pi-dispatch says of the change (`admin/test/console-protected-change.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), clause (l), what a task is done by.** The lines, and what reviews found beside them, are an OPERATOR'S, escaped wherever
   drawn, on the task's page and in the preview that changes them alone. A viewer reads how many lines there are, how many the last review found not true yet, and
   nothing of what was found. An agent's copy of a page, `/api/state`, `dispatch_work`, the fleet chat's load of an operator's page, an audit row and a log line hold
@@ -3112,6 +3116,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1571), a change to a protected file on its task** (`REQ-PROTECTED-CHANGE`, the WorkApproveChange card). The task's page shall show one that waits as a request: pi's question, what changes,
+  what it can reach, to undo it, and the lines, folded over 12 of them. Approve and apply shall be offered only where every line of every file was drawn. It shall say above the lines why it is asked again: the branch moved, or the merge
+  identity could not push it, and then alone the patch to copy. One that stands on the branch is said there with its commit, who approved it and Take it back, until its pull request is over. Needs you leads to the lines and offers no
+  approval. A read-only console and a viewer get no control (`admin/test/console-protected-change.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), how a task ends** (`REQ-TASK-ROUNDS`, the WorkQuestions card's How should this task end?). Where a task's rounds ended and nothing else waits on it, its page
   shall ask that in place of its request: each round, oldest first, with what it went back for and what that cost, what is left, what the review found folded for an operator, and the ways it can still end, one of them
   marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
@@ -5938,6 +5946,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-23 (#1571), a change to a protected file** (`change-approve`, fields `requestId` and `digest`; `change-take-back`, fields `kind`, `repo`, `branch`, `requestId` and `commit`): puts the change on its pull request's branch as
+  one commit, and takes it off again as one more (`REQ-PROTECTED-CHANGE`). A person's alone, for no tool, no chat card and no page a job wrote. The form names what was drawn: another digest is refused with a word to reload. Both queue a step the
+  worker does, and say so rather than that it was done; `parked-answer` refuses to approve such a request and still declines it or answers in words (`admin/test/protected-change-jobs.integration.test.mjs`,
+  `job-actions.test.mjs`, `console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), how a task ends** (`task-end`, fields `item`, `choice`, `lines` and `was`): says once how a task whose rounds ended is finished
   (`REQ-TASK-ROUNDS`). A person's alone. `last`, `smaller` and `own` are paid and previewed with what the round may cost, held to it at the Confirm; `merge` and `close` are free,
   and `close` is previewed as destructive. The preview judges by the worker's own rule (`mayEndTask`, `endRoundVerdict`, over the live triggers and projects files) and refuses with its reason whatever a look
@@ -9014,6 +9026,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   that type; never a comment or pull_request run, never beside `run.mayMerge`, `run.command` or `run.replicas`. The
   grant's paths are an allowlist under a fixed floor no grant overrides: pi's trust roots, CI and review rules, renames,
   copies, symlinks and submodules, and manifests and lockfiles unless `allowManifests: true`.
+- **A protected file a person approved (AMENDED 2026-12-23, #1571, the owner's decision)**: the floor passes CI, review rules and trust roots for exactly what a person approved under `REQ-PROTECTED-CHANGE`: the file's blob and mode at the judged head are the approved
+  ones, on that repository, pull request and path, and so down to the base's own file. Any other line in it, a mode, a rename, a link and a manifest stay on the floor, and so does everything where the record cannot be read. `facts.files.approved` says how many passed so. Every other
+  condition is judged as before, on the head as it then stands. Where the default branch wants its last push approved by somebody else than who pushed it, and the merge identity made that push, its own approval may not count: the branch is not ready, `last-push`, and the merge is a person's.
 - **Authority**: Only the reviewed triggers file holds a grant: no model-callable tool can write it, and nothing in a
   repository or an event is read for it. The gate reads the file when it runs and finds the run's trigger by the
   identity every pre-spend check shares; a trigger that changed or stopped granting leaves the run `grant-changed`.
@@ -9137,6 +9152,39 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **Traces to**: `INT-WORK-RECORD`, `INT-ASK-TIME-KEY`, `INT-RUN-HISTORY-FILE-CONTRACT`, `DES-WORK-RECORD-LOOK`, `DES-WORK-LANES`,
   `DES-ITEM-CLOSED-AT-PICKUP`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-RETRY-INFRA-ONLY`, `OQ-060`
 
+## REQ-PROTECTED-CHANGE
+
+- **Status**: **LANDED, OFF ON EVERY FORGE** (2026-12-23, issue #1571): built for GitHub, and off there behind one constant, `PROTECTED_CHANGE_GITHUB_MEASURED`
+  (`worker/src/protected-change-forges.mjs`), until a lab on github.com measured the push of a workflow file with the merge identity. While a forge is off its
+  automations cannot name the gate: the triggers file is refused with that reason. GitLab, Forgejo and Azure DevOps keep today's way.
+- **Statement**: A job shall propose a change to a protected file and never push one; a signed-in person shall see exactly the lines on the console and approve them there;
+  and pi-dispatch itself shall then put exactly those lines on the pull request's branch, as one commit that names the person, and take them back when asked, until the merge.
+- **Scope**: an automation of a label or issue trigger, or a comment trigger on their pull request, that names the gate `protected-change` in `run.gates` (`REQ-APPROVAL-GATES`). A protected file is one of
+  `worker/src/protected-paths.mjs`: `REQ-DELEGATED-MERGE`'s floor without its manifests, one list that the job image holds a byte-identical copy of.
+- **What a job hands over**: `request_approval` takes `patch`, the path of a file made with `git diff`, with this action alone and then always. The runner reads it once and refuses, in words to pi, a patch that
+  names another file, more than 5 files, anything but text, or more than 64 KB. It leaves in the approval's signed file, so its digest rides the run's keyed exit line; a worker takes none that is unsigned.
+- **What a worker checks before anybody sees it**, on the branch as it stands, with its own git and the jobs' own read token, no working tree checked out: this worker's identity opened the pull request and its branch is a job's own on
+  the repository itself, never a fork's; protected files alone, by the files the patch really changes; text, no rename, copy, link, submodule, binary file, or change of a file's mode; at most 400 changed lines of at most 500 characters;
+  no hidden or direction-changing character and no other line end than the file's own in an added line; no path that differs from another of the change or of the branch by case or by letters alone; and none of
+  the job's secrets, for which it is refused whole and never redacted, since a cut patch would be another change. The shown lines are git's difference of the two blobs, and
+  each file is rebuilt from them and compared byte for byte with the blob that would be committed. One that fails goes back to pi with the reason and never reaches a person; after three in a row the run ends `protected-change-refused`.
+- **What it can reach** is the worker's own reading of the difference, never pi's: rights, secrets, actions, images, events, runners, environments and commands that are new in a workflow, a review rule, what every later job reads, letters that look like others. Where nothing is new it says so; a file it
+  cannot read as one of these is `not checked`. It is advice beside the lines and decides nothing.
+- **Who approves**: a signed-in operator, on the page where every line was drawn, naming the digest of what they saw. No reply on the forge, viewer, agent token, tool, page a job made, fleet chat or council can (`COUNCIL_NEVER`). An operator alone reads the lines, the paths
+  and the commit; everybody else reads that a change waits and for how long. Words that ask for something else, and a decline, are an answer as on any approval.
+- **What is written**: the automation's gate is judged on the triggers file as it stands, and the request is taken in one step, before anything is written, so no decline, deadline or second person comes between. The worker then mints the merge identity's token for that one repository, with Contents write, and Workflows
+  write only for a workflow file, and pushes one commit whose parent is exactly the head the person saw. Where the head moved nothing is applied: the change is judged again on the new head and shown again with that said, or goes back to pi where it no longer applies. The commit is written down before it is pushed and is
+  the same commit however often it is tried, so a worker that dies in between neither loses it nor makes two. Nothing is ever forced. An identity that cannot push it leaves the branch as it is, and the page gives the person the patch and what to switch on.
+- **After it**: pi goes on once that commit's checks are over, twice seen the same, or after two hours, and is told how they ended. The commit counts as the jobs' own: a follow-up may start on it and it uses no round (`REQ-FOLLOW-UPS`).
+- **Take it back** is one more commit that puts the files as they were, only while they still are what was approved and the pull request is open. A change that was taken back counts for nothing at the merge.
+- **At the merge** it is `REQ-DELEGATED-MERGE`'s floor that reads it: a protected file is seen by a person only where its blob AND its mode at the head are the approved ones, on this repository, pull request and path, and what it was approved on is the base's file or was itself approved. Nothing merges because of this requirement.
+- **The audit** names the person, the file and the commit, one row a file, when it was put on and when it was taken back (`INT-CONSOLE-AUDIT-LOG`).
+- **It fails closed**: a forge, a store or a file that does not answer applies nothing and passes nothing, and is tried again. A lost record means that a person sees the files again.
+- **Traces to**: `REQ-APPROVAL-GATES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-CONSOLE-SECURITY`, `CONST-TOKEN-SCOPED-PER-JOB`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA`, `INT-PROTECTED-CHANGE-STATE`, `DES-PROTECTED-CHANGE`
+- **Acceptance**: Given a job that hands over a patch of a workflow file, when a person approves it, one commit with exactly the shown lines stands on the branch, and the audit names the person, the file and the commit. Given a patch that does not apply, or changes another file, no person is asked. Given a
+  head that moved after the person looked, nothing is applied and the new difference is shown. Given Take it back before the merge, the files are as they were. Given any answer but a person's on that page, nothing is applied. Tests: `worker/test/protected-patch.test.mjs`,
+  `worker/test/protected-apply.test.mjs`, `worker/test/protected-reach.test.mjs`, `worker/test/protected-change.integration.test.mjs`, `worker/test/protected-change-github.test.mjs`, `image/runner/test/protected-change.test.mjs`, `admin/test/console-protected-change.test.mjs`, `admin/test/protected-change-jobs.integration.test.mjs`.
+
 ## REQ-FOLLOW-UPS
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1309 part 3, the worker; the owner accepted it on 2026-12-09, on by default):
@@ -9172,7 +9220,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
     session of `pi/issue-<n>`. Where the host that keeps it is not the one that takes the job, it starts cold with the issue and
     what failed, as every resuming job does.
   - **Never after someone else's push.** The head is the commit the last run on the item left on the branch, and the forge says
-    this worker's identity pushed it.
+    this worker's identity pushed it. **AMENDED 2026-12-23 (#1571)**: or it is the commit the worker itself put there for a person, or that took it back (`REQ-PROTECTED-CHANGE`), by its own record; the run that goes on after one uses no round.
   - **Never the same failures twice.** A signature is the sha256 of the cause and the sorted, distinct failed (name,
     conclusion) pairs a job can do something about, or of `conflict` and the default branch's tip. One sent before, for this
     or an earlier pull request of the item, is never sent again. A check that was only cancelled beside the failed one
@@ -13829,6 +13877,7 @@ instead of drifting.
 - **A project's council may settle a raise (ADDED 2026-12-22, #1241)**: an approval of `budget-raise` may be approved or declined by the project's council under
   `REQ-PROJECT-COUNCIL`'s `decide`, with the actor `council` and no person's association. The run it starts is the parked run's own job with its gates, limits and
   secrets, under the raise its trigger declares. Every other gate is a person's.
+- **A change to a protected file (ADDED 2026-12-23, #1571)**: the gate `protected-change` is the second one whose effect pi-dispatch itself carries out, under `REQ-PROTECTED-CHANGE`. It is refused at load on a forge that is off. `/approve` on the forge approves none (`approval-change-console`); other words and `/decline` are as above.
 - **Declarations**: `run.resume: true` is required and gates arm `awaitInput` internally. Commands, cron, replicas,
   recovery and fork jobs are unsupported. `run.awaitInput: false` beside gates is refused. At most 32 distinct action
   tokens, each at most 80 characters, match the shared gate grammar. `budget-raise` requires a base `maxCostUsd` and
@@ -16064,3 +16113,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-23 (#1568, where a task is) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet "where a task is": five steps first on a task's page, one sentence for why it came back, the rounds folded, in place of the line about its lane and of the Following up line. **`REQ-TASK-ROUNDS` AMENDED** to name it. No record and no version moves: every fact of it was there. |
 | 2026-12-23 (#1568, an answer for the whole project) | **`REQ-SETTLED-ANSWERS` AMENDED**, NEW bullet "An answer kept for the whole project": a person's own tick, who may not, what is kept and what is not, by the project's id, and what it does not reach. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the field `keep`, `settled-project-drop`, and what a withdraw takes off. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the box, the line on a task and the list in a project's Settings. |
 | 2026-12-23 (#1573, #1568, #1241, #1566: a person's test, a kept answer and a late word) | **`REQ-DELEGATED-MERGE` AMENDED**: a test only a person can do is open on the task until a person reports it as done, no grant merges past it (`test-open`), the next review reads the report, and a task asks at most 3 times. NEW: the rule in one sentence, by which what is unread, unwritten, damaged or unclear is `unknown`, and that done frees no change a review rejected. **`REQ-SETTLED-ANSWERS` AMENDED**: a project's list knows a question by its words, capitals and marks aside, and the preview names the answer that goes. **`REQ-PROJECT-COUNCIL` AMENDED**: a set is one of the five requests, and a bare word nobody hears any more starts no run (`council-word-late`). |
+| 2026-12-23 (#1571, a change to a protected file) | **`REQ-PROTECTED-CHANGE` NEW**, built and off on every forge until a lab on github.com. **`REQ-DELEGATED-MERGE` AMENDED**, NEW bullet: the floor passes a protected file that is exactly what a person approved. **`REQ-APPROVAL-GATES` AMENDED**: the gate `protected-change`, approved in the console alone. **`REQ-FOLLOW-UPS` AMENDED**: a commit the worker made for a person is the jobs' own and uses no round. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l), **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** and **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the lines are an operator's, the task's page shows them, and two actions of a person's alone. |

@@ -125,6 +125,21 @@ export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, j
 }
 
 /**
+ * One step of a person's on a proposed change to protected files (issue #1571, protected-change.mjs): `apply` with the digest of what they
+ * saw, or `take-back` with the commit. A reference and a name: the change itself is in the worker's store, and the worker reads it
+ * there. Each press is a job of its own (`nonce`), since the same person may approve again after the branch moved; the store takes one.
+ */
+export async function enqueueProtectedChangeJob(queue, step, { nonce, ...reference }) {
+	const { requestId, digest, commit, kind, repo, branch, by } = reference;
+	const id = /^[A-Za-z0-9._:-]{1,200}$/;
+	if (!id.test(requestId ?? "") || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(by ?? "") || !/^[a-f0-9]{16,64}$/.test(nonce ?? "")) throw new Error("invalid protected change reference");
+	if (step === "apply" ? !/^[a-f0-9]{64}$/.test(digest ?? "") : step !== "take-back" || !/^[a-f0-9]{40}$/.test(commit ?? "") || typeof kind !== "string" || typeof repo !== "string" || typeof branch !== "string") throw new Error("invalid protected change step");
+	const jobId = `protected-${step}-${nonce}`;
+	await queue.add("protected-change", stampJobData({ kind: "protected-change", protectedChange: { step, requestId, by, ...(step === "apply" ? { digest } : { commit, kind, repo, branch }) } }), { jobId, attempts: 6, backoff: { type: "exponential", delay: 10_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
+	return jobId;
+}
+
+/**
  * A project's council (issue #1240, council-runtime.mjs): which council, and nothing else. The worker reads the record, the
  * request and the project's settings at pickup and resolves them into a local job of its own. Its id is the council's, so a
  * request is put to a council once, and it has one attempt: a vote that fails is advice nobody gets, never a second bill.

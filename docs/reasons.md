@@ -2081,6 +2081,18 @@ Refused: the approved session could not be resumed. No approval can be transferr
 
 Check the current approval, its saved session, and the trigger declaration; reload before replying again.
 
+### approval-change-console
+
+Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.
+
+Open the task in the console: Approve and apply stands under the lines.
+
+### protected-change-refused
+
+The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.
+
+Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.
+
 ### job-image-approval-gates-unsupported
 
 Refused: the job image does not declare approval gates. Rebuild the job image with approval support. Not run.

@@ -2,7 +2,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 /** Host orchestration of durable approvals. No queue field can manufacture a system expiry decision: it must match
  * the private store and the one deterministic expiry job. All refusals happen before the caller's spend gates. */
 import { approvalActor, approvalAudit, approvalReply, approvalRequestId, validateApprovalConfig } from "./approval-policy.mjs";
-import { approvalCouncilDeliveryId, approvalCouncilJobId } from "./approval-state.mjs";
+import { SENT_BACK_BY, approvalCarried, approvalChangeDeliveryId, approvalChangeJobId, approvalCouncilDeliveryId, approvalCouncilJobId } from "./approval-state.mjs";
 import { withJobDataVersion } from "./job-data-version.mjs";
 
 export const APPROVAL_EXPIRED_COMMENT = "The approval request expired and was declined. The run will continue with that decision.";
@@ -41,14 +41,15 @@ export function approvalPolicyOf(checkPolicy) {
  *     which is cancelled and refused;
  *   - `{ expiry: request }`: the request's own expiry job, which claims the system's decline;
  *   - `{ council: request }`: the job of a decision the project's council made (issue #1241), which claims it and goes on;
+ *   - `{ carried: request }`: the job of a proposed change the worker carried on (issue #1571): it stands on the branch, or it goes back to pi;
  *   - `{ expired: request }`: a reply to a request the deadline already declined, refused `approval-expired`;
  *   - `{ decide: request, reply, actor }`: a reply that decides the request by compare-and-set, then claims it;
  *   - `{ refused }`, `{ newer: true }` or `{ error }`, as `before` answers them.
  */
-export async function decideApprovalPickup(job, { store, policy, host = null, requireSessionDigest = false } = {}) {
+export async function decideApprovalPickup(job, { store, policy, host = null, requireSessionDigest = false, validateConfig = validateApprovalConfig } = {}) {
 	let configInvalid = false;
 	if (job.gates !== undefined || job.gateTimeout !== undefined || job.gateBudgetRaiseUsd !== undefined) {
-		try { validateApprovalConfig(job); } catch { configInvalid = true; }
+		try { validateConfig(job); } catch { configInvalid = true; }
 	}
 	const found = await store.find(job);
 	if (!found.ok) return failed(found);
@@ -83,12 +84,18 @@ export async function decideApprovalPickup(job, { store, policy, host = null, re
 		if (request.decision?.actor?.kind !== "council" || request.decision.decisionId !== job.id || !["approved", "declined"].includes(request.decision.decision)) return { refused: "approval-state-conflict" };
 		return { council: request };
 	}
+	// Issue #1571: the job of a proposed change the worker carried on, held to the private store the same way.
+	if (job.id === approvalChangeJobId(request) && job.trigger?.deliveryId === approvalChangeDeliveryId(request.requestId)) return approvalCarried(request) ? { carried: request } : { refused: "approval-state-conflict" };
+	if (approvalCarried(request)) return { refused: "approval-pending" };
 	if (request.decision?.actor?.kind === "system") return { expired: request };
 	if (!job.trigger?.comment || typeof job.trigger.comment.body !== "string") return { refused: "approval-pending" };
 	if (job.approvalRequestId !== request.requestId) return { refused: "approval-request-unbound" };
 	const actor = approvalActor(job);
 	if (!actor) return { refused: "approval-author-missing" };
-	return { decide: request, reply: approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase, choices: request.request?.choices ?? null }), actor };
+	const reply = approvalReply(job.trigger.comment.body, { phrase: job.trigger?.matched?.phrase, choices: request.request?.choices ?? null });
+	// Issue #1571: a proposed change is approved in the console, under its lines. A reply may ask for something else, or decline.
+	if (request.change !== undefined && reply.decision === "approved") return { refused: "approval-change-console" };
+	return { decide: request, reply, actor };
 }
 
 /** The job id a person's end of a request is kept under (issue #1357): the person as a digest, never a job that ran. */
@@ -174,9 +181,19 @@ export const councilApprovalFields = (request) => {
 	});
 };
 
+/**
+ * The job data that goes on after a proposed change (issue #1571), made as a council's is: the parked run's own job and what the store
+ * holds. `byChange` says which it is, `approved` where the change a person approved stands on the branch, or `sent-back` where the
+ * patch goes back to the run and no person did anything. It keeps an earlier release from running it, and decides nothing.
+ */
+export const changeApprovalFields = (request) => {
+	const { byCouncil: _council, ...fields } = councilApprovalFields(request);
+	return withJobDataVersion({ ...fields, byChange: request.decision.actor.kind === SENT_BACK_BY.kind ? "sent-back" : "approved", trigger: { ...fields.trigger, deliveryId: approvalChangeDeliveryId(request.requestId) } });
+};
+
 /** checkPolicy(job) returns {ok:true,digest}; enqueueExpiry(request) must use approvalExpiryJobId(request.requestId), enqueueCouncil(request) approvalCouncilJobId(request).
  * The comment hook receives (request, fixedText); it owns forge delivery/idempotence, never a model summary. */
-export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, enqueueCouncil = async () => { throw new Error("no queue for a council's decision"); }, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
+export function makeApprovalRuntime({ store, checkPolicy, validateConfig = validateApprovalConfig, now = () => Date.now(), host, hostQueue = null, requireSessionDigest = false, enqueueExpiry, enqueueCouncil = async () => { throw new Error("no queue for a council's decision"); }, carryChange = async () => { throw new Error("no runtime for a proposed change"); }, comment = async () => {}, touchStore = null, touchOutbox = null } = {}) {
 	if (!store || typeof checkPolicy !== "function" || typeof host !== "string" || !host) throw new TypeError("approval runtime needs store, checkPolicy and host");
 	const policy = approvalPolicyOf(checkPolicy);
 	const waitWriter = touchOutbox ?? (touchStore ? { begin: typeof touchStore.begin === "function" ? (event) => touchStore.begin(event) : async (event) => ({ event }), applied: (intent) => touchStore.write(intent.event), abort: (intent) => touchStore.abort?.(intent.event) } : null);
@@ -224,7 +241,7 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 		async before(job) {
 			// The reads and the answer are `decideApprovalPickup`'s (issue #1141), shared with the trigger edit preview; the
 			// writes they lead to (a cancel, the wait's end, a decision and its touch, the claim) are made here, and only here.
-			const decided = await decideApprovalPickup(job, { store, policy, host, requireSessionDigest });
+			const decided = await decideApprovalPickup(job, { store, policy, host, requireSessionDigest, validateConfig });
 			let request;
 			if (decided.cancel) {
 				const cancelled = await terminalMove(decided.cancel, "approval-policy-changed", () => store.cancel({ requestId: decided.cancel.requestId, jobId: job.id }));
@@ -238,6 +255,14 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 				// No person did anything, so no touch is written: the wait ends when the council decided.
 				request = decided.council;
 				await publishWait(request, "council-settled");
+			} else if (decided.carried) {
+				request = decided.carried;
+				// A person's approval is their touch on the run that asked, at the moment they gave it. A change sent back never waited on one.
+				if (request.decision.actor.kind !== SENT_BACK_BY.kind) {
+					const writer = touchOutbox ?? (touchStore?.begin ? { begin: (event) => touchStore.begin(event), applied: (intent) => touchStore.write(intent.event) } : null);
+					const event = cleanTouch({ runId: request.runId, cause: "approval-decision", at: request.decision.at, parkedAt: request.createdAt, scopeId: touchScopeOf(request.resumeJob, host), nonce: request.decision.decisionId });
+					if (writer && event) { try { await writer.applied({ ...(await writer.begin(event)), event }); } catch { /* a statistic, never the run */ } }
+				}
 			} else if (decided.decide) {
 				request = decided.decide;
 				const touch = { runId: request.runId, cause: "approval-decision", at: now(), parkedAt: request.createdAt, scopeId: touchScopeOf(request.resumeJob, host), nonce: job.id };
@@ -265,8 +290,9 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			};
 		},
 		// Issue #1238: `handed` is what the parked run's approval file held, scrubbed (`{ summary?, request? }`), or null for a
-		// runner that wrote none: the request is published without them, exactly as before.
-		async afterPark({ job, session, metadata, rawJob = job, handed = null } = {}) {
+		// runner that wrote none: the request is published without them, exactly as before. Issue #1571: `proposed` is what the worker made of
+		// a proposed change on the branch, `{ change }`, with `sentBack` for one that goes straight back to its run.
+		async afterPark({ job, session, metadata, rawJob = job, handed = null, proposed = null } = {}) {
 			if (!metadata || !job?.gates?.includes(metadata.action) || typeof metadata.toolCallId !== "string" || !session?.key || typeof job.id !== "string") return { refused: "approval-park-invalid" };
 			if (requireSessionDigest && !/^[a-f0-9]{64}$/.test(session.digest ?? "")) return { refused: "approval-session-unavailable" };
 			const checked = await policy(job);
@@ -280,7 +306,7 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 			}
 			const createdAt = now();
 			const resumeJob = { ...rawJob };
-			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil"]) delete resumeJob[field];
+			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil", "byChange"]) delete resumeJob[field];
 			const out = await store.publish({
 				requestId, runId: job.id, kind: job.kind, repo: job.repo,
 				target: job.target, action: metadata.action, toolCallId: metadata.toolCallId,
@@ -290,7 +316,8 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 				resumeJob,
 				...(typeof handed?.summary === "string" ? { summary: handed.summary } : {}),
 				...(handed?.request ? { request: handed.request } : {}),
-			});
+				...(proposed !== null ? { change: JSON.stringify(proposed.change) } : {}),
+			}, typeof proposed?.sentBack === "string" ? { sentBack: proposed.sentBack } : {});
 			return out.ok ? { ...out, audit: approvalAudit(out.request) } : failed(out);
 		},
 		async sweep(limit = 100) {
@@ -323,6 +350,11 @@ export function makeApprovalRuntime({ store, checkPolicy, now = () => Date.now()
 				// the queue keeps once. Nothing is judged again and nobody is told again.
 				if (read.request.state === "decided" && read.request.decision?.actor?.kind === "council") {
 					try { await enqueueCouncil(read.request); enqueued++; } catch { failures.push({ requestId: id, error: "approval-council-enqueue-failed" }); }
+					continue;
+				}
+				// Issue #1571: a proposed change that was approved, or goes back to its run: carried on from where it stands, however far it came.
+				if (read.request.state === "decided" && approvalCarried(read.request)) {
+					try { if ((await carryChange(read.request)) === true) enqueued++; } catch { failures.push({ requestId: id, error: "approval-change-carry-failed" }); }
 					continue;
 				}
 				const expired = await terminalMove(read.request, "approval-expired", () => store.expire(id));

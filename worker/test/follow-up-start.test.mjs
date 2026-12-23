@@ -1311,6 +1311,9 @@ test("whether a person is asked: either store, on the issue or its pull request,
 		assert.equal(await asked(onIssue(one), { find: async (s) => ({ ok: true, request: { state: s.target.number === 40 ? "pending" : "finished" } }) }), "asked");
 	}
 	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "finished" } }) }), false);
+	// Issue #1571: an approved change is being put on the branch, or its checks run: pi goes on from there, and no follow-up starts beside it.
+	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "decided", change: "{}" } }) }), "asked");
+	assert.equal(await asked({}, { find: async () => ({ ok: true, request: { state: "decided" } }) }), false);
 	await assert.rejects(asked({ openOnItem: async () => ({ error: "ECONNRESET" }) }, {}));
 	await assert.rejects(asked({}, { find: async () => ({ refused: "state-invalid" }) }));
 });

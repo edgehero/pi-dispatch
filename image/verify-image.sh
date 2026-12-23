@@ -581,6 +581,30 @@ PROBE
 					&& docker run --rm --entrypoint grep "$IMAGE_REF" -q "applyApprovalDecision" /app/image/runner/run-job.mjs 2>/dev/null \
 					|| fail "the image declares approvalGates but lacks its tool or decision replay"
 				;;
+			protectedChange)
+				# Issue #1571. The baked tool takes a patch of a protected file, refuses one of any other, and writes it in the file whose
+				# digest rides the signed exit line.
+				pc_out=$(docker run --rm --network=none --entrypoint node "$IMAGE_REF" --input-type=module -e '
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const { createRequestApproval, writeApprovalFile } = await import("/app/image/runner/src/request-approval.mjs");
+const dir = mkdtempSync("/tmp/pc-");
+const patchOf = (path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`;
+const { state, factories } = createRequestApproval(["protected-change"], { request: "github" });
+let tool;
+factories[0].factory({ registerTool: (t) => { tool = t; }, on() {}, getAllTools: () => [] });
+const ask = async (path) => { const file = join(dir, "x.patch"); writeFileSync(file, patchOf(path)); return tool.execute("call-1", { action: "protected-change", summary: "why", patch: file }); };
+if ((await ask("src/a.js")).isError !== true || state.called) throw new Error("another file was taken");
+const said = await ask(".github/workflows/test.yml");
+if (said.isError === true || !state.called) throw new Error("the patch was not taken");
+writeApprovalFile({ sessionFile: join(dir, "current.jsonl"), state, approval: state.approval });
+if (JSON.parse(readFileSync(join(dir, "approval.json"), "utf8")).patch !== patchOf(".github/workflows/test.yml")) throw new Error("the patch was not handed over");
+console.log("protected change capability holds");
+' 2>&1)
+				pc_code=$?
+				[ "$pc_code" = 0 ] && echo "$pc_out" | grep -q '^protected change capability holds$' \
+					|| fail "the image declares 'protectedChange' but its request_approval hands over no patch: $pc_out"
+				;;
 			reportProgress)
 				# Same evidence style as 'awaitInput': the baked runner must read the variable and carry the tool.
 				docker run --rm --entrypoint grep "$IMAGE_REF" -q "PI_REPORT_PROGRESS" /app/image/runner/src/config.mjs 2>/dev/null \

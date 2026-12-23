@@ -480,9 +480,15 @@ export const CANCELLED_BEFORE_START_COMMENT = "Stopped: the operator cancelled t
  */
 export const REFUSED_UNEXPLAINED_COMMENT = "Refused: this job was stopped before it started, for a reason this worker has no explanation for yet. No container was started and nothing was spent. Ask the operator to check the worker log. Not run.";
 
+// Issue #1571: a proposed change to protected files waits. Its lines are an operator's, so its item hears only that it does, and where.
+export const PROTECTED_CHANGE_COMMENT = "A change to a protected file waits for a person. An operator reads its lines and approves it in the console. A reply here cannot approve it: reply to ask for something else, or /decline with an optional reason.";
+
 // Issue #649: all approval sentences are fixed; human summaries and reasons stay in the private session/store.
 export const APPROVAL_COMMENTS = {
 	"awaiting-approval": "Approval requested. Reply /approve, /decline followed by an optional reason, or ask a question. Only an authorized reply can continue the saved run.",
+	// Issue #1571: a proposed change to protected files that never came to a person, and a reply that tried to approve one.
+	"protected-change-refused": "The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.",
+	"approval-change-console": "Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.",
 	"approval-config-invalid": "Stopped: the approval gate configuration is invalid. Check the trigger declarations and rebuild a matching worker and job image. Not retried.",
 	"approval-without-session": "Stopped: approval gates need a persisted session. Check the session store and job image. Not retried.",
 	"approval-shadowed": "Stopped: another extension registered the reserved approval tool. Remove the conflicting registration and run again. Not retried.",

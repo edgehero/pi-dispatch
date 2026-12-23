@@ -55,7 +55,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -210,6 +210,8 @@ export function workItemOf(kind, repo, target) {
 export function causeOf(data) {
 	if (data === null || typeof data !== "object") return "start";
 	if (data.byCouncil === true) return "council";
+	// Issue #1571: a run that got its proposed patch back: it goes on, and nobody answered.
+	if (data.byChange === "sent-back") return "sent-back";
 	if (data.approvalRequestId !== undefined && data.questionContinuation === undefined && data.questionAnswer === undefined && data.trigger?.deliveryId === `expiry-${data.approvalRequestId}`) return "expiry";
 	if (data.questionContinuation !== undefined || data.questionAnswer !== undefined || data.approvalRequestId !== undefined || data.parkedReply !== undefined) return "answer";
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.

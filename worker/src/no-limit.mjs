@@ -48,12 +48,12 @@ export const turnsAsNumber = (...values) => values.find((value) => value !== und
  * agent once its shadow record is at the bar; what it starts takes the word as a schedule's run does. The closed list of what keeps a number, and never takes the word from
  * either: a merge grant's review, a follow-up, a chained child, whose task an agent wrote, a run an agent started by itself
  * (`agentStart`) and one that goes on by what a project's council settled (`byCouncil`, issue #1241), since with the word no person
- * would stand anywhere between it and its bill, and a resident, at the supervisor (start.mjs). The paid internal jobs (a council vote, a draft, a dispatcher's step, a pool check) each carry a
+ * would stand anywhere between it and its bill, one that gets its patch back (`byChange`, issue #1571), whom nobody answered either, and a resident, at the supervisor (start.mjs). The paid internal jobs (a council vote, a draft, a dispatcher's step, a pool check) each carry a
  * number of their own.
  */
 export function turnLimitOf(data, deployment) {
 	const own = data?.maxTurns ?? undefined;
-	const keeps = data?.mergeReview !== undefined || data?.followUp !== undefined || data?.agentStart === true || data?.byCouncil === true || isChild(data);
+	const keeps = data?.mergeReview !== undefined || data?.followUp !== undefined || data?.agentStart === true || data?.byCouncil === true || data?.byChange === "sent-back" || isChild(data);
 	return keeps ? turnsAsNumber(own, deployment) : own ?? deployment;
 }
 /** A job an agent asked for from inside its own run (outbox.mjs), by the two marks its queue add puts on it. */

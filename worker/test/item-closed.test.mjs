@@ -441,6 +441,15 @@ test("issue #1309: a re-run, a retry and an approval's decision start on a close
 	assert.deepEqual([wake.result.reason, wake.p.forge.reads], [null, 0]);
 	const gate = await starts(queued({ kind: "merge-gate", mergeGate: { step: "check-0", subject: {} } }), { mergeGate: { check: async () => ({ outcome: "waiting" }) } });
 	assert.deepEqual([gate.result.mergeGate, gate.p.forge.reads], ["waiting", 0]);
+	// Issue #1571: a person's step on a change they were shown is the worker's own work, not a run.
+	const steps = [];
+	const protectedChanges = { apply: async (ask) => (steps.push(["apply", ask]), { step: "applied" }), takeBack: async (ask) => (steps.push(["take-back", ask]), { refused: "merged" }) };
+	const change = async (protectedChange, deps = { protectedChanges }) => { const one = await starts(queued({ kind: "protected-change", protectedChange }), deps); return [one.result.protectedChange, one.result.budgetReserved, one.p.forge.reads]; };
+	assert.deepEqual(await change({ step: "apply", requestId: "r", digest: "d", by: "ops" }), ["applied", false, 0]);
+	assert.deepEqual(await change({ step: "take-back", requestId: "r", commit: "c", by: "ops" }), ["merged", false, 0]);
+	assert.deepEqual(await change({ step: "merge", requestId: "r" }), ["invalid", false, 0]);
+	assert.deepEqual(await change({ step: "apply", requestId: "r" }, {}), ["unavailable", false, 0]);
+	assert.deepEqual(steps, [["apply", { requestId: "r", digest: "d", by: "ops" }], ["take-back", { requestId: "r", commit: "c", by: "ops" }]]);
 });
 
 // ---- a request that joined another job (INT-ASK-TIME-KEY) ----------------------------------------------------------------

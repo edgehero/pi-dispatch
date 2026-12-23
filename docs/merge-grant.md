@@ -45,6 +45,54 @@ the worker's own code at the pull request's exact head commit. No model decides 
 - **Manifests and lockfiles:** `package.json`, `package-lock.json`, `go.sum`, `Cargo.lock` and their kind, unless the
   grant says `allowManifests: true`. A lockfile can point at harmful code, and CI runs it before any merge.
 
+A protected file a person [approved line by line](#changes-to-protected-files) passes the floor, in exactly that state.
+
+## Changes to protected files
+
+> Built, and off. It has not been measured on github.com yet, so a triggers file that names the gate `protected-change` is
+> refused with that reason, on every forge. Until then a job says in words what a person should change, as before.
+
+Some work needs a line in a workflow file or in `AGENTS.md`. A job cannot push one, and should not: it would change the checks
+its own work is judged by. With this gate it proposes the change instead, a person reads the lines in the console and
+approves them, and pi-dispatch puts exactly those lines on the branch.
+
+Turn it on for one automation, in the triggers file, and give its comment trigger the same gates ([approval gates](approval-gates.md)):
+
+```json
+"run": { "kind": "github", "flow": "ship", "resume": true, "gates": ["protected-change"] }
+```
+
+What happens then:
+
+1. **pi proposes.** It pushes its other work, opens the pull request and hands over a patch: protected files only, at most 5
+   files and 400 lines, text only, no rename, link or binary file.
+2. **The worker reads what the patch does** on the branch as it stands, before anybody is asked. A patch that does not apply,
+   touches another file, holds a secret or holds a character nobody can see goes back to pi with the reason.
+3. **You see one screen** on the task's page: pi's question, what changes, what it can newly reach (rights, secrets, actions,
+   images), and every line. The worker works these out itself; none of it is pi's word. "Not checked" means: read the lines.
+4. **You answer.** Approve and apply, ask for something else in your own words, or decline. Approve is offered once
+   every line was drawn. A comment on the forge cannot approve one, and neither can a viewer, an agent, a tool or a council.
+5. **The worker makes one commit** on the head you looked at, with your console name in its message, and the audit log names you, the files
+   and the commit. If the branch moved first, nothing is applied and you see the change as it would be now.
+6. **pi goes on** when the checks of that commit are over. **Take it back** on the task's page undoes the lines with
+   a second commit, until the pull request is merged. Nothing is ever force pushed.
+
+At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
+request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.
+
+**What the merge identity needs.** The worker makes the commit with the [merge identity](#setting-up-the-merge-identity), not with the
+jobs' App. For a file under `.github/workflows` GitHub also asks for the permission **Workflows: Read and write**. pi-dispatch never asks for it:
+open the App's settings on GitHub, Permissions & events, set Workflows, save, and accept the new permission on the
+App's installation. Without it the page says that the identity cannot push the change and gives you the patch to apply by hand. Taking the
+permission away again turns this off for workflow files. Every other protected file needs Contents alone.
+
+**What it costs you.** An App that may write workflow files can change what your CI runs. Its key stays on the worker's host and no job ever
+gets it, but whoever holds that host holds the key. Leave the permission off if you do not use this.
+
+**Two rules of a branch to know.** Where the default branch wants its last push approved by somebody other than who pushed it, the merge
+identity cannot approve a pull request it just pushed to: that merge is yours (`last-push`). And a rule that lets nobody push to `pi/` branches but the
+jobs' App stops the commit too.
+
 ## What the gate checks
 
 After each completed run of the trigger, the worker checks, in this order:

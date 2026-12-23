@@ -256,14 +256,16 @@ export function parseRawDiff(text) {
 	for (let i = 0; i < parts.length; i++) {
 		const head = parts[i];
 		if (head === "") continue;
-		const m = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])(\d*)$/.exec(head);
+		const m = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])(\d*)$/.exec(head);
 		if (!m) throw Object.assign(new Error("git diff --raw output did not parse"), { code: "DIFF_PARSE" });
-		const status = m[3];
+		const status = m[5];
+		// Issue #1571: each side's blob, only where git wrote it whole: what a person approved is compared by it.
+		const blobs = SHA.test(m[3]) && SHA.test(m[4]) ? { srcBlob: m[3], dstBlob: m[4] } : {};
 		if (status === "R" || status === "C") {
-			out.push({ status, srcMode: m[1], dstMode: m[2], from: parts[i + 1], path: parts[i + 2] });
+			out.push({ status, srcMode: m[1], dstMode: m[2], from: parts[i + 1], path: parts[i + 2], ...blobs });
 			i += 2;
 		} else {
-			out.push({ status, srcMode: m[1], dstMode: m[2], path: parts[i + 1] });
+			out.push({ status, srcMode: m[1], dstMode: m[2], path: parts[i + 1], ...blobs });
 			i += 1;
 		}
 	}
@@ -310,7 +312,7 @@ export async function readChangeSet({ repo, base, head, token, git = defaultHost
 		const gitDir = join(dir, "repo.git");
 		const netEnv = { ...clean, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token };
 		await git(gitDir, hardenedCloneArgs(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", remoteUrl, base, head]), { env: netEnv, timeout: MERGE_GATE_GIT_MS });
-		const raw = await git(gitDir, hardenedCloneArgs(["diff", "--raw", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean, timeout: MERGE_GATE_GIT_MS });
+		const raw = await git(gitDir, hardenedCloneArgs(["diff", "--raw", "--no-abbrev", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean, timeout: MERGE_GATE_GIT_MS });
 		const numstat = await git(gitDir, hardenedCloneArgs(["diff", "--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", base, head]), { env: clean, timeout: MERGE_GATE_GIT_MS });
 		return { changes: parseRawDiff(raw), ...parseNumstat(numstat) };
 	} finally {

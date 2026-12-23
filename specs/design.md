@@ -9357,6 +9357,18 @@ decision model is still refused under a cap as `unboundable`.
   endpoints (it reads an untrusted change, so it runs on the worker's own provider credential); a review before the files conditions (spending on a change already left).
 - **Traces to**: `REQ-DELEGATED-MERGE`, `CONST-MERGE-NEVER-AUTOMATIC`, `INT-MERGE-GATE-STATE`, `DES-TRIGGER-MERGE-POLICY`
 
+## DES-PROTECTED-CHANGE
+
+- **Decision** (#1571, owner decisions of 2026-12-22): the worker commits an approved change to a protected file, with the merge identity. The jobs' App opened the pull request and holds no right to a workflow file, and gets none: a permission it held would reach every job. The merge identity's key is on no
+  job's side already, and GitHub ties the Workflows right to one App, which a person switches on there by hand. `setup github --merge-identity` asks for no more than it did.
+- **The lines are read off the trees.** A patch is the way there and nothing else: it is applied to an index in a scratch repository, and what a person reads is git's difference between the two blobs, rebuilt and compared. REJECTED: showing the patch, whose headers, line counts and paths a job writes and git reads loosely.
+- **The approval is taken first, then written.** One compare-and-set takes the request from every other answer and names what the person saw; the push follows, from any worker that looks. REJECTED: pushing first and recording then, which leaves a commit nobody is written down for.
+- **The commit is the same however often it is made**: its dates are the approval's, its parent the head that was seen. A push that got through and was not heard of is found on the branch by its id. REJECTED: a marker in the message, which anybody can write.
+- **By blob and mode at the merge, and never by commit.** A person saw contents. A commit the jobs could stand on would carry whatever they put beside it; and a file changed twice counts only where each step was approved, down to the base.
+- **A module of its own.** `protected-apply.mjs` holds the one push and knows nothing of merging; the scan of `no automatic merge` reads it as every other file, with no exemption.
+- **REJECTED**: the forge's contents API (a commit a file, and no way to hold the head); a pull request to the pull request (a second thing to approve and to merge); approving from a comment (nobody can show on the forge what was looked at); a council (`COUNCIL_NEVER`); asking the person for a token.
+- **Traces to**: `REQ-PROTECTED-CHANGE`, `INT-PROTECTED-CHANGE-STATE`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-TOKEN-SCOPED-PER-JOB`
+
 ## DES-WORK-RECORD
 
 - **Decision** (#1309, owner decisions of 2026-12-09 and 2026-12-12): an item's runs are kept in a record of its own in
@@ -28241,3 +28253,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1566, a council votes on a set) | **`DES-COUNCIL-COUNT-IS-CODE` AMENDED**, NEW dated bullet: a set is several small councils that settle as one, what was rejected and what is left. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: a set has no draft, and has a council. `DES-COUNCIL-SETTLES-IN-ONE-STEP` UNCHANGED, checked: one script, one text and one continuation. |
 | 2026-12-23 (#1568, an answer for the whole project) | **`DES-SETTLED-ANSWERS` AMENDED**: one list a project beside the one an item, written by the console alone, by the project's id, with why and what was rejected. |
 | 2026-12-23 (#1573, a person's test holds a merge) | **`DES-TASK-ENDS` AMENDED**, a dated bullet: why the tests are kept on the task and judged at the merge gate, and why what could not be kept never turns into a pass. |
+| 2026-12-23 (#1571, a change to a protected file) | **`DES-PROTECTED-CHANGE` NEW**: why the worker commits it with the merge identity, why the lines are read off the trees, and why the merge counts a blob and not a commit. |

@@ -60,6 +60,12 @@ export const REASONS_DOC = "docs/reasons.md";
 const imageRefusal = (what, so) => `Refused: the job image does not declare ${what}, so ${so}. Rebuild the image from a version that has this feature. Not run.`;
 const REBUILD = "Rebuild the job image from a release that declares the feature, or set the trigger's `run.image` to one that does.";
 
+/** Issue #1571: what to do next where an approval's common step is not it. */
+const APPROVAL_NEXT = Object.freeze({
+	"protected-change-refused": "Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.",
+	"approval-change-console": "Open the task in the console: Approve and apply stands under the lines.",
+});
+
 /**
  * Every top-level reason: `[token, sentence, next]`. Grouped as `docs/reasons.md` groups them. A sentence written as a
  * table read is derived; a string literal is written here for one of the three reasons in the header.
@@ -179,7 +185,7 @@ const ROWS = [
 	["model-roles-shadowed", TERMINAL_COMMENTS["model-roles-shadowed"], "Remove the conflicting subagent extension or staged package and run again."],
 	["job-image-model-roles-unsupported", "Refused: the job image does not declare modelRoles support. Rebuild it before running role-mapped jobs. Not run.", REBUILD],
 	["job-image-subscription-roles-unsupported", imageRefusal("subscription role children", "its runner would start this job's subagent as a separate pi process, which the subscription refuses, and the job would stop at the first child call"), REBUILD],
-	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
+	...Object.entries(APPROVAL_COMMENTS).map(([token, sentence]) => [token, sentence, APPROVAL_NEXT[token] ?? "Check the current approval, its saved session, and the trigger declaration; reload before replying again."]),
 	// Issue #917: the question reasons. The answer itself is a completed run that started nothing; the rest end a reply or a
 	// continuation before any spend.
 	["question-answered", QUESTION_COMMENTS["question-answered"], "Nothing to fix: open the run the question names to follow the new run of its flow. The job that carries a person's report of a To do ends this way too."],

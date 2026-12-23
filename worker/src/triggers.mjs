@@ -61,6 +61,7 @@ import { validateModelRef } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
+import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 // The project id rule, from its import-free module, so a bundle's `project` is held to the one rule projects.json is.
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { PROVIDER_STEERING_VARS } from "./provider-steering.mjs";
@@ -510,12 +511,16 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `followUp` (issue #1568), at 24 when `maxTries` allows a task more than the three rounds an older loader knows, which refuses the
  * number and with it the whole file. A file with 1 to 3 keeps its version.
+ *
+ * `gates` (issue #1571), at 24 when it names `protected-change`: to an older loader that is one more approval in words, so its runs
+ * would ask a person for a change nothing then applies. Any other list keeps its version.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
 	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
+	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
 });
 
 /** Whether an answer rule or the zeroTouch block declares a provider key (issue #1013), either of its two fields. */
