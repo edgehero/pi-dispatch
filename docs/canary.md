@@ -59,7 +59,8 @@ that removal, nothing removes it later: `docker ps -a --filter label=pi.dispatch
 
 The command takes a renewable deployment lease before checking that every shared and host queue has
 zero active jobs. Ordinary workers defer new starts while this lease is held, so the experiment cannot
-run alongside ordinary jobs or another canary. Losing the lease stops the current replay and prevents
+run alongside ordinary jobs or another canary. A job that only [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer
+runs nothing and does not count; an answer that comes meanwhile waits until the canary is done. Losing the lease stops the current replay and prevents
 the remaining ones from starting. It never pauses or resumes the operator's queues itself.
 
 The flow must be present in the retained base repository's `.pi/skills/`. An injected or overlay-only

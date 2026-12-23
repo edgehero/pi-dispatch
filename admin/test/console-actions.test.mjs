@@ -673,7 +673,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
     ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
-    ["question-keep", { plan: {} }, twice("It closes by itself once the time is over, or when its question is answered or withdrawn."), null, "Keep it a day longer", "pi keeps its place a day longer"],
+    ["question-keep", { plan: {} }, twice("It closes by itself once the time is over, or when its question is answered or withdrawn."), null, "Keep it longer", "pi keeps its place longer"],
     ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
@@ -8395,7 +8395,7 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   const { paths } = deployment();
   const id = "c".repeat(64);
   const DAY = 86_400_000;
-  const waits = (over = {}) => ({ generation: 2, state: "paused", live: true, since: T0, until: T0 + DAY, keep: true, ...over });
+  const waits = (over = {}) => ({ generation: 2, state: "paused", live: true, since: T0, until: T0 + DAY, most: T0 + 2 * DAY + 3_600_000, keep: true, ...over });
   let pause = waits();
   let failed = false;
   const told = [];
@@ -8414,17 +8414,24 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   assert.deepEqual(told, [], "nothing above reached a worker");
   const kept = await c.both("question-keep", body);
   assert.deepEqual([kept.preview.paid, kept.confirm.status, kept.preview.summary[0]], [false, 200, "Keep pi's place a day longer"]);
-  assert.match(kept.preview.summary[1], /^It then keeps it for 2d 0h from now, and 7 days at most in all$/);
+  assert.match(kept.preview.summary[1], /^It then keeps it for 2d 0h from now, and 48 hours at most in all$/);
+  pause = waits({ most: T0 + 1.5 * DAY });
+  const capped = await c.act("question-keep", body);
+  assert.deepEqual(capped.json().summary.slice(0, 2), ["Keep pi's place for 48 hours in all, the most there is", "It then keeps it for 1d 12h from now. An answer after that starts a new run"]);
+  // Pressed twice: the second Confirm is refused in words, and reaches no worker.
+  pause = waits({ keep: false, until: T0 + 1.5 * DAY, most: T0 + 1.5 * DAY });
+  const late = await c.confirm("question-keep", capped.json().ticket);
+  assert.match(late.text, /A sandbox waits 48 hours at most in all, counted from when it first waited, so this one cannot be kept longer\. An answer after that starts a new run\./);
   assert.match(kept.preview.summary.join(" "), /It starts nothing and spends nothing\./);
   pause = waits({ state: "lock", keep: false, lock: { name: "staging-stack", waiting: 2 } });
   assert.match((await c.act("question-keep", body)).json().error, /shared, which is never held longer/);
   const freed = await c.both("question-free", body);
   assert.deepEqual([freed.confirm.status, freed.preview.summary[1]], [200, "staging-stack is free for the next job"]);
-  assert.deepEqual(told, [[id, "keep"], [id, "free"]]);
+  assert.deepEqual(told, [[id, 2, "keep"], [id, 2, "free"]]);
   const row = lastWrite(c);
   assert.deepEqual([row.kind, row.target, row.outcome], ["question-free", id, "ok"]);
   pause = waits({ keep: false });
-  assert.match((await c.act("question-keep", body)).json().error, /7 days at most/);
+  assert.match((await c.act("question-keep", body)).json().error, /48 hours at most in all/);
   // It went on, or closed, between the preview and the Confirm; and a store that does not answer.
   pause = waits();
   for (const now of [waits({ state: "woken", live: false }), waits({ generation: 3 }), null]) {

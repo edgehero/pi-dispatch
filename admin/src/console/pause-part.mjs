@@ -4,7 +4,7 @@
  * (`question-pause-store.mjs`), in closed words and times, so every role reads the same line; Keep a day longer and Free it now are an
  * operator's. A question no worker says anything of has none: its run ended, as every run did before.
  */
-import { PAUSE_ASKS_MAX, SHARED_LOCK_WAIT_MS } from "@edgehero/pi-dispatch/question-pause";
+import { PAUSE_ASKS_MAX, PAUSE_TOTAL_MAX_MS, SHARED_LOCK_WAIT_MS } from "@edgehero/pi-dispatch/question-pause";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { ageText, plural } from "./panels/common.mjs";
@@ -72,6 +72,8 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
   const s = several ? "s" : "";
   const answer = you ? "Your answer" : "An answer";
   const place = `pi keeps its place for ${Number.isSafeInteger(pause.until) ? leftText(pause.until - now) : "a while"}`;
+  // Nothing moves its time any more. (One that holds something shared says its own.)
+  const last = pause.keep === true || pause.state === "lock" ? "" : ` That is ${PAUSE_TOTAL_MAX_MS / 3_600_000} hours in all, the longest a sandbox may wait. After that ${you ? "your" : "an"} answer starts a new run.`;
   const act = (action, label) => ui.actForm({ action, hidden: [["questionId", id], ["generation", pause.generation, "int"]], label, kind: ["sm"] });
   const both = acts && id !== null ? html`<span data-slot-here>${pause.keep === true ? act("question-keep", PAUSE_WORDS.keep) : null}${act("question-free", PAUSE_WORDS.free)}</span>` : null;
   if (working || (answered && pause.state === "waking")) {
@@ -83,10 +85,10 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
   if (answered && pause.state === "paused" && !held) return null;
   // It waits for no other job: nothing starts while the fleet is paused, and nothing goes on in a worker about to restart.
   const hold = pause.state === "paused" ? (answered && held ? "fleet" : null) : pause.state === "turn" ? pause.hold : null;
-  if (hold === "fleet" || hold === "restart") return line("In line", "parked", place, PAUSE_WORDS[hold], both);
-  if (pause.state === "paused") return line("Paused", "parked", place, `${PAUSE_WORDS.paused} It wakes when ${you ? "you send" : "it is answered"}.`, both);
-  if (pause.state === "turn") return line("Gave its turn", "parked", place, PAUSE_WORDS.turn, both);
-  if (pause.state === "asleep") return line("Asleep", "idle", place, PAUSE_WORDS.asleep, both);
+  if (hold === "fleet" || hold === "restart") return line("In line", "parked", place, `${PAUSE_WORDS[hold]}${last}`, both);
+  if (pause.state === "paused") return line("Paused", "parked", place, `${PAUSE_WORDS.paused} It wakes when ${you ? "you send" : "it is answered"}.${last}`, both);
+  if (pause.state === "turn") return line("Gave its turn", "parked", place, `${PAUSE_WORDS.turn}${last}`, both);
+  if (pause.state === "asleep") return line("Asleep", "idle", place, `${PAUSE_WORDS.asleep}${last}`, both);
   if (pause.state === "lock") {
     const { name = "something shared", waiting = 0 } = pause.lock ?? {};
     const queue = waiting > 0 ? `, and ${plural(waiting, "job")} ${waiting === 1 ? "waits" : "wait"} for it` : "";

@@ -2607,6 +2607,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const at = now();
 						if (wakesHeld()) return { wait: true, hold: "restart" };
 						// `pi-dispatch pause` stops what would start and spend, and this would: its answer waits in line, and the page says for what.
+						// A canary has the machine to itself, as at a pickup.
+						if ((await Promise.resolve().then(() => deps.canaryBusy?.()).catch(() => true)) === true) return { wait: true };
 						const fleet = await Promise.resolve().then(() => deps.questionPauses.fleetPaused(job.queueName ?? QUEUE)).catch(() => null);
 						if (fleet !== false) return { wait: true, ...(fleet === true ? { hold: "fleet" } : {}) };
 						if (triggersNewer() === true || pauseWindowsNewer() === true || pauseHolds(pauseHoldNow(judged, at), at)) return { wait: true };

@@ -83,6 +83,22 @@ test("issue #1567: a worker that is about to restart lets no answer go on, says 
 	await late.result;
 });
 
+test("issue #1567: while a canary has the machine an answer waits its turn, and where nobody can say whether one has", { skip }, async () => {
+	let busy = async () => false;
+	const w = await pickup({ deps: { canaryBusy: () => busy() } });
+	await w.waits();
+	busy = async () => true;
+	await w.answer();
+	await until("it stands in line", async () => (await w.view()).state === "turn");
+	busy = async () => { throw new Error("down"); };
+	await new Promise((resolve) => setTimeout(resolve, 5_500));
+	assert.deepEqual([(await w.record()).state, w.did], ["answered", ["start", "freeze"]]);
+	busy = async () => false;
+	await until("it goes on", () => w.end !== undefined);
+	w.end();
+	await w.result;
+});
+
 test("issue #1567: a limit that was lowered while it waited holds for its answer, as for any job that starts", { skip }, async () => {
 	let limits = [];
 	const inFlight = makeInFlight();

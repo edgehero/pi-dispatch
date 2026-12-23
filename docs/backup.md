@@ -71,6 +71,8 @@ run; its two bolded rules are the ones the commands keep for you, because gettin
    default), and resumes the queues it paused at the end, as `service restart --drain` does: once Valkey is started
    again, before the writers are.
    `--yes` stops the worker under them, as `pi-dispatch service stop` would.
+   A job that only [waits in its sandbox](questions.md#a-sandbox-that-waits) for an answer is no running job: the backup says how many
+   there are and waits for none. Stopping the worker closes them, and their questions stay open.
 3. **Stops the writers** in this order: the worker, the receiver (its service, or the compose receiver container of
    this folder), the console, and the sandbox gateway's unit. It stops each through `pi-dispatch service stop` (the
    gateway through its own systemd unit) and waits until it has stopped. Then it looks at the process list, so a

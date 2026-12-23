@@ -55,6 +55,12 @@ function restartWorld({ managed = true, jobs = [{ id: "gh-1", at: instant - 60_0
 	return { ops, scheduled, setJobs: (next) => { list = next; } };
 }
 
+test("issue #1567: a job that waits in a paused sandbox is among those a restart now interrupts, and not among those a drained one waits for", async () => {
+	const { ops } = restartWorld({ jobs: [{ id: "gh-1", at: instant - 60_000, paused: true }, { id: "gh-2", at: instant - 5_000, paused: false }] });
+	const listed = async (input) => (await ops.plan("worker-restart", input)).plan.jobs.map((job) => job.id);
+	assert.deepEqual([await listed({ mode: "now" }), await listed({ mode: "drained", deadlineMin: 10 })], [["gh-1", "gh-2"], ["gh-2"]]);
+});
+
 test("worker-restart: refused not-managed with no service manager; drained binds no jobs, now binds the ones it interrupts; applied first, scheduled once", async () => {
 	const unmanaged = restartWorld({ managed: false });
 	const refusal = await unmanaged.ops.plan("worker-restart", { mode: "now" });

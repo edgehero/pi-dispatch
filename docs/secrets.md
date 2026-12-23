@@ -508,7 +508,7 @@ A worker detects a producer that dropped `run.secretFiles` as `trigger-skew` whe
 
 A run with `run.pauseHours` waits in its sandbox while its question is open ([questions](questions.md#a-sandbox-that-waits)). Its forge
 token, its model credential and every secret it was given stay in that container, in memory, for as long as it waits. That is
-**up to 24 hours by itself, and up to 7 days** where a person presses Keep a day longer. The container is frozen, so nothing in it can use them. Whoever has root on that machine can read them,
+**up to 24 hours by itself, and up to 48 hours in all** where a person presses Keep a day longer, counted from the first moment the run waited. The container is frozen, so nothing in it can use them. Whoever has root on that machine can read them,
 as from any running job. A key you revoke meanwhile is not taken out of it. A sandbox put to sleep has no container: its files and its conversation stay in the job
 folder on that machine, owner only, and what a command printed may be in that conversation. The folder goes when the run ends. The
 worker keeps the values in its own memory, as for any job it runs, and gives them to the container the run goes on in. The forge token is

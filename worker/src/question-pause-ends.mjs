@@ -56,7 +56,7 @@ export function makeEndLostPause({ store, questions, runtime, recordRun, now = (
 			endedAt: new Date(now()).toISOString(),
 		});
 		await store.put(id, { generation, state: "closed", runId, why: "stopped" });
-		await store.unmark(queue, job.id);
+		await store.unmark(queue, job.id, startedAt);
 		log("question_pause_lost", { jobId: job.id });
 		return true;
 	};

@@ -27,6 +27,7 @@ test("each step of a sandbox that waits says how long pi keeps its place and wha
     ["task-pause-turn.operator", /^Gave its turn pi keeps its place for 23h 34m Another job has its turn, so that one goes first\. .* Keep a day longer Free it now$/, ["question-keep", "question-free"]],
     ["task-pause-fleet.operator", /^In line pi keeps its place for 23h 34m Every job is held: somebody paused pi-dispatch\. pi wakes when it is resumed\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
     ["task-pause-lock.operator", /^Holds a lock pi keeps its place for 12 minutes It holds staging-stack, and 2 jobs wait for it\. After 15 minutes the sandbox closes and the lock is free\. Your answer then starts a new run\. Free it now$/, ["question-free"]],
+    ["task-pause-most.operator", /^Paused pi keeps its place for 3h 12m .* That is 48 hours in all, the longest a sandbox may wait\. After that your answer starts a new run\. Free it now$/, ["question-free"]],
     ["task-pause-asleep.operator", /^Asleep pi keeps its place for 19h Another job needed the memory, .* same files and conversation\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
     ["task-pause-over.operator", /^Time is over Your questions stay open The sandbox is closed\. Your answer starts a new run on the same branch, with every earlier answer\.$/, []],
     ["task-pause-stopped.operator", /^Closed Your question stays open The sandbox is closed\. Its worker stopped or restarted, .* Your answer starts a new run/, []],

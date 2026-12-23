@@ -4130,7 +4130,7 @@ export async function startWorker(
 		now,
 		host: durableHost,
 		enqueueContinuation,
-		pauses: { standing: (...args) => pauseStore.standing(...args), unwoke: (...args) => pauseStore.unwoke(...args) },
+		pauses: { standing: (...args) => pauseStore.standing(...args) },
 		councilBack: (asked) => (councilBack === null ? { error: "council-unavailable" } : councilBack(asked)),
 		readItem: async (item) => {
 			const ready = await statusAuth(item);

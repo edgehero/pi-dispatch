@@ -3,7 +3,7 @@
  * a question). Two acts of the console's one table, a person's alone (`action-policy.mjs`), since each decides how long a machine
  * keeps a job's memory, files and keys, or a lock others wait for:
  *
- *   question-keep   Keep a day longer: the sandbox waits a day more, up to PAUSE_TOTAL_MAX_MS in all.
+ *   question-keep   Keep a day longer: the sandbox waits a day more, and never past PAUSE_TOTAL_MAX_MS after it first waited.
  *   question-free   Free it now: the sandbox closes and gives back everything it holds. Its question stays open, and an answer
  *                   starts a new run, as it does once the time is over.
  *
@@ -15,7 +15,7 @@ import { ageText } from "./panels/common.mjs";
 
 export const PAUSE_ACTION_NAMES = Object.freeze(["question-keep", "question-free"]);
 const ID_RE = /^[a-f0-9]{64}$/;
-const DAY = 86_400_000;
+const MOST = `${PAUSE_TOTAL_MAX_MS / 3_600_000} hours`;
 const UNREAD = "Whether its sandbox still waits could not be read, so nothing was changed. Try again in a moment.";
 const GONE = "No sandbox waits on this question any more, so there is nothing to change. Read the task again.";
 const refuse = (refusal, status = 409) => ({ refusal, status });
@@ -43,19 +43,26 @@ const act = (name, what, plan) => ({
   async apply(entry, ctx) {
     const at = await standing(entry.payload, ctx);
     if (at.refusal !== undefined) return at.state === "valkey" ? { unreachable: true } : { invalid: at.refusal };
-    return (await ctx.a.fleet.questionPause.command(at.id, what)) ? { ok: true } : { unreachable: true };
+    // Somebody else may have pressed between the preview and the Confirm.
+    const { refusal } = plan(at.pause, ctx.now());
+    if (refusal !== undefined) return { invalid: refusal };
+    return (await ctx.a.fleet.questionPause.command(at.id, at.generation, what)) ? { ok: true } : { unreachable: true };
   },
 });
 
 export const PAUSE_ACTIONS = [
-  act("question-keep", "keep", (pause, now) => (pause.keep !== true || !Number.isSafeInteger(pause.until)
-    ? { refusal: pause.state === "lock" ? "It holds something shared, which is never held longer for a question. Nothing was changed." : `A sandbox waits ${PAUSE_TOTAL_MAX_MS / DAY} days at most in all, so this one cannot be kept longer. Nothing was changed.` }
-    : { summary: ["Keep pi's place a day longer", `It then keeps it for ${ageText(pause.until + PAUSE_KEEP_MS - now)} from now, and ${PAUSE_TOTAL_MAX_MS / DAY} days at most in all`, "Its machine keeps the job's memory, files and keys until then, and nothing runs with them"] })),
+  act("question-keep", "keep", (pause, now) => {
+    if (pause.keep !== true || !Number.isSafeInteger(pause.until)) return { refusal: pause.state === "lock" ? "It holds something shared, which is never held longer for a question. Nothing was changed." : `A sandbox waits ${MOST} at most in all, counted from when it first waited, so this one cannot be kept longer. An answer after that starts a new run. Nothing was changed.` };
+    const most = pause.most ?? Infinity;
+    const until = Math.min(pause.until + PAUSE_KEEP_MS, most);
+    const left = ageText(until - now);
+    return { summary: [until < most ? "Keep pi's place a day longer" : `Keep pi's place for ${MOST} in all, the most there is`, until < most ? `It then keeps it for ${left} from now, and ${MOST} at most in all` : `It then keeps it for ${left} from now. An answer after that starts a new run`, "Its machine keeps the job's memory, files and keys until then, and nothing runs with them"] };
+  }),
   act("question-free", "free", (pause) => ({ summary: ["Close the sandbox that waits on this question", pause.lock ? `${pause.lock.name} is free for the next job` : "Its machine gets the memory back", "The question stays open. An answer starts a new run on the same branch, with every earlier answer"] })),
 ];
 
 const rule = (undo, confirmLabel, done) => ({ fields: ["questionId", "generation"], danger: false, undo: () => undo, inverse: () => null, confirmLabel: () => confirmLabel, done: () => done });
 export const PAUSE_WRITE_RULES = Object.freeze({
-  "question-keep": rule("It closes by itself once the time is over, or when its question is answered or withdrawn.", "Keep it a day longer", "pi keeps its place a day longer"),
+  "question-keep": rule("It closes by itself once the time is over, or when its question is answered or withdrawn.", "Keep it longer", "pi keeps its place longer"),
   "question-free": rule("The sandbox cannot be brought back. The question stays open for an answer.", "Free it now", "The sandbox closes now, and the question stays open"),
 });

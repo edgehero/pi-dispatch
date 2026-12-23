@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { queueKey } from "../src/bullmq-internals.mjs";
 import { makeEndLostPause } from "../src/question-pause-ends.mjs";
-import { wokenKey } from "../src/question-pause-store.mjs";
+import { goesOf, makeQuestionPauseStore, pauseKey, pausedRunKey, restingIn, wokenKey } from "../src/question-pause-store.mjs";
 import { questionContinuationJobId } from "../src/question-runtime.mjs";
 import { freezingProxy } from "./helpers/freezing-proxy.mjs";
 import { clientAt, pickup, skip, until, valkey, valkeyUrl } from "./helpers/pause-pickup.mjs";
@@ -257,4 +258,144 @@ test("issue #1567: while the fleet is paused an answer waits in line, and its pa
 	w.end();
 	await w.result;
 	assert.equal(await ending(w), "asker");
+});
+
+/** A run whose word that it read its answer waits until `land()`: its link to Valkey is away meanwhile. */
+async function lateWord() {
+	let land;
+	const link = new Promise((resolve) => (land = resolve));
+	const w = await pickup({ over: ({ pauses }) => {
+		const { woke } = pauses;
+		return { pauses: { woke: async (...args) => {
+			await link;
+			return (w.landed = await woke(...args));
+		} } };
+	} });
+	await w.waits();
+	await w.answer();
+	await until("it goes on", () => w.end !== undefined);
+	assert.equal(await w.others.pauses.standing(w.id, 1), "live");
+	return Object.assign(w, { land });
+}
+
+test("issue #1567: a run that says it read its answer after its question went back to a person writes nothing, so the next answer starts a run", { skip }, async () => {
+	for (const lands of ["before", "after"]) {
+		const w = await lateWord();
+		// Its worker lost Valkey, so its job counted as lost and another worker ended it.
+		await w.over();
+		assert.equal((await w.queued()).reopened, true);
+		assert.equal((await w.record()).state, "open");
+		const land = async () => {
+			w.land();
+			await until("it landed", () => w.landed !== undefined);
+			assert.equal(w.landed, "gone", lands);
+		};
+		if (lands === "before") await land();
+		// Its last word that it waits lasts a minute, and holds the next answer no longer than that.
+		await valkey.del(pauseKey(w.id));
+		assert.equal((await w.answer()).answered.record.state, "answered");
+		if (lands === "after") await land();
+		assert.equal(await valkey.get(wokenKey(w.id, 1)), null);
+		assert.equal((await w.queued()).continuation?.commentBody, "go left", lands);
+		w.end();
+		await w.result;
+		assert.notEqual((await w.view())?.state, "woken", "and its page does not say that it went on with it");
+	}
+});
+
+test("issue #1567: who finds a run lost just as it says that it read its answer leaves it the answer; from the step that takes it back a late word finds none of its own", { skip }, async () => {
+	const w = await lateWord();
+	const seen = await w.record();
+	w.land();
+	await until("it landed", () => w.landed !== undefined);
+	assert.deepEqual([w.landed, await w.others.runtime.reopenLost(seen)], [true, { woken: true }]);
+	await w.over();
+	w.ahead += 31 * 60_000;
+	await w.others.runtime.sweep();
+	assert.deepEqual([(await w.record()).state, await w.others.pauses.standing(w.id, 1), w.comments], ["claimed", "woken", []]);
+	w.end();
+	await w.result;
+	assert.equal(await ending(w), "asker");
+
+	const lost = await lateWord();
+	await lost.over();
+	const record = await lost.record();
+	const taken = { id: lost.id, generation: 1, runId: record.askedRunId, undo: record.answer.startedAt, continuation: questionContinuationJobId(record), keep: true };
+	assert.equal((await lost.others.store.wake(taken)).ok, true);
+	assert.equal(await lost.others.pauses.standing(lost.id, 1), "lost", "nobody has it between the two steps, and whoever looks takes the second");
+	lost.land();
+	await until("it landed", () => lost.landed !== undefined);
+	assert.equal(lost.landed, "gone");
+	assert.deepEqual([(await lost.queued()).reopened, (await lost.record()).state, await valkey.get(wokenKey(lost.id, 1))], [true, "open", null]);
+	lost.end();
+	await lost.result;
+});
+
+test("issue #1567: a late write replaces its own run's word and no other's: the page, a mark of a later attempt, and a press meant for an earlier wait", { skip }, async () => {
+	const store = makeQuestionPauseStore({ redis: valkey });
+	const id = randomBytes(32).toString("hex");
+	const queue = `q-${id.slice(0, 12)}`;
+	const at = async () => (({ generation, state, runId }) => `${generation} ${state} ${runId}`)(await store.read(id));
+	const put = (generation, state, runId) => store.put(id, { generation, state, runId });
+	try {
+		for (const [generation, state, runId, wrote, stands] of [
+			[1, "paused", "a", true, "1 paused a"], [1, "waking", "a", true, "1 waking a"], [1, "paused", "b", false, "1 waking a"],
+			[1, "woken", "a", true, "1 woken a"], [1, "closed", "a", false, "1 woken a"], [2, "paused", "b", true, "2 paused b"],
+			[1, "closed", "a", false, "2 paused b"], [2, "closed", "b", true, "2 closed b"], [1, "waking", "b", false, "2 closed b"], [1, "closed", "a", false, "2 closed b"],
+			// A question that is asked anew once its record is gone counts from one again.
+			[1, "paused", "c", true, "1 paused c"], [2, "paused", "c", true, "2 paused c"],
+		]) assert.deepEqual([await put(generation, state, runId), await at()], [wrote, stands], `${generation} ${state} ${runId}`);
+		assert.equal((await store.ofRun("a")), null, "and a run whose word it was no more is not said to wait on it");
+
+		assert.equal(await store.command(id, 1, "free"), true);
+		assert.equal(await store.takeCommand(id, 2), null);
+		assert.equal(await store.takeCommand(id, 1), "free");
+		assert.equal(await store.takeCommand(id, 1), null, "taken once");
+		await store.command(id, 2, "keep");
+		assert.equal(await store.takeCommand(id, 2), "keep");
+
+		await store.mark(queue, "job", { startedAt: "second" });
+		await store.unmark(queue, "job", "first");
+		assert.deepEqual(await store.marked(queue, "job"), { startedAt: "second" });
+		await store.unmark(queue, "job", "second");
+		assert.equal(await store.marked(queue, "job"), null);
+		await store.mark(queue, "job", { startedAt: null });
+		await store.unmark(queue, "job", null);
+		assert.equal(await store.marked(queue, "job"), null);
+
+		await valkey.set(wokenKey(id, 1), goesOf(queueKey(queue, "other")), "PX", 60_000);
+		assert.equal(await store.woke(id, 1, queue, "job"), "gone", "another job goes on with it");
+		assert.equal(await store.woke(id, 1, queue, "other"), true);
+		assert.equal(await store.woke(id, 1, queue, "other"), true, "asked again where the reply was lost");
+	} finally {
+		await valkey.del(pauseKey(id), wokenKey(id, 1), pausedRunKey(queue, "job"), `run:question:pause:ask:${id}`, ...["a", "b", "c"].map((run) => `run:question:pause:of:${run}`));
+	}
+});
+
+test("issue #1567: a backup's drain and the canary read which active jobs only wait, off the real queue", { skip }, async () => {
+	const { makeQueue } = await import("../src/queue.mjs");
+	const { parseConnection } = await import("../src/connection.mjs");
+	const { defaultLive } = await import("../src/backup.mjs");
+	const name = `p4-${randomBytes(4).toString("hex")}`;
+	const queue = makeQueue(parseConnection(valkeyUrl()), { name: `pi-jobs@${name}` });
+	const id = randomBytes(32).toString("hex");
+	const store = makeQuestionPauseStore({ redis: valkey });
+	try {
+		await queue.waitUntilReady();
+		for (const job of ["waits", "works"]) {
+			await valkey.hset(queue.toKey(job), "name", "local", "data", JSON.stringify({ kind: "local", flow: job }), "opts", "{}", "timestamp", "1");
+			await valkey.lpush(queue.toKey("active"), job);
+		}
+		await store.mark(queue.name, "waits", { question: { id } });
+		await store.put(id, { generation: 1, state: "paused", runId: "waits" });
+		assert.deepEqual([...await restingIn(queue, queue.name)], ["waits"]);
+		const rows = async () => (await defaultLive({ env: { VALKEY_URL: valkeyUrl(), PI_WORKER_NAME: name }, cwd: "/nowhere" }).runningJobs()).map((job) => [job.id, job.waits === true]).sort();
+		assert.deepEqual(await rows(), [["waits", true], ["works", false]]);
+		await store.put(id, { generation: 1, state: "waking", runId: "waits" });
+		assert.deepEqual(await rows(), [["waits", false], ["works", false]], "it goes on, so it is waited for");
+	} finally {
+		await valkey.del(pauseKey(id), pausedRunKey(queue.name, "waits"), "run:question:pause:of:waits");
+		await queue.obliterate({ force: true }).catch(() => {});
+		await queue.close();
+	}
 });

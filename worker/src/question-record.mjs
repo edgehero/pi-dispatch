@@ -58,7 +58,7 @@
 import { createHash } from "node:crypto";
 import { JOB_FIELD, queueKey } from "./bullmq-internals.mjs";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
-import { goesOf, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
+import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-store.mjs";
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
@@ -742,7 +742,7 @@ elseif op == 'wake' then
   -- The sandbox did not go on after all. Only the wake that wrote this instant is taken back, and the queued run has the answer again.
   -- One that said it read the answer keeps it; one that may have, for all this caller knows (p.others), does too.
   if went == '${WOKEN}' or (went and p.others == true) then return {'refused', 'question-started'} end
-  if went and p.keep ~= true then redis.call('DEL', KEYS[6]) end
+  if p.keep == true then redis.call('SET', KEYS[6], '${LOST}', 'PX', p.goesFor) elseif went then redis.call('DEL', KEYS[6]) end
   r.state = 'answered'; r.answer.continuation = p.continuation; r.answer.claimedAt = nil; r.answer.startedAt = nil
   redis.call('ZADD', KEYS[4], claimBy(r), r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
   save(KEYS[1], r, false); redis.call('PEXPIRE', KEYS[1], expiry + ttl)
@@ -810,6 +810,8 @@ elseif op == 'return' then
   if not besideStands() then return {'refused', 'question-moved'} end
   writeBeside()
  end
+ -- Issue #1567: what was said of the way this answer went ends with it, in the step that opens the question: the next answer has none yet.
+ redis.call('DEL', p.wokenKey)
  r.returned = {at = at, reason = reason, continuation = p.jobId}
  if council then r.returned.council = true end
  if r.options == 'todo' then r.returned.report = a.report; r.returned.by = a.by; r.returned.text = a.text; r.returned.reportedAt = a.at end
@@ -1237,7 +1239,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		if (!got.record) return { refused: "question-missing" };
 		if (clock() === null) return { refused: "clock-invalid" };
 		const taker = job && startsJob(got.record) ? takerKeys(got.record) : null;
-		const result = await run(op, id, got.record, { ...payload, ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null);
+		const result = await run(op, id, got.record, { ...payload, ...(op === "return" ? { wokenKey: wokenKey(id, got.record.generation) } : {}), ...(job ? { recovered: taker?.recovered ?? 0 } : {}) }, fence, beside ?? taker?.all ?? null);
 		const out = decode(result);
 		// A tick names the steps it changed, which its undo takes back and no other.
 		if (out.ok && op === "tick") return { ...out, changed: String(result[2] ?? "").split(",").filter((step) => step !== "").map(Number) };
@@ -1371,12 +1373,12 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * Issue #1567: the run `runId` asked this and waited paused in its sandbox, which now goes on with the answer: `{ ok, record }`,
 		 * answered to claimed as `claim` moves it, so of the two one takes the answer. `undo`, the instant this call wrote
 		 * (`record.answer.startedAt`), gives the answer back to `continuation`, the queued run it was bound to, where the sandbox did not go on:
-		 * by its own worker, by `others`, who may only while nothing says that it goes on, or by who ends a lost run, which leaves that word (`keep`)
-		 * until the question is open again. `goes`, `{ at, job }`, writes that word: the last step before anything runs, `job` the key of its queue job.
+		 * by its own worker, by `others`, who may only while nothing says that it goes on, or by who ends a lost run (`keep`), whose word is then
+		 * LOST in the same step, so that a late one of that run finds none of its own, until the question is open again (`giveBack`). `goes`, `{ at, job }`, writes that word: the last step before anything runs, `job` the key of its queue job.
 		 */
 		wake: async ({ id, generation, runId, undo = null, continuation = null, others = false, keep = false, goes = null } = {}) => {
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(runId ?? "") || (undo !== null && (!instant(undo) || !RUN_ID.test(continuation ?? ""))) || (goes !== null && (!instant(goes.at) || !word(goes.job, 400)))) return { refused: "job-invalid" };
-			return move("wake", id, { generation, jobId: runId, ...(undo !== null ? { undo, continuation, others, keep } : {}), ...(goes !== null ? { goesAt: goes.at, goes: goesOf(goes.job), goesFor: WOKEN_TTL_MS } : {}) }, null, { beside: [wokenKey(id, generation)] });
+			return move("wake", id, { generation, jobId: runId, ...(undo !== null ? { undo, continuation, others, keep, goesFor: WOKEN_TTL_MS } : {}), ...(goes !== null ? { goesAt: goes.at, goes: goesOf(goes.job), goesFor: WOKEN_TTL_MS } : {}) }, null, { beside: [wokenKey(id, generation)] });
 		},
 		/**
 		 * Issue #1470: the continuation `jobId` ended with no container started, for `reason` (a record reason's token): the

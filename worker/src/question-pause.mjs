@@ -119,6 +119,8 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 	};
 	const jobKey = queueKey(queue, jobId);
 	let waitedMs = 0;
+	// The first moment it waited: its last day is counted from here, over every wait and what it worked between them.
+	let firstAt = null;
 	let kept = 0;
 	let asks = 0;
 	// How long this run has kept something shared while it waited, over all its waits.
@@ -163,7 +165,8 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 		};
 		ended.then(ends, ends);
 		void aborted.then(poke);
-		const until = () => since + Math.min(hours * 60 * MINUTE + kept, PAUSE_TOTAL_MAX_MS) - waitedMs;
+		const most = (firstAt ??= since) + PAUSE_TOTAL_MAX_MS;
+		const until = () => Math.min(since + hours * 60 * MINUTE + kept - waitedMs, most);
 		/** Why the wait is over now, whatever else is under way, or null. */
 		const halted = () => {
 			if (going) return null;
@@ -203,7 +206,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 				return got;
 			};
 		};
-		const command = looks(() => store.takeCommand(record.id));
+		const command = looks(() => store.takeCommand(record.id, record.generation));
 		const recordNow = looks(async () => ({ is: await ask.read(record.id) }));
 		// One word at a time and in order, so that what is written last is what is true last.
 		let writing = Promise.resolve();
@@ -216,7 +219,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 		const say = async (state, more = {}) => {
 			if (record === null || (state !== "waking" && behind > 0)) return;
 			const shared = asleep === null ? holds.sharedKept() : null;
-			const view = { generation: record.generation, state: state === "paused" && shared !== null ? "lock" : state, runId, ...(host !== null ? { host } : {}), since, until: shared !== null ? Math.min(until(), lockUntil) : until(), keep: shared === null && kept + hours * 60 * MINUTE + PAUSE_KEEP_MS <= PAUSE_TOTAL_MAX_MS, ...(shared !== null ? { lock: shared } : {}), ...more };
+			const view = { generation: record.generation, state: state === "paused" && shared !== null ? "lock" : state, runId, ...(host !== null ? { host } : {}), since, until: shared !== null ? Math.min(until(), lockUntil) : until(), keep: shared === null && until() < most, most, ...(shared !== null ? { lock: shared } : {}), ...more };
 			const text = JSON.stringify(view);
 			if (state !== "waking" && written !== null && written.text === text && now() - written.at < PAUSE_REFRESH_MS) return;
 			written = { text, at: now() };
@@ -236,7 +239,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 			await holds.leave();
 			if (record !== null) {
 				await write({ generation: record.generation, state: "closed", runId, since, why });
-				await store.unmark(queue, jobId);
+				await store.unmark(queue, jobId, startedAt);
 			}
 			if (result.error !== undefined) throw result.error;
 			return { closed: result };
@@ -270,7 +273,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 				const told = await command();
 				if (told.why !== undefined) return close(told.why);
 				if (told.value === "free") return close("freed");
-				if (told.value === "keep" && !sharing) kept = Math.min(kept + PAUSE_KEEP_MS, PAUSE_TOTAL_MAX_MS);
+				if (told.value === "keep" && !sharing && until() < most) kept += PAUSE_KEEP_MS;
 				if (wish === "sleep" && asleep === null) {
 					if (sharing) return close("memory");
 					board.remove(jobId);
@@ -383,14 +386,17 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 		unread = {
 			wait: line.wait,
 			async confirm() {
-				await landed(() => store.woke(id, generation, queue, jobId));
+				let stood;
+				await landed(async () => (stood = await store.woke(id, generation, queue, jobId)) !== false);
+				// Its job was found over meanwhile, and its question went back to a person: what is written of that stays.
+				if (stood !== true) return log("question_answer_read_late", { jobId });
 				await store.put(id, { generation, state: "woken", runId, since, moved: told.moved });
 			},
 			async after(gone, why) {
 				await after(gone);
 				await holds.leave();
 				await store.put(id, { generation, state: "closed", runId, since, why });
-				await store.unmark(queue, jobId);
+				await store.unmark(queue, jobId, startedAt);
 			},
 		};
 		if (heard.has(line.wait)) answered(line.wait);

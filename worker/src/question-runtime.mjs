@@ -599,15 +599,17 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 		if (askerHas(record)) {
 			const back = await store.wake({ id, generation, runId: record.askedRunId, undo: record.answer.startedAt, continuation: queued, keep: true });
 			if (back.error) return { error: back.error };
+			// It said that it read it after all, or somebody else moved the question on since it was read: looked at again.
+			if (back.refused) return back.refused === "question-started" ? { woken: true } : { busy: true };
 		}
 		const given = await putBack({ id, jobId: queued, reason: "worker-abort" });
 		if (given.error) return { error: given.error };
+		// A council's answer whose council could not go back with it: asked again.
+		if (["question-council", "question-moved"].includes(given.why)) return { busy: true };
 		if (given.ok) {
 			log("question_answer_lost", { id });
 			if (given.say !== null) await Promise.resolve(comment(itemJob(given.record), given.record.returned?.council === true ? given.say : QUESTION_LOST_COMMENT)).catch(() => {});
 		}
-		// The word that it went on holds the queued run off until the question is open, and goes last.
-		await pauses.unwoke(id, generation);
 		return { reopened: true };
 	};
 

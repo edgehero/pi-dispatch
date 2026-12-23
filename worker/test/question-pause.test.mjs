@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makePauseBoard, makePauseDiskWatch, runWithPauses } from "../src/question-pause.mjs";
-import { makeQuestionPauseStore, PAUSE_ASKS_MAX, PAUSE_KEEP_MS, PAUSE_LIVE_STATES, PAUSE_TOTAL_MAX_MS, PAUSE_WHYS, pauseKey, pauseOfRunKey, pauseViewOf, SHARED_LOCK_WAIT_MS, wokenKey } from "../src/question-pause-store.mjs";
+import { goesOf, makeQuestionPauseStore, PAUSE_ASKS_MAX, PAUSE_KEEP_MS, PAUSE_LIVE_STATES, PAUSE_TOTAL_MAX_MS, PAUSE_WHYS, pauseKey, pauseOfRunKey, pauseViewOf, SHARED_LOCK_WAIT_MS, wokenKey } from "../src/question-pause-store.mjs";
 
 /**
  * Issue #1567 (DES-QUESTION-PAUSE): one job's waits, on an injected clock, with every step it asks of the container, the money, the
@@ -23,10 +23,16 @@ function fakeRedis() {
 		del: async (...keys) => keys.filter((key) => kept.delete(key)).length,
 		exists: async (key) => (kept.has(key) ? 1 : 0),
 		hget: async (key, field) => kept.get(key)?.[field] ?? null,
-		multi() {
-			const steps = [];
-			const chain = { set: (key, value) => (steps.push(() => kept.set(key, value)), chain), del: (key) => (steps.push(() => kept.delete(key)), chain), exec: async () => steps.map((run) => [null, run()]) };
-			return chain;
+		// The store's own steps, with nobody else beside them: whom a write may replace is held on a real Valkey (question-pause-wakes.test.mjs).
+		async eval(script, count, ...rest) {
+			const [keys, args] = [rest.slice(0, count), rest.slice(count)];
+			const step = /^-- pause:(\w+)/.exec(script)[1];
+			const word = kept.get(keys[0]);
+			if (step === "put") return kept.set(keys[0], args[0]).set(keys[1], args[6]), 1;
+			if (step === "unmark") return Number(kept.delete(keys[0]));
+			if (word !== args[0] && word !== args[1]) return step === "take" ? null : 0;
+			if (step === "take") return kept.delete(keys[0]), word;
+			return kept.set(keys[0], args[1]).delete(keys[1]), 1;
 		},
 	};
 }
@@ -41,7 +47,7 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 	const board = makePauseBoard();
 	w.answer = (text = "go left") => (w.record = { ...w.record, state: "answered", answer: { text } });
 	w.view = () => pauseViewOf(redis.kept.get(pauseKey(ID)) ?? "null");
-	w.ask = (what) => redis.kept.set(`run:question:pause:ask:${ID}`, what);
+	w.ask = (what, generation = w.record.generation) => redis.kept.set(`run:question:pause:ask:${ID}`, `${what}:${generation}`);
 	let started = 0;
 	const start = ({ pausing, waking, used }) => {
 		started += 1;
@@ -87,7 +93,7 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 		may: async () => step("may", w.may),
 		reserve: async () => step("reserve", w.budget),
 		unreserve: async ({ ran = false } = {}) => step(ran ? "unreserve:spent" : "unreserve"),
-		claim: async () => step("claim", w.claims ? { goes: async () => step("goes", w.goes ?? true), undo: async () => step("undo", true) } : null),
+		claim: async () => step("claim", w.claims ? { goes: async (job) => ((w.goes ?? true) === true && redis.kept.set(wokenKey(ID, w.record.generation), goesOf(job)), step("goes", w.goes ?? true)), undo: async () => (redis.kept.delete(wokenKey(ID, w.record.generation)), step("undo", true)) } : null),
 		tell: async (record, { waitedMs }) => ({ text: record.answer.text, settled: null, moved: 4, waitedMs }),
 	};
 	const holds = {
@@ -252,17 +258,91 @@ test("issue #1567: something shared is held for fifteen minutes over all the wai
 	assert.ok(w.at - from >= SHARED_LOCK_WAIT_MS && w.at - from <= SHARED_LOCK_WAIT_MS + 5_000, String((w.at - from) / 60_000));
 });
 
-test("issue #1567: with the time over the sandbox is closed on its question, and Keep a day longer moves that, up to seven days in all", async () => {
+/** A run whose clock runs `faster` than its looks, and that asks once more each time it went on. */
+function longRun({ hours, plan, faster = 60, over = {} }) {
+	const w = world({ hours, plan, over: { sleep: async (ms) => void (w.at += ms * faster), ...over } });
+	w.from = w.at;
+	w.hour = () => (w.at - w.from) / HOUR;
+	w.afterThaw = (_resolve, pausing, box) => {
+		w.record = { ...w.record, generation: w.record.generation + 1, state: "open" };
+		pausing.onWaiting({ wait: (w.wait = String(w.record.generation).repeat(32).slice(0, 32)), facts: FACTS }, box);
+	};
+	return w;
+}
+const closedAt = (w, hour) => {
+	assert.equal(w.view().why, "time");
+	assert.ok(w.hour() >= hour && w.hour() <= hour + 0.1, `closed after ${w.hour()} hours, not ${hour}`);
+};
+
+test("issue #1567: with the time over the sandbox is closed on its question, and Keep a day longer adds a day, up to 48 hours after the run first waited", async () => {
+	assert.equal(PAUSE_TOTAL_MAX_MS, 48 * HOUR);
 	const plain = world({ hours: 1 });
 	const from = plain.at;
 	assert.equal((await plain.run()).pauseClosed, true);
 	assert.deepEqual([plain.at - from, plain.view().why], [HOUR, "time"]);
-	const kept = world({ hours: 1, plan: (at) => at.looks === 2 && at.ask("keep") });
-	await kept.run();
-	assert.equal(kept.at - from, HOUR + PAUSE_KEEP_MS);
-	const greedy = world({ hours: 24, plan: (at) => at.ask("keep"), over: { sleep: async (ms) => void (greedy.at += ms * 600) } });
-	await greedy.run();
-	assert.ok(greedy.at - from >= PAUSE_TOTAL_MAX_MS && greedy.at - from < PAUSE_TOTAL_MAX_MS + 600_000, String(greedy.at - from));
+
+	// 24 hours of its own and a day more, and a second press then does nothing.
+	const seen = [];
+	const full = longRun({ hours: 24, plan: (at) => {
+		if (at.looks === 2 || at.looks === 6) at.ask("keep");
+		if ([1, 4, 8].includes(at.looks)) seen.push([at.view()?.keep ?? null, at.view() === null ? null : (at.view().until - at.from) / HOUR]);
+	} });
+	await full.run();
+	assert.deepEqual(seen, [[null, null], [false, 48], [false, 48]], "its button is gone once there is nothing to add");
+	assert.equal(full.view().most, null, "over, so nothing is left of it");
+	closedAt(full, 48);
+
+	// One hour of its own: a day more, and the second press adds what is left of the 48.
+	const twice = longRun({ hours: 1, plan: (at) => {
+		if (at.looks === 2 || at.looks === 6) at.ask("keep");
+		if (at.looks === 5) seen.push([at.view().keep, (at.view().until - at.from) / HOUR, (at.view().most - at.from) / HOUR]);
+	} });
+	await twice.run();
+	assert.deepEqual(seen.at(-1), [true, 25, 48]);
+	closedAt(twice, 48);
+});
+
+test("issue #1567: the 48 hours are counted from the first moment the run waited: a question back begins none anew, and neither do the hours it worked between", async () => {
+	const w = longRun({ hours: 24, plan: (at) => {
+		if (at.looks === 2) at.ask("keep");
+		if (at.hour() >= 47 && at.record.generation === 1 && at.record.state === "open") at.answer("?");
+		if (at.record.generation === 2) (at.second ??= [])[at.second.length] = at.view();
+	} });
+	await w.run();
+	assert.equal(count(w, "thaw:?"), 1);
+	const second = w.second.filter((view) => view?.generation === 2);
+	assert.deepEqual([...new Set(second.map((view) => view.keep))], [false], "nothing is left to add for the question that came back");
+	assert.ok((second[0].until - w.from) / HOUR <= 48);
+	closedAt(w, 48);
+
+	// It worked for two days on the first answer: the next question is written down, and waits for nobody.
+	const long = longRun({ hours: 24, plan: (at) => at.record.generation === 1 && at.answer("?") });
+	const again = long.afterThaw;
+	long.afterThaw = (...args) => {
+		long.at += 48 * HOUR;
+		again(...args);
+	};
+	await long.run();
+	assert.deepEqual([long.view().generation, long.view().why, count(long, "freeze")], [2, "time", 2]);
+	assert.ok(long.hour() < 48.1);
+});
+
+test("issue #1567: a sandbox that sleeps is closed at the 48 hours as well, and one whose answer stands in line then goes on no more", async () => {
+	const slept = longRun({ hours: 24, plan: (at) => {
+		if (at.looks === 2) at.ask("keep");
+		if (at.hour() >= 40) at.board.wanted({ memMiB: 512 });
+	} });
+	await slept.run();
+	assert.deepEqual([count(slept, "sleep"), count(slept, "leave"), slept.board.size], [1, 1, 0]);
+	closedAt(slept, 48);
+	const inLine = longRun({ hours: 24, plan: (at) => {
+		if (at.looks === 2) at.ask("keep");
+		if (at.looks === 4) at.answer();
+	} });
+	inLine.busy = "lock";
+	await inLine.run();
+	assert.deepEqual([count(inLine, "thaw:go left"), count(inLine, "kill")], [0, 1]);
+	closedAt(inLine, 48);
 });
 
 test("issue #1567: something shared is held for fifteen minutes and no longer, whatever is pressed, and its page says who waits", async () => {
@@ -384,6 +464,21 @@ test("issue #1567: a question back to pi wakes the same run, which waits again w
 	assert.deepEqual([count(w, "begin"), result.pauseClosed, w.view().why], [6, true, "asks"]);
 });
 
+test("issue #1567: a press that comes as pi goes on is not for what pi asks next", async () => {
+	for (const what of ["free", "keep"]) {
+		const w = world({ hours: 1, plan: (at) => at.record.generation === 1 && at.answer("?") });
+		w.afterThaw = (_resolve, pausing, box) => {
+			w.ask(what, 1);
+			w.record = { ...w.record, generation: 2, state: "open" };
+			pausing.onWaiting({ wait: (w.wait = "2".repeat(32)), facts: FACTS }, box);
+		};
+		const from = w.at;
+		await w.run();
+		assert.equal(w.view().why, "time", what);
+		assert.ok(w.at - from >= HOUR && w.at - from <= HOUR + 5_000, String((w.at - from) / HOUR));
+	}
+});
+
 test("issue #1567: the disk is looked at only while something waits, and closes all below the mark", async () => {
 	const closed = [];
 	const board = makePauseBoard();
@@ -404,12 +499,13 @@ test("issue #1567: the disk is looked at only while something waits, and closes 
 
 test("issue #1567: the store never throws, and a queued run that cannot read whether the sandbox waits is told so", async () => {
 	const down = makeQuestionPauseStore({ redis: new Proxy({}, { get: () => async () => { throw new Error("down"); } }) });
-	assert.deepEqual([await down.put(ID, { state: "paused" }), await down.read(ID), await down.command(ID, "free"), await down.takeCommand(ID), await down.standing(ID, 1)], [false, null, false, null, "unread"]);
+	assert.deepEqual([await down.put(ID, { state: "paused" }), await down.read(ID), await down.command(ID, 1, "free"), await down.takeCommand(ID, 1), await down.standing(ID, 1)], [false, null, false, null, "unread"]);
 	await assert.rejects(down.marked("q", "job"), /down/, "a crash's reader has to know the difference");
 	const redis = fakeRedis();
 	const store = makeQuestionPauseStore({ redis });
-	assert.equal(await store.command(ID, "burn"), false);
-	assert.equal(await store.command("nope", "free"), false);
+	assert.equal(await store.command(ID, 1, "burn"), false);
+	assert.equal(await store.command("nope", 1, "free"), false);
+	assert.equal(await store.command(ID, undefined, "free"), false, "a press that does not say which wait it is for is for none");
 	assert.equal(redis.kept.size, 0);
 	redis.kept.set(wokenKey(ID, 1), "1");
 	assert.equal(await store.standing(ID, 1), "woken");

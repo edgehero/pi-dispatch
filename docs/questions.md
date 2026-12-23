@@ -60,7 +60,8 @@ and its keys**, for as long as it waits ([secrets.md](secrets.md#a-sandbox-that-
 | Time is over | The sandbox is closed, and the line says why. The question stays open | Answer: it starts a new run |
 | Working | It took the answer and goes on | Nothing |
 
-**Keep a day longer** adds 24 hours, up to 7 days in all. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
+**Keep a day longer** adds 24 hours. A sandbox closes 48 hours after its run first waited, whatever is pressed: over all its questions and what it worked
+between them, and asleep too. Once nothing can be added the button is gone and the line says so. An answer after that starts a new run. **Free it now** closes the sandbox and gives back its lock and its memory; the question stays open. Both are free, an
 operator's, and never an agent's.
 
 **When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
@@ -83,8 +84,9 @@ share of it, the one that has waited longest is put to sleep, for a share one of
 every waiting sandbox on that machine is closed.
 
 **A worker that stops, restarts, is upgraded or crashes closes every sandbox that waits on it**, and never waits for one: nor does
-`pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. So does a reboot.
-The questions stay open.
+`pi-dispatch service restart --drain`, which waits for a run that went on and says how many it closes. `backup --drain` and
+`restore --drain` do the same. So does a reboot. The questions stay open. `pi-dispatch status` counts such a sandbox as an active job
+and says how many there are: `pausedSandboxes`.
 
 **It ends the run at its question, as without the field**, and the line says so, where the job image is older than this feature, on the
 `openshell` venue, on Podman with cgroup v1, on a worker with no host memory budget, for a [To do](#a-to-do), and where the agent asked beside another

@@ -2253,12 +2253,11 @@ async function doRestart(ctx, values) {
 		else ctx.out(`${held.length > 0 ? `paused ${and(held)}; ` : ""}${keptWords()}: no new jobs will start; waiting for the active jobs on ${and(names)} to finish\n`);
 		const deadline = ctx.now() + timeoutS * 1000;
 		// Every queue's active count, summed: a job running from either one is a job the restart would abort.
-		// Issue #1567: but one that only waits in a paused sandbox, for hours or days: the restart closes it, and its question stays open.
-		const { makeQuestionPauseStore } = await import("./question-pause-store.mjs");
-		const restingOn = async (q, name) => (typeof q.getRanges === "function" ? makeQuestionPauseStore({ redis: await q.client }).resting(name, await q.getRanges(["active"], 0, -1)) : 0);
+		// Issue #1567: but one that only waits in a paused sandbox, for hours: the restart closes it, and its question stays open.
+		const { restingIn } = await import("./question-pause-store.mjs");
 		const activeNow = async () => {
 			const all = await Promise.all(queues.map((q) => q.getJobCounts("active").then((c) => Number(c?.active ?? 0))));
-			const waits = await Promise.all(queues.map((q, i) => (all[i] > 0 ? restingOn(q, names[i]) : 0)));
+			const waits = await Promise.all(queues.map((q, i) => (all[i] > 0 ? restingIn(q, names[i]).then((ids) => ids.size) : 0)));
 			const per = all.map((n, i) => Math.max(0, n - waits[i]));
 			return { active: per.reduce((a, b) => a + b, 0), resting: waits.reduce((a, b) => a + b, 0), shown: names.length > 1 ? ` (${names.map((n, i) => `${n} ${per[i]}`).join(", ")})` : "" };
 		};

@@ -204,14 +204,14 @@ function asking({ record = RECORD, over = {}, published = { question: { id: RECO
 const facts = { turns: 3, tokens: { total: 10 }, usage: null };
 
 test("issue #1567: how long a run may wait in all is one number: nothing else that waits, keeps or says so has one of its own", () => {
-	assert.equal(PAUSE_TOTAL_MAX_MS, 7 * 24 * 3_600_000);
+	assert.equal(PAUSE_TOTAL_MAX_MS, 48 * 3_600_000);
 	const root = new URL("../../", import.meta.url);
 	const seen = [];
 	for (const dir of ["worker/src/", "admin/src/console/"]) for (const name of readdirSync(new URL(dir, root)).filter((file) => /pause/.test(file) && !/pause-windows?/.test(file) && file.endsWith(".mjs"))) {
 		const code = readFileSync(new URL(dir + name, root), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
-		seen.push(...[...code.matchAll(/\b7 \*[^;\n]*|\b(?:7|seven) days\b|604_?800_?000/g)].map(([found]) => `${name}: ${found}`));
+		seen.push(...[...code.matchAll(/\b(?:7|48|2 \* 24) \*[^;\n]*|\b(?:7|2|two|seven) days\b|\b48 hours\b|604_?800_?000|172_?800_?000/g)].map(([found]) => `${name}: ${found}`));
 	}
-	assert.deepEqual(seen, ["question-pause-store.mjs: 7 * 24 * 60 * MINUTE"]);
+	assert.deepEqual(seen, ["question-pause-store.mjs: 48 * 60 * MINUTE"]);
 });
 
 test("issue #1567: a wait begins with the question published and everything the run used settled, over both containers of a run that slept", async () => {

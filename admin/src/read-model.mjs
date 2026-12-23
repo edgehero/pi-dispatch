@@ -6744,7 +6744,7 @@ export function createFleetReader(
     questionPause: {
       read: (id) => pauseRead((store) => store.read(id)),
       ofRun: (runId) => pauseRead((store) => store.ofRun(runId)),
-      command: (id, what) => makeQuestionPauseStore({ redis }).command(id, what),
+      command: (id, generation, what) => makeQuestionPauseStore({ redis }).command(id, generation, what),
     },
     // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's
     // lines set over them, `{ set }` (false where others stand by now) or `{ error }`.

@@ -592,7 +592,7 @@ test("issue #1166: the sweep never queues a continuation or reads a forge for a 
 test("issue #1567: a run that waits in resume mode asks as in fresh mode, so a reply without a conversation finds it, and its queued run stays away while the sandbox may take the answer", { skip }, async () => {
 	let standing = "live";
 	const asked = [];
-	const w = await world({ pauses: { standing: async (...args) => (asked.push(args), standing), unwoke: async () => (standing = null) } });
+	const w = await world({ pauses: { standing: async (...args) => (asked.push(args), standing) } });
 	const free = { ask: { key: "way", cue: "decision", options: "free-text", question: "Which way?" }, withdraw: [] };
 	const opened = await w.runtime.afterRun({ job: asker(w.repo, { resume: true }), runId: "run-1", startedAt: AT - 1, handoff: free, parked: true, verified: true, waits: true });
 	const { record } = await w.store.read(opened.question.id);

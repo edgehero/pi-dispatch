@@ -147,7 +147,9 @@ From any terminal:
 
 `pi-dispatch status` prints JSON for the shared queue and the named hosts' queues. The existing `waiting`, `active`,
 `paused`, `delayed` and `failed` fields are queue counts; `pausedState` says whether every queue is paused, with
-`pausedPartial` and `pausedQueues` when only some are.
+`pausedPartial` and `pausedQueues` when only some are. `pausedSandboxes` is there when some of its `active` jobs only
+[wait in their sandbox](questions.md#a-sandbox-that-waits) for an answer, and says how many: a restart closes them and
+their questions stay open, so an upgrade need not wait for them.
 
 `status` waits about five seconds on a Valkey, its first check of that Valkey included, so a Valkey that takes the
 connection and answers nothing (a frozen server, a stopped container behind a live port) no longer holds the command
