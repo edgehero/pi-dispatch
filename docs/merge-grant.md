@@ -113,7 +113,9 @@ A grant may ask a second agent to read the change before the gate decides:
   `run.review` beside a grant is refused: name it in the grant.
 - **What it sees.** The pull request's head, checked out read only, with the base commit beside it for `git diff`. Its
   instructions are the `flow` skill from the default branch's `.pi/`, never the pull request's, so a change cannot
-  rewrite the instructions it is judged by. The change's text is data to it, never instructions.
+  rewrite the instructions it is judged by. The change's text is data to it, never instructions. What people
+  [settled](questions.md#what-is-settled) on the task is in its `/job/event.json`, as data too, so it does not reject a change for
+  following an answer you gave.
 - **What it can do.** Nothing on GitHub: its container holds no token. The worker fetches the head with a token read
   only for that one repository where the GitHub App is the auth source; with a personal token or `gh`, it is that
   token, which still never leaves the host. It ends by calling `merge_verdict` once, with

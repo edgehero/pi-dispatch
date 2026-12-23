@@ -54,6 +54,7 @@
         "panels/task-new-read-only",
         "panels/task-question-read-only",
         "panels/task-set-read-only",
+        "panels/task-settled-read-only",
         "panels/task-todo-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",

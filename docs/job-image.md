@@ -410,7 +410,10 @@ worker judges the files once it has kept them. A [To do](questions.md#a-to-do) (
 offers cue `action` with options `todo` on `await_human_input` only when its worker also writes `PI_REQUEST_TODO` (`1`,
 refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. A [set of questions](questions.md#a-set-of-questions)
 (issue #1566) needs none either: the runner offers `questions` on `await_human_input` only when its worker also writes
-`PI_REQUEST_QUESTIONS` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
+`PI_REQUEST_QUESTIONS` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. What a person
+[settled](questions.md#what-is-settled) (issue #1568) needs none either: the runner refuses a question on it, and offers `changed`,
+only when its worker also writes `PI_REQUEST_SETTLED` (`1`, refused without `PI_REQUEST_FIELDS`). It reads the list from `settled` in
+`/job/event.json`; an older runner ignores both.
 
 ## Model pool checks
 

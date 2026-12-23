@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { scrubAnswerText } from "./console-answer.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -80,6 +80,8 @@ function scrubQuestions(questions, { clean, details }) {
 				}
 			: {}),
 		...(q.suggested !== undefined ? { suggested: q.suggested } : {}),
+		// Issue #1568: what changed since its settled answer, one line; one the scrub leaves empty says nothing, so it goes.
+		...(q.changed !== undefined && line(q.changed, REQUEST_CHANGED_MAX) !== "" ? { changed: line(q.changed, REQUEST_CHANGED_MAX) } : {}),
 	}));
 }
 
@@ -124,6 +126,11 @@ export function scrubRequest(request, { redact = (text) => text, forge = null, k
 	if (kind !== "approval" && typeof request.summary === "string") {
 		const summary = clean(request.summary, REQUEST_SUMMARY_MAX);
 		if (summary.trim() !== "") out.summary = summary;
+	}
+	// Issue #1568: what changed since a settled answer, one line, on a question that asks again.
+	if (kind !== "approval" && typeof request.changed === "string") {
+		const said = clean(request.changed, REQUEST_CHANGED_MAX).replace(/\s+/g, " ").trim();
+		if (said !== "") out.changed = said;
 	}
 	// Issue #1470: a To do's texts as every text, one the scrub leaves empty left out, since the record keeps no empty step; its
 	// day, its cost and what pi wants back are closed shapes the contract judged.

@@ -54,6 +54,7 @@ import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { STARTERS_DRAW, STARTERS_ROOT, startersWorld } from "./starters-goldens.mjs";
 import { createMergeGrantModeActions } from "../../src/merge-grant-mode.mjs";
 import { QUESTION_SET_DRAW } from "./question-set-goldens.mjs";
+import { SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1884,6 +1885,12 @@ const DRAW = {
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
   "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
+  // Issue #1568: what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
+  ...SETTLED_DRAW,
+  "task-settled-preview.operator": async () => {
+    const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
+    return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+  },
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.
   "dispatcher-resume-preview.operator": async () => {

@@ -2078,6 +2078,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-23 (#1568), clause (l), what is settled on a task and what changed since.** The questions, the answers and pi's line
+  about what changed are an OPERATOR'S, escaped wherever drawn, on the task's page and beside a request alone. A viewer reads how many
+  answers stand. An agent's copy of a page, `/api/state`, `dispatch_work`, the fleet chat's load of an operator's page, an audit row and a
+  log line hold none of it (`admin/test/console-settled.test.mjs`).
 - **AMENDED 2026-12-22 (#1566), clause (l), a set of questions.** Its names, questions, texts, details, images, choices and which one pi
   suggests, and every answer given, are an OPERATOR'S, scrubbed and escaped wherever drawn, on `/api/run`'s `set` and in
   `pi-dispatch chat` beside the pages. A viewer and an agent's token read how many questions it holds and nothing of them; the fleet
@@ -3098,6 +3102,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1568), what is settled on a task** (`REQ-SETTLED-ANSWERS`, the WorkQuestions card). The task's page shall list, in
+  every lane, under what it needs or does now, each question a person answered with when and what they answered, the newest first and those
+  of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
+  where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
+  words. Submit of a set shall say that its answers stay settled (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -5902,6 +5911,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
+  (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
+  inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
+  may ask for it (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-22 (#1566), a set of questions is answered once.** `parked-answer` and `question-answer` take `answers`, a list of
   `{ key, choice }`, `{ key, words }` or `{ key, ask }`, at most one a question, alone: beside a text, a choice, a decision or a draft it is
   refused (`SET_ALONE`), and so is an answer to a question the record does not hold now, one question answered twice and one with no answer
@@ -10637,6 +10650,11 @@ all in this one call and to keep nothing for later. An older worker never writes
 was. A set is one park, one reply and one next run: the marker, the label, the caps and the resume are UNCHANGED, checked. The
 fixed comment of a run that asked more than one question also says how one reply answers them all (`QUESTION_SET_COMMENT`).
 
+**Extension (#1568, AMENDED 2026-12-23):** a run does not ask what a person settled on its item (`REQ-SETTLED-ANSWERS`). Where its worker
+also writes `PI_REQUEST_SETTLED`, `await_human_input` refuses such a question before anything parks, and takes `changed`
+(`INT-REQUEST-FIELDS-CONTRACT`), with which it is asked. An older worker never writes the flag, so its runner offers the tool as it was.
+Everything that follows a park is UNCHANGED, checked.
+
 - **Statement**: A forge trigger may set `run.awaitInput: true` beside `run.resume: true`. Its jobs are then offered
   one tool, `await_human_input`, with which the agent, after posting a question on the issue or pull request itself,
   ends the run to wait for a person's answer. Such a run shall end as a **completed** run with the reason
@@ -10959,6 +10977,45 @@ fixed comment of a run that asked more than one question also says how one reply
   (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
+
+## REQ-SETTLED-ANSWERS
+
+What a person answered on a task stays settled for its later runs and reviews (issue #1568, 2026-12-23).
+
+- **Statement**: The worker shall keep what people answered to the questions of an issue's or a pull request's runs
+  (`INT-WORK-RECORD`, "What is settled"), hand it to every later run and merge review of that item, and a run shall not put a settled
+  question to a person again unless it says what changed.
+- **What settles a question**: a named choice, an approve or a decline, or words, from the console, the terminal, the pi panel or the
+  forge; in a set each question by itself, where the answer was held to its questions, and a comment that answers a set as one answer to
+  all of them. The newest answer to a question is the one that stands. **Never**: a question asked back (the set's own mark, or a reply in
+  words that ends in a question mark); a To do or its report; an approval gate's decision, which is about one action of one run; and an
+  approve or a decline on a pull request, which is about the change as it stood: the next push may bring what its owner has to see.
+- **When**: as the run that takes the answer is prepared, so that this run finds it settled too. An answer whose run never came to
+  that settles nothing, and its question asks again as before. A pull request joined to its issue shares the issue's, and brings what it had.
+- **What a run gets**: the list in `/job/event.json` (`settled`), a key only for a question of its own flow, and the newest of it fenced in the
+  prompt as data (CONST-ISSUE-TEXT-IS-DATA), at most 8,000 characters, without the question this run continues. A review gets the list in its
+  event file; its prompt says that it is there, and that a change that follows an answer is right in that, and quotes none. Where nothing is
+  settled every file is byte for byte what it was.
+- **What is refused**: a call that asks a settled question and does not say `changed` shall park nothing and reach nobody. The
+  refusal names every settled question of the call with its answer, and says to go on with it, to say what changed, or to take another key
+  for another question. The same question is one under the same key in the same flow, never the unnamed key, or one whose first line reads
+  the same in any flow (case, spaces and marks aside, 15 characters or more). No model judges whether two texts ask the same.
+- **`changed`** is pi's word, checked by nobody. It is what the person reads first in the request.
+- **A person lets pi ask again** by taking one answer off (`settled-drop`, `REQ-OPERATOR-CONSOLE-ACTIONS`). No run and no agent can.
+- **It costs no run**: a list that cannot be read or kept is logged by a code and settles nothing; the run starts.
+- **Bounds**: 25 answers and 48 KiB a task, the oldest out first, kept 35 days after the last run that read it.
+- **Not here**: answers for a project's other tasks, runs on a folder, the list for a council's members or an answer rule's draft, the finish line and
+  the rounds of #1568. A council is not asked about a question that says what changed (`REQ-PROJECT-COUNCIL`).
+- **Rationale**: an answer reached the one run it started. On the maintainer's deployment 62 of 252 answers were followed by a request on the same
+  item that opened with the same line, each a wait, a run and a person's return to what they had decided.
+- **Acceptance**: Given a question answered in either mode, the run that goes on finds it in its list as its own, and a run of another flow a week
+  later finds it without its key. Given a call on it, by its key, by its line or in a set, nothing waits and the refusal holds the answer; given the
+  same call with `changed`, it is asked and the person reads the line. Given two workers that settle at once, both answers are kept. Given a
+  viewer, an agent or the fleet chat, no word of it is read (`worker/test/settled.test.mjs`, `worker/test/processor-question.test.mjs`,
+  `worker/test/prepare-github.test.mjs`, `worker/test/merge-review.test.mjs`, `image/runner/test/request-fields.test.mjs`,
+  `admin/test/console-settled.test.mjs`, `admin/test/console-actions.test.mjs`).
+- **Traces to**: `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `INT-REQUEST-FIELDS-CONTRACT`, `DES-SETTLED-ANSWERS`, `REQ-QUESTION-LIFECYCLE`,
+  `CONST-ISSUE-TEXT-IS-DATA`
 
 ## REQ-ANSWER-WITHDRAW
 
@@ -15767,3 +15824,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-21 (#1363, the roadmap pages' last part) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet "the roadmap pages done": the five roadmap pages each from its Work card, and the nine old cards, their ledgers and the old pages' stylesheet gone; every address the pages had before #1556, with the queries they took then, still opening its page at that address, a sign-in's next returning there; a link to an old panel by its anchor landing on the panel that took its part, swapped in place by the page's script (`OLD_PANEL_ANCHORS`). The row C and row F bullets' notes that their old cards stay in `design/legacy` say they were deleted. Every other entry UNCHANGED, checked, `REQ-ROADMAPS` (its dated bullets of the browser's chart stand as their record, corrected by row F's), `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-FLEET-CHAT` among them. |
 | 2026-12-22 | **`REQ-LOCAL-JOB-VISIBILITY` and `REQ-RESURRECTABLE-SANDBOX` AMENDED** for confirmed retries, explicit denials and recoverable attempts. Pauses and spending limits UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a run asks everything it needs in one park, `questions` under `PI_REQUEST_QUESTIONS`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet "A set of questions": one record, one answer as one text, a suggestion never an answer, a question back, who decides it, and that a council's vote on each question is not built. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY` (l), `REQ-TERMINAL-CHAT`, `REQ-FLEET-CHAT` and `REQ-PARKED-ANSWERER` AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-ANSWER-WITHDRAW` (a set's answer is one job), `REQ-PROJECT-COUNCIL` (no question in words is voted on), `REQ-APPROVAL-GATES` (an approval holds no set), `REQ-RESIDENT-SERVICES` (a page asks one question). |
+| 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |

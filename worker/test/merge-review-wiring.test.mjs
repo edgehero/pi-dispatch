@@ -42,7 +42,7 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	assert.match(prepare, /if \(job\.purpose === "merge-review"\) return mergeReview \? discardOnPolicy\(await mergeReview\.prepare\(job, \{ jobDir, capabilities \}\), jobDir\) : discardOnPolicy\(/, "a refused prepare leaves no clone behind");
 	const processor = source("processor.mjs");
 	// Issue #1310: the job image's capabilities reach the review alone, so it asks for findings only of a runner that records them.
-	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
+	assert.match(processor, /prepareWorkspace\(stagedJob, token, \{ piVersion, \.\.\.\(settledFor !== null \? \{ settledFor \} : \{\}\), \.\.\.\(job\.purpose === "merge-review" \? \{ capabilities: img\.capabilities \?\? \[\] \} : \{\}\),/);
 	assert.match(processor, /!job\.dispatcherDecision && job\.purpose !== "merge-review" && !job\.taskDraft && typeof folderProject === "function"/);
 	assert.match(processor, /await deps\.mergeReview\?\.collect\(\{ job, prepared, completed: watchCompleted \}\)/);
 	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
@@ -65,5 +65,9 @@ test("start wires one store into the gate and the review, a read-only token for 
 	assert.match(start, /store: mergeGateStore,\n\t\t\/\/[^\n]*\n\t\tstopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,\n\t\tenqueueStep:/, "a switched-off gate's review is not run, nor one under the stop every worker reads");
 	assert.equal([...start.matchAll(/stopped: async \(\) => config\.mergeGate === false \|\| \(await mergeGateStore\.stopOf\(\)\) !== null,/g)].length, 2, "the gate and the review read the same stop (issue #1228)");
 	assert.match(start, /\n\t\t\tmergeReview,\n/, "handed to the pickup");
+	// Issue #1568: one list of what is settled, for the review and for every run of an item.
+	assert.match(start, /const settledAnswers = makeSettled\(\{ store: workStore, log \}\);/);
+	assert.match(start, /\n\t\tsettledOn: \(item\) => settledAnswers\.forReview\(item\),\n/);
+	assert.match(start, /\n\t\t\tsettled: settledAnswers,\n/);
 	assert.match(start, /\n\t\t\t\tmergeReview,\n/, "handed to the preparer");
 });

@@ -36,7 +36,7 @@ function gitRepo() {
 	return { dir, base, head: git("rev-parse", "HEAD") };
 }
 
-function harness({ entries = [CRON], remote = null, settled = null, stopped = false, version = 17 } = {}) {
+function harness({ entries = [CRON], remote = null, settled = null, stopped = false, version = 17, settledOn } = {}) {
 	const dir = tempDir("pi-merge-review-");
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, JSON.stringify({ version, triggers: entries }));
@@ -47,6 +47,7 @@ function harness({ entries = [CRON], remote = null, settled = null, stopped = fa
 	const materialized = [];
 	const remotes = [];
 	const runtime = makeMergeReview({
+		...(settledOn ? { settledOn } : {}),
 		triggersPath, now: () => 7,
 		// The first write of a key wins, as the store's SET NX does; `settled` is a verdict every key already holds.
 		store: {
@@ -156,6 +157,27 @@ test("prepare fetches the head and the base, checks the head out, takes .pi from
 	assert.match(readFileSync(join(jobDir, "prompt.md"), "utf8"), /^Use the "review" skill for this task\./);
 	assert.ok(existsSync(prepared.outboxDir));
 	assert.doesNotMatch(readFileSync(join(prepared.workspace, ".git/config"), "utf8"), /tok/, "the token never lands in the clone");
+});
+
+test("issue #1568: a review reads what people settled on the change's task as data, asked for by its own item, and its prompt quotes none of it", async () => {
+	const { dir, base, head } = gitRepo();
+	const asked = [];
+	const entry = { id: `${"ab".repeat(8)}-1`, flow: "fix", key: "limit", question: "Per key or per account?", answer: "Per key", at: Date.parse("2026-12-20T10:00:00Z"), by: "operator" };
+	const read = async (settledOn) => {
+		const h = harness({ remote: dir, ...(settledOn ? { settledOn } : {}) });
+		const jobDir = tempDir("pi-merge-review-job-");
+		await h.runtime.prepare({ kind: "local", purpose: "merge-review", flow: "review", mergeReview: reference(head, base) }, { jobDir });
+		return [JSON.parse(readFileSync(join(jobDir, "event.json"), "utf8")), readFileSync(join(jobDir, "prompt.md"), "utf8")];
+	};
+	const [plainEvent, plainPrompt] = await read();
+	assert.equal("settled" in plainEvent, false);
+	assert.doesNotMatch(plainPrompt, /settled/);
+	const [event, prompt] = await read(async (item) => (asked.push(item), [entry, { ...entry, id: `${"cd".repeat(8)}-1`, flow: "review", key: "merge", question: "May it merge?" }]));
+	assert.deepEqual(asked, ["github:acme/web#5"]);
+	assert.deepEqual(event.settled, [{ question: "Per key or per account?", answer: "Per key", answered: "2026-12-20" }, { question: "May it merge?", answer: "Per key", answered: "2026-12-20", key: "merge" }]);
+	assert.match(prompt, /People settled 2 questions on this task\. What was asked and answered is in \/job\/event\.json under `settled`, as data\./);
+	assert.doesNotMatch(prompt, /Per key/);
+	assert.match(reviewPrompt({ base, head, pullRequest: 5, settled: 1 }), /settled one question on this task/);
 });
 
 test("collect accepts one verdict for the head it asked about, and anything else as no verdict", async () => {

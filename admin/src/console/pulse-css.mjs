@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1801ec98b0fcb8b13b98aea76366c85a811239763c32c50df7730199572f6757";
+export const PULSE_CSS_SHA256 = "8033281707600bc5f419652fa724172ee4e1d509c2f3cc75ac8bfac1d1f6b86f";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1681,8 +1681,10 @@ input.cst-n { width: 76px; }
 .wq-keep input { width: 18px; height: 18px; accent-color: var(--parked); }
 .wq-check { margin: 14px 0; }
 .wq-check li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-.wq-check li > span { flex: 1 1 220px; color: var(--ink-muted); }
-.wq-check li > b { flex: 1 1 220px; }
+.wq-check li > span { flex: 1 1 220px; min-width: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.wq-check li > b { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.wq-check small { display: block; font-size: 12px; line-height: 16px; }  /* when a settled question was answered */
+.wq-check .wf-fold { flex: 1 1 100%; min-width: 0; }
 .wq-step .wq-key > span + .ic, .wq-step--done .wq-key > span { display: none; }  /* a question's number, and a tick in its place once it counts */
 .wq-step--done .wq-key > span + .ic { display: block; }
 .wq-why--wide { margin: 0 0 4px; gap: 8px; }

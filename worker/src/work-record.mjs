@@ -7,6 +7,8 @@
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
+ *   work:s:<item>                  what is settled on it (issue #1568, settled.mjs): the answers people gave to its runs' questions,
+ *                                  for operators and its later runs alone, beside the record
  *
  * The record holds no string a stranger chose but one, named: references, ids, numbers, closed words, hashes and times.
  * The flow is the operator's own name from the triggers file, the reason one of the run record's closed words, the base
@@ -34,6 +36,7 @@ import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
+import { mergeSettled, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
 export const WORK_PREFIX = "work:";
@@ -89,6 +92,13 @@ export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`
  * title they are in neither the record nor the lane facts, and only an operator's page and a follow-up read them.
  */
 export const workFindingsKey = (item, prefix = WORK_PREFIX) => `${prefix}fd:${item}`;
+/** What is settled on an item (issue #1568): `{ v: 1, answers }`, as settled.mjs keeps and judges them. Read by an operator's page and by the item's runs and reviews. */
+export const workSettledKey = (item, prefix = WORK_PREFIX) => `${prefix}s:${item}`;
+/** Writes it only where it is still what was read, so two workers that settle answers at once both land. ARGV[1] is what was read, "" for none. */
+const SETTLED_CAS = `local now = redis.call('GET', KEYS[1]) or ''
+if now ~= ARGV[1] then return 0 end
+if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) end
+return 1`;
 /** The newest verdicts a record keeps, and the newest reviews whose findings are kept. */
 export const WORK_VERDICTS_KEPT = 6;
 export const WORK_FINDINGS_REVIEWS_KEPT = 3;
@@ -480,6 +490,21 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			return { error: error?.code ?? "valkey" };
 		}
 	}
+	/** `change(list)` written over what is settled on `item`, tried again where another worker wrote between: `{ settled, wrote? }` or `{ error }`. Throws on a Valkey error. */
+	async function changeSettled(item, change) {
+		const key = workSettledKey(item, prefix);
+		for (let i = 0; i < CAS_TRIES; i++) {
+			const raw = await redis.get(key);
+			if (settledNewer(raw)) return { error: "newer" };
+			const list = settledOf(raw);
+			const next = change(list);
+			if (next === list) return { settled: list };
+			const wrote = await redis.eval(SETTLED_CAS, 1, key, raw ?? "", next.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: next }), String(WORK_KEPT_MS));
+			if (wrote === 1) return { settled: next, wrote: true };
+			await new Promise((resolve) => setTimeout(resolve, 1 + Math.floor(Math.random() * CAS_JITTER_MS)));
+		}
+		return { error: "contended" };
+	}
 	return {
 		aliasOf,
 		itemOfRun,
@@ -537,6 +562,10 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 		 */
 		async foldPullRequest(pullRequest, item, kind) {
 			try {
+				// Issue #1568: what was settled on the pull request is settled on its issue, before its own copy goes. First, and with or
+				// without a record: a run settles an answer as it starts, and its record comes only at its end.
+				const settled = settledOf(await redis.get(workSettledKey(pullRequest, prefix)));
+				if (settled.length > 0 && (await changeSettled(item, (list) => mergeSettled(list, settled))).error === undefined) await redis.del(workSettledKey(pullRequest, prefix));
 				const got = workRecordOf(await redis.get(workRecordKey(pullRequest, prefix)));
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
@@ -647,6 +676,44 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			try {
 				const got = await redis.mget(...asked.map((item) => workFindingsKey(item, prefix)));
 				return { findings: Object.fromEntries(asked.map((item, i) => [item, workFindingsOf(got?.[i])]).filter(([, reviews]) => reviews.length > 0)) };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * Settle `entries` on `item` (issue #1568), or on the issue a pull request was joined to, and answer everything settled there:
+		 * `{ settled }`, or `{ error }`. Its keeping starts again, so what a task settled stays for as long as runs come to it.
+		 */
+		async settle(item, entries = []) {
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				const at = (await aliasOf(item)) ?? item;
+				const got = await changeSettled(at, (list) => mergeSettled(list, entries));
+				if (Array.isArray(got.settled) && got.settled.length > 0 && got.wrote !== true) await redis.pexpire(workSettledKey(at, prefix), WORK_KEPT_MS);
+				return got;
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** What is settled on `item`, `{ settled }`, or `{ error }`: a page's read, which leaves its keeping as it is. */
+		async settledOn(item) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { settled: [] };
+			try {
+				return { settled: settledOf(await redis.get(workSettledKey((await aliasOf(item)) ?? item, prefix))) };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** Take the answer `id` off `item`, so pi may ask again: `{ dropped }`, null where it is not there any more, or `{ error }`. */
+		async dropSettled(item, id) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				let dropped = null;
+				const got = await changeSettled((await aliasOf(item)) ?? item, (list) => {
+					dropped = list.find((e) => e.id === id) ?? null;
+					return dropped === null ? list : list.filter((e) => e !== dropped);
+				});
+				return got.error !== undefined ? got : { dropped };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -856,6 +923,12 @@ export function makeWorkGateNote({ store, log = () => {} }) {
 	};
 }
 
+/** The item a review's change is for: its run's issue, or a schedule's pull request; null for neither. */
+export function reviewedItemOf(subject, pullRequest) {
+	if (subject?.type !== "cron") return workItemOf(subject?.kind, subject?.repo, subject?.target);
+	return Number.isSafeInteger(pullRequest) ? workItemOf(subject.kind, subject.repo, { type: "pull_request", number: pullRequest }) : null;
+}
+
 /**
  * A review's verdict on an item (issue #1310): the merge grant's or an automation's own (merge-review.mjs `onReview`), on the
  * item's record with how many findings and their signature, and what it found in the findings key first. The item is the run's
@@ -865,9 +938,7 @@ export function makeWorkGateNote({ store, log = () => {} }) {
 export function makeWorkReviewNote({ store, log = () => {} }) {
 	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at }) => {
 		try {
-			const item = subject?.type === "cron"
-				? (Number.isSafeInteger(pullRequest) ? workItemOf(subject?.kind, subject?.repo, { type: "pull_request", number: pullRequest }) : null)
-				: workItemOf(subject?.kind, subject?.repo, subject?.target);
+			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !SHA_RE.test(head ?? "") || !Number.isSafeInteger(at) || ![null, "approve", "reject"].includes(verdict)) return;
 			const target = (await store.aliasOf(item)) ?? item;
 			const own = typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null;

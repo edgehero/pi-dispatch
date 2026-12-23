@@ -20,7 +20,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
-import { html } from "../html.mjs";
+import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs";
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
@@ -41,6 +41,12 @@ export const TASK_PAGE_WORDS = Object.freeze({
   now: "Now",
   story: "Story",
   storySub: "what happened, in order",
+  settled: "What is settled",
+  settledDoes: "Later runs and reviews of this task work by these answers. pi can't ask one of them again, unless it says what changed since.",
+  settledUnread: "What is settled on this task could not be read. Its runs read it for themselves.",
+  settledViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
+  settledAgain: "Let pi ask again",
+  settledEarlier: "Earlier answers",
   work: "This work",
   open: "Open",
   message: "Message pi",
@@ -276,6 +282,33 @@ export function taskAsk(view) {
   return wfCard(lane.name, null, html`${line(card.lane === "done" ? endedHtml(card, at, true) : sayOf(card, at).text)}${card.lane === "merge" ? mergeActs(card, at) : null}`);
 }
 
+// ---- what is settled on it (issue #1568, the WorkQuestions card's `p-wq-settled`) -------------------------------------------------------
+
+/** The most answers the list shows at once, and the most of one answer: the rest of either is folded. */
+const SETTLED_SHOWN = 8;
+const SETTLED_LINE = 280;
+
+/** One answer: what was asked and when it was answered, the answer, and the button that lets pi ask it again. */
+function settledRow(e, view) {
+  const line = e.answer.replace(/\s+/g, " ").trim();
+  const long = line.length > SETTLED_LINE;
+  const act = canAct(view) ? ui.actForm({ action: "settled-drop", hidden: [["item", itemOf(view)], ["id", e.id]], label: TASK_PAGE_WORDS.settledAgain, kind: ["ghost"] }) : null;
+  return html`<li><span>${e.question}<small>answered ${clockHtml(e.at, view.now)}</small></span><b>${long ? `${line.slice(0, SETTLED_LINE - 1).trimEnd()}…` : linesOf(e.answer)}</b>${act}${long ? foldHtml("The whole answer", html`<p class="ny__body">${linesOf(e.answer)}</p>`) : null}</li>`;
+}
+
+/** `p-wt-settled`: the questions people answered on this task, which no run of it asks again; how many, to a viewer. */
+export function taskSettled(view) {
+  const got = view.data?.settled ?? null;
+  if (got === null || got.count === 0) return html``;
+  const card = (body) => wfCard(TASK_PAGE_WORDS.settled, got.unread ? null : plural(got.count, "answer"), body);
+  if (got.unread) return card(html`<p class="wf-sys__l">${TASK_PAGE_WORDS.settledUnread}</p>`);
+  if (!operatorOf(view) || !Array.isArray(got.answers)) return card(html`<p class="wf-sys__l">${TASK_PAGE_WORDS.settledViewer}</p>`);
+  // The newest answers first; those of one set, given together, in the order they were asked.
+  const rows = [...got.answers].sort((a, b) => b.at - a.at).map((e) => settledRow(e, view));
+  const earlier = rows.slice(SETTLED_SHOWN);
+  return card(html`<p class="wf-say">${TASK_PAGE_WORDS.settledDoes}</p><ul class="wq-check">${rows.slice(0, SETTLED_SHOWN)}</ul>${earlier.length === 0 ? null : foldHtml(TASK_PAGE_WORDS.settledEarlier, html`<ul class="wq-check">${earlier}</ul>`, { sub: String(earlier.length) })}`);
+}
+
 // ---- its story and its facts --------------------------------------------------------------------------------------------------------------
 
 
@@ -314,6 +347,7 @@ export const REQUEST_PARTS = Object.freeze([
   ["Blocks", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
   ["Choices", "the agent", "each with what happens if you choose it; Approve and Decline are the gate's own", "operators; a viewer reads how many"],
   ["A set of questions", "the agent", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
+  ["What changed", "the agent", "why it asks again what a person settled: the fact that changed, or what the answer left open", "operators"],
   ["Details and images", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
   ["Links", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
   ["Council", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
@@ -329,6 +363,7 @@ export const REQUEST_FIELDS = Object.freeze([
   ["blocks", "up to 4; an issue, pull request or run on this forge; why, up to 140", "blocks[1].ref is not an item on this forge."],
   ["choices", "a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140", "choices[0].key is taken: approve and decline are the gate's own."],
   ["questions", "a question alone, in words: 1 to 5, each with a name of 20, the question in 200, a text of 600, up to 2 details and up to 4 choices with note, why, effect and undo", "questions[0].suggested names no choice of this question."],
+  ["changed", "a question a person settled on this task: one line, up to 280; without it that question is refused, with its answer", "changed is longer than 280 characters."],
   ["recommendation", "one of the choices; sure, likely or unsure; why, up to 280; change, up to 200", "recommendation.choice names no choice."],
   ["details", "up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140", "details[3].body is longer than 2,000 characters."],
   ["summary", "In short: plain text, up to 16,384 characters; an approval's is its ask", "summary is longer than 16,384 characters."],
@@ -342,6 +377,7 @@ export const REQUEST_GOES = Object.freeze([
   ["Blocks, choices, details, images, links", "yes", "how many", "how many", "no"],
   ["The suggestion", "yes", "that there is one", "the choice's key", "no"],
   ["The questions of a set", "yes", "how many", "how many", "no"],
+  ["What changed", "yes", "no", "no", "no"],
   ["Council votes and reasons", "yes", "the outcome and counts", "the outcome and counts", "one fixed line when it settles"],
   ["In short", "yes", "no", "no", "pi posts it itself, as today"],
   ["A To do's steps, day and cost", "yes", "how many steps are done, and its day", "how many steps are done, and its day", "no"],

@@ -1,0 +1,41 @@
+import { settledEntries } from "../../../worker/src/settled.mjs";
+import { questionSetText } from "@edgehero/pi-dispatch/request-contract";
+import { ANSWER_TEXT, SET, drawSet } from "./question-set-goldens.mjs";
+import { TASKS_NOW } from "./task-goldens.mjs";
+import { ASK, ASK_TEXT, TEXTS, drawTask, gh, taskFleet } from "./task-page-goldens.mjs";
+
+// What is settled on a task (issue #1568, the WorkQuestions card): the answers a person gave to the card's set and one on the forge
+// before it, as the worker keeps them, on the task while pi works; beside a question that is asked again and says what changed;
+// what a viewer and a read-only console read; more than the list shows with the longest answer; and one that could not be read.
+
+const HOUR = 3_600_000;
+const ago = (ms) => TASKS_NOW - ms;
+export const SETTLED_ITEM = gh("web", 520);
+const Q = ASK.question.id;
+const record = (id, over = {}) => ({ id: id.repeat(32), generation: 1, flow: "fix", key: "limit", options: "free-text", text: "", ...over });
+
+/** The set's three answers, newer than one a person gave in a comment. */
+export const SETTLED = Object.freeze([
+  ...settledEntries(record("1a", { flow: "plan", key: "page", text: "Does the empty state replace the table, or stand above it?" }), { words: "Replace it. An empty table says nothing.", at: ago(50 * HOUR), by: "forge" }),
+  ...settledEntries(record("2b", { request: { questions: SET }, text: questionSetText(SET) }), { words: ANSWER_TEXT, at: ago(3 * HOUR), by: "operator" }),
+]);
+const MANY = Object.freeze(Array.from({ length: 11 }, (_, i) => settledEntries(record((10 + i).toString(16).padStart(2, "0"), { key: `k${i}`, text: i === 9 ? "W".repeat(200) : `Question ${i + 1} of a long task?` }), { words: i === 10 ? "W".repeat(900) : i === 9 ? "Two lines:\nthe second one." : `Answer ${i + 1}`, at: ago((20 - i) * HOUR), by: "panel" })[0]));
+
+/** `drawTask` with `settled` on the task, `got` in its place for a read that failed. */
+const over = (settled, got = { settled }) => ({ settledAnswers: { read: async () => got } });
+const draw = (item, settled, { got, ...opts } = {}) => drawTask(item, { fleet: (s) => taskFleet(s, { over: over(settled, got) }), ...opts });
+/** The one question of the task page's card, asked again: the limit was settled per key, and pi says what is new since. */
+const CHANGED = "sam wrote on the issue that their team shares its keys, which nobody knew when it was answered.";
+const again = (opts = {}) => drawTask(gh("api", 131), { fleet: (s) => taskFleet(s, { texts: { ...TEXTS, [Q]: { ...ASK_TEXT, request: { ...ASK_TEXT.request, changed: CHANGED } } }, over: over([SETTLED[1]]) }), ...opts });
+
+export const SETTLED_DRAW = Object.freeze({
+  "task-settled.operator": () => draw(SETTLED_ITEM, SETTLED),
+  "task-settled.viewer": () => draw(SETTLED_ITEM, SETTLED, { role: "viewer" }),
+  "task-settled-read-only.operator": () => draw(SETTLED_ITEM, SETTLED, { readOnly: true }),
+  "task-settled-long.operator": () => draw(SETTLED_ITEM, MANY),
+  "task-settled-unread.operator": () => draw(SETTLED_ITEM, [], { got: { unread: true } }),
+  "task-asked-again.operator": () => again(),
+  "task-asked-again.viewer": () => again({ role: "viewer" }),
+  "task-set-changed.operator": () => drawSet([{ ...SET[0], changed: CHANGED }, SET[2]], { over: over([SETTLED[1]]) }),
+});
+export const SETTLED_PANEL_STATES = Object.freeze(Object.keys(SETTLED_DRAW));

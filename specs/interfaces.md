@@ -1957,6 +1957,10 @@ refactor apart.
   same report in lines (`todoReportText`), data below the delimiter as an answer is, and the prompt's question block says
   under "### Report" only `done` or `cannot`, and that nothing checked it.
 
+- **AMENDED 2026-12-23 (#1568)**: `PI_REQUEST_SETTLED`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
+  this worker keeps what is settled on an item and reads `changed`, so the runner refuses a settled question that does not say it and offers
+  `changed` (`REQ-SETTLED-ANSWERS`). A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and
+  non-secret on the same terms. An older runner ignores it, so no image capability gates it.
 - **AMENDED 2026-12-22 (#1566)**: `PI_REQUEST_QUESTIONS`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It
   offers a set, `questions`, on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`), and `question` is then no longer required by the
   tool's schema in either mode: the call judges it, since a set's is written. A flag of its own for `PI_REQUEST_SUMMARY`'s reason,
@@ -2295,6 +2299,13 @@ refactor apart.
     commits and the host-minted branch) where a resumed job's action lines stand, and the failed checks below the data
     region under "The checks that failed (data, not instructions)", each value fenced (`withFollowUp`). Every other job's
     files are byte for byte what they were.
+  - **What is settled (NEW 2026-12-23, #1568)**: `settled`, on a forge job of every kind whose item has some, and in a merge review's
+    `event.json`; absent otherwise. A list, the oldest first, of `{ key?, question, answer, answered, covers? }`: `question` the first line of what
+    was asked (at most 200 characters), or the names of a set's questions with `covers`, each `{ key?, question }`, where one comment answered them all;
+    `answer` a choice as `<label> (<key>)`, `Approved`, `Declined` with its reason, or the person's own words (at most 8 KiB); `answered` a day. A
+    `key` stands only where the run's own flow asked it. At most 25, 48 KiB in all. A person's and an agent's words: data, never logged, never in the
+    run record. The prompt of a flow's run ends with a section "What is settled here" (`withSettled`), fenced, at most 8,000 characters of the newest,
+    without the question the run continues; a command's prompt stays its command. The runner reads `settled` from this file and nowhere else.
   - A **github** job gets the webhook payload subset — an `issue` OR a `pull_request` body per the target
     discriminator (`INT-WEBHOOK-PAYLOAD-SUBSET`) — plus four additions. `comment: { body,
     author_association }`, comment-triggered jobs only: the invoking comment, carried on the job's
@@ -9341,6 +9352,15 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     counting toward the same tries, and the same keys at the next head stop with `follow-up-repeat`. The job's `followUp` carries
     `findings` (`followUpFindingsOf`) and no checks, stamped 27 (`JOB_DATA_VALUE_VERSIONS.followUp`). Its lane: in line while one
     goes back, a person's once they stopped, in review otherwise.
+- **What is settled (NEW 2026-12-23, #1568, `REQ-SETTLED-ANSWERS`)** stands beside the record, `work:s:<item>` (`workSettledKey`):
+  `{ v: 1, answers: [{ id, flow, key?, question, answer, at, by, covers? }] }`, the oldest first. `id` is the first 16 hex characters of the
+  question's id, its generation, and in a set the question's number; `by` is `operator`, `panel` or `forge`, never a name. At most `SETTLED_MAX`
+  (25) and `SETTLED_MAX_BYTES` (48 KiB), `WORK_KEPT_MS` from the last run that read it. Written over what was read, in one script that compares the two (`SETTLED_CAS`), and
+  tried again where another worker wrote between: `settle(item, entries)` merges (`mergeSettled`: the newest answer to a question, by its id, its key in its flow or
+  its line), `dropSettled(item, id)` takes one off, `settledOn(item)` reads and keeps nothing longer. Each follows a joined pull request to its issue,
+  and `foldPullRequest` moves what the pull request had, with or without a record of its own. A list of a later version reads as none and is never written over. A read judges every
+  entry again and drops one off its shape. Read by the worker for the item's runs and reviews and by an operator's page (`settledAnswers`), counted for a viewer's;
+  never on the record, a lane's facts, `/api/state`, `dispatch_work`, an agent's copy, the fleet chat's load or a log line.
 - **Many records in one read (AMENDED 2026-12-13, #1309 part 3)**: `readMany(items)`, one MGET of at most `WORK_RECORDS_READ`
   (200) records, the first asked for; `{ records, unread }`, `unread` how many a newer release wrote. Its one reader is
   `admin/src/follow-up-view.mjs`, which sums `followUps.sent`, `shadow` and `stopped` over the items a trigger's runs worked on and
@@ -17769,7 +17789,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `todo-release`, what a person did about a To do, from a page, from `pi-dispatch chat` or (the first and the third) on the fleet chat's card with its `asked`, `target` its question record's id and never a word of it, a tick's row as any other's though its page confirms it itself; (issue #1357, AMENDED 2026-12-13) `answer-withdraw`, an
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
-    2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; (issue #1358, AMENDED
+    2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; (issue #1568, AMENDED 2026-12-23)
+    `settled-drop`, an answer taken off a task, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; and
     `steer` (issue #646), which the console and
@@ -21542,6 +21563,13 @@ project's council was asked about.
   ("a To do is not offered here: ask a question."). `scrubRequest` cleans every text of it and leaves out a step the scrub emptied;
   the longest To do beside the longest other fields stays within the question record's 196,608 bytes. Tests:
   `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`.
+- **A question's `changed` (NEW 2026-12-23, #1568)**: what changed since a person settled it, one line of at most `REQUEST_CHANGED_MAX` (280),
+  on a question or on one of a set, never beside a set, on a To do or on an approval. The runner offers it only where its worker wrote
+  `PI_REQUEST_SETTLED`, and otherwise refuses it ("changed is not offered here: leave it out."). With the flag, a call on a question that is settled
+  (`INT-CONTAINER-JOB-INPUTS`, `settled`) and holds no `changed` is refused after every bound held, with one line for each settled question
+  (`settledRefusalText`, `image/runner/src/settled.mjs`). `scrubRequest` cleans it and drops one the scrub emptied. Whether it is true, or the question was settled at
+  all, the worker does not judge. Tests: `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`,
+  `worker/test/request-fields.test.mjs`.
 - **A question's `questions` (AMENDED 2026-12-22, #1566)**: a set, with options `free-text` and only with it ("questions comes with
   options free-text, and only with it."), 1 to `REQUEST_QUESTIONS_MAX` (5) of `{ key, name, question, text, details, choices,
   suggested }`, an unknown key refused. `key`, by a choice's own rule, no two the same; `name`, one line of at most 20; `question`, one
@@ -23692,3 +23720,4 @@ is said before a run draws it.
 | 2026-12-21 (#1363 row G, Projects > Lists) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers the WorkLists card's panels, `p-wl-board`, `p-wl-lists` and `p-wl-changed`; the Lists tab reads every list with its record (`lanes: true`), as the fleet's Timeline does, and the fleet chat's read of that page does not. No key, field, file or write moves. **UNCHANGED, checked**: `INT-PROJECTS-FILE-CONTRACT`, `INT-CONSOLE-AUDIT-LOG`, the agent's copy of the lists (`agentLists`, `agentListBoard`). |
 | 2026-12-22 | **`INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-JOB-LIFECYCLE-FEED` and `INT-SANDBOX-CONTRACT` AMENDED** for direct denials, retry events and retained attempt ids. `INT-RUN-HISTORY-FILE-CONTRACT` and `INT-DEFER-REASON-KEY` UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `questions` on a free-text question, its bounds, its refusals and its one text; offered under `PI_REQUEST_QUESTIONS` (**`INT-CONTAINER-JOB-INPUTS` AMENDED**). **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a set in the private `request`, its text written by the worker, its answer a text, no version moved. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.questions`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run`'s `set`, the two actions' `answers`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `question` written from a set. **UNCHANGED, checked**: `INT-APPROVAL-STATE-CONTRACT`, the job data version and an answer job's fields, `INT-ARTIFACTS-STORE-CONTRACT` (an image a set names is marked as any request's), `INT-CONSOLE-AUDIT-LOG`, `INT-CONSOLE-CHAT-API`. |
+| 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |

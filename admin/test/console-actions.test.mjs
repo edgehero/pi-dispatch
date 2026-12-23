@@ -398,6 +398,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "follow-up-again": "follow-up-again", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
+    // Issue #1568: a person lets pi ask again what stands settled on a task.
+    "settled-drop": "settled-drop",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -521,7 +523,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -552,7 +554,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1310: a goal's plan-create, plan-close and plan-task-again.
   // Issue #1359 (row 5): New automation's own add, a person's.
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
-  assert.equal(ACTIONS.length, 190 + SETUP_ACTION_NAMES.length);
+  // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
+  assert.equal(ACTIONS.length, 191 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -660,6 +663,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-again", { plan: { ref: "web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "Try once more for up to $2.00", "One more was asked for on web#538; the next look at its pull request sends it"],
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
+    ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -8328,6 +8332,49 @@ test("issue #1309: Try once more, Stop following and Follow it again are a perso
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 200);
   assert.equal((await c.confirm("follow-up-stop", spent.json().ticket)).status, 409);
   assert.match((await c.act("follow-up-stop", { item: ITEM })).json().summary[0], /stopped for web#538 already/);
+});
+
+test("issue #1568: Let pi ask again is a person's, through the real pipeline: free, it names the question and its answer, takes the one answer off, and its audit row holds neither", async () => {
+  const { paths } = deployment();
+  const [first, second] = [1, 2].map((n) => ({ id: `${"ab".repeat(8)}-1-${n}`, flow: "fix", key: `k${n}`, question: `Question ${n}?`, answer: n === 1 ? "Per API key,\nand <b>nothing</b> else" : "y".repeat(400), at: 1, by: "operator" }));
+  let list = [first, second];
+  let failed = null;
+  const drops = [];
+  const settledAnswers = {
+    read: async () => (failed === "read" ? { unread: true } : { settled: list }),
+    drop: async (item, id) => { drops.push([item, id]); if (failed !== null) return { error: failed }; const dropped = list.find((e) => e.id === id) ?? null; list = list.filter((e) => e.id !== id); return { dropped }; },
+  };
+  const a = { fleet: { settledAnswers } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { item: ITEM, id: first.id };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("settled-drop", body, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("settled-drop", body)).status, 403, "not on a read-only console");
+  assert.equal((await c.post("/api/act/settled-drop/preview", body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+  for (const [bad, status] of [[{ ...body, item: "web#538" }, 400], [{ ...body, id: "x" }, 400], [{ item: ITEM }, 400], [{ ...body, id: `${"cd".repeat(8)}-1` }, 404]]) assert.equal((await c.act("settled-drop", bad)).status, status, JSON.stringify(bad));
+  const long = (await c.act("settled-drop", { item: ITEM, id: second.id })).json();
+  assert.equal(long.summary[2], `Answered: ${"y".repeat(279)}…`);
+  const done = await c.both("settled-drop", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status, done.confirm.json().change.inverse], [false, "Let pi ask again", 200, null]);
+  assert.deepEqual(done.preview.summary.slice(0, 3), ["Let pi ask again on web#538", "Asked: Question 1?", "Answered: Per API key, and <b>nothing</b> else"]);
+  assert.ok(!done.preview.html.includes("<b>nothing</b>"), "a person's words are never markup");
+  assert.deepEqual([drops, list], [[[ITEM, first.id]], [second]]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["settled-drop", ITEM, "ok"]);
+  assert.doesNotMatch(JSON.stringify(row), /Question 1|Per API key/);
+  // What a Confirm finds changed since the preview, and what it could not write, is said, and each says whether anything was changed.
+  for (const [why, says] of [["newer", /Upgrade the console/], ["contended", /nothing was changed/], [null, /someone took it off, or a newer answer took its place/]]) {
+    const p = await c.act("settled-drop", { item: ITEM, id: second.id });
+    failed = why;
+    if (why === null) list = [];
+    const got = await c.confirm("settled-drop", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, says);
+    failed = null;
+  }
+  failed = "read";
+  assert.deepEqual([(await c.act("settled-drop", body)).status], [503]);
 });
 
 test("New automation through the real pipeline: a person's add previews in words with its reserve, writes on Confirm and Undo deletes it; an agent token is refused (#1359)", async () => {

@@ -47,6 +47,7 @@ import { followUpOfJob } from "./follow-up.mjs";
 import { buildGithubPrompt } from "./github-prompt.mjs";
 import { materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
+import { settledForRun, withSettled } from "./settled.mjs";
 import { createAskpassHelper, defaultHostGit as defaultGit, hardenedCloneArgs as hardened, isCloneRefGone as isShaGone } from "./host-clone.mjs";
 
 /**
@@ -93,6 +94,10 @@ export async function prepareGithubWorkspace(
 		// moved since, and the checkpoint is a diff against THIS commit, not the branch's tip), no network and no token.
 		// Null for every other job, which clones exactly as before.
 		pin = null,
+		// Issue #1568: what is settled on this job's item, as settled.mjs keeps it, asked once the session is known, since a reply
+		// that goes on with a saved conversation is itself an answer that settles: `{ settled, own }`, `own` the question this run
+		// takes, which its prompt quotes already. Null for a job on no item; never throws.
+		settledFor = null,
 	} = {},
 ) {
 	if (pin !== null && !validPin(pin)) throw new InfraRetry("prepare-github: the recovery pin is not a commit and a checkpoint store", { reason: "container-never-started" });
@@ -190,6 +195,7 @@ export async function prepareGithubWorkspace(
 		// Issue #1309 part 3: what a follow-up is for, rebuilt from its closed fields once more and bounded (`followUpOfJob`): the
 		// failed checks' names, links and notes came from the forge through the queue, and the prompt fences them as data.
 		const followUp = job.followUp === undefined ? null : followUpOfJob(job.followUp);
+		const { settled, own } = settledFor === null ? { settled: [], own: null } : await settledFor(session);
 		writeFile(
 			join(jobDir, "prompt.md"),
 			// `replica`/`replicas` (REQ-REPLICA-RUNS) are host-assigned integers off job.data, so they are safe
@@ -202,7 +208,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })),
+				: withSettled(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), settled, { except: own }),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -247,6 +253,9 @@ export async function prepareGithubWorkspace(
 			// worker's own record of why this run goes back to its pull request. The second addition that is no webhook field,
 			// after `matched`.
 			...(followUp !== null ? { followUp } : {}),
+			// Issue #1568: what people settled on this item, `[{ question, answer, answered, key?, covers? }]`, the oldest first. The third
+			// addition that is no webhook field; the runner's asking tool reads it too, and refuses what stands here.
+			...(settled.length > 0 ? { settled: settledForRun(settled, job.flow) } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 

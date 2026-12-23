@@ -28,6 +28,11 @@
  * alone, sent only under PI_REQUEST_QUESTIONS. Its answer is one text, as a free-text question's is, so every store, forge
  * comment and older reader takes it as it is, and `questionSetText` writes the question's own text from the set.
  *
+ * WHAT CHANGED (issue #1568) is one line, `changed`, on a question or on one of a set, sent only under PI_REQUEST_SETTLED: an
+ * answer a person gave stays settled for its task, so a question on it is refused unless it says which fact behind that answer
+ * changed, or what the answer left open. `questionLine` is the one reading of which question a text asks, for the worker that
+ * keeps the answer and the runner that refuses the question.
+ *
  * A TO DO (issue #1470) is a question for what only a person can do outside pi-dispatch. What it adds is one object, `todo`,
  * judged here like every field and sent only under PI_REQUEST_TODO. Its cost is two strings, an amount and a currency, and
  * the word that it is an estimate: never a number anything adds up.
@@ -122,10 +127,12 @@ export const REQUEST_TODO_FOR_MAX = 60;
  * record's private request (`QUESTION_REQUEST_MAX_BYTES`).
  */
 export const REQUEST_QUESTIONS_MAX = 5;
-export const REQUEST_QUESTION_KEYS = Object.freeze(["key", "name", "question", "text", "details", "choices", "suggested"]);
+export const REQUEST_QUESTION_KEYS = Object.freeze(["key", "name", "question", "text", "details", "choices", "suggested", "changed"]);
 export const REQUEST_QUESTION_NAME_MAX = 20;
 export const REQUEST_QUESTION_LINE_MAX = 200;
 export const REQUEST_QUESTION_TEXT_MAX = 600;
+/** What changed since a settled answer (issue #1568), or what that answer left open: one line, on a question or one of a set. */
+export const REQUEST_CHANGED_MAX = 280;
 export const REQUEST_SET_DETAILS_MAX = 2;
 export const REQUEST_SET_DETAIL_BODY_MAX = 1500;
 export const REQUEST_SET_CHOICES_MAX = 4;
@@ -270,7 +277,7 @@ function setProblems(questions, detailKeys) {
 		if (typeof q.key !== "string" || !REQUEST_CHOICE_KEY_RE.test(q.key)) out.push(`${at}.key is lower case letters, digits and dashes, starting with a letter, 24 at most.`);
 		else if (seen.includes(q.key)) out.push(`${at}.key repeats an earlier key.`);
 		else seen.push(q.key);
-		for (const [field, max, required, body] of [["name", REQUEST_QUESTION_NAME_MAX, true, false], ["question", REQUEST_QUESTION_LINE_MAX, true, false], ["text", REQUEST_QUESTION_TEXT_MAX, false, true]]) {
+		for (const [field, max, required, body] of [["name", REQUEST_QUESTION_NAME_MAX, true, false], ["question", REQUEST_QUESTION_LINE_MAX, true, false], ["text", REQUEST_QUESTION_TEXT_MAX, false, true], ["changed", REQUEST_CHANGED_MAX, false, false]]) {
 			const problem = textProblem(`${at}.${field}`, q[field], { max, required, body });
 			if (problem) out.push(problem);
 		}
@@ -428,6 +435,16 @@ export function requestFieldProblems(args, ctx = {}) {
 		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true }));
 	}
 
+	// Issue #1568: what changed since a settled answer. In a set it stands with the question that asks again.
+	if (args.changed !== undefined) {
+		if (approval || options === "todo") out.push("changed comes with a question, and only with one.");
+		else if (args.questions !== undefined) out.push("changed goes in each question of a set, not beside it.");
+		else {
+			const changed = textProblem("changed", args.changed, { max: REQUEST_CHANGED_MAX });
+			if (changed) out.push(changed);
+		}
+	}
+
 	// Issue #1566: a set, on a free-text question alone. Its details stand with the question each explains.
 	if (args.questions !== undefined) {
 		if (approval || options !== "free-text") out.push("questions comes with options free-text, and only with it.");
@@ -543,7 +560,21 @@ function pickQuestions(questions) {
 		...(Array.isArray(q.details) && q.details.length > 0 ? { details: pickDetails(q.details) } : {}),
 		...(Array.isArray(q.choices) && q.choices.length > 0 ? { choices: q.choices.map((c) => ({ ...Object.fromEntries(REQUEST_SET_CHOICE_KEYS.filter((key) => c[key] !== undefined).map((key) => [key, c[key]])), label: c.label.trim() })) } : {}),
 		...(q.suggested !== undefined ? { suggested: q.suggested } : {}),
+		...(q.changed !== undefined ? { changed: q.changed } : {}),
 	}));
+}
+
+/**
+ * Which question a text asks (issue #1568): its first line with words in it, on one line, at most `REQUEST_QUESTION_LINE_MAX`
+ * characters. A mark of a heading, a list or a quote before it is not part of it. "" for a text with no such line.
+ */
+export function questionLine(text) {
+	if (typeof text !== "string") return "";
+	for (const raw of text.split("\n")) {
+		const line = raw.replace(/^[\s#>*_-]+/, "").replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
+		if (/\p{L}/u.test(line)) return line.slice(0, REQUEST_QUESTION_LINE_MAX).trim();
+	}
+	return "";
 }
 
 /**
@@ -568,6 +599,7 @@ export function pickRequestFields(args, { kind } = {}) {
 	const out = {};
 	// Issue #1356: a question's summary rides its wire form; an approval's stays its tool's own argument.
 	if (kind !== "approval" && args.summary !== undefined) out.summary = args.summary;
+	if (kind !== "approval" && args.changed !== undefined) out.changed = args.changed;
 	const todo = kind === "approval" ? null : pickTodo(args.todo);
 	if (todo !== null) out.todo = todo;
 	if (args.priority !== undefined) out.priority = args.priority;
@@ -588,8 +620,9 @@ export function pickRequestFields(args, { kind } = {}) {
 
 // Issue #1356: a question's wire form also carries `summary`, sent only by a runner whose worker wrote PI_REQUEST_SUMMARY,
 // since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
-// terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS.
-const WIRE_KEYS = Object.freeze({ question: ["summary", "todo", "questions", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
+// and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as

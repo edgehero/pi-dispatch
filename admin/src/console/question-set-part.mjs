@@ -18,7 +18,7 @@
 import { SET_WORDS_MAX } from "@edgehero/pi-dispatch/question-set";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { figuresHtml, foldHtml } from "./needs-you.mjs";
+import { byAgent, figuresHtml, foldHtml } from "./needs-you.mjs";
 
 /** The form's words, the WorkQuestions card's, for the ledger and the tests. */
 export const SET_WORDS = Object.freeze({
@@ -38,6 +38,9 @@ export const SET_WORDS = Object.freeze({
   change: "Change",
   submit: "Submit",
   check: "Check your answers",
+  changed: "What changed",
+  settled: "What stays settled",
+  settledDoes: "Later runs and reviews of this task get these answers and can't ask them again. pi comes back only if a fact behind one of them changes, and then says which.",
   sendOne: "Send answer",
   sendAsk: "Send my question",
   asks: "You ask:",
@@ -82,7 +85,7 @@ function questionHtml(q, i, { fid, run, single, acts }) {
   const folds = details.map((d) => foldHtml(d.title, html`<p class="ny__body">${linesOf(d.body)}</p>`, { sub: "the agent" }));
   const own = choices.length;
   return html`<div class="wq-one" role="group" id="${at}" data-set-q="${q.key}" aria-labelledby="${at}-t"><input type="checkbox" data-set-done hidden aria-hidden="true" tabindex="-1">
-<div class="wq-ask"><div><h3 class="wq-q" id="${at}-t" tabindex="-1">${q.question}</h3>${q.text ? html`<p>${linesOf(q.text)}</p>` : null}${folds}</div>${images}</div>
+<div class="wq-ask"><div><h3 class="wq-q" id="${at}-t" tabindex="-1">${q.question}</h3>${q.text ? html`<p>${linesOf(q.text)}</p>` : null}${q.changed ? html`<p class="ny__short"><b>${SET_WORDS.changed}</b> ${byAgent(q.changed)}</p>` : null}${folds}</div>${images}</div>
 <div class="wq-pair"><div class="wq-opts" role="radiogroup" aria-labelledby="${at}-t">${choices.map((c, k) => optHtml(at, c.key, k, { label: c.label, note: c.note, suggested: c.key === q.suggested, picked: c === picked }))}${optHtml(at, "_words", own, { label: SET_WORDS.own, note: SET_WORDS.ownNote, picked: own === 0 })}</div>
 <div class="wq-whys" aria-live="polite">${choices.map(whyHtml)}<div class="wq-why"><h3><label for="${at}-own">${SET_WORDS.ownTitle}</label></h3>${ui.textarea({ id: `${at}-own`, rows: 4, maxlength: SET_WORDS_MAX, placeholder: SET_WORDS.ownPlace })}<label class="wq-keep"><input type="checkbox" data-set-ask> ${SET_WORDS.ask}</label><p class="wf-hint">${SET_WORDS.askDoes}</p></div>${own === 0 ? null : html`<p class="wq-none">${SET_WORDS.none}</p>`}</div></div>
 ${single ? acts : html`<div class="ny__acts"><button class="btn btn--primary" type="button" data-set-use>${SET_WORDS.use}</button>${acts}</div>`}</div>`;
@@ -101,6 +104,6 @@ export function questionSetForm(questions, { action, hidden, id, run = null, aft
   const parts = questions.map((q, i) => questionHtml(q, i, { fid: id, run, single, acts: single ? send(SET_WORDS.sendOne) : take }));
   const last = single
     ? null
-    : html`<div class="wq-one" role="group" id="${id}-send" data-set-last aria-labelledby="${id}-send-t"><h3 class="wq-q" id="${id}-send-t" tabindex="-1">${SET_WORDS.check}</h3><ul class="wq-check">${questions.map((q, i) => html`<li><span>${q.question}</span><b data-set-answer>${SET_WORDS.open}</b><button class="btn btn--ghost" type="button" data-set-change="${String(i)}" aria-label="${SET_WORDS.change}: ${q.name}">${SET_WORDS.change}</button></li>`)}</ul>${send(setSendLabel(questions.length))}</div>`;
+    : html`<div class="wq-one" role="group" id="${id}-send" data-set-last aria-labelledby="${id}-send-t"><h3 class="wq-q" id="${id}-send-t" tabindex="-1">${SET_WORDS.check}</h3><ul class="wq-check">${questions.map((q, i) => html`<li><span>${q.question}</span><b data-set-answer>${SET_WORDS.open}</b><button class="btn btn--ghost" type="button" data-set-change="${String(i)}" aria-label="${SET_WORDS.change}: ${q.name}">${SET_WORDS.change}</button></li>`)}</ul><div class="wq-why wq-why--wide"><h3>${SET_WORDS.settled}</h3><p>${SET_WORDS.settledDoes}</p></div>${send(setSendLabel(questions.length))}</div>`;
   return html`<form class="act ny ny--full wq" data-action="${action}" data-structured="question-set" data-set="${id}" autocomplete="off" data-slot-here>${ui.hiddenFields(hidden)}${single ? null : stepsHtml(questions, id)}${parts}${last}<noscript><p>${SET_WORDS.unscripted}</p></noscript></form>`;
 }

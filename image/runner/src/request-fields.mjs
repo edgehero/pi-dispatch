@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -21,9 +21,10 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * question's `summary` joins them first when `summary` is offered (PI_REQUEST_SUMMARY); an approval's summary is its
  * tool's own required argument. Issue #1405: a detail's `images` when `images` is offered (PI_REQUEST_IMAGES). Issue #1470: a
  * question's `todo` when `todo` is offered (PI_REQUEST_TODO). Issue #1566: a set, `questions`, when `questions` is offered
- * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once.
+ * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once. Issue #1568: `changed` when
+ * `settled` is offered (PI_REQUEST_SETTLED), on a question and on one of a set.
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, questions = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, questions = false, settled = false }) {
 	const approval = kind === "approval";
 	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
 	return {
@@ -31,7 +32,7 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			? {
 					questions: {
 						type: "array",
-						description: `With options free-text only, everything you ask in this call, 1 to ${REQUEST_QUESTIONS_MAX} questions a person answers together. Each has a key (lower case letters, digits and dashes, 24 at most), a name for its tab (${REQUEST_QUESTION_NAME_MAX} characters at most) and the question in one line (${REQUEST_QUESTION_LINE_MAX} at most); and where they help: text, what a person needs to know before they choose (${REQUEST_QUESTION_TEXT_MAX} at most); details, at most ${REQUEST_SET_DETAILS_MAX}, as the request's own but with a body of ${n(REQUEST_SET_DETAIL_BODY_MAX)} at most; choices, at most ${REQUEST_SET_CHOICES_MAX}, each a key, a label (${REQUEST_CHOICE_LABEL_MAX} at most), a note that tells it from the others (${REQUEST_NOTE_MAX} at most), why a person would take it (${REQUEST_CHOICE_WHY_MAX} at most), what you do next in effect (${REQUEST_EFFECT_MAX} at most) and how to go back in undo (${REQUEST_UNDO_MAX} at most); and suggested, the key of the choice you would take.`,
+						description: `With options free-text only, everything you ask in this call, 1 to ${REQUEST_QUESTIONS_MAX} questions a person answers together. Each has a key (lower case letters, digits and dashes, 24 at most), a name for its tab (${REQUEST_QUESTION_NAME_MAX} characters at most) and the question in one line (${REQUEST_QUESTION_LINE_MAX} at most); and where they help: text, what a person needs to know before they choose (${REQUEST_QUESTION_TEXT_MAX} at most); details, at most ${REQUEST_SET_DETAILS_MAX}, as the request's own but with a body of ${n(REQUEST_SET_DETAIL_BODY_MAX)} at most; choices, at most ${REQUEST_SET_CHOICES_MAX}, each a key, a label (${REQUEST_CHOICE_LABEL_MAX} at most), a note that tells it from the others (${REQUEST_NOTE_MAX} at most), why a person would take it (${REQUEST_CHOICE_WHY_MAX} at most), what you do next in effect (${REQUEST_EFFECT_MAX} at most) and how to go back in undo (${REQUEST_UNDO_MAX} at most); and suggested, the key of the choice you would take.${settled === true ? ` One a person settled already also says what changed, in changed (${REQUEST_CHANGED_MAX} at most).` : ""}`,
 						items: {
 							type: "object",
 							properties: {
@@ -42,6 +43,7 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 								details: { type: "array", items: { type: "object", properties: { title: text, body: text, ...shown } } },
 								choices: { type: "array", items: { type: "object", properties: { key: text, label: text, note: text, why: text, effect: text, undo: text } } },
 								suggested: text,
+								...(settled === true ? { changed: text } : {}),
 							},
 						},
 					},
@@ -49,6 +51,9 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			: {}),
 		...(summary === true && !approval
 			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
+			: {}),
+		...(settled === true && !approval
+			? { changed: { type: "string", description: `Only for a question a person settled already on this issue or pull request: which fact behind that answer changed, or what the answer left open, in one line, ${REQUEST_CHANGED_MAX} characters at most.` } }
 			: {}),
 		...(todo === true && !approval
 			? {
