@@ -512,6 +512,8 @@ ISSUES = [
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
     (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomes (The week), WorkProject (Delivered), WorkProjectSettings (What each task was for)"),
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkDecisions, WorkProject (Goal)"),
+    (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
+    (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
