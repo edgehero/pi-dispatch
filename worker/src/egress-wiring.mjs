@@ -56,6 +56,8 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 		return [...(blocks ?? []), ...lists.block];
 	};
 	const states = new Map();
+	// A proof that was out as the worker closed is written by nobody.
+	let closed = false;
 	const heldBy = async (ask) => {
 		let blocklist = null;
 		let changedAt = null;
@@ -69,7 +71,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 		}
 		const answer = await held({ ...(spawnFn ? { spawnFn } : {}), ...ask, proxy: ask.proxy ?? proxy, blocklist, changedAt });
 		const word = unreadable ? "unreadable" : answer.held === true ? "held" : answer.unread ? "unread" : answer.why;
-		if (states.get(ask.bin)?.word !== word && word !== "held") log("egress_lists_not_held", { proxy: ask.proxy ?? proxy, runtime: ask.bin, why: word });
+		if (!closed && states.get(ask.bin)?.word !== word && word !== "held") log("egress_lists_not_held", { proxy: ask.proxy ?? proxy, runtime: ask.bin, why: word });
 		states.set(ask.bin, { word, at: now() });
 		return answer;
 	};
@@ -105,6 +107,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 			const reader = redis === null ? null : makeRefusalReader({ proxies: bins.map((bin) => ({ bin, proxy })), book, store: makeRefusalStore({ redis }), everyone: () => ({ allow: everyoneAllows(), block: everyoneBlocks() ?? [] }), listsOf: (job) => jobEgress.listsOf(job), log, now, timers, ...(spawnFn ? { spawnFn } : {}) });
 			return {
 				async close() {
+					closed = true;
 					timers.clearInterval(timer);
 					reader?.stop();
 				},

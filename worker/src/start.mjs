@@ -1171,6 +1171,8 @@ export async function startWorker(
 		makeRetentionSweep: makeRetentionSweepFn = makeRetentionSweep,
 		// Issue #1422: the machine's own disk and the jobs it lost, a seam so a wiring test asks no daemon and removes nothing.
 		makeDiskKeeping: makeDiskKeepingFn = makeDiskKeeping,
+		// Issue #1416: this host's egress lists, a seam so a wiring test asks no daemon about a proxy.
+		makeEgressWiring: makeEgressWiringFn = makeEgressWiring,
 		// Issue #978: the sandbox sweep's follow-up passes, a seam so a wiring test drives their timer.
 		makeSweepFollowUps: makeSweepFollowUpsFn = makeSweepFollowUps,
 		// Issue #1309 part 3: the follow-ups' factory, a seam so a wiring test asks the opt-out and the author check it is
@@ -3280,7 +3282,7 @@ export async function startWorker(
 	// boot read below asks the default venue's own preflight instead, the one its jobs will be gated on.
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
 	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
-	const egressLists = makeEgressWiring({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, log, now });
+	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
 	// run a different job than the one configured), plus what only this venue reads: the cached `podman info` the boot

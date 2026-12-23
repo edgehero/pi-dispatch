@@ -411,3 +411,15 @@ test("a triggers file caught mid-edit keeps what a running job had of it, and st
 	assert.deepEqual(w.jobEgress.listsOf(job, during).allow, ["files.example.com"], "and stays so at the next look");
 	assert.deepEqual(w.jobEgress.listsOf(job).allow, [], "a job that starts now has none of it");
 });
+
+test("a closed wiring says nothing more, though the proof it had asked for answers later", async () => {
+	const dir = tempDir("egress-wiring-");
+	const logs = [];
+	let answer;
+	const w = makeEgressWiring({ dir, armed: true, bins: ["docker"], projects: () => [], triggersPath: join(dir, "none.json"), log: (event) => logs.push(event), held: () => new Promise((resolve) => (answer = resolve)) });
+	const started = w.start();
+	await started.close();
+	answer({ held: false, unread: true });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(logs, []);
+});

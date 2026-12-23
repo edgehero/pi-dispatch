@@ -1,3 +1,4 @@
+import { makeEgressWiring } from "../src/egress-wiring.mjs";
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 import { makeReceiptPoster, RECEIPT_RETRY_DELAYS_MS } from "../src/receipt-post.mjs";
 import { mergePolicyDigest } from "../src/merge-policy.mjs";
@@ -335,6 +336,8 @@ async function runStart({ env = {}, whileRunning, makeUpdatesRunner, makeDoctorS
 				outage: { note: async () => {}, candidate: () => false, adopt: async () => false, ended: () => {}, ran: () => {}, slotKept: async () => false },
 				start: () => {}, close: async () => {}, survey: async () => ({ images: [], kept: [], sandboxes: [], usage: null, volumes: [], unread: [] }),
 			})),
+			// Issue #1416: no daemon is asked about a proxy; `egress-lists.test.mjs` runs what `start` begins.
+			makeEgressWiring: (options) => ({ ...makeEgressWiring(options), start: () => ({ close: async () => {} }) }),
 			...(makeCpuReserve ? { makeCpuReserve } : {}),
 			...(serveHistory ? { serveHistory } : {}),
 			...(serveArtifacts ? { serveArtifacts } : {}),
