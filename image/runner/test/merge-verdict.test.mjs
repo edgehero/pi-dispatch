@@ -3,8 +3,9 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { createMergeVerdict, FINDING_KEY_RE, FINDING_LINE_MAX, FINDINGS_MAX, findingsOfCall, MERGE_VERDICT_FILE, MERGE_VERDICT_TOOL, readMergeReview } from "../src/merge-verdict.mjs";
-import { REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, REVIEW_FINDINGS_MAX } from "../../../worker/src/review-stage.mjs";
+import { createMergeVerdict, FINDING_HOLDS, FINDING_KEY_RE, FINDING_LINE_MAX, FINDING_OUTSIDE, FINDINGS_MAX, findingsOfCall, holdsOf, MERGE_VERDICT_FILE, MERGE_VERDICT_TOOL, readMergeReview, REVIEW_LINES_MAX } from "../src/merge-verdict.mjs";
+import { FINISH_LINES_MAX } from "../../../worker/src/finish-line.mjs";
+import { REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, REVIEW_FINDINGS_MAX, REVIEW_HOLDS, REVIEW_OUTSIDE } from "../../../worker/src/review-stage.mjs";
 
 // Issue #834: a merge review's verdict tool. Armed only by the worker's input, one verdict for the head it names.
 
@@ -13,10 +14,10 @@ const HEAD = "0123456789abcdef0123456789abcdef01234567";
 function dir() {
 	return tempDir("merge-verdict-");
 }
-function armed(outbox, hooks = [], findings = false) {
+function armed(outbox, hooks = [], findings = false, lines = 0) {
 	const tools = [];
 	const api = { registerTool: (tool) => tools.push(tool), on: (event, fn) => hooks.push({ event, fn }), getAllTools: () => tools };
-	for (const { factory } of createMergeVerdict({ head: HEAD, outbox, findings }).factories) factory(api);
+	for (const { factory } of createMergeVerdict({ head: HEAD, outbox, findings, lines }).factories) factory(api);
 	return { tool: tools.find((t) => t.name === MERGE_VERDICT_TOOL), tools, hooks };
 }
 
@@ -24,11 +25,14 @@ test("the input: absent is no review, a well-formed one names its head, anything
 	const d = dir(t);
 	assert.equal(readMergeReview({ path: join(d, "none.json") }), null);
 	writeFileSync(join(d, "ok.json"), JSON.stringify({ version: 1, head: HEAD }));
-	assert.deepEqual(readMergeReview({ path: join(d, "ok.json") }), { head: HEAD, findings: false });
+	assert.deepEqual(readMergeReview({ path: join(d, "ok.json") }), { head: HEAD, findings: false, lines: 0 });
 	// Issue #1310: version 2 asks for findings.
 	writeFileSync(join(d, "two.json"), JSON.stringify({ version: 2, head: HEAD }));
-	assert.deepEqual(readMergeReview({ path: join(d, "two.json") }), { head: HEAD, findings: true });
-	for (const bad of [{ version: 3, head: HEAD }, { version: 2, head: HEAD, findings: true }, { version: 1, head: "main" }, { version: 1, head: HEAD, extra: 1 }, [], "x"]) {
+	assert.deepEqual(readMergeReview({ path: join(d, "two.json") }), { head: HEAD, findings: true, lines: 0 });
+	// Issue #1568: version 3 says how many lines the task's finish line has.
+	writeFileSync(join(d, "three.json"), JSON.stringify({ version: 3, head: HEAD, lines: 4 }));
+	assert.deepEqual(readMergeReview({ path: join(d, "three.json") }), { head: HEAD, findings: true, lines: 4 });
+	for (const bad of [{ version: 4, head: HEAD }, { version: 3, head: HEAD }, { version: 3, head: HEAD, lines: 0 }, { version: 3, head: HEAD, lines: 21 }, { version: 3, head: HEAD, lines: "4" }, { version: 2, head: HEAD, lines: 4 }, { version: 2, head: HEAD, findings: true }, { version: 1, head: "main" }, { version: 1, head: HEAD, extra: 1 }, [], "x"]) {
 		writeFileSync(join(d, "bad.json"), JSON.stringify(bad));
 		assert.throws(() => readMergeReview({ path: join(d, "bad.json") }), (e) => e.piDispatchConfig === true || /merge review input/.test(e.message), JSON.stringify(bad));
 	}
@@ -68,7 +72,7 @@ test("the real runner reads the review before any extension loads, refuses one w
 	const read = source.indexOf("const mergeReview = readMergeReview();");
 	const refuse = source.indexOf("if (mergeReview && mayMerge) throw configError(\"a merge review cannot carry merge permission\");");
 	// Issue #1310: with findings where the worker's input asked for them.
-	const arm = source.indexOf("const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true }) : null;");
+	const arm = source.indexOf("const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0 }) : null;");
 	const loader = source.indexOf("const resourceLoader = await buildLoadedResourceLoader({");
 	assert.ok(policy > 0 && read > policy && refuse > read, "read beside the merge policy, and the two refused together");
 	assert.ok(arm > refuse && loader > arm, "armed before the loader builds, so no project extension sees the job without it");
@@ -94,4 +98,38 @@ test("issue #1310: armed with findings, the verdict carries what the review foun
 	// The runner's bounds are the worker's, which cannot import each other when they run.
 	assert.deepEqual([FINDINGS_MAX, FINDING_LINE_MAX, String(FINDING_KEY_RE)], [REVIEW_FINDINGS_MAX, REVIEW_FINDING_LINE_MAX, String(REVIEW_FINDING_KEY_RE)]);
 	assert.deepEqual(findingsOfCall([]), []);
+});
+
+test("issue #1568: with a finish line, each finding says what it holds back, and the verdict follows from them", async (t) => {
+	const { tool } = armed(dir(t), [], true, 3);
+	const item = tool.parameters.properties.findings.items;
+	assert.deepEqual(item.required, ["key", "line", "holds"]);
+	assert.deepEqual(item.properties.holds.enum, ["1", "2", "3", "breaks", "security", "safety", "outside"]);
+	assert.match(tool.description, /never put anything about security there/, "an issue may be read by everyone");
+	const f = (holds, key = "a") => ({ key, line: "x", ...(holds !== undefined ? { holds } : {}) });
+	for (const [args, why] of [
+		[{ verdict: "reject", findings: [f(undefined)] }, /holds one of 1, 2, 3, breaks/],
+		[{ verdict: "reject", findings: [f("4")] }, /holds one of/],
+		[{ verdict: "reject", findings: [f("0")] }, /holds one of/],
+		[{ verdict: "reject", findings: [f(1)] }, /holds one of/],
+		[{ verdict: "reject", findings: [] }, /nothing you found holds the change back. Say approve/],
+		[{ verdict: "reject", findings: [f("outside")] }, /nothing you found holds the change back/],
+		[{ verdict: "approve", findings: [f("outside"), f("safety", "b")] }, /a finding holds the change back. Say reject/],
+		[{ verdict: "approve", findings: [f("1"), f("breaks", "b")] }, /2 findings hold the change back/],
+	]) {
+		const got = await tool.execute("c0", args);
+		assert.equal(got.isError, true, JSON.stringify(args));
+		assert.match(got.content[0].text, why);
+	}
+	// Every word that holds rejects, alone and beside an outside one, and nothing found or outside alone approves.
+	for (const [verdict, findings] of [...["1", "3", ...FINDING_HOLDS].map((word) => ["reject", [f(word), f(FINDING_OUTSIDE, "b")]]), ["approve", []], ["approve", [f("outside"), f("outside", "b")]]]) {
+		const d = dir(t);
+		const { tool: fresh } = armed(d, [], true, 3);
+		assert.equal((await fresh.execute("c1", { verdict, findings })).isError, undefined, JSON.stringify(findings));
+		assert.deepEqual(JSON.parse(readFileSync(join(d, MERGE_VERDICT_FILE), "utf8")), { v: 3, verdict, head: HEAD, findings });
+	}
+	// Version 2 takes no `holds`, and the runner's words and bounds are the worker's.
+	assert.equal(findingsOfCall([f("1")]), null);
+	assert.deepEqual([FINDING_HOLDS, FINDING_OUTSIDE, REVIEW_LINES_MAX], [REVIEW_HOLDS, REVIEW_OUTSIDE, FINISH_LINES_MAX]);
+	assert.equal(holdsOf(20).length, 24);
 });

@@ -1445,6 +1445,30 @@ is new.
 | Mixed versions | An answer taken by a worker of an earlier release is not settled. Nothing else differs. |
 | Rolling back | Nothing to undo. An earlier release never reads `work:s:*`, and the keys expire. |
 
+#### A task has a finish line, and reviews judge by it (#1568)
+
+The first run on an issue writes down when the task is done, in at most 8 lines, unless the issue has such a list under `Done when`, `Done means`,
+`Definition of done` or `Acceptance criteria` or a person wrote one on the task's page ([when a task is done](work.md#when-a-task-is-done)). Two things change without
+a setting:
+
+- **A review judges the change by those lines**, a merge grant's and an automation's own. What your review skill asks beside them no longer rejects a
+  change, unless it breaks something that works today or affects security or safety. To have every change held to a rule of your repository, let your CI check it, or
+  add it as a line on the task's page.
+- **A review can lead to new issues.** What it finds beside the lines becomes an issue in the same repository, once each, at most 20 a task, with no label. They are opened with
+  the account that opens New task's issues, under a grant in shadow too. Where that account may not open issues, the task's page lists what was found instead.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW `work:dm:<item>` ([backup](backup.md)), beside the work record: the lines, who set them, how the last review found them, and what reviews found beside them with the issue each became. For operators and the item's own runs and reviews, 35 days after the last that read it. It starts empty, and an issue's own list is read at its next run. `work:fd:<item>` gains `holds` on a review that judged by a list; an earlier release passes over it. |
+| Job input | `/job/event.json` gains `doneMeans` on a task that has the lines, and in its review also `found`; a flow's prompt gains a section that quotes them. Byte for byte what they were elsewhere. `/job/merge-review.json` is version 3 on an image that declares `reviewFinishLine`, for a task that has the lines. |
+| Job environment | New `PI_DONE_MEANS`, `1`, on a run on an issue where nobody wrote them. A runner of an earlier image ignores it. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job tools | New `done_means`, offered with that flag alone. `run.excludeTools` and an extension cannot take its name, as with the other job tools. |
+| Exit line | A completed run that wrote the lines adds `doneMeansDigest`. An earlier worker ignores it. |
+| Audit log | One new action, `finish-set`. |
+| The job image | Rebuild it to have reviews judge by the lines. An image from before gives every run the lines, writes none, and reviews as it did. |
+| Mixed versions | A review picked up by a worker of an earlier release judges the whole change. A list that a later release wrote in another shape is left alone and read as none. |
+| Rolling back | Nothing to undo. An earlier release never reads `work:dm:*`, and the keys expire. The issues that were opened stay. |
+
 ### 5.8.1
 
 #### pi 1.11.0 (#1563)

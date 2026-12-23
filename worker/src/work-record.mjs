@@ -7,6 +7,7 @@
  *   work:pr:<item>                 a pull request's join to its issue's record, written by the look (`joinPullRequest`)
  *   work:t:<item>                  the item's title, for operators alone (issue #1357), beside the record and never in it
  *   work:fd:<item>                 what a review found (issue #1310), its keys and lines, for operators alone, beside the record
+ *   work:dm:<item>                 its finish line, Done means (issue #1568, finish-line.mjs), for operators and its later runs alone
  *   work:s:<item>                  what is settled on it (issue #1568, settled.mjs): the answers people gave to its runs' questions,
  *                                  for operators and its later runs alone, beside the record
  *
@@ -36,6 +37,7 @@ import { isProjectId } from "./project-id.mjs";
 import { makeRedactor } from "./redact-secrets.mjs";
 import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
+import { finishOf, finishText } from "./finish-line.mjs";
 import { mergeSettled, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
@@ -94,8 +96,10 @@ export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`
 export const workFindingsKey = (item, prefix = WORK_PREFIX) => `${prefix}fd:${item}`;
 /** What is settled on an item (issue #1568): `{ v: 1, answers }`, as settled.mjs keeps and judges them. Read by an operator's page and by the item's runs and reviews. */
 export const workSettledKey = (item, prefix = WORK_PREFIX) => `${prefix}s:${item}`;
-/** Writes it only where it is still what was read, so two workers that settle answers at once both land. ARGV[1] is what was read, "" for none. */
-const SETTLED_CAS = `local now = redis.call('GET', KEYS[1]) or ''
+/** A task's finish line, Done means (issue #1568): `{ v: 1, lines, by, at, ... }`, as finish-line.mjs keeps and judges it. Read by an operator's page and by the item's runs and reviews. */
+export const workFinishKey = (item, prefix = WORK_PREFIX) => `${prefix}dm:${item}`;
+/** Writes a value beside the record only where it is still what was read, so two writers at once both land. ARGV[1] is what was read, "" for none. */
+const BESIDE_CAS = `local now = redis.call('GET', KEYS[1]) or ''
 if now ~= ARGV[1] then return 0 end
 if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) end
 return 1`;
@@ -104,6 +108,7 @@ export const WORK_VERDICTS_KEPT = 6;
 export const WORK_FINDINGS_REVIEWS_KEPT = 3;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const VERDICT_REASON_RE = /^[a-z][a-z-]{0,31}$/;
+const HOLDS_RE = /^(?:[1-9][0-9]?|breaks|security|safety)$/;
 
 /** A stored findings value read back, `[{ runId, head, pr, at, findings }]`, each judged again: anything with the Valkey's URL can write it. */
 export function workFindingsOf(raw) {
@@ -114,7 +119,9 @@ export function workFindingsOf(raw) {
 	return parsed.reviews.slice(-WORK_FINDINGS_REVIEWS_KEPT).flatMap((r) => {
 		const findings = reviewFindingsOf(r?.findings);
 		if (findings === null || typeof r.runId !== "string" || !RUN_ID_RE.test(r.runId) || !SHA_RE.test(r.head ?? "") || !Number.isSafeInteger(r.at)) return [];
-		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings }];
+		// Issue #1568: what each holds the change back for, by key, of a review that judged by the task's finish line.
+		const holds = r.holds !== null && typeof r.holds === "object" ? Object.fromEntries(findings.flatMap((f) => (Object.hasOwn(r.holds, f.key) && HOLDS_RE.test(r.holds[f.key]) ? [[f.key, r.holds[f.key]]] : []))) : {};
+		return [{ runId: r.runId, head: r.head, pr: Number.isSafeInteger(r.pr) ? r.pr : null, at: r.at, findings, ...(Object.keys(holds).length > 0 ? { holds } : {}) }];
 	});
 }
 
@@ -490,20 +497,29 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			return { error: error?.code ?? "valkey" };
 		}
 	}
-	/** `change(list)` written over what is settled on `item`, tried again where another worker wrote between: `{ settled, wrote? }` or `{ error }`. Throws on a Valkey error. */
-	async function changeSettled(item, change) {
-		const key = workSettledKey(item, prefix);
+	/**
+	 * `change(value)` written over the value beside the record under `key`, read by `read` and written by `write` ("" for none), tried
+	 * again where another writer came between: `{ value, wrote? }` or `{ error }`. A later release's value is read as nothing and never
+	 * written over. Throws on a Valkey error.
+	 */
+	async function changeBeside(key, read, write, change) {
 		for (let i = 0; i < CAS_TRIES; i++) {
 			const raw = await redis.get(key);
+			// One rule for both values: a whole number past 1 as `v` is a later release's.
 			if (settledNewer(raw)) return { error: "newer" };
-			const list = settledOf(raw);
-			const next = change(list);
-			if (next === list) return { settled: list };
-			const wrote = await redis.eval(SETTLED_CAS, 1, key, raw ?? "", next.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: next }), String(WORK_KEPT_MS));
-			if (wrote === 1) return { settled: next, wrote: true };
+			const value = read(raw);
+			const next = change(value);
+			if (next === value) return { value };
+			const wrote = await redis.eval(BESIDE_CAS, 1, key, raw ?? "", write(next), String(WORK_KEPT_MS));
+			if (wrote === 1) return { value: next, wrote: true };
 			await new Promise((resolve) => setTimeout(resolve, 1 + Math.floor(Math.random() * CAS_JITTER_MS)));
 		}
 		return { error: "contended" };
+	}
+	/** `change(list)` written over what is settled on `item`: `{ settled, wrote? }` or `{ error }`. Throws on a Valkey error. */
+	async function changeSettled(item, change) {
+		const { value, ...got } = await changeBeside(workSettledKey(item, prefix), settledOf, (list) => (list.length === 0 ? "" : JSON.stringify({ v: SETTLED_VERSION, answers: list })), change);
+		return got.error !== undefined ? got : { ...got, settled: value };
 	}
 	return {
 		aliasOf,
@@ -691,6 +707,31 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				const got = await changeSettled(at, (list) => mergeSettled(list, entries));
 				if (Array.isArray(got.settled) && got.settled.length > 0 && got.wrote !== true) await redis.pexpire(workSettledKey(at, prefix), WORK_KEPT_MS);
 				return got;
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * Change the finish line of `item` (issue #1568), or of the issue a pull request was joined to, by `change(finish)`, `finish` null
+		 * for none: `{ finish, wrote? }`, or `{ error }`. Its keeping starts again, as what is settled does.
+		 */
+		async changeFinish(item, change) {
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { error: "item-invalid" };
+			try {
+				const key = workFinishKey((await aliasOf(item)) ?? item, prefix);
+				const { value, ...got } = await changeBeside(key, finishOf, (next) => (next === null ? "" : finishText(next)), change);
+				if (got.error !== undefined) return got;
+				if (value !== null && got.wrote !== true) await redis.pexpire(key, WORK_KEPT_MS);
+				return { ...got, finish: value };
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** The finish line of `item`, `{ finish }`, null for none, or `{ error }`: a page's read, which leaves its keeping as it is. */
+		async finishLineOf(item) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { finish: null };
+			try {
+				return { finish: finishOf(await redis.get(workFinishKey((await aliasOf(item)) ?? item, prefix))) };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -934,16 +975,17 @@ export function reviewedItemOf(subject, pullRequest) {
  * item's record with how many findings and their signature, and what it found in the findings key first. The item is the run's
  * issue, or a schedule's pull request; a pull request joined to its issue is written to the issue's. A verdict makes a record
  * where none is, since the review's own run writes one beside it. Never throws; logs a code.
+ * Of a review that judged by the task's finish line (issue #1568, `judged`) it keeps what each finding holds the change back for.
  */
 export function makeWorkReviewNote({ store, log = () => {} }) {
-	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at }) => {
+	return async ({ subject, head, pullRequest = null, verdict = null, reason = null, findings = undefined, runId = null, at, judged = null }) => {
 		try {
 			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !SHA_RE.test(head ?? "") || !Number.isSafeInteger(at) || ![null, "approve", "reject"].includes(verdict)) return;
 			const target = (await store.aliasOf(item)) ?? item;
 			const own = typeof runId === "string" && RUN_ID_RE.test(runId) ? runId : null;
 			if (Array.isArray(findings) && findings.length > 0 && own !== null) {
-				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings });
+				const answer = await store.noteFindings(target, { runId: own, head, pr: Number.isSafeInteger(pullRequest) ? pullRequest : null, at, findings, ...(judged !== null ? { holds: judged.holds } : {}) });
 				if (answer !== "ok") log("work_review_skipped", { reason: `findings-${answer?.error ?? "error"}` });
 			}
 			const entry = {

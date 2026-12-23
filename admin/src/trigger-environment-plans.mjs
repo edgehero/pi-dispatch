@@ -1676,7 +1676,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       ...(turns?.widening ? [turns.widening] : []),
       ...(lifts.dollars ? ["This widens what a run may spend: no dollar cap of its own."] : []),
       // Issue #1310: its own review, said with what each may cost, and as the widening it is: a paid run on each head nobody asks for.
-      ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts nothing on the forge.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
+      ...(run.review !== null && typeof run.review === "object" && !pasted ? [`After its checks pass, a second agent reviews each head of its pull requests: the skill ${run.review.flow}, up to ${run.review.maxCostUsd !== undefined ? dollars(run.review.maxCostUsd) : run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : "the deployment's cap"} each, held before it starts. It posts no comment on the forge, and what it finds beside a task's Done means becomes an issue of its own.`, "This widens what it may spend: a review of each head, with nobody asking."] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
       ...(run.recover === true ? [RECOVER_WIDENS] : []),

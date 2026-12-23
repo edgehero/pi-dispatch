@@ -17,6 +17,7 @@ import { councilHas } from "../../council-view.mjs";
 import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderWords } from "./folder-task.mjs";
 import { WORK_NEWER } from "../../work-view.mjs";
@@ -47,6 +48,21 @@ export const TASK_PAGE_WORDS = Object.freeze({
   settledViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
   settledAgain: "Let pi ask again",
   settledEarlier: "Earlier answers",
+  done: "Done means",
+  doneHelp: Object.freeze({ what: "Done means", body: "The lines that are true once this task is done. A review judges the change by them alone. Anything else it finds becomes an issue of its own, unless it breaks something that works, or affects security or safety.", docs: "docs/work.md#when-a-task-is-done" }),
+  donePi: "pi wrote them from the issue, before it changed anything. Only a person changes them.",
+  doneIssue: "The issue's own list. Change it there, or here.",
+  doneNone: "Nobody wrote down yet when this task is done. The next run that completes does, unless you do here.",
+  doneUnread: "When this task is done could not be read. Its runs and reviews read it for themselves.",
+  doneViewer: "Its runs work to them and its reviews judge by them. An operator reads them.",
+  doneNotYet: "not true yet",
+  doneFound: "Found later, now an issue of its own",
+  doneFoundMany: "Found later, now issues of their own",
+  doneFoundLeft: "Found later, beside these lines",
+  doneChange: "Change these lines",
+  doneWrite: "Write them yourself",
+  doneBox: "One line for each thing that is then true",
+  doneSet: "Set Done means",
   work: "This work",
   open: "Open",
   message: "Message pi",
@@ -203,7 +219,7 @@ function followUpTiles(view, card, record, needsFollow) {
 // ---- what it needs, or what happens now ------------------------------------------------------------------------------------------------
 
 /** A card of the page: its heading, what stands beside it, and its body. */
-const wfCard = (title, sub, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
+const wfCard = (title, sub, body, help = null) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
 
 /** Who asked, after the run's id: its flow and its machine, an operator's facts of the run that asked. */
 function whoAsked(view, p) {
@@ -294,6 +310,57 @@ function settledRow(e, view) {
   const long = line.length > SETTLED_LINE;
   const act = canAct(view) ? ui.actForm({ action: "settled-drop", hidden: [["item", itemOf(view)], ["id", e.id]], label: TASK_PAGE_WORDS.settledAgain, kind: ["ghost"] }) : null;
   return html`<li><span>${e.question}<small>answered ${clockHtml(e.at, view.now)}</small></span><b>${long ? `${line.slice(0, SETTLED_LINE - 1).trimEnd()}…` : linesOf(e.answer)}</b>${act}${long ? foldHtml("The whole answer", html`<p class="ny__body">${linesOf(e.answer)}</p>`) : null}</li>`;
+}
+
+// ---- when it is done (issue #1568, the WorkQuestions card's `p-wq-done`) ----------------------------------------------------------------
+
+/** A finding beside the list, and where its issue is. One that was being opened when its worker stopped is not known. */
+function foundRow(f, view) {
+  const state = f.state === "making" && view.now - f.at > FOUND_MAKING_MS ? "unknown" : f.state;
+  const parts = state === "made" ? itemParts(f.ref) : null;
+  const href = parts === null ? null : forgeLinkOf({ kind: parts.kind, target: f.ref.slice(parts.kind.length + 1) }, view.data?.env ?? view.env ?? {});
+  const where = state === "made" ? (href ? ui.outLink({ href, label: shortRef(f.ref) }) : shortRef(f.ref))
+    : state === "making" ? "its issue is being opened"
+      : state === "refused" ? `the forge did not take its issue${f.status ? ` (${f.status})` : ""}, so open it yourself`
+        : "whether its issue was opened is not known, so look on the forge first";
+  return html`<li>${f.line.replace(/[.\s]+$/u, "")}: ${where}.</li>`;
+}
+
+/** What the last review made of the list, `judged` holding `open` as a number: "2 of 3 were true at its last review, 12m ago." */
+const doneJudged = (judged, count, view) => html`${judged.open === 0 ? (count === 1 ? "It was true" : `All ${count} were true`) : `${count - judged.open} of ${count} ${count - judged.open === 1 ? "was" : "were"} true`} at its last review, ${clockHtml(judged.at, view.now)}.`;
+
+/** The box that sets the lines, over the ones the page was drawn with. */
+function doneForm(got, view, title) {
+  const lines = got.finish?.lines ?? [];
+  const box = html`<label class="field"><span class="field__l">${TASK_PAGE_WORDS.doneBox}</span><textarea class="textarea" name="lines" rows="${String(Math.min(12, Math.max(4, lines.length + 1)))}" maxlength="8192" data-sends-empty>${linesOf(lines.join("\n"))}</textarea></label>`;
+  return foldHtml(title, ui.actForm({ action: "finish-set", hidden: [["item", itemOf(view)], ["was", got.digest]], fields: box, label: TASK_PAGE_WORDS.doneSet, kind: [] }));
+}
+
+/**
+ * `p-wt-done`: the lines this task is done by, each marked as the last review left it, who wrote them, what reviews found beside
+ * them, and the box that changes them. A viewer reads how many. Where nobody wrote one, a task still in work says who will, to a person
+ * who can.
+ */
+export function taskDone(view) {
+  const got = view.data?.finishLine ?? null;
+  if (got === null) return html``;
+  const card = (sub, body) => wfCard(TASK_PAGE_WORDS.done, sub, body, TASK_PAGE_WORDS.doneHelp);
+  if (got.unread) return card(null, html`<p class="wf-sys__l">${TASK_PAGE_WORDS.doneUnread}</p>`);
+  const reads = operatorOf(view) && got.digest !== undefined;
+  if (got.count === 0) {
+    const { card: at, record } = taskOf(view);
+    if (!reads || !canAct(view) || at === null || at.lane === "done" || (at.type ?? record?.type) === "pull_request") return html``;
+    return card(null, html`<p class="wf-say">${TASK_PAGE_WORDS.doneNone}</p>${doneForm(got, view, TASK_PAGE_WORDS.doneWrite)}`);
+  }
+  const { judged = null } = got;
+  const sub = plural(got.count, "line");
+  if (!reads) return card(sub, html`<p class="wf-sys__l">${judged === null ? null : html`${doneJudged(judged, got.count, view)} `}${TASK_PAGE_WORDS.doneViewer}</p>`);
+  const { lines, by, at, found } = got.finish;
+  const open = new Set(got.finish.judged?.open ?? []);
+  const rows = lines.map((line, i) => html`<li>${judged !== null && !open.has(i + 1) ? html`<span role="img" aria-label="true">${ui.icon("done", { size: "sm" })}</span>` : ui.icon("running", { size: "sm" })}<span>${line}${open.has(i + 1) ? html`<small>${TASK_PAGE_WORDS.doneNotYet}</small>` : null}</span></li>`);
+  const who = by === "pi" ? TASK_PAGE_WORDS.donePi : by === "issue" ? TASK_PAGE_WORDS.doneIssue : html`A person set them, ${clockHtml(at, view.now)}.`;
+  const beside = found.length === 0 ? null : html`<div class="wq-why wq-why--wide"><h3>${found.some((f) => f.state !== "made") ? TASK_PAGE_WORDS.doneFoundLeft : found.length === 1 ? TASK_PAGE_WORDS.doneFound : TASK_PAGE_WORDS.doneFoundMany}</h3><ul>${found.map((f) => foundRow(f, view))}</ul></div>`;
+  return card(sub, html`${judged === null ? null : html`<p class="wf-say">${doneJudged(judged, lines.length, view)}</p>`}<ul class="wq-done">${rows}</ul>${beside}<p class="wf-sys__l">${who}</p>${canAct(view) ? doneForm(got, view, TASK_PAGE_WORDS.doneChange) : null}`);
 }
 
 /** `p-wt-settled`: the questions people answered on this task, which no run of it asks again; how many, to a viewer. */

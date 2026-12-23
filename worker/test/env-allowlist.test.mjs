@@ -1024,6 +1024,17 @@ test("PI_REPORT_PROGRESS is \"1\" only when the job is armed, and otherwise abse
 	assert.equal(buildContainerEnv({ ...args, reportProgress: true }).PI_AWAIT_INPUT, undefined, "the two tools are armed apart");
 });
 
+test("PI_DONE_MEANS is \"1\" only for a job that is asked for its task's finish line, and an operator cannot forward it (issue #1568)", { skip }, async () => {
+	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
+	const { CONTAINER_ENV_NAMES } = await import("../src/reserved-env.mjs");
+	const { loadConfig } = await import("../src/config.mjs");
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
+	for (const doneMeans of [undefined, false, "1", 1]) assert.equal(buildContainerEnv({ ...args, doneMeans }).PI_DONE_MEANS, undefined, String(doneMeans));
+	assert.equal(buildContainerEnv({ ...args, doneMeans: true }).PI_DONE_MEANS, "1");
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_DONE_MEANS") && NON_SECRET_ENV_KEYS.has("PI_DONE_MEANS"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_DONE_MEANS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_DONE_MEANS/.test(e.message));
+});
+
 test("PI_RECOVER and PI_RECOVERING are \"1\" only when true, and otherwise absent; both are reserved and structural (issue #645)", { skip }, async () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	for (const value of [undefined, false, "1", 1, "true"]) {

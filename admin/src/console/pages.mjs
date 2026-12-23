@@ -214,7 +214,7 @@ import { requestOfRun } from "./panels/request.mjs";
 import { answerRules, standingAnswers } from "./panels/rules.mjs";
 import { folderChange } from "./panels/folder-task.mjs";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
-import { taskAsk, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
+import { taskAsk, taskDone, taskHeadEnd, taskHeadline, taskJourney, taskParts, taskProps, taskSettled, taskStates, taskStory, taskTitle } from "./panels/task.mjs";
 import { TASK_VIEWS, TASK_WHO, boardAsks, boardRequestIds, cardOf, cardQuestions, cardsToRead, requestsOf, shortBoardOf } from "./task-board.mjs";
 import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
@@ -423,7 +423,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1357: the board (or the list), and the task open beside it, which the shell draws in its side panel.
   tasks: [["p-wb-board", tasksBoard], ["p-wb-panel", taskPanel]],
   // Issue #1357, the WorkTask card: what it needs now, its story and its facts, then how a request is written and travels.
-  task: [["p-wt-head", taskHeadEnd], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
+  task: [["p-wt-head", taskHeadEnd], ["p-wt-states", taskStates], ["p-wt-ask", taskAsk], ["p-wt-done", taskDone], ["p-wt-settled", taskSettled], ["p-wt-story", taskStory], ["p-wt-props", taskProps], ["p-wt-parts", taskParts], ["p-wt-journey", taskJourney]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
   "task-new": [["p-wn-pi", taskDraftPanel], ["p-wn-next", newTaskNext]],
@@ -561,7 +561,7 @@ const PAGE_LAYOUT = Object.freeze({
   "projects-lists": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wl-board", "p-wl-lists"] }, { cls: "wf-stack", items: ["p-wl-changed", "p-wl-who"] }] }],
   "project-home": [{ cls: "cols", items: [{ cls: "stack", items: ["p-project-board", "p-project-now", "p-project-waiting", "p-project-runs"] }, { cls: "stack", items: ["p-project-goals", "p-project-spend", "p-project-settings-sum"] }] }],
   // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
-  task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
+  task: ["p-wt-states", { cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wt-ask", "p-wt-done", "p-wt-settled", "p-wt-story"] }, "p-wt-props"] }, "p-wt-parts", "p-wt-journey"],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],
   "project-skills": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wsk-list", "p-wsk-bad", "p-wsk-where"] }, "p-wsk-skill"] }],
   // Issue #1359, the WorkEventCheck card: the event, which automation and what it meets beside the others, what never takes effect
@@ -3022,6 +3022,17 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const got = await askedOr(() => deps.fleet.settledAnswers.read(boardQuery.open), { unread: true });
     data.settled = got.unread ? { unread: true } : { count: got.settled.length, ...(findingsLoad(who) ? { answers: got.settled } : {}) };
   };
+  // Issue #1568: and its finish line, Done means, by the same rule: the lines are an operator's load's, and every other role reads
+  // how many there are, how many the last review found not true yet, and how many findings became issues.
+  const finishRead = async () => {
+    if (name !== "task" || who?.chat === true || who?.role === "agent" || typeof boardQuery?.open !== "string" || typeof deps.fleet?.finishLine?.read !== "function") return;
+    const got = await askedOr(() => deps.fleet.finishLine.read(boardQuery.open), { unread: true });
+    if (got.unread) data.finishLine = { unread: true };
+    else {
+      const { finish, digest } = got;
+      data.finishLine = { count: finish?.lines.length ?? 0, found: finish?.found.length ?? 0, ...(finish?.judged ? { judged: { at: finish.judged.at, open: finish.judged.open.length } } : {}), ...(findingsLoad(who) ? { finish, digest } : {}) };
+    }
+  };
   // Issue #1358: a task pi-dispatch keeps itself, whole, for an operator's page of it, and what pi changed where the page asks for that:
   // read from the folder's machine once, as the page is opened, and never by a live tick.
   const folderTaskRead = async () => {
@@ -3082,7 +3093,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     await together([activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await projectCouncilRead(); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, approvalEndsRead, requestTextsRead, councilsSettledRead, roadmapRead, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, workTitlesRead, taskProgressRead, taskRead]);
-    await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), folderTaskRead()]);
+    await Promise.all([taskRequestsRead(), storyTodoRead(), settledRead(), finishRead(), folderTaskRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
   // issue #942 the host that kept the files, asked over its artifacts channel. That read takes its bounds from `within`,

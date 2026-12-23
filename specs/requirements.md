@@ -2078,6 +2078,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job. A log's lines are loaded for an operator's page alone, never a viewer's, an agent's, the fleet chat's or a read-only
   console's. What a writer of Valkey can ask with them is `OQ-063`'s.
 
+- **AMENDED 2026-12-23 (#1568), clause (l), what a task is done by.** The lines, and what reviews found beside them, are an OPERATOR'S, escaped wherever
+  drawn, on the task's page and in the preview that changes them alone. A viewer reads how many lines there are, how many the last review found not true yet, and
+  nothing of what was found. An agent's copy of a page, `/api/state`, `dispatch_work`, the fleet chat's load of an operator's page, an audit row and a log line hold
+  none of it (`admin/test/console-finish.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), clause (l), what is settled on a task and what changed since.** The questions, the answers and pi's line
   about what changed are an OPERATOR'S, escaped wherever drawn, on the task's page and beside a request alone. A viewer reads how many
   answers stand. An agent's copy of a page, `/api/state`, `dispatch_work`, the fleet chat's load of an operator's page, an audit row and a
@@ -3102,6 +3106,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what each page says is in `REQ-OPERATOR-CONSOLE-ACTIONS`, first bullet. The trigger page of a comment automation that is off
   shall say what its comments still do.
 
+- **AMENDED 2026-12-23 (#1568), when a task is done** (`REQ-FINISH-LINE`, the WorkQuestions card's Done means). The task's page shall list its lines, in every lane, above what is
+  settled on it, each marked as the last review that judged by them left it, in words too, with who set them; no mark and no claim before a review.
+  Each finding on a run's page and the board shall say what it holds the change back for, of a review that judged by the lines.
+  Under them each finding beside the lines with a link to its issue, or that it is being opened, was refused, or is not known (one still being opened after 5 minutes). Where nobody wrote
+  the lines, a task in work shall say who will, to a person who can write them, and nobody else reads anything. A list that could not be read shall say so, and the page is then not Live (the panel goldens `task-finish*`).
 - **AMENDED 2026-12-23 (#1568), what is settled on a task** (`REQ-SETTLED-ANSWERS`, the WorkQuestions card). The task's page shall list, in
   every lane, under what it needs or does now, each question a person answered with when and what they answered, the newest first and those
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
@@ -5911,6 +5920,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/agent-policy.test.mjs`, `admin/test/chat-service.test.mjs`, the panel goldens `trigger-off.operator` and
     `trigger-off.viewer`.
 
+- **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
+  none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
+  nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
@@ -8954,6 +8966,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   work record, which operators read on the run page and the board card, scrubbed and escaped; a viewer and an agent token read
   the word and how many; nothing is posted to the forge. A rejection with findings goes back as one follow-up of the cause `review`
   where the automation's follow-ups are on (`REQ-FOLLOW-UPS`). Its cap is at most the automation's, reserved before its first token.
+- **By the task's finish line (AMENDED 2026-12-23, #1568)**: where the task has one and the job image declares `reviewFinishLine`, either
+  kind of review judges by those lines alone (`REQ-FINISH-LINE`). What it finds beside them the worker opens as issues, under a grant in shadow too, since that is
+  about the task and not about a merge; nothing else is posted to the forge.
 - **A review's own number (AMENDED 2026-12-15, #1456)**: a review starts with nobody asking, so it never takes its trigger's
   `"none"`: beside `run.maxCostUsd: "none"` the grant's `review` must name `maxCostUsd`, which takes no such word, and its turns are
   the deployment's number or 30 where the trigger or the deployment lifted theirs.
@@ -10977,6 +10992,46 @@ Everything that follows a park is UNCHANGED, checked.
   (`worker/test/request-contract.test.mjs`); the answer whole, a question left open refused by name, a question back, words past their
   bound and the terminal's commands (`worker/test/question-set.test.mjs`); a set parked, commented, answered and continued once in
   either mode, with no draft (`worker/test/processor-question.test.mjs`).
+
+## REQ-FINISH-LINE
+
+A task has one finish line, its runs work to it, and its reviews judge by it alone (issue #1568, 2026-12-23).
+
+- **Statement**: The worker shall keep, for an issue or a pull request, the lines that are true once it is done (`INT-WORK-RECORD`, "The finish line"),
+  hand them to its runs and reviews, and hold a change back only for one of those lines or for something that breaks, or that affects security or
+  safety. Whatever else a review finds shall become an issue of its own.
+- **Who sets the lines**, the first of: a person, on the task's page (`finish-set`, `REQ-OPERATOR-CONSOLE-ACTIONS`); the issue's own list, under a line that is
+  one of "Done when", "Done means", "Definition of done" and "Acceptance criteria", read again at each run on the issue; and pi, in the first run on the
+  issue that finds none, with the tool `done_means` (`INT-CONTAINER-JOB-INPUTS`), once. pi's lines count once that run completes, a park on a question
+  included. No run changes lines that stand, and an emptied person's list hands the task back to the other two.
+- **Bounds**: 1 to 20 lines, New task's own bound, of at most 300 characters; pi's own at most 8. A list past a bound is no list: nothing is cut, since
+  what fell off could hold nothing back.
+- **pi is not asked** on a pull request, on a command, whose prompt is its command, in one of several runs side by side, where the lines could not be read,
+  or for a run whose exit line is not signed.
+- **What a run gets**: `doneMeans` in `/job/event.json`, and the same fenced in a flow's prompt as data (CONST-ISSUE-TEXT-IS-DATA), above what is settled.
+  Where there are no lines every file is byte for byte what it was.
+- **A review**, a merge grant's or an automation's own, on an image that declares `reviewFinishLine`, gets the lines and what earlier reviews found beside
+  them. Each finding says what it holds the change back for: a line's number, `breaks`, `security`, `safety`, or `outside`. It rejects where at least one
+  finding holds, a line it could not check among them, and approves where none does; the tool and the worker each refuse a verdict that does not
+  follow. The findings that hold are the verdict's findings as before: for operators, for the follow-up and for its signature.
+- **What is outside** is in no verdict, no count, no signature and no follow-up. The worker opens an issue for it in the change's repository, once for each
+  key of the task and at most 20 a task, with no label. It writes the finding down before it asks the forge, asks once, and says on the task's page which issue it became, that the
+  forge refused it, or that it is not known. A finding about security is never to be put there: an issue may be read by more people than the change's review.
+- **A stranger's list**: the issue's lines are its author's words, as the rest of the issue is. Under a merge grant the gate leaves the change to a person where that author may not write to the repository, before it asks a review
+  (`REQ-DELEGATED-MERGE`), so nobody's own list merges what they asked for.
+- **It costs no run**: lines that cannot be read or kept are logged by a code; the run starts with the issue's own where it has them, and a review judges as it did without any.
+- **Kept** 35 days after the last run or review that read them.
+- **Not here**: the three rounds, the question how a task should end and the chain of #1568; a run on a folder; a second review of a head whose lines changed since; a check that the lines say what the issue asks.
+- **Rationale**: a review that is asked whether it would merge a change finds something new in each round. The change grew, the task came back, and what was asked for had been done for days. A line that
+  only a person moves ends that, and nothing found is lost.
+- **Acceptance**: Given an issue with a list under one of the four names, its run and its review get those lines and pi is not offered the tool. Given none, the first completed run's list stands, whichever of two
+  runs at once was first, and a later run's is not taken. Given a person's list, neither an edit of the issue nor a run changes it. Given a verdict of version 3 whose findings do not carry it, a line the list has not, or
+  a version the worker did not ask for, there is no verdict. Given a finding `outside`, the change is approved, one issue is opened though two reviews found it, and a refusal or a lost answer is said and not asked again. Given a viewer,
+  an agent or the fleet chat, no line is read (`worker/test/finish-line.test.mjs`, `worker/test/found-issues.test.mjs`, `worker/test/processor-question.test.mjs`, `worker/test/prepare-github.test.mjs`,
+  `worker/test/review-stage.test.mjs`, `worker/test/run-container.test.mjs`, `image/runner/test/done-means.test.mjs`, `image/runner/test/merge-verdict.test.mjs`, `admin/test/console-finish.test.mjs`,
+  `admin/test/console-actions.test.mjs`).
+- **Traces to**: `INT-WORK-RECORD`, `INT-CONTAINER-JOB-INPUTS`, `INT-RUNNER-EXIT-CODE-PROTOCOL`, `DES-FINISH-LINE`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`,
+  `REQ-SETTLED-ANSWERS`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`
 
 ## REQ-SETTLED-ANSWERS
 
@@ -15825,3 +15880,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-22 | **`REQ-LOCAL-JOB-VISIBILITY` and `REQ-RESURRECTABLE-SANDBOX` AMENDED** for confirmed retries, explicit denials and recoverable attempts. Pauses and spending limits UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a run asks everything it needs in one park, `questions` under `PI_REQUEST_QUESTIONS`. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet "A set of questions": one record, one answer as one text, a suggestion never an answer, a question back, who decides it, and that a council's vote on each question is not built. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY` (l), `REQ-TERMINAL-CHAT`, `REQ-FLEET-CHAT` and `REQ-PARKED-ANSWERER` AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-ANSWER-WITHDRAW` (a set's answer is one job), `REQ-PROJECT-COUNCIL` (no question in words is voted on), `REQ-APPROVAL-GATES` (an approval holds no set), `REQ-RESIDENT-SERVICES` (a page asks one question). |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`REQ-SETTLED-ANSWERS` NEW**: what settles a question and what never does, what a later run and a review get, what is refused and `changed`, and a person's way to let pi ask again. **`REQ-AWAIT-INPUT` AMENDED**, a dated extension under `PI_REQUEST_SETTLED`. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (a question opens, is answered and ends as it did), `REQ-ANSWER-WITHDRAW` (an answer taken back before its run started settled nothing), `REQ-PROJECT-COUNCIL` (a request with a field its members cannot read was never voted on), `REQ-PARKED-ANSWERER`, `REQ-APPROVAL-GATES`, `REQ-RESIDENT-SERVICES`. |
+| 2026-12-23 (#1568, a task's finish line) | **`REQ-FINISH-LINE` NEW**: who sets the lines a task is done by, their bounds, what a run and a review get, what holds a change back and what becomes an issue of its own. **`REQ-DELEGATED-MERGE` AMENDED**, a dated bullet: either kind of review judges by the finish line. **`REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS` and `REQ-CONSOLE-SECURITY` (l) AMENDED**, a dated bullet each. **UNCHANGED, checked**: `REQ-FOLLOW-UPS` (a rejection's findings are those that hold, so what goes back, its count and its signature are read as before), `REQ-NEW-TASK` (its Done when is read as the issue's own list), `REQ-SETTLED-ANSWERS`, `REQ-AWAIT-INPUT`, `REQ-RUN-RECOVERY` (a recovered run hands over no list its lost container wrote, and the next run is asked). |

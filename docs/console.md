@@ -1890,6 +1890,19 @@ answered; reloading it drops the answers you had given. A set of one question ha
 A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked: a run that asks in rounds shows there. A viewer
 reads how many questions wait and none of their words.
 
+### When a task is done
+
+**Done means** on a task's page lists the lines that are true once the task is [done](work.md#when-a-task-is-done) (issue #1568), and who wrote them:
+you, the issue or pi. After a review that judged by them each line shows whether it was true then. Under them stands what reviews found
+beside the lines, each with the issue it became, or why there is none.
+
+**Change these lines** opens a box with one line for each thing. **Set Done means** previews the lines as they will stand and each that goes. It costs nothing
+and starts nothing: later runs work to the new lines, and a run or a review that works now keeps the ones it started with. If the lines
+changed since the page was drawn, nothing is written and the page says so. **Undo** puts the earlier lines back, as yours. While nobody wrote any, the page
+says that the next run does, and has the same box.
+
+A viewer reads how many lines there are and how many were true at the last review. A read-only console shows the lines without the box.
+
 ### What is settled on a task
 
 Under what a task needs or does now, its page lists every answer that [stands](questions.md#what-is-settled) on it, the newest first (issue
@@ -3307,6 +3320,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task, the board, Needs you, Home | Try once more, Stop following, Follow it again | What a person does about follow-ups that stopped ([above](#a-task-whose-follow-ups-stopped)): `follow-up-again` and `follow-up-resume` cost money and say how much first, `follow-up-stop` applies at once. A person's actions, which no tool reaches. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The fleet chat | Review and confirm, on an answer card | The fleet chat's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the fleet chat ([fleet chat](fleet-chat.md#answering-for-you)). A card sends one answer. |

@@ -686,10 +686,12 @@ Evidence convention as in `constitution.md`.
   at `<dirname(PI_SESSION_FILE)>/question.json`, creates it exclusively (`0600`) as `{ version: 1, ask?, withdraw }` (the
   ask only when the run ended on the tool's own result), and adds `askDigest`, the lowercase sha256 hex of those exact
   bytes, to the signed line; nothing is written or added on any other exit, and a file it cannot write is logged
-  (`question_file_unwritten`) with the exit unchanged. The run's exit reason on a park is `awaiting-input` in both modes;
+  (`question_file_unwritten`) with the exit unchanged. **AMENDED 2026-12-23 (#1568)**: on the same terms a run armed with `PI_DONE_MEANS` whose `done_means` took a list writes
+  `done-means.json` beside it, `{ v: 1, lines }`, and adds `doneMeansDigest`; the worker reads the file only by the digest of a verified, completed line of a job it armed (`readDoneMeans`), and logs one it refuses by a code
+  (`done_means_file_refused`). `done_means` joins `LOADED_JOB_TOOLS`. The run's exit reason on a park is `awaiting-input` in both modes;
   the worker reads the mode from the job it armed. `withdraw_question` joins `LOADED_JOB_TOOLS`, so the `loaded` field's
   worst `full` form is 4,309 characters and the record's worst `loaded` 21,342 bytes (4,354 and 21,387 since the
-  roadmap's job tools joined it, #1286).
+  roadmap's job tools joined it, #1286; 4,367 and 21,400 since `done_means` did, #1568).
   **AMENDED 2026-11-30 (#1165)**: under `PI_QUESTION_CHOICE=1` (`INT-CONTAINER-JOB-INPUTS`) the tool also offers
   `options: "choice"` with `choices`, 2 to 4 `{ key, label }` (a key `^[a-z][a-z0-9-]{0,23}$`, distinct; a label of 1 to
   40 characters once trimmed, on one line, with no control or bidirectional character), `choices` beside `choice` and
@@ -1239,7 +1241,7 @@ refactor apart.
   | `tiers` | One row per tier in those positions, keyed `package`, `repository`, `trigger`, `overlay`, `other`, by path containment most specific first (a package sits under the overlay), with `/job/pi` and `/workspace` both `repository`. `<inline:` paths, the job's own factories, count nowhere, and pi's own tools count only in `tools`. True totals, which the worker reads as `invalid` past 999,999 (`INT-RUN-HISTORY-FILE-CONTRACT`): a row in `packages` is clamped, this is not |
   | `overlay` | `loaded` and `failed`: overlay extensions by first path segment, failed ones first when the cap is reached |
   | `mcp` | One `[state, tools]` per server, in `PI_MCP_SERVERS` order, with no name, every server the document names included. State is one of `connected`, `failed`, `timeout`, `pending`, `disabled`. `timeout` is a server still pending when the wait ran out; `pending` is one still waiting at a note, or when another's failure ended the wait. `tools` sums the pages of a tool list and starts over when pi retries the connection |
-  | `tools` | `active`, the session's active count; `own`, the active tools that are pi's own by name and by source: an extension's tool of the same name is not pi's; and `job`, the active tools the job's own factories registered, by name from the closed `LOADED_JOB_TOOLS` and by an `<inline:` source (`report_progress`, the MCP discovery and resource tools, the watch and answer draft tools, the roadmap tools `roadmap_move`, `roadmap_pin` and `roadmap_drive`), which is how `active` adds up beside them. A server's direct tools are its row's count. Read again after the servers connect. `unmatched`, only when there is one (issue #800): the positions in `PI_EXCLUDE_EXTENSION_TOOLS` of the names no staged package or overlay extension registered, positions as a package's row is, so no name is on the line. Every form but the minimal one keeps it |
+  | `tools` | `active`, the session's active count; `own`, the active tools that are pi's own by name and by source: an extension's tool of the same name is not pi's; and `job`, the active tools the job's own factories registered, by name from the closed `LOADED_JOB_TOOLS` and by an `<inline:` source (`report_progress`, the MCP discovery and resource tools, the watch and answer draft tools, the roadmap tools `roadmap_move`, `roadmap_pin` and `roadmap_drive`, `done_means`), which is how `active` adds up beside them. A server's direct tools are its row's count. Read again after the servers connect. `unmatched`, only when there is one (issue #800): the positions in `PI_EXCLUDE_EXTENSION_TOOLS` of the names no staged package or overlay extension registered, positions as a package's row is, so no name is on the line. Every form but the minimal one keeps it |
   | `extTools` | The names of the tools a staged package or an overlay extension brought, which a trigger's page offers as chips that exclude one (`run.excludeExtensionTools`): `p` rows of `[PI_PACKAGES position, ...names]`, `o` rows of `[overlay.loaded position, ...names]`, sorted, each name matching `^[A-Za-z][A-Za-z0-9_-]{0,47}$`. Read before the first prompt, so nothing the agent writes can reach it |
   | `cut` | `form`, one of `full`, `compact`, `minimal`, and how many `packages` rows, `servers`, `names` and `counts` a cap took. Nothing is dropped silently |
 
@@ -1262,7 +1264,7 @@ refactor apart.
   **Bounded, in three forms.** Caps: 16 `packages` rows, 8 servers, 16 overlay names, 24 extension tool names overall. A
   row's first five counts clamp at 999 and its last three at 99, `active` and a server's tools at 9999. Anything over a
   cap raises `cut`. `fitLoaded` makes three forms, largest first, and the writer takes the largest that keeps the whole line within `EXIT_LINE_LOADED_MAX_BYTES` (below):
-  `full` (the earlier fixture without optional hashes measured 4,354 characters); `compact`, no `packages`, overlay names, own or job tools or `extTools` (1,170 without hashes); two non-null prompt hashes add 177 bytes to either form. `minimal`,
+  `full` (the earlier fixture without optional hashes measured 4,367 characters); `compact`, no `packages`, overlay names, own or job tools or `extTools` (1,170 without hashes); two non-null prompt hashes add 177 bytes to either form. `minimal`,
   only `v`, `at`, `pi`, `flow`, the `failed` and `dropped` totals, `mcpBad` (servers that failed or timed out) and `cut` (232). Tool names go first. Past
   `minimal` the writer cuts `message`, then drops the field and says so: a line that goes without a noted `loaded` carries `loadedCut: true`, on every fallback below too, so it never reads like an older image's silence. A test pins those three sizes. The record never stops a job:
   a throw while reading what loaded keeps the last note and logs `loaded_unavailable` with the stage alone.
@@ -1957,6 +1959,10 @@ refactor apart.
   same report in lines (`todoReportText`), data below the delimiter as an answer is, and the prompt's question block says
   under "### Report" only `done` or `cannot`, and that nothing checked it.
 
+- **AMENDED 2026-12-23 (#1568)**: `PI_DONE_MEANS`, `1`, on a forge job on an issue whose finish line nobody wrote (`REQ-FINISH-LINE`), beside a
+  session file and an exit key; absent otherwise, and refused by a resident. The runner then registers `done_means` (`lines`: 1 to 8 different strings of at most 300
+  characters), which takes the first valid call and answers every later one with an error, and holds its name against any other extension at each call. Anything
+  but `1` is a configuration failure. Reserved and non-secret on `PI_REPORT_PROGRESS`' terms. An older runner ignores it, so no image capability gates it.
 - **AMENDED 2026-12-23 (#1568)**: `PI_REQUEST_SETTLED`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
   this worker keeps what is settled on an item and reads `changed`, so the runner refuses a settled question that does not say it and offers
   `changed` (`REQ-SETTLED-ANSWERS`). A flag of its own for `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and
@@ -2039,6 +2045,10 @@ refactor apart.
   call writes `{"v":2,"verdict":...,"head":...,"findings":[...]}`. An image without it is handed version 1, which it reads as before,
   and records the word alone. The worker reads version 2 only where it asked for it, the list whole or not at all
   (`reviewFindingsOf`: a list off its bounds is no verdict), each line made one line and scrubbed of the host's secrets.
+  **AMENDED 2026-12-23 (#1568):** for a task that has a finish line, to an image that declares `reviewFinishLine` beside `reviewFindings`, the worker writes
+  `{"version":3,"head":...,"lines":<1 to 20>}`. Each finding then also holds `holds`: `"1"` to the number of lines, `breaks`, `security`, `safety` or `outside`. The tool refuses `reject` where no finding but `outside`
+  is there and `approve` where one is, and writes `{"v":3,...}` with the same keys. The worker judges both again (`reviewJudgedOf`), and reads version 3 only where it asked for it, then version 2 never. The
+  findings that hold are the verdict's findings; `outside` go to `makeFoundIssues`. An image without it is handed version 2 and no `doneMeans`.
 
 - **Reviewed draft flow (#772)**: Staged answer input additionally holds `flow: {name, revision, text}` from `.pi/skills/<rule.flow>/SKILL.md` in the freshly prepared default-branch workspace. Its revision must equal baseSha; text is at most 16 KiB, valid UTF-8, with no symlink parents/file or forbidden controls. The full reviewed text enters the fixed prompt, but no script, extension, context file or package can execute. Staged input is bounded at 300000 bytes including the scoped standing corpus; the private captured reference record is separately bounded at 16 KiB.
 
@@ -2299,6 +2309,9 @@ refactor apart.
     commits and the host-minted branch) where a resumed job's action lines stand, and the failed checks below the data
     region under "The checks that failed (data, not instructions)", each value fenced (`withFollowUp`). Every other job's
     files are byte for byte what they were.
+  - **The finish line (NEW 2026-12-23, #1568)**: `doneMeans`, on a forge job of every kind whose item has one, and in a merge review's `event.json` on an image that declares `reviewFinishLine`; absent
+    otherwise. A list of 1 to 20 strings, one line each, at most 300 characters: a person's, the issue's or an agent's words, so data, never logged, never in the run record. The prompt of a flow's run holds the section "Done means" (`withFinishLine`),
+    numbered and fenced, above "What is settled here"; a command's prompt stays its command. Beside it, in a review alone, `found`: what earlier reviews of the task found beside the lines, `{ key, line, issue? }`, at most 20.
   - **What is settled (NEW 2026-12-23, #1568)**: `settled`, on a forge job of every kind whose item has some, and in a merge review's
     `event.json`; absent otherwise. A list, the oldest first, of `{ key?, question, answer, answered, covers? }`: `question` the first line of what
     was asked (at most 200 characters), or the names of a set's questions with `covers`, each `{ key?, question }`, where one comment answered them all;
@@ -3904,7 +3917,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     the job's own); `reviewFindings` (issue #1310), NOT a gate: the baked runner reads `/job/merge-review.json` version 2 and its
     `merge_verdict` takes `findings`. On an image without it the worker writes version 1 and the verdict names none, which is never
     read as a rejection with findings, and nothing is refused. Its evidence records one verdict with a finding offline and refuses a
-    key off its shape and an eleventh finding) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    key off its shape and an eleventh finding); `reviewFinishLine` (issue #1568), NOT a gate: the baked runner reads version 3 and its `merge_verdict` takes `holds`. On an image without it the worker
+    writes version 2 and the review judges as before. Its evidence refuses offline a line the list has not, a finding without `holds`, a rejection nothing holds and an approval something does, and records one rejection) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -9340,7 +9354,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   at }`), never its signature. A shown copy (`workShown`) and an agent's (`agentWorkRecord`) keep the same fields but the signature.
   - **What it found** stands beside the record, `work:fd:<item>` (`workFindingsKey`): `{ v: 1, reviews: [{ runId, head, pr, at,
     findings }] }`, the newest `WORK_FINDINGS_REVIEWS_KEPT` (3) reviews that found something, each finding a key and one line as
-    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. The record's one residual of an agent's text lives here, so the record keeps
+    `reviewFindingsOf` keeps them, `WORK_KEPT_MS`. A review that judged by the finish line (AMENDED 2026-12-23, #1568) also has `holds`, by key what each holds the change back for: a line's number, `breaks`, `security` or `safety`; an earlier reader passes over it. The record's one residual of an agent's text lives here, so the record keeps
     holding none: an operator's run page and board read it (`findingsOf`, `findingsMany`), and the live load of a group an operator
     watches, whose viewers' views draw none of it; so does a follow-up of the cause `review` before it starts, which reads the
     record again for the verdict it carries (`INT-CONTAINER-JOB-INPUTS`). A viewer's page, the fleet chat (which reads a page as its
@@ -9352,10 +9366,17 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     counting toward the same tries, and the same keys at the next head stop with `follow-up-repeat`. The job's `followUp` carries
     `findings` (`followUpFindingsOf`) and no checks, stamped 27 (`JOB_DATA_VALUE_VERSIONS.followUp`). Its lane: in line while one
     goes back, a person's once they stopped, in review otherwise.
+- **The finish line (NEW 2026-12-23, #1568, `REQ-FINISH-LINE`)** stands beside the record, `work:dm:<item>` (`workFinishKey`): `{ v: 1, lines, by, at, runId?, judged?, found }`. `lines` 0 to `FINISH_LINES_MAX` (20) strings of at
+  most `FINISH_LINE_CHARS` (300) characters, none only where a person emptied them; `by` `person`, `issue` or `pi`, never a name; `runId` the run whose list pi's is. `judged` is what the newest review by these lines made of them, `{ runId, head, verdict, at, open }`, `open` the
+  numbers of the lines it found not true yet; it goes as the lines change. `found` holds at most `FOUND_MAX` (20) findings beside the lines, `{ key, line, runId, at, state, ref?, status? }`, distinct by key, `state` `making`, `made` (with the issue's `ref`), `refused` or
+  `unknown` (`FOUND_STATES`), and stays as the lines change. `WORK_KEPT_MS` from the last run or review that read it. `changeFinish(item, change)` writes it over what it read, in the one script that compares the two (`BESIDE_CAS`), and tries again where another
+  writer came between; `finishLineOf(item)` reads and keeps nothing longer. Both follow a joined pull request to its issue. `finishWith` says whose lines stand, and `finishDigest` names a list, so a review marks only the lines it judged and a person overwrites only those they read. A
+  value of a later version reads as none and is never written over; a read judges each part again. Read by the worker for the item's runs and reviews and by an operator's page (`finishLine`), counted for a viewer's; never on the record, a lane's facts, `/api/state`,
+  `dispatch_work`, an agent's copy, the fleet chat's load or a log line.
 - **What is settled (NEW 2026-12-23, #1568, `REQ-SETTLED-ANSWERS`)** stands beside the record, `work:s:<item>` (`workSettledKey`):
   `{ v: 1, answers: [{ id, flow, key?, question, answer, at, by, covers? }] }`, the oldest first. `id` is the first 16 hex characters of the
   question's id, its generation, and in a set the question's number; `by` is `operator`, `panel` or `forge`, never a name. At most `SETTLED_MAX`
-  (25) and `SETTLED_MAX_BYTES` (48 KiB), `WORK_KEPT_MS` from the last run that read it. Written over what was read, in one script that compares the two (`SETTLED_CAS`), and
+  (25) and `SETTLED_MAX_BYTES` (48 KiB), `WORK_KEPT_MS` from the last run that read it. Written over what was read, in one script that compares the two (`BESIDE_CAS`), and
   tried again where another worker wrote between: `settle(item, entries)` merges (`mergeSettled`: the newest answer to a question, by its id, its key in its flow or
   its line), `dropSettled(item, id)` takes one off, `settledOn(item)` reads and keeps nothing longer. Each follows a joined pull request to its issue,
   and `foldPullRequest` moves what the pull request had, with or without a record of its own. A list of a later version reads as none and is never written over. A read judges every
@@ -10266,7 +10287,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   image's three facts, with no runner part if the container never reported, and from the moment the container is about to start `baseSha` beside them. Before that, on a preflight that found none,
   and on every record of an older worker, there is no key, and the record is byte-identical to what it was.
   **Bounded**, 24 KiB at most (`LOADED_RECORD_MAX_BYTES`, 16 KiB until issue #800's lists): with every list and name at its cap, every count at its bound and every tool name on an overlay row, where a name costs the most, the worst case measures
-  21,387 bytes (`worker/test/loaded-record.test.mjs`), including two non-null prompt-addition hashes. Past the bound `recordedLoaded`, which rebuilds it on its way into the record,
+  21,400 bytes (`worker/test/loaded-record.test.mjs`), including two non-null prompt-addition hashes. Past the bound `recordedLoaded`, which rebuilds it on its way into the record,
   reads it as `cut` and keeps the worker's facts, a few KiB at most, so the key never vanishes for its size. No line reaches that today; a cap that grows would. `LOADED_STAGES` and the rest of the runner's vocabulary are restated in the leaf,
   because the worker cannot import the image, and that test holds them to the runner's.
   **`resources` (issue #596) is additive, nullable, an explicit literal rebuilt by the worker, and TAIL position**
@@ -17790,7 +17811,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     answer given at a console taken back before its run started, `target` the answer's job id; (issues #1336, #1337, AMENDED 2026-12-09) `start-now`, a
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-again`, `follow-up-stop` and `follow-up-resume`, `target` the item; (issue #1568, AMENDED 2026-12-23)
-    `settled-drop`, an answer taken off a task, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, and `finish-set`, the lines a task is done by, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; and
     `steer` (issue #646), which the console and
@@ -23721,3 +23742,4 @@ is said before a run draws it.
 | 2026-12-22 | **`INT-RUNNER-EXIT-CODE-PROTOCOL`, `INT-JOB-LIFECYCLE-FEED` and `INT-SANDBOX-CONTRACT` AMENDED** for direct denials, retry events and retained attempt ids. `INT-RUN-HISTORY-FILE-CONTRACT` and `INT-DEFER-REASON-KEY` UNCHANGED, checked. |
 | 2026-12-22 (#1566, a set of questions) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `questions` on a free-text question, its bounds, its refusals and its one text; offered under `PI_REQUEST_QUESTIONS` (**`INT-CONTAINER-JOB-INPUTS` AMENDED**). **`INT-QUESTION-STATE-CONTRACT` AMENDED**: a set in the private `request`, its text written by the worker, its answer a text, no version moved. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `request.questions`. **`INT-CONSOLE-STATE-API` AMENDED**: `/api/run`'s `set`, the two actions' `answers`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `question` written from a set. **UNCHANGED, checked**: `INT-APPROVAL-STATE-CONTRACT`, the job data version and an answer job's fields, `INT-ARTIFACTS-STORE-CONTRACT` (an image a set names is marked as any request's), `INT-CONSOLE-AUDIT-LOG`, `INT-CONSOLE-CHAT-API`. |
 | 2026-12-23 (#1568, what a person answered stays settled) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:s:<item>`, its entries, bounds, script and readers. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_REQUEST_SETTLED`, and `settled` in event.json with its section of the prompt. **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: NEW `changed` on a question and in a set, and the refusal of what is settled. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `settled-drop`. **UNCHANGED, checked**: `INT-QUESTION-STATE-CONTRACT` (`changed` lives in the private request, no version moves), `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-RUN-HISTORY-FILE-CONTRACT`, the job data version, the image capabilities. |
+| 2026-12-23 (#1568, a task's finish line) | **`INT-WORK-RECORD` AMENDED**: NEW key `work:dm:<item>`, its shape, bounds and readers; a review's findings gain `holds`; the compare and set script serves both keys beside the record (`BESIDE_CAS`). **`INT-CONTAINER-JOB-INPUTS` AMENDED**: NEW `PI_DONE_MEANS`, `doneMeans` and, for a review, `found` in event.json, and `merge-review.json` version 3 with `merge_verdict`'s `holds`. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW `doneMeansDigest`, and `done_means` in `LOADED_JOB_TOOLS` with the measured sizes. **The image capabilities AMENDED**: NEW `reviewFinishLine`, not a gate. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `finish-set`. **UNCHANGED, checked**: `INT-CONSOLE-STATE-API`, `INT-CONSOLE-CHAT-API`, `INT-TRIGGERS-FILE-CONTRACT` (no new field: a review judges by the lines wherever there are some), `INT-RUN-HISTORY-FILE-CONTRACT` but for the measured worst case, the job data version. |

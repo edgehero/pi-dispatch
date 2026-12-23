@@ -20,6 +20,10 @@
  * records the word alone, which is never a rejection with findings, so nothing is sent back for it. The record keeps how many
  * and their signature (`reviewSignature`, the sha256 of the sorted keys); the keys and lines are kept apart, for operators
  * alone (work-record.mjs `workFindingsKey`).
+ *
+ * AGAINST THE FINISH LINE (issue #1568, REQ-FINISH-LINE). Where the task has one, Done means, each finding says which of its lines is not
+ * true, or that it breaks something, or touches security or safety; whatever else the review found is `outside`, becomes an issue of its
+ * own (found-issues.mjs) and is in no verdict, no signature and no follow-up. So the bar stays where a person left it.
  */
 import { createHash } from "node:crypto";
 import { GRANT_FORGES, reviewFieldOf } from "./merge-grant.mjs";
@@ -34,6 +38,11 @@ export const REVIEW_FINDING_KEY_RE = /^[a-z0-9-]{1,40}$/;
 export const REVIEW_FINDING_LINE_MAX = 300;
 /** The job image capability whose runner's `merge_verdict` takes findings (image/runner/src/merge-verdict.mjs). */
 export const REVIEW_FINDINGS_CAPABILITY = "reviewFindings";
+/** The job image capability whose runner judges a change against its task's finish line (issue #1568, finish-line.mjs). */
+export const REVIEW_FINISH_CAPABILITY = "reviewFinishLine";
+/** What a finding may hold a change back for beside a line of Done means, and the word for one that holds nothing back: the runner's own. */
+export const REVIEW_HOLDS = Object.freeze(["breaks", "security", "safety"]);
+export const REVIEW_OUTSIDE = "outside";
 /**
  * How long the stage waits for a head's checks after its run ended, at most: the grant's own default. A head whose checks
  * run longer is not reviewed, and the next run's head is.
@@ -138,6 +147,23 @@ export function reviewFindingsOf(raw, redact = (text) => text) {
 		out.push({ key, line: chars.length <= REVIEW_FINDING_LINE_MAX ? one : `${chars.slice(0, REVIEW_FINDING_LINE_MAX - 1).join("").trimEnd()}…` });
 	}
 	return out;
+}
+
+/**
+ * The findings of a review of a task with a finish line of `lines` lines (issue #1568), told apart by what each holds the change back
+ * for: `{ findings, holds, outside }`, or null where `raw` is no such list or does not fit its `verdict`. `findings` hold the change
+ * back, `{ key, line }` as every review's; `holds` says for what, by key; `outside` are beside the list, for issues of their own.
+ */
+export function reviewJudgedOf(raw, { lines, verdict, redact = undefined }) {
+	if (!Array.isArray(raw) || !raw.every((f) => f !== null && typeof f === "object" && typeof f.holds === "string")) return null;
+	const known = (word) => word === REVIEW_OUTSIDE || REVIEW_HOLDS.includes(word) || (/^[1-9][0-9]?$/.test(word) && Number(word) <= lines);
+	if (!raw.every((f) => known(f.holds))) return null;
+	const kept = reviewFindingsOf(raw.map(({ holds, ...f }) => f), redact);
+	if (kept === null) return null;
+	const by = new Map(raw.map((f) => [f.key, f.holds]));
+	const findings = kept.filter((f) => by.get(f.key) !== REVIEW_OUTSIDE);
+	if ((verdict === "reject") !== findings.length > 0) return null;
+	return { findings, holds: Object.fromEntries(findings.map((f) => [f.key, by.get(f.key)])), outside: kept.filter((f) => by.get(f.key) === REVIEW_OUTSIDE) };
 }
 
 /** The signature of a set of findings (issue #1310): the sha256 of its sorted, distinct keys. The same keys twice are one. */

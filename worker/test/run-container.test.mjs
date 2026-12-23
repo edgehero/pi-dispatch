@@ -451,6 +451,24 @@ test("issue #917: the question file's digest reaches the result only off a verif
 	assert.equal(Object.hasOwn(unkeyed, "askDigest"), false, "no key issued: no signed line, no question file");
 });
 
+test("issue #1568: a job asked for its finish line is offered the tool beside its session folder, and its digest reaches the result only off a verified completed line", { skip }, async () => {
+	const digest = "d".repeat(64);
+	const signed = { turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: 0, doneMeansDigest: digest, exitAuth: "verified" };
+	const run = async (sink, { asked = true, code = 0, session = true, exitAuth = true } = {}) => {
+		const rec = {};
+		const jobDir = tempDir("pi-rc-done-");
+		const prepared = { ...PREPARED, jobDir, ...(asked ? { doneMeansAsked: true } : {}), ...(session ? { session: { key: "k", hostDir: join(jobDir, "session"), resume: false } } : {}) };
+		const result = await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawnStdin(rec, code), mintExitKey: () => MINTED, stageLive: null, openJobLog: () => ({ write() {}, close: async () => sink }) })({ job: JOB, prepared, name: "j1", signal: new AbortController().signal, exitAuth });
+		return [containerEnvOf(rec.args, rec.opts).PI_DONE_MEANS, result.doneMeansDigest];
+	};
+	assert.deepEqual(await run(signed), ["1", digest]);
+	assert.deepEqual(await run({ ...signed, exitAuth: "unverified" }), ["1", undefined], "an unsigned line hands over nothing");
+	assert.deepEqual(await run(signed, { asked: false }), [undefined, undefined], "a job nobody asked");
+	assert.deepEqual(await run(signed, { code: 1 }), ["1", undefined], "a run that failed");
+	assert.deepEqual(await run(signed, { exitAuth: false }), [undefined, undefined], "an image that signs nothing is not asked");
+	assert.deepEqual(await run(signed, { session: false }), ["1", digest], "a folder of its own is staged where the job has none, as for a question");
+});
+
 test("the recover and recovering call options reach the container as PI_RECOVER=1 and PI_RECOVERING=1 only when true (issue #645)", { skip }, async () => {
 	const argv = async (job, opts) => {
 		const rec = {};

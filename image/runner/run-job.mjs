@@ -89,6 +89,7 @@ import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile }
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
 import { createRoleChildSessions } from "./src/role-child-session.mjs";
 import { createReportProgress, reportProgressShadow } from "./src/report-progress.mjs";
+import { createDoneMeans, writeDoneMeansFile } from "./src/done-means.mjs";
 import { promptWithSteps, readProgressSteps } from "./src/progress-steps.mjs";
 import { createRoadmapMove } from "./src/roadmap-move.mjs";
 import { assertSteerReady, createInbox } from "./src/inbox.mjs";
@@ -704,11 +705,13 @@ async function main() {
 	// its prompt would name a tool the session does not have.
 	const declaredSteps = cfg.reportProgress && !watchReadOnly && !answerDraftInput ? readProgressSteps({ log }) : null;
 	const reportProgress = cfg.reportProgress ? createReportProgress({ steps: declaredSteps?.steps ?? null }) : null;
+	// Issue #1568: the tool pi writes down when its task is done with, where nobody did yet.
+	const doneMeans = cfg.doneMeans && cfg.sessionFile ? createDoneMeans() : null;
 	const prompt = declaredSteps === null ? taskPrompt : promptWithSteps(taskPrompt, declaredSteps);
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.
 	const roadmapMove = cfg.roadmapEdit ? createRoadmapMove({ board: cfg.roadmapBoard === true, lists: cfg.roadmapLists === true }) : null;
-	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true }) : null;
+	const mergeVerdict = mergeReview ? createMergeVerdict({ head: mergeReview.head, findings: mergeReview.findings === true, lines: mergeReview.lines ?? 0 }) : null;
 	// What the session and each role child leave out: pi's own and the servers' (`run.excludeTools`) and an extension's. One list, since pi
 	// reads one, and the second half is not held to pi's names: an unmatched name widens nothing, and which matched is asked below.
 	const sessionExclusions = [...cfg.excludeTools, ...cfg.excludeExtensionTools];
@@ -797,7 +800,7 @@ async function main() {
 				log,
 			})
 		: null;
-	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
+	const extensionFactories = [...(jobMcp?.factories ?? []), ...(awaitInput?.factories ?? []), ...(requestApproval?.factories ?? []), ...(reportProgress?.factories ?? []), ...(doneMeans?.factories ?? []), ...(roadmapMove?.factories ?? []), ...(mergeVerdict?.factories ?? []), ...(roleSubagents?.factories ?? []), ...(inbox ? [inbox.factory] : []), ...(costWarnings.armed() ? [costWarnings.factory] : []), ...(skillsUsed?.factories ?? []), ...(residentPins?.factories ?? []), ...(residentMessages?.factories ?? []), ...(fleetChat?.factories ?? []), ...(desk?.factories ?? [])];
 	const watchTools = watchReadOnly ? createWatchTools({ config: watchToolsConfig, runtime: modelRuntime }) : null;
 	const dispatcherWait = workflowInput ? createDispatcherWait({ workflow: workflowInput, outboxDir: LAYOUT.outbox }) : null;
 	const answerTools = answerDraftInput ? createAnswerDraftTools({ input: answerDraftInput, runtime: modelRuntime }) : null;
@@ -1374,6 +1377,15 @@ async function main() {
 			log("approval_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
 		}
 	}
+	// Issue #1568: the finish line a completed run wrote down, handed over on the same terms.
+	let doneMeansDigest = null;
+	if (doneMeans && outcome.code === 0) {
+		try {
+			doneMeansDigest = writeDoneMeansFile({ sessionFile: cfg.sessionFile, state: doneMeans.state });
+		} catch (error) {
+			log("done_means_file_unwritten", { code: typeof error?.code === "string" ? error.code : "error" });
+		}
+	}
 	// Issue #505: a read-only look at /outbox/priorities.json, logged as enum tokens so the job's log says what the host
 	// is likely to make of the plan. Its result is DISCARDED and it never throws: the host decides after exit, and nothing
 	// a plan file holds may change this exit code or this exit line.
@@ -1382,7 +1394,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...thinkingExitFields() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...(context ? { context } : {}), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...thinkingExitFields() });
 	return outcome.code;
 }
 

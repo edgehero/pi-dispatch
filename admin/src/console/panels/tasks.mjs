@@ -219,7 +219,7 @@ export function reviewFold(card, view, { title, open = false }) {
   const read = view.data?.boardFindings;
   const reviews = read?.byItem?.[card.item] ?? [];
   const kept = [...reviews].reverse().find((r) => r.head === v.head) ?? null;
-  const body = kept !== null ? findingsHtml(kept.findings) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
+  const body = kept !== null ? findingsHtml(kept.findings, kept.holds) : html`<p class="wf-sys__l">${read?.unread === true ? "What it found could not be read now." : "What it found is no longer kept."}</p>`;
   return html`<details class="wf-fold"${open ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b><span>${findingsCount(v.count)}</span></summary><div class="wf-fold__b">${body}</div></details>`;
 }
 

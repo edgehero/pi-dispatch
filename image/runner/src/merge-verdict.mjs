@@ -18,7 +18,15 @@ import { configError } from "./outcome.mjs";
  * Issue #1310: version 2 of the same input arms the tool with `findings` (image capability `reviewFindings`): what the review
  * found, at most 10, each a key of `[a-z0-9-]` up to 40 characters and one line up to 300, written beside the verdict as
  * `{ v: 2, verdict, head, findings }`. The worker sends version 2 only to an image that declares the capability, so an older
- * runner, which refuses a version it does not know, is never handed one; it records version 1, the word alone. Its name is held at every call, as await-input.mjs and
+ * runner, which refuses a version it does not know, is never handed one; it records version 1, the word alone.
+ *
+ * Issue #1568: version 3, `{ version: 3, head, lines }` (image capability `reviewFinishLine`), is a review of a task that has a finish
+ * line, Done means, of `lines` lines, which stand in /job/event.json. Each finding then says in `holds` what it holds the change back
+ * for: the number of the line that is not true, `breaks` (something that works today), `security` or `safety`; or `outside`, for what is
+ * beside the list, which becomes an issue of its own and holds nothing back. The two words of the verdict follow from the findings, so a
+ * call where they do not is refused with why: a rejection needs a finding that holds, and an approval has none.
+ *
+ * Its name is held at every call, as await-input.mjs and
  * report-progress.mjs hold theirs: another extension's tool of that name is refused its call, so the agent cannot record
  * a verdict through it and the gate leaves the pull request for a person (`review-missing`).
  */
@@ -32,12 +40,17 @@ export const MERGE_VERDICTS = Object.freeze(["approve", "reject"]);
 export const FINDINGS_MAX = 10;
 export const FINDING_KEY_RE = /^[a-z0-9-]{1,40}$/;
 export const FINDING_LINE_MAX = 300;
+/** What a finding may hold a change back for beside a line of the list, and the word for one that holds nothing back (issue #1568). */
+export const FINDING_HOLDS = Object.freeze(["breaks", "security", "safety"]);
+export const FINDING_OUTSIDE = "outside";
+/** The most lines a finish line has: the worker's `FINISH_LINES_MAX`, held equal by a test. */
+export const REVIEW_LINES_MAX = 20;
 const SHA = /^[0-9a-f]{40}$/;
 const OURS = `<inline:${MERGE_VERDICT_FACTORY}>`;
 
 /**
- * The review this job is, `{ head, findings }`, or null when it is no review. `findings` is whether the worker asked for them
- * (version 2). A malformed input refuses the job before its prompt.
+ * The review this job is, `{ head, findings, lines }`, or null when it is no review. `findings` is whether the worker asked for them
+ * (version 2 on), `lines` how many lines the task's finish line has (version 3), 0 for none. A malformed input refuses the job before its prompt.
  */
 export function readMergeReview({ path = MERGE_REVIEW_PATH, readFile = nodeFs.readFileSync } = {}) {
 	let text;
@@ -49,8 +62,9 @@ export function readMergeReview({ path = MERGE_REVIEW_PATH, readFile = nodeFs.re
 	let input;
 	try { input = JSON.parse(text); } catch { throw configError("the job's merge review input is invalid or newer than this runner"); }
 	const keys = input !== null && typeof input === "object" && !Array.isArray(input) ? Object.keys(input).sort().join(",") : "";
+	if (keys === "head,lines,version" && input.version === 3 && SHA.test(input.head) && Number.isSafeInteger(input.lines) && input.lines >= 1 && input.lines <= REVIEW_LINES_MAX) return { head: input.head, findings: true, lines: input.lines };
 	if (keys !== "head,version" || (input.version !== 1 && input.version !== 2) || !SHA.test(input.head)) throw configError("the job's merge review input is invalid or newer than this runner");
-	return { head: input.head, findings: input.version === 2 };
+	return { head: input.head, findings: input.version === 2, lines: 0 };
 }
 
 const DESCRIPTION = [
@@ -99,17 +113,47 @@ const FINDINGS_PARAMETERS = {
 	additionalProperties: false,
 };
 
-/** The findings of a call as they are written, or null when they break the tool's own bounds. */
-export function findingsOfCall(value) {
+/** Every word `holds` takes in a review of `lines` lines. */
+export const holdsOf = (lines) => [...Array.from({ length: lines }, (_, i) => String(i + 1)), ...FINDING_HOLDS, FINDING_OUTSIDE];
+
+const LINES_DESCRIPTION = [
+	"Record your verdict on the change you reviewed: approve or reject, with what you found. Call it once, when your review is",
+	"done. The task's finish line, Done means, is in /job/event.json under `doneMeans`: judge the change against those lines and",
+	"nothing else. `findings` lists what you found, at most 10, each a short key (lowercase letters, digits and dashes, up to 40",
+	`characters, the same key for the same problem), one plain line of up to ${FINDING_LINE_MAX} characters saying what is wrong and where, and`,
+	"`holds`: the number of the line that is not true, or `breaks` where the change breaks something that works today, `security`",
+	"or `safety` where it affects either, or `outside` for anything else worth doing. An outside finding becomes an issue of its",
+	"own that others can read, and holds nothing back, so never put anything about security there. `reject` where at least one",
+	"finding holds the change back, a line you could not check among them; `approve` where none does.",
+	"The verdict is one condition the worker checks; it never merges, approves or comments on the forge.",
+].join(" ");
+
+const linesParameters = (lines) => {
+	const { verdict, findings } = FINDINGS_PARAMETERS.properties;
+	const holds = { type: "string", enum: holdsOf(lines), description: "the number of the line of Done means that is not true; or breaks, security, safety; or outside" };
+	return { ...FINDINGS_PARAMETERS, properties: { verdict, findings: { ...findings, items: { ...findings.items, properties: { ...findings.items.properties, holds }, required: ["key", "line", "holds"] } } } };
+};
+
+/** Why the findings of a call do not fit its verdict (issue #1568), or null where they do. */
+function unfitting(verdict, findings) {
+	const holding = findings.filter((f) => f.holds !== FINDING_OUTSIDE).length;
+	if (verdict === "reject" && holding === 0) return "nothing you found holds the change back. Say approve: what is outside becomes an issue of its own. Where a line is not true, or you could not check it, name its number in holds";
+	if (verdict === "approve" && holding > 0) return `${holding === 1 ? "a finding holds" : `${holding} findings hold`} the change back. Say reject, or say outside where a finding is beside every line, breaks nothing and has nothing to do with security or safety`;
+	return null;
+}
+
+/** The findings of a call as they are written, or null when they break the tool's own bounds. `lines` is the finish line's length, 0 for none. */
+export function findingsOfCall(value, lines = 0) {
 	if (!Array.isArray(value) || value.length > FINDINGS_MAX) return null;
 	const keys = new Set();
 	const out = [];
 	for (const f of value) {
-		if (f === null || typeof f !== "object" || Array.isArray(f) || Object.keys(f).some((key) => key !== "key" && key !== "line")) return null;
+		if (f === null || typeof f !== "object" || Array.isArray(f) || Object.keys(f).some((key) => key !== "key" && key !== "line" && !(lines > 0 && key === "holds"))) return null;
 		if (typeof f.key !== "string" || !FINDING_KEY_RE.test(f.key) || keys.has(f.key)) return null;
 		if (typeof f.line !== "string" || f.line.trim() === "" || /[\r\n\u2028\u2029]/.test(f.line) || [...f.line].length > FINDING_LINE_MAX) return null;
+		if (lines > 0 && !holdsOf(lines).includes(f.holds)) return null;
 		keys.add(f.key);
-		out.push({ key: f.key, line: f.line });
+		out.push({ key: f.key, line: f.line, ...(lines > 0 ? { holds: f.holds } : {}) });
 	}
 	return out;
 }
@@ -118,7 +162,7 @@ export function findingsOfCall(value) {
  * The factory to hand the loader, for the review of `head`. The first valid call writes the verdict; a later one is
  * answered with an error and changes nothing, so a verdict once written is the verdict.
  */
-export function createMergeVerdict({ head, findings: asked = false, outbox = LAYOUT.outbox, fs = nodeFs } = {}) {
+export function createMergeVerdict({ head, findings: asked = false, lines = 0, outbox = LAYOUT.outbox, fs = nodeFs } = {}) {
 	if (!SHA.test(head ?? "")) throw configError("a merge review needs the head commit it reviews");
 	const factories = [
 		{
@@ -127,21 +171,23 @@ export function createMergeVerdict({ head, findings: asked = false, outbox = LAY
 				registerExact(api, {
 					name: MERGE_VERDICT_TOOL,
 					label: "merge verdict",
-					description: asked ? FINDINGS_DESCRIPTION : DESCRIPTION,
+					description: lines > 0 ? LINES_DESCRIPTION : asked ? FINDINGS_DESCRIPTION : DESCRIPTION,
 					promptSnippet: asked ? "record your review's verdict, approve or reject, and what you found, once" : "record your review's verdict, approve or reject, once",
-					parameters: asked ? FINDINGS_PARAMETERS : PARAMETERS,
+					parameters: lines > 0 ? linesParameters(lines) : asked ? FINDINGS_PARAMETERS : PARAMETERS,
 					async execute(_toolCallId, args) {
 						const verdict = args?.verdict;
 						const allowed = asked ? ["verdict", "findings"] : ["verdict"];
 						if (args === null || typeof args !== "object" || Object.keys(args).some((key) => !allowed.includes(key)) || !MERGE_VERDICTS.includes(verdict)) {
 							return { content: [{ type: "text", text: "not recorded: verdict must be approve or reject" }], details: {}, isError: true };
 						}
-						const found = asked ? findingsOfCall(args.findings) : null;
+						const found = asked ? findingsOfCall(args.findings, lines) : null;
 						if (asked && found === null) {
-							return { content: [{ type: "text", text: `not recorded: findings must be a list of at most ${FINDINGS_MAX}, each a distinct key of lowercase letters, digits and dashes up to 40 characters and one line of at most ${FINDING_LINE_MAX} characters` }], details: {}, isError: true };
+							return { content: [{ type: "text", text: `not recorded: findings must be a list of at most ${FINDINGS_MAX}, each a distinct key of lowercase letters, digits and dashes up to 40 characters and one line of at most ${FINDING_LINE_MAX} characters${lines > 0 ? `, with holds one of ${holdsOf(lines).join(", ")}` : ""}` }], details: {}, isError: true };
 						}
+						const wrong = lines > 0 ? unfitting(verdict, found) : null;
+						if (wrong !== null) return { content: [{ type: "text", text: `not recorded: ${wrong}` }], details: {}, isError: true };
 						try {
-							fs.writeFileSync(join(outbox, MERGE_VERDICT_FILE), `${JSON.stringify(asked ? { v: 2, verdict, head, findings: found } : { v: 1, verdict, head })}\n`, { flag: "wx", mode: 0o444 });
+							fs.writeFileSync(join(outbox, MERGE_VERDICT_FILE), `${JSON.stringify(asked ? { v: lines > 0 ? 3 : 2, verdict, head, findings: found } : { v: 1, verdict, head })}\n`, { flag: "wx", mode: 0o444 });
 						} catch (error) {
 							if (error?.code === "EEXIST") return { content: [{ type: "text", text: "not recorded: a verdict was already recorded" }], details: {}, isError: true };
 							return { content: [{ type: "text", text: "not recorded: the verdict could not be written" }], details: {}, isError: true };

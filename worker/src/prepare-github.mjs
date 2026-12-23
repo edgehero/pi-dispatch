@@ -47,6 +47,7 @@ import { followUpOfJob } from "./follow-up.mjs";
 import { buildGithubPrompt } from "./github-prompt.mjs";
 import { materializePiDir } from "./materialize.mjs";
 import { InfraRetry } from "./processor.mjs";
+import { withFinishLine } from "./finish-line.mjs";
 import { settledForRun, withSettled } from "./settled.mjs";
 import { createAskpassHelper, defaultHostGit as defaultGit, hardenedCloneArgs as hardened, isCloneRefGone as isShaGone } from "./host-clone.mjs";
 
@@ -98,6 +99,9 @@ export async function prepareGithubWorkspace(
 		// that goes on with a saved conversation is itself an answer that settles: `{ settled, own }`, `own` the question this run
 		// takes, which its prompt quotes already. Null for a job on no item; never throws.
 		settledFor = null,
+		// Issue #1568: the task's finish line, asked as the prompt is written: `{ lines, ask }`, `ask` whether pi writes it down in this run,
+		// since neither a person nor the issue did. Null for a job on no item; never throws.
+		finishFor = null,
 	} = {},
 ) {
 	if (pin !== null && !validPin(pin)) throw new InfraRetry("prepare-github: the recovery pin is not a commit and a checkpoint store", { reason: "container-never-started" });
@@ -196,6 +200,7 @@ export async function prepareGithubWorkspace(
 		// failed checks' names, links and notes came from the forge through the queue, and the prompt fences them as data.
 		const followUp = job.followUp === undefined ? null : followUpOfJob(job.followUp);
 		const { settled, own } = settledFor === null ? { settled: [], own: null } : await settledFor(session);
+		const { lines: doneMeans, ask: doneMeansAsked } = finishFor === null ? { lines: [], ask: false } : await finishFor();
 		writeFile(
 			join(jobDir, "prompt.md"),
 			// `replica`/`replicas` (REQ-REPLICA-RUNS) are host-assigned integers off job.data, so they are safe
@@ -208,7 +213,7 @@ export async function prepareGithubWorkspace(
 			// they move together will widen the wrong one.
 			job.command
 				? `/${job.command}`
-				: withSettled(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), settled, { except: own }),
+				: withSettled(withFinishLine(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), doneMeans), settled, { except: own }),
 			{ mode: 0o444 },
 		);
 		// The processor revalidates the reviewed trigger before prepare. This separate input selects the
@@ -256,10 +261,12 @@ export async function prepareGithubWorkspace(
 			// Issue #1568: what people settled on this item, `[{ question, answer, answered, key?, covers? }]`, the oldest first. The third
 			// addition that is no webhook field; the runner's asking tool reads it too, and refuses what stands here.
 			...(settled.length > 0 ? { settled: settledForRun(settled, job.flow) } : {}),
+			// Issue #1568: the lines that are true once the task is done, `["...", ...]`. The fourth.
+			...(doneMeans.length > 0 ? { doneMeans } : {}),
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 
-		return { workspace, jobDir, sha, materialised, ...(session ? { session } : {}), ...(pin !== null ? { recoveryResolved: resolved } : {}) };
+		return { workspace, jobDir, sha, materialised, ...(doneMeansAsked === true ? { doneMeansAsked: true } : {}), ...(session ? { session } : {}), ...(pin !== null ? { recoveryResolved: resolved } : {}) };
 	} finally {
 		// The askpass machinery must not outlive the prepare, and must never be agent-reachable.
 		rmSync(askpass.dir, { recursive: true, force: true });

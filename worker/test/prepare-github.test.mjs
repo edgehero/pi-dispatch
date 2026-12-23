@@ -634,3 +634,22 @@ test("issue #1568: what is settled on the item is in event.json as data and fenc
 	assert.equal(command, "/audit", "a command's prompt is its command");
 	assert.equal(JSON.parse(ran).settled.length, 1);
 });
+
+test("issue #1568: the task's finish line is in event.json and fenced in the prompt above what is settled; a run that is asked for one says so; no list is byte for byte what it was", async () => {
+	const read = async (given, over = {}) => {
+		const h = harness({ git: fakeGit() });
+		const prepared = await prepareGithubWorkspace({ ...JOB, ...over }, TOKEN, { ...h.deps, ...given });
+		return [...["event.json", "prompt.md"].map((name) => readFileSync(join(h.jobDir, name), "utf8")), prepared.doneMeansAsked];
+	};
+	const plain = await read({});
+	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: false }) }), plain);
+	assert.deepEqual(await read({ finishFor: async () => ({ lines: [], ask: true }) }), [plain[0], plain[1], true], "the tool says what to write, so the prompt does not");
+	const lines = ["A key gets 60 exports a minute", "Runs `npm test` clean"];
+	const settledFor = async () => ({ settled: [{ id: `${"ab".repeat(8)}-1`, flow: JOB.flow, key: "k", question: "Which?", answer: "This", at: 1, by: "operator" }], own: null });
+	const [event, prompt, asked] = await read({ finishFor: async () => ({ lines, ask: false }), settledFor });
+	assert.deepEqual([JSON.parse(event).doneMeans, asked], [lines, undefined]);
+	assert.ok(prompt.startsWith(plain[1].trimEnd()));
+	assert.match(prompt, /## Done means\n[\s\S]*1\. A key gets 60 exports a minute\n2\. Runs `npm test` clean\n[\s\S]*## What is settled here\n/);
+	const [ran, command] = await read({ finishFor: async () => ({ lines, ask: false }) }, { command: "audit" });
+	assert.deepEqual([command, JSON.parse(ran).doneMeans], ["/audit", lines]);
+});

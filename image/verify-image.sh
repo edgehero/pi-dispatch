@@ -246,6 +246,19 @@ else
 				[ "$rf_code" = 0 ] && echo "$rf_out" | grep -q '^review findings capability holds$' \
 					|| fail "the image declares 'reviewFindings' but its offline review findings proof failed (exit $rf_code): $rf_out"
 				;;
+			reviewFinishLine)
+				# Issue #1568. The claim is that the baked runner arms merge_verdict from the worker's version 3 input, takes what each
+				# finding holds the change back for, and refuses a rejection nothing holds and an approval something does.
+				rl_job=$(mktemp -d)
+				chmod a+rx "$rl_job"
+				printf '%s\n' '{"version":3,"head":"0123456789abcdef0123456789abcdef01234567","lines":2}' >"$rl_job/merge-review.json"
+				chmod a+r "$rl_job/merge-review.json"
+				rl_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -v "$rl_job:/job:ro" \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/review-finish-line-smoke.mjs 2>&1) && rl_code=0 || rl_code=$?
+				rm -rf "$rl_job"
+				[ "$rl_code" = 0 ] && echo "$rl_out" | grep -q '^review finish line capability holds$' \
+					|| fail "the image declares 'reviewFinishLine' but its offline finish line proof failed (exit $rl_code): $rl_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every

@@ -33,6 +33,7 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
+import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
@@ -6724,6 +6725,22 @@ export function createFleetReader(
         return got.error !== undefined ? { unread: true } : got;
       },
       drop: (item, id) => makeWorkStore({ redis }).dropSettled(item, id),
+    },
+    // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's
+    // lines set over them, `{ set }` (false where others stand by now) or `{ error }`.
+    finishLine: {
+      async read(item) {
+        const got = await withTimeout(makeWorkStore({ redis }).finishLineOf(item), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
+        return got.error !== undefined ? { unread: true } : { finish: got.finish, digest: finishDigest(got.finish) };
+      },
+      async set(item, { lines, was }) {
+        let set = false;
+        const got = await makeWorkStore({ redis }).changeFinish(item, (current) => {
+          set = finishDigest(current) === was;
+          return set ? finishWith(current, { lines, by: "person", at: Date.now() }) : current;
+        });
+        return got.error !== undefined ? { error: got.error } : { set };
+      },
     },
     // Issue #1309 part 3: what a trigger's follow-ups did, summed over the items its runs worked on. `detail` is the trigger's own
     // read (`triggerDetailOf`), whose runs are the ones the page lists; `whole` whether that history reaches back the 30 days.

@@ -281,7 +281,7 @@ test("run-job writes the question file only on a completed exit and signs its di
 	const src = readFileSync(new URL("../run-job.mjs", import.meta.url), "utf8");
 	assert.match(src, /const awaitInput = cfg\.awaitInput \? createAwaitInput\(\{ sessionFile: cfg\.sessionFile, mode: cfg\.askMode, choice: cfg\.questionChoice === true, request: cfg\.requestForge \?\? null, summary: cfg\.requestSummary === true, images: cfg\.requestImages === true, todo: cfg\.requestTodo === true, questions: cfg\.requestQuestions === true, settled: cfg\.requestSettled === true \? readSettled\(\) : null \}\) : null;/);
 	assert.match(src, /if \(awaitInput && outcome\.code === 0\) \{\n\t\ttry \{\n\t\t\taskDigest = writeQuestionFile\(\{ sessionFile: cfg\.sessionFile, state: awaitInput\.state, parked: outcome\.reason === "awaiting-input" \}\);/);
-	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), replaySafe,/);
+	assert.match(src, /\.\.\.\(askDigest \? \{ askDigest \} : \{\}\), \.\.\.\(approvalDigest \? \{ approvalDigest \} : \{\}\), \.\.\.\(doneMeansDigest \? \{ doneMeansDigest \} : \{\}\), replaySafe,/);
 });
 
 // --- issue #1165: the `choice` option, offered only where the worker reads it ---

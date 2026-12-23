@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gateSubjectOf, makeMergeGate, MERGE_GATE_RECHECK_MS, MERGE_REVIEW_DEADLINE_MS, stageEntryOf } from "../src/merge-gate.mjs";
 import { makeMergeReview, mergeReviewJobId, reviewJobIdOf, reviewReferenceOf, reviewStoreKeyOf } from "../src/merge-review.mjs";
-import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
+import { REVIEW_CHECKS_WAIT_MINUTES, REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, reviewCapOf, reviewFindingsOf, reviewIdentityOf, reviewMissedKey, reviewOfEntry, reviewSignature, stageReviewKey, validateReview } from "../src/review-stage.mjs";
 import { entriesAsWritten, parseTriggers, parseTriggersDocument } from "../src/triggers.mjs";
 import { markReviewMissedOn } from "./helpers/review-store.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -251,7 +251,7 @@ test("under a grant the review comes after the checks: none is bought while they
 
 // -- the review job ---------------------------------------------------------------------------------------------------
 
-function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOptions = undefined, stopped = undefined, triggersPath: shared = null } = {}) {
+function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOptions = undefined, stopped = undefined, triggersPath: shared = null, finishOn = undefined, order = [] } = {}) {
 	const dir = tempDir("pi-review-job-");
 	const triggersPath = shared ?? join(dir, "triggers.json");
 	if (shared === null) writeFileSync(triggersPath, fileOf(entries));
@@ -267,16 +267,18 @@ function reviewHarness({ entries = [LABEL], review = null, keyed = null, ownOpti
 		},
 		...(ownOptions !== undefined && { ownOptions }),
 		...(stopped !== undefined && { stopped }),
+		...(finishOn !== undefined && { finishOn }),
 		enqueueStep: async (step, subject) => steps.push({ step, subject }),
 		mint: async () => "token",
-		onReview: (note) => noted.push(note),
+		onReview: (note) => { noted.push(note); order.push("noted"); },
+		onJudged: async (seen) => { order.push(["judged", seen.verdict, seen.judged.outside.length, seen.runId]); throw new Error("the forge is down"); },
 		redact: (text) => text.replaceAll("hunter2hunter2", "[redacted]"),
 		git: async () => "",
 		askpass: () => ({ dir: join(dir, "askpass"), path: join(dir, "askpass", "x") }),
 		materialize: async () => ({ written: [] }),
 		now: () => 1_000,
 	});
-	return { runtime, stored, steps, noted, dir };
+	return { runtime, stored, steps, noted, dir, order };
 }
 
 const stageRef = () => {
@@ -593,6 +595,57 @@ test("an automation's own review is not paid for a task a person gave an option 
 	}
 	const ok = reviewHarness({ ownOptions: async () => false });
 	assert.equal((await ok.runtime.resolve(stageRef())).data.flow, "review");
+});
+
+test("issue #1568: a review of a task with a finish line is given it, judges by it, and hands on what holds and what is beside it", async () => {
+	const lines = ["A key gets 60 exports a minute", "The answer says when to try again"];
+	const list = { lines, digest: "d".repeat(64), found: [{ key: "old", line: "Seen before.", issue: "github:acme/api#141" }] };
+	const prepare = async (capabilities, finish = list) => {
+		const h = reviewHarness({ finishOn: async (item) => { h.asked.push(item); return finish; } });
+		h.asked = [];
+		const data = (await h.runtime.resolve(stageRef())).data;
+		const jobDir = join(h.dir, "job");
+		mkdirSync(jobDir, { recursive: true });
+		const prepared = await h.runtime.prepare(data, { jobDir, capabilities });
+		const read = (name) => readFileSync(join(jobDir, name), "utf8");
+		return { h, data, prepared, input: JSON.parse(read("merge-review.json")), event: JSON.parse(read("event.json")), prompt: read("prompt.md") };
+	};
+	const ALL = ["mergeReview", REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY];
+	const got = await prepare(ALL);
+	assert.deepEqual(got.input, { version: 3, head: SHA, lines: 2 });
+	assert.deepEqual([got.event.doneMeans, got.event.found], [lines, list.found]);
+	assert.match(got.prompt, /each of the 2 lines in \/job\/event\.json under `doneMeans` is true\. Judge the change against them and nothing else/);
+	assert.match(got.prompt, /reported one such finding already/);
+	for (const line of [...lines, "Seen before."]) assert.equal(got.prompt.includes(line), false, "the prompt holds nobody's words");
+	assert.deepEqual(got.prepared.finish, { lines: 2, digest: list.digest });
+	// An older image, and a task without a list, review as they did.
+	for (const [capabilities, finish, version] of [[ALL.slice(0, 2), list, 2], [["mergeReview"], list, 1], [ALL, { lines: [], digest: null, found: [] }, 2]]) {
+		const old = await prepare(capabilities, finish);
+		assert.deepEqual([old.input, old.event.doneMeans, old.prepared.finish], [{ version, head: SHA }, undefined, undefined]);
+		assert.match(old.prompt, /`approve` only when the change does what its task asked/);
+	}
+	const collect = async (verdict, finish = { lines: 2, digest: list.digest }) => {
+		const h = reviewHarness();
+		const data = (await h.runtime.resolve(stageRef())).data;
+		const outboxDir = join(h.dir, "outbox");
+		mkdirSync(outboxDir, { recursive: true });
+		writeFileSync(join(outboxDir, "merge-verdict.json"), JSON.stringify({ head: SHA, ...verdict }));
+		return { ...h, got: await h.runtime.collect({ job: data, prepared: { outboxDir, findings: true, ...(finish ? { finish } : {}) }, completed: true }) };
+	};
+	const late = { key: "late", line: "It does not say when; hunter2hunter2.", holds: "2" };
+	const beside = { key: "expired", line: "Expired keys count too.", holds: "outside" };
+	const rejected = await collect({ v: 3, verdict: "reject", findings: [late, beside] });
+	assert.deepEqual(rejected.got, { verdict: "reject", findings: 1 });
+	assert.deepEqual(rejected.noted[0].findings, [{ key: "late", line: "It does not say when; [redacted]." }], "what goes to the follow-up is what holds");
+	assert.deepEqual(rejected.noted[0].judged, { digest: list.digest, holds: { late: "2" }, outside: [{ key: "expired", line: "Expired keys count too." }] });
+	assert.deepEqual(rejected.order, ["noted", ["judged", "reject", 1, mergeReviewJobId(keyFor(LABEL), SHA)]], "what follows comes last, and a forge that is down takes nothing back");
+	const approved = await collect({ v: 3, verdict: "approve", findings: [beside] });
+	assert.deepEqual([approved.got, approved.noted[0].findings, approved.noted[0].judged.outside.length], [{ verdict: "approve", findings: 0 }, [], 1]);
+	// What its tool would never write is no verdict: a verdict its findings do not carry, a line the list has not, a version nobody asked for.
+	for (const [verdict, finish] of [[{ v: 3, verdict: "reject", findings: [beside] }], [{ v: 3, verdict: "approve", findings: [late] }], [{ v: 3, verdict: "reject", findings: [{ ...late, holds: "3" }] }], [{ v: 3, verdict: "reject", findings: [{ key: "late", line: "x" }] }], [{ v: 2, verdict: "approve", findings: [] }], [{ v: 3, verdict: "approve", findings: [] }, null]]) {
+		const h = await collect(verdict, finish);
+		assert.deepEqual([h.got.verdict, h.noted[0].reason, h.noted[0].judged, h.order], [null, "no-verdict", undefined, ["noted"]], JSON.stringify(verdict));
+	}
 });
 
 test("the worker hands the review its own redactor, so a line of a finding loses this host's secrets", () => {

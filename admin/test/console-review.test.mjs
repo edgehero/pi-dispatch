@@ -118,3 +118,13 @@ test("the run page reads what its review found for an operator's page and the li
   }
   assert.equal(asked.length, 2, "none of them asked");
 });
+
+test("issue #1568: a finding of a review by Done means says what it holds the change back for, in words, and one that says nothing says nothing", () => {
+  const v = verdict();
+  const findings = [{ key: "late", line: "x" }, { key: "worse", line: "x" }, { key: "leak", line: "x" }, { key: "burns", line: "x" }, { key: "constructor", line: "x" }];
+  const read = (holds) => ({ reviews: [{ runId: v.runId, head: v.head, findings, ...(holds ? { holds } : {}) }] });
+  const says = (holds) => [...String(foundBody(read(holds), v, true)).matchAll(/<li><code>([^<]*)<\/code><span>x<\/span>(?:<small>([^<]*)<\/small>)?<\/li>/g)].map((m) => [m[1], m[2] ?? null]);
+  assert.deepEqual(says({ late: "2", worse: "breaks", leak: "security", burns: "safety" }), [["late", "Not true yet: line 2 of Done means"], ["worse", "It breaks something that works today"], ["leak", "It affects security"], ["burns", "It affects safety"], ["constructor", null]]);
+  assert.deepEqual(says(null).map(([, w]) => w), [null, null, null, null, null]);
+  assert.doesNotMatch(String(foundBody(read({ late: "2" }), v, false)), /Done means|late/, "a viewer reads none of it");
+});

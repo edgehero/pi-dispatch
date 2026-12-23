@@ -182,6 +182,8 @@ import { artifactsComment } from "./artifacts-comment.mjs";
 import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
 import { makeSessionStore } from "./session-store.mjs";
+import { makeFinishLines } from "./finish-line.mjs";
+import { makeFoundIssues } from "./found-issues.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
@@ -2336,6 +2338,8 @@ export async function startWorker(
 	const noteWorkTitle = makeWorkTitleNote({ store: workStore, log });
 	// Issue #1568: what people settled on an item, for its later runs and the reviews of its change.
 	const settledAnswers = makeSettled({ store: workStore, log });
+	// Issue #1568: what a task is done by, for its runs and for the reviews of its change; the issue's own words scrubbed as a title is.
+	const finishLines = makeFinishLines({ store: workStore, redact: publishRedactor(secretValuesIn(env)), now, log });
 	// Issue #644: the forge status comment's two calls, the `comment` adapter's shape below (forgeFor, the auth re-resolve,
 	// a token minted per call) and its rule: they NEVER throw, since the comment decides nothing. `statusPost` answers
 	// `{ id }` or null; `statusEdit` answers `{ ok: true }`, `{ stop }` for a 403, 404 or 429 (the comment is gone, the
@@ -2675,6 +2679,9 @@ export async function startWorker(
 	const cloneUrlFor = (repo, kind) => (kind === "forgejo" ? forgejoRemoteUrl(config.forgejo?.apiUrl, repo) : kind === "gitlab" ? gitlabRemoteUrl(config.gitlab?.apiUrl, repo) : kind === "azure" ? azureRepoUrl(repo) : `https://github.com/${repo}.git`);
 	// Issue #834: a grant's review by a second agent. Its fetch mints a token read only for the run's one repository, on
 	// the host: the review's container gets none.
+	// Issue #1568: a review that judged by the task's finish line notes what it made of each line, and what it found beside them
+	// becomes issues, opened with the identity that opens a person's new tasks (`makeItemNow`, asked for when one is there).
+	const foundIssues = makeFoundIssues({ store: workStore, makeItem: (member, fields) => makeItemNow(member, fields), now, log });
 	const reviewNote = makeWorkReviewNote({ store: workStore, log });
 	mergeReview = makeMergeReview({
 		triggersPath: onceTriggersFile,
@@ -2688,6 +2695,9 @@ export async function startWorker(
 		ownOptions: ownOptionsOn,
 		// Issue #1568: what people settled on the item whose change it reviews.
 		settledOn: (item) => settledAnswers.forReview(item),
+		// And what its task is done by, and what follows from it once the verdict is kept.
+		finishOn: (item) => finishLines.forReview(item),
+		onJudged: (seen) => foundIssues.after(seen),
 		// Issue #1310: the verdict and what the reviewer found, on the item's work record, its lines scrubbed of this host's secrets.
 		onReview: reviewNote,
 		redact: publishRedactor(secretValuesIn(env)),
@@ -4947,6 +4957,8 @@ export async function startWorker(
 			questionRuntime,
 			// Issue #1568: what people settled on an item, for its later runs.
 			settled: settledAnswers,
+			// And what its task is done by.
+			finishLines,
 			parkedLabel,
 			// Issue #1508: the issue's working marker, on as a container starts and off when the run ends (processor.mjs).
 			workingLabel,

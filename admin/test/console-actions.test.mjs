@@ -6,6 +6,7 @@ import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixtur
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import assert from "node:assert/strict";
+import { finishDigest } from "@edgehero/pi-dispatch/finish-line";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { actionAgentPolicy } from "../src/action-policy.mjs";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -400,6 +401,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "follow-up-again": "follow-up-again", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
     "settled-drop": "settled-drop",
+    // And sets what the task is done by.
+    "finish-set": "finish-set",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -523,7 +526,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-run-set": ["index", "pageDigest", "key", "value", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "follow-up-again": ["item"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "settled-drop": ["item", "id"], "finish-set": ["item", "lines", "was"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
@@ -555,7 +558,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1359 (row 5): New automation's own add, a person's.
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
-  assert.equal(ACTIONS.length, 191 + SETUP_ACTION_NAMES.length);
+  // And what a task is done by, a person's to set.
+  assert.equal(ACTIONS.length, 192 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -663,6 +667,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["follow-up-again", { plan: { ref: "web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "Try once more for up to $2.00", "One more was asked for on web#538; the next look at its pull request sends it"],
     ["follow-up-stop", { plan: { ref: "web#538", item: "github:acme/web#538" } }, twice("Follow web#538 again"), { action: "follow-up-resume", body: { item: "github:acme/web#538" } }, "Stop following", "Stopped following web#538"],
     ["follow-up-resume", { plan: { ref: "web#538", item: "github:acme/web#538", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following web#538"), { action: "follow-up-stop", body: { item: "github:acme/web#538" } }, "Follow it again for up to $2.00 each", "Following web#538 again"],
+    ["finish-set", { plan: { ref: "web#538", lines: 2, before: ["Old", "Older"] }, payload: { item: "github:acme/web#538", lines: ["New", "Newer"] } }, twice("Put the lines from before back, as yours"), { action: "finish-set", body: { item: "github:acme/web#538", lines: "Old\nOlder", was: finishDigest({ lines: ["New", "Newer"] }) } }, "Set 2 lines", "web#538 is done by these 2 lines"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
@@ -8375,6 +8380,60 @@ test("issue #1568: Let pi ask again is a person's, through the real pipeline: fr
   }
   failed = "read";
   assert.deepEqual([(await c.act("settled-drop", body)).status], [503]);
+});
+
+test("issue #1568: Set Done means is a person's, through the real pipeline: free, it lists the lines as they will stand and each that goes, writes over the ones it showed alone, Undo puts them back, and its audit row holds no word", async () => {
+  const { paths } = deployment();
+  let kept = { lines: ["A key gets 60 exports", "It starts on 1 Feb"], by: "pi", at: 1, found: [] };
+  let failed = null;
+  const sets = [];
+  const finishLine = {
+    read: async () => (failed === "read" ? { unread: true } : { finish: kept, digest: finishDigest(kept) }),
+    set: async (item, { lines, was }) => { sets.push([item, lines]); if (failed !== null) return { error: failed }; if (was !== finishDigest(kept)) return { set: false }; kept = { ...kept, lines, by: "person" }; return { set: true }; },
+  };
+  const a = { fleet: { finishLine } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const body = { item: ITEM, was: finishDigest(kept), lines: "- A key gets 60 exports\n- It says <b>when</b>" };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("finish-set", body, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await readOnly.act("finish-set", body)).status, 403, "not on a read-only console");
+  assert.equal((await c.post("/api/act/finish-set/preview", body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+  for (const [bad, status, says] of [[{ ...body, item: "web#538" }, 400, /must name a task/], [{ ...body, was: "x" }, 400, /was must name/], [{ ...body, lines: "x".repeat(301) }, 400, /line 1 is longer than 300/], [{ ...body, lines: Array.from({ length: 21 }, (_, i) => `l${i}`).join("\n") }, 400, /may hold 20/], [{ ...body, was: finishDigest(null) }, 409, /changed since you read it/]]) {
+    const got = await c.act("finish-set", bad);
+    assert.deepEqual([got.status, says.test(got.text)], [status, true], got.text.slice(0, 200));
+  }
+  const done = await c.both("finish-set", body);
+  assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status], [false, "Set 2 lines", 200]);
+  assert.deepEqual(done.preview.summary.slice(0, 4), ["Set when web#538 is done", "1. A key gets 60 exports", "2. It says <b>when</b>", "No longer: It starts on 1 Feb"]);
+  assert.ok(!done.preview.html.includes("<b>when</b>"), "a person's words are never markup");
+  assert.deepEqual([kept.lines, kept.by], [["A key gets 60 exports", "It says <b>when</b>"], "person"]);
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target, row.outcome], ["finish-set", ITEM, "ok"]);
+  assert.doesNotMatch(JSON.stringify(row), /exports|It says|1 Feb/);
+  const { inverse } = done.confirm.json().change;
+  assert.equal((await c.both(inverse.action, inverse.body)).confirm.status, 200);
+  assert.deepEqual(kept.lines, ["A key gets 60 exports", "It starts on 1 Feb"]);
+  // The same lines are nothing to set where a person set them, and theirs to take over where pi or the issue did.
+  const same = { item: ITEM, was: finishDigest(kept), lines: kept.lines.join("\n") };
+  assert.equal((await c.act("finish-set", same)).status, 409);
+  kept = { ...kept, by: "issue" };
+  assert.match((await c.act("finish-set", same)).json().summary[3], /The same 2 lines as before, and now yours/);
+  assert.match((await c.act("finish-set", { ...same, lines: [...kept.lines].reverse().join("\n") })).json().summary[3], /in another order/);
+  const off = (await c.act("finish-set", { ...same, lines: "" })).json();
+  assert.deepEqual([off.summary[0], off.confirmLabel, off.summary.filter((l) => l.startsWith("No longer")).length], ["Take Done means off web#538", "Take it off", 2]);
+  // What a Confirm finds changed since the preview, and what it could not write, is said, and each says that nothing was changed.
+  for (const [why, says] of [["newer", /Upgrade the console/], ["contended", /nothing was changed/], [null, /changed since you read it, so nothing was changed/]]) {
+    const p = await c.act("finish-set", { ...body, was: finishDigest(kept) });
+    failed = why;
+    if (why === null) kept = { ...kept, lines: ["Another person's"] };
+    const got = await c.confirm("finish-set", p.json().ticket);
+    assert.notEqual(got.status, 200);
+    assert.match(got.text, says);
+    failed = null;
+  }
+  failed = "read";
+  assert.equal((await c.act("finish-set", body)).status, 503);
 });
 
 test("New automation through the real pipeline: a person's add previews in words with its reserve, writes on Confirm and Undo deletes it; an agent token is refused (#1359)", async () => {
