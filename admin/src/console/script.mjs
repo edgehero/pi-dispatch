@@ -3425,7 +3425,12 @@ ${FIT_JS}
     setPlace[setKey(form)] = to;
     setDraw(form);
     var qs = setQuestions(form), section = to < qs.length ? qs[to] : form.querySelector("[data-set-last]"), title = section && section.querySelector(".wq-q");
-    if (title && typeof title.focus === "function") title.focus();
+    if (!title || typeof title.focus !== "function") return;
+    // The button that was pressed stands under a question of any length, so the next one can open above the window. The browser's
+    // own scroll to what takes the focus is off: it left the heading on the window's very edge, and the questions across the top out of it.
+    title.focus({ preventScroll: true });
+    var parts = [form.querySelector(".wq-steps"), title];
+    for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") parts[i].scrollIntoView({ block: "nearest" });
   }
   // The first question from \`from\` on that does not count yet, round to the start; Submit where every one does.
   function setNext(form, from) {

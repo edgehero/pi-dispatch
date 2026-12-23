@@ -1678,5 +1678,7 @@ input.cst-n { width: 76px; }
 .wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
 .wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
 .wq .ny__acts { margin-top: 16px; }
+.wq-steps { scroll-margin-block: 12px; }
+.wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
 @media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

@@ -29,8 +29,9 @@
  *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
  *     an update of the request waits while a person writes;
  *   - a set of questions (issue #1566) stands one question at a time with the picked choice alone explained beside it; Use this
- *     answer goes to the next with the focus on its heading in the window, nothing is asked of the server before Send, an update
- *     waits while it is half answered, its REAL preview opens under it with every answer, and it never goes sideways;
+ *     answer goes to the next with the focus on its heading, which stands in the window under the questions across the top;
+ *     nothing is asked of the server before Send, an update waits while it is half answered, its REAL preview opens under it
+ *     with every answer, and it never goes sideways;
  *   - Decide now (issue #1240), pressed on Needs you in the row it is on, rings that row clear of its words, says what it waits for
  *     in the window while the console stops the council's job, and the page that comes names who has the request and opens it;
  *   - on seven kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
@@ -486,7 +487,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			server.serving.preview = PREVIEWS.set;
 			await open(SET_PAGE, "document.querySelector('form[data-set] [data-set-use]') !== null && document.querySelector('form[data-set].wq--steps') !== null");
 			const before = asked().length;
-			const set = () => evaluate(`(() => { const f = document.querySelector('form[data-set]'); const seen = (e) => e.getClientRects().length > 0; const h = document.activeElement.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar'); const foot = tabs && seen(tabs) ? tabs.getBoundingClientRect().top : innerHeight; return { open: [...f.querySelectorAll('.wq-q')].filter(seen).map((e) => e.textContent), why: [...f.querySelectorAll('.wq-why h3')].filter(seen).map((e) => e.textContent), said: [...f.querySelectorAll('[data-set-said]')].map((e) => e.textContent), focus: document.activeElement.textContent, inside: h.top >= 0 && h.bottom <= foot, sideways: document.documentElement.scrollWidth - innerWidth }; })()`);
+			const set = () => evaluate(`(() => { const f = document.querySelector('form[data-set]'); const seen = (e) => e.getClientRects().length > 0; const h = document.activeElement.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar'); const foot = tabs && seen(tabs) ? tabs.getBoundingClientRect().top : innerHeight; return { open: [...f.querySelectorAll('.wq-q')].filter(seen).map((e) => e.textContent), why: [...f.querySelectorAll('.wq-why h3')].filter(seen).map((e) => e.textContent), said: [...f.querySelectorAll('[data-set-said]')].map((e) => e.textContent), focus: document.activeElement.textContent, inside: h.top >= 0 && h.bottom <= foot, steps: f.querySelector('.wq-steps').getBoundingClientRect().top >= 0, top: Math.round(h.top), sideways: document.documentElement.scrollWidth - innerWidth }; })()`);
 			const use = async () => click(await at(`form[data-set] .wq-one:not([hidden]) [data-set-use]`));
 			let now = await set();
 			assert.deepEqual([now.open, now.why, now.said.at(-1)], [["What does the export limit count?"], ["Per API key"], "0 of 3 answered"], `a set at ${width}x${height}: ${JSON.stringify(now)}`);
@@ -494,7 +495,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			assert.deepEqual((await set()).why, ["Per account"], "the picked choice alone is explained");
 			await use();
 			now = await set();
-			assert.deepEqual([now.open, now.focus, now.inside], [["What happens at the limit?"], "What happens at the limit?", true], `the next question, its heading in the window: ${JSON.stringify(now)}`);
+			assert.deepEqual([now.open, now.focus, now.inside, now.steps], [["What happens at the limit?"], "What happens at the limit?", true, true], `the next question at ${width}x${height}, its heading in the window and the questions over it: ${JSON.stringify(now)}`);
 			// Enter on the picked choice uses it, and an update of the panel waits for a set that is half answered.
 			await evaluate("document.querySelector('form[data-set] .wq-one:not([hidden]) input:checked').focus()");
 			await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
@@ -508,7 +509,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await evaluate("(() => { const b = document.querySelector('form[data-set] .wq-one:not([hidden]) textarea'); b.focus(); b.value = 'On 1 Feb'; b.dispatchEvent(new Event('input', { bubbles: true })); })()");
 			await use();
 			now = await set();
-			assert.deepEqual([now.open, now.said.at(-1), now.sideways <= 0], [["Check your answers"], "All 3 answered", true], JSON.stringify(now));
+			assert.deepEqual([now.open, now.said.at(-1), now.sideways <= 0, now.inside, now.steps], [["Check your answers"], "All 3 answered", true, true, true], JSON.stringify(now));
 			assert.equal(asked().length, before, "nothing is asked of the server before Send");
 			await click(await at("form[data-set] .wq-one:not([hidden]) [type=submit]"));
 			await previewed("the preview of a set's answers");

@@ -3104,7 +3104,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   on no task). There the questions stand across the top, each with its name and what it was answered with, and Submit last with how many
   have an answer. One shows at a time: its words, images and folded details, its choices with pi's own marked, and beside them, under
   them at 390 px, what the picked one alone means. **Use this answer**, or Enter on a choice, keeps the answer and moves the focus to the next
-  open question's heading; **Take pi's suggestions** keeps pi's for each one still open and goes to Submit, which lists every answer with
+  open question's heading, with the questions across the top and that heading in the window at every width, clear of a phone's tab bar; **Take pi's suggestions** keeps pi's for each one still open and goes to Submit, which lists every answer with
   Change. A picked suggestion shall not count before a person uses it: the button that sends says how many answers there are and sends
   nothing until every question has one, or one asks pi something first. An update of the panel shall wait while a set is half answered; a
   reload drops what was given, which is said nowhere else to have been kept. Without JavaScript the questions, their choices and what each

@@ -42,6 +42,7 @@ test("one question stands at a time; a suggestion counts once it is used, and Su
   assert.equal(open(w), 1, "the next question that is still open");
   assert.deepEqual(said(w), ["Per API key", "Suggested: Refuse and say when", "Yours to decide", "1 of 3 answered"]);
   assert.equal(w.document.activeElement.textContent, "What happens at the limit?", "a screen reader is told where it is");
+  assert.deepEqual(w.document.scrolls.slice(-2).map((s) => [s.el.getAttribute("class"), s.options]), [["wq-steps", { block: "nearest" }], ["wq-q", { block: "nearest" }]], "the questions across the top and its heading are brought into the window");
   use(w);
   // Nothing is suggested for the third: Use this answer with nothing picked stays, and counts nothing.
   use(w);
