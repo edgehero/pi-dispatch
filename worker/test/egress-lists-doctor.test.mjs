@@ -17,7 +17,7 @@ function check(answer, { blocklist = "# none\n", ...o } = {}) {
 test("a proxy that holds the lists is said to, with this folder's own blocklist asked for", async () => {
 	const c = await check({ held: true }, { blocklist: "ads.example\n" });
 	assert.equal(c.ok, true);
-	assert.match(c.label, /^Egress lists hold in pi-dispatch-egress-proxy: .*what it refuses is recorded$/);
+	assert.match(c.label, /^Egress lists hold in pi-dispatch-egress-proxy: .*what it refuses is recorded\. .*egress-allowlist\.conf.*not reloaded.*cannot be seen/);
 	assert.equal(c.asked[0].blocklist, "ads.example\n");
 	assert.equal((await check({ held: false, why: "blocklist" }, { blocklist: null })).asked[0].blocklist, null);
 });

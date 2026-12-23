@@ -7,7 +7,7 @@
  * value. So a name is read as its letters and digits alone, and every LABEL that holds part of a run of `RUN` (8) of them that is
  * also in a secret is replaced whole. A secret is looked for as it is, in hexadecimal, in base64 (at each of its three
  * positions, ordinary and URL-safe alike once the signs are gone) and in base32 (at each of its five), which are how a value is
- * written when it has to fit a name. A label that could be such a value of a secret nobody here knows, a known token's shape or
+ * written when it has to fit a name; and each of those backwards. A label that could be such a value of a secret nobody here knows, a known token's shape or
  * `LONG` (40) characters or more, is replaced as well.
  *
  * NOT DEFENDED, and said in docs/egress.md: a value the job changes in a way this does not know, or sends in pieces under eight
@@ -101,8 +101,10 @@ export function makeHostScrub(values = []) {
 			});
 			const text = letters.map(([ch]) => ch).join("");
 			const bad = new Set();
+			// Backwards too, by turning the name and not the secrets: the set, the costly part, stays as it is.
+			const turned = letters.map(([ch]) => ch).reverse().join("");
 			for (let i = 0; i + RUN <= text.length; i += 1) {
-				if (runs.has(text.slice(i, i + RUN))) for (let j = i; j < i + RUN; j += 1) bad.add(letters[j][1]);
+				if (runs.has(text.slice(i, i + RUN)) || runs.has(turned.slice(text.length - i - RUN, text.length - i))) for (let j = i; j < i + RUN; j += 1) bad.add(letters[j][1]);
 			}
 			labels.forEach((label, at) => {
 				// What is not a name's own character is not repeated either: it is a page's text from here on.

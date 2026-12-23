@@ -146,7 +146,8 @@ one that covers it: `api.example.com` before `.example.com`, or `example.com` be
 leaves such a name out and checks before it reloads; a hand edit has no such guard.
 
 **Reload after every edit of `egress-blocklist.conf`.** Until then the proxy blocks what the file said before, and pi-dispatch
-knows: it compares the file's own time with the proxy's last reload. A job that has a list of its own, and every job while the
+knows: it compares the file's own time with the proxy's last reload. **An edit of `egress-allowlist.conf` that was not reloaded
+goes unnoticed**: nothing here and nothing in doctor tells you, and a host you took out stays open until the reload. A job that has a list of its own, and every job while the
 file names a host, is refused on that host (`egress-lists-unenforced`), and doctor gives the command. Two things it cannot
 judge: a copy that keeps an old time (`cp -p`) is not noticed, and an edit in the same second as the reload counts as not
 read, so reload again.
@@ -180,11 +181,12 @@ are counted and not listed.
 is gone, so a request is a job's only when it began a second or more after the worker saw the proxy on that job's network, and
 before the job ended. Every other one is counted without its host: what a job asked for before the worker restarted, a
 shell, an always-on automation, the first second and the last moment of a job, the first read of a new proxy's log, and what was
-asked while a clock was set or the machine slept.
+asked while a clock was set or the machine slept. One limit is left: if the proxy itself stalls for more than a second just as a
+job ends, that job's last request can be counted for the next job at the address, with the secrets of both taken out.
 
 **A refused host can carry a secret**, since a job can put one in a name. The worker takes every secret of the job out of
 the name before it stores or logs it (`[redacted].evil.example`), however it was spelled: in any case, with dots in it, in
-hexadecimal, base64 or base32, and any eight letters or digits of it in a row. What it cannot see is a value cut into pieces
+hexadecimal, base64 or base32, each of these backwards too, and any eight letters or digits of it in a row. What it cannot see is a value cut into pieces
 shorter than eight characters, or changed in a way of the job's own. So only an operator reads the hosts; a viewer, an agent
 and `/api/state` get counts.
 

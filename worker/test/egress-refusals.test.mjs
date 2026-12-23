@@ -51,6 +51,21 @@ test("no spelling of a secret in a refused name is kept, whole, in part, split o
 	assert.equal(scrub(`%67hs%5fabcdefgh12.evil.example`).host, "[redacted].evil.example", "percent-encoded");
 });
 
+test("a secret written backwards is not kept either, in any of those spellings, and one turned run hides its own labels alone", () => {
+	const scrub = makeHostScrub([SECRET]);
+	for (const [how, text] of Object.entries(spellings(SECRET))) {
+		const name = [...text.toLowerCase().replace(/[^a-z0-9_-]/g, "")].reverse().join("");
+		for (const host of [`${name.slice(0, 39)}.evil.example`, `x-${name.slice(3, 20)}.evil.example`, `${name.slice(4, 8)}.${name.slice(8, 12)}.${name.slice(12, 16)}.evil.example`]) {
+			const { host: kept, hidden } = scrub(host);
+			assert.equal(hidden, true, `${how}, backwards: ${host}`);
+			assert.match(kept, /^(\[redacted\]\.)+(evil\.)?example$/, `${how}, backwards: ${host} -> ${kept}`);
+		}
+	}
+	const turned = [...SECRET.toLowerCase().replace(/[^a-z0-9]/g, "")].reverse().join("");
+	assert.equal(scrub(`first.${turned.slice(0, 8)}.0.last.example`).host, "first.[redacted].0.last.example");
+	assert.deepEqual(scrub(`${turned.slice(0, 7)}.0.example`), { host: `${turned.slice(0, 7)}.0.example`, hidden: false }, "seven in a row, as forwards");
+});
+
 test("a name that holds no secret is kept as it is, a webhook's own host among them", () => {
 	const scrub = makeHostScrub([SECRET, "https://hooks.slack.com/services/T00AA/B00BB/XyZsecretpath99", "postgres://app:hunter2hunter2@db.example.com/x", "short"]);
 	for (const host of ["registry.npmjs.org", "hooks.slack.com", "db.example.com", "short.example.com", "d111111abcdef8.cloudfront.net", "127.0.0.1"]) assert.deepEqual(scrub(host), { host, hidden: false }, host);

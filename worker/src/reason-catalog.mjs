@@ -75,7 +75,7 @@ const ROWS = [
 	["private-endpoint-unknown", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-unknown"], "Declare the endpoint in this worker's private-endpoints.json and run `pi-dispatch egress render`, or take the id out of the trigger."],
 	["private-endpoint-proxy-outdated", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-proxy-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["private-endpoint-venue-unsupported", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-venue-unsupported"], "Run the trigger on the local or podman venue."],
-	["egress-lists-unenforced", EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
+	["egress-lists-unenforced", EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman). If `egress-blocklist.conf` was edited by hand there, reload the proxy instead: `pi-dispatch doctor` gives the command. Then re-run the job."],
 	["egress-helper-outdated", EGRESS_LISTS_COMMENTS["egress-helper-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["job-image-merge-policy-unsupported", "Refused: the job image cannot honor the trigger's merge permission. Nothing was spent.", REBUILD],
 	["job-image-merge-review-unsupported", "Refused: the job image cannot record a merge review's verdict. Nothing was spent.", REBUILD],

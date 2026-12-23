@@ -39,7 +39,7 @@ export async function egressListsCheck({ bin, proxy, dir, prefix = "", custom = 
 		if (error?.code !== "ENOENT") return unreadable({ prefix, error });
 	}
 	const answer = await held({ bin, proxy, blocklist, changedAt, run: (_spawn, command, args) => run(command, args) });
-	if (answer.held === true) return { ok: true, label: `${prefix}Egress lists hold in ${proxy}: everyone's blocklist and the hosts projects and automations add or block; what it refuses is recorded` };
+	if (answer.held === true) return { ok: true, label: `${prefix}Egress lists hold in ${proxy}: everyone's blocklist and the hosts projects and automations add or block; what it refuses is recorded. An edit of egress-allowlist.conf by hand that was not reloaded cannot be seen here` };
 	if (answer.unread) return { ok: false, warn: true, label: `${prefix}Egress lists: ${proxy} did not say whether it holds them`, fix: `re-run doctor; if it stays, \`${bin} logs ${proxy}\`` };
 	const blocks = blocklist === null ? 0 : parseAllowlist(blocklist).length;
 	if (answer.why === "helper") {

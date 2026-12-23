@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { InfraRetry, NewerReleaseHold, PrivateEndpointHold, runJob } from "../src/processor.mjs";
 import { EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS } from "../src/comment-tables.mjs";
+import { REASONS } from "../src/reason-catalog.mjs";
 
 // Issue #918 (REQ-PRIVATE-ENDPOINTS): the processor's private endpoint gates. Every one is free and determinate, so it
 // runs before the mint, the clone and every reservation (CONST-BUDGET-BEFORE-TOKENS), and an unreadable triggers file is
@@ -122,6 +123,8 @@ test("a proxy that does not hold the lists a job needs refuses it free, before a
 	assert.deepEqual([result.outcome, result.reason, result.budgetReserved], ["policy", "egress-lists-unenforced", false]);
 	assert.deepEqual(h.calls, [], "nothing ran and nothing was spent");
 	assert.deepEqual(h.comments.at(-1), EGRESS_LISTS_COMMENTS["egress-lists-unenforced"]);
+	// `up` does not reload a blocklist edited by hand, so both places that give advice name the reload.
+	for (const advice of [EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], REASONS["egress-lists-unenforced"].next]) assert.match(advice, /`pi-dispatch up`.*egress-blocklist\.conf.*by hand.*reload.*`pi-dispatch doctor`/);
 	assert.deepEqual(h.logs.find(([e]) => e === "refused_egress_lists_unenforced")?.[1], { proxy: "pi-dispatch-egress-proxy", why: "rules" });
 });
 
