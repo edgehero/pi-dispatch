@@ -43,7 +43,7 @@
       "el": "p-cost",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runCostPanel",
+      "source": "admin/src/console/panels/run-ended.mjs#runCostPanel",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -52,7 +52,7 @@
       "el": "p-resources",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runResources",
+      "source": "admin/src/console/panels/run-ended.mjs#runResources",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -61,7 +61,7 @@
       "el": "p-session",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runSession",
+      "source": "admin/src/console/panels/run-ended.mjs#runSession",
       "golden": [
         "panels/run-workspace-open.operator"
       ]
@@ -70,7 +70,7 @@
       "el": "p-chain",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runChain",
+      "source": "admin/src/console/panels/run-ended.mjs#runChain",
       "golden": [
         "panels/run-workspace-open.operator"
       ]

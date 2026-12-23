@@ -5,7 +5,7 @@
   "elements": [
     {"el":"p-chat","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runChat","golden":["panels/run-chat-reply.operator"]},
     {"el":"p-run","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runSummary","golden":["panels/run-chat-reply.operator"]},
-    {"el":"p-spend","kind":"panel","status":"new","as":"p-cost","source":"admin/src/console/panels/run.mjs#runCostPanel","golden":["panels/run-chat-reply.operator"],"reason":"A catalogue state of the fixed panel set, or the transcript status panel beside the static browser-owned box; #747 names the production mapping."},
+    {"el":"p-spend","kind":"panel","status":"new","as":"p-cost","source":"admin/src/console/panels/run-ended.mjs#runCostPanel","golden":["panels/run-chat-reply.operator"],"reason":"A catalogue state of the fixed panel set, or the transcript status panel beside the static browser-owned box; #747 names the production mapping."},
     {"el":"p-tail","kind":"panel","status":"new","source":"admin/src/console/panels/run.mjs#runTail","golden":["panels/run-chat-reply.operator"]},
     {"el":"The run page for a parked run: the agent's question is the hero, with the answer box and the two-step confirm right under it.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runChat"},
     {"el":"## How a person uses it","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runSummary"},
@@ -13,7 +13,7 @@
     {"el":"The person writes an answer and previews it. The preview says it is posted to acme/api#131 as a reply and resumes the run, that the session continues, and what is reserved before the first token. **Post answer and resume** confirms; the undo line says how to take it back.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runChat"},
     {"el":"A terminal route stays available: `pi-dispatch chat gh-2f6a`.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runChat"},
     {"el":"When the queue no longer holds the run's data, the answer box is replaced by an attention banner that sends the person to the issue, where a reply still resumes the run. Both states are shown on this card.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runChat"},
-    {"el":"The side column holds the run facts, tokens and dollars against the job cap, and the last three transcript entries.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runCostPanel"},
+    {"el":"The side column holds the run facts, tokens and dollars against the job cap, and the last three transcript entries.","kind":"readme","status":"new","source":"admin/src/console/panels/run-ended.mjs#runCostPanel"},
     {"el":"## Panels","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runSummary"},
     {"el":"`p-chat` (question, answer, preview), `p-run`, `p-spend`, `p-tail`.","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runChat"},
     {"el":"## The server provides","kind":"readme","status":"new","source":"admin/src/console/panels/run.mjs#runSummary"},

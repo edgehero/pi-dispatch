@@ -40,7 +40,7 @@
       "el": "p-cost",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runCostPanel",
+      "source": "admin/src/console/panels/run-ended.mjs#runCostPanel",
       "golden": [
         "panels/run-loaded.operator"
       ]
@@ -49,7 +49,7 @@
       "el": "p-resources",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runResources",
+      "source": "admin/src/console/panels/run-ended.mjs#runResources",
       "golden": [
         "panels/run-loaded.operator"
       ]
@@ -58,7 +58,7 @@
       "el": "p-session",
       "kind": "panel",
       "status": "real",
-      "source": "admin/src/console/panels/run.mjs#runSession",
+      "source": "admin/src/console/panels/run-ended.mjs#runSession",
       "golden": [
         "panels/run-loaded.operator"
       ]
@@ -325,7 +325,7 @@
       "el": "Used (an operator's): the skills whose file the agent read, each with where it came from and the flow's marked; none when the runner said it read none, and not known when its job image does not say",
       "kind": "readme",
       "status": "new",
-      "source": "admin/src/console/panels/run.mjs#skillsUsedRow"
+      "source": "admin/src/console/panels/run-ended.mjs#skillsUsedRow"
     }
   ]
 }
