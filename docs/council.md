@@ -296,7 +296,7 @@ zero. Let it decide less, or change a cap, and it stays what it was.
 > The council of project billing settled this request: approve (3 of 3). The run resumes as gh-council-3c90a1b2c3d4. To say no, reply with this repository's pi-dispatch comment phrase followed by /decline. It counts against the council, and stops the run where that has not ended.
 
 A question's choice goes with the label it had. A question says `/choose` and another of its keys. The phrase is the one of the forge's comment
-trigger (`on.phrase`), and without it no comment on an issue reaches pi-dispatch at all. Two cases end otherwise: where a reply goes to the working run as a message (`run.steer`), the
+trigger (`on.phrase`). Once the council has settled, the question is no longer open, so a reply without the phrase reaches nothing. Two cases end otherwise: where a reply goes to the working run as a message (`run.steer`), the
 comment says so too, and where no comment trigger hears a reply, it says only how to stop the run: in the console, or with `pi-dispatch cancel` and its id.
 
 The run is the one that asked, with the same automation, the same limits and the same rights, no more. It reads that no person decided. The run's
