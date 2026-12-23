@@ -30,6 +30,7 @@ import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
 import { dispatcherDayCap, makeDispatchersService } from "./dispatchers-view.mjs";
 // Issue #834: the merge gate's decisions (merge-gate-view.mjs).
 import { makeMergeGateService } from "./merge-gate-view.mjs";
+import { makeOutcomeService } from "./outcome-view.mjs";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
@@ -6696,6 +6697,8 @@ export function createFleetReader(
     appliesNow: (needs, { timeoutMs = FLEET_READ_TIMEOUT_MS } = {}) => readAppliesNow(redis, needs, { timeoutMs }),
     dispatchers: dispatchersService,
     mergeGate: makeMergeGateService({ redis }),
+    // Issue #1308: what became of a run's work, for `/api/run`.
+    outcome: makeOutcomeService({ redis }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
