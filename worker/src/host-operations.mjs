@@ -78,7 +78,7 @@
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
+import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
@@ -157,6 +157,9 @@ export function makeHostOperations({
 	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
+	// Issue #1422: this machine's own disk, `{ "disk-clean", "image-adopt" }`, each `{ plan(input), apply(input, expected) }`
+	// (`host-disk.mjs`). Null answers `unsupported`.
+	disk = null,
 	now = Date.now,
 } = {}) {
 	const manager = managed ? managerOf(platform) : null;
@@ -472,6 +475,7 @@ export function makeHostOperations({
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			// Issue #1359 (row 11): a Start now and a copy of the triggers file, each its module's plan.
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
+			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].plan(input) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return planOf[op](input);
 			if (op === "upgrade") return upgrader ? upgrader.plan(input) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");
@@ -489,6 +493,7 @@ export function makeHostOperations({
 			if (op === "resident-log") return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
 			if (op !== "doctor" && backingUp()) return refused("backup-running");
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
+			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].apply(input, expected) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");
 			if (op === "upgrade") return upgrader ? upgrader.apply(input, expected, { lock }) : refused("unsupported");
 			if ((op === "worker-restart" || op === "import-pi" || op === "pi-update" || op === "canary") && upgrading()) return refused("upgrading");

@@ -1,14 +1,15 @@
 /** Data-only wire vocabulary for the explicitly granted local setup child (#774). */
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
+import { DISK_USES, DISK_VOLUMES, IMAGE_KEPT_REASONS, IMAGE_NAMED_BY } from "./disk-marks.mjs";
 import { isForgeKind } from "./forges.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 export const SETUP_VERSION = 1;
 export const SETUP_LIMITS = Object.freeze({ inputBytes: 64 * 1024, outputBytes: 256 * 1024, keyBytes: 4096, serviceMs: 60_000, doctorMs: 120_000, killGraceMs: 2000, readinessMs: 90_000 });
 export const SETUP_OPERATIONS = Object.freeze(["setup-worker-install", "setup-worker-start", "setup-worker-stop", "setup-worker-restart", "setup-receiver-install", "setup-receiver-start", "setup-receiver-stop", "setup-receiver-restart", "setup-egress-start", "setup-doctor", "setup-provider-key", "setup-provider-key-replace", "setup-env-set", "setup-env-unset"]);
 export const SETUP_STATES = Object.freeze(["planned", "unchanged", "applied", "refused", "partial", "unknown"]);
-export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing"]);
-export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start"]);
+export const SETUP_REASONS = Object.freeze(["ready", "invalid-request", "unsupported", "unavailable", "unsafe-deployment", "unsafe-entry", "foreign-service", "missing-service", "missing-receiver", "service-exists", "manager-unavailable", "unsafe-dependencies", "plan-stale", "setup-busy", "process-failed", "process-timeout", "readback-unavailable", "already-running", "egress-off", "gateway-egress", "remote-runtime", "unsafe-proxy", "proxy-refresh-required", "provider-unsupported", "provider-host-auth", "provider-shadowed", "provider-managed", "key-present", "key-missing", "key-invalid", "env-unsafe", "doctor-incomplete", "doctor-published", "expired", "wrong-host", "running", "restarting", "not-managed", "requests-full", "host-takes-no-requests", "host-not-live", "host-did-not-answer", "registry-unread", "key-unknown", "key-never", "key-local", "key-secret", "invalid-value", "settings-invalid", "seal-invalid", "key-not-secret", "no-seal-key", "seal-key-changed", "app-hook-failed", "leftover-gone", "leftover-held", "no-pi-setup", "pi-literal-secret", "no-overlay-dir", "auth-unconfigured", "auth-connection-unknown", "auth-other-host", "auth-connection-inactive", "auth-usage-unsupported", "usage-unavailable", "trial-not-needed", "login-busy", "login-gone", "login-not-asking", "worker-stopping", "not-npm-install", "not-published", "not-newer", "foreign-package", "upgrading", "npm-unavailable", "no-lockfile", "no-own-pi", "canary-venue", "canary-model", "canary-no-sources", "canary-busy", "no-backup-dir", "no-detached-run", "backup-running", "backup-unknown", "backup-newer", "backup-unreadable", "checksum-mismatch", "valkey-absent", "valkey-unknown", "writer-system-unit", "writer-unknown", "folder-in-store", "backup-dir-unsafe", "setup-lock-stale", "entry-unsafe", "key-path-refused", "tokens-unreadable", "manifest-changed", "cron-unknown", "cron-off", "cron-elsewhere", "cron-kind", "cron-entry-differs", "cron-fired-already", "folder-not-repo", "folder-dirty", "folder-unknown", "triggers-unset", "triggers-unreadable", "triggers-invalid", "triggers-newer", "triggers-locked", "triggers-changed", "resident-no-logs", "segment-unknown", "logs-unreadable", "run-roots", "run-allowance", "flow-not-allowed", "kept-missing", "nothing-to-remove", "image-gone", "image-pulled", "images-unread"]);
+export const SETUP_EFFECTS = Object.freeze(["write-worker-unit", "write-receiver-unit", "start-worker", "start-receiver", "stop-worker", "stop-receiver", "restart-worker", "restart-receiver", "write-stack-files", "start-valkey", "start-proxy", "start-keeper", "write-provider-key", "publish-doctor", "start-doctor", "restart-scheduled", "write-env", "write-settings", "set-app-hook", "remove-leftover", "start-import", "start-login", "send-login-answer", "stop-login", "sign-out", "read-usage", "grant-trial", "start-upgrade", "start-pi-update", "start-canary", "start-backup", "start-restore", "queue-run", "write-triggers", "read-log", "count-start", "start-disk-clean", "write-image-list"]);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
 const short = (value, max = 128) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
@@ -71,7 +72,7 @@ export { validSetupRequest as validateSetupRequest, validSetupResult as validate
  * worker installs beside itself and then restarts.
  */
 export const HOST_REQUESTS_VERSION = 1;
-export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore"]);
+export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "receiver-restart", "egress-start", "env-set", "env-unset", "overlay-set", "overlay-unset", "leftover-remove", "import-pi", "auth-login", "auth-logout", "auth-usage", "auth-trial", "upgrade", "pi-update", "canary", "backup", "restore", "cron-fire", "triggers-copy", "resident-log", "triggers-restore", "disk-clean", "image-adopt"]);
 /**
  * Issue #1293 (PR 6c): updating the host's own pi, and a model canary run by the host's worker.
  *
@@ -288,6 +289,8 @@ export function hostInputOf(op, input) {
 	// alone, never a path, which the host judges against its own list.
 	if (op === "backup") return keys(input, ["jobs", "sessions"]) && BACKUP_JOB_MODES.includes(input.jobs) && typeof input.sessions === "boolean" ? { jobs: input.jobs, sessions: input.sessions } : null;
 	if (op === "restore") return keys(input, ["backup", "jobs"]) && typeof input.backup === "string" && BACKUP_ID_RE.test(input.backup) && BACKUP_JOB_MODES.includes(input.jobs) ? { backup: input.backup, jobs: input.jobs } : null;
+	// Issue #1422: the ticks of an adoption, by whole image ids alone; none asks only what there is to tick.
+	if (op === "image-adopt") return keys(input, ["ids", "adopted"]) && typeof input.adopted === "boolean" && Array.isArray(input.ids) && input.ids.length <= DISK_LIMITS.idsMax && input.ids.every(imageId) && new Set(input.ids).size === input.ids.length ? { ids: [...input.ids], adopted: input.adopted } : null;
 	// Issue #1359 (row 11): work on other machines.
 	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhereInputOf(op, input);
 	return HOST_OPERATIONS.includes(op) && (input === undefined || keys(input, [])) ? {} : null;
@@ -335,7 +338,45 @@ function hostPlanOk(op, plan) {
 	if (op === "upgrade") return upgradePlanOk(plan);
 	if (op === "backup" || op === "restore") return backupPlanOk(op, plan);
 	if (ELSEWHERE_OPERATIONS.includes(op)) return elsewherePlanOk(op, plan);
+	if (DISK_OPERATIONS.includes(op)) return diskPlanOk(op, plan);
 	return false;
+}
+
+/**
+ * Issue #1422: a machine's own disk, cleaned when a person asks, and the images a person says pi-dispatch may remove.
+ *
+ * `disk-clean` takes nothing. Its plan names what would go: the images (`images`, with their family and release), how many
+ * kept sandboxes, the split of what takes the room (`usage`) and why the other images stay (`kept`, counted by reason and
+ * by what names them). Its digest binds exactly those images and sandboxes, and its apply starts the cleaning, which plans
+ * again and removes no more than they are, never by force. `unread` names what could not be read: that part does not go.
+ *
+ * `image-adopt` takes `{ ids, adopted }`, whole image ids: a person's ticks, or their taking back. Its plan names each image
+ * and the ones there are to tick (`candidates`). A tick is no removal: it lets a later cleaning judge the image by the same
+ * rules as pi-dispatch's own. A PERSON's alone, whoever carries it (admin/src/action-policy.mjs).
+ *
+ * Reasons: `nothing-to-remove`, `images-unread` (Docker or the image list did not answer), `image-gone` (no such image here
+ * now), `image-pulled` (one pi-dispatch pulled itself needs no tick and loses none). Effects: `start-disk-clean` and
+ * `write-image-list`.
+ */
+export const DISK_OPERATIONS = Object.freeze(["disk-clean", "image-adopt"]);
+export const DISK_LIMITS = Object.freeze({ idsMax: 32, imagesListed: 64, tagsListed: 5, keptListed: 32 });
+/** What a plan could not read. */
+export const DISK_UNREAD = Object.freeze(["image-record", "docker", "triggers", "sandboxes", "queue", "questions", "tasks", "references"]);
+const imageId = (v) => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v);
+const imageWord = (v) => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._+/:@-]{0,254}$/.test(v);
+const imageRow = (v, more = []) => keys(v, ["id", "tags", "family", ...more]) && imageId(v.id) && names(v.tags, imageWord, DISK_LIMITS.tagsListed) && orNull(imageWord)(v.family);
+const bytesOrNull = (v) => v === null || count(v);
+function diskPlanOk(op, plan) {
+	if (op === "image-adopt") {
+		return keys(plan, ["adopted", "images", "candidates", "more"]) && bool(plan.adopted) && Array.isArray(plan.images) && plan.images.length <= DISK_LIMITS.idsMax && plan.images.every((r) => imageRow(r))
+			&& Array.isArray(plan.candidates) && plan.candidates.length <= DISK_LIMITS.imagesListed && plan.candidates.every((r) => imageRow(r, ["adopted"]) && bool(r.adopted)) && count(plan.more);
+	}
+	return keys(plan, ["running", "images", "more", "sandboxes", "kept", "unread", "usage", "volumes", "cacheHours"]) && bool(plan.running)
+		&& Array.isArray(plan.images) && plan.images.length <= DISK_LIMITS.imagesListed && plan.images.every((r) => imageRow(r, ["release"]) && orNull(imageWord)(r.release)) && count(plan.more) && bytesOrNull(plan.sandboxes)
+		&& Array.isArray(plan.kept) && plan.kept.length <= DISK_LIMITS.keptListed && plan.kept.every((r) => keys(r, ["reason", "by", "count"]) && IMAGE_KEPT_REASONS.includes(r.reason) && (r.by === null || IMAGE_NAMED_BY.includes(r.by)) && count(r.count))
+		&& Array.isArray(plan.unread) && new Set(plan.unread).size === plan.unread.length && plan.unread.every((v) => DISK_UNREAD.includes(v))
+		&& (plan.usage === null || (Array.isArray(plan.usage) && plan.usage.length <= DISK_USES.length && plan.usage.every((r) => keys(r, ["id", "bytes", "removable"]) && DISK_USES.includes(r.id) && bytesOrNull(r.bytes) && bytesOrNull(r.removable))))
+		&& Array.isArray(plan.volumes) && plan.volumes.length <= DISK_VOLUMES.length && plan.volumes.every((r) => keys(r, ["id", "read", "free", "total"]) && DISK_VOLUMES.includes(r.id) && bool(r.read) && bytesOrNull(r.free) && bytesOrNull(r.total)) && count(plan.cacheHours);
 }
 
 /**
