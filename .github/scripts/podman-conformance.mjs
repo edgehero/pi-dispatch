@@ -386,7 +386,10 @@ async function egressLists() {
 		const wanted = refused.map((target) => target.toLowerCase().replace(/\.(?=:)/, ""));
 		if (hosts.slice().sort().join() !== wanted.slice().sort().join()) problems.push(`the refusal log holds ${hosts.join(", ") || "nothing"} for this job, not ${wanted.join(", ")}`);
 		const tied = tieRefusals((log?.lines ?? []).filter((line) => mine.has(line.address)), { bin: "podman", book, clock: log?.steady ? log.clock : null, everyone: { allow: [], block: [] } });
-		if (tied.rows.length !== refused.length || tied.untied !== 0) problems.push(`${tied.rows.length} of ${refused.length} refusals were tied to this job, and ${tied.untied} to none`);
+		// The two spellings of one host are one row.
+		const named = new Set(tied.rows.map(({ row }) => row.host));
+		const names = new Set(wanted.map((target) => target.replace(/:\d+$/, "")));
+		if (tied.untied !== 0 || [...names].some((name) => !named.has(name))) problems.push(`${[...named].join(", ") || "no host"} tied to this job, and ${tied.untied} refusals to none, not ${[...names].join(", ")}`);
 		const again = await readLog(log?.place);
 		if (again?.emptied !== true) problems.push("the refusal log could not be emptied in place");
 		if (again?.lines.some((line) => mine.has(line.address))) problems.push("a second read gave the same refusals again");
