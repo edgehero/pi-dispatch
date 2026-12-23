@@ -787,11 +787,12 @@ test("issue #1568: a folder's run gets what a person keeps for its project, as d
 		const plain = await read(job);
 		assert.deepEqual(await read(job, []), plain);
 		const [event, task] = await read(job, [kept]);
-		const told = [{ question: "Which line endings?", answer: "LF", answered: "2026-12-20", key: "lines", for: "project" }];
+		// Without its key, though this flow asked it: another task's run called it that.
+		const told = [{ question: "Which line endings?", answer: "LF", answered: "2026-12-20", for: "project" }];
 		assert.deepEqual(event, { ...plain[0], settled: told });
 		assert.ok(task.startsWith(plain[1]));
 		assert.match(task, /## What is settled here\n[^]*Which line endings\?\n {3}LF\n {3}\(answered 2026-12-20, for the whole project\)/);
-		assert.deepEqual(await read({ command: "reconcile --all" }, [kept]), [{ source: "manual", settled: told.map(({ key: _key, ...rest }) => rest) }, "/reconcile --all"]);
+		assert.deepEqual(await read({ command: "reconcile --all" }, [kept]), [{ source: "manual", settled: told }, "/reconcile --all"]);
 		const localEvent = { id: "reconcile", forge: "github" };
 		assert.deepEqual(await read({ command: "reconcile", localEvent }, [kept]), await read({ command: "reconcile", localEvent }));
 		const watch = { ruleId: "disk", finding: { fingerprint: "f1", severity: "high", count: 1, firstSeen: 1, lastSeen: 1 } };

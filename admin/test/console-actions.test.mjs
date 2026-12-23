@@ -85,6 +85,7 @@ import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeStep, endedStep, folderTaskJo
 import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folder-changes";
 import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
 import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
+import { keepAsked } from "../src/console/project-keep.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
@@ -4538,7 +4539,7 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const todoPlan = { id: "93".repeat(32), generation: 1, forge: "github", target: "acme/docs#93", askedRunId: "gh-5b3e" };
   const planTodoReport = async () => ({ ...todoAsk, plan: { kind: "question-answer", todo: true, ...todoPlan, queue: "pi-jobs", report: { outcome: "done", reference: "BX-2207", date: "2026-10-08", note: "21 minutes on the test." }, leftOut: [], steps: 3, ticked: 1, job: { trigger: { comment: { body: "Done.\nReference: BX-2207\nDate: 2026-10-08\nNote: 21 minutes on the test." } } }, runFields: { flow: "answer", model: "openrouter/qwen/qwen3-coder", maxCostUsd: "1.00" }, reserve: { slots: 1, dollarsMicros: 1_000_000, capMicros: 1_000_000, zeroRated: false } } });
   const planTodoChange = async () => ({ plan: { kind: "todo-hold", change: "hold", ...todoPlan, holdKind: "ordered", until: Date.parse("2026-10-10T00:00:00Z"), note: "order BX-2207" } });
-  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId, answers }) => (answers === undefined ? plans[jobId] : { ...setPlan, settles: { kind: "github", repo: "acme/api", item: "github:acme/api#131", entries: [1, 2, 3].map((n) => ({ id: `${"2f".repeat(8)}-1-${n}` })) } }), planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: {} } });
+  const c = await start({ paths, a: { rm: { ...RM, planParkedAnswer: async ({ jobId, answers }) => (answers === undefined ? plans[jobId] : { ...setPlan, settles: { kind: "github", repo: "acme/api", item: "github:acme/api#131", entries: [1, 2, 3].map((n) => ({ id: `${"2f".repeat(8)}-1-${n}` })) } }), planCouncilTakeOver: async () => take, planTodoReport, planTodoChange }, fleet: { settledAnswers: { project: async () => ({ settled: [] }) } } } });
   // Signed in as the goldens' own operator, so the page and the bar on it name one person.
   const token = `pdc_${"p".repeat(43)}`;
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
@@ -8411,30 +8412,46 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
   let settles = { kind: "github", repo: "acme/web", item: "github:acme/web#415", entries: [entry] };
   let queued = { ok: true, jobIds: ["gh-console-1"], queue: "pi-jobs" };
   let kept = async () => ({ settled: [entry] });
+  let list = { settled: [] };
   const calls = [];
   const enqueue = async () => (calls.push("queued"), queued);
   const rm = { ...RM, planParkedAnswer: async () => ({ settles, plan: plans["parked-answer"] }), planQuestionAnswer: async () => ({ settles, plan: plans["question-answer"] }), enqueueParkedAnswer: enqueue, enqueueQuestionAnswer: enqueue };
-  const c = await start({ paths, a: { rm, fleet: { settledAnswers: { keepForProject: async (...args) => (calls.push(args), kept()) } } } });
+  const c = await start({ paths, a: { rm, fleet: { settledAnswers: { project: async () => list, keepForProject: async (...args) => (calls.push(args), kept()) } } } });
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
   for (const [name, body] of Object.entries(bodies)) {
     const send = async (keep) => { const p = (await c.act(name, { ...body, ...(keep === undefined ? {} : { keep }) })).json(); return [p, p.ticket === undefined ? null : await c.confirm(name, p.ticket)]; };
-    const says = (p) => p.summary.filter((l) => /project/.test(l));
+    const says = (p) => p.summary.filter((l) => /project/i.test(l));
     const [plain] = await send();
     assert.deepEqual([says(plain), calls.splice(0)], [[], ["queued"]], `${name}: not ticked, nothing kept`);
     const [p, done] = await send("web");
     assert.deepEqual(says(p), ["Kept for the whole project web: later runs and reviews of its other tasks get this answer, and can't ask it again. The project's Settings list what is kept, and take one off."]);
     assert.equal(done.status, 200, done.text);
-    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415"]], "once the answer is in line, never before");
+    assert.deepEqual(calls.splice(0), ["queued", ["web", [entry], "github:acme/web#415", []]], "once the answer is in line, never before");
     const row = lastWrite(c);
     assert.equal(row.kind, name);
     assert.doesNotMatch(JSON.stringify(c.audit.rows), /SECRET-WORDS|per account/i);
     // The answer stands where the list could not be written, and the banner says that it is not kept.
-    for (const [why, words] of [[async () => ({ error: "newer" }), /but it is not kept for project web: a newer release of pi-dispatch wrote its list/], [async () => { throw new Error("down"); }, /but it is not kept for project web: its list could not be written/]]) {
+    for (const [why, words] of [[async () => ({ error: "newer" }), /but it is not kept for project web: a newer release of pi-dispatch wrote its list/], [async () => ({ error: "moved" }), /but it is not kept for project web: what it keeps changed since the preview, and this would take off an answer you were not shown/], [async () => { throw new Error("down"); }, /but it is not kept for project web: its list could not be written/]]) {
       kept = why;
       const [, got] = await send("web");
       assert.deepEqual([got.status, words.test(got.json().change.summary)], [200, true], got.text);
     }
     kept = async () => ({ settled: [entry] });
+    calls.length = 0;
+    // What the project keeps on another question stands, whatever the two tasks called theirs; the answer to the same one is named before it goes.
+    const other = { ...entry, id: `${"cd".repeat(8)}-1`, question: "How large may a photo be?", answer: "2 MB", source: "answer", item: "github:acme/web#1" };
+    list = { settled: [other] };
+    assert.equal(says((await send("web"))[0]).length, 1, name);
+    calls.length = 0;
+    list = { settled: [other, { ...other, id: `${"ef".repeat(8)}-1`, key: "x", question: entry.question, answer: "Per\naccount" }] };
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web has another answer to this question, and this one takes its place: "Per key or per account?" was answered "Per account" on acme/web#1.']);
+    assert.deepEqual(calls.splice(0)[1].at(-1), [`${"ef".repeat(8)}-1`]);
+    assert.doesNotMatch(JSON.stringify(c.audit.rows), /2 MB|per account/i);
+    list = { settled: Array.from({ length: 25 }, (_, i) => ({ ...other, id: `${"cd".repeat(8)}-${i + 1}`, question: `Question ${i}?`, answer: `a${i}` })) };
+    assert.deepEqual(says((await send("web"))[0]).slice(1), ['Project web keeps 25 answers at most, so its oldest goes: "Question 0?" was answered "a0" on acme/web#1.']);
+    list = { unread: true };
+    assert.deepEqual([(await c.act(name, { ...body, keep: "web" })).status], [503]);
+    list = { settled: [] };
     calls.length = 0;
     // An answer that did not get in line keeps nothing.
     queued = { unreachable: "ECONNREFUSED" };
@@ -8453,6 +8470,8 @@ test("issue #1568: an answer is kept for the whole project by the person's own t
     assert.equal((await refused("No Project")).status, 400);
     const asked = await refused("web", { [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
     assert.deepEqual([asked.status, /Only a person/.test(asked.text)], [403, true], asked.text);
+    // The fleet chat's request is such an ask too, in the person's own conversation (`page-ask.mjs`): its own card has no such box.
+    assert.equal((await keepAsked("web", settles, { asked: { chat: "c1", card: "k1" } })).status, 403);
     settles = { ...was, entries: [] };
     const [back] = await send("web");
     assert.deepEqual([says(back), calls.splice(0)], [["Nothing is kept for project web: you ask something back, so nothing is decided yet."], ["queued"]]);

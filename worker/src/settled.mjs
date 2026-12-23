@@ -24,6 +24,8 @@
  * FOR A WHOLE PROJECT. A person may keep an answer for every run of a project, in a second list of the same shape under the project's id
  * (`projectSettledKey`), and nothing else puts one there: not a run, not a council, not an agent. Each entry says what it is (`source`)
  * and where it was given (`item`). A run reads its project's under its task's own, and what its task settled stands before it.
+ * There a question is its line alone. A key is what one task's run called a question: the runs of two tasks call two questions by one word
+ * (`limits`), so by its key an answer kept from one task would take the place of another's, and would answer a third's.
  */
 import { ANSWER_TEXT_MAX_BYTES } from "./console-answer.mjs";
 import { questionLine } from "./request-contract.mjs";
@@ -141,8 +143,11 @@ export function settledEntries(record, { words = "", decision = null, choice = n
 /** The questions an entry answers, `{ key?, question }` each. */
 const asksOf = (e) => (e.covers !== undefined ? e.covers : [{ ...(e.key !== undefined ? { key: e.key } : {}), question: e.question }]);
 
-/** Whether one of `entries` answers what `kept` answered: by its id, its key within the same flow, or the same line. */
-const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || kept.question === a.question)));
+/**
+ * Whether one of `entries` answers what `kept` answered: by its id, its key within the same flow, or the same line. Where either is a project's, a key says
+ * nothing: the two may be of two tasks.
+ */
+const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || kept.question === a.question)));
 
 /**
  * `list` with `entries` added: the newest answer to a question is the one that stands, so an older one to the same question goes,
@@ -158,6 +163,16 @@ export function mergeSettled(list, entries) {
 }
 
 /**
+ * What keeping `entries` (`projectEntries`) for a project takes off its list: `[{ entry, why }]`, `same` for an answer to the same question and
+ * `full` for one the list has no room for any more. What a person keeps never takes another's place without a word, so the page names each.
+ */
+export function replacedBy(list, entries) {
+	const next = mergeSettled(list, entries);
+	const same = (kept) => entries.some((e) => e.id === kept.id);
+	return list.filter((kept) => !next.includes(kept) && !same(kept)).map((entry) => ({ entry, why: answeredBy(entry, entries) ? "same" : "full" }));
+}
+
+/**
  * What a run reads: what its project keeps, then what its own task settled, which stands where both answer a question, since it is the
  * nearer word. Both lists are bounded already, each by itself, so neither takes the other's place.
  */
@@ -168,12 +183,12 @@ const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 /**
  * What a run of `flow` gets in /job/event.json under `settled`, the oldest first: `{ question, answer, answered, key?, covers?, for? }`,
  * `for: "project"` on one that a person kept for the whole project.
- * A key names a question within the flow that asked it, so another flow's goes without one: there the same line alone is the
- * same question.
+ * A key names a question within the flow that asked it on this task, so another flow's goes without one, and a project's: there the same line
+ * alone is the same question.
  */
 export function settledForRun(list, flow) {
 	return list.map((e) => {
-		const own = e.flow !== undefined && e.flow === flow;
+		const own = e.source === undefined && e.flow === flow;
 		return {
 			...(own && e.key !== undefined ? { key: e.key } : {}),
 			question: e.question,

@@ -6732,7 +6732,7 @@ export function createFleetReader(
         const got = await withTimeout(makeWorkStore({ redis }).settledForProject(id), FLEET_READ_TIMEOUT_MS, { error: "timeout" }).catch(() => ({ error: "error" }));
         return got.error !== undefined ? { unread: true } : got;
       },
-      keepForProject: (id, entries, item) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item }),
+      keepForProject: (id, entries, item, replaces) => makeWorkStore({ redis }).keepForProject(id, entries, { source: "answer", item, replaces }),
       dropForProject: (id, ids) => makeWorkStore({ redis }).dropForProject(id, ids),
     },
     // Issue #1568: and what it is done by: `{ finish, digest }` or `{ unread }`, `digest` naming the lines as they stand, and a person's

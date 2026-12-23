@@ -42,7 +42,7 @@ import { reviewFindingsOf, reviewSignature } from "./review-stage.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 import { finishOf, finishText } from "./finish-line.mjs";
 import { personTestsOf, personTestsText, testsTogether } from "./person-tests.mjs";
-import { mergeSettled, projectEntries, projectSettledOf, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
+import { mergeSettled, projectEntries, projectSettledOf, replacedBy, SETTLED_VERSION, settledNewer, settledOf } from "./settled.mjs";
 
 export const WORK_RECORD_VERSION = 1;
 export const WORK_PREFIX = "work:";
@@ -818,11 +818,18 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				return { error: error?.code ?? "valkey" };
 			}
 		},
-		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given. `{ settled }` or `{ error }`. */
-		async keepForProject(project, entries, { source = "answer", item } = {}) {
+		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given. `replaces`
+		 * the ids the person was told it takes off (`replacedBy`): where it would take another, nothing is written. `{ settled }` or `{ error }`, `moved` for that. */
+		async keepForProject(project, entries, { source = "answer", item, replaces = [] } = {}) {
 			if (!isProjectId(project)) return { error: "project-invalid" };
 			try {
-				return await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => mergeSettled(list, projectEntries(entries, { source, item })));
+				let moved = false;
+				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
+					const kept = projectEntries(entries, { source, item });
+					moved = replacedBy(list, kept).some(({ entry }) => !replaces.includes(entry.id));
+					return moved ? list : mergeSettled(list, kept);
+				});
+				return moved && got.error === undefined ? { error: "moved" } : got;
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}

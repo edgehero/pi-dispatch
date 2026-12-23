@@ -6,10 +6,14 @@
  * council, no comment on a forge and no tool can keep one, and a kept page or the fleet chat that asks for it is refused. The box
  * names the project the person read, and an item that is another project's by now is refused rather than kept elsewhere.
  *
+ * IT NEVER TAKES ANOTHER'S PLACE WITHOUT A WORD. A list has one answer to a question, by the question's line, and room for so many: what goes for it is
+ * named in the preview with its answer, and a list that changed since keeps what it has.
+ *
  * WHAT IS KEPT is what the answer settles on its own task (`settledEntries`), under the same ids: a question asked back keeps nothing, a
  * decision is about the one thing it was asked of, and taking the answer back takes it off the project again.
  */
 import { isProjectId, projectOf } from "@edgehero/pi-dispatch/projects";
+import { projectEntries, replacedBy, SETTLED_MAX } from "@edgehero/pi-dispatch/settled";
 import { html } from "./html.mjs";
 
 /** The box's words: the card's, for a set and for one question. */
@@ -32,28 +36,36 @@ function projectNow(scope, ctx) {
   return Array.isArray(got?.projects) && !got.unreadable && !got.invalid ? projectOf(scope, got.projects) : undefined;
 }
 
+const QUOTED = 160;
+const quoted = (text) => { const chars = [...String(text).replace(/\s+/gu, " ").trim()]; return chars.length <= QUOTED ? chars.join("") : `${chars.slice(0, QUOTED - 1).join("").trimEnd()}…`; };
+/** What goes from the project's list for it, a line each: the question, the task it was answered on, and the answer. */
+const goneLine = (project) => ({ entry, why }) => `${why === "same" ? `Project ${project} has another answer to this question, and this one takes its place` : `Project ${project} keeps ${SETTLED_MAX} answers at most, so its oldest goes`}: "${quoted(entry.question)}" was answered "${quoted(entry.answer)}"${entry.item === undefined ? "" : ` on ${entry.item.replace(/^[a-z]+:/, "")}`}.`;
+
 /**
  * What a person's tick keeps, for the answer's preview: `{ lines, keep }`, both empty without one, or a refusal. `asked` is the project
  * the box named, null where it was not ticked, and `settles` the planner's reading of the answer.
  */
-export function keepAsked(asked, settles, ctx) {
+export async function keepAsked(asked, settles, ctx) {
   if (asked === null) return { lines: [], keep: null };
   if (!isProjectId(asked)) return refuse("keep must name the project the answer is kept for", 400);
-  if ((ctx.asked !== null && ctx.asked !== undefined) || ctx.session?.chat === true) return refuse("Only a person keeps an answer for a whole project, on the page that asks the question; nothing was queued", 403);
+  if (ctx.asked !== null && ctx.asked !== undefined) return refuse("Only a person keeps an answer for a whole project, on the page that asks the question; nothing was queued", 403);
   if (settles === null || settles === undefined) return refuse("This answer is about one thing, so it cannot be kept for a whole project; answer without that. Nothing was queued");
   const project = projectNow(settles, ctx);
   if (project === undefined) return refuse("The projects file could not be read, so which project this task is in is not known. Nothing was queued", 503);
   if (project !== asked) return refuse(`This task is ${project === null ? "in no project" : `in project ${project}`} now, not in ${asked}; reload the page and answer again. Nothing was queued`);
   const n = settles.entries.length;
   if (n === 0) return { lines: [`Nothing is kept for project ${project}: you ask something back, so nothing is decided yet.`], keep: null };
-  return { lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`], keep: { project, item: settles.item, entries: settles.entries } };
+  const list = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.project(project)).catch(() => ({ unread: true }));
+  if (!Array.isArray(list?.settled)) return refuse(`What project ${project} keeps already could not be read, so what this would replace is not known. Nothing was queued`, 503);
+  const gone = replacedBy(list.settled, projectEntries(settles.entries, { source: "answer", item: settles.item }));
+  return { lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`, ...gone.map(goneLine(project))], keep: { project, item: settles.item, entries: settles.entries, replaces: gone.map(({ entry }) => entry.id) } };
 }
 
 /** Keep it, once the answer is in line. What stands behind the banner's words where it could not be, or null. */
 export async function keepNow(keep, ctx) {
   if (keep === null || keep === undefined) return null;
-  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item)).catch(() => ({ error: "error" }));
-  return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : `it is not kept for project ${keep.project}: its list could not be written`;
+  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces)).catch(() => ({ error: "error" }));
+  return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : `it is not kept for project ${keep.project}: its list could not be written`;
 }
 
 /**

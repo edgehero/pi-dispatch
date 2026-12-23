@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { readSetAnswer, setAnswerOf } from "../src/question-set.mjs";
 import { questionLine } from "../src/request-contract.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
-import { makeSettled, mergeSettled, PROJECT_SETTLED_SOURCES, projectEntries, projectSettledOf, SETTLED_MAX, SETTLED_MAX_BYTES, SETTLED_PROMPT_MAX, settledEntries, settledForRun, settledNewer, settledOf, settledTogether, withSettled } from "../src/settled.mjs";
+import { makeSettled, mergeSettled, PROJECT_SETTLED_SOURCES, projectEntries, projectSettledOf, replacedBy, SETTLED_MAX, SETTLED_MAX_BYTES, SETTLED_PROMPT_MAX, settledEntries, settledForRun, settledNewer, settledOf, settledTogether, withSettled } from "../src/settled.mjs";
 import { makeWorkStore, projectSettledKey, workSettledKey } from "../src/work-record.mjs";
 
 /** Issue #1568 (REQ-SETTLED-ANSWERS): what a person answered stays settled for every later run and review of the same item. */
@@ -134,14 +134,24 @@ test("an answer kept for the whole project: the source word says what an entry i
 	for (const [entry, source] of bad) assert.deepEqual(projectEntries([entry], { source }), [], `${entry.id} ${source}`);
 	assert.deepEqual(projectSettledOf(JSON.stringify({ v: 1, answers: [kept, mine, { ...kept, source: "root" }, { ...kept, item: "no item" }] })), [kept, (({ item: _item, ...rest }) => rest)(kept)], "one without a source is none of the project's");
 	assert.deepEqual(settledOf(JSON.stringify({ v: 1, answers: [{ ...mine, source: "goal" }] })), [mine], "and a task's own is never told as the project's");
-	// The same question answered on the task stands there; by its id, its line or its key within the flow.
+	// The same question answered on the task stands there; by its id or its line. A key is another task's word for another question.
 	const other = { ...kept, id: "cdcdcdcdcdcdcdcd-1", key: "other", question: "Another question of the project?" };
-	for (const own of [mine, { ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", flow: "review" }, { ...mine, id: "eeeeeeeeeeeeeeee-1", question: "Asked in other words?" }]) assert.deepEqual(settledTogether([kept, other], [own]), [other, own]);
+	for (const own of [mine, { ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", flow: "review" }]) assert.deepEqual(settledTogether([kept, other], [own]), [other, own]);
+	const photo = { ...mine, id: "eeeeeeeeeeeeeeee-1", question: "How large may an uploaded photo be?" };
+	assert.deepEqual(settledTogether([kept, other], [photo]), [kept, other, photo]);
+	assert.deepEqual(mergeSettled([mine], [photo]), [photo], "on one task the key is the question, as it was");
 	const wide = settledTogether([kept, other], [{ ...mine, id: "eeeeeeeeeeeeeeee-1", key: "third", question: "The task's own question?" }]);
 	assert.equal(wide.length, 3);
 	const run = settledForRun([...projectEntries([decided], { source: "goal" }), ...wide], "fix");
-	assert.deepEqual(run.map((e) => [e.for ?? null, e.key ?? null]), [["project", null], ["project", "limit"], ["project", "other"], [null, "third"]]);
+	assert.deepEqual(run.map((e) => [e.for ?? null, e.key ?? null]), [["project", null], ["project", null], ["project", null], [null, "third"]], "and no run finds another task's question by it");
 	assert.deepEqual(mergeSettled([{ ...decided, source: "goal" }], projectEntries([{ ...mine, flow: "fix", question: "Something else?" }], { source: "answer" })).length, 2, "no flow is no flow's key");
+	// What keeping one takes off is named: another answer to the same question, and the oldest where the list is full. Its own again is neither.
+	const wideOf = (e) => projectEntries([e], { source: "answer" });
+	assert.deepEqual(replacedBy([kept, other], wideOf(photo)), []);
+	assert.deepEqual(replacedBy([kept, other], wideOf({ ...mine, answer: "Per account" })), []);
+	assert.deepEqual(replacedBy([kept, other], wideOf({ ...mine, id: "eeeeeeeeeeeeeeee-1", key: "x", answer: "Per account" })), [{ entry: kept, why: "same" }]);
+	const full = Array.from({ length: SETTLED_MAX }, (_, i) => wideOf({ ...mine, id: `${"ab".repeat(8)}-${i + 2}`, question: `Question ${i}?` })[0]);
+	assert.deepEqual(replacedBy(full, wideOf({ ...mine, question: "One more?" })), [{ entry: full[0], why: "full" }]);
 	// The prompt says where each comes from.
 	assert.match(withSettled("p", wide), /asked here or elsewhere in this project, and what a\nperson answered[^]*\(answered 2026-12-22, for the whole project\)[^]*The task's own question\?\n {3}Per key\n {3}\(answered 2026-12-22\)/);
 	assert.match(withSettled("p", [kept]), /questions earlier runs asked in this project, and what a\n/);
@@ -252,7 +262,17 @@ test("on Valkey: a project's list is its own by its id, bounded apart from a tas
 		assert.deepEqual((await store.dropForProject("api", [entry(2).id, "goal-g1-start", "gone"])).dropped.map((e) => e.id).sort(), [entry(2).id, "goal-g1-start"].sort());
 		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => e.answer).sort(), ["a1", "a3"]);
 		assert.deepEqual(await store.dropForProject("api", ["gone"]), { dropped: [] });
-		await store.keepForProject("api", Array.from({ length: SETTLED_MAX + 2 }, (_, i) => entry(i + 10)));
+		// Two tasks' questions under one key stand side by side, and an answer that would take another off is written only where the person was told which.
+		const limits = [entry(4, { key: "limits", question: "How many requests may one API key send?" }), entry(5, { key: "limits", question: "How large may an uploaded photo be?" })];
+		for (const one of limits) await store.keepForProject("api", [one], { item });
+		assert.deepEqual((await store.settledForProject("api")).settled.filter((e) => e.key === "limits").map((e) => e.answer), ["a4", "a5"]);
+		const instead = entry(6, { question: limits[0].question });
+		assert.deepEqual(await store.keepForProject("api", [instead], { item, replaces: [entry(1).id] }), { error: "moved" });
+		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => e.answer).sort(), ["a1", "a3", "a4", "a5"]);
+		assert.deepEqual((await store.keepForProject("api", [instead], { item, replaces: [limits[0].id] })).settled.map((e) => e.answer).sort(), ["a1", "a3", "a5", "a6"]);
+		const many = Array.from({ length: SETTLED_MAX + 2 }, (_, i) => entry(i + 10));
+		assert.deepEqual(await store.keepForProject("api", many), { error: "moved" });
+		await store.keepForProject("api", many, { replaces: [1, 3, 5, 6].map((n) => entry(n).id) });
 		assert.equal((await store.settledForProject("api")).settled.length, SETTLED_MAX);
 		const later = JSON.stringify({ v: 2, answers: [] });
 		await redis.set(key, later);

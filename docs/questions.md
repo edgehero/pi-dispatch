@@ -226,6 +226,8 @@ there either. In the list such an answer has `"for": "project"`:
 - **Only a person keeps one**, on the console's own page. A comment on a forge, a [council](council.md), a tool, the fleet chat and a page a job
   wrote cannot. A question you ask back keeps nothing, and an approval, an approve or a decline has no box: each is about one thing.
 - **What a task was told itself goes first.** Where a task has an answer of its own to the same question, its runs get that one.
+- **It never takes another answer's place without telling you.** In a project's list a question is known by its first line, since two tasks may call two questions by
+  one key. Where the project has another answer to the same question, or has 25 already, the preview names the answer that goes.
 - **To take one off**, press **Let pi ask again** in the [project's Settings](console.md#what-is-settled-for-a-project). The task it was
   given on keeps it. Taking the answer back before its run started takes it off the project too.
 - **It is kept under the project's id**, on the same terms as a task's: 25 answers, 48 KB, 35 days after the last run that read it. A

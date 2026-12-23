@@ -5,7 +5,7 @@
  * parks anything and before a person sees it, unless the call says in `changed` which fact changed or what the answer left open.
  *
  * WHICH QUESTION IS THE SAME. One under the same key, which names a question within the flow that asked it (the worker leaves the
- * key off another flow's), or one whose first line reads the same (`questionLine`, the worker's own reading). Two different
+ * key off another flow's, and off one kept for the whole project), or one whose first line reads the same (`questionLine`, the worker's own reading). Two different
  * questions that share a key are told apart by the agent: the refusal shows what was asked, and says to take another key. No
  * model judges whether two texts ask the same: a wrong yes would keep a real question from a person.
  *
