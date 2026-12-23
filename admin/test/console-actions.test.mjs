@@ -382,6 +382,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    "host-rename": "host-rename", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -481,7 +483,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -500,6 +502,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
+    "host-rename": ["host", "to"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -562,7 +565,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
   // Issue #1416: hosts allowed, blocked and taken off a list, at three levels, a person's.
-  assert.equal(ACTIONS.length, 195 + SETUP_ACTION_NAMES.length);
+  // Issue #1361: nine asked of a machine about itself, and the fleet upgrade's five, a person's.
+  assert.equal(ACTIONS.length, 209 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -574,7 +578,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -741,6 +745,23 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
     ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    ["host-rename", { target: "mini1", payload: { input: { to: "attic" } } }, twice("Rename attic back to mini1 once it runs under its new name"), null, "Rename it", "Asked mini1 to become attic; Fleet shows it under that name once its worker has started again"],
+    ["host-retire", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "mini1 is leaving the fleet: it finishes its jobs first, and Fleet says how it ended"],
+    ["host-retire-gone", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "Retired mini1"],
+    ["host-image-pull", { target: "mini1", payload: { input: { release: "5.9.0" } } }, twice("Pull the release you had before to go back to its image."), null, "Pull the image", "mini1 is pulling the job image of 5.9.0; its page says how it ended"],
+    ["host-proxy-reload", { target: "mini1" }, twice("A reload changes no file, so there is nothing to put back."), null, "Reload the proxy", "The proxy on mini1 read its rules again"],
+    ["host-proxy-rules", { target: "mini1" }, twice("The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time."), null, "Take the new rules", "The proxy on mini1 runs this release's rules"],
+    ["host-log-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of the worker's log on mini1; its page shows it for ten minutes"],
+    ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 7 } } }, twice("Turn it back on, every 7 minutes"), null, "Turn it off", "The metrics timer on mini1 is off"],
+    ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
+    ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
+    ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
+    ["fleet-upgrade-end", { target: "fleet" }, twice("Pause the fleet again, then start the upgrade anew: machines that are done are left out."), null, "End it and resume", "Ended the fleet upgrade; the queues run again"],
+    ["fleet-upgrade-back", { target: "mini1" }, twice("Upgrade the machine again from its page."), null, "Put it back", "mini1 is going back to the release it had; Fleet shows each step"],
     ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
     // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
     ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
@@ -9478,6 +9499,37 @@ test("a leftover's removal, the import and the deployment's resume are a person'
     assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
   }
+});
+
+// Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+test("every request of a machine and every button of the fleet upgrade is a person's: an agent, a viewer and a read-only console ask nothing", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake({ answer: {} });
+  const touched = [];
+  const never = (what) => async () => { touched.push(what); return null; };
+  const fleetUpgrade = Object.fromEntries(["read", "rows", "counts", "start", "change", "planUpgrade"].map((fn) => [fn, never(fn)]));
+  const goneMachines = { facts: never("facts"), retire: never("retire") };
+  const c = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const { MACHINE_ACTION_NAMES } = await import("../src/console/machine-actions.mjs");
+  const { FLEET_UPGRADE_ACTION_NAMES } = await import("../src/console/fleet-upgrade-actions.mjs");
+  const bodies = {
+    "host-rename": { host: "mini1", to: "attic" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+  };
+  const names = [...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
+  const ro = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines }, readOnly: true });
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of names) {
+    assert.equal((await c.act(name, bodies[name] ?? {}, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, bodies[name] ?? {}, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal((await ro.act(name, bodies[name] ?? {})).status, 403, `${name}: a read-only console`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+  assert.deepEqual([hostRequests.asked, touched], [[], []], "no machine was asked and nothing was read");
 });
 
 // ---- Update pi and Run canary (issue #1293 PR 6c) -----------------------------------------------------------------------------

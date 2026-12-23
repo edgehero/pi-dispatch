@@ -5585,6 +5585,9 @@ function hostRowOf(h) {
   };
 }
 
+/** Registry rows as the snapshot carries them (issue #1361), for a reader of the registry alone. */
+export const hostRowsOf = (hosts) => hosts.map(hostRowOf);
+
 /** The host a reader runs on, as the worker names itself (`workerName`), or null for a name the worker refuses. Exported for the console's run page (issue #849). */
 export function doctorSelfName(env) {
   try {

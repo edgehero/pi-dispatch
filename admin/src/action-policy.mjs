@@ -246,6 +246,22 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
   "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
   "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
+  // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
+  // machine's own worker refuses one that does not carry what that Confirm makes.
+  "host-rename": rule("person", "A machine's name is where its queue and its work are found; only a person changes it."),
+  "host-retire": rule("person", "A retired machine is out of the fleet for good; only a person decides that."),
+  "host-retire-gone": rule("person", "Giving up what a gone machine had begun cannot be taken back; only a person decides that."),
+  "host-image-pull": rule("person", "Pulling a job image changes what every job of a machine runs in; only a person asks for it."),
+  "host-proxy-reload": rule("person", "What jobs may reach is a person's to put in force."),
+  "host-proxy-rules": rule("person", "New proxy rules cut the connections of the jobs that run; only a person asks for them."),
+  "host-log-read": rule("person", "A worker's log may hold issue text and repository names; a person reads it, and no agent or tool asks for it."),
+  "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
+  "host-metrics-timer": rule("person", "A timer on a machine is a change of its account; only a person makes it."),
+  "fleet-upgrade-start": rule("person", "A fleet upgrade pauses every queue and changes the code of every machine; only a person starts one."),
+  "fleet-upgrade-stop": rule("person", "Stopping an upgrade half way leaves every queue paused; only a person decides that."),
+  "fleet-upgrade-go-on": rule("person", "Going on past a step that failed is a person's decision."),
+  "fleet-upgrade-end": rule("person", "Ending an upgrade resumes every queue and starts spending again; only a person decides that."),
+  "fleet-upgrade-back": rule("person", "Putting a machine back to an older release is a person's decision."),
   "fleet-resume-deployment": rule("person", "Resuming the deployment's Valkey while this console names another starts spending; only a person decides which."),
   // Issue #1293 (PR 6b): a subscription connection's sign-in, sign-out, usage read and trial on the host that owns it, a
   // person's from its page: a sign-in hands a host a provider's credentials, and its answer may carry an authorization code.
