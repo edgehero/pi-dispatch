@@ -213,7 +213,7 @@ import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { RUN_PATH_LINK_RE } from "./run-path.mjs";
 import { ENDED_REASONS, NOTICE_OF_STATUS, PERSON_HEADER, PERSON_PARAM, STREAM_ENDS, STREAM_SHUTDOWN } from "./session-ends.mjs";
 import { SEARCH_ID } from "./kit.mjs";
-import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_PARKED_ID, SEARCH_HREF } from "./shell.mjs";
+import { LIVE_NOTES, LIVE_STATES, LIVE_UNREAD_ATTR, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, SEARCH_HREF } from "./shell.mjs";
 import { SYSTEM_SCHEME, THEME_COOKIE, THEME_COOKIE_MAX_AGE_SEC, THEME_COOKIE_SAME_SITE, THEME_LABELS, THEMES } from "./theme.mjs";
 import { GATEWAY_CONSOLE_SCRIPT } from "./gateway-console-script.mjs";
 import { DOCK_NARROW_MAX } from "./chat-css.mjs";
@@ -885,20 +885,6 @@ export const CONSOLE_SCRIPT = `"use strict";
     var to = e ? e.relatedTarget : null;
     if (tip && to && e.target && tip.contains(e.target) && !to.contains(tip)) leftTip(to);
   });
-  // The top line's search (shell.mjs toplineHtml) sends its words trimmed: a space typed before or after them is not one
-  // the runs page's search takes, so its field's pattern refuses it. The browser checks the pattern before it fires a
-  // submit, so the trim is made where it refuses (the field's "invalid", seen here as it is dispatched): trimmed and
-  // valid, the form is sent; still invalid, the browser says the rule, as it does without the script.
-  document.addEventListener("invalid", function (e) {
-    var q = e && e.target;
-    var form = q && q.form;
-    if (!form || !form.classList || !form.classList.contains("wf-search") || typeof q.value !== "string" || q.value === q.value.trim()) return;
-    q.value = q.value.trim();
-    if (typeof q.checkValidity !== "function" || !q.checkValidity()) return;
-    if (typeof e.preventDefault === "function") e.preventDefault();
-    // Sent in a task of its own: the browser ignores a submit asked for while it is still refusing the first one.
-    setTimeout(function () { if (typeof form.requestSubmit === "function") form.requestSubmit(); else form.submit(); }, 0);
-  }, true);
   // A secure context is what the clipboard needs (a page served from localhost is one; one served over plain http under
   // a tunnel's own name is not), so no page shows a button that cannot copy.
   var canCopy = typeof navigator !== "undefined" && !!navigator && !!navigator.clipboard && typeof navigator.clipboard.writeText === "function" && typeof isSecureContext !== "undefined" && isSecureContext === true;
@@ -4725,9 +4711,12 @@ ${FIT_JS}
   // ${LIVE_UNREAD_ATTR}), or the hub said so on the stream (event: stale, event: unread). An open stream then says Not
   // live (held), never Live, until the hub says fresh. The navigation's Parked count is outside <main>, so the stale
   // dimming never reached it and a count last seen before the outage stood there as current: it is hidden while a
-  // stale holds, as a page loaded in the outage draws none.
+  // stale holds, as a page loaded in the outage draws none. So are the health dot and each project's number (issue #1449);
+  // the projects themselves stay, since they are the way to their pages.
   var unread = !!(status && typeof status.hasAttribute === "function" && status.hasAttribute(${JSON.stringify(LIVE_UNREAD_ATTR)}));
   var navParked = document.getElementById(${JSON.stringify(NAV_PARKED_ID)});
+  var navHealth = document.getElementById(${JSON.stringify(NAV_HEALTH_ID)});
+  var navProjects = document.getElementById(${JSON.stringify(NAV_PROJECTS_ID)});
   function connected() {
     if (unread) mark("held");
     else mark("on");
@@ -4737,7 +4726,11 @@ ${FIT_JS}
   // the hub's or the server's own for that read (none where the parked runs were not read).
   function setUnread(on, kept) {
     unread = on;
-    if (navParked) navParked.hidden = on && kept;
+    var old = on && kept;
+    if (navParked) navParked.hidden = old;
+    if (navHealth) navHealth.hidden = old;
+    // On the panel and not on its numbers, so that a list swapped in meanwhile keeps them hidden too.
+    if (navProjects) { if (old) navProjects.setAttribute("data-stale", ""); else navProjects.removeAttribute("data-stale"); }
   }
   // One of the server's live notes at a time (#live-note), or none. noteShown is the one THIS script showed: it only
   // ever takes back its own, so a note the server drew (a panel golden's) stays as drawn.

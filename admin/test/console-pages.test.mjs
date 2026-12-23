@@ -193,7 +193,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   }
   for (const key of ["system.operator", "system.viewer"]) {
     assert.match(first[key].html, /<body data-page="system" data-now="\d{13}" data-live="system" data-query="">/, key);
-    assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><\/div>/, `${key}: the System heading current`);
+    assert.match(first[key].html, /<div class="wf-navh"><a href="\/system" aria-current="page">System<\/a><span id="p-nav-health" data-panel><a class="wf-health tone-attention" href="\/system"><span class="dot"><\/span>1 problem<\/a><\/span><\/div>/, `${key}: the System heading current, with the problems beside it (issue #1449)`);
     for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(first[key].html.includes(`<section id="${id}" data-panel>`), `${key}: ${id}`);
     // Issue #1298: seven, a model pool's wait and a repository limit's among them; each fold's title says what its
     // jobs wait on, and what they mostly wait for.
@@ -949,7 +949,7 @@ test("renderPage answers 503 for a run no place shows while the other places wer
   assert.match(html, /Read-only console<\/span>/);
   assert.match(html, /<body data-page="run"(?: data-now="\d+")? data-live="run" data-query="id=gh-404">/, "the run detail is live (issue #644: its progress panel moves)");
   for (const { id, html: inner } of await pagePanels("run", ctx)) {
-    const tag = SHELL_PANEL_IDS.includes(id) ? "span" : "section";
+    const tag = id === "p-nav-projects" ? "div" : SHELL_PANEL_IDS.includes(id) ? "span" : "section";
     assert.ok(html.includes(`<${tag} id="${id}" data-panel>${inner}</${tag}>`), id);
   }
 });

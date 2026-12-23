@@ -1451,6 +1451,16 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### Projects, problems and one search in the console (#1449)
+
+Nothing stored moves: the console reads what it read, so the order of the upgrade does not change.
+
+| What | What changed |
+|---|---|
+| The search in the top line | It goes to `/search` and opens the run, the project or the task you name, or Tasks with your words. It used to open Runs with them. A saved address `/runs?q=` works as before. |
+| `/search` | A NEW address, for every role that may read the console. If a proxy in front of the console lets named paths through, add it. |
+| `/tasks?q=` | A NEW parameter: the words the board is searched for. |
+
 #### A set of questions (#1566)
 
 | Stored state | What changes and how to move it |

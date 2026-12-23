@@ -20018,9 +20018,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `phoneSectionsHtml`), since the tab bar holds Home, Tasks and System and nothing else reached Projects, Automations,
     Fleet, Spend or Settings there until the System page and Home carry them; the tab bar stays at the window's foot as
     the page scrolls, and the dock's phone rules are the window's (`chat-css.mjs` `CHAT_DOCK_PHONE_CSS`), its rail
-    above the tab bar. The search is a GET form to `/runs` (`q`), which works without the script, its field holding the
-    runs page's own rule (`SEARCH_PATTERN`, `maxlength`), so a trailing space or a question mark typed on any page is
-    said before it is sent instead of landing on the runs page's refusal, and the script sends the words trimmed. The
+    above the tab bar. The search is a GET form, which works without the script (to `/runs` until #1449, below). The
     shut menu's body takes no box (a shut `<details>` still gave its items boxes, 40 px past a phone's window). Some of
     this mends bundle.css until the design folder does (`page-css.mjs` SHELL_CSS's header lists each: the shell's
     `min-height`, the search's lost focus ring, the shut menu, the hidden theme button's empty row). The open dock is a
@@ -20028,8 +20026,24 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     sidebar; the room it was measured with would have put it away until 1,456. Deviations from the card: the Tasks
     badge's number is hidden from a screen reader beside its sentence, where the card names a plain span with an
     `aria-label`, which ARIA's generic role may not carry; the signed-in instant in its title is the console's UTC form
-    ("2026-10-08 13:39 UTC"). The health dot beside System and the projects under Projects are later pull requests of
-    #1356.
+    ("2026-10-08 13:39 UTC"). The health dot beside System and the projects under Projects are #1449's:
+    THE SIDEBAR'S NUMBERS ARE ONE READ (AMENDED 2026-12-23, #1449). The Tasks count was already one read that every page
+    affords (`parkedCount`, kept a moment and dropped by a change); `countNeeds` works from the same snapshot what the sidebar says
+    of each project and of the machines (`sideOf`), so a page asks the store nothing more and the three can never be of different moments.
+    Each number has one rule, shared with the page it opens: `openTasksOf` with the project's page, `healthOf` with Home. A refusal's page draws what was last known, a minute long at most, and reads nothing, since it may be drawn because a
+    read failed. What could not be read is "not known" there and not "could not be read", the words of the live pill: the pill is judged
+    by what the page itself draws (`dataUnread`). The result says ids and numbers alone, never a title or a problem's words, for a
+    viewer's page and an operator's are drawn from one. Where nothing is wrong there is no dot, so that a dot always means one thing.
+    ONE SEARCH OPENS PAGES THAT EXIST (`search.mjs`, #1449). The card draws a field and no results, so the field leads to a page: a
+    303 from `/search`, resolved from the shared snapshot and one look at the run's record. A place that could not be read
+    never stops it; it leaves Tasks, which says so. The address is built by the page table and never from the words, so no words leave the
+    console. REJECTED: a results page or a list while typing (a second place for what Tasks, Projects and Runs list, and nothing the
+    design has); the words sent to every page's own rule (Runs refuses a question mark); a redirect that looks at titles, since where it
+    leads would tell a viewer that a title matched. Tasks reads the titles of every task to search them, for an operator alone, in parts of
+    the store's own limit, before the reads that depend on what is left; one part not read and none are searched, and the page says so, rather
+    than a list that is short and does not say it. `taskMatcher` takes the titles as an argument, so the viewer's drawing of a load that
+    several tabs share has none to match, and what such a load reads beside the lanes it reads for the tasks either drawing keeps
+    (`cardsToRead`'s `keepToo`): read for the operator's alone, a viewer's task lost its progress where other titles held the words.
     A PAGE'S BREAKPOINTS FOLLOW ITS CONTENT (`shell-geometry.mjs`). Each was measured on the content the old frame left
     (the window less 48 px above a phone, 32 on one); beside a 220 or 248 px sidebar and `.wf-main`'s 56 px the same
     window leaves up to 256 px less, which ran the fleet's side column 63 px past an 800 px window. `shellMedia` moves
@@ -28192,3 +28206,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, #1271, Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Runs, the kept pages and a kept page from their cards": the fold in place of a scripted toggle, the eight columns at every width, the question groups read once a page, how the hosts' lists are merged, the departures from the cards and what was rejected; the bullets of #737 PR 4a on the filters and the table point to it. **UNCHANGED, checked**: `DES-FORGE-JOB-ARTIFACTS` (what is kept, for how long, and the frame), `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT` (the groups are read as Zero touch reads them, and hold how many questions their runs asked). |
 | 2026-12-23 (#1360, #1271, the review of Runs and the kept pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet "Runs, the kept pages and a kept page from their cards": a host looks at every folder's time before it reads one, with what that was measured to take; a kept page opens without its run's record; the question groups' steps share four seconds. |
 | 2026-12-23 (#1586, #1587, pause windows) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: `windowEndAt` gives the first minute the clock is outside the window, across a clock change too, and `neverOpens` follows the holds alone, since a hold's end now shows the gap it looked for minute by minute; dispatchers ask `pauseHoldOfEverything` and their waits name the window. **UNCHANGED, checked**: `INT-PAUSE-WINDOWS-FILE-CONTRACT` (no field, value or version), `INT-DEFER-REASON-KEY` (`window` is a field it has). |
+| 2026-12-23 (#1449, the projects, the health dot and one search) | **`DES-OPERATOR-CONSOLE` AMENDED**, in the bullet "The one shell": the sidebar's numbers are one read under the rules of the pages they open, what a refusal's page draws, why the words are "not known"; one search that opens pages that exist, and what was rejected (a results page, a list while typing, a redirect that reads titles). **UNCHANGED, checked**: `DES-WORK-LANES`, `DES-WORK-RECORD-LOOK`, `DES-STORE-VERSION-WHEN-NEEDED` (nothing is stored). |

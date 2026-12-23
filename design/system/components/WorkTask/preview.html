@@ -48,6 +48,23 @@
 .as-card .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .as-card__a .muted { font-size: 12px; }
 
+.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
+.wf-sysbig .dot { flex: none; width: 11px; height: 11px; margin-top: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
+.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
+.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; }
+.wf-mach > .muted { grid-column: 1 / -1; }
+.wf-mach__n { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 14px; }
+.wf-mach__n small { color: var(--ink-muted); font-size: 12px; }
+.wf-mach .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.wf-slots { display: flex; gap: 4px; }
+.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
+.wf-slot--busy { background: var(--running); box-shadow: none; }
+.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
+.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .wf-grid3, .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
+
 .wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
@@ -135,7 +152,7 @@
 <nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
   <a class="btn btn--primary wf-new" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>N</kbd></a>
-  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span>api<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span>web<small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span>billing<small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span>docs<small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span>ops<small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
+  <div class="wf-nav"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></a><a href="#" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-issue"/></svg><span>Tasks</span><span class="wf-badge" aria-label="10 need you">10</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Projects</span></a><div class="wf-projs"><a href="#"><span class="wf-pdot wf-pdot--1" aria-hidden="true"></span><span>api</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--2" aria-hidden="true"></span><span>web</span><small>5</small></a><a href="#"><span class="wf-pdot wf-pdot--3" aria-hidden="true"></span><span>billing</span><small>2</small></a><a href="#"><span class="wf-pdot wf-pdot--4" aria-hidden="true"></span><span>docs</span><small>2</small></a><a href="#"><span class="wf-pdot" aria-hidden="true"></span><span>ops</span><small>1</small></a></div><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Automations</span></a></div>
   <div class="wf-navh"><a href="#">System</a><a class="wf-health tone-attention" href="#"><span class="dot"></span>3 problems</a></div>
   <div class="wf-nav wf-nav--sys"><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-runs"/></svg><span>Runs</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-fleet"/></svg><span>Fleet</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-spend"/></svg><span>Spend</span></a><a href="#"><svg class="ic" aria-hidden="true"><use href="#i-config"/></svg><span>Settings</span></a></div>
   <div class="wf-foot">

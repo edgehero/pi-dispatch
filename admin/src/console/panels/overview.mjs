@@ -65,7 +65,7 @@ import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMiss
 import { hrefOf } from "../addresses.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { cardItems, cardOf, cardOfQuestion, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
+import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
@@ -388,6 +388,8 @@ export const NEEDS_READS = Object.freeze([
 export const OLDER_MACHINE_TEXT = "An approval that an older machine asked for may be missing here.";
 /** The reads of `need` that failed, named; what an older machine does not keep is none of them (`OLDER_MACHINE_TEXT`). */
 const unreadNouns = (need, but = []) => NEEDS_READS.filter(([key]) => key !== "requests" && !but.includes(key) && need.unread.includes(key)).map(([, noun]) => noun);
+/** Whether a read that number stands on failed, over a page's snapshot: when `needsUnreadText` names one. Tasks' pill turns by it (#1583). */
+export const needsReadFailed = (s) => s !== null && typeof s === "object" && unreadNouns(needsOf(s)).length > 0;
 /**
  * Why the one number is a floor ("at least 9", "9+"), for a place that does not list the reads one by one: which were not made, and
  * that more may wait. Null where every one was.
@@ -652,6 +654,25 @@ export function marksOf(s, now) {
   const need = s === null || s === undefined ? null : needsOf(s, { now });
   if (need === null || !need.questionsKnown) return null;
   return { runs: runMarksOf(need), projects: projectMarksOf(need, s, now), ready: Array.isArray(s.work?.cards?.you) && !need.unread.includes("lanes") && need.raised.every((card) => typeof card?.last?.runId === "string") };
+}
+
+/**
+ * What the sidebar says beside its links (issue #1449), from a snapshot that holds what Needs you stands on: `{ projects, problems }`.
+ * `projects` is every project of the projects file, in its order, `{ id, slot, open, atLeast }`: `open` its open tasks, the number its own
+ * page says (`openTasksOf`), null where the lanes were not read, `atLeast` where they were read in part; and null in place of the list where
+ * the file could not be read or does not load. `problems` is the machines', `{ count, atLeast }`, counted by the one rule Home's line of
+ * health and System count by (`healthOf`), `atLeast` where a read behind it was not made. Ids, places and numbers alone: no task's title
+ * and no problem's words are in it, so it is the same for every role.
+ */
+export function sideOf(s, now, need = needsOf(s, { now })) {
+  const tasks = openTasksOf(s);
+  const file = s.projects;
+  const listed = Array.isArray(file?.projects) ? file.projects.map((p) => p?.id).filter((id) => projectId(id) !== null) : [];
+  const health = healthOf(s, { role: "viewer", now, data: { snapshot: s } }, need);
+  return {
+    projects: file?.unreadable !== undefined || file?.invalid !== undefined ? null : listed.map((id) => ({ id, slot: projectSlot(id, s), open: tasks === null ? null : tasks.of.get(id) ?? 0, atLeast: tasks !== null && tasks.read !== "whole" })),
+    problems: { count: health.problems.length, atLeast: health.unread.length > 0 },
+  };
 }
 
 /**

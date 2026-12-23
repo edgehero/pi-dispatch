@@ -409,8 +409,9 @@ section[data-panel]:empty{display:none}
 [data-theme-toggle][hidden]{visibility:hidden}
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);min-width:0;align-content:start}
 main:focus{outline:none}
-.wf-nav [data-panel]{display:inline-flex;margin-left:auto}
+.wf-nav>a [data-panel]{display:inline-flex;margin-left:auto}
 .wf-nav [data-panel]:empty{display:none}
+.wf-nav [data-stale] small{display:none}
 .wf-me>span:last-child{min-width:0}
 .wf-me b,.wf-me small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-menu:not([open])>.wf-menu__b{display:none}

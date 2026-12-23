@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeLiveHub } from "../src/console/live.mjs";
 import { loadPageData, PAGES, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
-import { WAITING_CUT_TEXT, waitingFloor } from "../src/console/panels/common.mjs";
+import { WAITING_CUT_TEXT, dataUnread, waitingFloor } from "../src/console/panels/common.mjs";
 import { WAITING_PER_LIST_MAX } from "../src/read-model.mjs";
 import { consoleOn, drawn, erroringKey, failing, failingKey, failingQueue, FAR, healthy, HOST, mirroring, NOT_THE_PILLS, NOW, pillOf, READS, REFUSED, rolesOf, RUN, saysUnread, saysWhatIsMissing, STATES, unanswered, UNREAD_WORDS, wordsOf } from "./helpers/real-console.mjs";
 
@@ -125,8 +125,25 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
   }
 });
 
+test("Tasks is Not live where its Needs you lane names a read that failed, and stays Live on a view that draws no such line (#1583)", async () => {
+  const down = () => consoleOn({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] });
+  const line = "Not read: the doctor results, so more may wait for you.";
+  for (const role of rolesOf("tasks")) {
+    for (const [qs, says] of [["", true], ["q=web", true], ["view=list", false], ["project=web", false], ["who=people", false]]) {
+      const got = await drawn("tasks", qs, down(), role);
+      assert.ok(got.data.snapshot.doctor.unreachable, "the read failed whatever the view");
+      assert.deepEqual([got.words.includes(line), got.pill, got.marked], [says, says, says], `/tasks?${qs} for ${role}`);
+    }
+    const well = await drawn("tasks", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
+    assert.deepEqual([well.pill, well.marked, Object.hasOwn(well.data, "needsUnread")], [false, false, false], role);
+  }
+  // New task stands over the same board, with no filter of its own; and the stream judges its one load for every role by the same mark.
+  assert.equal((await drawn("task-new", "project=web", down(), "operator")).pill, true);
+  assert.equal(dataUnread(await loadPageData("tasks", {}, down(), { live: true }), "tasks", "viewer"), true);
+});
+
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["setup", ""], ["parked", ""], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for

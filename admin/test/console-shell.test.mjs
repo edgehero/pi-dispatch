@@ -9,7 +9,7 @@ import { html } from "../src/console/html.mjs";
 import { STREAMS_OPERATOR_RESERVE, STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_PARKED_ID, READ_ONLY_TITLE, SEARCH_HREF, SEARCH_PATTERN, SEARCH_RULE, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
+import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
 import { SHELL_SEARCH_RE } from "./helpers/shell-search.mjs";
@@ -96,7 +96,7 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       const side = sideOf(html);
       assert.ok(side !== null, `${name}.${role} has the sidebar`);
       assert.ok(side.startsWith(`<a class="wf-brand" href="/"><span class="brandpill__m" aria-hidden="true">pi</span>pi-dispatch</a>${role === "operator" ? NEW_TASK : ""}<div class="wf-nav">`), `${name}.${role}: the mark, then an operator's New task, then Work`);
-      assert.ok(new RegExp(`</div><div class="wf-navh"><a href="/system"${name === "system" ? ' aria-current="page"' : ""}>System</a></div><div class="wf-nav wf-nav--sys">`).test(side), `${name}.${role}: the System heading between the groups, the System page's way in`);
+      assert.ok(new RegExp(`</div><div class="wf-navh"><a href="/system"${name === "system" ? ' aria-current="page"' : ""}>System</a>(?:<span id="p-nav-health" data-panel></span>)?</div><div class="wf-nav wf-nav--sys">`).test(side), `${name}.${role}: the System heading between the groups, the System page's way in`);
       const hrefs = [...side.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
       assert.deepEqual(hrefs, paths, `${name}.${role}: the items, in order`);
       assert.ok(!html.includes('<details class="more">') && !html.includes("pillnav"), `${name}.${role}: no More menu, no pill bar`);
@@ -151,20 +151,10 @@ test("every page, both roles: one h1, one sprite, a skip link to the focusable m
   }
 });
 
-test("the search: a form in the top line that opens the runs page with its words as q, after the crumbs, on every page for both roles", async () => {
-  // A GET form, so it works without the script; the runs page reads `q` as its search (`parsePageQuery`).
-  const want = `<form class="wf-search" action="/runs" method="get" role="search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" placeholder="Search runs" aria-label="Search runs" maxlength="200" pattern="${SEARCH_PATTERN}" title="${SEARCH_RULE}"></form>`;
-  assert.deepEqual(parsePageQuery("runs", "q=deploy+fix").query.filter.q, "deploy fix", "the runs page searches for the form's words");
-  // The field says the runs page's own rule before sending: a word the pattern takes is one the runs page takes, and one
-  // it refuses the runs page refuses (a pattern is matched whole, with the v flag).
-  const field = new RegExp(`^(?:${SEARCH_PATTERN})$`, "v");
-  for (const q of ["billing", "acme/web#12", "gh-2f6a", "a b", "repeat:nightly:1760", "x".repeat(200), "billing ", " billing", "why?", "café", "a,b", "a\tb", "x".repeat(201), "-", "a  b"]) {
-    const runs = parsePageQuery("runs", new URLSearchParams({ q }).toString());
-    assert.equal(field.test(q), !runs.refusal && runs.query.filter.q === q, JSON.stringify(q));
-  }
+test("the search: a form in the top line over tasks, projects and runs, after the crumbs, on every page for both roles", async () => {
+  // A GET form whose address answers with the page the words lead to (`console-search.test.mjs`), so it works without the script.
+  const want = `<form class="wf-search" action="/search" method="get" role="search"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" name="q" placeholder="Search tasks, projects, runs" aria-label="Search tasks, projects and runs" maxlength="200"></form>`;
   assert.ok(SHELL_SEARCH_RE.test(want), "the tests' helper finds it");
-  // The script trims the words where the browser refuses them (the field's "invalid", which comes before any submit).
-  assert.ok(CONSOLE_SCRIPT.includes('document.addEventListener("invalid", function (e) {') && CONSOLE_SCRIPT.includes("q.value = q.value.trim();"));
   assert.equal(SEARCH_HREF, `${PAGES.runs.path}#${SEARCH_ID}`, "the runs page's own search field, for a link to it");
   assert.ok(SEARCH_ID === "q" && RESERVED_IDS.includes(SEARCH_ID), "an id the kit reserves for it");
   for (const name of Object.keys(PAGES)) {
@@ -239,7 +229,7 @@ test("the head and the crumbs: the page's title, its section and System above it
 
 test("the headline: a panel span in the head's sub line, drawn for a page that has one, its id and data-panel alone", () => {
   assert.equal(HEADLINE_ID, "p-headline");
-  assert.deepEqual(SHELL_PANEL_IDS, [NAV_PARKED_ID, HEADLINE_ID]);
+  assert.deepEqual(SHELL_PANEL_IDS, [NAV_PARKED_ID, NAV_PROJECTS_ID, NAV_HEALTH_ID, HEADLINE_ID]);
   assert.ok(Object.isFrozen(SHELL_PANEL_IDS));
   const ctx = { session: { name: "ops", role: "operator" }, data: { now: 0, env: {} }, query: {} };
   const lead = (page) => /<div class="wf-head"><div class="wf-head__lead">([^]*?)<\/div>(?:<div class="wf-head__end">|<\/div>)/.exec(String(page))[1];
@@ -261,7 +251,7 @@ test("the headline: a panel span in the head's sub line, drawn for a page that h
   // One per page, its element carrying exactly its id and data-panel (a panel element is the stream's to swap).
   const page = String(shellHtml("overview", ctx, html``, { headline: "x" }));
   assert.equal(page.split('id="p-headline"').length - 1, 1);
-  assert.deepEqual(Array.from(page.matchAll(/<span ([^>]*\bdata-panel\b[^>]*)>/g), (m) => m[1]), ['id="p-nav-parked" data-panel', 'id="p-headline" data-panel']);
+  assert.deepEqual(Array.from(page.matchAll(/<span ([^>]*\bdata-panel\b[^>]*)>/g), (m) => m[1]), ['id="p-nav-parked" data-panel', 'id="p-nav-health" data-panel', 'id="p-headline" data-panel']);
 });
 
 test("the live pill: drawn not live until the script connects, its states the LiveStates card's words, every state's mark drawn once", async () => {
@@ -393,7 +383,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
   // The stream's list: the page's panels first, then the count, on a live page only, and the same bytes as the page's.
   for (const name of Object.keys(PAGES)) {
     const ids = panelIds(name);
-    assert.equal(ids.includes(NAV_PARKED_ID), PAGES[name].live, name);
+    assert.deepEqual([NAV_PARKED_ID, NAV_PROJECTS_ID, NAV_HEALTH_ID].map((id) => ids.includes(id)), Array(3).fill(PAGES[name].live), name);
     // The frame's panels (the Parked count, the overview's headline) are listed after the screen's own, so a screen's
     // first panel stays its first.
     const shell = ids.filter((id) => SHELL_PANEL_IDS.includes(id));
@@ -408,7 +398,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) ? "span" : ["p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }
