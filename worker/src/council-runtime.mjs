@@ -28,7 +28,8 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { COUNCIL_DECISIONS_MIN, COUNCIL_UNASKED, councilClass, councilLooks, proofAt } from "./council-count.mjs";
 import { councilCounted, councilEnded } from "./council-end.mjs";
-import { commentsDigest, councilData, councilGiven, councilItem, distinctDecisions, filesShown, requestReadable } from "./council-context.mjs";
+import { requestsDecided } from "./council-bounds.mjs";
+import { commentsDigest, councilData, councilGiven, councilItem, filesShown, requestReadable } from "./council-context.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { councilModeNow } from "./council-decide.mjs";
 import { makeCouncilOverrule } from "./council-overrule.mjs";
@@ -209,7 +210,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		});
 		const whole = said !== null && !asks && questions.every((q) => q.would !== null);
 		const next = { ...told, questions, person: { ...person, agreed: whole ? questions.every((q) => q.chose?.agreed === true) : null } };
-		const row = { at: person.at, kind: record.request.kind, gate: null, by: "person", who: said?.who ?? null, runId: record.request.runId };
+		const row = { at: person.at, kind: record.request.kind, gate: null, by: "person", who: said?.who ?? null, runId: record.request.runId, set: record.id };
 		const asked = (words) => clean(redact(words ?? ""), COUNCIL_ASK_MAX) ?? "";
 		const decisions = said === null || (asks && said.answers === null) ? [] : said.answers === null ? [{ ...row, class: null, choice: null, label: null, ask: asked(text?.ask), said: wordsOf(null, said.said) }]
 			: questions.flatMap((q) => {
@@ -244,7 +245,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		if (!["thin-context", "council-no-files", "request-unreadable"].includes(first.why)) return null;
 		const { notes, decisions, whole, files } = first.knows ?? {};
 		const head = files === 0 ? await headAt(view.source) : null;
-		return (notes === true || settings.notes !== null) && (decisions >= COUNCIL_DECISIONS_MIN || (await known(project)).length >= COUNCIL_DECISIONS_MIN)
+		return (notes === true || settings.notes !== null) && (decisions >= COUNCIL_DECISIONS_MIN || (await known(project)) >= COUNCIL_DECISIONS_MIN)
 			&& (whole === true || requestReadable(view)) && (files !== 0 || (head !== null && head !== first.baseSha)) ? again : null;
 	}
 	/**
@@ -260,8 +261,8 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 			return councilModeNow(projectNow(project), held, records).mode;
 		} catch { log("council_switch_unread", { project }); return "shadow"; }
 	}
-	/** A person's own earlier decisions, each with a choice and each question once: what a council settled says nothing of what the person would have. */
-	const known = async (project) => distinctDecisions(await store.decisions(project)).filter((d) => d.choice !== null);
+	/** How many different requests a person decided with a choice, each question once and a set once: what a council settled says nothing of what the person would have. */
+	const known = async (project) => requestsDecided(await store.decisions(project));
 
 	/**
 	 * Put one request to its project's council: the record, and its job unless what is known for free settles it. `base` is the commit
@@ -273,7 +274,7 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		if (projectOf({ kind: view.source.kind, repo: view.source.repo }, projects()) !== project) return null;
 		// The project's files are read at the run's commit, so with none there are none to read.
 		const decisions = await known(project);
-		const knows = { notes: settings.notes !== null, decisions: decisions.length, whole: requestReadable(view), files: base === null ? 0 : null };
+		const knows = { notes: settings.notes !== null, decisions, whole: requestReadable(view), files: base === null ? 0 : null };
 		const mode = await modeFor(view, project, settings);
 		const at = now();
 		const record = {

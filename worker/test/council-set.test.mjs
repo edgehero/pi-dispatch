@@ -1,6 +1,7 @@
 // Issues #1241 and #1566 (REQ-COUNCIL, INT-COUNCIL-RECORD): a council of a set of questions, from what is asked to what is counted and kept.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { requestsDecided } from "../src/council-bounds.mjs";
 import { councilCounted } from "../src/council-end.mjs";
 import { COUNCIL_PREFIX, councilRecordOf } from "../src/council-record.mjs";
 import { COUNCIL_SET_VERSION, councilParts } from "../src/council-set.mjs";
@@ -74,6 +75,7 @@ test("a person who chose what the council would have on every question agrees, a
 	assert.deepEqual([same.record.person.agreed, same.record.questions.map((q) => q.chose)], [true, [{ choice: "per-key", agreed: true }, { choice: "gradual", agreed: true }]]);
 	// Each of them is an earlier decision by itself, in the words it asked.
 	assert.deepEqual(same.earlier.map((d) => [d.ask, d.choice, d.label]).sort(), [[SET[1].question, "gradual", "Bit by bit"], [SET[0].question, "per-key", "Per API key"]].sort());
+	assert.deepEqual([same.earlier.map((d) => d.set), requestsDecided(same.earlier)], [[same.record.id, same.record.id], 1], "and the two are one request for the five a council needs");
 	const other = await answers([{ key: "limit", choice: "per-key" }, { key: "start", choice: "now" }]);
 	assert.deepEqual([other.record.person.agreed, other.record.questions.map((q) => q.chose.agreed)], [false, [true, false]]);
 	const words = await answers([{ key: "limit", choice: "per-key" }, { key: "start", words: "On Monday" }]);

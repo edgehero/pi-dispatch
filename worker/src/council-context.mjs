@@ -99,11 +99,11 @@ export function requestReadable(view) {
  * One earlier decision as the members read it, never above its share, or null for one that is no person's. Its class or its
  * gate, what the agent asked and the choice it had named, and beside them the person's own: the key they took and their words.
  */
-export function earlierRow(d) {
+export function earlierRow(d, set = null) {
 	if (d?.by !== "person") return null;
 	const label = cutTo(d.choice && d.label ? d.label : "", 90);
 	const row = (asked, said, cut) => ({
-		...(d.class ? { class: d.class } : {}), ...(d.gate ? { gate: d.gate } : {}),
+		...(d.class ? { class: d.class } : {}), ...(d.gate ? { gate: d.gate } : {}), ...(set === null ? {} : { set }),
 		agent: { asked, ...(label.text ? { choice: label.text } : {}) }, person: { chose: d.choice ?? null, ...(said ? { said } : {}) }, ...(cut ? { cut: true } : {}),
 	});
 	const room = COUNCIL_EARLIER_ROW_BYTES - bytes(row("", "x", true));
@@ -199,7 +199,9 @@ export function councilItem({ live = null, given = null, askedAt, selfId = null,
 export function councilData({ view, project, base = null, notes, files = [], item = null, standing = [], decisions = [] }) {
 	const request = requestForCouncil(view);
 	const data = { request, item: null, project: { id: project, files: [], answers: [] }, person: { notes: notes ?? null }, earlier: [] };
-	const earlier = distinctDecisions(decisions).map(earlierRow).filter(Boolean);
+	// A set's rows carry its number here, so that the runner counts what was answered in one go once (`pickEarlier`). No member is shown it.
+	const sets = [...new Set(decisions.flatMap((d) => (d?.set ? [d.set] : [])))];
+	const earlier = distinctDecisions(decisions).map((d) => earlierRow(d, d.set ? sets.indexOf(d.set) + 1 : null)).filter(Boolean);
 	const read = { base, files: [], standing: 0, decisions: 0, comments: 0, since: item?.since ?? 0, images: view.images, notes: typeof notes === "string", item: item === null || item.unread ? "unread" : "read", classed: "cut" };
 	const left = () => COUNCIL_CONTEXT_MAX_BYTES - COUNCIL_EARLIER_BYTES - MARKS - bytes(data);
 	// A roadmap's new goals are about no item, so there is none to have read (issue #1242): the request is all there is of them.

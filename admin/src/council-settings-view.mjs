@@ -8,7 +8,7 @@
  * own words, and the third quotes a request.
  */
 import { councilBar, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
-import { distinctDecisions } from "@edgehero/pi-dispatch/council-bounds";
+import { requestsDecided } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_LISTED } from "@edgehero/pi-dispatch/council-record";
 import { labelsOf } from "@edgehero/pi-dispatch/council-set";
 import { COUNCIL_DEFAULTS, COUNCIL_MEMBERS_MAX } from "@edgehero/pi-dispatch/council-settings";
@@ -51,7 +51,7 @@ export async function countCouncilRecord({ records, unreadable, decisions, counc
     costMicros: recent.reduce((sum, r) => sum + (r.costMicros ?? 0), 0),
     sent: sent.length, why: [...why.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word),
     tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: saidOf(said[i], r, "would"), chose: saidOf(said[i], r, "choice"), ended: r.settled && r.person ? r.person.ended : null })) },
-    decisions: distinctDecisions(decisions).filter((d) => d.choice !== null).length,
+    decisions: requestsDecided(decisions),
   };
 }
 /** What a council would have chosen (`would`) or a person chose (`choice`), in the labels of its private half: of a set each question's, by its place, one they put in their own words as that. */

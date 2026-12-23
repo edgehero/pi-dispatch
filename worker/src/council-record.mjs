@@ -419,7 +419,7 @@ const text = (v, max) => (typeof v === "string" ? Array.from(v.toWellFormed()).s
 /**
  * One earlier decision on a project, rebuilt: `{ at, kind, class, gate, choice, label, by, who, ask, said, runId }`. `class` is the
  * decision model's word or null where none was asked; `choice` null for an answer in the person's own words; `by` `person` or
- * `council` and `who` the store's digest of them, never a name. `ask` and `said` are text and reach operators only.
+ * `council` and `who` the store's digest of them, never a name. `set` is the council of the set it was one question of (issue #1566). `ask` and `said` are text and reach operators only.
  */
 export function councilDecisionOf(d) {
 	if (!plain(d) || !whole(d.at) || !COUNCIL_REQUEST_KINDS.includes(d.kind) || !["person", "council"].includes(d.by)) return null;
@@ -431,6 +431,7 @@ export function councilDecisionOf(d) {
 		who: typeof d.who === "string" && ID_RE.test(d.who) ? d.who : null,
 		ask: text(d.ask, COUNCIL_ASK_MAX) ?? "", said: text(d.said, COUNCIL_ASK_MAX),
 		runId: typeof d.runId === "string" && d.runId.length <= 200 ? d.runId : null,
+		...(typeof d.set === "string" && ID_RE.test(d.set) ? { set: d.set } : {}),
 	};
 }
 

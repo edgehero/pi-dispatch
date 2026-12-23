@@ -186,7 +186,7 @@ council is on, pi-dispatch keeps what each request asked and what a person then 
 declined, a free answer): the newest 50, for 90 days, with keys and tokens removed, for operators only. They are sent to the
 members' providers with each later council. Until there are five that name a choice, every council ends as `thin-context`
 before it starts, and costs nothing. Expect that for the first five requests. They are five different ones: the same question
-answered five times is one, its newest answer. A reply that only asks something back is no choice.
+answered five times is one, its newest answer, and a [set of questions](#a-set-of-questions) you answered in one go is one, however many it had. A reply that only asks something back is no choice.
 
 ## When a request has no kind
 

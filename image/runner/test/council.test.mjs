@@ -480,10 +480,15 @@ test("the earlier decisions a member reads: those of the request's class or on i
 	const asked = (got) => got.rows.map((r) => r.agent.asked).join("");
 	assert.deepEqual([asked(pickEarlier(rows)), asked(pickEarlier(rows, { category: "product" })), asked(pickEarlier(rows, { gate: "budget-raise", category: "product" }))], ["12453", "25143", "41253"]);
 	assert.equal(pickEarlier(rows).chose, 4, "an answer that chose nothing is read, and not counted");
+	// A set was answered in one go: it is one request, whatever its place, and its other answers are read after one of each.
+	const set = pickEarlier([row("1", { set: 1 }), row("2", { set: 1, class: "product" }), row("3"), row("4", { set: 1 }, null), row("5", { set: 2 })], { category: "product" });
+	assert.deepEqual([asked(set), set.chose, set.rows.some((r) => "set" in r)], ["23514", 3, false]);
 	// However long five of them are, five are read.
 	const long = (i) => earlierRow({ by: "person", class: "convention", gate: "g".repeat(80), ask: `${i}${"漢".repeat(279)}`, choice: "k".repeat(24), label: "🙂".repeat(20), said: "漢\"".repeat(140) });
 	for (let i = 0; i < 3; i++) assert.ok(Buffer.byteLength(JSON.stringify(long(i))) <= COUNCIL_EARLIER_ROW_BYTES);
 	const five = pickEarlier(Array.from({ length: 30 }, (_, i) => long(i)));
+	const four = pickEarlier([...Array.from({ length: 5 }, (_, i) => ({ ...long(i), set: 1 })), ...Array.from({ length: 4 }, (_, i) => long(i + 5))]);
+	assert.equal(four.chose, 5, "a set takes no other request's room");
 	assert.ok(five.chose >= 5 && Buffer.byteLength(JSON.stringify(five.rows)) <= COUNCIL_EARLIER_BYTES);
 	// In a council: after the class, in every member's data, and its number on the result.
 	const runtime = fake([answer(), answer(), answer(), answer()], { classify: classOf("product") });

@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { COUNCIL_CLASS_MAX_BYTES, COUNCIL_CONTEXT_MAX_BYTES, COUNCIL_QUESTION_MAX, COUNCIL_EARLIER_BYTES, COUNCIL_EARLIER_ROW_BYTES, COUNCIL_REQUEST_MAX_BYTES, councilData, councilGiven, councilItem, cutTo, distinctDecisions, earlierRow, filesShown, requestForCouncil, requestReadable, COUNCIL_CLOCKS_MS } from "../src/council-context.mjs";
+import { requestsDecided } from "../src/council-bounds.mjs";
+import { pickEarlier } from "../../image/runner/src/council.mjs";
 import { changesRules, councilRequestDigest, councilRequestOf, councilRequestOutcome, inAnotherLanguage, itemInAnotherLanguage, itemPointsElsewhere, leansOnItem, pointsElsewhere } from "../src/council-request.mjs";
 import { COUNCIL_NEVER } from "../src/council-count.mjs";
 import { COUNCIL_CLASSABLE } from "../src/council-record.mjs";
@@ -428,6 +430,13 @@ test("a question counts once, by its words and its gate, whatever run asked it a
 	const all = [d("Per key?", { choice: "b" }), d("per  KEY"), d("Per key?", { by: "council" }), d("Per account?"), d("Per key?", { kind: "approval", gate: "budget-raise" }), d("Per key?", { kind: "approval", gate: "deploy" }), d("", { kind: "approval", gate: "budget-raise" }), d("", { kind: "approval", gate: "budget-raise" })];
 	assert.deepEqual(distinctDecisions(all).map((x) => [x.ask, x.gate, x.choice]), [["Per key?", null, "b"], ["Per account?", null, "a"], ["Per key?", "budget-raise", "a"], ["Per key?", "deploy", "a"], ["", "budget-raise", "a"]], "the newest answer stands");
 	assert.equal(gather({ decisions: all }).earlier.length, 5);
+	// What a council needs five of is requests: a set of questions was answered in one go, so it is one, whatever it asked.
+	const [one, two] = ["ab".repeat(16), "cd".repeat(16)];
+	const set = ["A?", "B?", "C?", "D?", "E?"].map((ask) => d(ask, { set: one }));
+	assert.deepEqual([requestsDecided(all), requestsDecided(set), requestsDecided([...set, d("F?"), d("G?", { set: two }), d("H?", { set: two, choice: null })])], [5, 1, 3]);
+	const rows = gather({ decisions: [...set, d("F?"), d("G?", { set: two })] }).earlier;
+	assert.deepEqual(rows.map((r) => r.set ?? null), [1, 1, 1, 1, 1, null, 2]);
+	assert.deepEqual(pickEarlier(rows).chose, 3, "and the runner counts what the members read the same way");
 });
 
 test("an issue a forge hands out in two ways is the same issue: GitLab's uploaded images, and Azure DevOps' HTML, and nothing else", () => {

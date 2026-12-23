@@ -347,12 +347,16 @@ const levelOf = (model) => clampThinkingLevel(model, "off");
 /**
  * The earlier decisions the members read: of `rows`, newest first, those that name a choice, the ones on the same gate or of the
  * same class before the others, and then those answered in the person's own words, as many as fit their room. `{ rows, chose }`,
- * `chose` how many of them name a choice, which is what the worker's count asks five of.
+ * `chose` how many requests of them name a choice, which is what the worker's count asks five of. The questions of one set
+ * (`set`, issue #1566) are one request: one of each stands before the rest of any, so that five requests always fit, and no member reads the number.
  */
 export function pickEarlier(rows, { gate = null, category = null } = {}) {
 	const alike = (row) => (gate ? row.gate === gate : category !== null && row.class === category);
 	const named = rows.filter((row) => typeof row.person.chose === "string");
-	const order = [...named.filter(alike), ...named.filter((row) => !alike(row)), ...rows.filter((row) => typeof row.person.chose !== "string")];
+	const seen = new Set();
+	const ranked = [...named.filter(alike), ...named.filter((row) => !alike(row))];
+	const more = new Set(ranked.filter((row) => row.set !== undefined && (seen.has(row.set) || !seen.add(row.set))));
+	const order = [...ranked.filter((row) => !more.has(row)), ...more, ...rows.filter((row) => typeof row.person.chose !== "string")];
 	const out = [];
 	let used = 2;
 	for (const row of order) {
@@ -360,7 +364,7 @@ export function pickEarlier(rows, { gate = null, category = null } = {}) {
 		if (used > COUNCIL_EARLIER_BYTES) break;
 		out.push(row);
 	}
-	return { rows: out, chose: out.filter((row) => typeof row.person.chose === "string").length };
+	return { rows: out.map(({ set: _set, ...row }) => row), chose: out.filter((row) => typeof row.person.chose === "string" && !more.has(row)).length };
 }
 
 /**

@@ -37,3 +37,12 @@ export function distinctDecisions(decisions) {
 		return !seen.has(asked) && seen.add(asked);
 	});
 }
+
+/**
+ * How many different requests those decisions with a choice were made on, which is what the bar of a council counts: a set's questions (issue #1566)
+ * were answered in one go, about one piece of work, so they are one (`set`, the council of that set).
+ */
+export function requestsDecided(decisions) {
+	const chose = distinctDecisions(decisions).filter((d) => d.choice !== null);
+	return chose.filter((d) => !d.set).length + new Set(chose.filter((d) => d.set).map((d) => d.set)).size;
+}
