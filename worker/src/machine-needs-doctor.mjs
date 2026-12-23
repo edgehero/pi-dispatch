@@ -1,9 +1,11 @@
 // Issue #1321: what `pi-dispatch doctor` says about the triggers that ask something of a machine (REQ-MACHINE-LABELS), a venue
 // (`run.backend`) or a label (`run.requires`), from plain facts: what each asks, and the live registry rows doctor read. Pure.
 
-import { hostsForNeeds, hostsPlacedOn, jobNeeds } from "./capabilities.mjs";
+import { hostAgainstNeeds, hostsForNeeds, hostsPlacedOn, jobNeeds } from "./capabilities.mjs";
 
 const NEED_WORDS = { b: "the venue", l: "the label" };
+const LABEL_FIX = "give a host the label (its own settings, `hostLabels`; an `arch:` label is its default venue's own and is never set by hand), or change run.requires";
+const VENUE_FIX = "add the venue to PI_BACKENDS on a host that runs it, or change run.backend";
 const worded = (needs) => needs.map((need) => `${NEED_WORDS[need.slice(0, 1)] ?? "a need"} ${need.slice(2)}`).join(" and ");
 
 /**
@@ -12,6 +14,9 @@ const worded = (needs) => needs.map((need) => `${NEED_WORDS[need.slice(0, 1)] ??
  * one host that runs its jobs (a schedule, a local command) or null for a job any host may take. `whole` false, for a registry
  * read in part, says nothing: a host that was not read may be the one. So does a host of a release that publishes no venue, for
  * a venue. What this host's own PI_BACKENDS refuses is said by the venue's own failing line, and is not said twice.
+ *
+ * The reason and what to do go by what is LACKING, as the pickup judges it: the venue first, then the labels. A host without the
+ * venue refuses `backend-unblessed` whatever labels it holds, so where the hosts differ in what they lack both reasons are named.
  */
 export function machineNeedChecks({ asks = [], hosts = [], whole = true, selfName = null } = {}) {
 	if (!whole) return [];
@@ -22,13 +27,16 @@ export function machineNeedChecks({ asks = [], hosts = [], whole = true, selfNam
 		const needs = jobNeeds({ ...(alone ? {} : { backend: ask.backend }), requires: ask.requires });
 		const found = hostsForNeeds({ hosts: rows, needs });
 		if (needs.length === 0 || !found.nobody) continue;
-		const labels = ask.requires ?? [];
-		const reason = needs.some((need) => need.startsWith("l:")) ? "host-requirement-unmet" : "backend-unblessed";
+		const lacks = rows.filter((h) => found.live.includes(h.name)).map((h) => hostAgainstNeeds(h, needs).lacks);
+		const reasons = [...new Set(lacks.map((missing) => (missing.some((need) => need.startsWith("b:")) ? "backend-unblessed" : "host-requirement-unmet")))].sort();
+		// What no live host has is what to give one. Where each has a part, one host must come to have both.
+		const none = needs.filter((need) => lacks.every((missing) => missing.includes(need)));
+		const fixes = [...((none.length > 0 ? none : needs).some((need) => need.startsWith("b:")) ? [VENUE_FIX] : []), ...((none.length > 0 ? none : needs).some((need) => need.startsWith("l:")) ? [LABEL_FIX] : [])];
 		checks.push({
 			ok: false,
 			warn: true,
-			label: `no live host can run ${ask.label}: it asks for ${worded(needs)}, and ${ask.own === null ? `none of ${found.live.join(", ")} has ${needs.length === 1 ? "it" : "them all"}` : `${ask.own}, the host its jobs run on, has not ${needs.length === 1 ? "that" : "all of them"}`}, so its jobs are refused before they spend anything (${reason})`,
-			fix: `${labels.length > 0 ? "give a host the label (its own settings, `hostLabels`; an `arch:` label is its default venue's own and is never set by hand), or change run.requires" : "add the venue to PI_BACKENDS on a host that runs it, or change run.backend"} on that trigger. A host that was switched off counts as none`,
+			label: `no live host can run ${ask.label}: it asks for ${worded(needs)}, and ${ask.own === null ? `none of ${found.live.join(", ")} has ${needs.length === 1 ? "it" : "them all"}` : `${ask.own}, the host its jobs run on, has not ${needs.length === 1 ? "that" : "all of them"}`}, so its jobs are refused before they spend anything (${reasons.join(" or ")})`,
+			fix: `${fixes.join(none.length > 0 ? "; and " : "; or ")} on that trigger${none.length > 0 ? "" : ", so that one host has them all"}. A host that was switched off counts as none`,
 		});
 	}
 	return checks;

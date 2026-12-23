@@ -31,8 +31,25 @@ test("a trigger no live host can run is one warning that names the need, the hos
 	assert.match(label.fix, /`hostLabels`/);
 	assert.equal(venue.label, 'no live host can run "Boxed": it asks for the venue openshell, and none of build1, build2 has it, so its jobs are refused before they spend anything (backend-unblessed)');
 	assert.match(venue.fix, /PI_BACKENDS/);
-	// Each half on one host, and both on none: no host can run it.
-	assert.equal(machineNeedChecks({ hosts: [row("a", "b:podman"), row("b", "b:local,l:gpu")], asks: [ask("x", { backend: "podman", requires: ["gpu"] })] }).length, 1);
+	// Each half on one host, and both on none: no host can run it, and which reason a job gets goes by the host that takes it.
+	const [split] = machineNeedChecks({ hosts: [row("a", "b:podman"), row("b", "b:local,l:gpu")], asks: [ask("x", { backend: "podman", requires: ["gpu"] })] });
+	assert.match(split.label, /\(backend-unblessed or host-requirement-unmet\)$/);
+	assert.match(split.fix, /^add the venue to PI_BACKENDS .*; or give a host the label .* on that trigger, so that one host has them all\./);
+});
+
+test("the reason and what to do name what is lacking: a venue nobody runs is the venue's, whatever labels are held", () => {
+	const check = (hosts, run) => machineNeedChecks({ hosts, asks: [ask("x", run)] })[0];
+	const venue = check([row("a", "b:local,l:gpu"), row("b", "b:local")], { backend: "podman", requires: ["gpu"] });
+	assert.match(venue.label, /\(backend-unblessed\)$/, "each host's pickup judges the venue first");
+	assert.match(venue.fix, /^add the venue to PI_BACKENDS/);
+	assert.doesNotMatch(venue.fix, /give a host the label/, "gpu is held");
+	const label = check([row("a", "b:podman"), row("b", "b:podman")], { backend: "podman", requires: ["gpu"] });
+	assert.match(label.label, /\(host-requirement-unmet\)$/);
+	assert.match(label.fix, /^give a host the label/);
+	assert.doesNotMatch(label.fix, /PI_BACKENDS/, "podman is run");
+	const both = check([row("a", "b:local")], { backend: "podman", requires: ["gpu"] });
+	assert.match(both.label, /\(backend-unblessed\)$/);
+	assert.match(both.fix, /^add the venue .*; and give a host the label/);
 });
 
 test("nothing is said to be impossible where a host was not read, none is live, or a release says no venue", () => {
@@ -78,7 +95,7 @@ test("doctor says both: a label nobody has is a warning, and a venue another hos
 	assert.match(nobody.text, /⚠ no live host can run .*it asks for the label tpu, and none of build1, build2 has it/);
 	assert.doesNotMatch((await lines({ requires: ["gpu"] }, TWO)).text, /no live host can run/);
 	const routed = await lines({ backend: "podman" }, TWO);
-	assert.match(routed.text, /✓ run\.backend "podman" is not in this host's PI_BACKENDS \(local\); the jobs of .* go to build2, which runs it/);
+	assert.match(routed.text, /✓ run\.backend "podman" is not in this host's PI_BACKENDS \(local\); the jobs of .* go to build2, which runs it, once the receiver and the console run this release too: an earlier one, which doctor cannot see, still queues them for any host, and this one refuses its share \(backend-unblessed\)/);
 	assert.match((await lines({ backend: "podman" }, [TWO[0]])).text, /✗ run\.backend "podman" is not in this host's PI_BACKENDS/);
 	assert.doesNotMatch((await lines({}, TWO)).text, /no live host|PI_BACKENDS \(local\)/, "a trigger that asks nothing");
 });

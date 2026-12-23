@@ -3798,12 +3798,13 @@ export async function collectChecks(shellVars, seams) {
 		});
 	}
 	// Issue #1321: each trigger no live host can run, for its venue or a label it requires. And a venue only this host lacks: its
-	// jobs are sent to a host that runs it, so the failing line above becomes a fact.
+	// jobs are sent to a host that runs it, so the failing line above becomes a fact, by who sends them: a receiver of an
+	// earlier release does not, and nothing it publishes says which it is, so the line says what it rests on.
 	if (!parseError) {
 		const live = { hosts: (fleet.hosts ?? []).map((h) => ({ ...h, name: printable(h.name) })), whole: !fleet.incomplete, selfName: workerNameOf(declaredWorkerName) };
 		for (const { check, backend, labels } of unblessedChecks) {
 			const elsewhere = venueServedElsewhere({ ...live, asks: machineAsks.filter((ask) => ask.backend === backend && ask.served) });
-			if (elsewhere.length > 0) Object.assign(check, { ok: true, fix: undefined, label: `run.backend "${backend}" is not in this host's PI_BACKENDS (${blessedList.join(",")}); the jobs of ${labels.join(", ")} go to ${elsewhere.join(", ")}, which ${elsewhere.length === 1 ? "runs" : "run"} it` });
+			if (elsewhere.length > 0) Object.assign(check, { ok: true, fix: undefined, label: `run.backend "${backend}" is not in this host's PI_BACKENDS (${blessedList.join(",")}); the jobs of ${labels.join(", ")} go to ${elsewhere.join(", ")}, which ${elsewhere.length === 1 ? "runs" : "run"} it, once the receiver and the console run this release too: an earlier one, which doctor cannot see, still queues them for any host, and this one refuses its share (backend-unblessed)` });
 		}
 		checks.push(...machineNeedChecks({ ...live, asks: machineAsks }));
 	}
