@@ -14,7 +14,7 @@
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../../council-view.mjs";
-import { followUpFactText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
+import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpNthText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
 import { FORGE_LABELS, shortRef, wholeRef } from "../../words.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
@@ -27,6 +27,7 @@ import { foldHtml, needItemHtml, onItsTask, wholeWithin } from "../needs-you.mjs
 import { cardOf, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
 import { RUN_ID_RE, ageText, canAct, draftsUnread, moneyHtml, plural, snapshotMissingText, clockHtml } from "./common.mjs";
+import { END_WORDS, endChoiceText, endTagText, taskEndBody } from "../task-end-part.mjs";
 import { DECIDE_NOW_TEXT, decideNowForm, standsText } from "../council-part.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
@@ -75,6 +76,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   notInCopy: "Nothing runs, waits or asks on this task now. Whether pi worked on it before is not in this copy of the page.",
   oldRecord: "This console reads no work records, so what earlier runs did on this task is not shown.",
   cancel: "Cancel the attempt",
+  endLater: "How it ends is asked once what waits is answered.",
 });
 
 /** The worker's reason for a job dropped at pickup because its item had closed (`item-closed.mjs`, held equal by a test). */
@@ -177,7 +179,7 @@ export function taskStates(view) {
   const last = card?.last ?? null;
   const lastReason = last?.reason ?? (Array.isArray(record?.runs) ? record.runs[0]?.reason : null) ?? null;
   if (lastReason === ITEM_CLOSED && card?.lane !== "work" && card?.lane !== "line") said.push(tile({ title: `Its ${(card?.type ?? record?.type) === "pull_request" ? "pull request" : "issue"} closed before it started`, text: "The waiting attempt was dropped at pickup. Nothing was spent on it." }));
-  said.push(...followUpTiles(view, card, record, card !== null && card.lane === "you" && requests.length === 0 && ["follow-ups-stopped", "checks-failed", "conflict"].includes(raisedKindOf(card))));
+  said.push(...followUpTiles(view, card, record, card !== null && card.lane === "you" && requests.length === 0 && ["task-end", "task-ended", "follow-ups-stopped", "checks-failed", "conflict"].includes(raisedKindOf(card))));
   if (record !== null && record.item !== item) said.push(tile({ title: "Part of another task", text: html`This pull request is the job's own for <a class="link" href="${hrefTo(view, "task", { item: record.item })}">${shortRef(record.item)}</a>, where its runs and questions are.` }));
   // Where nothing else of the task is drawn, the page's one card says its record was not read, and no tile says it again.
   if (work?.unread && (card !== null || requests.length > 0)) said.push(tile({ mark: FIX_MARK, title: "Read in part", text: TASK_WORDS.recordUnread }));
@@ -198,12 +200,16 @@ function followUpTiles(view, card, record, needsFollow) {
   const f = card?.followUp ?? record?.followUps ?? null;
   if (f === null || f.word === null || f.word === undefined) return [];
   const open = (card?.pr ?? record?.pr ?? null)?.state === "open";
-  if (isAsked(f)) return [tile({ title: "One more follow-up asked for", text: "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes.", acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
+  const chosen = f.end ? endChoiceText(f.end.choice) : null;
+  if (isAsked(f)) return [tile({ title: chosen === null ? "One more follow-up asked for" : "Its last round is asked for", text: chosen === null ? "A person asked for one more. The next look at its pull request sends it, unless something else is pushed first or an hour passes." : `A person ended this task: ${chosen}. The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.`, acts: open ? stopAct(view) : null })];
   const why = followUpWhyText(f);
   const red = card?.checks?.state === "failed" || record?.checks?.state === "failed";
   if (f.word === "held") return [tile({ title: "Following up", text: `${red ? "Its checks failed" : "Its pull request does not merge cleanly"}: it goes back to pi in the same session, ${followUpNthText(f)}${Number.isSafeInteger(f.limit) ? ", within the task's limit" : ""}.` })];
   if (f.word === "stopped") {
     if (needsFollow) return [];
+    if (chosen !== null && !followUpEndLeft(f)) return [tile({ title: "A person ended this task", text: why })];
+    // While a question waits on it, how it ends is asked after that answer, which may change what is left.
+    if (followUpAsksEnd(f)) return [tile({ mark: FIX_MARK, title: "Its rounds ended", text: `${followUpStoppedText(f)} ${TASK_PAGE_WORDS.endLater}` })];
     return [tile({ mark: FIX_MARK, title: f.why === "person" ? "Nobody follows it" : "Follow-ups stopped", text: f.why === "person" ? why : followUpStoppedText(f), acts: open ? followActs(card ?? { item: itemOf(view), followUp: f }, view, false) : null })];
   }
   if (f.word === "would" || f.word === "would-stop") {
@@ -214,6 +220,22 @@ function followUpTiles(view, card, record, needsFollow) {
   }
   if (f.word === "unable") return [tile({ title: "No follow-up can go", text: why ?? "A person takes it from here." })];
   return [];
+}
+
+/** Stop following on the page of a task whose last round is asked for: the one way to take it back while no look has sent it. */
+const stopAct = (view) => (canAct(view) ? ui.actForm({ action: "follow-up-stop", hidden: [["item", itemOf(view)]], label: TASK_WORDS.stopFollowing, kind: ["sm", "ghost"], atOnce: true }) : null);
+
+/** How the task should end (issue #1568, `task-end-part.mjs`), over the item Needs you draws of it: what stopped it, what is left and what its review found. */
+function endCard(view, card, record, need) {
+  const f = card.followUp;
+  const operator = operatorOf(view);
+  const got = view.data?.finishLine ?? null;
+  const kept = [...(view.data?.boardFindings?.byItem?.[card.item] ?? [])].reverse().find((r) => r.head === card.verdict?.head) ?? null;
+  return wfCard(END_WORDS.title, html`<span class="wf-tag wq-tag">${endTagText(f)}</span>`, taskEndBody({
+    item: itemOf(view), f, rounds: record?.rounds ?? [], holds: f.cause === "review" ? kept?.holds ?? {} : {}, n: (f.cause === "review" ? card.verdict?.count : f.cause === "checks" ? card.checks?.failed : null) ?? null,
+    red: card.checks?.state === "failed", conflict: card.mergeable === "conflict", spentMicros: card.spentMicros, limitText: Number.isSafeInteger(f.limit) ? followUpItemText(f.limit) : null, forge: FORGE_LABELS[itemParts(card.item)?.kind] ?? "its forge",
+    lead: need.lead, detail: need.detail, fold: need.fold ?? null, finish: operator && got !== null && !got.unread && got.digest !== undefined ? { lines: got.finish?.lines ?? [], digest: got.digest } : null, acts: operator && canAct(view), viewer: !operator,
+  }));
 }
 
 // ---- what it needs, or what happens now ------------------------------------------------------------------------------------------------
@@ -269,6 +291,7 @@ export function taskAsk(view) {
     const items = needsItemsOf(needsOf(s, { now: view.now, held: true }), view, projectsByJob(s));
     const need = needOf(card, at, items);
     if (need.said !== undefined) return wfCard(TASK_PAGE_WORDS.needs, null, line(need.said));
+    if (need.item.kind === "task-end") return endCard(view, card, record, need.item);
     // Issue #1495: an always-on automation's item names the automation that asked as its reference (`onItsTask`): the task is this page.
     const drawn = (it, i) => needItemHtml(onItsTask({ ...it, project: card.project, slot: projectSlot(card.project, s), ref: it.linkedRef ? it.ref : shortRef(item), refTitle: it.linkedRef ? it.refTitle : wholeRef(item), refHref: null, at: it.at ?? card.since, title: operator && i === 0 ? titleOf(view, item) : null }), { size: "full", now: view.now, viewer: !operator, solid: i === 0 });
     // Issue #1495: a task whose open requests are always-on automations' questions draws every one of them, as the board's open
@@ -326,6 +349,9 @@ function foundRow(f, view) {
   return html`<li>${f.line.replace(/[.\s]+$/u, "")}: ${where}.</li>`;
 }
 
+/** What reviews found that became issues, or tried to, or null for nothing. */
+const foundBeside = (found, view) => (found.length === 0 ? null : html`<div class="wq-why wq-why--wide"><h3>${found.some((f) => f.state !== "made") ? TASK_PAGE_WORDS.doneFoundLeft : found.length === 1 ? TASK_PAGE_WORDS.doneFound : TASK_PAGE_WORDS.doneFoundMany}</h3><ul>${found.map((f) => foundRow(f, view))}</ul></div>`);
+
 /** What the last review made of the list, `judged` holding `open` as a number: "2 of 3 were true at its last review, 12m ago." */
 const doneJudged = (judged, count, view) => html`${judged.open === 0 ? (count === 1 ? "It was true" : `All ${count} were true`) : `${count - judged.open} of ${count} ${count - judged.open === 1 ? "was" : "were"} true`} at its last review, ${clockHtml(judged.at, view.now)}.`;
 
@@ -349,8 +375,11 @@ export function taskDone(view) {
   const reads = operatorOf(view) && got.digest !== undefined;
   if (got.count === 0) {
     const { card: at, record } = taskOf(view);
-    if (!reads || !canAct(view) || at === null || at.lane === "done" || (at.type ?? record?.type) === "pull_request") return html``;
-    return card(null, html`<p class="wf-say">${TASK_PAGE_WORDS.doneNone}</p>${doneForm(got, view, TASK_PAGE_WORDS.doneWrite)}`);
+    const found = reads ? got.finish?.found ?? [] : [];
+    const none = !reads || !canAct(view) || at === null || at.lane === "done" || at.followUp?.end || (at.type ?? record?.type) === "pull_request";
+    if (none && found.length === 0) return html``;
+    // Issue #1568: what a review left on a change that merges as it is became issues, also where nobody wrote a line.
+    return card(null, html`${foundBeside(found, view)}${none ? null : html`<p class="wf-say">${TASK_PAGE_WORDS.doneNone}</p>${doneForm(got, view, TASK_PAGE_WORDS.doneWrite)}`}`);
   }
   const { judged = null } = got;
   const sub = plural(got.count, "line");
@@ -359,7 +388,7 @@ export function taskDone(view) {
   const open = new Set(got.finish.judged?.open ?? []);
   const rows = lines.map((line, i) => html`<li>${judged !== null && !open.has(i + 1) ? html`<span role="img" aria-label="true">${ui.icon("done", { size: "sm" })}</span>` : ui.icon("running", { size: "sm" })}<span>${line}${open.has(i + 1) ? html`<small>${TASK_PAGE_WORDS.doneNotYet}</small>` : null}</span></li>`);
   const who = by === "pi" ? TASK_PAGE_WORDS.donePi : by === "issue" ? TASK_PAGE_WORDS.doneIssue : html`A person set them, ${clockHtml(at, view.now)}.`;
-  const beside = found.length === 0 ? null : html`<div class="wq-why wq-why--wide"><h3>${found.some((f) => f.state !== "made") ? TASK_PAGE_WORDS.doneFoundLeft : found.length === 1 ? TASK_PAGE_WORDS.doneFound : TASK_PAGE_WORDS.doneFoundMany}</h3><ul>${found.map((f) => foundRow(f, view))}</ul></div>`;
+  const beside = foundBeside(found, view);
   return card(sub, html`${judged === null ? null : html`<p class="wf-say">${doneJudged(judged, lines.length, view)}</p>`}<ul class="wq-done">${rows}</ul>${beside}<p class="wf-sys__l">${who}</p>${canAct(view) ? doneForm(got, view, TASK_PAGE_WORDS.doneChange) : null}`);
 }
 

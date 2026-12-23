@@ -176,7 +176,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "dispatcher-set": rule("person", "A learning automation pays for a decision or a step of each event; only a person adds or changes one, on New automation."),
   // Issue #1309: follow-ups are paid jobs nobody asks for one by one, so whether they start is a person's to say.
   "trigger-follow-up": rule("person", "Follow-ups start paid runs by themselves; only a person sets them, on the automation's page."),
-  "follow-up-again": rule("person", "One more follow-up past a task's tries is a paid run only a person asks for, on the task or in Needs you."),
+  "task-end": rule("person", "How a task ends is a person's to say, once: one last paid round, issues of what is left, or a close of its pull request and its issue."),
   "follow-up-stop": rule("person", "Whether pi goes on with a task by itself is a person's to say."),
   "follow-up-resume": rule("person", "Following a task again may start paid runs by itself; only a person says so."),
   // Issue #1568: what a person settled binds the agents of a task, so only a person lets one ask again.

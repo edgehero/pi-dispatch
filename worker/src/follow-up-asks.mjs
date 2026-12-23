@@ -4,13 +4,15 @@
  * with every check read again (follow-up-start.mjs), so asking can never start what a look would refuse. The caller
  * previews, confirms and audits, and only a person's action may call these: no tool and no job does.
  *
- *   again({ item, pullRequest, head })   Try once more: one more paid follow-up past the tries, or past a failure sent
- *                                        before, at the head the person was shown. Dropped when the head moves, when a
- *                                        look finds it cannot go, or after an hour.
- *   stop({ item })                       Stop following: nothing is sent for this item again until `resume`.
- *   resume({ item })                     Takes a Stop following back. The tries and the failures already sent stay counted. Its
- *                                        answer says what came of the look it asks for, `look`: `ok`, `capped` where the bounds
- *                                        leave no room for one, or null where Valkey did not say.
+ *   end({ item, choice, pullRequest, head })
+ *                       How the task ends (issue #1568, `TASK_ENDS`), at the head the person was shown. For a round it asks one more
+ *                       paid follow-up past the rounds, or past a failure sent before: dropped when the head moves, when a look finds
+ *                       it cannot go, or after an hour, and the question then stands again. For the others a look does what is
+ *                       left to do on the forge (task-end.mjs), and nothing goes back any more from now on.
+ *   stop({ item })      Stop following: nothing is sent for this item again until `resume`.
+ *   resume({ item })    Takes a Stop following back. The rounds and the failures already sent stay counted. Its answer says what came
+ *                       of the look it asks for, `look`: `ok`, `capped` where the bounds leave no room for one, or null where Valkey
+ *                       did not say.
  *
  * And how the last follow-up sent stands on the queues (`lastFollowUpNow`), for the preview of a `resume`.
  *
@@ -18,7 +20,7 @@
  * `unsure` where it did not answer the write itself, which may stand, or where what was asked for stands and no look may come. A module of its own, light enough for the console's
  * bundle: the part that acts carries the forge reads and the queue.
  */
-import { followUpsOf, lastFollowUpEnded, mayTryAgain, stateFollowedAgain } from "./follow-up.mjs";
+import { TASK_ENDED, TASK_ENDS, TASK_END_ROUNDS, followUpsOf, lastFollowUpEnded, mayEndTask, roundToCome, stateFollowedAgain } from "./follow-up.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { RECOVERY_CAP, recoveryJobId } from "./recovery-queue.mjs";
@@ -45,13 +47,13 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 		 * before the look was sure, one that no look came for (an item past the bounds) was answered no and stayed, and the look of
 		 * a later run sent it. A look that comes to an item with no ask on it costs a read and starts nothing.
 		 */
-		async again({ item, pullRequest, head }) {
+		async end({ item, choice, pullRequest, head }) {
 			const judge = (current) => {
-				const may = mayTryAgain(current);
+				const may = mayEndTask(current, choice);
 				if (!may.ok) return may.why;
 				return current.pr.number !== pullRequest || current.pr.head !== head ? "moved" : null;
 			};
-			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item)) return { ok: false, why: "item-invalid" };
+			if (typeof item !== "string" || !WORK_FORGE_ITEM_RE.test(item) || !TASK_ENDS.includes(choice)) return { ok: false, why: "item-invalid" };
 			const seen = await store.read(item);
 			if (seen.error !== undefined) return { ok: false, why: "unreachable" };
 			const refused = seen.newer ? "newer" : seen.record === null ? "gone" : judge(seen.record);
@@ -61,7 +63,10 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 			if (!coming(followed)) return { ok: false, why: followed === "capped" ? "capped" : "unreachable" };
 			const got = await ask(item, (f, current) => {
 				const why = judge(current);
-				return why !== null ? { why } : { next: { ...f, again: { pr: pullRequest, head, at: now() } } };
+				if (why !== null) return { why };
+				const at = now();
+				const end = { choice, at, pr: pullRequest, head };
+				return { next: TASK_END_ROUNDS.includes(choice) ? { ...f, end, again: { pr: pullRequest, head, at } } : { ...f, end, again: null, state: { ...f.state, word: "stopped", why: TASK_ENDED, at } } };
 			});
 			if (!got.ok) return got;
 			// That look may have been taken in between, and it may have let the item go: so the look that comes is the one asked for here.
@@ -69,7 +74,7 @@ export function makeFollowUpAsks({ store, now = Date.now }) {
 			return coming(await store.schedule(item, kind, now(), got.project)) ? { ok: true } : { ok: false, why: "unsure" };
 		},
 		stop: async ({ item }) => {
-			const got = await ask(item, (f) => (f.off !== null ? { why: "already" } : { next: { ...f, off: { at: now() }, again: null, state: f.state === null ? null : { ...f.state, word: "stopped", why: "person" } } }));
+			const got = await ask(item, (f) => (f.off !== null ? { why: "already" } : { next: { ...f, off: { at: now() }, again: null, ...(roundToCome(f.end) && { end: null }), state: f.state === null ? null : { ...f.state, word: "stopped", why: "person" } } }));
 			return got.ok ? { ok: true } : got;
 		},
 		resume: async ({ item }) => {

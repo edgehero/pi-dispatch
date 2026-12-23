@@ -11,7 +11,7 @@
  * copy of the trigger (`agentReadProjection`, `dispatch_triggers`), whole; its page draws no card of them.
  */
 import { FOLLOW_UP_ACTS, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
-import { FOLLOW_UP_NONE_WORDS, followUpAtMostText, followUpCameText, followUpCausesText, followUpEachText, followUpItemText, followUpLastText, followUpMostText, followUpNoneFitsText, followUpStopsList } from "../../follow-up-words.mjs";
+import { FOLLOW_UP_NONE_WORDS, followUpCameText, followUpCausesText, followUpEachText, followUpItemText, followUpLastText, followUpMostText, followUpNoneFitsText, followUpStopsList, followUpTriesText } from "../../follow-up-words.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
 import { FORGE_LABELS } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -25,7 +25,7 @@ export const FOLLOW_WORDS = Object.freeze({
   title: "Follow-ups",
   titleEdit: "Change follow-ups",
   what: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session.",
-  whatEdit: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then hands it to you.",
+  whatEdit: "When a pull request it opened goes red or stops merging, pi goes back to it in the same session, then asks you once how the task ends.",
   on: ", as in every project that has not opted out.",
   shadow: ": what it would send is recorded, and nothing is sent.",
   off: ": a pull request that goes red waits for a person.",
@@ -34,6 +34,8 @@ export const FOLLOW_WORDS = Object.freeze({
   stops: "When it stops and comes to you",
   stopsViewer: "When it stops and goes to a person",
   session: "kept, which follow-ups need",
+  rounds: "Rounds a task",
+  roundsDo: `1 to ${FOLLOW_UP_TRIES_MAX}. Checks, conflicts and a review's findings share them; then you say how the task ends.`,
   change: "Change",
   toShadow: "Put in shadow",
   turnOff: "Turn off",
@@ -88,7 +90,7 @@ function sayHtml(s, t) {
  * What Follow-ups means, behind the ? of its head. The card's ? also says which presses apply at once; here that is said under the
  * presses, where they are drawn, so a viewer's ? names none.
  */
-export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a run that starts by itself, in the same session and on the model its task drew, within the tries and the limits below. A start lost to a crash may be paid for again.", docs: "docs/follow-ups.md#what-it-does" });
+export const FOLLOW_HELP = Object.freeze({ what: "Follow-ups", body: "Each is a run that starts by itself, in the same session and on the model its task drew, within the rounds and the limits below. A start lost to a crash may be paid for again.", docs: "docs/follow-ups.md#what-it-does" });
 
 /** The card's frame: its head with the ? and its body. */
 const wfCard = (title, body) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${ui.tip(FOLLOW_HELP)}</div>${body}</div>`;
@@ -126,7 +128,7 @@ export function triggerFollowUps(v) {
   const warning = (s.mode === "on" ? followUpNoneFitsText(s) : null) ?? (unbound ? FOLLOW_WORDS.noLimit : null);
   return wfCard(FOLLOW_WORDS.title, html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
       ["For", followUpCausesText(s.on)],
-      ["At most", followUpAtMostText(s)],
+      ["At most", followUpTriesText(s.maxTries)],
       ["Each may cost", followUpEachText(s.each)],
       ["One task in all", followUpItemText(s.itemMicros)],
       ["Last 30 days", followUpLastText(totals)],
@@ -155,7 +157,7 @@ export function triggerFollowUpForm(v) {
   return html`<div class="wf-set"><p class="wf-say"><span>${FOLLOW_WORDS.whatEdit}</span></p>${ui.actForm({
       action: "trigger-follow-up", hidden: hiddenOf(v, [["form", true, "json"]]), label: "Preview the change", kind: ["sm"],
       fields: html`<div class="wf-set"><div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups">${choice("on", "On")}${choice("shadow", "Shadow")}${choice("off", "Off")}</div>${cause("checks", "Failed checks")}${cause("conflict", "Merge conflicts")}</div>${props([
-        ["Tries a pull request", html`<input class="wf-box wf-box--sm" type="number" name="maxTries" data-type="int" min="1" max="${FOLLOW_UP_TRIES_MAX}" aria-label="Tries a pull request" value="${s.maxTries}">`],
+        [FOLLOW_WORDS.rounds, html`<input class="wf-box wf-box--sm" type="number" name="maxTries" data-type="int" min="1" max="${FOLLOW_UP_TRIES_MAX}" aria-label="${FOLLOW_WORDS.rounds}" value="${s.maxTries}"><small class="ae-why">${FOLLOW_WORDS.roundsDo}</small>`],
         ["Each may cost", amount("maxCostUsd", "What each may cost", s.said.maxCostUsd, eachHeld)],
         ["One task in all", amount("maxItemUsd", "What one task may cost in all", s.said.maxItemUsd, followUpItemText(null))],
         ["Its session", FOLLOW_WORDS.session],
@@ -169,5 +171,5 @@ export function followUpLine(v) {
   if (s === null) return null;
   if (s.none) return FOLLOW_UP_NONE_WORDS[s.none];
   const word = { on: "on", shadow: "in shadow", off: "off" }[s.mode] ?? s.mode;
-  return s.mode === "off" ? "off" : `${word}, for ${followUpCausesText(s.on)}: ${followUpAtMostText(s)}`;
+  return s.mode === "off" ? "off" : `${word}, for ${followUpCausesText(s.on)}: ${followUpTriesText(s.maxTries)}`;
 }

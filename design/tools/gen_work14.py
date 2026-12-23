@@ -10,7 +10,8 @@ from gen_work10 import *
 PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` and `p-wq-submit` stand in its request, `p-wt-ask`. "
         "**What is settled is built (#1568):** `p-wq-settled` stands on every task's page that has answers, as `p-wt-settled`. "
         "**Done means is built (#1568):** `p-wq-done` stands on every task's page that has a finish line, as `p-wt-done`. "
-        "**Planned (#1567, #1568):** the paused sandbox, answers for the project's other tasks and how a task ends. "
+        "**How a task ends is built (#1568):** `p-wq-end` stands on its task's page, in place of the request, as `p-wt-ask`. "
+        "**Planned (#1567, #1568):** the paused sandbox and answers for the project's other tasks. "
         "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
         "and no long pause with a lock.")
 
@@ -85,14 +86,16 @@ def questions_page():
         f'<ul class="wq-check">{held}</ul>', id_="p-wq-settled", sub="4 answers")
     again = wcard("A settled question that comes back", head131.replace("3 questions", "Decision") + '<h3 class="wq-q">What does the export limit count?</h3>' +
         '<dl class="ny__f"><div><dt>What changed</dt><dd>sam wrote on the issue that their team shares its keys, which nobody knew when it was answered. <span class="ny__who">· the agent</span></dd></div></dl>', id_="p-wq-again", sub="only with what changed since")
-    end = wcard("How should this task end?", top("fix", "web", "web#521", "Decision", '<span class="wf-tag wq-tag">Nothing new in round 2 of 3</span>', "3m ago") +
-        '<b class="ny__t">Empty state when an export is empty</b>' +
-        """<ol class="wq-rounds"><li><time>Round 1</time><span><b>3 findings.</b> No test, a wrong text with a filter, and a button that stays on.</span></li>
-<li class="wq-rounds__now"><time>Round 2</time><span><b>The same 3 findings.</b> pi stopped by itself.</span></li></ol>""" +
-        f"""<div class="wq-pair">{choices("wq-end", [("One last round", "These 3 findings only", True), ("Make it smaller", "Merge the part that is ready", False), ("Merge it now", "The findings become issues", False), ("Type your own", "Set the finish line yourself", False)], 0)}{why(
-            "One last round", "The three findings are small and clear. After this round nothing else can hold the change back.",
-            [("pi does next", "Fixes the three, with a test for each. One review checks only those"), ("If more turns up", "It becomes an issue of its own. This change still merges, by you")])}</div>
-<div class="ny__acts">{btn("Send answer", "answer", "comment")}{btn("Close this task", "")}<span class="ny__after">Whatever you pick, this task does not ask again.</span></div>""", id_="p-wq-end", sub="after three rounds, or a round with nothing new")
+    ends = choices("wq-end", [("One last round", "These 3 findings only", False), ("Make it smaller", "Keep the part that is ready", True), ("Merge it now", "The findings become issues", False), ("Type your own", "Set the finish line yourself", False)], 1).replace("<em>pi suggests</em>", "<em>suggested</em>")
+    end = wcard("How should this task end?", '<p class="ny__lead">Stopped: the reviewer found the same 3 things again on PR #529.</p>' +
+        """<ol class="wq-rounds"><li><time>Round 1</time><span><b>3 findings</b> went back to pi. $0.42</span></li>
+<li class="wq-rounds__now"><time>Now</time><span><b>The same 3 findings.</b> pi stopped by itself.</span></li></ol>""" +
+        note("It cost $1.02 of its $6.00 limit, over 1 follow-up.") + fold("What it found, twice", findings(FINDINGS_NO), sub="3 findings") +
+        f"""<div class="wq"><div class="wq-pair">{ends}{why(
+            "Make it smaller", "pi takes out what the rest hangs on, so that what stays can merge.",
+            [("pi does next", "Shows what stays and what goes before it changes anything, and then takes it out."), ("What is left", "pi writes down what each part that goes would need later.")])}</div>
+<div class="ny__acts">{btn("Send answer", "answer", "comment")}{btn("Close this task", "")}<span class="ny__after">Whatever you pick, this task does not ask again. Close this task closes its pull request and its issue without merging. The branch stays.</span></div></div>""",
+        id_="p-wq-end", sub='<span class="wf-tag wq-tag">Nothing new in round 1</span>')
     line = lambda tag, tone, title, text, act="": f'<li><span class="wq-pill tone-{tone}">{tag}</span><span><b>{title}</b><small>{text}</small></span>{act}</li>'
     keep = btn("Keep a day longer", "")
     pause = wcard("The line under a question", '<ul class="wq-lines">' + "".join([
@@ -119,6 +122,8 @@ def questions_page():
         state_tile(None, "Done means, nobody wrote it yet", "The next run that completes does, unless a person does here. The issue's own list, under Done when, goes before pi's.", ""),
         state_tile(None, "Done means, as a viewer", "3 lines. 2 of 3 were true at its last review. An operator reads them.", ""),
         state_tile("fix", "Its issue was not opened", "The forge did not take it, or gave no answer. The line stays under Done means and says so, and nobody asks twice.", ""),
+        state_tile("decide", "At its limit", "One more round could pass the $6.00 this task may cost. Raise that under Follow-ups on its automation, and it goes on from there. Merge it now and Close this task stay.", ""),
+        state_tile(None, "Its last round is asked for", "The next look at its pull request sends it. If something else is pushed first, or an hour passes, it asks again how it ends.", btn("Stop following", "ghost")),
         state_tile("ready", "Answered on the forge", "A comment answers the set too. The fixed comment on the issue says how.", ""),
         state_tile("ask", "A restart while paused", "The worker looks for its paused sandboxes first. One it cannot find is closed, and your answer starts a new run.", ""),
         state_tile("ask", "From an older image", "One question at a time, as today.", ""),
@@ -136,11 +141,6 @@ CSS14 = """
 .wq-hold { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wq-hold b { color: var(--ink); }
 .wq-hold .ic { margin-top: 2px; color: var(--parked-ink); }
-.wq-tag { background: var(--attention-tint); color: var(--attention-ink); }
-.wq-rounds { margin: 10px 0 16px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
-.wq-rounds li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 20px; }
-.wq-rounds time { color: var(--ink-muted); font-weight: 600; }
-.wq-rounds__now { border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--attention-tint); }
 .wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
 .wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 320px; gap: 2px; min-width: 0; }
 .wq-lines b { font-size: 15px; line-height: 22px; }
@@ -156,9 +156,9 @@ README14 = {
                         "- **Submit** lists the answers with a Change beside each, says that they stay settled, and offers them for the project's other tasks (planned, #1568). One Send, one preview, one audit row. Beside the board and in Needs you the set is one item that leads here.\n"
                         "- **What is settled** (#1568): every answer on the task with when it was given, the newest first, on its page in every lane. Later runs and reviews get them. pi's next question on one of them is refused before anybody sees it, unless it says what changed, and that line then stands first in the request. Let pi ask again takes one off: one preview, free. An approve or a decline on a pull request settles nothing, since the next push may bring something new.\n"
                         "- **The line under a question** (#1567) says what the sandbox does: paused, gave its turn, holds a lock, asleep, time is over, working. Keep a day longer extends it, and Free it now closes one that holds a lock.\n"
-                        "- **How should this task end?** (#1568): asked once, after three rounds or a round that found nothing new. One last round, make it smaller, merge it now, or a finish line in the person's words. Close this task stands beside Send.\n"
+                        "- **How should this task end?** (#1568): asked once, by pi-dispatch and not by pi, where the task's rounds are used (1 to 5, 3 unless its automation says so), a round found nothing new, or the next would pass what the task may cost. It shows each round, what it went back for and what it cost, and what is left. Then the ways out: one last round for what is left alone; a smaller change; merge it now, where what the review left becomes issues, but no security finding; a finish line in the person's words, for one last round by it; and Close this task beside Send. One is suggested by a plain rule: a smaller change where the last round found the same again, else one last round. A round is not offered at the task's limit, nor a merge on a conflict, and each says why. A merge with failed checks or a finding about security or safety says that pi-dispatch advises against it. Nothing merges by itself for it. After the answer the task does not ask again: it merges, or it closes. A viewer reads the rounds and how many things are left.\n"
                         "- **Done means** (#1568): the finish line, up to 20 lines, on the task's page in every lane. The issue's own list under Done when is it, and else pi writes up to 8 lines in its first run, once. A person's lines go before both, and no run changes them. A review judges the change by these lines alone and says which one is not true. What it finds beside them becomes an issue of its own, once each, and holds the change back only where it breaks something that works, or affects security or safety. Change these lines sets them: one preview, free, with Undo.\n"
-                        "- **Every state**: one question, part answered, a question back, a settled thing asked again, what is settled as a viewer, Done means before anybody wrote it, as a viewer and with an issue that was not opened, answered on the forge, a restart while paused, an older image, as a viewer.",
+                        "- **Every state**: one question, part answered, a question back, a settled thing asked again, what is settled as a viewer, Done means before anybody wrote it, as a viewer and with an issue that was not opened, how it ends at the task's limit and once its last round is asked for, answered on the forge, a restart while paused, an older image, as a viewer.",
                         ["p-wq-set", "p-wq-own", "p-wq-submit", "p-wq-settled", "p-wq-again", "p-wq-end", "p-wq-pause", "p-wq-done", "p-wq-states"],
                         "The set with each question's fields and each choice's note, why, effect and undo (#1566). The sandbox's step, its time left and the lock it holds (#1567). The task's finish line, its settled answers and its rounds: checks, conflicts and review findings counted together (#1568).",
                         "A run that asked one question at a time came back for each answer, and each answer started a run that had read nothing. One set, one paused sandbox and one finish line take out all three reasons. The pause is short with a lock on something shared, since a job that waits for a person must not keep the next one waiting; a lock that only takes turns is given back at once.", PQST),

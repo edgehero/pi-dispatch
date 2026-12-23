@@ -270,10 +270,16 @@ export function applyLookFacts(current, facts, at) {
 	return next;
 }
 
+/** Whether a person ended the task without another round and the forge has not done or refused it yet (task-end.mjs), or closed it and no look saw that. */
+const endToDo = (record) => {
+	const end = record.followUps?.end ?? null;
+	return end !== null && ["merge", "close"].includes(end.choice) && end.refused === undefined && (end.done === undefined || end.choice === "close");
+};
+
 /**
  * When to look at `record` next, or null to stop: every 5 minutes while any of its checks runs, a measured forge is
  * still working out whether it merges (not for a draft on Forgejo, which never says), the merge gate waits on it, or a
- * follow-up does (held, or a person's Try once more); every 30 minutes otherwise; an hour after an
+ * follow-up does (held, or one a person asked for), or how a person ended the task is still to be done; every 30 minutes otherwise; an hour after an
  * unreadable answer; and never again 7 days after the item last moved. An item moves when a run on it ends, when its
  * pull request is found or its head changes, and when its pull request ends; an open pull request nobody touches for 7
  * days is not looked at forever, and a new run follows it again.
@@ -288,7 +294,7 @@ export function nextLookOf(record, at) {
 	if (pr !== null && pr.state === "open") {
 		// A check still running is about to change, even beside one that already failed (the state is then `failed`). A
 		// forge whose mergeability is not measured answers `unknown` for good, which is not a forge still working it out.
-		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false && !(pr.draft === true && String(record.item).startsWith("forgejo:"))) || record.gate?.outcome === "waiting" || record.followUps?.state?.word === "held" || (record.followUps?.again ?? null) !== null;
+		const busy = record.checks?.state === "pending" || (record.checks?.pending ?? 0) > 0 || (record.mergeable === "unknown" && record.measured !== false && !(pr.draft === true && String(record.item).startsWith("forgejo:"))) || record.gate?.outcome === "waiting" || record.followUps?.state?.word === "held" || (record.followUps?.again ?? null) !== null || endToDo(record);
 		return at + (busy ? WORK_LOOK_BUSY_MS : WORK_LOOK_IDLE_MS);
 	}
 	return at + WORK_LOOK_IDLE_MS;

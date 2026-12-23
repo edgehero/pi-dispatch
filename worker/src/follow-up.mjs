@@ -2,7 +2,7 @@
  * Follow-ups (issue #1309 part 3, `REQ-FOLLOW-UPS`, `DES-FOLLOW-UPS`): when a job's own pull request goes red or stops
  * merging cleanly, the work goes back to the job that made the change, a few times at most, and then to a person. This
  * file holds the rules and nothing that acts: what a trigger says (`run.followUp`), what counts as the same failure, how
- * many tries are used, and what one look at an item decides. Reading the forge, the claim and the queue are
+ * many rounds are used, and what one look at an item decides. Reading the forge, the claim and the queue are
  * follow-up-start.mjs's.
  *
  * NOBODY ASKS FOR ONE OF THESE JOBS BY ITSELF, so every rule here is written to refuse: what cannot be read starts
@@ -27,7 +27,13 @@ export const FOLLOW_UP_CAUSES = Object.freeze(["conflict", "checks"]);
  * wherever follow-ups are on and the automation has a review, so the file's field and its version stay as they are.
  */
 export const FOLLOW_UP_JOB_CAUSES = Object.freeze([...FOLLOW_UP_CAUSES, "review"]);
-export const FOLLOW_UP_TRIES_MAX = 3;
+/**
+ * How many rounds a task gets when its trigger says nothing, and the most one may say (issue #1568): each a follow-up sent for it,
+ * whatever it was for. `run.followUp.maxTries` is the field, from before it was called a round; a file that says 4 or 5 needs a
+ * loader that knows them (`TRIGGER_RUN_VALUE_VERSIONS`).
+ */
+export const FOLLOW_UP_TRIES = 3;
+export const FOLLOW_UP_TRIES_MAX = 5;
 /**
  * The trigger type whose runs get follow-ups. #1309 names issue triggers too, whose runs push to `pi/issue-<n>` as a
  * label's do, but an issue trigger fires when an issue closes and a closed issue gets no follow-up, so one there could
@@ -37,14 +43,33 @@ export const FOLLOW_UP_RUN_TYPES = Object.freeze(["label"]);
 /** The four reasons following stops and a person takes over. `person` beside them is Stop following, a person's own act. */
 export const FOLLOW_UP_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat", "follow-up-item-spend", "follow-up-head-taken"]);
 /**
+ * HOW A TASK ENDS (issue #1568, REQ-TASK-ROUNDS). At three of those stops a person is asked once, by pi-dispatch and not by pi, how the
+ * task should end: its rounds are used, a round found nothing new, or the next would pass what it may cost. Where someone else pushed,
+ * a person has the work already and nobody is asked. What they choose:
+ *
+ *   last      one last round, for what is left and for nothing else
+ *   smaller   one last round that takes what is left out of the change, so that the rest is ready
+ *   own       one last round, by a finish line in the person's words (finish-line.mjs)
+ *   merge     no round: what is left becomes issues, and a person merges
+ *   close     no round: its pull request and its issue are closed
+ *
+ * After it nothing goes back by itself and nobody is asked again: it merges, or it closes. A round that was asked for and never ran
+ * (the branch moved, an hour passed, its pickup found nothing left) ended nothing, so the question stands again.
+ */
+export const TASK_END_STOPS = Object.freeze(["follow-up-cap", "follow-up-repeat", "follow-up-item-spend"]);
+export const TASK_END_ROUNDS = Object.freeze(["last", "smaller", "own"]);
+export const TASK_ENDS = Object.freeze([...TASK_END_ROUNDS, "merge", "close"]);
+/** Why nothing goes back any more, beside the four stops and `person`: a person said how the task ends. */
+export const TASK_ENDED = "ended";
+/**
  * What each stop says, for an automation's page, a task that stopped and docs/follow-ups.md alike, one list: `lead` what happened
- * (after how many tries where it is the tries), `rest` the end of the sentence, and `came` how a task that stopped this way came to
+ * (after how many rounds where it is the rounds), `rest` the end of the sentence, and `came` how a task that stopped this way came to
  * a person. `conflict` is the same of a stop over a conflict, where the words of failed checks would be untrue.
  */
 export const FOLLOW_UP_STOP_WORDS = Object.freeze({
-	"follow-up-cap": Object.freeze({ lead: (tries) => `After ${tries} ${tries === 1 ? "try" : "tries"}`, rest: " on one pull request, checks and conflicts together.", came: "after its last try" }),
+	"follow-up-cap": Object.freeze({ lead: (tries) => `After ${tries} ${tries === 1 ? "round" : "rounds"}`, rest: " of one task: checks, conflicts and a review's findings together.", came: "after its last round" }),
 	"follow-up-repeat": Object.freeze({ lead: () => "The same checks fail again.", rest: " The same failures are never sent twice.", came: "after the same checks failed again", conflict: Object.freeze({ lead: () => "The same conflict again.", rest: " It still does not merge into the same commit, and one conflict is never sent twice." }), review: Object.freeze({ lead: () => "The same findings again.", rest: " The reviewer found the same things at the next head, and the same findings are never sent twice." }) }),
-	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next try would pass what one task may cost.", came: "at the task's limit" }),
+	"follow-up-item-spend": Object.freeze({ lead: () => "The task's limit.", rest: " The next round would pass what one task may cost.", came: "at the task's limit" }),
 	"follow-up-head-taken": Object.freeze({ lead: () => "Someone else pushed", rest: " to its branch: a person took over.", came: "after someone else pushed" }),
 });
 /** What a follow-up waits for (`held`), and what one cannot be sent for (`unable`): the words docs/follow-ups.md explains. */
@@ -113,7 +138,7 @@ export function validateFollowUp(run, onType) {
 	if (!FOLLOW_UP_MODES.includes(mode)) throw new Error(`run.followUp.mode must be ${FOLLOW_UP_MODES.join(", ")}`);
 	const on = raw.on ?? FOLLOW_UP_CAUSES;
 	if (!Array.isArray(on) || on.length === 0 || on.some((c) => !FOLLOW_UP_CAUSES.includes(c)) || new Set(on).size !== on.length) throw new Error("run.followUp.on must list checks, conflict or both, each once");
-	const maxTries = raw.maxTries ?? FOLLOW_UP_TRIES_MAX;
+	const maxTries = raw.maxTries ?? FOLLOW_UP_TRIES;
 	if (!Number.isSafeInteger(maxTries) || maxTries < 1 || maxTries > FOLLOW_UP_TRIES_MAX) throw new Error(`run.followUp.maxTries must be an integer from 1 to ${FOLLOW_UP_TRIES_MAX}`);
 	const lifted = noLimitRefusal(raw.maxCostUsd, "run.followUp.maxCostUsd", "a follow-up starts with nobody asking, so it keeps a dollar cap");
 	if (lifted !== null) throw new Error(lifted);
@@ -144,7 +169,7 @@ const mayFollowUp = (onType, run) => FOLLOW_UP_RUN_TYPES.includes(onType) && run
 export function followUpPolicyOf(entry, { optedOut = false, acts = FOLLOW_UP_ACTS, deploymentCapMicros = null } = {}) {
 	const run = entry?.run;
 	if (!mayFollowUp(entry?.on?.type, run)) return null;
-	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES_MAX };
+	const said = run.followUp ?? { mode: "on", on: FOLLOW_UP_CAUSES, maxTries: FOLLOW_UP_TRIES };
 	// "none" is the trigger's own cap lifted, never a follow-up's (issue #1456): with no number of its own it names none.
 	const cap = said.maxCostUsd ?? (isNoLimit(run.maxCostUsd) ? undefined : run.maxCostUsd);
 	// Issue #1310: whether a review's rejection goes back too: the automation's review, its grant's or its own, and what one review
@@ -187,11 +212,11 @@ export const unnamedSignature = (head) => sha256(["checks", "head", head]);
 export function followUpsOf(record) {
 	const f = record?.followUps !== null && typeof record?.followUps === "object" ? record.followUps : {};
 	const list = (v) => (Array.isArray(v) ? v : []);
-	return { made: f.made ?? null, pushed: f.pushed ?? null, sent: list(f.sent), shadow: list(f.shadow), commented: list(f.commented), stopped: f.stopped ?? null, again: f.again ?? null, off: f.off ?? null, state: f.state ?? null };
+	return { made: f.made ?? null, pushed: f.pushed ?? null, sent: list(f.sent), shadow: list(f.shadow), commented: list(f.commented), stopped: f.stopped ?? null, again: f.again ?? null, end: f.end ?? null, off: f.off ?? null, state: f.state ?? null };
 }
 
 /**
- * When a run a person (or the roadmap's say-so) asked for last ended on the item: what a stop and the tries look back to.
+ * When a run a person (or the roadmap's say-so) asked for last ended on the item: what a stop and the rounds look back to.
  * One that a limit or a gate refused did no work, so it hands nothing back, and neither does an approval's deadline (`expiry`), which
  * is nobody's word.
  */
@@ -201,34 +226,53 @@ function lastAskedAt(record, { reviews }) {
 }
 
 /**
- * Whether a follow-up sent counts as a try and as its failure's one job. One whose pickup found nothing left to do ended
+ * When someone last started the task anew and that run ended: its label put on, or the roadmap's start. Not an answer, a comment or a
+ * review: those go on with the work there is, so they give it no new rounds (issue #1568).
+ */
+const STARTED = new Set(["start", "drive"]);
+const lastStartedAt = (record) => Math.max(0, ...(record.runs ?? []).filter((r) => STARTED.has(r.cause) && r.outcome !== "policy").map((r) => r.endedAt ?? 0));
+
+/**
+ * Whether a follow-up sent counts as a round and as its failure's one job. One whose pickup found nothing left to do ended
  * without a run (`unrun`): it cost nothing, so it uses neither. A container of it that started did, whatever came after.
  */
 const counts = (sent) => sent.unrun !== true || sent.passed === true;
 
 /**
- * How many of the pull request's tries are used: every follow-up sent for it, both causes together, and every run a
- * review trigger made on it. `except` leaves out the entry being judged again.
+ * How many of the task's rounds are used: every follow-up sent for it, whatever it was for, and every run a review trigger made
+ * on its pull request. `except` leaves out the entry being judged again.
  *
- * A REPLACED PULL REQUEST GIVES NO NEW TRIES. The job owns its branch, so it could close its pull request and open another
- * from the same branch each time, and "three per pull request" would never end. So a follow-up sent for an earlier pull
- * request counts too, until a run someone asked for ended after it.
+ * ONE COUNT FOR THE TASK (issue #1568). A person's answer or comment gives no new rounds, and neither does a replaced pull request: the
+ * job owns its branch, so it could close its pull request and open another from the same branch each time, and three would never
+ * end. Rounds sent for an earlier pull request count until someone started the task anew.
  */
-export function followUpTries(record, { except = null, shadow = false } = {}) {
+export const taskRounds = (record, { except = null, shadow = false } = {}) => {
 	const f = followUpsOf(record);
-	const number = record.pr?.number;
-	const asked = lastAskedAt(record, { reviews: false });
-	const entries = shadow ? [...f.sent, ...f.shadow] : f.sent;
-	const sent = entries.filter((s) => counts(s) && (except === null || s.jobId !== except) && (s.pr === number || s.at >= asked)).length;
-	const reviews = (record.runs ?? []).filter((r) => Number.isSafeInteger(r.reviewOf) && r.reviewOf === number && r.outcome !== "policy").length;
-	return sent + reviews;
+	const started = lastStartedAt(record);
+	return (shadow ? [...f.sent, ...f.shadow] : f.sent).filter((s) => counts(s) && (except === null || s.jobId !== except) && (s.pr === record.pr?.number || s.at >= started));
+};
+export function followUpTries(record, over = {}) {
+	const reviews = (record.runs ?? []).filter((r) => Number.isSafeInteger(r.reviewOf) && r.reviewOf === record.pr?.number && r.outcome !== "policy").length;
+	return taskRounds(record, over).length + reviews;
 }
+
+/**
+ * How a person said the task ends, while it holds: until someone started the task anew on another pull request. Null for none.
+ * `{ choice, at, pr, head }`, with `jobId` once its round is queued, `done` once what it asked of the forge stands (task-end.mjs), and
+ * `refused` where the forge said no, its status or 0.
+ */
+export function taskEndOf(record) {
+	const { end } = followUpsOf(record);
+	return end !== null && TASK_ENDS.includes(end.choice) && (end.pr === record.pr?.number || lastStartedAt(record) <= end.at) ? end : null;
+}
+/** Whether that end's own round is still to come: asked for, and no job of it queued. */
+export const roundToCome = (end) => end !== null && TASK_END_ROUNDS.includes(end.choice) && typeof end.jobId !== "string";
 
 /**
  * What is wrong with the pull request at its head, as far as `causes` goes: `{ cause, sig }`, `{ cause, pending: true }`
  * while a check beside a failed one still runs, `{ cause, tooMany: true }` where there are more checks than were read, so
  * nobody knows whether one failed, or null. A conflict comes first. Checks count only once the set is
- * whole: a second one failing a minute later is another signature, and would cost a second try for one broken change.
+ * whole: a second one failing a minute later is another signature, and would cost a second round for one broken change.
  */
 export function followUpProblemOf(record, causes, at) {
 	if (causes.includes("conflict") && record.mergeable === "conflict" && typeof record.baseTip === "string") return { cause: "conflict", sig: conflictSignature(record.baseTip) };
@@ -296,8 +340,8 @@ export function followUpUntold(record, causes) {
  *
  * `except` is the entry judged again (a claim whose job was not queued yet, or a job at pickup), `inFlight` whether the
  * last one sent still waits or runs, `jobCapMicros` the cap a queued job carries (null for none), judged where it is the
- * larger. A person's Try once more (`again`, for this pull request at this head) goes past the
- * tries and past a failure seen before, and past nothing else: not past another's push, and not past `maxItemUsd`.
+ * larger. The round a person asked for as they said how the task ends (`again`, for this pull request at this head) goes past the
+ * rounds and past a failure seen before, and past nothing else: not past another's push, and not past `maxItemUsd`.
  */
 export function judgeFollowUp(record, policy, { at, except = null, inFlight = false, jobCapMicros = undefined } = {}) {
 	const pr = record?.pr ?? null;
@@ -316,6 +360,9 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	// What is under way is the one that was sent, whatever its checks say by now.
 	const last = f.sent.at(-1);
 	if (inFlight && last !== undefined) return { ...say("held", "in-flight"), cause: last.cause, sig: last.sig, try: last.try };
+	// A person said how it ends and its last round, if it had one, is out: nothing goes back and nobody is asked again (issue #1568).
+	const end = shadow ? null : taskEndOf(record);
+	if (end !== null && !roundToCome(end) && (except === null || end.jobId !== except)) return stop(TASK_ENDED);
 	if (problem.tooMany) return say("unable", "too-many-checks");
 	if (pr.draft === true) return say("unable", "draft");
 	if (f.pushed === null || typeof f.pushed.head !== "string") return say("unable", "push-unread");
@@ -338,10 +385,10 @@ export function judgeFollowUp(record, policy, { at, except = null, inFlight = fa
 	if (!again && tries >= policy.maxTries) return stop("follow-up-cap");
 	// The bounds no one goes past: an item with this many sent, or whose runs no longer all fit its record, is not one to
 	// keep paying for, and forgetting an entry would let its failure be sent again. Every entry counts here, the ones that
-	// ended at pickup too: they give their try back, so this is what ends a failure that is gone by each pickup and back
+	// ended at pickup too: they give their round back, so this is what ends a failure that is gone by each pickup and back
 	// after it.
 	if (before.length >= FOLLOW_UPS_KEPT || (!again && record.spentEarlierMicros > 0)) return stop("follow-up-cap");
-	return shadow ? say("would", policy.why) : { ...say("send"), ...(again && { again: true }) };
+	return shadow ? say("would", policy.why) : { ...say("send"), ...(again && { again: true, ...(roundToCome(end) && { end: end.choice }) }) };
 }
 
 /**
@@ -365,33 +412,47 @@ export function pastItemLimit(record, policy, jobCapMicros = undefined) {
  */
 export const followUpFits = (policy) => !pastItemLimit({}, policy);
 
-/** How long a person's Try once more waits for what holds it (a question, a running job) before it is dropped. */
+/** How long a round a person asked for waits for what holds it (a question, a running job) before it is dropped. */
 export const FOLLOW_UP_AGAIN_MS = 60 * 60_000;
 const againHolds = (f, pr) => f.again !== null && f.again.pr === pr.number && f.again.head === pr.head;
 
 /**
- * Whether a person may ask for one more now, and why not: `{ ok: true }` or `{ ok: false, why }`. Only where following
- * stopped at the tries or at a repeated failure. Not after someone else pushed (the branch is theirs: a comment or the
- * label hands it back, through the gate that admits them) and not past the item's spend limit, which is a person's own
- * number in the triggers file. Nor past the most one item ever gets, where every look would refuse it.
+ * Whether a person may say how the task ends (issue #1568), or why not: `{ ok: true }` or `{ ok: false, why }`. They are asked only where its
+ * rounds ended at one of `TASK_END_STOPS`, and once. After the last round they chose, what it left is theirs to merge or to close, which
+ * nobody asks about and they may still say.
  */
-export function mayTryAgain(record) {
+export function mayEndTask(record, choice = null) {
 	const f = followUpsOf(record);
 	if (f.off !== null) return { ok: false, why: "person" };
 	if (record?.pr?.state !== "open" || record?.pr?.ours !== true) return { ok: false, why: "not-open" };
-	if (f.sent.length >= FOLLOW_UPS_KEPT) return { ok: false, why: "item-limit" };
-	if (f.again !== null) return { ok: false, why: "asked" };
-	if (f.state?.word !== "stopped" || !["follow-up-cap", "follow-up-repeat"].includes(f.state.why)) return { ok: false, why: f.state?.word === "stopped" ? f.state.why : "not-stopped" };
-	return { ok: true };
+	const end = taskEndOf(record);
+	if (roundToCome(end) || (end === null && f.again !== null)) return { ok: false, why: "asked" };
+	const left = end !== null && f.state?.word === "stopped" && (TASK_END_ROUNDS.includes(end.choice) || end.refused !== undefined);
+	if (end !== null) return !left || choice === null || TASK_END_ROUNDS.includes(choice) ? { ok: false, why: TASK_ENDED } : choice === "merge" && record.mergeable === "conflict" ? { ok: false, why: "conflict" } : { ok: true };
+	if (f.state?.word !== "stopped" || !TASK_END_STOPS.includes(f.state.why)) return { ok: false, why: f.state?.word === "stopped" ? f.state.why : "not-stopped" };
+	const may = choice === null ? true : taskEndsOffered({ why: f.state.why, full: f.sent.length >= FOLLOW_UPS_KEPT, conflict: record.mergeable === "conflict" }).offered[choice];
+	return may === true ? { ok: true } : { ok: false, why: may };
 }
 
 /**
- * What a look would decide now of one more asked for by a person: `judgeFollowUp`'s own answer over the record as the ask leaves
+ * What a look would decide now of one more round asked for by a person: `judgeFollowUp`'s own answer over the record as the ask leaves
  * it. A page asks this before anyone confirms, so it refuses what a look would drop without a word: the trigger changed, the limit
  * of the item is too near, the failure is gone. What only the forge or the queue knows, the look still asks.
  */
-export function tryAgainVerdict(record, policy, at) {
-	return judgeFollowUp({ ...record, followUps: { ...followUpsOf(record), again: { pr: record.pr?.number ?? null, head: record.pr?.head ?? null, at } } }, policy, { at });
+export function endRoundVerdict(record, policy, at, choice = "last") {
+	const [pr, head] = [record.pr?.number ?? null, record.pr?.head ?? null];
+	return judgeFollowUp({ ...record, followUps: { ...followUpsOf(record), again: { pr, head, at }, end: { choice, pr, head, at } } }, policy, { at });
+}
+
+/**
+ * Which ends a task can still have, `{ last, smaller, own, merge, close }`, each true or why not, from what a page holds: `why` its rounds
+ * stopped, `full` whether it had the most one task ever gets (`followUpNumbers`), and whether its pull request conflicts. A round only
+ * while the next one may be paid for, a merge only where the forge could merge it. And the one to suggest: another round where each
+ * found something else, a smaller change where the last one found the same again.
+ */
+export function taskEndsOffered({ why, full = false, conflict = false }) {
+	const round = why === "follow-up-item-spend" ? why : full ? "item-limit" : true;
+	return { offered: { last: round, smaller: round, own: round, merge: conflict ? "conflict" : true, close: true }, suggested: round !== true ? null : why === "follow-up-repeat" ? "smaller" : "last" };
 }
 
 /** Whether the stop an item had still holds, whatever goes wrong next: no run that someone asked for ended on it since. */
@@ -480,8 +541,19 @@ export function followAgainNow(record, policy, at, { last = null } = {}) {
  */
 export function stateFollowedAgain(record) {
 	const f = followUpsOf(record);
+	if (f.state !== null && taskEndOf(record) !== null) return { ...f.state, word: "stopped", why: TASK_ENDED };
 	if (f.state === null || !stopHolds(record)) return null;
 	return { ...f.state, word: "stopped", why: f.stopped.why, at: f.stopped.at };
+}
+
+/**
+ * How a person said the task ends, as the lane facts carry it: `{ choice, at }`, with `sent` once its round went, `done` once the forge did what it
+ * asked and `refused` where the forge said no. Null for none.
+ */
+export function taskEndFacts(record) {
+	const end = taskEndOf(record);
+	if (end === null) return null;
+	return { choice: end.choice, at: end.at, ...(typeof end.jobId === "string" && { sent: true }), ...(Number.isSafeInteger(end.done) && { done: true }), ...(end.refused !== undefined && { refused: end.refused }) };
 }
 
 /**
@@ -493,13 +565,15 @@ export function followUpNumbers(followUps) {
 	return { ran: sent.filter(counts).length, ...(sent.length >= FOLLOW_UPS_KEPT && { full: true }) };
 }
 
-/** What each of those words says to the person who asked. */
-export const TRY_AGAIN_REFUSALS = Object.freeze({
+/** What each of those words says to the person who said how it ends. */
+export const TASK_END_REFUSALS = Object.freeze({
 	person: "Follow-ups are off for this item: someone pressed Stop following. Take that back first.",
 	"not-open": "The pull request is not open, or is not known to be a job's own.",
 	"item-limit": `This item was sent ${FOLLOW_UPS_KEPT} follow-ups, the most one item ever gets, those that ended without a run included. Ask for a run with a comment or the label.`,
-	asked: "One more was asked for already, and a look at the pull request sends it.",
-	"follow-up-item-spend": "One more would pass run.followUp.maxItemUsd, what its trigger allows to be spent on this item.",
+	asked: "Its last round was asked for already, and a look at the pull request sends it.",
+	[TASK_ENDED]: "A person said already how this task ends, and nobody is asked twice.",
+	"follow-up-item-spend": "One more round would pass what its automation allows to be spent on one task. Raise that limit first, or end the task without a round.",
+	conflict: "Its pull request does not merge into the default branch, so nobody can merge it as it is.",
 	"follow-up-head-taken": "Someone else pushed to the branch. A comment or the label hands it back to the job.",
 	"not-stopped": "Follow-ups have not stopped for this item.",
 });
@@ -537,23 +611,25 @@ export const conclusionWord = (value) => (typeof value === "string" && /^[a-z][a
 
 const SHA = /^[0-9a-f]{40,64}$/;
 /**
- * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks }`, or null when
+ * A job's `followUp` rebuilt from its closed fields, `{ cause, try, of, pullRequest, head, base?, checks, findings?, end? }`, or null when
  * it is not one: what the queue builder refuses on and what the job's event.json and prompt are written from.
  */
 export function followUpOfJob(value) {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-	const { cause, head, base, checks, findings } = value;
+	const { cause, head, base, checks, findings, end } = value;
+	if (end !== undefined && !TASK_END_ROUNDS.includes(end)) return null;
+	const last = end === undefined ? {} : { end };
 	const n = (v) => Number.isSafeInteger(v) && v >= 1 && v <= 99;
 	if (!FOLLOW_UP_JOB_CAUSES.includes(cause) || !n(value.try) || !n(value.of) || value.of > FOLLOW_UP_TRIES_MAX || !Number.isSafeInteger(value.pullRequest) || value.pullRequest < 1 || typeof head !== "string" || !SHA.test(head) || !Array.isArray(checks)) return null;
 	// Issue #1310: a review's findings, the only cause that carries them, and never beside a check or a base.
 	if (cause === "review") {
 		const kept = followUpFindingsOf(findings);
 		if (kept === null || kept.length === 0 || checks.length > 0 || base !== undefined) return null;
-		return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, checks: [], findings: kept };
+		return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, checks: [], findings: kept, ...last };
 	}
 	if (findings !== undefined) return null;
 	if (cause === "conflict" ? typeof base !== "string" || !SHA.test(base) || checks.length > 0 : base !== undefined || checks.length === 0) return null;
-	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks) };
+	return { cause, try: value.try, of: value.of, pullRequest: value.pullRequest, head, ...(cause === "conflict" && { base }), checks: followUpChecksOf(checks), ...last };
 }
 
 /**

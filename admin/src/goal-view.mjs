@@ -105,7 +105,7 @@ export function goalAutomationOf(project, entries) {
 
 /**
  * The most one task of a goal may cost where drive starts it by itself (the card's rule): a task's own limit with its last
- * review, where follow-ups bound it by `maxItemUsd`; else a run and each try, with a review after each; null where a run has no
+ * review, where follow-ups bound it by `maxItemUsd`; else a run and each round, with a review after each; null where a run has no
  * limit at all, and then no amount is named.
  */
 export function goalTaskMostMicros(a) {

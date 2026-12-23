@@ -6712,7 +6712,7 @@ export function createFleetReader(
         const ask = ({ queues, whole }) => lastFollowUpNow({ record, queues, whole });
         return withTimeout(lookUp(ask, (got) => (got.state === null ? null : got.state !== "gone"), { key }), 2 * FLEET_READ_TIMEOUT_MS, null).catch(() => null);
       },
-      again: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).again(ask),
+      end: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).end(ask),
       stop: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).stop(ask),
       resume: (ask) => makeFollowUpAsks({ store: makeWorkStore({ redis }), now: nowFn }).resume(ask),
     },

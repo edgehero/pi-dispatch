@@ -21,6 +21,7 @@
  * said as not known, never as none. A viewer reads every field and number with no button; an agent token reads ids, counts
  * and closed words, may stop all merging, and cannot set a grant or resume merging.
  */
+import { followUpTriesText } from "../../follow-up-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { chainBuildOf } from "../../chain-view.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
@@ -431,7 +432,7 @@ export function automationChain(view) {
   const repair = agentOf(view)
     ? box({ icon: "rerun", name: "Repair", small: "its follow-ups are not in an agent’s read" })
     : settings !== null && settings.none === undefined && settings.mode === "on"
-    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, back to checks: at most ${plural(settings.maxTries, "try", "tries")} a pull request`, under: chainUnder(view, t, "repair") })
+    ? box({ icon: "rerun", name: "Repair", small: `follow-ups, back to checks: at most ${followUpTriesText(settings.maxTries)}`, under: chainUnder(view, t, "repair") })
     : settings !== null && settings.none === undefined && settings.mode === "shadow"
       ? box({ icon: "rerun", name: "Repair", small: "follow-ups in shadow: what they would send is recorded, and nothing is sent", under: span("run.followUp"), off: true })
       : box({ icon: "rerun", name: "Repair", small: settings?.none === "session" ? "Not set: follow-ups go on in its session, and it keeps none" : "Not set: no follow-up goes back to a pull request", under: settings?.none === "session" ? html`${span("run.resume")} ${span("run.followUp")}` : span("run.followUp"), off: true });

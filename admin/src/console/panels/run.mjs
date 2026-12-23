@@ -80,6 +80,8 @@ import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { lineUnread, plural, SEC, MIN, cell, ageText, exactTimeHtml, clockHtml, timeHtml, msOf, usdText, moneyHtml, count, RUN_ID_RE, runLink, targetLink, canAct, actForm, area, table, runCost, costText, capMicrosOf, staleText, outcomeText, bannerCut, HOSTS_UNREAD, hostsUnread, registryReadInPart, hostPartCase, rowLastSeen, SHELLS_SHOWN, shellsShort, hostOperation, upgradeLeverCtx } from "./common.mjs";
 import { windowFloor } from "./runs.mjs";
 import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
+import { END_WORDS } from "../task-end-part.mjs";
+import { followUpAsksEnd } from "../../follow-up-words.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
 
 const titled = (title, body) => ui.card({ title, body });
@@ -1857,10 +1859,10 @@ export function runReview(view) {
   if (v.verdict === null) state(ui.mark("fix"), REVIEW_WORDS.notReviewedTitle, `${capitalised(VERDICT_REASON_WORDS[v.reason] ?? "no verdict came back")}. ${REVIEW_WORDS.notReviewed}`);
   else if (n === null) state(ui.mark(), REVIEW_WORDS.olderTitle, `${capitalised(verdictWord(v))}, and it named no finding: the job image that ran it is from before them.${v.verdict === "reject" ? " Nothing says what to fix, so nothing is sent back and the pull request waits for a person." : ""}`);
   else if (n === 0 && v.verdict === "reject") state(ui.mark(), REVIEW_WORDS.noneTitle, REVIEW_WORDS.none);
-  if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: try ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, follow-up ${went.try} of ${went.of}.`);
+  if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: round ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, round ${went.try} of ${went.of}.`);
   else if (went?.word === "twice") {
-    // A person's two levers on it, as on its task: one more try past the repeat, or no more follow-ups.
-    const acts = operator && canAct(view) ? html`<div class="tk__acts">${ui.actForm({ action: "follow-up-again", hidden: [["item", r.item]], label: "Try once more", kind: ["sm", "paid"] })}${ui.actForm({ action: "follow-up-stop", hidden: [["item", r.item]], label: "Stop following", kind: ["sm", "ghost"], atOnce: true })}</div>` : null;
+    // Issue #1568: how the task ends is asked on its own page, once, with everything that is left.
+    const acts = operator && canAct(view) && followUpAsksEnd(r.followUps) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("task", { item: r.item })}#p-wt-ask`, kind: ["sm"], icon: "chev-r", label: END_WORDS.choose })}</div>` : null;
     state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
   // Each a state of its own across the card, not the card's grid of other tasks' states.

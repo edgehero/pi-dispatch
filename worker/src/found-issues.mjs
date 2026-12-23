@@ -39,7 +39,22 @@ export function foundBody({ line, task, change }) {
 	].join("\n");
 }
 
-/** What follows a review that judged by a finish line: `after(seen)`, `seen` what the review's `onJudged` hands over. Never throws; `log` gets codes and numbers. */
+/** The same for what a review left open on a change that a person merges as it is (issue #1568, task-end.mjs). */
+export function leftBody({ line, task, change }) {
+	return [
+		task === null ? `The review of ${change} found this, and a person chose to merge that change as it is.` : `The review of ${change} found this while pi worked on ${task}, and a person chose to merge that change as it is.`,
+		"",
+		fenceBlock(line),
+		"",
+		"Opened by pi-dispatch from the review's own words.",
+	].join("\n");
+}
+
+/**
+ * What a review found that becomes issues: `after(seen)`, `seen` what the review's `onJudged` hands over, for what is beside the finish
+ * line it judged by; and `left(seen)` for what it left open on a change a person merges as it is. `after` never throws, `left` where
+ * the task's own list could not be written; `log` gets codes and numbers.
+ */
 export function makeFoundIssues({ store, makeItem, now = () => Date.now(), log = () => {} }) {
 	const write = async (item, change) => {
 		const got = await store.changeFinish(item, change);
@@ -48,19 +63,21 @@ export function makeFoundIssues({ store, makeItem, now = () => Date.now(), log =
 	};
 	const settle = (item, key, state) => write(item, (current) => (current === null ? current : { ...current, found: current.found.map((f) => (f.key === key && f.state === "making" ? { ...f, ...state } : f)) }));
 
-	async function one({ item, finding, runId, subject, pullRequest }) {
+	async function one({ item, finding, runId, subject, pullRequest, body = foundBody }) {
 		const entry = { key: finding.key, line: finding.line, runId, at: now(), state: "making" };
 		let mine = false;
 		await write(item, (current) => {
-			mine = current !== null && current.found.length < FOUND_MAX && !current.found.some((f) => f.key === entry.key);
-			return mine ? { ...current, found: [...current.found, entry] } : current;
+			// A task with no finish line keeps them beside an empty one, which anyone who may write it still may.
+			const kept = current ?? { lines: [], by: "pi", at: entry.at, found: [] };
+			mine = kept.found.length < FOUND_MAX && !kept.found.some((f) => f.key === entry.key);
+			return mine ? { ...kept, found: [...kept.found, entry] } : current;
 		});
 		if (!mine) return "had";
 		const member = `${subject.kind ?? "github"}:${subject.repo}`;
 		const change = `${subject.kind === "gitlab" || subject.kind === "azure" ? "!" : "#"}${pullRequest}`;
 		const task = /[#!][1-9][0-9]*$/.exec(item)?.[0] ?? null;
 		try {
-			const made = await makeItem(member, { title: foundTitle(finding.line), body: foundBody({ line: finding.line, task: task === change ? null : task, change }) });
+			const made = await makeItem(member, { title: foundTitle(finding.line), body: body({ line: finding.line, task: task === change ? null : task, change }) });
 			const ref = newItemRef(member, made?.number);
 			await settle(item, entry.key, ref === null ? { state: "unknown" } : { state: "made", ref });
 			return ref === null ? "unknown" : "made";
@@ -71,20 +88,25 @@ export function makeFoundIssues({ store, makeItem, now = () => Date.now(), log =
 		}
 	}
 
+	/** One after the other, in the review's order: a forge that refuses the first has said what it says to the rest too. */
+	async function each(seen, findings) {
+		const counts = {};
+		for (const finding of findings) {
+			const outcome = await one({ ...seen, finding });
+			counts[outcome] = (counts[outcome] ?? 0) + 1;
+		}
+		if (findings.length > 0) log("review_found_issues", counts);
+	}
+
 	return {
+		left: ({ item, kind, repo, pullRequest, runId, findings }) => each({ item, runId, subject: { kind, repo }, pullRequest, body: leftBody }, findings),
 		async after({ subject, head, pullRequest, verdict, runId, at, judged }) {
 			const item = reviewedItemOf(subject, pullRequest);
 			if (item === null || !judged || verdict === null) return;
 			try {
 				const open = Object.values(judged.holds).map(Number).filter(Number.isSafeInteger);
 				await write(item, (current) => finishJudged(current, { digest: judged.digest, judged: { runId, head, verdict, at, open } }));
-				const counts = {};
-				// One after the other, in the review's order: a forge that refuses the first has said what it says to the rest too.
-				for (const finding of judged.outside) {
-					const outcome = await one({ item, finding, runId, subject, pullRequest });
-					counts[outcome] = (counts[outcome] ?? 0) + 1;
-				}
-				if (judged.outside.length > 0) log("review_found_issues", counts);
+				await each({ item, runId, subject, pullRequest }, judged.outside);
 			} catch (error) {
 				log("review_found_unwritten", { reason: typeof error?.code === "string" ? error.code : "error" });
 			}

@@ -18,6 +18,7 @@
  * the plan does not hold. A viewer reads a plan as its state, its counts and its references with their lanes, never the goal's
  * words, its date, a title or a text, and no button. An agent's read of the Roadmap holds no plan's words either.
  */
+import { followUpTriesText } from "../../follow-up-words.mjs";
 import { PLAN_ENDED, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
@@ -131,7 +132,7 @@ function ownHtml(g, view) {
   if (a === null) return null;
   const who = html`<span><a class="link" href="${hrefTo(view, "trigger", { index: a.index }) ?? "#"}">${automationName(a)}</a>, ${a.drives ? `the automation ${g.project.id}'s drive would start` : `the automation its label ${a.labels.join(" or ")} starts`}</span>`;
   const review = a.review === null ? "none: no second agent reads the change" : `${a.review.flow ?? "review"}, ${a.grant?.mode === "merge" ? "before it merges" : "under its merge grant"}${a.review.maxCostUsd ? `, up to $${a.review.maxCostUsd} each` : ""}`;
-  const follow = a.follow === null ? "none: it keeps no session" : a.follow.mode === "on" ? `on, at most ${a.follow.maxTries} tries a pull request${a.follow.maxItemMicros !== null ? ` and $${(a.follow.maxItemMicros / 1e6).toFixed(2)} a task` : ""}` : a.follow.mode === "shadow" ? "in shadow: what they would send is recorded" : "off";
+  const follow = a.follow === null ? "none: it keeps no session" : a.follow.mode === "on" ? `on, at most ${a.follow.maxItemMicros === null ? followUpTriesText(a.follow.maxTries) : followUpTriesText(a.follow.maxTries).replace(/ a task$/, ` and $${(a.follow.maxItemMicros / 1e6).toFixed(2)} a task`)}` : a.follow.mode === "shadow" ? "in shadow: what they would send is recorded" : "off";
   const merging = a.merge === "gate" ? "its merge grant's, once every condition holds" : a.merge === "job" ? "its agent may merge, through the forge's checks" : a.grant !== null ? "a person's: its merge grant is in shadow" : "a person's: it holds no merge grant";
   return html`${props([["Who works on each, once started", who], ["Its review", review], ["Its follow-ups", follow], ["Merging", merging]])}<p class="wf-hint">${GOAL_WORDS.ownHint}</p>`;
 }

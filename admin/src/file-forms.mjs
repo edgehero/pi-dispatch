@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { basename } from "node:path";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
-import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
@@ -204,9 +204,9 @@ function followUpNext(before, body) {
     if (on.length === 0) return refuse("choose failed checks, merge conflicts or both; to have none sent, choose Off");
     const was = Array.isArray(said.on) ? said.on : FOLLOW_UP_CAUSES;
     if (on.length !== was.length || on.some((cause) => !was.includes(cause))) said.on = on;
-    const tries = body.maxTries ?? FOLLOW_UP_TRIES_MAX;
-    if (!Number.isSafeInteger(tries) || tries < 1 || tries > FOLLOW_UP_TRIES_MAX) return refuse(`tries a pull request must be 1 to ${FOLLOW_UP_TRIES_MAX}`);
-    if (tries !== (said.maxTries ?? FOLLOW_UP_TRIES_MAX)) said.maxTries = tries;
+    const rounds = body.maxTries ?? FOLLOW_UP_TRIES;
+    if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > FOLLOW_UP_TRIES_MAX) return refuse(`rounds a task must be 1 to ${FOLLOW_UP_TRIES_MAX}`);
+    if (rounds !== (said.maxTries ?? FOLLOW_UP_TRIES)) said.maxTries = rounds;
     for (const [key, what] of [["maxCostUsd", "what each may cost"], ["maxItemUsd", "what one task may cost in all"]]) {
       const amount = amountIn(body[key]);
       if (amount === undefined) delete said[key];

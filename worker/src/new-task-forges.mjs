@@ -87,6 +87,33 @@ function azureLabeler({ request }) {
 /** Each forge's labeler: `(request) => label(repo, number, labels)`. Adding a label that is there changes nothing. */
 export const ITEM_LABELERS = Object.freeze({ github: githubLabeler, forgejo: forgejoLabeler, gitlab: gitlabLabeler, azure: azureLabeler });
 
+/** GitHub closes a pull request through its own route, and an issue as not planned: nobody finished it. */
+function githubCloser({ request }) {
+	return async (repo, { number, pullRequest }) => {
+		const [owner, name] = String(repo).split("/");
+		await request("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: pullRequest, state: "closed" });
+		await request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number, state: "closed", state_reason: "not_planned" });
+	};
+}
+
+/** Forgejo closes either through its own route, and keeps no reason. */
+function forgejoCloser({ request }) {
+	return async (repo, { number, pullRequest }) => {
+		const [owner, name] = twoParts(repo);
+		await request("PATCH", `/repos/${owner}/${name}/pulls/${pullRequest}`, { state: "closed" });
+		await request("PATCH", `/repos/${owner}/${name}/issues/${number}`, { state: "closed" });
+	};
+}
+
+/**
+ * What closes a task (issue #1568, task-end.mjs): `(request) => close(repo, { number, pullRequest })`, the pull request first, so that a
+ * refusal of the second leaves an issue anyone still sees. The forges whose follow-ups are sent, since only their tasks are asked how
+ * they end. Closing what is closed changes nothing. Written from the documented REST APIs; no lab here has closed one.
+ */
+export const ITEM_CLOSERS = Object.freeze({ github: githubCloser, forgejo: forgejoCloser });
+/** What the GitHub App's token must hold for it: the jobs' own permissions, less every other. */
+export const CLOSE_GITHUB_PERMISSIONS = Object.freeze({ issues: "write", pull_requests: "write", metadata: "read" });
+
 const GITHUB_BLOCKED_BY = "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by";
 /**
  * GitHub's largest page. A goal's issue needs at most 7 others; one a person also blocked by more than a page's worth is read as

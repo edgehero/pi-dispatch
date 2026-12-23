@@ -54,7 +54,7 @@ test("one list, most urgent first: every item Home would draw, in the same order
 });
 
 test("what the lanes raise itself is a row of each kind, and a failed job whose task the setup refused is one row, the job's", async () => {
-  assert.deepEqual([...new Set(kinds(await raisedSnapshot()))].sort(), ["checks-failed", "conflict", "doctor", "follow-ups-stopped", "merge-left", "setup", "subscription-used", "wait-unclear"]);
+  assert.deepEqual([...new Set(kinds(await raisedSnapshot()))].sort(), ["checks-failed", "conflict", "doctor", "follow-ups-stopped", "merge-left", "setup", "subscription-used", "task-end", "wait-unclear"]);
   const s = await needsSnapshot();
   const refused = needsPageOf(viewOf(s)).items.find((it) => it.kind === "setup");
   const job = { jobId: refused.runId, queue: "pi-jobs", endedAt: NOW - MIN, attemptsMade: 1, attempts: 1, reason: "egress-proxy-stopped", hasRecord: true, target: "acme/billing#260", outcome: "failed", supersededBy: null };

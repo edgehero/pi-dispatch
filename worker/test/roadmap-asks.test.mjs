@@ -319,6 +319,9 @@ test("a make on GitHub mints a token for that repository that may open an issue 
 	// The maker's one mint in start.mjs takes exactly these, for the item's own repository.
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	const maker = src.slice(src.indexOf("const forgeWriteRequest = async"), src.indexOf("const makeItemNow = async"));
-	assert.match(maker, /auth\.mintToken\(\{ kind, repo, permissions: \{ \.\.\.ROADMAP_MAKE_GITHUB_PERMISSIONS \} \}\)/);
+	assert.match(maker, /async \(kind, repo, permissions = ROADMAP_MAKE_GITHUB_PERMISSIONS\)/);
+	assert.match(maker, /auth\.mintToken\(\{ kind, repo, permissions: \{ \.\.\.permissions \} \}\)/);
+	// One caller asks for more: what a person ended by closing it (issue #1568), which may also write its pull request.
+	assert.deepEqual([...src.matchAll(/forgeWriteRequest\(kind, repo, (\w+)\)/g)].map((m) => m[1]), ["CLOSE_GITHUB_PERMISSIONS"]);
 	assert.equal((maker.match(/mintToken\(/g) ?? []).length, 2, "one mint for GitHub, one for the other forges' tokens");
 });

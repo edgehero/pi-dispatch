@@ -13,12 +13,12 @@ P9 = ("**Built (#1356).** In the console's Home, light and dark, as this card dr
 
 # Two kinds Home's four do not show, drawn alone here.
 MORE = [
-    dict(ref="web#502", p="web", title="Keyboard focus in the date picker", mk="fix", kind="Follow-ups stopped", quote=False, verb="Stopped",
-         ask="Stopped: PR #538 is still red after 3 tries.", run="gh-4b70", host="mini2", at="14:58", since="41m",
-         came="after 3 tries on one pull request, checks and conflicts together",
-         fix="<b>Try once more</b>, or <b>Stop following</b> and finish it yourself",
+    dict(ref="web#502", p="web", title="Keyboard focus in the date picker", mk="decide", kind="How should it end?", quote=False, verb="Stopped",
+         ask="Stopped: PR #538 is still red after 3 rounds.", run="gh-4b70", host="mini2", at="14:58", since="41m",
+         came="after 3 rounds of one task: checks, conflicts and a review&#39;s findings together",
+         fix="<b>Choose how it ends</b>, once: a last round, a smaller change, a merge as it is, or a close",
          blocks="nothing", blocks_short="nothing", spent="$1.86 of its $6.00 limit, over 3 follow-ups", spent_short="$1.86 of $6.00",
-         btns=[("Try once more", "rerun"), ("Stop following", "")], after="One more than its 3 tries, within the task&#39;s limit, after a preview.", prio="normal"),
+         btns=[("Choose how it ends", "chev-r")], after="", prio="normal"),
     dict(ref="web#509", p="web", title="Export CSV header order", mk="decide", kind="Merge left to you", quote=True,
          ask="Changes the public CSV header.", run="gh-6a1f", at="15:05", since="34m",
          by=f'the reviewer said <b>person</b> on PR #515, in {code("gh-6a1f")}',
@@ -164,7 +164,9 @@ def needsyou_page():
         [mark("todo"), "To do (#1470)", "what only a person can do outside pi-dispatch, quoted, then its steps, its day and its cost outside, where pi wrote them", "Done…, which asks what to tell pi"],
         [mark("ask") + mark("decide"), "Either, its run gone", "The run that asked has left the run history while its request still holds the task: no answer can be sent from here", "End this request, or Withdraw a question; a reply on its issue still decides it while pi&#39;s saved conversation is kept"],
         [mark("fix"), "Setup problem", "Refused: what is wrong, on which machine", "the fix: Start the proxy"],
-        [mark("fix"), "Follow-ups stopped", "Stopped: its tries are used, the same checks failed again, a second agent&#39;s review found the same again (#1310), the task&#39;s limit, or someone else pushed; each with its own reason", "Try once more where one can help, or Stop following"],
+        [mark("decide"), "How should it end? (#1568)", "Stopped: its rounds are used, the same checks failed again, a second agent&#39;s review found the same again (#1310), or the task&#39;s limit; each with its own reason", "Choose how it ends, on its task"],
+        [mark("decide"), "Yours to finish (#1568)", "Its last round is over and something is left, or the forge refused the close", "Open on GitHub, or Close this task"],
+        [mark("fix"), "Follow-ups stopped", "Stopped: someone else pushed to its branch", "Stop following"],
         [mark("decide"), "Merge left to you", "why the merge gate left it: the class, or the reviewer&#39;s person", "Merge on GitHub"]]) +
         f'<ul class="nys">{"".join(need(t, "row") for t in MORE)}</ul>' +
         '<h3 class="wf-h3">What pi-dispatch raises</h3>' +

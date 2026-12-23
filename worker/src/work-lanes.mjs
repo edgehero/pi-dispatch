@@ -33,6 +33,8 @@ const GATE_READY = new Set(["would-merge", "waiting"]);
  *   you     its last run could not start for the setup (`SETUP_REASONS`): no pull request is open that says more, or the one
  *           that is open is red, whose job, sent back or asked for, is the run that was refused; and neither the item nor its
  *           pull request closed since (issue #1357)
+ *   merge   a person chose to merge it as it is (issue #1568), and it is no draft and still merges
+ *   line    a person chose to close it, and pi-dispatch has not yet
  *   you     its open pull request needs a person: a merge-mode gate left it, or its checks failed or it does not merge
  *           cleanly and no follow-up goes back to its job for that (it is off, only recorded, stopped, or cannot be sent)
  *   line    its checks failed or it does not merge cleanly, and a follow-up waits to go back to its job, held or asked for once
@@ -74,6 +76,10 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	const goesBack = (facts?.followUp?.word === "held" || asked !== null) && facts.look !== "stopped" && facts.look !== "capped";
 	// Issue #1310: so does one it left for a review's rejection, while that rejection's findings go back to the job.
 	const backFor = (reason) => goesBack && (reason === "checks-failed" || (reason === "review-rejected" && facts.followUp?.cause === "review"));
+	// How a person ended the task (issue #1568) stands over what is still wrong with its pull request: that is what they decided on.
+	const end = facts?.followUp?.word === "stopped" ? facts.followUp.end ?? null : null;
+	if (open && end?.choice === "merge" && pr.draft !== true && facts.mergeable !== "conflict") return { lane: "merge", since: at(end.at) ?? pushed };
+	if (open && end?.choice === "close" && end.refused === undefined) return { lane: "line", since: at(end.at) ?? pushed };
 	if (open && gate?.mode === "merge" && gate.outcome === "left" && !backFor(gate.reason)) return { lane: "you", since: at(gate.at) ?? pushed };
 	if (open && isRed(facts)) return goesBack ? { lane: "line", since: asked ?? pushed } : { lane: "you", since: pushed };
 	// Issue #1310: a review's rejection that goes back to its job waits in line with it; one whose follow-ups stopped (the same

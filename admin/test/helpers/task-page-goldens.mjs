@@ -99,13 +99,13 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
 }
 
 /** The page's data for `item`, as a load for `role` reads it. */
-export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined } = {}) {
+export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null } = {}) {
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent(item)}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
   const deps = {
     fleet: (fleet ?? ((x) => taskFleet(x)))(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
-    work: { ofItem: async (i) => (records === "unread" ? { unread: true } : Object.hasOwn(records, i) ? { record: records[i] } : { none: true, item: i }) },
+    work: { ofItem: async (i) => (records === "unread" ? { unread: true } : Object.hasOwn(records, i) ? { record: records[i] } : { none: true, item: i }), ...(findings !== null && { findingsMany: async () => findings }) },
     roadmap: { placeOf: async (_project, i) => ({ lane: i === gh("web", 520) || i === gh("api", 131) ? "now" : null }) },
     ...(drafts === null ? {} : { answerer: drafts }),
     ...(fleetChat === undefined ? {} : { fleetChat }),
@@ -158,7 +158,9 @@ export async function followedTask(n, over = {}, { asked = null, ...opts } = {})
   const ran = fact.followUp?.ran ?? 0;
   const each = ran === 0 ? 0 : Math.round((fact.spentMicros - 360_000) / ran / 10_000) * 10_000;
   const runs = [...Array.from({ length: ran }, (_, i) => run(`gh-follow-up-${String(n * 10 + ran - i).padStart(32, "0")}`, { flow: "fix", cause: "follow-up", reason: null, settledMicros: each, endedAt: ago((45 + i * 25) * MIN) })), run(`gh-${n}`, { flow: "fix", reason: null, settledMicros: fact.spentMicros - ran * each, endedAt: ago(4 * HOUR) })];
-  const record = recordOf(item, "web", { runs, spentMicros: fact.spentMicros, pr: fact.pr, checks: fact.checks, mergeable: fact.mergeable, followUps: fact.followUp });
+  // Its rounds as the record's view gives them (`workRounds`), oldest first.
+  const rounds = runs.filter((r) => r.cause === "follow-up").toReversed().map((r) => ({ cause: fact.followUp.cause, n: fact.followUp.cause === "conflict" ? null : 2, at: r.endedAt, runId: r.runId, micros: r.settledMicros }));
+  const record = recordOf(item, "web", { runs, rounds, spentMicros: fact.spentMicros, pr: fact.pr, checks: fact.checks, mergeable: fact.mergeable, followUps: fact.followUp });
   return drawTask(item, { snapshot, records: { [item]: record }, ...opts });
 }
 const followUpOf = (word, why, over = {}) => ({ followUp: { word, why, cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 3, ...over } });

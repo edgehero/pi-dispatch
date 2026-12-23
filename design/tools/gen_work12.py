@@ -378,11 +378,11 @@ def automation_page():
                     id_="p-wa1-merge", end='<a class="link" href="#">Merging tab</a>')
     stops = "".join(f"<li><b>{a}</b> {b} {code(w)}</li>" for a, b, w in FOLLOW_STOPS)
     follow = wcard("Follow-ups", say("<b>On</b>, as in every project that has not opted out. pi goes back to a pull request it opened that goes red or stops merging.") +
-                   props([("For", "failed checks, and merge conflicts"), ("At most", "3 tries a pull request, both together"), ("Each may cost", "$2.00 if its run is on OpenRouter; on a plan, no dollars"), ("One task in all", "$6.00 paid"),
+                   props([("For", "failed checks, and merge conflicts"), ("At most", "3 rounds a task"), ("Each may cost", "$2.00 if its run is on OpenRouter; on a plan, no dollars"), ("One task in all", "$6.00 paid"),
                           ("Last 30 days", "3 sent, 2 turned green"), ("Came to you", '<span><a class="link" href="#">1</a>, after the same checks failed again</span>')]) +
                    fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons") +
                    acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")), id_="p-wa1-follow",
-                   help_=("Follow-ups", "Each is a run that starts by itself, in the same session and on the model its task drew: at most 3 a pull request, $6.00 paid in all. A start lost to a crash may cost that again. "
+                   help_=("Follow-ups", "Each is a run that starts by itself, in the same session and on the model its task drew: at most 3 rounds a task, $6.00 paid in all. A start lost to a crash may cost that again. "
                           "Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first. "
                           "On GitLab and Azure DevOps they stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing.", "docs/follow-ups.md"))
     tiles = two(waits("Delivered, 30 days", "#1308", "Merged, first pass and paid per merged change show here once outcomes land. How many ran and what they cost is under History.", "p-wa1-delivered"),
@@ -746,15 +746,16 @@ def chain_body():
     chain = "".join(f'<li class="ae-st{" ae-st--off" if on is False else ""}">{switch(n, on) if on is not None else ic(g)}<span><b>{n}</b><small>{d}</small></span></li>'
                     for g, n, d, on in [("flag", "Plan", "not set: a goal on New task splits into tasks, and each starts here", None), ("bolt", "Build", "the skill fix, always", None), ("done", "Checks", "the repository's own CI", None),
                                         ("eye", "Review", "after the checks: the skill review, on a model from strong, $0.30 at most", True), ("rerun", "Repair", "not set: it would go on in its session, and billing's keys rule one out", False), ("pr", "Land", "a person merges; a merge grant is on its Merging tab", None)])
-    return f'<ul class="ae-sts">{chain}</ul>' + props([("Reviewed by", inp("review", "The review's skill") + why("a skill of the default branch, never the change's own")), ("A review at most", short("$0.30", "A review at most") + why("it carries this automation's model, venue and time limits; no packages, no keys, no forge token"))])
+    return f'<ul class="ae-sts">{chain}</ul>' + props([("Reviewed by", inp("review", "The review's skill") + why("a skill of the default branch, never the change's own")), ("A review at most", short("$0.30", "A review at most") + why("it carries this automation's model, venue and time limits; no packages, no keys, no forge token")),
+                                                        ("Rounds a task", inp("3", "Rounds a task", "number") + why("1 to 5, for checks, conflicts and findings together. Then you say how the task ends"))])
 
 
 def follow_body():
     stops = "".join(f"<li><b>{a}</b> {b}</li>" for a, b, _ in FOLLOW_STOPS)
-    return (say("pi goes back to a pull request it opened that goes red or stops merging, then hands it to you.") +
+    return (say("pi goes back to a pull request it opened that goes red or stops merging, then asks you once how the task ends.") +
             """<div class="tk__acts"><div class="seg" role="group" aria-label="Follow-ups"><label><input type="radio" name="follow" checked>On</label><label><input type="radio" name="follow">Shadow</label><label><input type="radio" name="follow">Off</label></div>
   <label class="wf-check"><input type="checkbox" checked> Failed checks</label><label class="wf-check"><input type="checkbox" checked> Merge conflicts</label></div>""" +
-            props([("Tries a pull request", inp("3", "Tries a pull request", "number")), ("Each may cost, on OpenRouter", inp("$2.00", "Each may cost, on OpenRouter")), ("One task in all", inp("$6.00", "One task in all")), ("Its session", "kept, which follow-ups need")]) +
+            props([("Rounds a task", inp("3", "Rounds a task", "number") + why("1 to 5. Checks, conflicts and a review&#39;s findings share them; then you say how the task ends.")), ("Each may cost, on OpenRouter", inp("$2.00", "Each may cost, on OpenRouter")), ("One task in all", inp("$6.00", "One task in all")), ("Its session", "kept, which follow-ups need")]) +
             fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons"))
 
 
@@ -810,7 +811,7 @@ def edit_parts():
         p("p-wae-turns", "spend", "Limits", "$5.00 a run on OpenRouter, $20.00 at list price on a plan, no limit on turns", props([
             ("Dollars a run, on OpenRouter", limit("Dollars a run", "$5.00")), ("List price a run, on a plan", limit("List price a run", "$20.00")), ("Turns a run", limit("Turns a run", "", none=True, small="was 60"))]), open_=True, changed=True),
         p("", "chain", "Its chain", "a review after the checks, $0.30 at most. You merge", props([("Reviewed by", inp("review", "The review's skill"))])),
-        p("p-wae-follow", "rerun", "Follow-ups", "on, for failed checks and conflicts: 3 tries, $6.00 a task", follow_body()),
+        p("p-wae-follow", "rerun", "Follow-ups", "on, for failed checks and conflicts: 3 rounds, $6.00 a task", follow_body()),
         p("", "fleet", "When it asks", "web's council looks first, in shadow", props([("web's council looks first", switch("The council looks first"))])),
         p("p-wae-jobs", "box", "Its jobs get", "sentry and linear, every staged package, no bash", jobs_get_body(), open_=True, changed=True)]
 
@@ -852,9 +853,9 @@ def edit_after():
         ["write a file laid out by hand", badge("attention", "Said") + " the write lays the whole file out again. Undo puts the values back, not the layout."]], "wt--top") +
         note("A refusal stands under its field, as above. A run refused for its model names the model."), id_="p-wae-refuse")
     follow_on = wcard("Follow-ups: the preview, when only they change", confirm("paid", "Turn follow-ups on for Fix frontend issues", [
-        "From shadow to on, for failed checks and merge conflicts, at most 3 tries a pull request", "In shadow it would have sent 3 this week: 2 for failed checks, 1 for a conflict",
+        "From shadow to on, for failed checks and merge conflicts, at most 3 rounds a task", "In shadow it would have sent 3 this week: 2 for failed checks, 1 for a conflict",
         "For pull requests looked at from now on. Audited as trigger-edit, with your name"], "Back to shadow", "Turn follow-ups on",
-        extra='<p class="confirm__note">A follow-up goes on with the model its task drew. On OpenRouter each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies, at most $6.00 paid for 3 tries a pull request; a start lost to a crash may cost that again. On a plan it bills nothing and counts against the plan, up to $20.00 at list price each.</p>'), id_="p-wae-follow-on")
+        extra='<p class="confirm__note">A follow-up goes on with the model its task drew. On OpenRouter each holds 1 job slot and up to $2.00 before its first token, in each dollar window that applies, at most $6.00 paid for 3 rounds a task; a start lost to a crash may cost that again. On a plan it bills nothing and counts against the plan, up to $20.00 at list price each.</p>'), id_="p-wae-follow-on")
     follow_open = wcard("Change follow-ups, opened", follow_body().replace('name="follow"', 'name="follow-o"'), help_=FOLLOW_HELP)
     return explain("After a press on the Edit tab, and what is refused", cols2(refuse, done + follow_open + follow_on)) + explain("Every field, on another automation", settings_states())
 

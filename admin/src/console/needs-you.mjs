@@ -65,6 +65,9 @@ export const NEED_KINDS = Object.freeze({
   // Issue #1357: what puts a task with an open pull request in Needs you, pi-dispatch's own words on the board's card.
   "merge-left": Object.freeze({ mark: "decide", word: "A merge left to you", request: false, since: "Left" }),
   "follow-ups-stopped": Object.freeze({ mark: "fix", word: "Follow-ups stopped", request: false, since: "Stopped" }),
+  // Issue #1568: a task whose rounds ended asks once how it ends, and one whose last round left something is a person's to finish.
+  "task-end": Object.freeze({ mark: "decide", word: "How should it end?", request: false, since: "Stopped" }),
+  "task-ended": Object.freeze({ mark: "decide", word: "Yours to finish", request: false, since: "Ended" }),
   "checks-failed": Object.freeze({ mark: "fix", word: "Checks failed", request: false, since: "Since" }),
   conflict: Object.freeze({ mark: "fix", word: "Does not merge", request: false, since: "Since" }),
   // And a task with none, whose last run could not start for how pi-dispatch is set up (`work-lanes.mjs` `refusedBySetup`).
@@ -99,6 +102,8 @@ export const NEED_WHY = Object.freeze({
   "merge-left": "its trigger's merge grant does not cover this change, so merging it is a person's",
   // Issue #1309: in place of the stop's own reason (`followUpStopWhyText`), where a later release's is not known here.
   "follow-ups-stopped": "pi went back as often as it may, and the rest is a person's",
+  "task-end": "pi went back as often as it may, and only a person says how it ends",
+  "task-ended": "its last round is over, and nothing goes back to pi any more",
   "checks-failed": "its pull request has a failed check, and nothing runs on it",
   conflict: "its pull request no longer merges into its base, and nothing runs on it",
   setup: "the next run on it meets the same refusal until a person changes the setup",

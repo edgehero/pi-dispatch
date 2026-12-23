@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "28cde0815fbeb33dd3b98801350925565e849fb2a2cf9394890678f203db0ec8";
+export const PULSE_CSS_SHA256 = "f09b9b6a875fd56156eb4a8589ab0a5c38195bd017abdbadd056004151983de6";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1698,6 +1698,12 @@ input.cst-n { width: 76px; }
 .wq-why li { min-width: 0; }
 .wq-why + .wf-sys__l { margin-top: 12px; }
 .wf-fold__b > .act > .field:has(> .textarea) + .btn { margin-top: 10px; }
+/* The rounds a task had before it asks how it ends (issue #1568), and what is left now. */
+.wq-tag { background: var(--attention-tint); color: var(--attention-ink); }
+.wq-rounds { margin: 0; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line); }
+.wq-rounds li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.wq-rounds time { color: var(--ink-muted); font-weight: 600; }
+.wq-rounds__now { border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--attention-tint); }
 /* What the picked choice means stands beside the choices: the one at the same place in both lists. Without :has a browser shows
    each of them, one under another. A question with nothing picked says what to do there. */
 .wq-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }

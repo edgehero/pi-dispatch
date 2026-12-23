@@ -9,7 +9,7 @@
  *
  * It takes a project, so a project's Overview draws its own board from the same parts (#1309, `shortBoardOf`).
  */
-import { FOLLOW_UP_STOPS } from "@edgehero/pi-dispatch/follow-up";
+import { FOLLOW_UP_STOPS, TASK_ENDED, TASK_END_STOPS } from "@edgehero/pi-dispatch/follow-up";
 import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
 import { todoPriority } from "@edgehero/pi-dispatch/question-todo";
 import { councilHas } from "../council-view.mjs";
@@ -148,14 +148,18 @@ export function cardItems(card) {
 /**
  * What puts a task that nobody asked about in Needs you, read in `laneOf`'s order: `folder-ended` (issue #1358: a task with no forge, whose
  * run is over and left nothing to apply), `setup` (its last run could not start for the
- * setup), `merge-left` (its merge gate left it to a person), `follow-ups-stopped` (issue #1309: pi went back as often as it may, and
- * a person has it), else `conflict` or `checks-failed`. A gate that left it for its failed checks says what the checks say: there
+ * setup), `task-end` (issue #1568: its rounds ended, and a person says how it ends), `task-ended` (they said so, and its last round left
+ * something), `merge-left` (its merge gate left it to a person), `follow-ups-stopped` (issue #1309: someone else pushed, and a person has
+ * it), else `conflict` or `checks-failed`. A gate that left it for its failed checks says what the checks say: there
  * is nothing to merge yet. Where both are wrong, what its follow-ups were about is what is said.
  */
 export function raisedKindOf(card) {
   if (card?.folder) return "folder-ended";
   if (refusedBySetup(card)) return "setup";
   const red = card?.checks?.state === "failed";
+  // Before what its gate says: that is one of the things the person decides about, and the answer ends the task whole.
+  if (card?.followUp?.word === "stopped" && TASK_END_STOPS.includes(card.followUp.why) && (card.followUp.end ?? null) === null) return "task-end";
+  if (card?.followUp?.word === "stopped" && card.followUp.why === TASK_ENDED) return "task-ended";
   if (card?.gate?.mode === "merge" && card.gate.outcome === "left" && !(red && card.gate.reason === "checks-failed")) return "merge-left";
   if (card?.followUp?.word === "stopped" && FOLLOW_UP_STOPS.includes(card.followUp.why)) return "follow-ups-stopped";
   return card?.mergeable === "conflict" && (!red || card.followUp?.cause === "conflict") ? "conflict" : "checks-failed";

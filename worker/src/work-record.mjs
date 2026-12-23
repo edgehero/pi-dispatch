@@ -28,7 +28,7 @@
  * their sorted keys, review-stage.mjs), never a key or a line. What the reviewer wrote is the agent's text, so it has a key of
  * its own (`workFindingsKey`), as a title has, read by an operator's page and by the follow-up that carries it to the job.
  */
-import { followUpNumbers } from "./follow-up.mjs";
+import { followUpNumbers, taskEndFacts } from "./follow-up.mjs";
 import { isForgeKind, semanticItemOf } from "./forges.mjs";
 import { meteredMicros } from "./dollar-budget.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -207,7 +207,7 @@ export function causeOf(data) {
 export const isFollowUpStart = (data) => data?.followUp !== undefined && causeOf(data) === "follow-up" && data.recoveryOf === undefined;
 
 /**
- * The pull request a run of a review trigger was on, or null: such a run counts as one of its three tries (issue #1309
+ * The pull request a run of a review trigger was on, or null: such a run counts as one of its rounds (issue #1309
  * part 3), so the run says so beside its cause, which stays `start`. A comment or a label on the pull request does not.
  */
 function reviewOf(data) {
@@ -832,17 +832,22 @@ export function workFactsOf(record) {
 		lastRunAt: last?.endedAt || null,
 		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
-		// since issue #1357 for what and which try of how many, which the board says; how many went, what one task may cost, and
+		// since issue #1357 for what and which round of how many, which the board says; how many went, what one task may cost, and
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
 		// Issue #1310: the newest review's word and how many it found, for every role; its keys and lines are the findings key's.
 		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }) } : null,
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
 	};
 }
 
+/** How a person said the task ends (issue #1568), where they did: closed words and a time, which the lane and a card stand on. */
+const endFacts = (record) => {
+	const end = taskEndFacts(record);
+	return end === null ? {} : { end };
+};
 /** A verdict entry as the lane facts carry it: no signature, no run of its own, nothing an agent wrote. */
 const verdictFacts = (v) => ({ head: v?.head ?? null, pr: v?.pr ?? null, verdict: v?.verdict ?? null, reason: v?.reason ?? null, count: Number.isSafeInteger(v?.count) ? v.count : null, by: v?.by ?? null, at: v?.at ?? null });
 
@@ -868,6 +873,23 @@ function genOfRaw(raw) {
 	} catch {
 		return 0;
 	}
+}
+
+/**
+ * What was reviewed of an item, newest first, `[{ head, verdict, findings?, holds? }]`, for a review that asks whether its change was
+ * judged already (issue #1568, merge-review.mjs `sameChange`). `findings` only where they are known whole. Empty where nothing answered.
+ */
+export function makeReviewedBefore({ store }) {
+	return async (item) => {
+		const target = (await store.aliasOf(item)) ?? item;
+		const [got, kept] = await Promise.all([store.read(target), store.findingsOf([target])]);
+		if (got.error !== undefined || got.newer || !got.record || kept.error !== undefined) return [];
+		return (got.record.verdicts ?? []).toReversed().map((v) => {
+			const own = (kept.findings?.[target] ?? []).find((r) => r.runId === v.runId && r.head === v.head);
+			const findings = v.count === 0 ? [] : own !== undefined && own.findings.length === v.count ? own.findings : undefined;
+			return { head: v.head, verdict: v.verdict, ...(findings !== undefined && { findings }), ...(own?.holds !== undefined && { holds: own.holds }) };
+		});
+	};
 }
 
 /**
