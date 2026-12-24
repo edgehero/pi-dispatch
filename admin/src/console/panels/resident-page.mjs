@@ -602,6 +602,7 @@ function readsRows(r, view, local) {
     rows.push(["Forge read", `their issues, through its worker: ${Number.isSafeInteger(said?.count) ? `${said.count} of ${RESIDENT_READS_HOUR_MAX}` : "how many not known"} this hour`]);
     subs.push("issues");
   }
+  if (local?.proposeNotes === true) rows.push(["Notes", "it may propose notes about its project, at most 3 a day, for a person to adopt"]);
   const m = local?.block === "read" && local.known ? local.entryMessages : null;
   if (m) {
     const both = list(m.to).filter((x) => list(m.from).includes(x));

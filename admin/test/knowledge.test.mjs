@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { answerConfigDigest, answerRuleConfigDigest } from "@edgehero/pi-dispatch/answerer";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { sourceKey } from "@edgehero/pi-dispatch/knowledge";
 import { LOADED_JOB_TOOLS } from "@edgehero/pi-dispatch/loaded-record";
 import { build } from "esbuild";
@@ -75,7 +76,7 @@ test("a note becomes an answer by a person's Confirm alone: its words, its file,
   const got = s.file().standingAnswers[1];
   assert.deepEqual({ ...got, id: "x" }, { id: "x", title: NOTE.title, text: NOTE.text, projects: ["web"], repo: "github:acme/web", sources: NOTE.sources, adopted: { at: iso(NOW), by: "robin", from: "gh-run-1" }, reviewAfterDays: 30 });
   assert.deepEqual(s.world.settled, [["web", NOTE.id]]);
-  assert.match(preview.summary.join("\n"), /Run gh-run-1 proposed it\.[\s\S]*package\.json at aaaaaaa[\s\S]*after 30 days/);
+  assert.match(preview.summary.join("\n"), /Proposed by run gh-run-1\.[\s\S]*package\.json at aaaaaaa[\s\S]*after 30 days/);
   assert.match(String(preview.diff), /How are the tests run/);
 });
 
@@ -129,6 +130,15 @@ test("an answer that was adopted stays adopted where its note could not be taken
   const { result } = await s.press("knowledge-adopt", { project: "web", id: NOTE.id });
   assert.equal(result.ok, true);
   assert.match(result.says, /dismiss it there/);
+});
+
+test("a resident's note says which resident proposed it, in both previews, and the answer keeps that it came from there", async () => {
+  const s = site({ tip: { "package.json": A }, notes: [{ ...NOTE, runId: "resident:triage" }] });
+  assert.match(JSON.stringify(await s.service.preview("knowledge-dismiss", { project: "web", id: NOTE.id }, { by: "robin" })), /which resident triage proposed for web/);
+  const { preview, result } = await s.press("knowledge-adopt", { project: "web", id: NOTE.id });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.match(preview.summary.join("\n"), /Proposed by resident triage\./);
+  assert.equal(parseTriggersDocument(readFileSync(s.paths.triggersPath, "utf8"), "t.json").standingAnswers[1].adopted.from, "resident:triage", "and the file still loads");
 });
 
 test("Dismiss takes the note away and writes no file", async () => {

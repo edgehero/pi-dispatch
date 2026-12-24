@@ -65,7 +65,7 @@ import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
-import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal } from "../src/resident-plans.mjs";
+import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal, residentWidenings } from "../src/resident-plans.mjs";
 import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
 import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
@@ -11206,7 +11206,7 @@ test("a fleet chat proposal of a resident's entry sets no person-only field, at 
 });
 
 test("issue #1266: a fleet chat proposal never declares a message pair or an item read, at any spelling or depth, while a person's own form may", async (t) => {
-  for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { pages: { messages: {} } }]) {
+  for (const body of [{ messages: { people: true } }, { messages: { to: ["labeler"] } }, { Messages: {} }, { forgeRead: true }, { forge_read: false }, { proposeNotes: true }, { propose_notes: false }, { pages: { messages: {} } }]) {
     assert.match(residentProposalRefusal({ name: "d", command: "/desk triage", ...body }) ?? "", /the fleet chat cannot set .* on a resident: only a person can/, JSON.stringify(body));
   }
   assert.ok(RESIDENT_ENTRY_FIELDS.includes("messages") && RESIDENT_ENTRY_FIELDS.includes("forgeRead"), "a person's form carries them, and a delete's Undo keeps them");
@@ -11611,6 +11611,12 @@ test("issue #1293: a resident's entry changed on its page says each widening on 
   const out = await residents.preview("resident-edit", { name: "triage", egress: ["api.anthropic.com", "api.github.com"], privateEndpoints: ["bench"], image: `ghcr.io/acme/r@sha256:${"e".repeat(64)}`, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
   const widenings = out.summary.filter((line) => line.startsWith("This widens what it may do."));
   assert.deepEqual(widenings, [`This widens what it may do. The image: it runs ghcr.io/acme/r@sha256:${"e".repeat(64)}, with its credentials inside.`, "This widens what it may do. Egress: it may reach api.github.com.", "This widens what it may do. Private endpoints: it may reach bench."]);
+  // Issue #1317: so does the switch for its notes, in a file stamped as its loader asks. An entry that has it already is not widened by it.
+  const noted = await residents.preview("resident-edit", { name: "triage", project: "web", pages: {}, proposeNotes: true, expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
+  assert.equal(noted.refusal, undefined, noted.refusal);
+  assert.ok(noted.summary.includes("This widens what it may do. Notes: it may propose notes about its project, for a person to adopt."), noted.summary.join("\n"));
+  assert.equal(JSON.parse(triggersFileText([], { residents: { triage: noted.payload.entry } })).version, 24);
+  assert.equal(residentWidenings({ proposeNotes: true }, { proposeNotes: true }).length, 0);
   // A narrowing says none.
   const narrow = await residents.preview("resident-edit", { name: "triage", dayHoldUsd: "2.00", expectedDigest: residentEntryDigestOf(entry) }, { surface: "console", role: "operator" });
   assert.equal(narrow.summary.some((line) => line.startsWith("This widens")), false);

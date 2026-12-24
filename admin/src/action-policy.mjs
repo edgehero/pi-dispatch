@@ -214,8 +214,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "standing-answer-add": rule("person", "Only a person adopts standing guidance."),
   // Issue #1317: what a run proposed stays a proposal until a person adopts it, and an answer whose source changed stays held back
   // until a person agrees again. Not the fleet chat's card either: its words would be the model's.
-  "knowledge-adopt": rule("person", "Only a person adopts a note a run proposed; no tool can."),
-  "knowledge-dismiss": rule("person", "Only a person dismisses a note a run proposed; no tool can."),
+  "knowledge-adopt": rule("person", "Only a person adopts a note a run or a resident proposed; no tool can."),
+  "knowledge-dismiss": rule("person", "Only a person dismisses a note a run or a resident proposed; no tool can."),
   "knowledge-reconfirm": rule("person", "Only a person agrees again to an answer, or changes one; no tool can."),
   "answer-draft-drop": rule("person", "Draft decisions belong to the person answering."),
   "steer": rule("person", "A message into a running agent must come from a person."),

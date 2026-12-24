@@ -280,6 +280,15 @@ test("What its worker read for it folds the text of each item as it got it, an o
   const panelOf = async (role) => (await pagePanels("resident-messages", { query: forge.query, session: { name: role, role }, data: tick, readOnly: false })).find((p) => p.id === "p-wrs2-reads")?.html ?? "";
   assert.ok((await panelOf("operator")).includes("Export fails on pages over 2 MB"), "an operator's panel from the tick draws it");
   assert.ok(!(await panelOf("viewer")).includes("Export fails on pages over 2 MB"), "a viewer's panel from the same tick does not");
+  // Issue #1317: an entry that may propose notes says so, and one that may not has no such row.
+  const noted = pairWorld().triggersPath;
+  const file = JSON.parse(nodeFs.readFileSync(noted, "utf8"));
+  nodeFs.writeFileSync(noted, JSON.stringify({ ...file, version: 24, residents: { ...file.residents, triage: { ...file.residents.triage, project: "web", pages: file.residents.triage.pages ?? {}, proposeNotes: true } } }));
+  const may = await readResidentLocal({ name: "triage", triggersPath: noted, operator: false, selfHost: "build3", now: NOW });
+  assert.deepEqual([local.proposeNotes, may.proposeNotes], [undefined, true]);
+  const main = await loadPageData("resident", forge.query, forge.deps, { live: true });
+  const drawn = async (proposeNotes) => (await pagePanels("resident", { query: forge.query, session: { name: "v", role: "viewer" }, data: { ...main, residentLocal: { ...main.residentLocal, proposeNotes } }, readOnly: false })).map((p) => p.html).join("");
+  assert.deepEqual([/it may propose notes about its project/.test(await drawn(true)), /it may propose notes/.test(await drawn(undefined))], [true, false]);
   // The fleet chat's load asks for no item's text at all.
   const { deps } = await messagesPageDeps({ page: "resident-messages" });
   let itemsAsked = false;

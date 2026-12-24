@@ -12,7 +12,7 @@ import { ANSWER_RUN_RE, answerStandingSource, makeAnswerDraftStore } from "@edge
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { adoptedMs, freshnessOf, hiddenIn, isKnowledgeFolder, isKnowledgeRepo, KNOWLEDGE_LIMITS, memberOf, sourceKey } from "@edgehero/pi-dispatch/knowledge";
 import { makeKnowledgeLooks } from "@edgehero/pi-dispatch/knowledge-looks";
-import { makeKnowledgeNotes, NOTE_KEEP_MS, NOTES_LIMITS } from "@edgehero/pi-dispatch/knowledge-notes";
+import { makeKnowledgeNotes, NOTE_KEEP_MS, noteFrom, NOTES_LIMITS } from "@edgehero/pi-dispatch/knowledge-notes";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { applyStandingAnswers } from "./answerer-actions.mjs";
@@ -145,7 +145,7 @@ export function makeKnowledgeService({ paths, env = {}, fs = nodeFs, now = Date.
     const recorded = new Map(note.sources.map((s) => [sourceKey(s), { sha: s.sha, at: note.at }]));
     const got = sourcesNow(own, { ...seen, now: now(), was: (ref) => recorded.get(sourceKey(ref)) ?? null });
     if (got.refusal) return got;
-    const planned = planAnswerAdopt({ kind: "knowledge-adopt", params: { title: params.title ?? note.title, text: params.text ?? note.text, projects: [note.project], ...about }, sources: got.sources, lines: [`Run ${note.runId} proposed it.`, ...got.lines], adopted: adoptedNow(by, note.runId), days: review.days, paths, fs, now });
+    const planned = planAnswerAdopt({ kind: "knowledge-adopt", params: { title: params.title ?? note.title, text: params.text ?? note.text, projects: [note.project], ...about }, sources: got.sources, lines: [`Proposed by ${noteFrom(note.runId)}.`, ...got.lines], adopted: adoptedNow(by, note.runId), days: review.days, paths, fs, now });
     return planned.plan ? { plan: { ...planned.plan, note: { project: note.project, id: note.id } } } : planned;
   }
 

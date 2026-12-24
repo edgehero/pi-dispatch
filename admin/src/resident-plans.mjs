@@ -36,13 +36,14 @@ export const RESIDENT_ENTRY_ACTIONS = Object.freeze(["resident-add", "resident-e
 // through as the file holds them; the loader judges them.
 // Issue #1359: `unpair`, a delete that also takes the resident out of every entry that names it, and `partners`, the entries
 // its Undo puts back as they were beside it; neither is a field of the entry.
-export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "expectedDigest", "unset", "unpair", "partners"]);
+export const RESIDENT_ENTRY_FIELDS = Object.freeze(["name", "purpose", "command", "models", "dayHoldUsd", "reads", "pages", "heartbeat", "restart", "memory", "cpus", "project", "starter", "image", "folder", "worker", "venue", "egress", "secrets", "secretsProfile", "privateEndpoints", "exchange", "forge", "secretFiles", "console", "messages", "forgeRead", "proposeNotes", "expectedDigest", "unset", "unpair", "partners"]);
 /** What only a person's own form may set: a chat proposal setting any of them, at any depth, is refused. */
 // `reads` widens which repositories', folders' and triggers' job lines its feed holds; `unset` removes fields (#1226's read).
 // `messages` (issue #1266) opens a channel between two residents' populations, or from people, and `forgeRead` (issue
-// #1263) has the worker read a forge for it: each crosses a population as an exchange does. `unpair` and `partners`
+// #1263) has the worker read a forge for it: each crosses a population as an exchange does. `proposeNotes` (issue #1317) lets
+// it write to its project's operator, in words that become an answer when they agree. `unpair` and `partners`
 // (issue #1359) change other entries' exchange and messages, which are a person's to change.
-export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "unset", "unpair", "partners"]);
+export const RESIDENT_PERSON_ONLY_FIELDS = Object.freeze(["image", "egress", "secrets", "secretsProfile", "forge", "folder", "worker", "venue", "console", "exchange", "privateEndpoints", "secretFiles", "reads", "messages", "forgeRead", "proposeNotes", "unset", "unpair", "partners"]);
 const NAME_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
 /** Issue #1359: the name the console's own page of adding one holds (`PAGE_PATHS["resident-new"]`), refused to an added entry. */
 export const RESIDENT_NEW_PAGE_NAME = "new";
@@ -260,6 +261,7 @@ export function residentWidenings(before = {}, after = {}) {
   if (!same(before.secretsProfile, after.secretsProfile) && after.secretsProfile !== undefined) say(`Credentials: its secrets are read by the resolver ${after.secretsProfile}.`);
   if (!same(before.forge, after.forge) && after.forge !== undefined) say("A forge: it gets a forge credential as its entry now names it.");
   if (!same(before.forgeRead, after.forgeRead) && after.forgeRead !== undefined) say("A forge read: its worker reads a forge for it as its entry now names it.");
+  if (after.proposeNotes === true && before.proposeNotes !== true) say("Notes: it may propose notes about its project, for a person to adopt.");
   if (!same(before.folder, after.folder)) say(`Its folder: ${after.folder ?? "none"}.`);
   if (!same(before.worker, after.worker)) say(`Its host: ${after.worker ?? "none"}.`);
   if (!same(before.venue, after.venue)) say(`Its venue: ${after.venue ?? "the default"}.`);
@@ -271,7 +273,7 @@ export function residentWidenings(before = {}, after = {}) {
 const FIELD_WORDS = Object.freeze({
   purpose: "What it does", command: "Command", project: "Project", models: "Models", dayHoldUsd: "A day at most", image: "Image", worker: "Machine",
   venue: "Venue", folder: "Folder", memory: "Memory", cpus: "CPUs", heartbeat: "Heartbeat", restart: "Restarts", egress: "Hosts it may reach",
-  secrets: "Secrets", secretsProfile: "Secrets profile", privateEndpoints: "Private endpoints", reads: "What it reads", forgeRead: "Issue text",
+  secrets: "Secrets", secretsProfile: "Secrets profile", privateEndpoints: "Private endpoints", reads: "What it reads", forgeRead: "Issue text", proposeNotes: "May propose notes",
   messages: "Messages", exchange: "Exchange", pages: "Its page", forge: "Forge token", secretFiles: "File secrets", starter: "Starter", console: "The Assistant",
 });
 

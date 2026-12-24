@@ -10,6 +10,7 @@
  */
 import { answerConfigDigest } from "@edgehero/pi-dispatch/answerer";
 import { HOST_LOOK_COUNTS_MS, KNOWLEDGE_LIMITS, isSourceRef, memberOf, outOfSightIn, ownsMember, sourceKey } from "@edgehero/pi-dispatch/knowledge";
+import { noteFrom } from "@edgehero/pi-dispatch/knowledge-notes";
 import { planStandingAnswerAdd, readStandingAnswers, standingAnswerId, standingAnswersPlan } from "./answerer-actions.mjs";
 
 /** What a page sends back of an answer it drew, so an answer that changed since is never agreed to unread. */
@@ -136,5 +137,5 @@ export function planAnswerReconfirm({ id, seen, change = {}, sources, lines, ado
 
 /** Drop a note: it is gone, and the same words about the same files are not proposed again for a while. */
 export function planNoteDismiss(note) {
-  return { plan: { kind: "knowledge-dismiss", target: `${note.project}:${note.id}`, note: { project: note.project, id: note.id }, title: "Dismiss this note?", summary: [`Dismiss "${quoted(note.title)}", which run ${note.runId} proposed for ${note.project}`, "No job reads it. The same note is not asked about again for 30 days."] } };
+  return { plan: { kind: "knowledge-dismiss", target: `${note.project}:${note.id}`, note: { project: note.project, id: note.id }, title: "Dismiss this note?", summary: [`Dismiss "${quoted(note.title)}", which ${noteFrom(note.runId)} proposed for ${note.project}`, "No job reads it. The same note is not asked about again for 30 days."] } };
 }
