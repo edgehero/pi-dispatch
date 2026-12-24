@@ -119,6 +119,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
   // WorkZeroTouch card, which took the ZeroTouch cards (#777).
   WorkSystem: 1360, WorkZeroTouch: 1360,
+  // Issue #1308, in the round of #1361: Runs > Outcomes.
+  WorkOutcomes: 1361,
   // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
   WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,

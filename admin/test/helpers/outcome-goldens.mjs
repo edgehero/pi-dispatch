@@ -1,0 +1,135 @@
+/**
+ * A deployment whose runs were followed, for the Outcomes page and every other page that draws outcomes (issue #1308): four projects on
+ * GitHub and Forgejo, their runs, and what became of each, counted by the worker's own reader over injected facts. One frozen clock, no
+ * network, no file. Each page is loaded by the console's own loader, so its filters, its role's copy and its reads are the real ones.
+ */
+import assert from "node:assert/strict";
+import { NOW } from "../../../launch/fixture-deployment.mjs";
+import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
+import { cleanOutcome } from "@edgehero/pi-dispatch/outcome-record";
+import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const iso = (ms) => new Date(ms).toISOString();
+const sha = (n) => String(n).padStart(40, "0").replace(/^0/, "a");
+export const OUTCOME_NAMES = Object.freeze([{ key: "rule:0", label: "Fix frontend issues", index: 0 }, { key: "rule:1", label: "Fix api issues", index: 1 }, { key: "cron:docs-weekly", label: "docs (Trigger 3)", index: 2 }]);
+const WORK = Object.freeze({
+  web: { project: "web", target: "acme/web", forge: "github", triggerIndex: 0, flow: "frontend-fix", provider: "anthropic", model: "claude-sonnet-5-5" },
+  api: { project: "api", target: "acme/api", forge: "github", triggerIndex: 1, flow: "fix", provider: "openrouter", model: "qwen3-coder" },
+  docs: { project: "docs", target: "acme/docs", forge: "forgejo", triggerIndex: 1, flow: "fix", provider: "openrouter", model: "qwen3-coder" },
+  none: { project: null, target: "acme/tools", forge: "github", triggerIndex: null, flow: null, provider: "openrouter", model: "qwen3-coder" },
+});
+/** One run as a row: `[work, days ago, what became of it]`. A pull request's number stands on its run. */
+const MERGED = { delivery: "merged", firstPass: true, checks: { passed: 9, failed: 0 }, review: "approve", after: "watching" };
+const ROWS = [
+  ["web", 0.2, { delivery: "open", checks: { passed: 4, failed: 0, pending: 5, state: "pending" }, review: null, usd: 0.49 }],
+  ["web", 0.6, { ...MERGED, plan: 1.1 }],
+  ["api", 0.9, { ...MERGED, firstPass: false, checksEditable: true, usd: 1.9, review: "reject" }],
+  ["docs", 1.1, { change: "none", delivery: "none", usd: 0.22 }],
+  ["api", 1.4, { outcome: "failed", reason: "runner-error", change: "none", delivery: "none", usd: null }],
+  ["api", 2.1, { ...MERGED, after: "reverted", usd: 0.8 }],
+  ["web", 2.4, { delivery: "closed", checks: { passed: 5, failed: 3, state: "failed" }, usd: 0.7 }],
+  ["none", 2.9, { change: "pushed", delivery: "none", checks: { state: "none" }, usd: 0.31 }],
+  ["api", 3.3, { ...MERGED, after: "checks-failed", mergedBy: "grant", usd: 0.66 }],
+  ["web", 3.8, { change: "none", delivery: "none", reason: "awaiting-input", usd: 0.05 }],
+  ["docs", 4.2, { ...MERGED, after: "unknown", usd: 0.12, touched: true }],
+];
+/** A run whose looks got no answer: what it changed and delivered is not known, so no count is whole. */
+const UNREAD = ["api", 1.5, { outcome: "failed", reason: "runner-error", change: "unknown", delivery: "unknown", checks: { state: "unreadable" }, usd: null, read: false }];
+const PLAIN = Array.from({ length: 19 }, (_, i) => [["web", "api", "docs"][i % 3], 4.4 + i * 0.13, { ...MERGED, after: i % 2 ? "stable" : "watching", usd: 0.4 + (i % 5) * 0.2 }]);
+const OLD = Array.from({ length: 9 }, (_, i) => [["web", "api"][i % 2], 9 + i * 7, { ...MERGED, after: "stable", usd: 0.9 }]);
+/** The runs and what became of them; `rows` replaces them, `extra` adds run records nobody followed. */
+export function outcomeWorld({ rows = [...ROWS, ...PLAIN, ...OLD], extra = [], now = NOW } = {}) {
+  const records = [], outcomes = [], events = [];
+  rows.forEach(([work, days, o], i) => {
+    const w = typeof work === "string" ? WORK[work] : work, n = 500 + i, jobId = `gh-${(0x4c2e + i * 7).toString(16)}`, endedAt = now - Math.round(days * DAY);
+    const pull = ["merged", "open", "closed"].includes(o.delivery) ? n + 300 : null, mergedAt = o.delivery === "merged" ? endedAt + 2 * HOUR : null, pushed = (o.change ?? "pushed") === "pushed";
+    const cost = o.usd ?? 0;
+    records.push({
+      jobId, kind: w.forge, target: `${w.target}#${n}`, project: w.project, flow: w.flow, triggerIndex: w.triggerIndex, provider: w.provider, model: w.model, outcome: o.outcome ?? "completed", ...(o.reason ? { reason: o.reason } : {}), exitCode: o.outcome === "failed" ? 1 : 0, host: "mini1",
+      jobCreatedAt: iso(endedAt - HOUR), startedAt: iso(endedAt - HOUR), endedAt: iso(endedAt), dollars: o.usd === null ? null : { settledMicros: Math.round(cost * 1e6) }, tokens: o.usd === null ? null : { cost: cost + (o.plan ?? 0), ...(o.plan ? { costNotional: o.plan } : {}) },
+    });
+    if (o.touched) events.push({ v: 1, id: String(i).padStart(64, "0"), type: "touch", runId: jobId, cause: "question-answer", at: endedAt - HOUR / 2 });
+    const checks = o.checks ? { state: "passed", passed: null, failed: null, pending: o.checks.passed === undefined ? null : 0, ...o.checks, at: iso(endedAt + HOUR / 4) } : null;
+    const record = cleanOutcome({
+      v: 1, runId: jobId, repo: `${w.forge}:${w.target}`, kind: w.forge, branch: "issue", endedAt: iso(endedAt), before: sha(n), head: pushed ? sha(n + 5000) : sha(n), change: o.change ?? "pushed", pullRequest: pull, openedAt: pull === null ? null : iso(endedAt),
+      checks, checksEditable: pushed ? o.checksEditable === true : null, review: o.review === undefined ? (pushed ? "none" : null) : o.review, delivery: o.delivery === "merged" && o.firstPass === false ? "moved" : o.delivery, mergedAt: mergedAt === null ? null : iso(mergedAt), mergeSeenAt: mergedAt === null ? null : iso(mergedAt + HOUR),
+      mergeCommit: mergedAt === null ? null : sha(n + 9000), mergedBy: mergedAt === null ? null : o.mergedBy ?? "other", firstPass: o.firstPass ?? null, after: o.after ?? null, afterChecks: null, revertedAt: o.after === "reverted" ? iso(mergedAt + 5 * HOUR) : null, requests: 4,
+      looks: [{ step: "look-0", at: iso(endedAt), read: o.read !== false }, ...(mergedAt === null || mergedAt + HOUR > now ? [] : [{ step: "delivery-1d", at: iso(mergedAt + HOUR), read: true }])],
+    });
+    assert.ok(record, `outcome of run ${i} is within its contract`);
+    outcomes.push(record);
+  });
+  return { records: [...records, ...extra], outcomes, events, now };
+}
+/** The report as `readOutcomes` gives it over `world`; `fromMs` where the records begin, `reasons` what the store said of them. */
+export function outcomeReport(world, { days = 7, filters = {}, fromMs = world.now - 91 * DAY, reasons = [], state = "ready", followedHere = true } = {}) {
+  const report = computeOutcomes({ outcomes: state === "ready" ? world.outcomes : [], records: state === "ready" ? world.records : [], events: world.events, nowMs: world.now, windowDays: days, filters, coverage: { fromMs, touchFromMs: fromMs, reasons } });
+  return { ...report, state, followedHere };
+}
+/** A run record nobody followed, `days` ago. */
+export const missedRun = (days, over = {}, now = NOW) => ({ jobId: `gh-missed-${String(days).replace(".", "-")}`, kind: "github", target: "acme/web#990", project: "web", flow: "frontend-fix", triggerIndex: 0, provider: "anthropic", model: "claude-sonnet-5-5", outcome: "completed", exitCode: 0, host: "mini2", startedAt: iso(now - days * DAY - HOUR), endedAt: iso(now - days * DAY), dollars: { settledMicros: 100_000 }, tokens: { cost: 0.1 }, ...over });
+
+/** The console's own read of outcomes (`deps.outcomes`) over a world: a page of another file draws its card from it. `options` as `outcomeReport`'s. */
+export const outcomesOver = (world = outcomeWorld(), options = {}) => async ({ days, filters }) => ({ report: outcomeReport(world, { days, filters, ...options }), names: OUTCOME_NAMES });
+export const cannedOutcomes = outcomesOver();
+
+const TITLES = { web: "Sort exports by date", api: "Export filters", docs: "Export guide" };
+export const outcomesSnapshot = () => ({
+  doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "k1" }, { name: "build3", hostRequests: 1, sealKeyId: "k2" }],
+  triggers: { count: 3, triggers: OUTCOME_NAMES.map(({ label, index }) => ({ index, type: "label", any: ["pi"], forge: "github", name: label })) },
+  projects: { projects: ["web", "api", "docs"].map((id) => ({ id })) },
+});
+/** One page, through the console's own loader. `read` replaces the report (null: the read failed). */
+export async function drawOutcomes(query = "", { role = "operator", readOnly = false, world = outcomeWorld(), options = {}, read, names = OUTCOME_NAMES, titles = true } = {}) {
+  const parsed = parsePageQuery("outcomes", new URLSearchParams(query));
+  assert.ok(parsed.query, parsed.refusal);
+  const deps = {
+    now: () => NOW,
+    fleet: {
+      snapshot: async () => outcomesSnapshot(), parkedCount: async () => 0,
+      workTitles: async (items) => ({ titles: titles ? Object.fromEntries(items.map((item) => [item, TITLES[/acme\/(\w+)/.exec(item)?.[1]] ?? "Tidy the tools"])) : {} }),
+    },
+    outcomes: async ({ days, filters }) => { if (read instanceof Error) throw read; return { report: read === undefined ? outcomeReport(world, { days, filters, ...options }) : read, names }; },
+  };
+  const data = await loadPageData("outcomes", parsed.query, deps, { role });
+  const page = await renderPage("outcomes", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
+  assert.equal(page.status, 200);
+  return String(page.html);
+}
+const LONG = "a-very-long-name-of-a-skill-that-somebody-really-gave-it-in-a-re";
+export const LONG_WORK = Object.freeze({ project: "p".repeat(32), target: `${"o".repeat(39)}/${"r".repeat(90)}`, forge: "github", triggerIndex: 4, flow: LONG, provider: "openrouter", model: `${"v".repeat(40)}/${"m".repeat(60)}` });
+const longWorld = () => outcomeWorld({ rows: [[LONG_WORK, 0.5, { ...MERGED, usd: 12.34 }], [LONG_WORK, 1.5, { ...MERGED, firstPass: false, checksEditable: true, usd: null }]] });
+export const missedWorld = () => outcomeWorld({ rows: [UNREAD, ...ROWS, ...PLAIN, ...OLD], extra: [missedRun(2.5), missedRun(1.2, { target: "acme/web#991" }), missedRun(3.1, { kind: "gitlab", target: "acme/shop#4", project: "docs" }), missedRun(1.9, { kind: "azure", target: "acme/pay/pay#8", project: null })] });
+/** Too little was followed to say any zero: one closed pull request, and a run nobody followed. */
+export const fewWorld = () => outcomeWorld({ rows: [["web", 1, { delivery: "closed", checks: { state: "unreadable" }, usd: null }]], extra: [missedRun(0.5)] });
+
+export const OUTCOMES_DRAW = Object.freeze({
+  "outcomes-populated.operator": () => drawOutcomes(),
+  "outcomes-populated.viewer": () => drawOutcomes("", { role: "viewer" }),
+  "outcomes-readonly.operator": () => drawOutcomes("", { readOnly: true, options: { followedHere: false } }),
+  "outcomes-empty.operator": () => drawOutcomes("", { world: outcomeWorld({ rows: [] }) }),
+  "outcomes-empty.viewer": () => drawOutcomes("", { role: "viewer", world: outcomeWorld({ rows: [] }) }),
+  "outcomes-unread.operator": () => drawOutcomes("", { read: null }),
+  "outcomes-unread.viewer": () => drawOutcomes("", { role: "viewer", read: null }),
+  "outcomes-not-started.operator": () => drawOutcomes("", { options: { state: "not-started", reasons: ["outcomes-not-started"] } }),
+  "outcomes-off.operator": () => drawOutcomes("", { options: { state: "off", followedHere: false } }),
+  "outcomes-off.viewer": () => drawOutcomes("", { role: "viewer", options: { state: "off", followedHere: false } }),
+  // This console's own machine follows none of its runs; the others' numbers stand.
+  "outcomes-off-here.operator": () => drawOutcomes("", { options: { followedHere: false } }),
+  // Two runs nobody followed, and two on forges nobody follows.
+  "outcomes-in-part.operator": () => drawOutcomes("", { world: missedWorld() }),
+  "outcomes-few.viewer": () => drawOutcomes("", { role: "viewer", world: fewWorld() }),
+  // Every reason the reader may give at once, and one this release has no words for.
+  "outcomes-gaps.operator": () => drawOutcomes("days=30", { options: { fromMs: NOW - 12 * DAY, reasons: ["run-history-partial", "run-history-unavailable", "outcomes-index-lost", "outcomes-missing", "outcomes-trimmed", "outcomes-newer", "a-reason-to-come"] } }),
+  "outcomes-by-automation.operator": () => drawOutcomes("days=90&by=trigger"),
+  "outcomes-by-repository.viewer": () => drawOutcomes("days=90&by=repository", { role: "viewer" }),
+  "outcomes-by-forge.operator": () => drawOutcomes("by=forge"),
+  // Narrowed to one project and one automation, a number opened, on the list's second page.
+  "outcomes-narrowed.operator": () => drawOutcomes("days=30&project=api&trigger=rule:1&show=merged"),
+  "outcomes-page-two.operator": () => drawOutcomes("part=2"),
+  "outcomes-long-names.operator": () => drawOutcomes("by=model", { world: longWorld(), names: [] }),
+  "outcomes-long-names.viewer": () => drawOutcomes("by=repository", { role: "viewer", world: longWorld(), names: [] }),
+});
+export const OUTCOMES_PANEL_STATES = Object.freeze(Object.keys(OUTCOMES_DRAW));

@@ -59,6 +59,11 @@ export function fleetDelivered(records) {
   const judged = records.filter((r) => ids.has(r.jobId) || !/^run-\d{3}$/.test(r.jobId));
   return { ...computeOutcomes({ outcomes, records: judged, nowMs: NOW, windowDays: 90, coverage: { fromMs: at(90), touchFromMs: at(90) } }), state: "ready" };
 }
+/** The same, with a run nobody followed two and a half days ago, read on a machine that follows none of its own. */
+export function missedDelivered(daysAgo = 2.5) {
+  const records = fleetRecords(), one = records[0], at = iso(NOW - daysAgo * DAY);
+  return { ...fleetDelivered([...records, { ...one, jobId: "gh-missed", target: "acme/web#990", endedAt: at, startedAt: at }]), followedHere: false };
+}
 export const FLEET_SNAPSHOT = Object.freeze({ at: iso(NOW - 3 * DAY), triggerId: "portfolio-manager", jobId: "run-portfolio", projects: {
   _other: { roadmap: null, roadmapWhy: "not-a-project", itemCost: null, itemCostWhy: "not-a-project" },
   web: { roadmap: { mode: "keep", now: 5, next: 6, later: 7 }, itemCost: { items: 12, medianMicros: 910_000, p80Micros: 2_100_000, medianDays: 2, p80Days: 6, complete: true }, outcomes30d: { merged: 24, billedMicros: 24_960_000, costPerMergedMicros: 1_040_000, autonomous: 9, complete: true } },

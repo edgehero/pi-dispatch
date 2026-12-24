@@ -1,4 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
+import { cannedOutcomes } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
@@ -78,6 +79,8 @@ export const SHOTS = Object.freeze([
   ["system", "system", ""],
   ["runs", "runs", ""],
   ["sandboxes", "sandboxes", ""],
+  // Issue #1308: what the runs delivered, over canned runs that were followed (`outcome-goldens.mjs`).
+  ["outcomes", "outcomes", ""],
   ["zero-touch", "zero-touch", "days=30"],
   ["runs-filtered", "runs", "project=web&outcome=completed"],
   // Issue #737: the runs that did not complete, and a search by a job id (the parked run's), its row found by its id.
@@ -700,6 +703,7 @@ async function renderInChild() {
       mergeGate: reader.mergeGate,
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
+      outcomes: async (asked) => cannedOutcomes(asked),
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.

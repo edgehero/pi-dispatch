@@ -1,4 +1,6 @@
 import { SETUP_DRAW } from "./setup-goldens.mjs";
+import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
+import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
@@ -648,7 +650,7 @@ const RUNS_WINDOW = Object.freeze({
 });
 
 /** The runs page with the stream open, over a fleet whose runs reads answer `page` and `window`. */
-async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false } = {}) {
+async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: null }, window = RUNS_WINDOW, session = OPERATOR, query = "", asks = () => {}, triggers = [], readOnly = false, outcomes = cannedOutcomes, unchanged = [] } = {}) {
   const parsed = parsePageQuery("runs", query);
   assert.ok(parsed.query, parsed.refusal);
   const fleet = {
@@ -659,6 +661,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     runsWindow: async () => window,
     runTriggerNames: () => triggers,
     parkedCount: async () => 1,
+    outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) },
   };
   // Issue #1360: Zero touch's groups beside the runs, `asks` changing the report's fixture, or null where it threw.
   const zeroTouch = async () => {
@@ -667,7 +670,7 @@ async function runsLive({ page = { runs: RUNS_PAGE_RUNS, mirror: "ok", next: nul
     asks(report);
     return { ...report, windowDays: 7 };
   };
-  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
+  const data = await loadPageData("runs", parsed.query, { fleet, now: () => NOW, zeroTouch, outcomes, projects: () => ZERO_TOUCH_PROJECTS }, { role: session.role });
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const out = await renderPage("runs", ctx);
   assert.equal(out.status, 200);
@@ -988,10 +991,10 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" } }, fleet ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
@@ -1882,6 +1885,7 @@ const DRAW = {
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
   ...MODELS_EDIT_DRAW,
+  ...OUTCOMES_DRAW,
   ...MODEL_ROLE_CONFIRM,
   ...FILE_FORM_CONFIRM,
   ...ZERO_TOUCH_DRAW,
@@ -2359,6 +2363,12 @@ const DRAW = {
   "overview-all-clear.operator": async () => overviewLive(overviewSnapshot(CALM)),
   "overview-all-clear.viewer": async () => overviewLive(overviewSnapshot(CALM), { session: VIEWER }),
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
+  // Issue #1308: what was merged on each of those days, over what each cost: known whole, since a run nobody followed, and not at all.
+  "overview-week-merged.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend") }),
+  "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
+  "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
+  "overview-week-not-followed.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: { state: "off", followedHere: false } }) }),
+  "overview-week-unread.operator": async () => overviewLive(overviewSnapshot(), { insights: new Error("ECONNREFUSED") }),
   "overview-week-today.operator": async () => overviewLive(overviewSnapshot(), { query: "week=today" }),
   // Issue #1356: the same calm deployment on the System page, where In line, the hosts and the calm Waitlists now stand.
   // Issue #1360: the System page with something wrong, for both roles and on a read-only console; paused; and with the reads
@@ -2418,6 +2428,14 @@ const DRAW = {
   // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
   "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),
   "runs-full.viewer": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: null }, session: VIEWER }),
+  // Issue #1308: the card Delivered in part, not followed yet, switched off, not read and with nothing to count, and runs that changed nothing.
+  "runs-delivered-part.operator": async () => runsLive({ outcomes: outcomesOver(missedWorld(), { followedHere: false }), query: "project=web&outcome=completed" }),
+  "runs-delivered-not-started.viewer": async () => runsLive({ session: VIEWER, outcomes: outcomesOver(undefined, { state: "not-started" }) }),
+  "runs-delivered-off.operator": async () => runsLive({ outcomes: outcomesOver(undefined, { state: "off", followedHere: false }) }),
+  "runs-delivered-unread.viewer": async () => runsLive({ session: VIEWER, outcomes: async () => { throw new Error("ECONNREFUSED"); } }),
+  "runs-delivered-none.operator": async () => runsLive({ outcomes: outcomesOver(outcomeWorld({ rows: [] })) }),
+  "runs-no-change.operator": async () => runsLive({ unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
+  "runs-no-change.viewer": async () => runsLive({ session: VIEWER, unchanged: RUNS_PAGE_RUNS.map((r) => r.jobId) }),
   "runs-readonly.operator": async () => runsLive({ readOnly: true }),
   "runs-asks-none.operator": async () => runsLive({ page: { runs: [], mirror: "ok", next: null }, asks: (r) => { for (const g of r.groups) g.asked = { runs: 0, questions: 0, runIds: [] }; } }),
   "runs-asks-not-started.operator": async () => runsLive({ asks: (r) => { r.state = "not-started"; } }),
