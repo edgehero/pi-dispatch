@@ -14701,6 +14701,21 @@ instead of drifting.
   reaches the container as its own staged folder alone, never the overlay or a package list. Acceptance: a fleet chat on
   a ChatGPT and on a Claude subscription starts with a lease, renews it, stops `credential-expired` when it cannot, waits
   on a quota, and leaves the dollar windows free on a notional connection.
+- **A job stays on its own login (2026-12-24, #1605)**: a host may keep several logins of one provider, one of them its
+  default. An attempt uses at most one a provider, decided at the start of its pickup, and is admitted, measured, renewed,
+  settled and paid for on that one, whatever becomes of the default meanwhile. The next attempt takes the default of that
+  moment, except a job of a random pool, which ends as `auth-binding-changed` when the default of the login it drew on has
+  moved. A run goes on while its login's row stands as it
+  was and is signed in. A login a job names that this host does not have, that is another provider's or that is signed out
+  refuses the job by its own reason, before it spends, and one of another host waits for that host: never the default and
+  never an API key instead. A login has an id, and
+  optionally a name and a plan, which only an operator reads. A deployment with one login a provider works as before.
+  There is no way to choose a login for a job yet. Acceptance: `worker/test/job-logins.test.mjs` (every step on each of two
+  logins, whichever is the default; a default that moves during a pickup, during a run, between two attempts and between
+  admission and the token; a named login missing, signed out, another host's or another provider's; the three pickers of a model),
+  `worker/test/subscription-config.test.mjs` (each login's package), `worker/test/auth-policy.test.mjs` (version 2),
+  `worker/test/subscription-status.test.mjs` (what is published, and to whom), `worker/test/resident-supervisor.test.mjs`
+  (a resident's lease).
 - **A limit after the tools ran never repeats the work (2026-12-24, #1592)**: a job that used its tools, or whose job
   image does not prove that it did not, and then met a limit of a subscription it ran on is not started again from the
   beginning while that limit is confirmed or cannot be ruled out. With `run.recover` and a checkpoint it goes on from
@@ -16919,3 +16934,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1614, the other lost answers of the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: nine more changes that were sent and not answered say they may or may not have been made, and a test lists every place an action file says that nothing was changed. |
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |

@@ -1,21 +1,26 @@
-/** Explicit subscription bindings. A configured connection owns its provider, including on failure. */
+/**
+ * The logins of this host (issue #1605): the rows of its subscription connections file. `bindings` names each provider's
+ * default. A job that named none uses it, and a provider with a default is that login's, including on failure. Every call
+ * here takes the login by its id (`login`), so a job stays on the one it was admitted on.
+ */
 import { randomUUID, createHash } from "node:crypto";
 import { authError, createAuthStore, estimatedGoogleGrantEnd, validateAuthCredential } from "./auth-store.mjs";
 import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { createDefaultAuthAdapters } from "./community-auth-adapters.mjs";
 import { credentialDropTokenAllowed } from "./credential-refresh.mjs";
+import { snapshotLogin } from "./job-logins.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
 
-import { jobCarriesRoute, JOB_ROUTE_MODES, parseAuthConnections } from "./auth-policy.mjs";
+import { jobCarriesRoute, JOB_ROUTE_MODES, CONNECTION_TEXT_FIELDS, parseAuthConnections, UNSIGNED_CONNECTION_FIELDS } from "./auth-policy.mjs";
 export { JOB_ROUTE_MODES, parseAuthConnections } from "./auth-policy.mjs";
 
-export const AUTH_CONNECTIONS_VERSION = 1;
 export const AUTH_SNAPSHOT_MARGIN_MS = 5 * 60_000 + 60_000;
 // A renewable lease must reach the provider's refresh window. The legacy six-minute
 // margin ended it before OpenAI permits renewal; the runner capability proves this shorter floor.
 export const AUTH_RENEWABLE_MARGIN_MS = 60_000;
 export const AUTH_RENEWABLE_MIN_RUNWAY_MS = 4 * 60_000;
-export const authBindingSignature = (connection) => createHash("sha256").update(JSON.stringify(connection)).digest("hex");
+/** What makes a login the login it is: its row, in its written order, without the fields that only people read (`UNSIGNED_CONNECTION_FIELDS`). */
+export const authBindingSignature = (connection) => createHash("sha256").update(JSON.stringify(Object.fromEntries(Object.entries(connection).filter(([field]) => !UNSIGNED_CONNECTION_FIELDS.includes(field))))).digest("hex");
 function authFailure(error, fallback) {
 	const code = typeof error?.code === "string" && /^auth-[a-z-]+$/.test(error.code) ? error.code : null;
 	return { ok: false, managed: true, reason: code ?? fallback, unavailable: code === null || error.transient === true };
@@ -33,10 +38,31 @@ function authFailure(error, fallback) {
 const SIGN_IN_ID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const signInIdOf = (saved) => (saved?.credential && saved.signIn?.generation === saved.generation && SIGN_IN_ID_RE.test(String(saved.signIn.id)) ? saved.signIn.id : null);
 
+/**
+ * Issue #1605: whether two of this host's logins are one account, as a closed word for its status: `same-as:<id>` (the first
+ * other login of the provider in the file, whose limit this one very likely shares), else `unknown`. Only here, where the
+ * credentials are: the account's own id goes nowhere, and neither does anything made of it.
+ *
+ * Only ChatGPT names the account: the validated `sub` of its sign-in. Two equal ones are one account. Two that differ prove
+ * nothing: every sign-in here registers a client of its own, and OpenAI's documentation (read 2026-12-24) does not say that
+ * an account keeps one `sub` across clients. So "a different account" is never said. Null for the only login of its
+ * provider on this host, which has nothing to be compared with.
+ */
+function sameAccountOf(row, kept) {
+	const others = [...kept.keys()].filter((other) => other.id !== row.id && other.provider === row.provider);
+	if (others.length === 0) return null;
+	const account = (entry) => { const saved = kept.get(entry); return saved?.credential && typeof saved.registration?.subject === "string" && saved.registration.subject !== "" ? saved.registration.subject : null; };
+	const own = account(row);
+	const same = own === null ? undefined : others.find((other) => account(other) === own);
+	return same === undefined ? "unknown" : `same-as:${same.id}`;
+}
+
 export function createAuthService({ policy = null, readPolicy = () => policy, storeDir, host, adapters = null, now = () => Date.now(), fetch = globalThis.fetch, fs, store = createAuthStore({ dir: storeDir, ...(fs ? { fs } : {}) }), marginMs = AUTH_SNAPSHOT_MARGIN_MS, jobRouteModes = JOB_ROUTE_MODES } = {}) {
 	adapters ??= createDefaultAuthAdapters({ now, fetch });
 	const read = async () => parseAuthConnections(await readPolicy());
-	const bindingStillCurrent = async (row) => { const current = await read(); return current.bindings[row.provider] === row.id && authBindingSignature(current.connections.find((entry) => entry.id === row.id)) === authBindingSignature(row); };
+	// Whether the login is still the one that was decided: its row stands, with the same signature. Not whether it is still the
+	// default: a default that moves is for the jobs that start after it.
+	const rowStillStands = async (row) => { const held = (await read()).connections.find((entry) => entry.id === row.id); return held !== undefined && authBindingSignature(held) === authBindingSignature(row); };
 	const connection = async (id) => { const row = (await read()).connections.find((entry) => entry.id === id); if (!row) throw authError("auth-connection-missing"); return row; };
 	const initial = (row) => ({ version: 1, id: row.id, provider: row.provider, adapter: row.adapter, generation: 0, accountGroup: randomUUID(), state: "disconnected", credential: null, registration: { hostId: randomUUID() }, lastRefreshAt: null });
 	function matching(row, saved) { return saved && saved.provider === row.provider && saved.adapter === row.adapter; }
@@ -53,6 +79,9 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	function safe(row, saved, active, state = saved?.state ?? "disconnected", compatibility = state === "adapter-unavailable" ? "unavailable" : state === "other-host" ? "unknown" : "verified") {
 		// A Google AI Ultra row has no quota windows (auth-policy.mjs, issue #1397): an empty list, never the default pair.
 		const status = { id: row.id, provider: row.provider, adapter: row.adapter, ownerHost: row.ownerHost, active, state, compatibility, expiresAt: saved?.credential?.expires ?? null, generation: saved?.generation ?? 0, accountGroup: saved?.accountGroup ?? null, signInId: signInIdOf(saved), lastRefreshAt: saved?.lastRefreshAt ?? null, extraUsage: saved?.extraUsage ?? "unknown", extraUsageCreditMicros: row.extraUsageCreditMicros ?? null, quotaWindows: [...(row.quotaWindows ?? [])] };
+		// Issue #1605: the owner's words for its login, from the owner's own file. Every reader for a viewer, an agent or
+		// `/api/state` leaves them out (subscription-status.mjs `readSubscriptionStatus`).
+		if (row.ownerHost === host) for (const field of CONNECTION_TEXT_FIELDS) if (row[field] !== undefined) status[field] = row[field];
 		// Another host's file need not match the owner's. Never copy `client` (it can hold a secret), or show a
 		// previous client's grant as the current one's when the policy changed and a new sign-in is required.
 		if (row.provider === "google-ai-ultra" && row.ownerHost === host) {
@@ -62,25 +91,43 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		}
 		return status;
 	}
-	async function status() {
+	/** Each provider's default login on this host, by id (`bindings`), as the file says it now. Throws where it cannot be read. */
+	const defaults = async () => ({ ...(await read()).bindings });
+	/** Every login of this host's file, or the one named `only`, whose store alone is then read. */
+	async function status({ only = null } = {}) {
 		const config = await read();
-		return Promise.all(config.connections.map(async (row) => {
+		const kept = new Map();
+		const listed = only === null ? config.connections : config.connections.filter((row) => row.id === only);
+		const rows = await Promise.all(listed.map(async (row) => {
 			if (row.ownerHost !== host) return safe(row, null, config.bindings[row.provider] === row.id, "other-host");
 			let saved;
 			let adapter;
-			try { saved = store.read(row.id); if (saved && !matching(row, saved)) return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable"); adapter = await validate(row); }
+			kept.set(row, null);
+			try { saved = store.read(row.id); if (matching(row, saved)) kept.set(row, saved); if (saved && !matching(row, saved)) return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable"); adapter = await validate(row); }
 			catch (error) { const compatibility = ["ENOENT", "auth-adapter-unstaged"].includes(error.code) ? "unstaged" : error.code === "auth-adapter-version-mismatch" ? "version-mismatch" : ["auth-adapter-source-mismatch", "auth-adapter-unpinned"].includes(error.code) ? "unpinned" : "unavailable"; return safe(row, null, config.bindings[row.provider] === row.id, "adapter-unavailable", compatibility); }
 			if (saved?.state === "connected" && !issuedFor(adapter, row, saved)) return safe(row, saved, config.bindings[row.provider] === row.id, "reauth-required");
 			return safe(row, saved, config.bindings[row.provider] === row.id);
 		}));
+		return rows.map((status, at) => {
+			const row = listed[at];
+			const word = kept.has(row) ? sameAccountOf(row, kept) : null;
+			return word === null ? status : { ...status, sameAccount: word };
+		});
 	}
-	async function check(provider, requested = {}) {
+	/**
+	 * What `provider`'s login on this host answers a job: `login` is the id the job uses, undefined for the default
+	 * (`bindings`). A named login is answered for itself alone: one this host's file does not hold, or holds for another
+	 * provider, is `auth-connection-missing` and managed, never the default in its place and never a provider without a
+	 * login, which an API key would then pay for.
+	 */
+	async function check(provider, { login, ...requested } = {}) {
 		let config;
 		try { config = await read(); } catch (error) { return authFailure(error, "auth-policy-unavailable"); }
-		const id = config.bindings[provider];
-		if (!id) return { ok: true, managed: false };
-		const row = config.connections.find((entry) => entry.id === id);
+		const id = login === undefined ? config.bindings[provider] : login;
+		if (login === undefined && !id) return { ok: true, managed: false };
+		const row = config.connections.find((entry) => entry.id === id && entry.provider === provider);
 		try {
+			if (!row) throw authError("auth-connection-missing");
 			const adapter = await validate(row);
 			// Issue #1397: a route the job path does not carry (auth-policy.mjs `JOB_ROUTE_MODES`), before anything is leased.
 			if (!jobCarriesRoute(provider, jobRouteModes)) throw authError("auth-capability-unsupported");
@@ -88,7 +135,8 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			if (unfit !== null) throw authError(unfit);
 			const judge = async (saved) => {
 				if (!matching(row, saved) || !saved.credential || saved.state !== "connected" || !issuedFor(adapter, row, saved)) throw authError(saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required");
-				const publicRow = safe(row, saved, true);
+				const publicRow = safe(row, saved, config.bindings[provider] === id);
+				for (const field of CONNECTION_TEXT_FIELDS) delete publicRow[field];
 				return { ok: true, managed: true, ...publicRow, connectionId: id, connection: publicRow, bindingSignature: authBindingSignature(row), extraUsageCreditMicros: row.extraUsageCreditMicros ?? null };
 			};
 			const saved = store.read(id);
@@ -112,14 +160,14 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			return safe(row, next, (await read()).bindings[row.provider] === id);
 		}, { signal });
 	}
-	async function prepareSnapshotWithPolicy(provider, { deadlineAt, signal, renewable = false, extending = false, refresh = true } = {}) {
+	async function prepareSnapshotWithPolicy(provider, { login, deadlineAt, signal, renewable = false, extending = false, refresh = true } = {}) {
 		if (!Number.isSafeInteger(deadlineAt) || deadlineAt <= now()) return { ok: false, reason: "auth-deadline-invalid" };
-		const checked = await check(provider);
+		const checked = await check(provider, { login });
 		if (!checked.ok || !checked.managed) return { ...checked, ...(!checked.managed ? { snapshot: null } : {}) };
 		const row = await connection(checked.connectionId);
 		const adapter = await validate(row);
 		return store.transaction(row.id, async (saved, write) => {
-			if (!(await bindingStillCurrent(row))) return { ok: false, reason: "auth-binding-changed" };
+			if (!(await rowStillStands(row))) return { ok: false, reason: "auth-binding-changed" };
 			if (!matching(row, saved) || saved.state !== "connected" || !saved.credential) return { ok: false, reason: saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required" };
 			const margin = renewable ? AUTH_RENEWABLE_MARGIN_MS : marginMs;
 			const leaseEnd = (credential) => renewable ? Math.min(deadlineAt, credential.expires - margin - 1) : deadlineAt;
@@ -148,7 +196,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 				}
 			}
 			signal?.throwIfAborted();
-			if (!(await bindingStillCurrent(row))) return { ok: false, reason: "auth-binding-changed" };
+			if (!(await rowStillStands(row))) return { ok: false, reason: "auth-binding-changed" };
 			const leaseDeadline = leaseEnd(current.credential);
 			if (current.credential.expires <= leaseDeadline + margin || leaseDeadline <= now() + minimum) return { ok: false, reason: "auth-snapshot-too-short" };
 			// The private store accepts larger provider bearers than the version-1 drop. Starting one
@@ -164,7 +212,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 		catch (error) { if (options.signal?.aborted) throw error; return authFailure(error, "auth-state-unavailable"); }
 	}
 	async function validateSnapshot(snapshot) {
-		const checked = await check(snapshot?.provider);
+		const checked = await check(snapshot?.provider, { login: snapshotLogin(snapshot) });
 		const margin = snapshot?.renewable === true ? AUTH_RENEWABLE_MARGIN_MS : marginMs;
 		const minimum = snapshot?.renewable === true ? AUTH_RENEWABLE_MIN_RUNWAY_MS : 0;
 		if (!(checked.ok === true && checked.managed === true && snapshot.kind === "subscription" && checked.connectionId === snapshot.connectionId && checked.bindingSignature === snapshot.bindingSignature && checked.generation === snapshot.generation && checked.accountGroup === snapshot.accountGroup && snapshot.expiresAt > snapshot.deadlineAt + margin && snapshot.deadlineAt > now() + minimum)) return false;
@@ -186,14 +234,15 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	}
 	async function usage(id, { signal } = {}) {
 		const row = await connection(id);
-		const prepared = await prepareSnapshot(row.provider, { deadlineAt: now() + 1_000, signal });
+		// Any login this host owns, the default or not: a job may run on it, and its plan is read before that.
+		const prepared = await prepareSnapshot(row.provider, { login: id, deadlineAt: now() + 1_000, signal });
 		if (!prepared.ok || prepared.snapshot?.connectionId !== id) return { kind: "unavailable", reason: prepared.reason ?? "auth-connection-inactive" };
 		const adapter = await validate(row);
 		if (!adapter.usage) return { kind: "unavailable", reason: "auth-usage-unsupported" };
 		return { kind: "observation", observedAt: now(), connectionId: id, provider: row.provider, ownerHost: row.ownerHost, accountGroup: prepared.snapshot.accountGroup, generation: prepared.snapshot.generation, payload: await adapter.usage({ access: Object.values(prepared.snapshot.env)[0], signal }) };
 	}
 	return {
-		status, check, login, logout, prepareSnapshot, validateSnapshot, usage,
+		status, defaults, check, login, logout, prepareSnapshot, validateSnapshot, usage,
 		// Reading a sibling's committed replacement must never rotate a provider grant itself.
 		readSnapshot: (provider, options) => prepareSnapshot(provider, { ...options, refresh: false }),
 		watch: (id, changed) => store.watch?.(id, changed),

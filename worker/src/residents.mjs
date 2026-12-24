@@ -187,6 +187,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// Issue #1218: a model side on a ChatGPT or Claude subscription is refused by its subscription's own reasons, the job
 	// path's words (a quota or reserve wait is never a refusal: it shows `restarting` until the reset).
 	"auth-reauth-required",
+	// Issue #1605: a login its host's connections file does not hold.
+	"auth-connection-missing",
 	"auth-refresh-uncertain",
 	"auth-snapshot-too-short",
 	"auth-binding-changed",

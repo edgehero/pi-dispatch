@@ -8,6 +8,7 @@ import { notionalConnection } from "./reserve-estimate.mjs";
 import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS, statusForModel } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_LIMIT_KINDS } from "./subscription-limit.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
+import { loginOf, pinLogins, snapshotLogin } from "./job-logins.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 
@@ -57,14 +58,15 @@ export { subscriptionRoutes };
 
 /**
  * Issue #1397: the providers of `job`'s routes this host binds to a subscription, each once, in route order, as the
- * connection check (`check(provider)`, `auth.check`) answers `managed`. The pickup's image gate reads it twice
+ * connection check (`check(provider, { login })`, `auth.check`) answers `managed` for the job's own login (issue #1605,
+ * job-logins.mjs `loginOf`). The pickup's image gate reads it twice
  * (start.mjs): whether any is bound (`subscriptionAuthRequired`) and which (`subscriptionProviders`), since a route's
  * token mode may need a capability of its own (a Google AI Ultra plan's `googleAiUltraAuth`, image-preflight.mjs
  * `subscriptionHeaderTokens`). One reader for both, so neither can drift from the other.
  */
 export async function boundSubscriptionProviders(job, check) {
 	const out = [];
-	for (const ref of subscriptionRoutes(job)) if (!out.includes(ref.provider) && (await check(ref.provider)).managed) out.push(ref.provider);
+	for (const ref of subscriptionRoutes(job)) if (!out.includes(ref.provider) && (await check(ref.provider, { login: loginOf(job, ref.provider) })).managed) out.push(ref.provider);
 	return out;
 }
 
@@ -90,6 +92,20 @@ function auxiliaryRoute(job, ref) {
  */
 export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = builtinModel, packageRootFor = () => null, defaultBackend = "local", isPrivateStoreExposed = () => false, quotaReservePercent = null, reserveGranted = () => false } = {}) {
 	/**
+	 * Issue #1605: the connection check of one look at a job, `checkRef(ref)`: the job's own login for each provider, and one
+	 * login a provider for the whole look. Several routes of a job share a provider, and a default that moves between two of
+	 * them must not put them on two logins.
+	 */
+	function oneLoginEach(job) {
+		const logins = new Map();
+		return async (ref, options = {}) => {
+			const model = lookup(ref.provider, ref.id);
+			const row = await auth.check(ref.provider, { login: logins.get(ref.provider) ?? loginOf(job, ref.provider), model: ref.id, api: model?.api, baseUrl: model?.baseUrl, ...options });
+			if (row.ok && row.managed && typeof row.connectionId === "string") logins.set(ref.provider, row.connectionId);
+			return row;
+		};
+	}
+	/**
 	 * Whole-pool billing classification cannot return early on a quota wait and hide a paid alternative.
 	 *
 	 * Issue #968: `classes` names every root route's own class, "subscription" for a provider bound to a connection
@@ -110,9 +126,9 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		let unmanaged = false;
 		const bindings = {};
 		const classes = {};
+		const checkRef = oneLoginEach(job);
 		for (const ref of subscriptionRoutes(job)) {
-			const model = lookup(ref.provider, ref.id);
-			const row = await auth.check(ref.provider, { model: ref.id, api: model?.api, baseUrl: model?.baseUrl, readOnly: true });
+			const row = await checkRef(ref, { readOnly: true });
 			if (row.unavailable) return recordRefusal(row);
 			if (!auxiliaryRoute(job, ref)) {
 				classes[`${ref.provider}/${ref.id}`] = row.managed ? "subscription" : "api";
@@ -122,7 +138,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		}
 		return managed && unmanaged && !job.modelSelection ? { ok: false, managed: true, reason: "auth-mixed-billing" } : { ok: true, managed, bindings, classes };
 	}
-	async function check(job, { attemptId = null, consumeTrial = false } = {}) {
+	async function check(job, { attemptId = null, consumeTrial = false, onLogin = () => {} } = {}) {
 		if (job.auxiliaryModels !== undefined && (auxiliaryModelsProblem(job.auxiliaryModels, job.models) !== null || !Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros <= 0)) return { ok: false, managed: true, reason: "auth-route-unbounded" };
 		try {
 			if (await isPrivateStoreExposed(job)) return { ok: false, managed: true, reason: LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH };
@@ -133,9 +149,10 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		let unmanaged = false;
 		let rootManaged = false;
 		const withRoot = (result) => job.auxiliaryModels === undefined ? result : { ...result, rootManaged };
+		const checkRef = oneLoginEach(job);
 		for (const ref of subscriptionRoutes(job)) {
 			const model = lookup(ref.provider, ref.id);
-			const row = await auth.check(ref.provider, { model: ref.id, api: model?.api, baseUrl: model?.baseUrl });
+			const row = await checkRef(ref);
 			const primary = ref.provider === job.provider && ref.id === job.model;
 			if (primary) rootManaged = row.managed === true;
 			if ((primary || job.auxiliaryModels === undefined) && (job.modelSelectionBilling === "subscription" && !row.managed || job.modelSelectionBilling === "api" && row.managed || job.modelSelectionBinding && row.ok && subscriptionBindingDigest(row) !== job.modelSelectionBinding)) return withRoot({ ok: false, managed: true, reason: "auth-binding-changed" });
@@ -154,12 +171,14 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 				// container with its budget held. `row.adapter` is the policy's key, `pi-anthropic-oauth@0.3.6`, which the loader refuses as an extension's name; a trigger
 				// names the package, as the worker omits it (run-container.mjs) and `isSubscriptionAdapter` reads it, so the key's `package` is what compares.
 				if (job.packages === false || (Array.isArray(job.excludeExtensions) && job.excludeExtensions.includes(COMMUNITY_AUTH_ADAPTERS[row.adapter]?.package))) return withRoot({ ok: false, managed: true, reason: "auth-adapter-disabled" });
-				const staged = packageRootFor(row.adapter);
+				const staged = packageRootFor(row.adapter, row.connectionId);
 				if (!staged) return withRoot({ ok: false, managed: true, reason: "auth-adapter-unavailable" });
 				if (staged.refused) return withRoot({ ok: false, managed: true, reason: staged.refused });
 			}
 			const paid = Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0;
 			if (paid && (!Number.isSafeInteger(job.maxCostMicros) || job.maxCostMicros > row.extraUsageCreditMicros)) return withRoot({ ok: false, managed: true, reason: "auth-credit-cap-required" });
+			// Named before the quota is asked, since the asking is what claims a trial: whoever gives it back knows whose it was.
+			if (consumeTrial) onLogin({ provider: ref.provider, connectionId: row.connectionId });
 			const available = await quota.admit(subscriptionIdentity(row), { modelRef: `${ref.provider}/${ref.id}`, attemptId, consumeTrial, windows: row.quotaWindows ?? ["five-hour", "seven-day"], allowExtraUsage: paid, maxCreditMicros: row.extraUsageCreditMicros, requireExtraUsageKnownDisabled: route.quota.extraUsage });
 			const needsUsage = route.quota.needsUsage && (available.requiresUsage === true || available.status?.fresh === false && available.status?.state !== "exhausted");
 			if (!available.ok && !(consumeTrial === false && needsUsage && available.reason === "subscription-extra-usage" && available.status?.extraUsage?.enabled === null)) return withRoot(available.reason === "subscription-quota" ? { ...available, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-quota", until: available.until ?? now() + 60_000, connection: row.connectionId ?? null } : { ...available, managed: true });
@@ -183,33 +202,39 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	}
 	// `trial: false` (issue #1218): a resident never claims a blocked connection's retest trial, which its segment would
 	// hold until it exits near midnight, refusing every job on that connection meanwhile; such a block is a wait for it.
-	async function prepare(job, { deadlineAt, signal, attemptId, renewable = false, trial = true } = {}) {
+	// `onLogin({ provider, connectionId })` (issue #1605) names each login just before this attempt may claim its trial, for
+	// `releaseUnstartedTrial`, also where what follows refuses or throws.
+	async function prepare(job, { deadlineAt, signal, attemptId, renewable = false, trial = true, onLogin } = {}) {
 		const preview = await check(job);
 		if (!preview.ok) return preview;
+		// Issue #1605: the usage read, the claim and the token below are of the logins this look found, whatever becomes of the
+		// host's default between them. A caller that admitted the job before this names them itself (index.mjs).
+		job = pinLogins(job, preview.managed);
 		for (const row of preview.managed) if (row.needsUsage) {
 			let result;
-			try { result = await usage(row.id, { signal }); }
+			try { result = await usage(row.connectionId ?? row.id, { signal }); }
 			catch (error) {
 				// Issue #1593: which connection's reading it was, for the wait's words, and that it was a reading at all.
-				if (error !== null && typeof error === "object" && Object.isExtensible(error)) error.usageOf = row.id;
+				if (error !== null && typeof error === "object" && Object.isExtensible(error)) error.usageOf = row.connectionId ?? row.id;
 				throw error;
 			}
 			// Issue #1172: `why` says which answer it was for the processor's retry message: the record's refusal,
 			// `auth-binding-changed`, or the adapter's own reason or kind. A token only, so no adapter text reaches a log.
 			if (result.kind !== "observation") return { ok: false, managed: true, reason: "auth-usage-unavailable", unavailable: true, connection: row.id, why: [result.reason, result.kind].find((value) => typeof value === "string" && RECORD_REASON_RE.test(value)) ?? "unknown" };
 		}
-		const checked = await check(job, { attemptId, consumeTrial: trial !== false });
+		const checked = await check(job, { attemptId, consumeTrial: trial !== false, onLogin });
 		if (!checked.ok) return checked;
+		job = pinLogins(job, checked.managed);
 		const snapshots = [];
 		for (const row of checked.managed) {
-			const prepared = await auth.prepareSnapshot(row.provider, { deadlineAt, signal, renewable });
+			const prepared = await auth.prepareSnapshot(row.provider, { login: loginOf(job, row.provider), deadlineAt, signal, renewable });
 			if (!prepared.ok) return recordRefusal(prepared);
 			if (!prepared.snapshot) return { ok: false, managed: true, reason: "auth-binding-changed" };
 			// A provider rebound between quota admission and snapshot preparation needs fresh admission. Ordinary
 			// access-token refresh may change generation, which the stable binding digest deliberately excludes.
 			if (job.auxiliaryModels !== undefined && (!subscriptionBindingDigest(row) || subscriptionBindingDigest({ ...prepared.snapshot, ownerHost: row.ownerHost }) !== subscriptionBindingDigest(row))) return { ok: false, managed: true, reason: "auth-binding-changed" };
 			if (job.modelSelectionBinding && (row.provider === job.provider || job.auxiliaryModels === undefined) && subscriptionBindingDigest({ ...prepared.snapshot, ownerHost: row.ownerHost }) !== job.modelSelectionBinding) return { ok: false, managed: true, reason: "auth-binding-changed" };
-			const snapshot = { ...prepared.snapshot, ownerHost: row.ownerHost, ...packageRootFor(row.adapter) };
+			const snapshot = { ...prepared.snapshot, ownerHost: row.ownerHost, ...packageRootFor(row.adapter, prepared.snapshot.connectionId) };
 			// Issue #1008: `notional: true` for a connection with no paid extra usage (reserve-estimate.mjs
 			// `notionalConnection`): the runner then admits its calls without charging the cost cap. Decided here only, so
 			// nothing spread above can set it. A connection with paid extra usage gets no marker, and its calls count.
@@ -233,7 +258,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		for (const snapshot of snapshots) {
 			if (!(await auth.validateSnapshot(snapshot))) return false;
 			if (!subscriptionRoute(snapshot.provider).native) {
-				const staged = packageRootFor(snapshot.adapter);
+				const staged = packageRootFor(snapshot.adapter, snapshotLogin(snapshot));
 				if (!staged || staged.refused || staged.root !== snapshot.root || staged.digest !== snapshot.digest) return false;
 			}
 		}
@@ -263,7 +288,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		const route = job.auxiliaryModels === undefined ? { provider: snapshot.provider, id: job.model } : subscriptionRoutes(job).find((ref) => ref.provider === snapshot.provider);
 		if (!route) return stands;
 		const model = lookup(route.provider, route.id);
-		const bound = await auth.check(snapshot.provider, { model: route.id, api: model?.api, baseUrl: model?.baseUrl });
+		const bound = await auth.check(snapshot.provider, { login: snapshotLogin(snapshot), model: route.id, api: model?.api, baseUrl: model?.baseUrl });
 		// Another connection, sign-in, account, owner, adapter or policy row: its plan says nothing of the one that refused. A
 		// token renewed while the job ran is the same sign-in, so everything below reads and writes under it as it is now.
 		if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) return stands;
@@ -321,7 +346,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			const route = job.auxiliaryModels === undefined ? { provider: snapshot.provider, id: job.model } : subscriptionRoutes(job).find((ref) => ref.provider === snapshot.provider);
 			if (!route) continue;
 			const model = lookup(route.provider, route.id);
-			const bound = await auth.check(snapshot.provider, { model: route.id, api: model?.api, baseUrl: model?.baseUrl });
+			const bound = await auth.check(snapshot.provider, { login: snapshotLogin(snapshot), model: route.id, api: model?.api, baseUrl: model?.baseUrl });
 			if (!bound.ok || !bound.managed || !sameBinding(bound, snapshot)) continue;
 			const identity = subscriptionIdentity(bound);
 			const written = answered ? await quota.clearTrialEvidence(identity, { attemptId, observedAt: now() }) : await quota.releaseTrial(identity, { attemptId });
@@ -336,8 +361,9 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	 * Without it the claim stood, so the attempt's retry was deferred and every other job on the connection refused until
 	 * six hours after the claim: one infrastructure failure at retest time made a six-hour block twelve.
 	 *
-	 * The rows come from `auth.check`, never from `check(job)`: a preview refuses while the trial is held, so it would name
-	 * no connection to release. `releaseTrial` is guarded by the holder (subscription-quota.mjs `heldTrialRefusal`), so a
+	 * The login is the job's own (issue #1605): the caller names the one the claim was made on (`prepare`'s `onLogin`), since
+	 * the host's default may have moved meanwhile. The rows come from `auth.check`, never from `check(job)`: a preview
+	 * refuses while the trial is held, so it would name no connection to release. `releaseTrial` is guarded by the holder (subscription-quota.mjs `heldTrialRefusal`), so a
 	 * trial another attempt holds, or none, is a refused no-op and calling this twice is harmless. No binding is compared
 	 * as `settleTrial` does: that one records what a run said about the limit, under the account that ran it, while this
 	 * only undoes the attempt's own claim, which names its connection's current identity, also after another sign-in. Each connection apart; a refused
@@ -351,7 +377,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 			if (seen.has(ref.provider)) continue;
 			seen.add(ref.provider);
 			const model = lookup(ref.provider, ref.id);
-			const row = await auth.check(ref.provider, { model: ref.id, api: model?.api, baseUrl: model?.baseUrl });
+			const row = await auth.check(ref.provider, { login: loginOf(job, ref.provider), model: ref.id, api: model?.api, baseUrl: model?.baseUrl });
 			if (!row?.ok || !row.managed) continue;
 			const written = await quota.releaseTrial(subscriptionIdentity(row), { attemptId });
 			if (written.ok) released.push({ provider: row.provider, trial: "released" });
@@ -366,13 +392,14 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	function sameBinding(row, snapshot) {
 		return (row.signInId ?? null) === (snapshot.signInId ?? null) && (row.connectionId ?? row.id) === snapshot.connectionId && row.provider === snapshot.provider && row.ownerHost === snapshot.ownerHost && row.accountGroup === snapshot.accountGroup && row.adapter === snapshot.adapter && (row.bindingSignature === undefined || row.bindingSignature === snapshot.bindingSignature);
 	}
+	/** Reads and records a login's own usage: of any login this host holds, the default or not (issue #1605). */
 	async function usage(id, { expectedBinding = null, ...options } = {}) {
-		const before = (await auth.status()).find((entry) => entry.id === id && entry.active);
+		const before = (await auth.status({ only: id })).find((entry) => entry.id === id);
 		if (!before?.accountGroup || expectedBinding && !sameBinding(before, expectedBinding)) return { kind: "unavailable", reason: "auth-binding-changed" };
 		const version = (await quota.read(subscriptionIdentity(before))).version;
 		const result = await auth.usage(id, options);
 		if (result.kind !== "observation") return result;
-		const row = (await auth.status()).find((entry) => entry.id === id && entry.active);
+		const row = (await auth.status({ only: id })).find((entry) => entry.id === id);
 		if (!row || row.provider !== result.provider || row.ownerHost !== result.ownerHost || row.accountGroup !== result.accountGroup || row.generation !== result.generation || expectedBinding && !sameBinding(row, expectedBinding)) return { kind: "unavailable", reason: "auth-binding-changed" };
 		const observation = SUBSCRIPTION_QUOTA_NORMALIZERS[subscriptionRoute(row.provider).quota.normalizer](result.payload, { observedAt: result.observedAt });
 		let written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: version });
@@ -407,7 +434,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	 */
 	async function extend(snapshot, { deadlineAt, signal } = {}) {
 		if (!snapshot || typeof snapshot.provider !== "string") return null;
-		const prepared = await auth.prepareSnapshot(snapshot.provider, { deadlineAt, signal, renewable: snapshot.renewable === true, extending: true });
+		const prepared = await auth.prepareSnapshot(snapshot.provider, { login: snapshotLogin(snapshot), deadlineAt, signal, renewable: snapshot.renewable === true, extending: true });
 		if (!prepared?.ok || !prepared.snapshot) return prepared?.wait === "subscription-auth" ? { wait: true, until: prepared.until } : null;
 		const next = prepared.snapshot;
 		if (next.provider !== snapshot.provider || next.connectionId !== snapshot.connectionId || next.bindingSignature !== snapshot.bindingSignature || next.adapter !== snapshot.adapter || next.accountGroup !== snapshot.accountGroup) return null;
@@ -416,11 +443,16 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 	}
 	async function current(snapshot, { signal } = {}) {
 		if (!snapshot || snapshot.deadlineAt <= now() || typeof auth.readSnapshot !== "function") return null;
-		const prepared = await auth.readSnapshot(snapshot.provider, { deadlineAt: snapshot.deadlineAt, signal, renewable: snapshot.renewable === true, extending: true });
+		const prepared = await auth.readSnapshot(snapshot.provider, { login: snapshotLogin(snapshot), deadlineAt: snapshot.deadlineAt, signal, renewable: snapshot.renewable === true, extending: true });
 		const next = prepared?.snapshot;
 		if (!prepared?.ok || !next || next.generation <= snapshot.generation || next.deadlineAt !== snapshot.deadlineAt) return null;
 		if (next.provider !== snapshot.provider || next.connectionId !== snapshot.connectionId || next.bindingSignature !== snapshot.bindingSignature || next.adapter !== snapshot.adapter || next.accountGroup !== snapshot.accountGroup) return null;
 		return { ...snapshot, ...next };
 	}
-	return { check, inspectPolicy, prepare, validate, observe, settleTrial, releaseUnstartedTrial, usage, status, extend, current, watch: (snapshot, changed) => auth.watch?.(snapshot.connectionId, changed) };
+	/**
+	 * Issue #1605: this host's default logins as they are now, for a pickup to hold its job to (`loginsAtPickup`). Null where they
+	 * cannot be read: the check that follows then meets the same file and answers why, as it always did.
+	 */
+	const defaults = async () => { try { return await auth.defaults(); } catch { return null; } };
+	return { defaults, check, inspectPolicy, prepare, validate, observe, settleTrial, releaseUnstartedTrial, usage, status, extend, current, watch: (snapshot, changed) => auth.watch?.(snapshot.connectionId, changed) };
 }

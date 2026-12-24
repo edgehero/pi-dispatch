@@ -41,8 +41,9 @@ export function configuredSubscriptions({ config, redis, now = Date.now, adapter
 	const auth = createAuthService({ readPolicy, storeDir, host: config.workerName, now, ...(adapters ? { adapters } : {}), ...(fetch ? { fetch } : {}) });
 	if (!redis) return { auth, quota: null, runtime: null, storeDir };
 	const quota = makeSubscriptionQuotaStore({ redis, now });
-	const runtime = makeSubscriptionRuntime({ auth, quota, now, defaultBackend: config.defaultBackend, quotaReservePercent: config.quotaReservePercent ?? null, ...(reserveGranted ? { reserveGranted } : {}), isPrivateStoreExposed: (job) => job.kind === "local" && privateStoreExposed(job.folder, storeDir), lookup: (provider, id) => failoverModelView(`${provider}/${id}`, { models: readOverlayModels(config.globalPiDir) }), packageRootFor: (adapter) => {
-		const row = readPolicy().connections.find((entry) => entry.adapter === adapter && entry.ownerHost === config.workerName);
+	const runtime = makeSubscriptionRuntime({ auth, quota, now, defaultBackend: config.defaultBackend, quotaReservePercent: config.quotaReservePercent ?? null, ...(reserveGranted ? { reserveGranted } : {}), isPrivateStoreExposed: (job) => job.kind === "local" && privateStoreExposed(job.folder, storeDir), lookup: (provider, id) => failoverModelView(`${provider}/${id}`, { models: readOverlayModels(config.globalPiDir) }), packageRootFor: (adapter, login) => {
+		// Issue #1605: the job's own login's package, never the first row's with the same adapter.
+		const row = readPolicy().connections.find((entry) => entry.id === login && entry.adapter === adapter && entry.ownerHost === config.workerName);
 		if (!row?.root || !config.globalPiDir || !inside(resolve(config.globalPiDir, "packages"), row.root)) return null;
 		const root = `${CONTAINER_GLOBAL_PI_DIR}/${relative(config.globalPiDir, row.root).split("\\").join("/")}`;
 		const manifest = readStageManifest({ globalPiDir: config.globalPiDir });

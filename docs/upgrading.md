@@ -1710,6 +1710,19 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | Valkey keys | NEW: `wait:cleared:<jobId>`, 25 hours, that a job's own [wait](wait-for.md) conditions cleared ([backup](backup.md)). Nothing to move. An older worker neither writes nor reads it. |
 | Everything else | UNCHANGED, checked: job data, run records, `triggers.json`, `projects.json` and the questions. |
 
+#### Several logins of one provider (#1605)
+
+Nothing to do. A deployment with one login a provider works as before, and its connections file stays version 1.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| The connections file (`PI_AUTH_CONNECTIONS_FILE`) | Version 2 allows two optional fields on a login, `name` and `plan` ([several logins](subscription-auth.md#several-logins-of-one-provider)). Nothing writes it for you. Write version 2 only when every worker and console that reads this file has this release. |
+| An older release with a version 2 file | It refuses the whole file as `auth-policy-invalid`. 5.8.1 does this: a worker that is running refuses **every** job it takes, also one on an API key, before it spends, because it can no longer tell which providers have a subscription. It logs `subscription_status_unavailable`, and its connections leave the console after 90 seconds. A worker that starts does not start. `pi-dispatch doctor` fails each provider with "has an unavailable or invalid connection policy", and Connections in the console cannot read the bindings. |
+| Rolling back | Take `name` and `plan` out and set `"version": 1` first. Sign-ins and usage stay as they are. |
+| Changing the default in `bindings` | A job that runs keeps the login it started with. Until now its access was not renewed after such a change. An older worker still does that. |
+| Valkey `dispatch:subscription-status:<host>` | A login's row may carry `name`, `plan` and `sameAccount`. An older console shows none of them. |
+| Run records | A new reason, [`auth-connection-missing`](reasons.md#auth-connection-missing). Additive, no version. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |

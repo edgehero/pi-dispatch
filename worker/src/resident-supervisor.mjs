@@ -121,6 +121,7 @@ import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
 import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
+import { pinLogins, withLogins } from "./job-logins.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
 import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG, residentPageQuestions } from "./resident-page.mjs";
@@ -1297,27 +1298,32 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
 		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
 	};
-	/** The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. */
-	const subscriptionJob = (entry, sessionModel, maxCostMicros) => ({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue });
+	/**
+	 * The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. `logins`
+	 * (issue #1605) are the ones it uses, as a job's are: its entry's, and behind the hold the ones its check admitted.
+	 */
+	const subscriptionJob = (entry, sessionModel, maxCostMicros, logins = entry.logins) => withLogins({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue }, logins);
 
 	/**
 	 * Issue #1218, before the hold: whether the session model's provider is bound to a subscription here, judged as a job's
 	 * routes are (`subscriptions.check`: the binding, the quota windows, the reserve, the adapter). Null for a session on a
-	 * key (nothing bound), `{ managed: true, notional }` (notional: no paid extra usage on any of its connections), a wait,
+	 * key (nothing bound), `{ managed: true, notional, logins }` (notional: no paid extra usage on any of its connections;
+	 * logins: the ones it was admitted on, which its lease is taken of whatever the host's default does meanwhile), a wait,
 	 * or a refusal.
 	 */
 	const checkSubscription = async (slot, entry, sessionModel) => {
 		if (subscriptions === null || typeof subscriptions.check !== "function") return null;
+		const asked = subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0);
 		let checked;
 		try {
-			checked = await subscriptions.check(subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0));
+			checked = await subscriptions.check(asked);
 		} catch (err) {
 			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			return { refused: "auth-store-unavailable" };
 		}
 		if (!checked?.ok) return subscriptionAnswer(checked);
 		if (!Array.isArray(checked.managed) || checked.managed.length === 0) return null;
-		return { managed: true, notional: checked.managed.every((row) => !(Number.isSafeInteger(row?.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0)) };
+		return { managed: true, logins: pinLogins(asked, checked.managed).logins, notional: checked.managed.every((row) => !(Number.isSafeInteger(row?.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0)) };
 	};
 
 	/**
@@ -1328,7 +1334,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const leaseSubscription = async (slot, entry, money, t) => {
 		let prepared;
 		try {
-			prepared = await subscriptions.prepare(subscriptionJob(entry, money.sessionModel, money.cap), { deadlineAt: t + RESIDENT_SUBSCRIPTION_LEASE_MS, renewable: true, attemptId: `resident:${slot.name}:${t}`, trial: false });
+			prepared = await subscriptions.prepare(subscriptionJob(entry, money.sessionModel, money.cap, money.subscription.logins), { deadlineAt: t + RESIDENT_SUBSCRIPTION_LEASE_MS, renewable: true, attemptId: `resident:${slot.name}:${t}`, trial: false });
 		} catch (err) {
 			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			return { refused: "auth-store-unavailable" };

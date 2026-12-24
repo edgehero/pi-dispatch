@@ -28,7 +28,7 @@ export const SETUP_REASONS = Object.freeze([
 	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms",
 	"auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-unavailable", "auth-adapter-conflicting",
 	"auth-adapter-disabled", "auth-owner-host", "auth-capability-unsupported", "auth-endpoint-unsupported",
-	"auth-model-not-offered", "auth-model-unverified", "auth-reauth-required", "auth-refresh-uncertain",
+	"auth-model-not-offered", "auth-model-unverified", "auth-reauth-required", "auth-connection-missing", "auth-refresh-uncertain",
 	"auth-store-unavailable", "auth-route-unbounded", "auth-venue-unsupported", "auth-credit-cap-required",
 	"auth-mixed-billing", "auth-binding-changed", "auth-usage-unavailable", "subscription-usage-unread", "subscription-extra-usage",
 	// The job image: one to fetch, or one too old for what the trigger asks.

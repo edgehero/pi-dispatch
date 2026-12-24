@@ -2,6 +2,7 @@ import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
+import { loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
 import { limitMayRepeatTools } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
@@ -1825,12 +1826,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					if (policy?.newer) throw new NewerReleaseHold("the random model policy");
 					if (policy?.refused) { const error = new Error("the reviewed random policy changed"); error.modelSelectionReason = policy.refused; throw error; }
 				}
+				// Issue #1605: which login the job uses for each provider (job-logins.mjs), from this worker's own files and never from
+				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
+				// as it is now. Resolved here once, so every step of this attempt has the one answer when a default moves meanwhile.
+				const logins = loginsAtPickup(await deps?.jobLogins?.(job.data, { queueJobId: job.id, project }), await deps?.subscriptionRuntime?.defaults?.());
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
 				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
 				// scope lists one. An overlay this build cannot use refuses as the failover walk does.
 				const roleHolds = makeRoleHolds({
-					job: job.data,
+					job: withLogins(job.data, logins),
 					models: () => {
 						try { return overlayModels(); }
 						catch (error) {
@@ -1847,7 +1852,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
-				let effective = roleStep.job;
+				let effective = withLogins(roleStep.job, logins);
 				// Issue #1193: which candidate each role took on this host, and which roles this job left out (its class).
 				if (effective.roleChoice) deps?.log?.("model_roles_chosen", { jobId: job.id, ...effective.roleChoice });
 				selectedEffective = effective;
@@ -1984,6 +1989,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							}
 						} else selectionRefused = subscription.reason;
 					}
+					// Issue #1605: decided. Everything after this, up to the container's last renewal, asks for these logins by id.
+					else selectedEffective = pinLogins(selectedEffective, subscription.managed);
 				}
 			} catch (error) {
 				if (error instanceof NewerReleaseHold) { priorRecordNewer = true; newerModelState = error.what; }
@@ -2790,7 +2797,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							return { ok: false, managed: true, wait: SUBSCRIPTION_USAGE_WAIT, until: now() + SUBSCRIPTION_USAGE_RECHECK_MS, connection };
 						};
 						try {
-							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId });
+							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId, onLogin: (login) => { subscriptionPreparedFor = pinLogins(subscriptionPreparedFor, [login]); } });
 							await endUsageHold(answer);
 							return signal?.aborted !== true && passingUsageAnswer(answer) ? passing(answer.connection, answer.why) : answer;
 						} catch (cause) {

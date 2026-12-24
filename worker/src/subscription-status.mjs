@@ -2,6 +2,7 @@ import { SUBSCRIPTION_CONNECTION_LIMIT, SUBSCRIPTION_QUOTA_BYTES } from "./subsc
 import { connectionRouteProblem } from "./subscription-catalog.mjs";
 import { publishedAdmission } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
+import { CONNECTION_TEXT_FIELDS } from "./auth-policy.mjs";
 
 // One maximum quota record per connection plus its bounded safe projection fields.
 export const SUBSCRIPTION_STATUS_BYTES = SUBSCRIPTION_CONNECTION_LIMIT * (SUBSCRIPTION_QUOTA_BYTES + 16_384);
@@ -18,12 +19,15 @@ export async function publishSubscriptionStatus(redis, host, runtime) {
 }
 /**
  * Every host's published status, merged: `connections`, each as its owner publishes it, and `hosts` (issue #1325), what
- * each host says of itself: `{ bound: { provider: { id, ownerHost } } }`, which connection carries each provider's calls
- * on that host; `{ bound: {} }` for a live host that publishes nothing, since one with a connections file publishes every
- * 15 seconds; null for one whose status could not be read. Each host reads its own file, so the merged rows alone cannot
- * say which provider runs on a plan where.
+ * each host says of itself: `bound`, `{ provider: { id, ownerHost } }`, its default login of each provider, and `logins`
+ * (issue #1605), `{ id: { provider, ownerHost } }`, every login its own file holds; both empty for a live host that
+ * publishes nothing, since one with a connections file publishes every 15 seconds; null for one whose status could not be
+ * read. Each host reads its own file, so the merged rows alone cannot say which login a host has.
+ *
+ * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`) is an operator's, so it is left out
+ * here, for every reader, unless the caller asks (`text: true`): one that shows it to an operator alone.
  */
-export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500 } = {}) {
+export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, text = false } = {}) {
 	const requested = [...new Set(hosts)].filter((host) => SAFE_HOST.test(host));
 	const names = requested.slice(0, 64);
 	let timer;
@@ -34,22 +38,25 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500 } 
 	const connections = new Map();
 	const said = {};
 	for (const [index, raw] of results.entries()) {
-		said[names[index]] = raw === null ? { bound: {} } : null;
+		said[names[index]] = raw === null ? { bound: {}, logins: {} } : null;
 		if (raw === null) continue;
 		const bound = {};
+		const logins = {};
 		try {
 			if (Buffer.byteLength(raw) > SUBSCRIPTION_STATUS_BYTES) throw new Error("oversized status");
 			const value = JSON.parse(raw);
 			if (value.state !== "ready" || !Array.isArray(value.connections) || value.connections.length > SUBSCRIPTION_CONNECTION_LIMIT) throw new Error("invalid status");
 			if (value.partial !== false) partial = true;
-			for (const row of value.connections) {
+			for (const published of value.connections) {
+				const row = text || published === null || typeof published !== "object" ? published : Object.fromEntries(Object.entries(published).filter(([field]) => !CONNECTION_TEXT_FIELDS.includes(field)));
 				if (!row || !SAFE_HOST.test(row.ownerHost) || !SAFE_HOST.test(row.id)) { partial = true; continue; }
 				if (row.active === true && SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider)) bound[row.provider] = { id: row.id, ownerHost: row.ownerHost };
+				logins[row.id] = { provider: row.provider, ownerHost: row.ownerHost };
 				const key = `${row.ownerHost}:${row.id}`;
 				const owner = row.ownerHost === names[index];
 				if (owner || !connections.has(key)) connections.set(key, { owner, row: owner ? row : { ...row, state: "other-host" } });
 			}
-			said[names[index]] = { bound };
+			said[names[index]] = { bound, logins };
 		} catch { partial = true; }
 	}
 	if ([...connections.values()].some((value) => !value.owner)) partial = true;
@@ -62,22 +69,31 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500 } 
  * nothing of its own: the owner, the route and the sign-in's state are the published row's, in the check's order, which
  * subscription-status.test.mjs holds to the real service over every state it publishes. `status` without `hosts` (a value
  * from before the field) is read as one file every host shares.
+ *
+ * `login` (issue #1605) is the login the job uses, as `check` takes it: judged for itself, and `auth-connection-missing`
+ * where that host's file does not hold it for this provider. Undefined is the host's default.
  */
-export function publishedConnection(status, host, provider, requested = {}) {
-	if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return { ok: true, managed: false };
+export function publishedConnection(status, host, provider, { login, ...requested } = {}) {
+	const refused = (reason) => ({ ok: false, managed: true, reason, unavailable: false });
+	if (login === undefined && !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return { ok: true, managed: false };
 	const rows = Array.isArray(status?.connections) ? status.connections : [];
 	let row;
 	if (status?.hosts && Object.hasOwn(status.hosts, host)) {
 		if (status.hosts[host] === null) return null;
 		const bound = status.hosts[host].bound?.[provider];
-		if (bound === undefined) return { ok: true, managed: false };
-		row = rows.find((entry) => entry.id === bound.id && entry.ownerHost === bound.ownerHost);
+		if (login === undefined && bound === undefined) return { ok: true, managed: false };
+		const named = login !== undefined && Object.hasOwn(status.hosts[host].logins ?? {}, login) ? status.hosts[host].logins[login] : undefined;
+		if (login !== undefined && named?.provider !== provider) return refused("auth-connection-missing");
+		const at = login === undefined ? bound : { id: login, ownerHost: named.ownerHost };
+		row = rows.find((entry) => entry.id === at.id && entry.ownerHost === at.ownerHost);
 		if (row === undefined) return null;
+	} else if (login !== undefined) {
+		row = rows.find((entry) => entry?.id === login && entry.provider === provider);
+		if (row === undefined) return status?.state === "ready" ? refused("auth-connection-missing") : null;
 	} else {
 		row = rows.find((entry) => entry?.active === true && entry.provider === provider);
 		if (row === undefined) return status?.state === "ready" ? { ok: true, managed: false } : null;
 	}
-	const refused = (reason) => ({ ok: false, managed: true, reason, unavailable: false });
 	if (row.ownerHost !== host) return refused("auth-owner-host");
 	if (row.state === "adapter-unavailable") return refused("auth-adapter-unavailable");
 	const unfit = connectionRouteProblem(row, requested);

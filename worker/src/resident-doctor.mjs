@@ -59,6 +59,7 @@ const REFUSAL_FIX = Object.freeze({
 	"egress-grant-too-long": "its hosts, private endpoints and the model endpoints its models dial come to more than the 14 lines its egress grant holds: list fewer",
 	"starter-missing": "its starter has no desk/ folder in the deployment's starters/ folder on this host: apply the starter in the console here, or delete the desk's entry",
 	"auth-reauth-required": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
+	"auth-connection-missing": "the login it uses is not in this host's connections file: add it there and sign it in, or let the entry use one that is there",
 	"auth-refresh-uncertain": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
 	"auth-snapshot-too-short": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",
 	"auth-binding-changed": "its subscription sign-in needs signing in again: sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`)",

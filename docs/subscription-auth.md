@@ -40,14 +40,55 @@ For OpenAI:
 }
 ```
 
-`ownerHost` is the worker's configured name. There is one active binding per provider. This implementation
+`ownerHost` is the worker's configured name. This implementation
 supports the direct OpenAI Responses route at `https://api.openai.com/v1`, using the pinned pi 1.4.0
 authentication flow. It does not silently substitute legacy `openai-codex`, classifiers or a custom proxy.
 
 One attempt's ordinary model routes, including its root, fallback and internal decision roles, cannot mix
 subscription-bound and unbound API providers (`auth-mixed-billing`). Reviewed fallback between OpenAI and Claude
-subscription connections is supported when both providers are explicitly bound and ordinary admission passes. Each
-provider keeps one active connection; an unavailable subscription never falls back to an API key.
+subscription connections is supported when both providers are explicitly bound and ordinary admission passes. A job
+uses one connection a provider for its whole attempt, and an unavailable subscription never falls back to an API key.
+
+### Several logins of one provider
+
+A connection is a login, and a host may hold more than one of a provider, each with its own `id`, its own sign-in and
+its own usage. `bindings` names the default, and today every job uses it: there is no way yet to choose another login
+for a project or an automation. `pi-dispatch auth login`, `auth logout` and `auth usage` take the id of any of them;
+`auth trial` takes a default only.
+
+A job is decided for one login a provider before it starts, and keeps it:
+
+- When you change `bindings` while a job works, the job goes on, and is renewed and measured, on the login it started
+  with. The next job, and the next attempt of the same job, takes the new default.
+- One exception: a job that draws its model from a random pool is held to the login it drew on. If you move that
+  default before its next attempt, or while it waits, the job ends as
+  [`auth-binding-changed`](reasons.md#auth-binding-changed).
+- When you remove the login's row, change what signs it in, or sign it out, the job's access is not renewed any more.
+- A login that belongs to another host leaves the job waiting for that host's worker. One that cannot be used for another
+  cause stops the job with [its own reason](reasons.md#auth-connection-missing). No other login and
+  no API key takes its place.
+
+A row may also say what you call the login and which plan it is. Both need `"version": 2`:
+
+```json
+{
+  "version": 2,
+  "connections": [
+    { "id": "chatgpt-main", "name": "Work", "plan": "ChatGPT Pro", "provider": "openai", "adapter": "openai-chatgpt", "ownerHost": "worker-one" },
+    { "id": "chatgpt-two", "name": "Personal", "provider": "openai", "adapter": "openai-chatgpt", "ownerHost": "worker-one" }
+  ],
+  "bindings": { "openai": "chatgpt-main" }
+}
+```
+
+`name` is 1 to 60 characters and no two logins share one; `plan` is 1 to 40. Each is one line. They are for people: they choose
+nothing, and changing one does not touch a running job. Leave the file at version 1 while any worker or console that reads
+it is older than this release ([upgrading](upgrading.md#several-logins-of-one-provider-1605)).
+
+With two logins of one provider on a host, `pi-dispatch auth status` there adds `sameAccount` to each. `same-as:<id>` means
+that both are signed in to the same ChatGPT account, so they very likely share its limits. `unknown` means that it cannot
+be told, and is what every Claude and Google login says. It never says that two accounts are different, because the
+provider does not promise that it can be seen.
 
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
 provider's model, also one whose connection cannot sign in now, is a subscription candidate, and any other model an

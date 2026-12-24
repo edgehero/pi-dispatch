@@ -1905,6 +1905,37 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5.5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
 });
 
+test("issue #1605: every gate the boot wires judges a job by the job's own login, and never by the host's default or a key", { skip }, async () => {
+	const deployment = tempDir("pi-job-logins-");
+	const storeDir = join(deployment, "private-auth");
+	mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+	const policyFile = join(deployment, "connections.json");
+	const row = (id, ownerHost) => ({ id, provider: "openai", adapter: "openai-chatgpt", ownerHost });
+	const saved = (id) => writeFileSync(join(storeDir, `${id}.json`), JSON.stringify({ version: 1, id, provider: "openai", adapter: "openai-chatgpt", generation: 1, accountGroup: "5f2b9f8e-6f0e-4b52-9a9e-3f3c6c1d2a10", state: "connected", credential: { access: "token-one", refresh: "refresh-one", expires: Date.now() + 8 * 3_600_000 }, registration: { hostId: "5f2b9f8e-6f0e-4b52-9a9e-3f3c6c1d2a11" }, lastRefreshAt: Date.now() }), { mode: 0o600 });
+	const write = (bindings) => writeFileSync(policyFile, JSON.stringify({ version: 1, connections: [row("one", "logins-worker"), row("two", "logins-worker"), row("far", "another-worker")], bindings }), { mode: 0o600 });
+	write({ openai: "one" });
+	saved("one");
+	const { deps } = await runStart({
+		env: { PI_AUTH_FROM_PI: "0", PI_EGRESS: "0", PI_WORKER_NAME: "logins-worker", OPENAI_API_KEY: "sk-host-key", PI_AUTH_CONNECTIONS_FILE: policyFile, PI_AUTH_STORE_DIR: storeDir, PI_SETTINGS_FILE: join(deployment, "settings.json"), PI_JOBS_DIR: join(deployment, "jobs"), PI_SWEEP_INTERVAL_HOURS: "0" },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 5, source: "gh" }), makeHost: () => fakeHost(),
+	});
+	const job = (login) => ({ kind: "local", provider: "openai", model: "gpt-5.5", models: ["openai/gpt-5.5"], ...(login === undefined ? {} : { logins: { openai: login } }) });
+	const gates = async (login) => {
+		const verdict = await deps.checkProviderCredential(job(login));
+		return [verdict.managed ?? false, verdict.ok ? verdict.connectionId ?? "key" : verdict.reason, await deps.checkFailoverCandidate(job(login), { models: null, endpoints: [] }), await deps.subscriptionAuthRequired(job(login)), await deps.subscriptionProviders(job(login))];
+	};
+	assert.deepEqual(await gates(), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual(await gates("one"), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual(await gates("two"), [true, "auth-reauth-required", "provider-unconfigured", true, ["openai"]], "signed out, beside a default that is signed in");
+	assert.deepEqual(await gates("far"), [true, "auth-owner-host", "provider-unconfigured", true, ["openai"]]);
+	assert.deepEqual(await gates("gone"), [true, "auth-connection-missing", "provider-unconfigured", true, ["openai"]]);
+	// No default: a job that names a login still never reaches the key this host holds.
+	write({});
+	assert.deepEqual(await gates(), [false, "key", null, false, []]);
+	assert.deepEqual(await gates("one"), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual((await gates("gone")).slice(0, 2), [true, "auth-connection-missing"]);
+});
+
 test("a host's sign-ins to MCP servers are wired into the processor, and into the folders no job may hold (#1264)", { skip }, async () => {
 	// Driven, for the MCP check's reason below: each of these has a default that answers no, so a wiring that dropped one would refuse
 	// or strand every such job with nothing else failing.

@@ -240,14 +240,14 @@ export function withTriggerNow(job, entry) {
 
 /**
  * The continuation's job data, from the asking job's (`continueJob`) under its trigger as it is now (`found`, `askerEntryOf`'s
- * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap the pickup derives, any earlier answer or
+ * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap and the logins the pickup derives, any earlier answer or
  * decision, a date it was held to, that an agent started the one that asked), the earlier comment too, since the answer takes its place at pickup, and the record and
  * generation it continues are named. `byCouncil` where a project's council answered (issue #1241): what keeps the run from being
  * taken for a person's, here and by an earlier release.
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "logins", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
@@ -788,7 +788,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				out.failed = "question-state-unavailable";
 			} else if (parked && ask) {
 				const matched = job.trigger?.matched;
-				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; return data; })() : undefined;
+				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; delete data.logins; return data; })() : undefined;
 				// Issue #1359: the run the question is asked under, so that no look-alike of its trigger is ever taken for it.
 				const run = Number.isSafeInteger(matched?.index) ? await askedUnder({ kind: job.kind, target: job.target, mode, triggerIndex: matched.index, askedRunId: runId, asker: { flow: laneFlowOf(job), matched, askedRunId: runId } }, rawJob) : undefined;
 				const published = await store.publish({

@@ -7635,9 +7635,12 @@ export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), 
 	} catch { return { check: async () => ({ ok: false, managed: true, reason: "auth-policy-invalid" }) }; }
 	const cache = new Map();
 	let rows = null;
-	return { check(provider) {
-		if (!cache.has(provider)) cache.set(provider, Promise.resolve().then(() => auth.check(provider, { readOnly: true })).catch(() => ({ ok: false, managed: true, reason: "auth-state-unavailable" })));
-		return cache.get(provider);
+	// Issue #1605: of one login each. Doctor reads no job, so it asks for the host's default, and for a login by its id
+	// (`login`) where something it reads names one.
+	return { check(provider, { login } = {}) {
+		const key = JSON.stringify([provider, login ?? null]);
+		if (!cache.has(key)) cache.set(key, Promise.resolve().then(() => auth.check(provider, { login, readOnly: true })).catch(() => ({ ok: false, managed: true, reason: "auth-state-unavailable" })));
+		return cache.get(key);
 	},
 	// Issue #1008: the connections' public rows (`auth.status`, read-only, no renewal), for the quota reserve's lines; null
 	// when they cannot be read.
@@ -7817,6 +7820,7 @@ export function subscriptionCredentialCheck(provider, row) {
 	const words = {
 		"auth-owner-host": "belongs to another owner host; this worker defers its subscription jobs",
 		"auth-reauth-required": "requires sign-in on its owner host",
+		"auth-connection-missing": "is not in this host's connections file for that provider",
 		"auth-refresh-uncertain": "requires reconnect after an uncertain token refresh",
 		"auth-adapter-unpinned": "requires reviewed adapter staging",
 		"auth-adapter-source-mismatch": "requires reviewed adapter staging",

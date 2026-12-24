@@ -926,6 +926,7 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
 | `starter-missing` | Its starter is not applied on this host: apply it on Starters, or delete the desk |
 | `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or `pi-dispatch auth login`) |
+| `auth-connection-missing` | The login it uses is not in its host's connections file: add it there and sign it in, or let the entry use one that is there |
 | `auth-owner-host` | Its subscription connection belongs to another host: run it on that host's worker |
 | `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |
 | `auth-store-unavailable`, `auth-usage-unavailable`, `subscription-observation-required` | The subscription's store or usage could not be read; it tries again |

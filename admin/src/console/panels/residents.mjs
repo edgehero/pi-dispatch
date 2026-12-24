@@ -127,6 +127,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "egress-grant-too-long": "Its hosts, private endpoints and model endpoints come to more than 14: list fewer",
   "starter-missing": "Its starter is not applied on this host: apply it on Starters, or delete the desk",
   "auth-reauth-required": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
+  "auth-connection-missing": "The login it uses is not in its host's connections file: add it there and sign it in, or let the entry use one that is there",
   "auth-refresh-uncertain": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
   "auth-snapshot-too-short": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",
   "auth-binding-changed": "Its subscription sign-in needs signing in again: sign in on its owner host (Connections, or pi-dispatch auth login)",

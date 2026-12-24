@@ -2518,6 +2518,18 @@ test("a session on a Google AI Ultra plan holds its day as its allowance, as a C
 	assert.equal(h.sup.snapshot()[0].state, "running");
 });
 
+test("a resident's lease is taken of the login its check admitted, whatever its host's default does behind the hold (issue #1605)", async () => {
+	const asked = [];
+	const seam = (login) => subscriptionSeam({
+		check: (job) => { asked.push(["check", job.logins ?? null]); return { ok: true, managed: [{ provider: "anthropic", connectionId: login, extraUsageCreditMicros: 0 }] }; },
+		prepare: (job) => { asked.push(["prepare", job.logins ?? null]); return { ok: true, snapshots: [SNAPSHOT] }; },
+	});
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: seam("work") });
+	await h.sup.boot();
+	assert.equal(h.sup.snapshot()[0].state, "running");
+	assert.deepEqual(asked, [["check", null], ["prepare", { anthropic: "work" }]]);
+});
+
 test("#1226's read: a check that found no paid extra usage, then a lease that bills (extra usage came on between them), holds the day again through the dollar windows before it runs (#1218)", async () => {
 	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: subscriptionSeam({ prepare: () => ({ ok: true, snapshots: [{ ...SNAPSHOT, notional: undefined }] }) }) });
 	await h.sup.boot();

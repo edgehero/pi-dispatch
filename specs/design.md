@@ -25071,6 +25071,50 @@ read the row as invalid).
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
+- **Every step follows the job's own login (2026-12-24, #1605)**: a login is a row of the connections file, named by its
+  `id`. A host kept several rows of one provider before this, and nothing but the bound one was ever used: every step asked
+  for "the login of this provider", so a default that moved while a job ran changed whose plan the job was renewed,
+  measured and settled on. Now an attempt's logins are decided once, before it is admitted, and every step after works from
+  the ids.
+  - `worker/src/job-logins.mjs` holds the one answer, `loginOf(job, provider)`: the id in the job's `logins` map, else
+    undefined, the host's default (`bindings`). The map is the worker's fact: the pickup asks its own source for it
+    (`deps.jobLogins`, none wired yet) and awaits it, and `effectiveJobOf` drops one that arrives in queued data, since
+    whoever writes the queue would choose who pays. A map that is not a plain object, or an id that is not text, names a
+    login no host has, never "none".
+  - At its start the pickup reads the host's defaults once, for each provider its source names no login for
+    (`loginsAtPickup`), so a default that moves during a pickup gives the job's steps one answer, also while a model is
+    picked. A provider with no default is left out and reads as unmanaged. Where the file cannot be read nothing is filled
+    in, and the check that follows says why, as before.
+  - The one exception is a random pool. Its draw is saved with the login it was made on (`modelSelectionBinding`), so a
+    default that moves before the next attempt, or while the job waits, ends it as `auth-binding-changed`. That is
+    older than this, and stands until a job stores its login.
+  - Not yet by login: a model's cooldown (`model-cooldowns.mjs`) is kept by the model alone. A refusal on one login
+    passes the model over for a pool, a fallback list or a role on another login of the provider too, until it ends.
+  - The admission's last check says which login it admitted for each provider, and the pickup writes those into the job
+    (`pinLogins`). So the image gate, the credential gate, the usage read, a retest's claim, the token and the staged
+    package are of that login, also when the default moves or goes away between them. One look at a job asks for a second
+    route of a provider by the id the first was answered with. What holds a snapshot (the last validation, a renewal, a
+    sibling's token, a refusal, a trial's settlement) goes by its `connectionId`. `prepare` names each login to its caller
+    just before it may claim that login's trial (`onLogin`), so a trial is given back on the login that claimed it.
+  - A run keeps its login while the row stands with the same signature. Before, a default that moved ended its renewals;
+    now removing the row, changing what signs it in or signing it out does. The next attempt decides again.
+  - A named login that this host's file does not hold for the provider is `auth-connection-missing` and managed. REJECTED:
+    the default in its place, which is another person's plan, and an unmanaged provider, which an API key would pay for.
+  - `packageRootFor` takes the login, since two Claude logins may name one adapter with different roots. Two different
+    Claude adapter packages on one host stay refused (`auth-adapter-conflicting`).
+  - Residents do the same behind their hold: the lease is taken of the logins the check before the hold admitted.
+  - The three pickers of a model (`role-holds.mjs`, `model-selection.mjs`, `model-failover.mjs`) spread the job into each
+    candidate, so the map travels, held by a test for each. A run that goes on after a question or an approval does not
+    store the map: its own pickup decides.
+  - Two questions stay about the host and not about a job: the canary and the console's key editor refuse a provider that has a
+    default here. Doctor reads no job, so it speaks of the defaults, and caches by login.
+  - Whether two logins are one account is said only by the owner host (`sameAccount`,
+    `INT-AUTH-CONNECTIONS-FILE-CONTRACT`), and only as "the same" or "unknown". REJECTED: "different". OpenAI documents
+    `sub` as the account's identity and says that it does not name a workspace; it does not say that `sub` is one across
+    the clients that each sign-in registers. So one account may also hold two workspaces, each with a plan.
+  - **Code evidence**: worker/src/job-logins.mjs; auth-policy.mjs; auth-connections.mjs -> check, prepareSnapshot,
+    rowStillStands, sameAccountOf; subscription-runtime.mjs -> oneLoginEach, prepare; subscription-status.mjs;
+    subscription-config.mjs; index.mjs; start.mjs; resident-supervisor.mjs; worker/test/job-logins.test.mjs.
 - **The published status answers a connection check (2026-12-15, #1325)**: what applies to an automation's jobs asks the
   subscription runtime's own `check` over what the hosts publish, so the console has no second rule for a plan and still
   opens no credential file. `publishedConnection` (`worker/src/subscription-status.mjs`) reads a row as its host's `check`
@@ -25554,8 +25598,8 @@ read the row as invalid).
   and cost guards meter the union; no new runner bypass or wire capability is needed. A subscription-root
   auxiliary grant cannot authorize an API root fallback.
   Candidate selection skips an unbound API fallback for a subscription primary; reviewed fallback across two
-  explicitly bound subscription providers remains subject to the same gates, with one active connection per
-  provider. The admitted Claude runtime and its shared children are supported; independent legacy Anthropic
+  explicitly bound subscription providers remains subject to the same gates, with one login a provider for the
+  whole attempt (#1605). The admitted Claude runtime and its shared children are supported; independent legacy Anthropic
   compatibility dispatch and fresh unadapted runtimes refuse. Only the admitted runtime's own internal
   compatibility reentry bypasses that independent-call refusal. Child sessions sharing the admitted root runtime
   retain its guards; since issue #946 the job's role child on a subscription is such a session (`DES-MODEL-ROLES`,
@@ -29066,3 +29110,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1610, a trigger's own job size) | **`DES-SCOPED-LIMITS-AND-FOLDER-MUTEX` SUPERSEDED IN PART**: its reason against a size per trigger, since the budget and the `hostShare` are the bound and a size is not. **`DES-SIZE-SUGGESTIONS` AMENDED**: a suggestion per flow, whose runs count where, and when its call is withheld. **`DES-HOST-BUDGET` AMENDED**: a project's minimum is judged on the largest size its jobs can have. |
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |

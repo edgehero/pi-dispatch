@@ -2875,6 +2875,12 @@ Stopped before starting: the configured subscription connection cannot authorize
 
 What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
 
+### auth-connection-missing
+
+Stopped before starting: the login this job uses is not one this host has for that provider (auth-connection-missing). No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Run `pi-dispatch auth status` on the host: its logins are the rows of its subscription connections file. Add the login there and sign it in, or let the job use one that is there.
+
 ### auth-refresh-uncertain
 
 Stopped before starting: the configured subscription connection cannot authorize this job (auth-refresh-uncertain). No container was started and nothing was spent.
@@ -3129,6 +3135,7 @@ then longer, at most a minute apart.
 | `egress-grant-too-long` | The resident's hosts, its private endpoints and the model endpoints its models dial come to more than the 14 lines its egress grant holds. | List fewer hosts or endpoints in the entry. |
 | `starter-missing` | The desk's starter has no `desk/` folder in the deployment's `starters/` folder on its worker's host: it was never applied there, or it was undone. | Apply the starter in the console on that host ([starters](starters.md)), or delete the desk's entry. |
 | `auth-reauth-required` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
+| `auth-connection-missing` | The login the resident uses is not in its host's connections file. | Add the login there and sign it in, or let the entry use one that is there. |
 | `auth-refresh-uncertain` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
 | `auth-snapshot-too-short` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
 | `auth-binding-changed` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |

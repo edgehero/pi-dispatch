@@ -21,6 +21,7 @@
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { MODEL_COOLDOWN_MAX_MS, modelCooldownKey } from "./model-cooldowns.mjs";
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
+import { loginOf, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles, roleEntriesFor, roleRefsOf, scopeHasCandidates } from "./model-roles.mjs";
@@ -84,7 +85,9 @@ function storeOf({ now, limits, cooldowns, spentOf }, unread) {
  *     (`run.quotaReserve`);
  *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
  *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread; `spentOf(ref, window)`,
- *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog.
+ *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog;
+ *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
+ *     for each host's default, awaited. Never `data`'s own.
  * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
  *
  * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`,
@@ -96,6 +99,7 @@ export async function readModelStep(data, facts, at) {
 	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false } = facts;
 	const limits = facts.limits ?? [];
 	const { host } = at;
+	const logins = (await facts.jobLogins?.(data, { project: at.project })) ?? null;
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
@@ -128,7 +132,7 @@ export async function readModelStep(data, facts, at) {
 		const subscriptionCheck = (candidate) => runtime.check(candidate);
 		// The key gate's answer for one provider: null where the host does not say which it holds.
 		const keyHeld = async (job) => {
-			const checked = await published.auth.check(job.provider);
+			const checked = await published.auth.check(job.provider, { login: loginOf(job, job.provider) });
 			if (checked.managed) return checked.ok;
 			const own = hostCredentialProviders({ provider: job.provider, secrets: job.secrets, secretFiles: job.secretFiles }, { candidatesOf: providerKeyNames });
 			return own.length === 0 || (Array.isArray(host.credProviders) ? host.credProviders.includes(job.provider) : null);
@@ -142,11 +146,11 @@ export async function readModelStep(data, facts, at) {
 		if (scopeHasCandidates(modelRoles, at.project)) needLimits();
 		const roles = await pickupModelRoles(data, {
 			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
-			holds: makeRoleHolds({ job: data, models: overlay, endpoints, credential, subscriptionCheck, lookup }),
+			holds: makeRoleHolds({ job: withLogins(data, logins), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
 			limited: makeRoleLimited({ redis, limits, now: clock, endpoints, overlay, builtinModel: lookup }),
 		});
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
-		let job = roles.job;
+		let job = withLogins(roles.job, logins);
 		if (modelPickedLater(job)) {
 			needLimits();
 			const models = overlay();
@@ -217,11 +221,11 @@ const soonest = (times, now) => {
 };
 
 /** Hosts that answer the step alike, each once, with every name it stands for: a fleet is mostly one set of facts. */
-function situationsOf(hosts, status) {
+function situationsOf(hosts, status, logins) {
 	const byFacts = new Map();
 	for (const host of hosts) {
 		const plans = SUBSCRIPTION_ROUTE_PROVIDERS.map((provider) => {
-			const row = publishedConnection(status, host.name, provider);
+			const row = publishedConnection(status, host.name, provider, { login: loginOf({ logins }, provider) });
 			return row === null ? null : [row.managed, row.ok, row.reason ?? null, row.connectionId ?? null];
 		});
 		const key = JSON.stringify([host.venue ?? null, host.credProviders ?? null, host.reservePercent ?? null, plans]);
@@ -239,7 +243,7 @@ function situationsOf(hosts, status) {
 export async function readModelWorlds(data, facts, { hosts, projects = [null] }) {
 	const worlds = [];
 	for (const project of projects) {
-		for (const host of situationsOf(hosts, facts.status)) {
+		for (const host of situationsOf(hosts, facts.status, (await facts.jobLogins?.(data, { project })) ?? null)) {
 			for (const first of data.modelSelection?.candidates ?? [null]) {
 				const free = await readModelStep(data, facts, { project, host, first, slots: true });
 				worlds.push(free);

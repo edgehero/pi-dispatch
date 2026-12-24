@@ -105,6 +105,7 @@ import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, re
 import { declaredCapabilities, makeImagePreflight, missingCapabilities } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, makeLiveProcessors, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
+import { loginOf } from "./job-logins.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
@@ -3621,7 +3622,7 @@ export async function startWorker(
 			if (isOAuthTokenValue(job.provider, value)) return { ok: false, message: `the declared run secret ${declared} holds a subscription token, not an API key, for provider ${job.provider}` };
 			return { ok: true, declared };
 		};
-		return subscriptions ? subscriptions.auth.check(job.provider).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
+		return subscriptions ? subscriptions.auth.check(job.provider, { login: loginOf(job, job.provider) }).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
 	};
 
 	// Issue #1155: the capability tokens of the default venue's job image as a preflight last read them, published for the
@@ -4528,7 +4529,7 @@ export async function startWorker(
 		if (entry?.side !== "model" || !subscriptions?.auth) return [];
 		const providers = [...new Set((entry.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
 		const out = [];
-		for (const provider of providers) if ((await subscriptions.auth.check(provider)).managed) out.push(provider);
+		for (const provider of providers) if ((await subscriptions.auth.check(provider, { login: loginOf(entry, provider) })).managed) out.push(provider);
 		return out;
 	};
 	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
@@ -5179,8 +5180,8 @@ export async function startWorker(
 			subscriptionRuntime: subscriptions?.runtime ?? null,
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
-			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),
-			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),
+			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
+			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, subscriptions.auth.check) : []),
 			// The gate above, defined before the registry's first beat, which asks it too (issue #1155).
 			checkProviderCredential,
 			// Issue #502. The model-exists gate: pi's builtin catalog, then the overlay models.json, read at most once per
@@ -5193,7 +5194,7 @@ export async function startWorker(
 					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
-							const checked = await subscriptions.auth.check(candidate.provider);
+							const checked = await subscriptions.auth.check(candidate.provider, { login: loginOf(candidate, candidate.provider) });
 							if (checked.managed) return checked;
 						}
 						// Issue #967: a candidate whose provider key the trigger declares as a run secret is eligible on that

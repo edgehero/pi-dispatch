@@ -307,8 +307,9 @@ export function makeApprovalRuntime({ store, checkPolicy, validateConfig = valid
 			const createdAt = now();
 			const resumeJob = { ...rawJob };
 			// Issue #1571: nor what the run that asked was itself, the one queued for an answer or the recovery of a lost one. The run that goes on is
-			// neither: taken for one it would be refused as an old answer's, or end as a recovery with nothing left to recover.
-			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil", "byChange", "questionContinuation", ...RECOVERY_FIELDS]) delete resumeJob[field];
+			// neither: taken for one it would be refused as an old answer's, or end as a recovery with nothing left to recover. Nor what
+			// the pickup derived for itself, a cap and the logins (issue #1605): the run that goes on has a pickup of its own.
+			for (const field of ["id", "maxCostMicros", "logins", "approvalDecision", "approvalRequestId", "byCouncil", "byChange", "questionContinuation", ...RECOVERY_FIELDS]) delete resumeJob[field];
 			const out = await store.publish({
 				requestId, runId: job.id, kind: job.kind, repo: job.repo,
 				target: job.target, action: metadata.action, toolCallId: metadata.toolCallId,
