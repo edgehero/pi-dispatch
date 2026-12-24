@@ -168,6 +168,7 @@ export function stageEntryOf(entries, subject) {
  * the read functions are merge-gate-reads.mjs's, injected so tests answer them. `store` is merge-gate-store.mjs's;
  * `enqueue(step, subject, { delayMs })` queues the next step; `selfId()` is this worker's GitHub identity. `ownOptions(subject)`
  * says whether the item's task was started with an option of a person's own (issue #1358), null or a throw for not known.
+ * `enqueueReview(reference, run)` and `reviewAway(subject)` are `makeReviewStart`'s (merge-review.mjs), `run` the trigger's as it is now.
  * `seenChanges({ kind, repo, branch, pr })` what a person approved for protected files on that pull request, as `judgeFiles` asks it, or null, and
  * `ownCommit({ kind, repo, branch, head })` whether this worker put that head there for them (issue #1571, protected-change.mjs).
  * `testOpen(subject, pullRequest, head)` whether a test that only a person can do is open on the task for that head (issue #1573, person-tests.mjs), the same.
@@ -180,7 +181,7 @@ export const MERGE_REVIEW_DEADLINE_MS = 6 * 60 * 60 * 1000;
 /** The look a review's verdict or deadline starts again from: the one that asked for it. */
 export const reviewStepOf = (subject) => Number.isSafeInteger(subject?.reviewStep) && subject.reviewStep >= 0 && subject.reviewStep <= 999 ? subject.reviewStep : 0;
 
-export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, testOpen = async () => false, taskOpen = async () => null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
+export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, onDecision = () => {}, onReview = () => {}, enqueue, enqueueReview = async () => { throw new Error("no merge review runtime"); }, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId, forges = null, stopped = () => false, ownOptions = async () => false, reviewAway = async () => false, testOpen = async () => false, taskOpen = async () => null, backAsked = async () => false, seenChanges = async () => null, ownCommit = async () => false, now = () => Date.now(), log = () => {} }) {
 	// As the file has them, on or off (issue #1359): a grant's next look at a run's pull request is not a new start.
 	const entriesNow = () => entriesAsWritten(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath).triggers);
 	// Issue #1309: every decision the gate records is also handed to `onDecision` (the item's work record takes its word),
@@ -215,7 +216,8 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			// gate's first look instead, which shadow accepts and merge mode never merges on.
 			const tip = await pushedTipOf(subject);
 			await enqueue("check-0", tip === null ? { ...subject, pin: "first-look" } : { ...subject, head: tip, pin: "push" }, { delayMs: 0 });
-			return { queued: true, pin: tip === null ? "first-look" : "push" };
+			// Issue #1308: the tip goes back to the caller, so the run's outcome record does not read the branch again.
+			return { queued: true, pin: tip === null ? "first-look" : "push", head: tip };
 		} catch (error) {
 			log("merge_gate_enqueue_failed", { code: error?.code ?? null });
 			return { queued: false, why: "unavailable" };
@@ -432,7 +434,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 					const missed = reviewMissOf(await store.reviewOf(reviewMissedKey(reviewKey)));
 					const asked = { ...next, reviewStep: step, reviewKey, ...(missed > 0 && { reviewMissed: missed }) };
 					await enqueue("check-deadline", { ...asked, reviewPr: pr.number }, { delayMs: MERGE_REVIEW_DEADLINE_MS });
-					await enqueueReview({ subject: asked, head, base: judged.base, pullRequest: pr.number });
+					await enqueueReview({ subject: asked, head, base: judged.base, pullRequest: pr.number }, entry.run);
 					return { outcome: "waiting", step, review: "requested" };
 				}
 			}
@@ -513,6 +515,9 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		return finish(subject, { at: now(), head: subject.head ?? null, facts: { grant: "held", stage: "unavailable" }, reason: "unknown" });
 	}
 
+	/** Why a review never settled: the machine it was placed on is gone (issue #1321), or no more than that its time is up. */
+	const unsettledWhy = async (subject) => ((await Promise.resolve().then(() => reviewAway(subject)).catch(() => false)) === true ? "machine-away" : "timed-out");
+
 	/**
 	 * The review's deadline (issue #834): a review that never settled (its worker lost mid-container, its store write or
 	 * its look's queueing failed) stores no verdict, and the gate's look leaves the pull request `review-missing`. A
@@ -523,7 +528,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		// A review of this head that another run asked for (its job is one a head, issue #1310) is this run's verdict too, the
 		// same review alone: the key its look asked under names it.
 		const byHead = typeof subject.reviewKey === "string" ? await store.reviewOf(subject.reviewKey) : null;
-		const timedOut = { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() };
+		const timedOut = { v: 1, head: subject.head, verdict: null, reason: await unsettledWhy(subject), at: now() };
 		// The job this run waited for is kept: a later run would wait for this deadline again, so the head is marked as one whose
 		// review never settled, before the run's result, and the next run asks under the job of this miss. The mark is no verdict
 		// of the head, and moves only from the miss this run asked under.
@@ -535,7 +540,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		} else if (byHead === null || byHead.head !== subject.head) {
 			log("merge_review_timed_out", { runId: subject.runId });
 			// Issue #1310: the item's work record says the head was not reviewed, which is no rejection.
-			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason: "timed-out", runId: null, at: now() })).catch(() => {});
+			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason: timedOut.reason, runId: null, at: now() })).catch(() => {});
 		}
 		return check(subject, reviewStepOf(subject));
 	}
@@ -611,7 +616,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		if (base === null) return end("unknown");
 		const asked = { ...next, reviewStep: step, reviewKey, reviewPr: pr.number, ...(missed > 0 && { reviewMissed: missed }) };
 		await enqueue("check-deadline", asked, { delayMs: MERGE_REVIEW_DEADLINE_MS });
-		await enqueueReview({ subject: asked, head, base, pullRequest: pr.number });
+		await enqueueReview({ subject: asked, head, base, pullRequest: pr.number }, found.entry.run);
 		log("review_stage_requested", { runId: subject.runId, checks: state });
 		return { outcome: "waiting", step, review: "requested" };
 	}
@@ -621,10 +626,11 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 		if (typeof subject?.reviewKey !== "string" || typeof subject.head !== "string") return { outcome: null };
 		// Never the head's key: a review that never settled is no review of the head, and the next run asks again. One that did settle
 		// (the head's job, whichever run asked it) is the head's, and its deadline says nothing; nor does one whose miss is marked.
-		const stored = (await store.markReviewMissed({ key: subject.reviewKey, after: reviewMissOf({ n: subject.reviewMissed }), review: { v: 1, head: subject.head, verdict: null, reason: "timed-out", at: now() } })) > 0;
+		const reason = await unsettledWhy(subject);
+		const stored = (await store.markReviewMissed({ key: subject.reviewKey, after: reviewMissOf({ n: subject.reviewMissed }), review: { v: 1, head: subject.head, verdict: null, reason, at: now() } })) > 0;
 		if (stored) {
 			log("merge_review_timed_out", { runId: subject.runId });
-			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason: "timed-out", runId: null, at: now() })).catch(() => {});
+			await Promise.resolve(onReview({ subject, head: subject.head, pullRequest: subject.reviewPr ?? null, verdict: null, reason, runId: null, at: now() })).catch(() => {});
 		}
 		return { outcome: null };
 	}

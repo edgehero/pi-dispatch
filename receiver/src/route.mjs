@@ -86,13 +86,13 @@ export function makeForgeRouter({
 	return {
 		async queueFor(kind, job) {
 			const needs = jobNeeds(job);
-			// The overwhelming majority of deliveries bind neither a secret profile nor a wait profile, and
+			// The overwhelming majority of deliveries bind no secret or wait profile and name no venue or label, and
 			// they must not pay even a cache lookup for a decision that cannot apply to them.
 			if (needs.length === 0) return shared;
 
 			let name = null;
 			try {
-				name = routeForgeJob({ hosts: await hosts(), needs, jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
+				name = routeForgeJob({ hosts: await hosts(), needs, mcp: job?.mcp, jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
 			} catch {
 				return shared; // an unroutable id, a bad row: the shared queue is always a correct answer
 			}

@@ -16,7 +16,7 @@ test("parseProjects accepts the issue's example and normalizes each project to {
 	assert.deepEqual(projects, [{ id: "shop", name: "Webshop", members: ["github:acme/web", "forgejo:acme/platform", "/srv/shop-tools"] }]);
 	assert.deepEqual(parse([{ id: "a", members: ["gitlab:grp/sub/repo"] }]), [{ id: "a", name: null, members: ["gitlab:grp/sub/repo"] }], "name absent reads null");
 	assert.deepEqual(parse([]), [], "an empty list is valid: no projects");
-	assert.equal(PROJECTS_VERSION, 5, "issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
+	assert.equal(PROJECTS_VERSION, 5, "issue #1416: a project's egress lists; issue #1241: a council that decides; issue #1240: a project's council; its opt-out of follow-ups at 3 (issue #1309), its roadmap block at 2 (issue #1254)");
 });
 
 test("a local member is stored resolved, and a qualified member trimmed and NFC", () => {

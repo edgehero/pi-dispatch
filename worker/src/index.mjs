@@ -99,13 +99,8 @@ export const CLAIM_REFRESH_MS = 5 * 60 * 1000;
  */
 export const LOCK_KEEPER_TICK_MS = 30_000;
 
-/**
- * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0` below): the literal in the pinned
- * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
- * next pickup. Matched EXACTLY by start.mjs's failed listener, and pinned against the installed bullmq source by a
- * test, so a bullmq bump that rewords it fails that test rather than silently turning the lost-lock check off.
- */
-export const STALLED_FAILED_REASON = "job stalled more than allowable limit";
+/** Its home is bullmq-internals.mjs; kept here for its readers. */
+export { STALLED_FAILED_REASON } from "./bullmq-internals.mjs";
 
 /** How many (job, stall count, attempt, source) keys the processor remembers having logged a refused record for. */
 export const REJECTED_SEEN_MAX = 1000;
@@ -2751,7 +2746,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
 				// Issue #1309 part 3: the claim on the item's record is found by the queue's own id, never by anything the job says.
 				...(deps?.checkFollowUp ? { checkFollowUp: (j, facts = {}) => deps.checkFollowUp(j, { ...facts, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
+				// Issue #1422: whether this attempt goes on under the run slot of one the machine lost (host-outage.mjs).
+				...(deps?.hostRetrySlot ? { hostRetrySlot: () => deps.hostRetrySlot(job) } : {}),
+				...(deps?.noteRunSlot ? { noteRunSlot: (held) => void deps.noteRunSlot(job, held) } : {}),
 				...(deps?.noteFollowUpStart ? { noteFollowUpStart: (j) => deps.noteFollowUpStart(j, { jobId: job.id }) } : {}),
+				// Issue #1308: the tip the run starts from, for its outcome. Handed the queue's own job, whose id and data name the run.
+				...(deps?.outcomes ? { noteOutcomeStart: () => void deps.outcomes.noteStart(job) } : {}),
 				// Issue #502: the skew check must see `models` as the job ARRIVED, not as `effectiveJobOf` filled it from
 				// PI_ALLOWED_MODELS, or a trigger list a stale receiver dropped would read as present and the job would run on
 				// the deployment's list. Only when the wiring supplies the check, so a bare processor keeps the default.
@@ -3242,12 +3242,22 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				await noteRetry(job, { project });
 				throw loop;
 			}
+			// Issue #1422: the last attempt of a job its machine lost is not its end. Asked before anything is settled or recorded,
+			// since what a job's end does (its folder's task, its work record, its comment, its inbox) cannot be taken back. An
+			// earlier one whose container nobody saw end is asked too: it may finish its work, so the queue's own retry of it, which
+			// waits for no proof, is called off where the machine is the cause.
+			const lastTry = attemptsBefore + 1 >= (Number(job.opts?.attempts) || 1);
+			if (retryable && typeof deps?.hostWait === "function" && (lastTry || error.reason === "container-detached")) {
+				const waits = await Promise.resolve().then(() => deps.hostWait(job, error, { asked: containerAsked })).catch(() => null) ?? null;
+				if (lastTry || waits) error.hostWait = waits;
+				if (waits && !lastTry) job.discard();
+			}
 			await settleSteer({ error });
 			recordAfterGate({ job, error, startedAt, endedAt: new Date().toISOString() });
 			if (error instanceof InfraRetry) {
 				// Retryable: BullMQ retries per attempts, after its backoff. The retry's reason is recorded first (issue #737),
 				// since BullMQ delays the job itself after this throw, where no gate of ours can say why.
-				await noteRetry(job, { project });
+				if (!error.hostWait) await noteRetry(job, { project });
 				throw error;
 			}
 			// A non-retryable, non-infra error (our bug) must not retry forever. UnrecoverableError
@@ -3372,6 +3382,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				throw error;
 			}
+		}
+		// Issue #1308: one look at what became of a run's work, as deterministic and as free as the gate's step above. Its last
+		// attempt keeps a look that read nothing, so the run's next look still comes.
+		if (job.data?.kind === "outcome") {
+			const attempts = Number.isSafeInteger(job.opts?.attempts) ? job.opts.attempts : 1;
+			await deps.outcomes?.step(job.data.outcome ?? {}, { last: (Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0) + 1 >= attempts });
+			return { outcome: "policy", reason: null, exitCode: null, turns: null, tokens: null, budgetReserved: false };
 		}
 		// Issue #1571: a person's step on a proposed change to protected files, deterministic worker code with no container and no
 		// spend, so it is taken before every gate that judges a run. A throw is the queue's to retry; a step the last one leaves open is
@@ -3764,6 +3781,8 @@ export function makeLiveProcessors() {
 			}
 			return null;
 		},
+		/** The jobs whose processor runs in this process, each with the attempt it is: `[{ job, attempt }]`. */
+		list: () => [...active].map(([job, { attempt }]) => ({ job, attempt })),
 		cancel(job, reason) {
 			const entry = active.get(job);
 			if (!entry) return false;
@@ -3849,8 +3868,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			shuttingDown: () => shutdownRequested,
 			leaveSlot: (jobId) => slots.leave(jobId),
 			leftSlotWaits: (jobId, waits) => slots.waits(jobId, waits),
-			// Issue #1567: this process takes no job any more, since it restarts or stops, and an answer is no reason to begin one either.
-			wakesHeld: () => consumerSupervisor.stopping(),
+			// Issue #1567: this process takes no job any more, since it restarts, stops or is retired, and an answer is no reason to begin one either.
+			wakesHeld: () => consumerSupervisor.wakesHeld(),
 			// Issue #287: the name the cancel poll writes into its ack, so the operator's terminal can say
 			// WHICH host took the cancel. `name` is already the registry/client identity; "" for a
 			// deployment that never declared one, and the ack's reader prints it as such.

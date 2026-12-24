@@ -194,7 +194,17 @@ async function pageData(d, name, query, who) {
   if (typeof d.pages?.loadPageData !== "function") return null;
   const dl = deadlineOf(who);
   const ms = Math.max(1, Math.min(PAGE_DEADLINE_MS, dl.within(Infinity) - PAGE_VIEW_GRACE_MS - 250));
-  return settled(dl, () => d.pages.loadPageData(name, query ?? {}, { ...(d.pageDeps ?? {}), deadline: { ms } }, whoOf(who, d)));
+  return settled(dl, async () => withoutMachineWords(await d.pages.loadPageData(name, query ?? {}, { ...(d.pageDeps ?? {}), deadline: { ms } }, whoOf(who, d))));
+}
+
+/**
+ * A page's data without what a person wrote about each machine (issue #1321): only people read that, and what the chat reads
+ * goes to a model, though it reads the page as its person's role shows it. A copy, since the snapshot is shared with the pages.
+ */
+function withoutMachineWords(data) {
+  if (data?.snapshot?.hostDescriptions === undefined) return data;
+  const { hostDescriptions: _, ...snapshot } = data.snapshot;
+  return { ...data, snapshot };
 }
 
 const noPages = { unavailable: "this console hands the Assistant no page reads" };

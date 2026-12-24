@@ -284,9 +284,9 @@ test("every decision the gate records is handed on after its own store has it, a
 
 test("a granted cron run is queued for its gate; an ungranted, local or failed run is not", async () => {
 	const h = harness();
-	assert.deepEqual(await h.gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push" });
+	assert.deepEqual(await h.gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push", head: "c".repeat(40) });
 	// Issue #1359: a run that ends after its automation was switched off is judged under its grant all the same.
-	assert.deepEqual(await harness({ entries: [{ ...CRON, off: true }] }).gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push" });
+	assert.deepEqual(await harness({ entries: [{ ...CRON, off: true }] }).gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "push", head: "c".repeat(40) });
 	assert.equal(h.queued[0].step, "check-0");
 	assert.deepEqual([h.queued[0].subject.head, h.queued[0].subject.pin], [SHA, "push"], "pinned at what the run pushed, read after its container exited");
 	assert.equal(h.queued[0].subject.clean, true);
@@ -300,7 +300,7 @@ test("a granted cron run is queued for its gate; an ungranted, local or failed r
 	// Issue #1228: a tip that cannot be read pins at the gate's first look, never fails the queueing.
 	for (const branchTipOf of [async () => null, async () => { throw Object.assign(new Error("502"), { status: 502 }); }]) {
 		const unread = harness({ reads: { branchTipOf } });
-		assert.deepEqual(await unread.gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "first-look" });
+		assert.deepEqual(await unread.gate.afterRun({ job: cronJob, record: record() }), { queued: true, pin: "first-look", head: null });
 		assert.equal(unread.queued[0].subject.pin, "first-look");
 		assert.equal("head" in unread.queued[0].subject, false);
 	}

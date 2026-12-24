@@ -750,6 +750,26 @@ test("through the chat service: the turn keeps the person's role and the page in
   assert.deepEqual((await chat.tool({ turn: o.turn, call: "c8", tool: "dispatch_fleet", input: {} })).value.audit, { refused: CHAT_OPERATORS_ONLY });
 });
 
+test("issue #1321: what a person wrote about a machine is on its page for them, and not in the page the Assistant's model reads", async () => {
+  const d = fixture();
+  const before = d.fleet.snapshot;
+  const said = "Under the stairs at Kerkstraat";
+  const seen = [];
+  d.fleet.snapshot = async (...a) => { const s = { ...(await before(...a)), hostDescriptions: { mini1: said } }; seen.push(s); return s; };
+  const pages = await import("../src/console/pages.mjs");
+  const at = (await import("../src/chat-reads.mjs")).chatPageOf("/fleet/host?name=mini1", pages);
+  const data = await pages.loadPageData(at.name, at.query, d.pageDeps, { role: "operator", name: "rob" });
+  const drawn = await pages.renderPage(at.name, { data, session: { role: "operator", name: "rob" }, query: at.query, readOnly: false, theme: null });
+  assert.ok(String(drawn.html).includes(said), "the person's own page says it");
+  for (const role of ["operator", "viewer", "agent"]) {
+    const got = await pageForChat({ path: "/fleet/host?name=mini1" }, d, { role, person: "rob" });
+    assert.ok(got.text.includes("mini1"), role);
+    assert.doesNotMatch(JSON.stringify(got), /Kerkstraat/, role);
+    assert.doesNotMatch(JSON.stringify(await fleetForChat({}, d, { role, person: "rob" })), /Kerkstraat/, role);
+  }
+  assert.ok(seen.every((s) => s.hostDescriptions.mini1 === said), "the snapshot others read keeps it");
+});
+
 test("issue #1356: the Assistant's page read follows the overview's old timeline address to the Timeline page, as a browser's 308 does", async () => {
   const { chatPageOf } = await import("../src/chat-reads.mjs");
   const pages = await import("../src/console/pages.mjs");

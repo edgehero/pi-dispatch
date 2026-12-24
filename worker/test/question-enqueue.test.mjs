@@ -61,6 +61,12 @@ test("in resume mode it also waits for a run that works in its conversation past
 	const run = { id: "gh-later", data: { ...item, flow: "fix", resume: true } };
 	assert.deepEqual((await sent({}, [run])).got, { busy: true });
 	assert.deepEqual((await sent({}, [], [{ ...run, data: { ...run.data, repo: "Acme/Ops", target: { type: "issue", number: 16 } } }])).got, { busy: true }, "on the shared queue, and the forge's own spelling");
+	// Issue #1422: one that waits for its machine goes on in that conversation too.
+	const lost = { ...run, timestamp: 5 };
+	const row = { v: 1, host: "mini1", queue: "shared", id: lost.id, born: 5, attemptsMade: 1, at: 9, began: 6, cause: "disk-full", container: "pi-job-x", venue: "local" };
+	const redis = { smembers: async () => ["mini1"], hgetall: async () => ({ x: JSON.stringify(row) }) };
+	const waits = makeEnqueueContinuation({ queueNamed: (name) => ({ name: name ?? "shared", getJobs: async () => [], client: Promise.resolve(redis), getJob: async () => lost }), enqueue: async () => ({ jobId: "x" }), enqueueLate: async () => ({ jobId: "late" }) });
+	assert.deepEqual(await waits(record, {}), { busy: true });
 	const free = await sent({}, [], []);
 	assert.deepEqual([free.got, free.enqueued, free.read], [{ jobId: "x" }, ["pi-jobs@mini1"], [["pi-jobs@mini1", ["active"]], ["shared", ["active"]]]]);
 	for (const [why, job] of Object.entries({

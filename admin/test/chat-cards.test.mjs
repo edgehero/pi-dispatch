@@ -116,9 +116,21 @@ function deployment() {
     pauseWindowsPath: file("pause.json", { version: 1, windows: [{ scope: "*", from: "22:00", to: "06:00" }] }),
   };
   const deps = { actionDeps: { rm, plans, paths, env: {}, fleet: {} }, now: () => Date.now(), fs: nodeFs, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: null }, log: () => {}, writePauseWindows: rm.writePauseWindows };
-  return { paths, plan: (action, body) => planForCard(deps, action, body, session), card: async (action, body) => { const got = await planForCard(deps, action, body, session); assert.equal(got.refusal, undefined, `${action}: ${got.refusal}`); return cardFor(action, body, got.out); } };
+  return { paths, plan: (action, body, asked = null) => planForCard(deps, action, body, session, asked), card: async (action, body) => { const got = await planForCard(deps, action, body, session); assert.equal(got.refusal, undefined, `${action}: ${got.refusal}`); return cardFor(action, body, got.out); } };
 }
 const row = (card, name) => card.rows.find(([k]) => k === name)?.[1];
+
+test("issue #1364: a change of a project that moves what its jobs may reach is no card, only the person's own page makes it (#1416)", async () => {
+  const d = deployment();
+  writeFileSync(d.paths.projectsFile, `${JSON.stringify({ version: 5, projects: [{ id: "web", name: "Web", members: ["github:acme/web"], egress: { block: ["files.example"] } }] }, null, 2)}\n`);
+  writeFileSync(d.paths.scopedLimitsPath, `${JSON.stringify({ version: 2, limits: [] }, null, 2)}\n`);
+  const chat = { text: "fleet-chat:c1364cards0a1b2c3d4e", chat: "c1364cards0a1b2c3d4e" };
+  const moves = { id: "web", members: ["github:acme/web", "github:acme/new"] };
+  assert.match((await d.plan("project-edit", moves, chat)).refusal, /only a person does that, on the project's own page; nothing was changed$/);
+  assert.match((await d.plan("project-delete", { id: "web" }, chat)).refusal, /only a person does that/);
+  assert.equal((await d.plan("project-edit", { id: "web", name: "The web app" }, chat)).refusal, undefined, "a new name moves nothing");
+  assert.equal((await d.plan("project-edit", moves)).refusal, undefined, "the page itself may");
+});
 
 test("issue #1364: a change of what is there says from what to what, by the preview its confirm runs, and writes nothing", async () => {
   const d = deployment();

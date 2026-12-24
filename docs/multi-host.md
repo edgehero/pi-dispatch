@@ -157,6 +157,8 @@ whoever enqueues it. Everything else stays on the shared queue and any host can 
 | `/dispatch run` from the panel | the host the panel is running beside | its `PI_DISPATCH_RUN_ROOTS` resolved the folder |
 | A forge delivery producing a forge job | the shared queue | its workspace is a fresh clone, so any host can build it |
 | A forge delivery binding a secret or wait profile | a host that declares that profile | the resolver or check script is on one machine's disk |
+| A forge delivery naming a venue or labels (`run.backend`, `run.requires`) | a host that runs the venue and holds the labels | only that machine can run it ([which machine runs it](triggers.md#which-machine-runs-it)) |
+| A follow-up, a roadmap drive's start or a review | where a delivery of the same trigger goes, chosen once | a second machine could run and pay for the same job again |
 
 For both `pi-dispatch run` forms, which host queue is "this host's" follows the deployment: `PI_WORKER_NAME` comes from your shell, or else from the deployment `.env` in the folder you run the command from. The command refuses when the shell and the `.env` disagree, or when the `.env` cannot be read and the shell does not set it.
 
@@ -183,19 +185,25 @@ shared storage, and this feature does not discover that two remote mount paths r
 
 ### A forge delivery that needs one particular machine
 
-Most forge deliveries can run anywhere: the workspace is a fresh clone. Two trigger fields break that.
+Most forge deliveries can run anywhere: the workspace is a fresh clone. Four trigger fields break that.
 `run.secretsProfile` names a resolver on one host's disk, and a `run.waitFor` condition names a check
-script on one host's disk. Before, whichever worker happened to pop the delivery decided whether it ran,
+script on one host's disk. `run.backend` names a venue, which a host runs when its `PI_BACKENDS` lists it, and
+`run.requires` names labels a host must hold ([which machine runs it](triggers.md#which-machine-runs-it)). Before, whichever worker happened to pop the delivery decided whether it ran,
 permanently and invisibly, and the refusal read like a configuration error rather than a placement one.
 
-The receiver now reads the registry and enqueues such a delivery onto a host that declares the profile.
+The receiver now reads the registry and enqueues such a delivery onto a host that has all of it, and among those onto the one
+that holds the sign-in to an MCP server the job names.
 It **abstains** in four cases, and every one of them lands on exactly what happened before:
 
-- the delivery binds neither field, which is nearly all of them
-- **every** live host declares it, so the shared queue is better: it load-balances, and this is the shape
+- the delivery binds none of these fields, which is nearly all of them
+- **every** live host has it, so the shared queue is better: it load-balances, and this is the shape
   the docs recommend
-- **no** host declares it, so routing cannot help and the existing pre-spend refusal is the honest answer
+- **no** host has it, so routing cannot help and the existing pre-spend refusal is the honest answer
 - no capable host has a queue of its own, or the registry could not be read
+
+While a live worker of an earlier release is in the fleet, a venue is left out of this: such a worker does not say which
+venues it runs, and it may well run the one a job names. Labels are judged all the same. So upgrade every worker before the
+receiver and the console.
 
 A host has to be *beating* to attract routed work, not merely unexpired. The ninety second TTL answers
 "has this host definitely gone" and is deliberately six missed beats so a blip cannot evict a working host
@@ -211,6 +219,66 @@ that can, and adding randomness does not help: it changes when the attempt happe
 A cron trigger whose folder is on another machine is **unserved** here: this worker logs it, does not
 install a scheduler for it, and boots and drains everything else. Before, a single missing folder
 refused the whole worker, taking every unrelated trigger down with it.
+
+## Let another machine reach Valkey
+
+The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0.1 alone. A console on that machine, started with
+`--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
+which takes a few seconds, and keeps its queue. It has to have a good password (16 characters or more). If `VALKEY_PASSWORD` is gone from `.env` or no good one
+the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch up` says why.
+The console's page for this is not there yet: until it is, set the variable by hand, as `.env.example` says.
+
+Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
+encrypted. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
+compose runs is not changed from here: change its `ports` line.
+
+If the change is cut short (a power cut, a killed console), the console's next start on that machine finishes it, or puts the old address back. So does
+`pi-dispatch up`, and without either:
+
+```bash
+pi-dispatch setup-host --finish
+```
+
+On the other machine, set `VALKEY_URL=redis://<address>:6379` and the same `VALKEY_PASSWORD`.
+
+## Rename or retire a machine
+
+Both are asked in the console and done by the machine's own worker (issue #1361). Only a signed-in person can ask. Both are refused on the
+machine that holds Valkey, and while something still belongs to the machine: a job in line or a lost job that waits for it, an
+always-on automation, a kept sandbox, a run that can recover, a signed-in plan, an MCP server whose `signIn` in `mcp.json` names it
+(the sign-in belongs to the name, so give the entry another machine and sign in there), or a question or approval that waits there. The
+refusal names each with what settles it. A job in line that only this machine may run (a local event's, one whose venue, labels or secrets no other
+live machine has) is named too: cancel it, or change what it asks for. Neither starts while a fleet upgrade is open.
+The console's page for this is not there yet.
+
+**A rename** writes the new name into the machine's `.env`, restarts its worker, and moves its queue, with its pause, to the new name. The name must be free: where
+another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the
+rename only goes forward. If the machine loses its power then, Valkey may hold its old connection for some minutes, and the worker takes no job until that is gone.
+`pi-dispatch doctor` says what it waits for and which command ends it.
+Automations that name the machine in a triggers file are counted in the preview and not changed: give them the new name yourself. Runs it
+did before keep the old name, and the files they kept can then only be opened on that machine. A backup made before counts as another
+machine's: restoring it leaves the seal key and the list of images out.
+
+**A machine with no name** (`PI_WORKER_NAME` is not set) cannot be renamed. A console on that machine, started with `--host-setup`, can first
+give it the name it already goes by.
+
+**A retirement** lets the worker finish its jobs, moves the ones in line to the machines that can run them if you say so, and removes the worker's
+service, its egress proxy, its metrics timer and its queue with the failed jobs on it (the preview counts them). An automation that is on and names the machine
+(`run.worker`) refuses it: switch it off or give it another machine first. It never ends a job: past your deadline it is called off, and the worker takes
+work again. So it is where a job came in line meanwhile that you did not say to move. Of a delivery whose job ended there only the id
+goes along, so the same delivery sent again starts nothing for as long as finished jobs are kept. It leaves the
+receiver, the console, the deployment folder, images and logs. It never touches Valkey. It cannot be taken back.
+
+**If either stops half way** (a power cut), the worker goes on by itself at its next start. If its worker is gone already, run this in
+the deployment folder on that machine:
+
+```bash
+pi-dispatch machine finish
+```
+
+**A machine that is gone** cannot be asked. Once its worker has not reported for 90 seconds, the console retires its name without it. The runs
+it had begun are given up and named: look at what they did before you start them again. Do not do this for a machine that is only
+switched off, since it comes back under its old name. If it reports again while you do it, it stops there and keeps its queue.
 
 ## Two bounds that used to multiply
 
@@ -646,7 +714,8 @@ produce different digests legitimately. It means "check", not "broken".
 |---|---|
 | `host:live` | the set of live worker names |
 | `host:h:<name>` | one host's own description, refreshed every 15s, expiring after 90s |
-| `host:h:<name>` field `caps` | the secret and wait profile NAMES this host declares, comma separated |
+| `host:h:<name>` field `caps` | the secret and wait profile NAMES this host declares, the venues it runs and the labels it holds, comma separated |
+| `host:h:<name>` field `description` | one line a person wrote about this machine (`hostDescription`), for a person's page alone |
 | `host:h:<name>` field `fpUsd` | a fingerprint of this host's dollar caps, scoped-limits dollar rows and `PI_ALLOWED_MODELS` model rows |
 | `host:h:<name>` fields `budgetMemMiB`, `budgetCpuCenti`, `usedMemMiB`, `usedCpuCenti`, `heldMemMiB`, `heldCpuCenti` | this host's budget, what its running jobs hold, and what it keeps for waiting jobs (MiB, hundredths of a CPU) |
 | `wait:check:<i>` | the fleet-wide wait-check slots |
@@ -676,7 +745,8 @@ See also [`scoped-limits.md`](scoped-limits.md), [`wait-for.md`](wait-for.md) an
 
 Each worker takes requests from the console on a queue of its own, `pi-host-requests@<worker name>`: run doctor now,
 restart the worker (once its jobs finish, or now), restart the receiver, start the egress proxy, remove its leftover job
-containers (what its runtimes list in the job namespace that no job of its own holds), import its own pi setup into its
+containers (what its runtimes list in the job namespace that no job of its own holds), change everyone's egress lists in its
+deployment folder and reload its proxy ([allow and block a host](egress.md#allow-and-block-a-host)), import its own pi setup into its
 overlay with its packages staged ([host operations](console.md#host-operations)), sign a subscription connection it owns
 in or out, read its usage or authorize a quota trial ([signing in from the
 browser](subscription-auth.md#signing-in-from-the-browser)), and change one of its settings (below). And the work only
@@ -704,7 +774,11 @@ person on the host uses ([settings per host](console.md#settings-per-host)):
 
 - one key of its `.env`, then the restart the key needs: the worker once its jobs finish (at most 30 minutes), now, or
   later, when the host's page then says it runs the old value; the receiver restarts at once;
-- one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart.
+- one setting of its `settings.json` (`concurrency`, the caps, the model), read at the next job's start, no restart. Its
+  labels (`hostLabels`, [which machine runs it](triggers.md#which-machine-runs-it)) and its description
+  (`hostDescription`, one line of at most 80 characters, such as where the machine stands) are two of these: read on its next
+  beat, and a person's alone. A description shows on the machine's page and nowhere an agent reads. One written into the file by
+  hand that is too long, or not one plain line, is left out and doctor says why; no job is refused for it.
 
 Not every key travels. Each `.env.example` key is classed once (`INT-ENV-REGISTRY` in the specs): a key may be changed
 on any host, or only on the console's own host (a key that names a path, a script, a program or the job image the host

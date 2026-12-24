@@ -102,6 +102,109 @@ reachable when its host is here (on 443, over https) or is declared in `model-en
 host and port, and a job naming one that is neither is refused before it starts. A package runner (`npx`,
 `uvx`) needs its registry here too.
 
+## Allow and block a host
+
+There are three levels of lists (issue #1416). A job may reach what any of its lists allows, less what any of them blocks:
+**a block always wins**.
+
+| Whose jobs | Where it is kept | Allow | Block |
+|---|---|---|---|
+| Everyone's | `egress-allowlist.conf` and `egress-blocklist.conf`, in each host's deployment folder | yes | yes |
+| A project's | `egress: { "allow": [...], "block": [...] }` on the project in [projects.json](projects.md), version 5 | up to 32 | up to 32 |
+| An automation's | `run.egress: { "allow": [...] }` on the trigger in [triggers.json](triggers.md), version 24 | up to 32 | no: block on its project |
+
+A name is one host (`api.example.com`) or, with a leading dot, a domain and every name under it (`.example.com`). No address,
+port, path, scheme or `*`. A list opens port 443, and port 80 for plain HTTP, and nothing else. Every other host a job
+names is refused, as before, and a job with none of the new lists reaches exactly what it reached before.
+
+**Change them in the console.** Allow, Block and Remove (`egress-allow`, `egress-block`, `egress-remove`) each show a preview
+first. They are a person's: no agent token, tool, chat card or kept page can use one. A change of a project's or an
+automation's lists reaches its running jobs within 30 seconds, and nobody else's. Everyone's lists are asked of every live
+host, and the preview names each host that cannot take the change. pi-dispatch may propose a host, and never adds one.
+The console's page for this is not there yet: until it is, write the lists in the files.
+
+**A connection that is already open stays open until it ends.** The proxy decides when a connection opens, so a block stops
+the next one. To end what is open now, end the job.
+
+**A block is by name.** The proxy reads the host a job asks for and not what is inside the encrypted connection, so a blocked host
+that is served from the same servers as an allowed one can still answer through the allowed name. Block what you can by not
+allowing it, and keep everyone's allowlist short.
+
+**Everyone's lists need a reload** of the proxy, which the console does once for one Confirm. A few new connections may fail for
+a moment (2 to 3 % of those opened under a steady 200 a second, measured); open ones are kept.
+
+### Editing everyone's files by hand
+
+Write in place, then check and reload:
+
+```bash
+docker exec pi-dispatch-egress-proxy squid -k parse 2>&1 | grep -E "FATAL|ERROR"
+docker exec pi-dispatch-egress-proxy squid -k reconfigure
+```
+
+**Run the check first, and reload only if it prints nothing.** squid ENDS at a reload when one file holds a name and a wider
+one that covers it: `api.example.com` before `.example.com`, or `example.com` beside `.example.com` in any order. The console
+leaves such a name out and checks before it reloads; a hand edit has no such guard.
+
+**Reload after every edit of `egress-blocklist.conf`.** Until then the proxy blocks what the file said before, and pi-dispatch
+knows: it compares the file's own time with the proxy's last reload. **An edit of `egress-allowlist.conf` that was not reloaded
+goes unnoticed**: nothing here and nothing in doctor tells you, and a host you took out stays open until the reload. A job that has a list of its own, and every job while the
+file names a host, is refused on that host (`egress-lists-unenforced`), and doctor gives the command. Two things it cannot
+judge: a copy that keeps an old time (`cp -p`) is not noticed, and an edit in the same second as the reload counts as not
+read, so reload again.
+
+**If the file cannot be read, jobs run.** Docker makes a folder where a mounted file is missing, and a folder blocks nothing. A
+job with no list of its own runs as if the file were empty, and doctor and the console's Overview say that everyone's blocked
+hosts cannot be read. A job whose project or automation has a list does not start there.
+
+### A proxy from before these lists
+
+It has no blocklist and no log, so nothing new holds there. `pi-dispatch up` offers its new rules and recreates it once (a
+Quadlet install: `pi-dispatch service install --force`, which does not ask). `up` asks first, because a recreate cuts what running jobs have open.
+Until then:
+
+- doctor and the console say that refusals are not recorded and that the lists do not hold on that host;
+- a job that has a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job once
+  `egress-blocklist.conf` names a host. Every other job runs as it did.
+
+**The new rules need the new helper.** The proxy asks `egress-private/endpoint-grant` about every request now, and the program from
+before these lists answers no to all of it, so nothing passes. `pi-dispatch up` and `service install --force` replace it with the
+rules. If you copy files or run compose yourself, copy the helper too ([upgrading](upgrading.md)). A worker that finds the two
+apart refuses every job before it spends (`egress-helper-outdated`), and doctor says it.
+
+### What the proxy refused
+
+Each host's worker reads what its proxies refused every ten seconds while jobs run, and counts it by host, project and
+automation for seven days. One job is counted once a minute for one host. A day lists 500 hosts and one run 100; the rest
+are counted and not listed.
+
+**A host is kept only when it is certain which job asked.** Docker and Podman give an address out again as soon as a job's network
+is gone, so a request is a job's only when it began a second or more after the worker saw the proxy on that job's network, and
+before the job ended. Every other one is counted without its host: what a job asked for before the worker restarted, a
+shell, an always-on automation, the first second and the last moment of a job, the first read of a new proxy's log, and what was
+asked while a clock was set or the machine slept. One limit is left: if the proxy itself stalls for more than a second just as a
+job ends, that job's last request can be counted for the next job at the address, with the secrets of both taken out.
+
+**A refused host can carry a secret**, since a job can put one in a name. The worker takes every secret of the job out of
+the name before it stores or logs it (`[redacted].evil.example`), however it was spelled: in any case, with dots in it, in
+hexadecimal, base64 or base32, each of these backwards too, and any eight letters or digits of it in a row. What it cannot see is a value cut into pieces
+shorter than eight characters, or changed in a way of the job's own. So only an operator reads the hosts; a viewer, an agent
+and `/api/state` get counts.
+
+| Reason | What it says | Allow? |
+|---|---|---|
+| `unlisted` | no list allows it | yes |
+| `blocked-everyone`, `blocked-project` | that list blocks it | no: remove the block |
+| `port` | the host is allowed, the port is not | no: no list opens a port |
+| `proxy` | the proxy refused it for another reason, a name that is this machine say | no |
+
+A host that three runs of one automation were refused at becomes a suggestion, with the same Allow.
+
+**Not recorded:** on `openshell` and `openshell-bind`, with `PI_EGRESS=0`, and beside a proxy from before these lists. The log
+lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. A read that was cut short is read
+again. Two workers on one host that share a proxy take each other's lines, or both count them, and each counts the other's as
+nobody's; a worker that restarts may count its last seconds a second time, as nobody's.
+
 ## Local model servers
 
 A job can reach a model server on your own machine or LAN (Ollama, vLLM, llama.cpp, LM Studio) through the
@@ -666,6 +769,12 @@ there. The translation:
   a push anywhere else is refused by the layer, which squid could not express. The other forges serve their API from
   the git host, so they keep full access, as on squid.
 
+**A project's and an automation's lists hold here too** (issue #1416): an allowed host is one more endpoint, and a blocked one is
+left out, whichever list or endpoint named it. OpenShell has no deny rule, so a block inside a wildcard that is allowed
+(`ads.example.com` under `.example.com`) cannot be written there and refuses the job like the entries below. A change holds
+from the next run, not in one that runs. A sandbox you reopen has everyone's lists only. What the layer refused is not
+recorded by this release.
+
 An entry the policy cannot express without widening refuses every job there before it spends
 (`openshell-egress-untranslatable`, the entry in the log). The layer also holds the job's credentials: every endpoint
 of the policy is bound to the job's provider, so a placeholder in the agent's environment becomes the real value
@@ -921,6 +1030,11 @@ host services the same way, or put the firewall layer in the appendix below them
 
 All of it was run. The method costs nothing and is worth repeating on your own host.
 
+- **The lists and the refusal log** (issue #1416), measured on 2026-12-22 and 23 with the pinned squid (6.13) on Docker on a Mac
+  and on rootless Podman 6.2.1 inside it. At 200 requests a second the median and 99th percentile were 0.9 and 8.7 ms on
+  Docker (0.9 and 8.8 before) and 3.0 and 21.0 ms on Podman (2.4 and 16.9 before). A burst of 200 requests was refused in part
+  on the rules before, allowed hosts too (51 to 63 of 100); on these, none were, up to 1,000 at once. Not measured: a real Linux
+  host, SELinux, amd64, Podman 4.9 and 5.8; CI's `podman-conformance` checks the order of the lists and the log there.
 - **The whole path, end to end**, with the shipped compose profile and a real per-job network: the provider
   answered `401` in 228 ms, an unlisted host was denied in 18 ms, and `api.github.com` answered in 205 ms
   through the `.github.com` rule.

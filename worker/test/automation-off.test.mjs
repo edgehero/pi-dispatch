@@ -19,7 +19,7 @@ import { planSandboxPreparation } from "../src/sandbox-prepare.mjs";
 import { reloadSchedules } from "../src/cron.mjs";
 import { authoredCron, envelopeJobPaths, loadSchedules, offScheduleOf, triggerMounts } from "../src/schedules.mjs";
 import { routableFlows } from "../src/trigger-identity.mjs";
-import { declaredLocks, disarmTrigger, makeCheckOnceSpent, makeCheckSwitchedOff, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeCheckPortfolioFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRoadmapFlag, makeCheckWaitSkew, makeFindLocks, makeFindSecretBundle, makeFindThinkingLevel, writeTriggers } from "../src/triggers-file.mjs";
+import { declaredLocks, disarmTrigger, makeFindRequires, makeCheckOnceSpent, makeCheckSwitchedOff, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeCheckPortfolioFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRoadmapFlag, makeCheckWaitSkew, makeFindLocks, makeFindSecretBundle, makeFindThinkingLevel, writeTriggers } from "../src/triggers-file.mjs";
 import { asWritten, entriesAsWritten, isOff, isOffNearMiss, OFF_TYPE, parseTriggers, parseTriggersDocument, TRIGGERS_FILE_VERSION, triggersFileVersionFor } from "../src/triggers.mjs";
 import { watchRuleDigest } from "../src/watch-contract.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -383,6 +383,7 @@ test("every pickup read of the live file answers for an automation that is off a
 	await same({ ...LABEL, run: { ...LABEL.run, quotaReserve: true } }, makeCheckQuotaReserve, true, labelJob);
 	await same({ ...LABEL, run: { ...LABEL.run, locks: ["build"] } }, makeFindLocks, { locks: ["build"] }, labelJob);
 	await same({ ...LABEL, run: { ...LABEL.run, thinkingLevel: "high" } }, makeFindThinkingLevel, { level: "high" }, labelJob);
+	await same({ ...LABEL, run: { ...LABEL.run, requires: ["gpu"] } }, makeFindRequires, { requires: ["gpu"] }, labelJob);
 	await same({ ...LABEL, run: { ...LABEL.run, maxTurns: 3, models: ["openai/gpt-5.4"] } }, makeCheckWaitSkew, { skewed: true, field: "models" }, labelJob);
 	await same(CLOSE, makeCheckOnceSpent, { ok: true }, { kind: "github", flow: "deploy", ...matched("issue", { number: 40, once: true }) });
 	assert.deepEqual([...declaredLocks({ triggersPath: file([off({ ...LABEL, run: { ...LABEL.run, locks: ["build"] } })]) })], [["build", [{ index: 0, type: "label" }]]]);

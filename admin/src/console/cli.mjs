@@ -146,7 +146,10 @@ export async function loadModules() {
   // Issue #1359: Check a whole triggers file, by `pi-dispatch triggers check`'s own judge, and the page's words for its answer.
   const triggersCli = await import("@edgehero/pi-dispatch/triggers-cli");
   const eventCheck = await import("./panels/event-check.mjs");
-  return { triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  // Issue #1361: the fleet upgrade this console drives, and a gone machine it retires itself.
+  const fleetUpgrade = await import("../fleet-upgrade.mjs");
+  const goneMachines = await import("../gone-machines.mjs");
+  return { fleetUpgrade, goneMachines, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -851,6 +854,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let lanAddressBound = null;
   let announcer = null;
   let restart = null;
+  let fleetUpgrade = null;
   // Issue #842: the confirms in flight, which a stop waits for before it closes what they write through.
   const writes = makeWritesInFlight();
   try {
@@ -980,6 +984,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupEnabled = config.hostSetup && setupPlatform && !config.readOnly && typeof setupEntry?.entry === "string";
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
+    // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
+    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {
@@ -1094,6 +1100,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       setupGranted: () => setup?.granted?.() === true,
       // Issue #1293: the host requests this console saw applied in the last ten minutes, for a page's "asked" line.
       hostAsks: () => hostRequests?.recent?.() ?? [],
+      // Issue #1361, for the machine's page and Fleet: a machine's last requests, the worker's log a person read, and the fleet's upgrade.
+      hostRequestsOf: async (host) => (await hostRequests?.requests?.(host)) ?? { unreachable: true },
+      serviceLog: (host) => hostRequests?.serviceLog?.(host) ?? null,
+      fleetUpgrade: async () => { try { return fleetUpgrade ? await fleetUpgrade.read() : null; } catch { return { unreachable: true }; } },
       // Issue #1359 (row 11): the requests of work on other machines this console sent, each read again until it is answered.
       elsewhereAsks: async () => (await hostRequests?.elsewhere?.()) ?? [],
       // PR 8: this console's release, the default target of a host's Upgrade.
@@ -1384,6 +1394,14 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const got = consoleConfig({ env: next, dir: config.dir, platform: io.platform ?? process.platform, tokensFilePath: m.tokens.tokensFilePath });
         return got?.refusal ? "with this console's other settings it would not start" : null;
       },
+      // Issue #1361: the machines that are gone, and the fleet upgrade with its driver: none without a Valkey client.
+      goneMachines: redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now }) : null,
+      fleetUpgrade: fleetUpgrade = redis && hostRequests && m.fleetUpgrade ? m.fleetUpgrade.makeFleetUpgradeService({
+        redis, fleet, hostRequests, paths: side.paths, dir: config.dir, version: ownVersion, consoleRestart, readOnly: Boolean(config.readOnly), fs, now, log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
+        self: () => m.readModel.doctorSelfName?.(side.env) ?? null,
+        readRows: async () => { const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }); return Array.isArray(read?.hosts) && !read.incomplete && !read.unreachable ? m.readModel.hostRowsOf(read.hosts) : null; },
+        doctorOf: async (name) => { const read = await (await import("@edgehero/pi-dispatch/doctor-results")).readDoctorResults(redis, { names: [name], prune: false, now }); return read.hosts?.find((h) => h.name === name && h.unreadable !== true) ?? null; },
+      }) : null,
       // PR 8: an Upgrade's words, this console's release and the versions the live hosts publish.
       upgradeFacts: async () => {
         const read = await m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false });
@@ -1523,6 +1541,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
           lanServer.closeAllConnections?.();
         });
       }
+      await fleetUpgrade?.close();
       restart?.close();
       setup?.close();
       privateInputs?.close();

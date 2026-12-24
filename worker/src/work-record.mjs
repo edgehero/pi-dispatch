@@ -938,7 +938,7 @@ export function workFactsOf(record) {
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
 		// Issue #1310: the newest review's word and how many it found, for every role; its keys and lines are the findings key's.
 		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
-		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
+		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...(typeof record.followUps.state.machine === "string" && { machine: record.followUps.state.machine }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
 		spentMicros: record.spentMicros ?? 0,
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,

@@ -177,6 +177,7 @@ function world({ blocked, kind, budget, fixed, planRefuses = false }) {
 			checkSwitchedOff: async () => (on("automation-off") ? { refused: true } : { ok: true }),
 			checkPrivateEndpoints: async () => (grantReads++ > 0 && on("private-endpoint") ? { refused: "private-endpoint-withdrawn" } : { ok: true, ids: ["board"] }),
 			blessedBackends: on("venue") ? ["podman"] : ["local"],
+			machineLabels: async () => ({ labels: on("labels") ? [] : ["gpu"], archUnknown: false }),
 			observationPreflight: async () => (on("venue-floor") ? { refused: true, observations: [], message: "not observed" } : { ok: true }),
 			imagePreflight: async () => (on("image") ? { missing: "pi-job" } : { ok: true, image: "pi-job", capabilities: [EXIT_AUTH_CAPABILITY] }),
 			checkModelsKnown: () => (on("model-allowed") ? { unknown: { provider: "anthropic", id: "claude-none" }, why: "not-in-catalog" } : { ok: true }),
@@ -204,6 +205,7 @@ function world({ blocked, kind, budget, fixed, planRefuses = false }) {
 		...(local || cron ? {} : { questionContinuation: { id: "a".repeat(64), generation: 1 }, gates: ["merge"] }),
 		privateEndpoints: ["board"],
 		backend: "local",
+		requires: ["gpu"],
 		secrets: { TOKEN: "ref" },
 	};
 	const job = { id: "gh-1", name: data.kind, attemptsMade: 0, timestamp: NOW, queueName: "pi-jobs", data, moveToDelayed: async () => {}, updateData: async (next) => { job.data = next; } };
@@ -230,7 +232,7 @@ async function spokenBy(w, blocked) {
 }
 
 const HEAD = ["newer-release", "canary", "pause-window"];
-const TAIL = ["automation-off", "private-endpoint", "venue", "venue-floor", "image", "model-allowed", "envelope", "model-key", "egress", "secrets"];
+const TAIL = ["automation-off", "private-endpoint", "venue", "labels", "venue-floor", "image", "model-allowed", "envelope", "model-key", "egress", "secrets"];
 const CASES = {
 	"a label job with fallback models, on a machine with a job budget": { kind: "forge", budget: true, fixed: false, keys: [...HEAD, "job-size", "wait-for", "locks", "repository-slots", "project-slots", "settings", "model-choice", "subscription", "model-cooldown", "model-window", "model-endpoint", "private-endpoint-slots", "host-room", "question", "approval", "one-shot", ...TAIL, "branch-protection", "tokens-day", "jobs-scope", "jobs-project", "jobs-deployment"] },
 	"a label job on one model, on a machine with a slot count alone": { kind: "forge", budget: false, fixed: true, keys: [...HEAD, "wait-for", "host-slots", "locks", "repository-slots", "project-slots", "settings", "subscription", "model-endpoint", "private-endpoint-slots", "question", "approval", "one-shot", ...TAIL, "branch-protection", "tokens-day", "jobs-scope", "jobs-project", "jobs-deployment", "job-cap", "dollars-deployment", "dollars-scope", "dollars-project", "dollars-model"] },

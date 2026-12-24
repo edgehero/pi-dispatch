@@ -124,6 +124,10 @@ test("drive, gated by its shadow bar: what it would start or why nothing, its re
   assert.match(stopped, /data-action="roadmap-drive-resume"[^]*?Resume drive/);
   assert.match(stopped, /stopped for every project by bob; a person resumes it/);
   assert.match(stopped, /No start has been compared yet/);
+  // Issue #1321: what was passed over for its machine is named beside what started instead, with how a person frees it.
+  const passed = (await keep(data({ mode: "drive", drive: { journal: journal("next-in-now", { start: "started", passed: [{ ref: R(2), start: "machine-away" }, { ref: R(3), start: "machine-paused" }, { ref: R(4), start: "nonsense" }] }), compared: compared(9, 1) } }))).panel;
+  assert.match(passed, /<dt>Passed over<\/dt><dd><span><span class="code" title="github:acme\/web#2">web#2<\/span>, not started: the machine it was placed on is not running\. It goes once that one is back; to start it on another, take it out of Now and put it back; <span class="code" title="github:acme\/web#3">web#3<\/span>, not started: the queue of the machine it was placed on is paused, and it goes once that is resumed<\/span>/);
+  assert.match((await keep(data({ mode: "drive", drive: { journal: journal("waits-for-machine", { waits: { ref: R(2), on: [] } }), compared: [] } }))).panel, /nothing yet: the first item in Now it could start waits for the machine it was placed on: <span class="code" title="github:acme\/web#2">/);
   // No label automation opts in: said, and drive starts nothing.
   assert.match((await keep(data({ mode: "drive", drive: { journal: [], compared: [] }, triggers: [KEEPER] }))).panel, /no label automation opts in yet \(run\.roadmapDrive with this project\), so drive starts nothing/);
   // A viewer reads the record and has no switch.

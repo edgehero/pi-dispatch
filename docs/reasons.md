@@ -524,6 +524,28 @@ it mounts neither the private endpoints' folder nor this runtime's grant folder.
 What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which
 replaces the proxy, then run the job again.
 
+### egress-lists-unenforced
+
+The job has hosts of its own to allow or to block (its project's `egress` in `projects.json`, its automation's
+`run.egress`), or this host's `egress-blocklist.conf` blocks some for everyone, and the egress proxy here does not hold
+those lists: it was started before pi-dispatch had them, its rules file was edited, it has not read the rules it mounts,
+it still sees an older copy of the blocklist, or the blocklist was changed and not reloaded. A blocked host would be open
+to the job. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), then run
+the job again. After a change to `egress-blocklist.conf` by hand, reload the proxy instead (docs/egress.md, "Allow and block
+a host"). `pi-dispatch doctor` says which it is, and what mends it.
+
+### egress-helper-outdated
+
+The egress proxy on this host runs the rules of this release, and the helper program those rules ask
+(`egress-private/endpoint-grant` in the deployment folder) is one from before them. It answers no to every question, so the
+proxy refuses every request of every job, the model provider's among them. It happens where the rules were replaced by hand
+or by a new compose file, and the helper was not. Nothing was spent.
+
+What to do: run `pi-dispatch up` on the worker host (on rootless Podman, `pi-dispatch service install --force`), which puts the
+helper back to this release's copy, then run the job again.
+
 ### private-endpoint-venue-unsupported
 
 The job's trigger grants a private endpoint, and the venue it runs on writes its own network policy, which does not
@@ -1038,6 +1060,22 @@ The trigger asks for a venue (`run.backend`) that this deployment does not allow
 
 What to do: add the venue to `PI_BACKENDS` on the worker, or change the trigger's `run.backend`. See
 [backends.md](backends.md).
+
+### host-requirement-unmet
+
+The trigger's `run.requires` names machine labels, and the machine that took the job does not hold all of them. Nothing
+was spent, and the job is not tried again. The run's page names the label that was missing. It happens in three cases:
+
+- No live machine held the labels when the job was queued. A job is sent to one that does whenever there is one.
+- The label was set on the trigger after the job was queued. A new label binds the jobs already in line, and those were sent
+  without it, so a machine that does not hold it may have taken this one while another machine holds it.
+- The job runs on one machine only, as a schedule and a local command do, or was made by another job, and that machine does not
+  hold the label.
+
+What to do: for a job that was in line when the label was set, run it again: it goes to a machine that holds the label. Else give
+a machine the label, start the one that holds it, or change the trigger's `run.requires`. An `arch:`
+label cannot be given: it is the processor the machine's container runtime names. `pi-dispatch doctor` names every
+trigger no live machine can run. See [triggers.md](triggers.md#which-machine-runs-it).
 
 ### backend-floor-unobserved
 

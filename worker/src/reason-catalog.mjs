@@ -37,7 +37,7 @@
 
 import {
 	MERGE_POLICY_COMMENTS,
-	PRIVATE_ENDPOINT_COMMENTS,
+	EGRESS_LISTS_COMMENTS, PRIVATE_ENDPOINT_COMMENTS,
 	MODEL_AGENTS_INVALID_COMMENT, APPROVAL_COMMENTS,	BUNDLE_COMMENTS,
 	LOCK_COMMENTS,
 	QUESTION_COMMENTS,
@@ -82,6 +82,8 @@ const ROWS = [
 	["private-endpoint-unknown", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-unknown"], "Declare the endpoint in this worker's private-endpoints.json and run `pi-dispatch egress render`, or take the id out of the trigger."],
 	["private-endpoint-proxy-outdated", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-proxy-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["private-endpoint-venue-unsupported", PRIVATE_ENDPOINT_COMMENTS["private-endpoint-venue-unsupported"], "Run the trigger on the local or podman venue."],
+	["egress-lists-unenforced", EGRESS_LISTS_COMMENTS["egress-lists-unenforced"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman). If `egress-blocklist.conf` was edited by hand there, reload the proxy instead: `pi-dispatch doctor` gives the command. Then re-run the job."],
+	["egress-helper-outdated", EGRESS_LISTS_COMMENTS["egress-helper-outdated"], "Run `pi-dispatch up` on the worker (`pi-dispatch service install --force` on rootless Podman), then re-run the job."],
 	["job-image-merge-policy-unsupported", "Refused: the job image cannot honor the trigger's merge permission. Nothing was spent.", REBUILD],
 	["job-image-merge-review-unsupported", "Refused: the job image cannot record a merge review's verdict. Nothing was spent.", REBUILD],
 	["watch-unavailable", "The worker could not resolve the watch reference safely. No investigation started.", "Check watch runtime configuration and worker availability."],
@@ -346,6 +348,7 @@ const ROWS = [
 	["job-image-observable-runner-unsupported", imageRefusal("support for a venue whose sandbox must observe the runner", "the job could reach neither its model nor anything else"), REBUILD],
 	// ── The venue and the host ──────────────────────────────────────────────────────────────────────────────────────
 	["backend-unblessed", "Refused: the trigger asks for a venue this deployment does not bless (`PI_BACKENDS`). Not run.", "Add the venue to `PI_BACKENDS` on the worker, or change the trigger's `run.backend`."],
+	["host-requirement-unmet", "Refused: the trigger's jobs run only on a machine that holds the labels in its `run.requires`, and the machine that took this one does not. Not run.", "Give a machine the label, start one that holds it, or change the trigger's `run.requires`. A job that was already in line when the label was set went to a machine without it: run it again, and it goes to one that holds it. An `arch:` label is the machine's own: its container runtime says it."],
 	["backend-floor-unobserved", "Refused: this deployment's `PI_BACKEND_FLOOR` requires a guarantee this host is not observed to provide right now, so the job was not run. Not run.", "Run `pi-dispatch doctor` on the worker to see which observation failed, then fix the runtime or lower the floor."],
 	["venue-local-folders-unsupported", "Refused: this job runs against a folder on this machine, and its venue copies a job's files instead of editing a folder in place. Not run.", "Run it on a venue that mounts folders (local or podman) with the trigger's `run.backend`."],
 	["job-user-unmappable", "Refused: the worker host's container runtime cannot give this job a non-root user that can read and write its own files, or answered in a form the worker cannot read, so the job had no user it could safely run as. Not run.", "Run `pi-dispatch doctor` on the worker: it names the cause (for example a rootless daemon, userns-remap, a worker running as root, a worker whose primary group is root or the Docker socket's, or a runtime answer it cannot read)."],

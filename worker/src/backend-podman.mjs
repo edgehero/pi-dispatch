@@ -976,6 +976,9 @@ export const PODMAN_BACKEND_OPTIONS = Object.freeze([
 	"egressProxy",
 	// Issue #918: the deployment's podman grant folder (`egress-grants/podman`), which this venue's proxy mounts.
 	"grantsDir",
+	// Issue #1416: a job's own egress lists and what the proxy refused it, and whether any list has to hold for a job
+	"jobEgress",
+	"listsNeeded",
 	"openJobLog",
 	"globalPiDir",
 	"allowGlobalExtensions",
@@ -1118,6 +1121,8 @@ export function makePodmanBackend(opts = {}) {
 		egress = false,
 		egressProxy,
 		grantsDir = null,
+		jobEgress = null,
+		listsNeeded,
 		openJobLog,
 		globalPiDir = null,
 		allowGlobalExtensions = true,
@@ -1177,6 +1182,7 @@ export function makePodmanBackend(opts = {}) {
 		egressProxy,
 		// Issue #918: this runtime's own grant folder, which its proxy mounts.
 		...(grantsDir ? { grantsDir } : {}),
+		...(jobEgress ? { jobEgress } : {}),
 		...(openJobLog ? { openJobLog } : {}),
 		...(onOutput ? { onOutput } : {}),
 		...(openLiveTranscript ? { openLiveTranscript } : {}),
@@ -1261,7 +1267,7 @@ export function makePodmanBackend(opts = {}) {
 		binds: true,
 		runContainer,
 		imagePreflight: makeImagePreflightFn({ image, bin: "podman", ...spawnSeam }),
-		egressPreflight: keeperPreflight(makeEgressPreflightFn({ proxy: egressProxy, armed: egress, bin: "podman", ...spawnSeam }), { armed: egress, proxy: egressProxy, info, spawnFn }),
+		egressPreflight: keeperPreflight(makeEgressPreflightFn({ proxy: egressProxy, armed: egress, bin: "podman", ...(jobEgress && listsNeeded ? { listsNeeded, held: jobEgress.held, helperOld: jobEgress.helperOld } : {}), ...spawnSeam }), { armed: egress, proxy: egressProxy, info, spawnFn }),
 		stopContainer: makeStopContainerFn({ bin: "podman", ...execSeam }),
 		pause: gated(verbs.pause),
 		unpause: gated(verbs.unpause),

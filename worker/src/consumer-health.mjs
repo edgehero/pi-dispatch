@@ -59,8 +59,15 @@ export function consumerHealthOf(row, demand = {}) {
 	return { state, rows: result };
 }
 
+/**
+ * The health of a host that takes no new job because of its own disk (issue #1422): its consumers answer and are held, which
+ * is no fault of theirs and is not "responding" either. `hold` is one row of `readDiskHolds` (disk-doctor.mjs), or nothing.
+ */
+export const withDiskHold = (health, hold) => (hold ? { ...health, state: health.state === "healthy" ? "held" : health.state, hold: { cause: "disk", since: hold.since, volumes: hold.volumes, text: hold.text } } : health);
+
 export function consumerHealthText(health) {
 	if (health?.state === "failed") return "Queue consumer stopped; the worker needs a restart.";
+	if (health?.hold) return `Starts no new job: ${health.hold.text}. It cleans up and starts jobs again by itself when there is room.`;
 	if (health?.state === "stalled") return "Queue consumption stalled: work is overdue while an idle consumer reports no recent queue progress.";
 	if (health?.state === "healthy") return "Queue consumers are responding.";
 	return "Queue consumer health is unknown; a process heartbeat alone does not prove consumption.";

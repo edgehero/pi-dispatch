@@ -38,8 +38,8 @@ export function getsOf(v) {
     historyUnread: !Array.isArray(detail(v).history) || detail(v).historyUnread === true,
     // A read that threw is the reader's own unreachable answer (issue #962): the note then says the hosts could not be read.
     hostLoads: v.data?.hostLoads ?? (v.data?.hostLoadsUnread === true ? { unreachable: true, hosts: [] } : null),
-    // A host that does not bless the venue refuses the job before it spends, so it is no host these jobs run on.
-    liveHosts: budgets ? triggerSandboxHosts(trigger, snapshot).filter((host) => host.blessed !== false).map((host) => host.name) : null,
+    // A host that does not bless the venue, or lacks a label they require (issue #1321), refuses the job before it spends, so it is no host these jobs run on.
+    liveHosts: budgets ? triggerSandboxHosts(trigger, snapshot).filter((host) => host.blessed !== false && host.lacksLabels === undefined).map((host) => host.name) : null,
     // No snapshot, or a registry never read (`hostsUnread`): the live list was not read, which is not a list with no host.
     liveHostsUnread: !budgets && hostsUnread(v.data?.snapshot ?? null),
     defaults: v.data?.triggerEditor?.defaults ?? {},

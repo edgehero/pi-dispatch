@@ -239,7 +239,7 @@ test("an Azure cron run in shadow mode would merge, read with the jobs' PAT alon
 		enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
 		forges: { azure: azureGateAdapter({ reads: async () => ({ request: jobs, token: "jobs-pat" }), read: { ...azureReads, readChangeSet: async (args) => (fetched.push(args), { changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 4 }) }, selfId: () => JOBS.toUpperCase(), merge: async () => { throw new Error("shadow never merges"); }, remoteUrl: () => "https://dev.azure.com/acme/Acme%20Co/_git/web" }) },
 	});
-	assert.deepEqual(await gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push" });
+	assert.deepEqual(await gate.afterRun({ job: cronJob, record }), { queued: true, pin: "push", head: "a".repeat(40) });
 	assert.equal((await gate.check(queued[0].subject)).outcome, "waiting", "no required check names: a pass counts on a second look");
 	assert.deepEqual(await gate.check(queued.at(-1).subject, 1), { outcome: "would-merge", reason: null });
 	const decision = recorded.at(-1).decision;

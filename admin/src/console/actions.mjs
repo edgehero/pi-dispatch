@@ -144,6 +144,9 @@ import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from
 import { SETUP_HTTP_ACTIONS, SETUP_WRITE_RULES } from "./setup-actions.mjs";
 // Issue #1293: the host operations the console asks of a host's worker (host-actions.mjs).
 import { HOST_ACTIONS, HOST_ACTION_NAMES, HOST_WRITE_RULES } from "./host-actions.mjs";
+import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_RULES, rerunAfterUpgrade } from "./fleet-upgrade-actions.mjs";
+import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
+import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions } from "./egress-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
 // Issue #1293 (PR 4): a host's settings and this console's own restart (host-settings.mjs).
 import { CONSOLE_RESTART_ACTION, CONSOLE_RESTART_ACTIONS, HOST_SETTING_ACTIONS, HOST_SETTING_ACTION_NAMES, HOST_SETTING_WRITE_RULES } from "./host-settings.mjs";
@@ -1947,6 +1950,8 @@ export function runFieldsLines(f, lead, under = null) {
     ...(Array.isArray(f.privateEndpoints) && f.privateEndpoints.length > 0 ? [`private endpoints ${fieldText(f.privateEndpoints)}`] : []),
     // Issue #1409: only when set, so every other preview reads as it did.
     ...(typeof f.thinkingLevel === "string" ? [`thinking ${fieldText(f.thinkingLevel)}, or the nearest level each model has`] : []),
+    // Issue #1321: the same, for the labels its machine must hold.
+    ...(Array.isArray(f.requires) && f.requires.length > 0 ? [`only on a machine labelled ${fieldText(f.requires)}`] : []),
     ...(f.mayMerge === true ? ["may merge through the forge’s checks and approvals"] : []),
   ];
   return [`${lead}: ${parts.join("; ")}`];
@@ -2127,6 +2132,8 @@ export function waitingLine(row) {
 
 /** What a queued job's cancel does, the preview's last line. */
 const CANCEL_QUEUED_LINE = "It is removed from its queue before it starts; the run records of other jobs are not touched.";
+/** The same of a job its machine lost, which would run once more (issue #1422). */
+const CANCEL_LOST_LINE = "Its machine stopped while it ran, and it would run once more by itself. It does not, and its item is told so.";
 
 /** What a cancel does to the approval request its job answers (issue #1357, `planCancelQueued`'s `approval`), or null. */
 const CANCEL_APPROVAL_LINES = Object.freeze({
@@ -2361,6 +2368,12 @@ const jobActions = [
       if (typeof res?.refusal === "string") return { refusal: res.refusal, ...(Number.isSafeInteger(res.status) ? { status: res.status } : {}) };
       const p = res?.plan;
       if (!p || typeof p.queue !== "string") return { refusal: "the change could not be planned" };
+      if (typeof p.machine === "string") {
+        return {
+          target: jobId, payload: { jobId, queue: p.queue }, expect: { queue: p.queue, attemptsMade: p.attemptsMade, stalledCounter: p.stalledCounter, machine: p.machine },
+          summary: [`Cancel job ${jobId}${p.target ? ` (${p.target})` : ""}, which waits for its machine ${p.machine}`, CANCEL_LOST_LINE], barLines: [CANCEL_LOST_LINE],
+        };
+      }
       const why = waitingLine(p.waiting);
       const no = await councilNoOf(ctx, jobId);
       const ends = [...cancelEndsLines(p, ctx), ...councilNoLines(no)];
@@ -2561,6 +2574,7 @@ const jobActions = [
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p },
         reserve: p.reserve ?? null,
+        ...(read?.already ? { already: true } : {}),
         summary: [`Re-run ${jobId}: a ${what}`, `On queue ${p.queue}${typeof p.job?.flow === "string" ? `, flow ${p.job.flow}` : ""}`, ...(p.kind === "local" ? runFieldsLines(p.runFields, "It runs with", deploymentLimits(ctx)) : runFieldsLines(p.runFields, "It runs as its trigger says now")), ...(after.at !== null ? [`Held until ${new Date(after.at).toISOString()}: at that moment the worker reads ${p.kind === "cron" ? "the trigger" : "the item"} again and starts against it as it is then`] : []), ...(already ? [already] : [])],
       };
     },
@@ -2589,6 +2603,8 @@ const jobActions = [
       // `counted` (issue #987): an add that was not confirmed says the start this confirm counted was used.
       const res = await ctx.a.rm.enqueueRerun(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now, ...(counted ? { counted: true } : {}) });
       const out = funnelResult(res, { jobId: res?.jobId ?? null, queue: res?.queue ?? null });
+      // Issue #1361: a refused run that was run again here is not run again with the ones a fleet upgrade left.
+      if (out.ok && entry.payload.plan.touchSource) await ctx.a.fleetUpgrade?.settleRerun?.(entry.target, true)?.catch(() => {});
       // An agent's re-run was counted against the hour before this: an answer that queued nothing says the start is gone.
       if (counted && typeof out.invalid === "string" && out.partial !== true) return { ...out, invalid: `${out.invalid}${/[.!?]$/.test(out.invalid) ? "" : "."} ${START_USED}` };
       if (counted && out.unreachable) return { invalid: `Nothing was queued and one start of this hour's dispatch_run allowance was used: the queue could not be reached`, partial: true };
@@ -3792,8 +3808,14 @@ const PAUSE_FIELDS = Object.freeze(["scope", "from", "to", "tz", "days", "dateFr
 const WRITE_RULES = {
   ...SETUP_WRITE_RULES,
   ...HOST_WRITE_RULES,
+  // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+  ...MACHINE_WRITE_RULES,
+  ...FLEET_UPGRADE_WRITE_RULES,
+  "fleet-upgrade-rerun": { ...FLEET_UPGRADE_WRITE_RULES["fleet-upgrade-rerun"], confirmLabel: (out) => bulkPaidLabel("Run again", out) },
   // Issue #1359 (row 11): work on other machines (elsewhere-actions.mjs).
   ...elsewhereWriteRules({ paidLabel, rerunCancel, undoBefore: UNDO_SENTENCES.rerunBefore }),
+  // Issue #1416: the egress lists, at three levels (egress-actions.mjs).
+  ...EGRESS_WRITE_RULES,
   ...HOST_SETTING_WRITE_RULES,
   ...HOST_SECRET_WRITE_RULES,
   ...HOST_AUTH_WRITE_RULES,
@@ -4699,6 +4721,8 @@ const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
+/** Issue #1416: the egress lists, with the file actions' funnel and the bounded snapshot read. */
+const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /**
  * Issue #1359 (row 11): work on other machines, with the reserve a paid preview judges and the machines' published schedule facts
  * (each `{ name, fpCron, tz }` from the fleet snapshot), which a copy's preview says its schedules agree with afterwards.
@@ -4710,7 +4734,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...ELSEWHERE_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -4739,8 +4763,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1568: nor an answer taken off a task, nor what the task is done by: a page a job wrote never asks to be allowed to ask again,
 // nor to be judged by less.
 // Issue #1242: nor a project's council: a page a job wrote never asks who judges that job's own requests, or for which of them.
+// Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
-export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
+export const PAGE_UNASKABLE = Object.freeze(["task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FINISH_ACTION_NAMES]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

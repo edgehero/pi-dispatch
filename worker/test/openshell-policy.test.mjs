@@ -96,3 +96,19 @@ test("hosts that sanitise alike keep their own rules", () => {
 test("no source, no rule: the policy is deny-all", () => {
 	assert.deepEqual(networkPolicyFor({}), { network_policies: {} });
 });
+
+test("a blocked host is in no rule: not an allowed name, not a wildcard, not a declared endpoint, not the forge's own (#1416)", () => {
+	const of = (allow, block, o = {}) => networkPolicyFor({ allowlist: parseAllowlist(allow), blocklist: parseAllowlist(block), binaries: LABEL, ...o });
+	const hosts = (policy) => Object.keys(byHost(policy)).sort();
+	assert.deepEqual(hosts(of("api.anthropic.com\n.files.example.com\n", ".example.com\n")), ["api.anthropic.com:443"]);
+	assert.deepEqual(hosts(of(".files.example.com\n", ".files.example.com\n")), []);
+	assert.deepEqual(hosts(of(".files.example.com\n", "files.example.com\n")), ["*.files.example.com:443"], "the bare name alone is blocked");
+	assert.deepEqual(hosts(of("api.anthropic.com\n", "API.Anthropic.com\n")), []);
+	assert.deepEqual(hosts(of("a.example.com\n", "", { endpoints: [{ host: "box.lan", port: 11434 }] })), ["a.example.com:443", "box.lan:11434"]);
+	assert.deepEqual(hosts(of("a.example.com\n", "box.lan\n", { endpoints: [{ host: "box.lan", port: 11434 }] })), ["a.example.com:443"]);
+	assert.deepEqual(hosts(of("github.com\napi.anthropic.com\n", "github.com\n", { kind: "github", repo: "acme/widget" })), ["api.anthropic.com:443"], "no push rule brings it back");
+	// OpenShell has no rule that takes a name out of a wildcard: refused, never written open.
+	for (const block of ["x.files.example.com\n", ".x.files.example.com\n"]) assert.deepEqual(of(".files.example.com\n", block), { refused: of(".files.example.com\n", block).refused, entry: ".files.example.com" });
+	assert.match(String(of(".files.example.com\n", "x.files.example.com\n").refused), /block-inside-wildcard/);
+	assert.deepEqual(of("a.example.com\n", ""), networkPolicyFor({ allowlist: ["a.example.com"], binaries: LABEL }), "with no block the policy is what it was");
+});

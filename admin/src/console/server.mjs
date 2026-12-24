@@ -1141,7 +1141,7 @@ async function getState(ctx) {
   let snapshot;
   try {
     // Issue #1309 part 2: with the lanes of work in flight, whose counts every role reads.
-    snapshot = await fleet.snapshot({ work: true });
+    snapshot = await fleet.snapshot({ work: true, refusedHosts: true });
   } catch (e) {
     deps.log(`console: /api/state could not read the fleet (${typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error"})`);
     return sendJson(res, 503, { version: STATE_VERSION, error: STATE_UNREADABLE });

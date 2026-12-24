@@ -174,7 +174,7 @@ async function previewRound({ item, record, choice, typed }, ctx) {
       `pi goes back to it once, in the same session, for ${left} at commit ${head.slice(0, 12)}`,
       said.does,
       ...(own === null ? [] : [...own.lines.map((line, i) => `${i + 1}. ${line}`), ...own.before.filter((line) => !own.lines.includes(line)).map((line) => `No longer: ${line}`)]),
-      f.state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : verdict.cause === "review" ? "These same findings were" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(f.state, live.policy.maxTries),
+      f.state.why === "follow-up-repeat" && typeof f.state.machine === "string" ? `Its last round was placed on ${f.state.machine}, which did not come back, and never ran. This one goes to a machine that runs` : f.state.why === "follow-up-repeat" ? `${verdict.cause === "conflict" ? "This same conflict was" : verdict.cause === "review" ? "These same findings were" : "These same failures were"} sent before, so nothing sends ${verdict.cause === "conflict" ? "it" : "them"} again by itself` : followUpPastText(f.state, live.policy.maxTries),
       "After it nothing goes back to pi and this task does not ask again: you merge it or close it",
       "The next look at the pull request sends it, with every check any follow-up passes read again: a question that waits, another job of the task or a pause holds it",
       "If anything else is pushed first, if it cannot go, or after an hour, it is dropped and the task asks again how it ends",

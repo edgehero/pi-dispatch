@@ -30,6 +30,8 @@ test("current OpenShell rule hosts come from the worker's allowlist and endpoint
   assert.equal(got.egressProblem, null);
   assert.deepEqual(got.egressHosts, ["*.example.org", "api.example.test", "example.org", "host.docker.internal", "localhost"]);
   assert.doesNotMatch(JSON.stringify(got), /ignored|11434|model-endpoints|password/);
+  writeFileSync(join(deploymentDir, "egress-blocklist.conf"), "API.example.test\n");
+  assert.deepEqual(readTriggerEgress({ deploymentDir }).egressHosts, ["*.example.org", "example.org", "host.docker.internal", "localhost"], "a host everyone blocks is in no policy (issue #1416)");
   const broken = readTriggerEgress({ deploymentDir, env: { PI_MODEL_ENDPOINTS_FILE: "missing.json" } });
   assert.equal(broken.egressHosts, null);
   assert.match(broken.egressProblem, /model endpoints could not be read/);

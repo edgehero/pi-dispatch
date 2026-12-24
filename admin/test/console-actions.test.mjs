@@ -384,6 +384,9 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-doctor": "host-doctor", "host-restart": "host-restart", "receiver-restart": "receiver-restart", "egress-start": "egress-start", "host-leftover-remove": "host-leftover-remove", "host-import-pi": "host-import-pi", "host-upgrade": "host-upgrade", "host-pi-update": "host-pi-update", "host-canary": "host-canary", "host-backup": "host-backup", "host-restore": "host-restore",
     // Issue #1359 (row 11): work on other machines.
     "trigger-fire-elsewhere": "trigger-fire-elsewhere", "triggers-copy": "triggers-copy", "triggers-put-back": "triggers-put-back", "resident-log-read": "resident-log-read",
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
+    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -490,8 +493,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
-  assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "remove-all-failed", "retry-all-failed"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
 
@@ -509,6 +512,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "sandbox-prepare": ["repo", "index", "ref", "host", "pin"], "sandbox-pin": ["host", "id"], "sandbox-end": ["host", "id", "nonce", "containerId"], "device-remove": ["id"], "sessions-end-all": [], "sandbox-host-set": ["host", "target", "deployment", "nodePath", "cliPath", "shell"],
     "host-doctor": ["host"], "host-restart": ["host", "mode", "deadlineMin"], "receiver-restart": ["host"], "egress-start": ["host"], "host-leftover-remove": ["host", "name", "all"], "host-import-pi": ["host"], "host-upgrade": ["host", "version", "undo"], "host-pi-update": ["host"], "host-canary": ["host", "role", "model", "flow", "count", "capUsd"], "host-backup": ["host", "jobs", "sessions"], "host-restore": ["host", "backup", "jobs"],
     "trigger-fire-elsewhere": ["host", "index", "pageDigest"], "triggers-copy": ["host"], "triggers-put-back": ["host", "before", "copy"], "resident-log-read": ["host", "name", "segment"],
+    "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
+    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"],
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -572,10 +577,12 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1241: a council let decide, and put back in shadow.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
+  // Issue #1416: hosts allowed, blocked and taken off a list, at three levels, a person's.
+  // Issue #1361: nine asked of a machine about itself, and the fleet upgrade's six, a person's.
   // Issue #1573: a goal's decision, answered and taken back.
   // Issue #1571: a change to a protected file, approved and taken back. Issue #1567: a waiting sandbox kept a day longer, or freed.
   // Issue #1264: a host's sign-in to an MCP server and its end.
-  assert.equal(ACTIONS.length, 203 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 223 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -587,7 +594,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -749,6 +756,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: null, input: { digest: "b".repeat(64) } } }, twice("build3 had no triggers file before: take it out on that machine to go back"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
     ["triggers-put-back", { target: "build3", payload: { host: "build3" } }, twice("Copy this console's triggers file to build3 again"), { action: "triggers-copy", body: { host: "build3" } }, "Put build3's file back", "build3's worker put its own triggers file back; schedules install again once every machine agrees"],
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
+    ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
+    ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
+    ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
     ["host-restart", { target: "mini1", danger: false }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart when its jobs finish", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["host-restart", { target: "mini1", danger: true }, twice("A restart cannot be taken back. Jobs it interrupted are not started again by this console; a durable run recovers on its own."), null, "Restart now", "Asked mini1's worker to restart; Fleet shows it back when its start time changes"],
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
@@ -756,6 +766,27 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the host budget gives its room back within seconds"],
     ["host-leftover-remove", { target: "mini1", payload: { input: { all: true } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove them", "Removed the leftovers on mini1; the host budget gives their room back within seconds"],
+    // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+    ["host-rename", { target: "mini1", payload: { input: { to: "attic" } } }, twice("Rename attic back to mini1 once it runs under its new name"), null, "Rename it", "Asked mini1 to become attic; Fleet shows it under that name once its worker has started again"],
+    ["host-retire", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "mini1 is leaving the fleet: it finishes its jobs first, and Fleet says how it ended"],
+    ["host-name", { target: "mini1" }, twice("Work may wait for the machine by its name, so taking it off is by hand: PI_WORKER_NAME in its .env."), null, "Give it its name", "mini1 has its name; restart its worker to use it"],
+    ["valkey-listen", { target: "mini1", payload: { op: "setup-env-set", before: "" } }, twice("Close Valkey to other machines again"), { action: "valkey-listen", body: { address: "" } }, "Open it", "Other machines can reach Valkey"],
+    ["valkey-listen", { target: "mini1", payload: { op: "setup-env-unset", before: "10.0.0.2" } }, twice("Let Valkey listen on 10.0.0.2 again"), { action: "valkey-listen", body: { address: "10.0.0.2" } }, "Close it", "Valkey listens on 127.0.0.1 alone"],
+    ["host-retire-gone", { target: "mini1" }, twice("A retired machine is not brought back from here: install the service there again."), null, "Retire it", "Retired mini1"],
+    ["host-image-pull", { target: "mini1", payload: { input: { release: "5.9.0" } } }, twice("Pull the release you had before to go back to its image."), null, "Pull the image", "mini1 is pulling the job image of 5.9.0; its page says how it ended"],
+    ["host-proxy-reload", { target: "mini1" }, twice("A reload changes no file, so there is nothing to put back."), null, "Reload the proxy", "The proxy on mini1 read its rules again"],
+    ["host-proxy-rules", { target: "mini1" }, twice("The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time."), null, "Take the new rules", "The proxy on mini1 runs this release's rules"],
+    ["host-log-read", { target: "mini1" }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of the worker's log on mini1; its page shows it for ten minutes"],
+    ["host-venue-check", { target: "mini1", payload: { input: { venue: "podman" } } }, twice("A check changes nothing, so there is nothing to put back."), null, "Check it", "mini1 is checking Podman; its page says how it ended"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: true, everyMin: 5 }, before: { on: false, everyMin: null } } }, twice("Turn it back off"), { action: "host-metrics-timer", body: { host: "mini1", on: "0" } }, "Turn it on", "The metrics timer on mini1 is on"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 15 } } }, twice("Turn it back on, every 15 minutes"), { action: "host-metrics-timer", body: { host: "mini1", on: "1", everyMin: "15" } }, "Turn it off", "The metrics timer on mini1 is off"],
+    ["host-metrics-timer", { target: "mini1", payload: { input: { on: false }, before: { on: true, everyMin: 7 } } }, twice("Turn it back on, every 7 minutes"), null, "Turn it off", "The metrics timer on mini1 is off"],
+    ["fleet-upgrade-start", { target: "fleet", payload: { record: { to: "5.9.0" } } }, twice("Stop it on Fleet, then put a machine back to the release it had"), null, "Upgrade the fleet", "Started the fleet upgrade to 5.9.0; Fleet shows each step"],
+    ["fleet-upgrade-stop", { target: "fleet" }, twice("Go on with it"), { action: "fleet-upgrade-go-on", body: {} }, "Stop it", "Stopped the fleet upgrade. The queues are still paused"],
+    ["fleet-upgrade-go-on", { target: "fleet" }, twice("Stop it"), { action: "fleet-upgrade-stop", body: {} }, "Go on", "The fleet upgrade goes on"],
+    ["fleet-upgrade-end", { target: "fleet" }, twice("Pause the fleet again, then start the upgrade anew: machines that are done are left out."), null, "End it and resume", "Ended the fleet upgrade; the queues run again"],
+    ["fleet-upgrade-rerun", { target: "fleet", targets: [{ reserve: r(1_000_000) }, { reserve: r(1_000_000) }], reserve: { bulk: true, slots: 2, dollarsMicros: 2_000_000, unknown: 0 } }, twice("Cancel a run on its own page before it starts"), null, "Run again 2 for up to $2.00", "Queued 1 of 2 runs again", { done: 1, count: 2 }],
+    ["fleet-upgrade-back", { target: "mini1" }, twice("Upgrade the machine again from its page."), null, "Put it back", "mini1 is going back to the release it had; Fleet shows each step"],
     ["host-import-pi", { target: "mini1" }, twice("The import replaces the overlay's copy each time; to change what jobs load, change the host's own pi setup and import again."), null, "Import", "Started the import on mini1; its staged packages show on Connections when it finishes"],
     // Issue #1293 (PR 6c): pi keeps no copy of what it replaced; money a canary's replay spent stays spent.
     ["host-pi-update", { target: "mini1" }, twice("An update is not taken back from this page: pi keeps no copy of the version it replaced."), null, "Update pi", "Started pi update on mini1; Updates shows what changed when it finishes"],
@@ -9353,6 +9384,128 @@ test("work on other machines: an older worker said in words, a host that did not
   assert.match(refused.confirm.json().error, /Its folder on mini2 has uncommitted changes/);
 });
 
+/** A fleet whose machines say what their proxies hold (`egressLists`, issue #1416). */
+const egressFleet = (hosts, queue = {}) => ({ snapshot: async () => ({ hostBudgets: Object.entries(hosts).map(([name, egressLists]) => ({ name, egressLists })), queue }) });
+const HELD = [{ runtime: "docker", word: "held" }];
+const triggerDigest = (paths, index = 0) => createHash("sha256").update(JSON.stringify(JSON.parse(read(paths.triggersPath)).triggers[index])).digest("hex");
+
+test("the egress lists of an automation and a project: written to their own files, one Undo, and what a machine does not hold said (#1416)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD, build3: [{ runtime: "docker", word: "rules" }], hand: [{ runtime: "docker", word: "stale" }], folder: [{ runtime: "podman", word: "unreadable" }], shell: [{ runtime: "openshell", word: "held" }], old: null, open: [] }), hostRequests: elsewhereFake({}) } });
+  const pageDigest = triggerDigest(paths);
+  const allowed = await c.both("egress-allow", { level: "automation", index: 0, pageDigest, names: "PKG.example.com, .files.example.com" });
+  assert.equal(allowed.confirm.status, 200, allowed.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.egress, { allow: ["pkg.example.com", ".files.example.com"] });
+  assert.equal(JSON.parse(read(paths.triggersPath)).version, 24);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.secrets.TOKEN, "op://vault/secret-ref-canary", "the rest of the entry stays");
+  assert.equal(allowed.preview.agent.mode, "person");
+  assert.equal(allowed.preview.danger, true, "a host opened is said as such");
+  const says = allowed.preview.summary;
+  assert.ok(says.includes("Jobs that run now have it within 30 seconds; a job on OpenShell from its next run"));
+  assert.ok(says.includes("A connection that is already open stays open until it ends"));
+  assert.ok(says.some((l) => l.startsWith("On build3 the proxy does not hold these lists yet, so its jobs are refused there before they start (egress-lists-unenforced)")), says.join("\n"));
+  assert.ok(says.some((l) => l.startsWith("open runs no egress policy")));
+  assert.ok(says.some((l) => l.startsWith("On hand everyone's block list was changed by hand and the proxy has not read it, so its jobs are refused there before they start") && l.includes("Reload that proxy")), says.join("\n"));
+  assert.ok(says.some((l) => l.startsWith("On folder everyone's block list cannot be read, so its jobs are refused there")));
+  assert.ok(!says.some((l) => /\bshell\b/.test(l)), "a machine that runs jobs on OpenShell alone holds them, and is no older worker");
+  assert.ok(says.some((l) => l.startsWith("old does not say whether its proxy holds lists")));
+  assert.equal(lastWrite(c).kind, "egress-allow");
+  // The Undo is held to the entry this write left, and puts the file back as it was.
+  const undo = allowed.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "egress-remove", body: { level: "automation", index: 0, pageDigest: triggerDigest(paths), names: ["pkg.example.com", ".files.example.com"], list: "allow" } });
+  assert.equal((await c.both("egress-remove", undo.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.egress, undefined, "an empty list is left out");
+  // The page was drawn before another change: refused, nothing written.
+  assert.equal((await c.act("egress-allow", { level: "automation", index: 0, pageDigest: "0".repeat(64), names: "x.example.com" })).status, 409);
+
+  const blocked = await c.both("egress-block", { level: "project", project: "web", names: [".ads.example.com"] });
+  assert.equal(blocked.confirm.status, 200, blocked.confirm.text);
+  assert.equal(blocked.preview.danger, false);
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)), { version: 5, projects: [{ id: "web", members: ["github:acme/web"], egress: { block: [".ads.example.com"] } }] });
+  // An allow the project's own block shuts is said before it is confirmed.
+  const shut = await c.act("egress-allow", { level: "project", project: "web", names: "x.ads.example.com" });
+  assert.ok(shut.json().summary.some((l) => l === "x.ads.example.com stays blocked: web blocks it, and a block wins over every allow"));
+  assert.equal((await c.act("egress-block", { level: "project", project: "web", names: "x.ads.example.com" })).json().unchanged, true, "covered already");
+  // A change of its members moves what their jobs reach: a person's, and said.
+  const moved = await c.act("project-edit", { id: "web", members: ["github:acme/other"] });
+  assert.equal(moved.status, 200, moved.text);
+  assert.equal(moved.json().agent.mode, "person");
+  assert.match(moved.json().summary.join("\n"), /The jobs of github:acme\/web lose web's 1 blocked host, the ones that run now too: what it blocks is open to them again/);
+  assert.equal((await c.act("project-delete", { id: "web" })).json().agent.mode, "person");
+  // And no other write of the project drops them.
+  assert.equal((await c.both("project-edit", { id: "web", name: "The site" })).confirm.status, 200);
+  assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects[0].egress, { block: [".ads.example.com"] });
+});
+
+test("an egress action refuses what no list may hold, never repeating the name, and is nobody's but a person's (#1416)", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const { paths } = deployment();
+  const c = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({}) } });
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  const pageDigest = triggerDigest(paths);
+  for (const bad of ["10.0.0.7", "2130706433", "https://sk-secret.example.com/x", "sk-secret.example.com:8443", "sk-secret", "localhost", ".com", "*.sk-secret.com", "", [1], Array.from({ length: 33 }, (_, i) => `h${i}.example.com`)]) {
+    const got = await c.act("egress-allow", { level: "automation", index: 0, pageDigest, names: bad });
+    assert.equal(got.status, 400, JSON.stringify(bad));
+    assert.doesNotMatch(got.text, /sk-secret/, "a refused name is not said back");
+  }
+  assert.match((await c.act("egress-block", { level: "automation", index: 0, names: "a.example.com" })).json().error, /An automation only adds hosts/);
+  assert.equal((await c.act("egress-allow", { level: "all", names: "a.example.com" })).status, 400);
+  assert.equal((await c.act("egress-allow", { level: "project", project: "nope", names: "a.example.com" })).status, 400);
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const name of ["egress-allow", "egress-block", "egress-remove"]) {
+    assert.equal((await c.act(name, { level: "project", project: "web", names: "a.example.com", ...(name === "egress-remove" ? { list: "allow" } : {}) }, agent)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person");
+  }
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
+  const { paths } = deployment();
+  const plan = (over = {}) => ({ list: "block", change: "add", names: ["ads.example.com"], covered: [], folded: [], shut: [], proxies: ["docker"], ...over });
+  const planned = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: got });
+  const hosts = { mini1: HELD, build3: [{ runtime: "docker", word: "blocklist" }], open: [] };
+  const all = elsewhereFake({ "egress-lists:plan": () => planned(plan()), "egress-lists:apply": { state: "applied", reason: "ready" } });
+  const c = await start({ paths, a: { fleet: egressFleet(hosts), hostRequests: all } });
+  const done = await c.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(all.asked.map((r) => [r.host, r.phase, r.input, r.expected ?? null]), [
+    ["mini1", "plan", { list: "block", change: "add", names: ["ads.example.com"] }, null], ["build3", "plan", { list: "block", change: "add", names: ["ads.example.com"] }, null],
+    ["mini1", "apply", { list: "block", change: "add", names: ["ads.example.com"] }, HOST_DIGEST], ["build3", "apply", { list: "block", change: "add", names: ["ads.example.com"] }, HOST_DIGEST],
+  ], "a machine with no policy has no list to ask for");
+  assert.ok(done.preview.summary.includes("A connection that is already open stays open until it ends"));
+  assert.ok(done.preview.summary.some((l) => /a few new connections may fail for a moment/.test(l)));
+  assert.ok(done.preview.summary.some((l) => /^open runs no egress policy/.test(l)));
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "egress-remove", body: { level: "everyone", names: ["ads.example.com"], list: "block" } });
+  assert.equal(lastWrite(c).target, "everyone's block list on mini1, build3");
+
+  // One machine's proxy is from before the block list: it stays open there, said, and the other is still changed.
+  const some = elsewhereFake({ "egress-lists:plan": (r) => (r.host === "build3" ? { state: "refused", reason: "egress-lists-unheld" } : planned(plan({ folded: ["x.ads.example.com"] }))), "egress-lists:apply": { state: "applied", reason: "ready" } });
+  const s = await start({ paths, a: { fleet: egressFleet(hosts, { registryReadInPart: true }), hostRequests: some } });
+  const half = await s.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.ok(half.preview.summary.some((l) => /^The proxy on build3 is from before the block list, .* Run pi-dispatch up on it.* So it stays open there where a list allows it$/.test(l)), half.preview.summary.join("\n"));
+  assert.ok(half.preview.summary.includes("Some machines could not be read, and are not in this"));
+  assert.ok(half.preview.summary.some((l) => /^x\.ads\.example\.com is taken off the list, since the wider name covers it/.test(l)));
+  assert.equal(half.confirm.json().change.inverse, null, "a fold has no single step back");
+  assert.deepEqual(some.asked.filter((r) => r.phase === "apply").map((r) => r.host), ["mini1"]);
+
+  // Applied on one, not known on the other.
+  const lost = elsewhereFake({ "egress-lists:plan": () => planned(plan()), "egress-lists:apply": (r) => (r.host === "build3" ? { state: "unknown", reason: "host-did-not-answer" } : { state: "applied", reason: "ready" }) });
+  const l = await start({ paths, a: { fleet: egressFleet(hosts), hostRequests: lost } });
+  const part = await l.both("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(part.confirm.status, 200);
+  assert.match(part.confirm.json().change.summary, /but build3's worker did not say how it ended/);
+  // None could: refused, in each one's words, and nothing is asked to apply.
+  const none = elsewhereFake({ "egress-lists:plan": { state: "refused", reason: "unsupported" } });
+  const n = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: none } });
+  const refused = await n.act("egress-block", { level: "everyone", names: "ads.example.com" });
+  assert.equal(refused.status, 409);
+  assert.match(refused.json().error, /mini1's worker \(version 1\) is from before the console could change its lists/);
+  assert.equal(none.asked.length, 1);
+  const same = await start({ paths, a: { fleet: egressFleet({ mini1: HELD }), hostRequests: elsewhereFake({ "egress-lists:plan": { state: "unchanged", reason: "ready" } }) } });
+  assert.equal((await same.act("egress-block", { level: "everyone", names: "ads.example.com" })).json().unchanged, true);
+});
+
 test("work on other machines: a page a job wrote never asks one, the gates' start said used, a copy's Put back as its Undo, and one never taken said not sent (#1359)", async () => {
   const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
   for (const name of ["trigger-fire-elsewhere", "triggers-copy", "triggers-put-back", "resident-log-read"]) {
@@ -9809,6 +9962,37 @@ test("a leftover's removal, the import and the deployment's resume are a person'
     assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
     assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
   }
+});
+
+// Issue #1361: what a machine is asked to do about itself, and the fleet upgrade.
+test("every request of a machine and every button of the fleet upgrade is a person's: an agent, a viewer and a read-only console ask nothing", async () => {
+  const { paths } = deployment();
+  const hostRequests = hostRequestsFake({ answer: {} });
+  const touched = [];
+  const never = (what) => async () => { touched.push(what); return null; };
+  const fleetUpgrade = Object.fromEntries(["read", "rows", "counts", "start", "change", "planUpgrade"].map((fn) => [fn, never(fn)]));
+  const goneMachines = { facts: never("facts"), retire: never("retire") };
+  const c = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const viewer = await c.cookieFor(VIEW_TOKEN);
+  const { MACHINE_ACTION_NAMES } = await import("../src/console/machine-actions.mjs");
+  const { FLEET_UPGRADE_ACTION_NAMES } = await import("../src/console/fleet-upgrade-actions.mjs");
+  const bodies = {
+    "host-rename": { host: "mini1", to: "attic" }, "host-name": { host: "mini1" }, "valkey-listen": { address: "" }, "host-retire": { host: "mini1" }, "host-retire-gone": { host: "mini1" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
+    "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "local" }, "host-metrics-timer": { host: "mini1", on: "0" }, "fleet-upgrade-start": { version: "5.9.0" }, "fleet-upgrade-back": { host: "mini1" },
+  };
+  const names = [...MACHINE_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES];
+  const ro = await start({ paths, a: { hostRequests, fleetUpgrade, goneMachines }, readOnly: true });
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const name of names) {
+    assert.equal((await c.act(name, bodies[name] ?? {}, agent)).status, 403, `${name}: an agent token`);
+    assert.equal((await c.act(name, bodies[name] ?? {}, viewer)).status, 403, `${name}: a viewer`);
+    assert.equal((await ro.act(name, bodies[name] ?? {})).status, 403, `${name}: a read-only console`);
+    assert.equal(actionNamed(name).agent.mode, "person");
+    assert.deepEqual(actionNamed(name).agent.tools, [], `${name}: no tool reaches it`);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+  }
+  assert.deepEqual([hostRequests.asked, touched], [[], []], "no machine was asked and nothing was read");
 });
 
 // ---- Update pi and Run canary (issue #1293 PR 6c) -----------------------------------------------------------------------------
@@ -11139,6 +11323,46 @@ test("settings.json on a host: set and unset through its worker, no restart, Und
   const raise = await c.act("host-setting-set", { host: "mini1", key: "concurrency", value: "9" });
   assert.equal(raise.json().danger, true, "a raised cap widens");
   assert.ok(raise.json().summary.includes("This widens what jobs may do: a higher cap lets jobs spend more."));
+});
+
+// Issue #1321: only people read what a person wrote about a machine. The preview and the Undo of the person who changes it say the
+// text; the audit log keeps the host, the kind and two digests, and an agent opens neither the change, the Undo nor the log.
+test("a host's description is in no audit row, log line or answer an agent gets, set, unset or undone", async () => {
+  const { paths } = deployment();
+  const [old, next] = ["Under the stairs at Kerkstraat", "In the hall by the meter"];
+  let held = old;
+  const side = (value) => (value === null ? { set: false, value: null } : { set: true, value });
+  const hostRequests = settingsFake((req) => ({ key: req.input.key, before: side(held), after: side(req.input.value ?? null) }), { effects: ["write-settings"] });
+  const c = await start({ paths, a: { hostRequests } });
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const mark = { audit: seen.audit.length, logs: seen.logs.length };
+  const set = await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: next });
+  assert.equal(set.confirm.status, 200, set.confirm.text);
+  assert.ok(set.preview.html.includes(old), "the person who sets it reads the old text, and has the way back to it");
+  held = next;
+  const unset = await c.both("host-setting-unset", { host: "mini1", key: "hostDescription" });
+  assert.equal(unset.confirm.status, 200, unset.confirm.text);
+  held = null;
+  assert.equal((await c.both("host-setting-set", { host: "mini1", key: "hostDescription", value: old })).confirm.status, 200, "an Undo is that write");
+  const rows = seen.audit.slice(mark.audit);
+  for (const text of [old, next, "stairs", "hall"]) {
+    assert.ok(!rows.some((row) => row.includes(text)), "no audit row");
+    assert.ok(!seen.logs.slice(mark.logs).some((line) => String(line).includes(text)), "no log line");
+  }
+  assert.deepEqual(rows.map((row) => JSON.parse(row)).filter((row) => row.action === "write").map((row) => [row.kind, row.target, row.reason ?? null]), [["host-setting-set", "mini1", null], ["host-setting-unset", "mini1", null], ["host-setting-set", "mini1", null]]);
+  const asked = hostRequests.asked.length;
+  for (const [name, body] of [["host-setting-set", { host: "mini1", key: "hostDescription", value: next }], ["host-setting-unset", { host: "mini1", key: "hostDescription" }]]) {
+    const got = await c.act(name, body, agent);
+    assert.equal(got.status, 403, "its preview would say the text that is there");
+    assert.doesNotMatch(got.text, /stairs|hall/);
+    const ticket = (await c.act(name, body)).json().ticket;
+    const taken = await c.confirm(name, ticket, agent);
+    assert.notEqual(taken.status, 200, "nor a person's preview, confirmed by its ticket");
+    assert.doesNotMatch(taken.text, /stairs|hall/);
+  }
+  assert.equal(hostRequests.asked.slice(asked).every((req) => req.phase === "plan"), true);
+  const { PAGES } = await import("../src/console/pages.mjs");
+  assert.equal(PAGES.audit.auth, "operator", "and an agent opens no audit log");
 });
 
 test("a local key on this console's own host goes to the setup child, and a console key restarts the console where a manager runs it (#1293 PR 4)", async () => {

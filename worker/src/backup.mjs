@@ -63,14 +63,16 @@ import { automationNameProblem } from "./automation-name.mjs";
 import { artifactsDirPath, checkpointsDirPath, logsDirPath, residentsDirPath, settingsFilePath, workerName } from "./config.mjs";
 import { keptTokens, parseTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, valkeyEndpointTag } from "./dollar-budget.mjs";
-import { PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
+import { egressProxyName } from "./egress.mjs";
+import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { markCouncilsRestored } from "./council-restored.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
+import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { openerDirectory } from "./opener-cli.mjs";
-import { quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
+import { QUADLET_FILES, quadletDir, valkeyEnvPath, valkeyTarget } from "./podman-stack.mjs";
 import { mcpAuthStoreDir } from "./private-store-boundary.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { BACKUP_FORMAT, BACKUP_RUN_FILE, DRAIN_TIMEOUT_S, MANIFEST_NAME, parseRunRecord, runRecordText } from "./backup-record.mjs";
@@ -143,7 +145,8 @@ const triggersAt = fileOf("PI_TRIGGERS_FILE", "triggers.json");
  * `skip(rel)` leaves a path (and below it) out; `inPlace` restores only into the folder the backup was taken from;
  * `sameHost` restores only on the host whose worker name the backup carries: the seal key IS the host to the console
  * (issue #1293), so a copy on a second host would let either open what is sealed to the other, while the same host
- * restored keeps its key and the console's pin of it, and no value has to be sealed again.
+ * restored keeps its key and the console's pin of it, and no value has to be sealed again. The image record is the other:
+ * the images a person let THIS machine remove (issue #1422).
  * Not here, on purpose (docs/backup.md, "What is deliberately not backed up"): the jobs and sandbox folders, the
  * service manager's logs, console sign-in codes, egress grants, a staged secret file, and `console-devices/`, which a
  * restore would only bring back a removed browser with.
@@ -167,6 +170,8 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "pi-packages", kind: "file", at: fileOf("PI_PACKAGES_FILE", "pi-packages.json") },
 	{ id: "global-pi", kind: "dir", at: setOnly("PI_GLOBAL_PI_DIR") },
 	{ id: "egress-allowlist", kind: "file", at: ({ cwd }) => join(cwd, "egress-allowlist.conf") },
+	// Issue #1416: what every job is refused, whatever list allows it.
+	{ id: "egress-blocklist", kind: "file", at: ({ cwd }) => join(cwd, BLOCKLIST_NAME) },
 	{ id: "model-endpoints", kind: "file", at: fileOf("PI_MODEL_ENDPOINTS_FILE", "model-endpoints.json") },
 	// Rendered from the two files above, but the egress proxy mounts them and squid does not start without them, so a
 	// restore into a clean folder that left them out would need an `egress render` before doctor is green again.
@@ -176,6 +181,7 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "model-proposals", kind: "file", at: ({ cwd }) => join(cwd, "model-proposals.json") },
 	{ id: "host-seal-key", kind: "file", secret: true, sameHost: true, at: ({ cwd }) => join(cwd, HOST_SEAL_KEY_FILE) },
 	{ id: "upgrade-record", kind: "file", at: ({ cwd }) => join(cwd, UPGRADE_RECORD_FILE) },
+	{ id: "image-record", kind: "file", sameHost: true, at: ({ cwd }) => join(cwd, IMAGE_RECORD_FILE) },
 	{ id: "valkey-volume-record", kind: "file", at: ({ cwd }) => join(cwd, ".pi-dispatch-valkey-volume.json") },
 	{ id: "console-tokens", kind: "file", secret: true, at: ({ env, cwd }) => tokensFilePath(env, cwd) },
 	{ id: "seal-pins", kind: "file", at: ({ env, cwd }) => join(dirname(tokensFilePath(env, cwd)), SEAL_PINS_FILE) },
@@ -215,6 +221,8 @@ export function resolveStores({ env, cwd, home, fs = nodeFs }) {
 }
 
 const storeDef = (id) => BACKUP_STORES.find((s) => s.id === id);
+/** The stores the egress proxy mounts as one file each, so that a running one does not see a file that came back. */
+const PROXY_STORES = new Set(["egress-allowlist", "egress-blocklist", "model-endpoints-rendered"]);
 const posixRel = (rel) => rel.split(sep).join("/");
 const sameOrInside = (child, parent) => {
 	const rel = relative(parent, child);
@@ -2283,7 +2291,8 @@ async function restoreCommand(argv, ctx, deps) {
 							continue;
 						}
 						if (def?.sameHost && manifest.host !== workerName(env)) {
-							skipped.push(`${e.name} (it is ${manifest.host ?? "another host"}'s seal key, and this host is ${workerName(env)}: it makes its own at its next start)`);
+							const whose = `it is ${manifest.host ?? "another host"}'s`;
+							skipped.push(e.store === "image-record" ? `${e.name} (${whose} list of the images it may remove, and this host is ${workerName(env)}: it keeps its own)` : `${e.name} (${whose} seal key, and this host is ${workerName(env)}: it makes its own at its next start)`);
 							continue;
 						}
 						const to = targetOf(e, stores, keys.targets);
@@ -2348,6 +2357,8 @@ async function restoreCommand(argv, ctx, deps) {
 			return refuse(ctx, what, reason, wrote ? "failed" : "refused");
 		}
 		ctx.out(`restored ${restored} file(s)${kept > 0 ? `, kept ${kept} run record(s) newer than the backup` : ""}${valkeyStopped ? ` and the ${valkey.volume} volume` : ""}; running doctor\n`);
+		// Issue #1416: each file came back by rename, and a running container's mount still holds the one it was started with.
+		if (manifest.entries.some((e) => PROXY_STORES.has(e.store))) ctx.out(`a running egress proxy keeps the lists from before the restore until it is started again, which cuts the connections of running jobs: \`docker restart ${egressProxyName(deploymentOf(ctx).env ?? dep.env)}\`, or on rootless Podman \`systemctl --user restart ${QUADLET_FILES.proxy.unit}\`\n`);
 		if (stopped.some((w) => w.id === "worker")) await waitWorkerBack(ctx, live, workerName(deploymentOf(ctx).env ?? dep.env));
 		const doctorCode = await ctx.runDoctor(deploymentOf(ctx).env ?? dep.env);
 		ctx.ending = doctorCode === 0 ? { state: "completed", reason: null } : { state: "completed", reason: "doctor-failed" };

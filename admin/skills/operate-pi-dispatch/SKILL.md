@@ -152,12 +152,13 @@ not read by the committed repository opt-in. Every worker start still passes its
 Never set, clear or bypass these through a model tool, including alternate spellings:
 `run.models`, `run.fallbackModels`, `run.modelSelection` (its `weights` included), `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.mcp`, `run.secretBundle`, `modelRoles`,
 `run.command`, `run.instructions`, `run.skillsDir`, `run.awaitInput`, `run.image`, `run.resume`, `run.packages`,
-`run.excludeTools`, `run.excludeExtensions`, `run.excludeExtensionTools`, `run.secrets`, `run.secretsProfile`, `run.replicas`, `run.portfolio`, `run.waitFor`,
+`run.excludeTools`, `run.excludeExtensions`, `run.excludeExtensionTools`, `run.secrets`, `run.secretsProfile`, `run.replicas`, `run.portfolio`, `run.waitFor`, `run.requires`,
 `on.disarmed`, `answerRules`, `standingAnswers`, `secretBundles`, `secretProfiles`.
 `TRIGGER_ADD_FIELDS` is the allowed schema, not an invitation to use a file editor for missing parameters.
 
 Secret resolver/profile/bundle declarations name host scripts or credential authority (`OPERATOR_ONLY_KEYS`), so only
-an operator's typed command or console can change them. The same holds for tokens, credentials, egress, model endpoint
+an operator's typed command or console can change them. So does a host's own `hostLabels` (which machines a job may be
+sent to) and `hostDescription` (a person's words about it, which no model read carries). The same holds for tokens, credentials, egress, model endpoint
 files, a spent one-shot's re-arm, replacing the whole pause-window list, the sandbox terminal/forks and setup wizard.
 Packages load by default unless `run.packages:false`; global overlay extensions are a separate switch. Neither may be
 changed by tools. A job image selects code; the worker's container argv still owns isolation. Images must already exist

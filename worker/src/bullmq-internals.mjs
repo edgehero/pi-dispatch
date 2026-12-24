@@ -71,6 +71,74 @@ export function observeConsumer(worker, events) {
 }
 
 /**
+ * A gate on ONE consumer's pickup (issue #1422): while it is shut this worker takes no new job, its running jobs go on, and
+ * opening it takes the next one at once. BullMQ's own `pause(true)` and `resume()` do neither (both measured on 5.80.4,
+ * and pinned by consumer-gate.integration.test.mjs): `_getNextJob` reads `paused` BEFORE it blocks in `waitForJob`, so a job
+ * that arrives up to a drain delay after the pause is still taken; and `resume()` beside a running job only flips the
+ * flag, so the main loop, which waits for that job in its queue of fetches, takes nothing until it ends. They are also
+ * what a stop uses (consumer-supervision.mjs), and a hold must never be mistaken for one.
+ *
+ * Three methods, each called as `this.<method>` by worker.js: `_getNextJob` waits at the gate, `moveToActive` answers no
+ * job while it is shut (the fetch that was already blocked when it shut, whose marker costs another host one drain delay
+ * at most, since `waitForJob` answers 0 at its own timeout and the fetch is then made), and `processJob`'s
+ * `fetchNextCallback` says no, so a job that ends takes no next one with it. `end()` opens it for good, for a stop.
+ *
+ * A fetch that waits at the gate is `worker.waiting`, as one that blocks in `waitForJob` is: the main loop reads that field to
+ * go on with the jobs it already has. Without it, a job whose fetch was under way when the gate shut stayed active and
+ * never started: the loop had asked for a second one at once, and waited for that alone. An open gate awaits nothing.
+ *
+ * `busy()` is what this consumer holds now: a take under way and each job from its take until it is settled. BullMQ's own
+ * `whenCurrentJobsFinished` cannot say it here: it closes the blocking connection, which the supervisor reads as a dead
+ * consumer, and its loop never ends while this gate is shut (both seen in machine-wiring.integration.test.mjs).
+ */
+export function gateConsumer(worker) {
+	let shut = false;
+	let ended = false;
+	let waiting = [];
+	let taking = 0;
+	const held = new Set();
+	const open = () => {
+		const all = waiting;
+		waiting = [];
+		for (const go of all) go();
+	};
+	const { _getNextJob: next, moveToActive: take, processJob: run } = worker;
+	if (typeof next === "function") worker._getNextJob = async function (...args) {
+		while (shut && !ended) {
+			this.waiting = new Promise((resolve) => waiting.push(resolve));
+			try { await this.waiting; } finally { this.waiting = null; }
+		}
+		return next.apply(this, args);
+	};
+	if (typeof take === "function") worker.moveToActive = async function (...args) {
+		if (shut) return undefined;
+		taking += 1;
+		try {
+			const job = await take.apply(this, args);
+			if (job?.id !== undefined) held.add(job.id);
+			return job;
+		} finally { taking -= 1; }
+	};
+	if (typeof run === "function") worker.processJob = async function (job, token, fetchNext = () => true, ...rest) {
+		held.add(job?.id);
+		try {
+			const next = await run.call(this, job, token, () => !shut && fetchNext(), ...rest);
+			if (next?.id !== undefined) held.add(next.id);
+			return next;
+		} finally { held.delete(job?.id); }
+	};
+	return {
+		shut: () => { if (!ended) shut = true; },
+		open: () => { shut = false; open(); },
+		isShut: () => shut && !ended,
+		busy: () => taking + held.size,
+		// A stop: BullMQ's own `closing` and `paused` checks decide from here, so a waiting fetch must reach them. The gate
+		// stays shut for `moveToActive`: a worker that is stopping takes no job either.
+		end: () => { ended = true; open(); },
+	};
+}
+
+/**
  * Have every job this worker takes finish by `ruleOf(<its stored rule>)` (issue #1594). job.js `moveToCompleted` and
  * `moveToFailed` hand `this.opts.removeOnComplete` / `removeOnFail` to moveToFinished-14.lua, which applies it to the WHOLE
  * completed or failed set (removeJobsByMaxAge.lua, removeJobsByMaxCount.lua), and the Worker option of that name is read
@@ -164,7 +232,7 @@ export function detachableJobs(worker, { onWaits = () => {} } = {}) {
 export const BULL_PREFIX = "bull";
 
 /** The per-queue keys this project reads, each `bull:<queue>:<type>` (queue-keys.js `getKeys`). */
-export const QUEUE_KEY = Object.freeze({ meta: "meta", wait: "wait", paused: "paused", delayed: "delayed", prioritized: "prioritized", repeat: "repeat", completed: "completed", failed: "failed" });
+export const QUEUE_KEY = Object.freeze({ meta: "meta", wait: "wait", active: "active", paused: "paused", delayed: "delayed", prioritized: "prioritized", repeat: "repeat", completed: "completed", failed: "failed" });
 
 /** A queue's key for `type` (queue-keys.js `toKey`: `${prefix}:${name}:${type}`). A job's own hash is `type` = its id. */
 export const queueKey = (queueName, type, prefix = BULL_PREFIX) => `${prefix}:${queueName}:${type}`;
@@ -176,6 +244,8 @@ export function queueKeyOf(q, type) {
 
 /** A job's own hash in queue `q`: BullMQ keys it by the bare id under the queue's prefix. */
 export const jobKeyOf = (q, jobId) => queueKeyOf(q, jobId);
+/** The lock a worker renews while it runs that job: gone a lock's length after the worker is (issue #1361). */
+export const jobLockKeyOf = (q, jobId) => queueKeyOf(q, `${jobId}:lock`);
 
 /**
  * The fields of a job's own hash this project reads, as job.js `fromJSON` reads them: its kind (`name`), its data, its
@@ -183,8 +253,17 @@ export const jobKeyOf = (q, jobId) => queueKeyOf(q, jobId);
  * which `fromJSON` reads first), its stall count (`stc`), its completed result (`returnvalue`), its options (`opts`, JSON), and when it finished
  * (`finishedOn`, issue #1470): moveToFinished-14.lua writes it for a job that completed or failed for good, never for one that is
  * tried again, and reprocessJob-8.lua and moveJobsToWait-8.lua take it off a finished job that is put back in line.
+ * `defa` is the failure a stall check left on a job it put back in line (moveStalledJobsToWait-9.lua): the next pickup fails it with
+ * that and runs nothing, so a job moved to another queue takes it along or it would be paid for again (issue #1361).
  */
-export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", options: "opts", finished: "finishedOn" });
+export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", options: "opts", finished: "finishedOn", deferredFailure: "defa" });
+/**
+ * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0`): the literal in the pinned
+ * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
+ * next pickup. Matched EXACTLY by start.mjs's failed listener, and pinned against the installed bullmq source by a
+ * test, so a bullmq bump that rewords it fails that test rather than silently turning the lost-lock check off.
+ */
+export const STALLED_FAILED_REASON = "job stalled more than allowable limit";
 
 // Issue #1594: remove the finished jobs whose own time is over, one page of a finished set from the oldest. Judged and
 // removed in one script, so a job put back in line, or removed by another worker, between the two cannot be hit: only a

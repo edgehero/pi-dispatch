@@ -118,6 +118,32 @@ test("issue #1310: an item the starter finds blocked, reading its blockers alone
 	assert.deepEqual(asked, [R(1)], "closed there, #1 starts first");
 });
 
+test("issue #1321: an item whose machine is gone, or whose machine's queue is paused, is passed over as a blocked one is, and the row names it", async () => {
+	const lists = new Map();
+	const redis = { lpush: async (k, v) => { lists.set(k, [v, ...(lists.get(k) ?? [])]); }, ltrim: async () => {}, lrange: async (k, a, b) => (lists.get(k) ?? []).slice(a, b + 1) };
+	const driveStore = makeDriveStore({ redis });
+	const items = [1, 2, 3].map((n) => ({ ref: R(n), member: "github:acme/web", kind: "issue", number: n, blockedBy: [], blocks: [], parent: null, children: [], closes: [] }));
+	const run = async (says) => {
+		const dir = tempDir("roadmap-drive-");
+		const roadmap = { ...emptyRoadmap("web"), lanes: { now: [R(1), R(2), R(3)], next: [], later: [], notPlanned: [] } };
+		const current = { id: roadmapId(roadmap), roadmap };
+		writeFileSync(join(dir, "roadmap.json"), JSON.stringify({ version: 1, basis: current.id, lanes: { now: [R(1), R(2), R(3)] } }));
+		const store = { current: async () => current, proposal: async () => null, last: async () => null, pins: async () => ({}), write: async () => ({ outcome: "applied", id: current.id }), setProposal: async () => ({ outcome: "applied" }), clearProposal: async () => ({ outcome: "unchanged" }), setLast: async () => {}, setItems: async () => {}, items: async () => null };
+		const asked = [];
+		const driveStarter = { release: async () => {}, start: async ({ would }) => { asked.push(would); return { ref: would, ...says[would] }; } };
+		const collect = makeCollectRoadmap({ store, projects: () => [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "drive", nowLimit: 3, movesPerUpdate: 3, alone: [] } }], readItems: async () => ({ items, repos: [{ member: "github:acme/web", state: "read" }], cut: false }), checkRoadmapFlag: () => "web", driveStore, driveTriggers: () => [{ index: 0, trigger: { on: { type: "label" }, run: { kind: "github", roadmapDrive: { project: "web" } } } }], driveStarter, now: () => Date.parse("2026-12-23T12:00:00Z") });
+		await collect({ job: { id: "j1" }, prepared: { outboxDir: dir }, project: "web" });
+		return { asked, row: (await driveStore.journalRows("web"))[0] };
+	};
+	const both = await run({ [R(1)]: { outcome: "machine-away" }, [R(2)]: { outcome: "machine-paused" }, [R(3)]: { outcome: "started", jobId: "gh-3" } });
+	assert.deepEqual(both.asked, [R(1), R(2), R(3)]);
+	assert.deepEqual([both.row.would, both.row.reason, both.row.start, both.row.passed], [R(3), "next-in-now", "started", [{ ref: R(1), start: "machine-away" }, { ref: R(2), start: "machine-paused" }]]);
+	const none = await run({ [R(1)]: { outcome: "machine-away" }, [R(2)]: { outcome: "machine-away" }, [R(3)]: { outcome: "blocked", on: [R(9)] } });
+	assert.deepEqual([none.row.would, none.row.reason, none.row.waits], [null, "waits-for-machine", { ref: R(1), on: [] }]);
+	// The kill switch holds all of Now, so nothing after it is asked.
+	assert.deepEqual((await run({ [R(1)]: { outcome: "paused" } })).asked, [R(1)]);
+});
+
 test("what is not a person's start is never compared: a replica, a continuation, a console answer, a parked reply, a duplicate notice", async () => {
 	const { driveSkipsJob } = await import("../src/roadmap-drive.mjs");
 	const base = { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 }, trigger: { matched: { index: 0 } } };

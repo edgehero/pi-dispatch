@@ -39,6 +39,8 @@ export function isFinalOutcome({ job, result = null, error = null } = {}) {
 	// Anything but an InfraRetry ends the job: index.mjs rethrows it as an UnrecoverableError (or it already is one), and
 	// BullMQ never retries that. Decided on the class alone, so this module needs no queue library.
 	if (!(error instanceof InfraRetry)) return true;
+	// Issue #1422: its machine lost it, so the job waits to run again (host-outage.mjs); what then ends it asks once more.
+	if (error.hostWait) return false;
 	const made = Number.isSafeInteger(job?.attemptsMade) && job.attemptsMade >= 0 ? job.attemptsMade : 0;
 	const attempts = Number.isSafeInteger(job?.opts?.attempts) && job.opts.attempts >= 1 ? job.opts.attempts : 1;
 	// `attemptsMade` counts the attempts FINISHED before this one while the job is processing (run-history.mjs

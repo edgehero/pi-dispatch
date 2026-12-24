@@ -596,7 +596,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
   assert.deepEqual(snap.hostBudgets[0], {
     name: "mini1",
     consumerHealth: { state: "unknown", rows: [] }, version: null, startedAt: null, pid: null, image: null, imageDigest: null, piVersion: null, tz: null,
-    fpCron: null, fpUsd: "secret-ish", fpProjects: null, fpEnvelope: null, budgetSeed: null, cronCount: null,
+    fpCron: null, fpUsd: "secret-ish", fpProjects: null, fpEnvelope: null, budgetSeed: null, cronCount: null, egressLists: null,
     imageRepoDigests: [],
     hostRequests: null, sealKeyId: null, putBack: null, restartNeeded: null,
     // Issue #1325: what it reads of each versioned store and the providers it holds a key for, null where it says neither.

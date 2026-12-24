@@ -43,15 +43,14 @@ const PAUSE_REFRESH_MS = 15_000;
 /**
  * The sandboxes of one worker that wait and hold memory. `wanted({ memMiB, project })` is the host budget's word that a job was refused
  * for that much, which they hold (`project`: which those of that project hold, whose share is full): the ones that waited longest are put to sleep until it is there. One that keeps something shared
- * is closed instead, since it must not go on later into a stack another job has used. `closeAll(why)` closes every one, for a disk that is all but full;
- * `onWaiting()` is called as one is added, so that nothing watches that disk on a host where none ever waits.
+ * is closed instead, since it must not go on later into a stack another job has used. One that sleeps holds no memory and stays here, since its files
+ * and its answer still can start a container: `closeAll(why)` closes every one, asleep or not, while this machine starts no job for a full disk (disk-guard.mjs).
  */
-export function makePauseBoard({ log = () => {}, onWaiting = () => {} } = {}) {
+export function makePauseBoard({ log = () => {} } = {}) {
 	const waiting = new Map();
 	return {
 		add(jobId, entry) {
 			waiting.set(jobId, { asked: false, ...entry });
-			onWaiting();
 		},
 		remove: (jobId) => void waiting.delete(jobId),
 		get size() {
@@ -59,7 +58,7 @@ export function makePauseBoard({ log = () => {}, onWaiting = () => {} } = {}) {
 		},
 		wanted({ memMiB, project }) {
 			let need = memMiB;
-			for (const [jobId, entry] of [...waiting].filter(([, entry]) => project === undefined || entry.project === project).sort(([, a], [, b]) => a.since - b.since)) {
+			for (const [jobId, entry] of [...waiting].filter(([, entry]) => !entry.asleep && (project === undefined || entry.project === project)).sort(([, a], [, b]) => a.since - b.since)) {
 				if (need <= 0) return;
 				need -= entry.memMiB;
 				if (entry.asked) continue;
@@ -72,26 +71,6 @@ export function makePauseBoard({ log = () => {}, onWaiting = () => {} } = {}) {
 			for (const entry of waiting.values()) entry.close(why);
 		},
 	};
-}
-
-/** Below this much free space on the disk of the job directories, in percent, no sandbox waits: a paused one holds its clone there. */
-export const PAUSE_DISK_CRITICAL_PERCENT = 5;
-/** Looks at that disk once a minute while anything waits. `read()` is `readDiskSpace`'s answer; one that cannot be read closes nothing. */
-export function makePauseDiskWatch({ board, read, log = () => {}, everyMs = MINUTE }) {
-	const look = async () => {
-		if (board.size === 0) return;
-		try {
-			const { availableBytes, totalBytes } = await read();
-			if (availableBytes * 100n >= totalBytes * BigInt(PAUSE_DISK_CRITICAL_PERCENT)) return;
-		} catch {
-			return;
-		}
-		log("question_pause_disk_critical", { waiting: board.size });
-		board.closeAll("disk");
-	};
-	const timer = setInterval(() => void look(), everyMs);
-	timer.unref?.();
-	return { look, close: () => clearInterval(timer) };
 }
 
 /** Whether a paused job keeps the lock `name`. One no rule names is one its trigger no longer has: kept, as something shared is. */
@@ -276,7 +255,7 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 				if (told.value === "keep" && !sharing && until() < most) kept += PAUSE_KEEP_MS;
 				if (wish === "sleep" && asleep === null) {
 					if (sharing) return close("memory");
-					board.remove(jobId);
+					board.add(jobId, { since, memMiB: 0, project, asleep: true, yield() {}, close: want });
 					await box.kill({ asleep: true });
 					const result = await ended;
 					// One that may still stand holds its memory, and nothing goes on beside it.
