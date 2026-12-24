@@ -17,6 +17,8 @@ import { availableParallelism } from "node:os";
 import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import { assertJudgedConnection, onValkeyError } from "./connection.mjs";
 import { makeConsumerSupervisor, makeConsumerFailureShutdown } from "./consumer-supervision.mjs";
+import { ruleFinishedJobs } from "./bullmq-internals.mjs";
+import { finishedJobRule } from "./retention.mjs";
 import { jobContainerName } from "./backend-local.mjs";
 import { scrubCredentials } from "./redact.mjs";
 import { cleanTouch } from "./touch-state.mjs";
@@ -3956,6 +3958,8 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 		// Issue #468: an error of this worker is one line, its message, never BullMQ's console.error of the whole object
 		// (which carried a failed AUTH's password in `command.args` before connection.mjs scrubbed it).
 		onValkeyError(worker, `worker ${queueName}`);
+		// Issue #1594: no job this worker finishes removes another, whatever rule it was queued with.
+		ruleFinishedJobs(worker, finishedJobRule);
 		slots = detachableJobs(worker, { onWaits: (jobId, waits) => consumerSupervisor.waits(queueName === QUEUE ? "shared" : "host", jobId, waits) });
 		detachable.push(slots);
 		workers.push(worker);

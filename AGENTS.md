@@ -294,7 +294,8 @@ Two consequences worth internalising before you design anything:
     either order and through other factors, or 2678400 in seconds or milliseconds (2_678_400, 2.6784e6, 2.6784e9),
     with `_` between any digit groups and a capital `E` taken as well. The scan reads one line at a time and misses
     every other spelling (`8.64e+7`, a BigInt) and a product split across lines. Put a new retention-shaped value
-    there, never in the file that uses it.
+    there, never in the file that uses it. The same file refuses a `removeOnComplete` or `removeOnFail` that is neither
+    the forge age nor `finishedJobKept(...)`: BullMQ applies a finishing job's rule to every finished job of its queue (#1594).
   - BullMQ's internals, `worker/test/bullmq-internals.test.mjs`: a single-owner scan of `worker/src`, `receiver/src`,
     `admin/src`, `image/runner` and `gateway/src` (comments stripped, a line at a time) refuses a second spelling of a
     BullMQ key, job field, the delayed score, the `repeat:`/`manual:` run id grammar, the three-part custom id rule or

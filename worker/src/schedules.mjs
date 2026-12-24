@@ -18,7 +18,7 @@ import { configError } from "./config.mjs";
 import { triggerCapAboveDeployment } from "./money.mjs";
 import { asWritten, entriesAsWritten, isCronForgeEntry, isOff, parseTriggers, triggerAt } from "./triggers.mjs";
 import { withJobDataVersion } from "./job-data-version.mjs";
-import { LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
+import { LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, finishedJobKept } from "./retention.mjs";
 import { localRunData } from "./local-job.mjs";
 
 /**
@@ -265,7 +265,7 @@ function normalizeCronSchedule({ on, run }, path, existsSync, fleet, dataVersion
 	// Retention only; the deterministic repeat:<id>:<millis> jobId supplies dedup, so no jobId here, and
 	// scheduler jobs are not retried (DES-CRON-VIA-BULLMQ-SCHEDULER) so no attempts/backoff. A local job's retention, in
 	// SECONDS (BullMQ's `age`), from the one place the console's re-run reads it too (retention.mjs).
-	const opts = { removeOnComplete: { age: LOCAL_JOB_KEPT_COMPLETED_S }, removeOnFail: { age: LOCAL_JOB_KEPT_FAILED_S } };
+	const opts = { removeOnComplete: finishedJobKept(LOCAL_JOB_KEPT_COMPLETED_S), removeOnFail: finishedJobKept(LOCAL_JOB_KEPT_FAILED_S) };
 
 	return { schedulerId: on.id, name: runData.kind, pattern: on.pattern, data, opts };
 }
