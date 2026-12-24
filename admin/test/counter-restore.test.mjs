@@ -145,9 +145,10 @@ test("a machine that is on and cannot say it all refuses with its reason", async
   assert.match(await refused({ answer: { state: "refused", reason: "logs-unreadable" } }), /bob's worker could not read its run records/);
   assert.match(await refused({ answer: { state: "unknown", reason: "host-did-not-answer" } }), /bob's worker did not answer/);
   assert.match(await refused({ short: ["runs-removed"] }), /bob removes its run records sooner than today began \(PI_LOG_RETENTION_DAYS\)/);
-  assert.match(await refused({ short: ["runs-unread"] }), /bob has run records it could not read/);
+  assert.match(await refused({ short: ["runs-unread"] }), /bob has files of its runs and what they cost that it could not read or write/);
   assert.match(await refused({ short: ["residents"] }), /bob has an always-on automation that may hold money in this counter, and no run record says how much\. Lower the cap until it resets, or raise the counter by hand, as docs\/costs\.md says under When a counter resets/);
   assert.match(await refused({ short: ["holds-unknown"] }), /a job on bob is taking or settling money right now, or what one left in this counter is not known/);
+  assert.match(await refused({ short: ["tries-unsaid"] }), /did not write down each try, .* is not known\. That ends when this counter resets\. Lower the cap until it resets, or raise the counter by hand/);
   assert.match(await refused({ hostsMore: 2 }), /holds runs of more machines than it can name/);
   // A machine that goes off between the preview and the Confirm: not a smaller sum.
   const w = fleet().add("ada", { settled: 4 }).add("bob", { settled: 1 });

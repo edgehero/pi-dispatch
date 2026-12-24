@@ -790,7 +790,7 @@ test("a running job's entry holds its reservation, in the windows it was taken i
 	const [key] = [...kept.keys()].filter((k) => k.startsWith("budget:usd:"));
 	assert.deepEqual(entry.counted, { moving: false, parts: [{ micros: 2_000_000, in: { day: key.slice("budget:usd:".length), valkey: "0123456789abcdef" } }] });
 	// And its file says the same while its container runs, which is what a worker that dies here leaves.
-	assert.deepEqual((await takenSince(logsDir, 0, fsp)).tries, [{ v: 1, host: "ada", id: entry.id, at: entry.at, counted: entry.counted }]);
+	assert.deepEqual((await takenSince(logsDir, 0, fsp)).tries.map(({ writtenMs, ...t }) => { assert.ok(writtenMs > 0); return t; }), [{ v: 1, host: "ada", id: entry.id, at: entry.at, counted: entry.counted }]);
 	h.releaseNext();
 	await run;
 	assert.equal((await takenSince(logsDir, 0, fsp)).tries.length, 1, "and stays when it ended: a retry's record may be written over its own");

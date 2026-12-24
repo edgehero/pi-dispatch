@@ -684,7 +684,7 @@ So there are four ways out for the rest of the window:
   - After an upgrade from a release before this one, it refuses in the windows that already had runs: those did not write down each
     try, so a crashed or retried one would be missed. The day's works the next day, the week's from Monday, the month's from the
     first. Until then use one of the ways below.
-  - It also refuses for the rest of a window where a worker was cut off at the very moment it took or settled money.
+  - It also refuses for the rest of the day, week and month in which a worker was cut off at the very moment it took or settled money, or could not write down what a job took (a full disk). The next day, week or month is not held up by it.
 
 - **Put the spend back by hand.** `INCRBY` by the shortfall in micro-dollars, then `EXPIRE` with the window's own lifetime in
   seconds (172800 for a day, 777600 for a week, 3456000 for a month), both printed with their values. The `EXPIRE` has

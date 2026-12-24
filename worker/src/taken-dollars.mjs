@@ -12,8 +12,10 @@
  * It is not a second account: `counted-dollars.mjs` alone reads it, beside the records. A file is never taken away when its run
  * ends, because the record of that run may still be written over; it goes once no month's counter it could be in lives any more.
  * It holds an id, times, amounts and window names. The write is a temporary file renamed over the name, in a folder of mode 0700
- * with files of 0600. A write that fails is logged and the job goes on: the run then has a record and no file, which a reader
- * finds and says (`tries-unsaid`).
+ * with files of 0600. A write that fails is logged and the job goes on, and nobody is told a sum without it: the worker keeps when
+ * it failed (`unsaid`), a temporary file it left counts as one not read, and a file is taken away only where the write that failed
+ * was the one that announces a step, since what the file said before is not true any more; where it was the one after, it says that
+ * the amount is not known, which is so.
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
@@ -41,10 +43,12 @@ function parseTaken(text) {
 	return plain(row) && row.v === 1 && typeof row.host === "string" && typeof row.id === "string" && count(row.at) && countedShape(row.counted) !== null ? row : null;
 }
 
-/** `{ say({ id, at, counted }), reap({ stopped }) }`. Neither throws. */
+/** `{ say({ id, at, counted }), unsaid(), reap({ stopped }) }`. None throws. `unsaid` is when each write failed that no later one made good. */
 export function makeTakenDollars({ logsDir, host, fs = nodeFs, now = Date.now, log = () => {} }) {
 	const dir = join(logsDir, TAKEN_DOLLARS_DIR);
+	const failed = new Map();
 	return {
+		unsaid: () => [...failed.values()],
 		/** Synchronous, so that the step it announces is sent after the file is there. True where it was written. */
 		say({ id, at, counted }) {
 			const path = join(dir, `${createHash("sha256").update(JSON.stringify([host, id, at])).digest("hex").slice(0, 32)}.json`);
@@ -52,11 +56,12 @@ export function makeTakenDollars({ logsDir, host, fs = nodeFs, now = Date.now, l
 				fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 				fs.writeFileSync(`${path}.tmp`, JSON.stringify({ v: 1, host, id, at, counted }), { mode: 0o600 });
 				fs.renameSync(`${path}.tmp`, path);
+				failed.delete(path);
 				return true;
 			} catch (error) {
 				log("dollars_taken_unwritten", { cause: codeOf(error) });
-				// What it said before is not true any more, and no file is found where a false one would be believed.
-				try { fs.unlinkSync(path); } catch { /* none was there, or it stays */ }
+				failed.set(path, now());
+				if (counted?.moving !== false) try { fs.unlinkSync(path); } catch { /* none was there, or it stays, and `failed` has it */ }
 				return false;
 			}
 		},
@@ -67,6 +72,7 @@ export function makeTakenDollars({ logsDir, host, fs = nodeFs, now = Date.now, l
 				return { removed: 0 };
 			}
 			const cutoff = now() - MONTH_TTL_SECONDS * 1000;
+			for (const [path, ms] of failed) if (ms < cutoff) failed.delete(path);
 			let removed = 0;
 			for (const name of names.filter((n) => LEFT_RE.test(n))) {
 				await new Promise((resolve) => setImmediate(resolve));
@@ -84,24 +90,26 @@ export function makeTakenDollars({ logsDir, host, fs = nodeFs, now = Date.now, l
 	};
 }
 
-/** Every try written since `sinceMs`, and how many files that may be one were not read. A folder that is not there has none. */
+/** Every try written since `sinceMs`, each with when (`writtenMs`), and when each file was written that may be one and was not read (Infinity where that is not known). A folder that is not there has none. */
 export async function takenSince(logsDir, sinceMs, fsp) {
 	const dir = join(logsDir, TAKEN_DOLLARS_DIR);
 	const tries = [];
-	let unread = 0;
+	const unread = [];
 	let names;
-	try { names = await fsp.readdir(dir); } catch (error) { return { tries, unread: error?.code === "ENOENT" ? 0 : 1 }; }
+	try { names = await fsp.readdir(dir); } catch (error) { return { tries, unread: error?.code === "ENOENT" ? [] : [Infinity] }; }
 	for (const name of names) {
-		if (typeof name !== "string" || !NAME_RE.test(name)) continue;
+		if (typeof name !== "string" || !LEFT_RE.test(name)) continue;
+		let writtenMs = Infinity;
 		try {
 			const path = join(dir, name);
 			const st = await fsp.stat(path);
 			if (!st.isFile() || st.mtimeMs < sinceMs) continue;
-			const row = st.size > FILE_MAX_BYTES ? null : parseTaken(await fsp.readFile(path, "utf8"));
-			if (row === null) unread++;
-			else tries.push(row);
+			writtenMs = st.mtimeMs;
+			const row = !NAME_RE.test(name) || st.size > FILE_MAX_BYTES ? null : parseTaken(await fsp.readFile(path, "utf8"));
+			if (row === null) unread.push(writtenMs);
+			else tries.push({ ...row, writtenMs });
 		} catch (error) {
-			if (error?.code !== "ENOENT") unread++;
+			if (error?.code !== "ENOENT") unread.push(writtenMs);
 		}
 	}
 	return { tries, unread };

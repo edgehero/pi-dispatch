@@ -15,6 +15,9 @@
  * `tries-unsaid`: a run in this window's counter with no such file ran under a version from before them, so what a try before it, or
  * one that died beside it, left in the counter is known to nobody. It passes with the window.
  *
+ * A step that was cut off, a try's file that does not read and one that could not be written (`unsaid`) are the word of the windows
+ * that had begun when it was written, and of no later one: a step moves money in the windows open then, or in older ones.
+ *
  * `residents`: a resident holds money in the same counters and writes no run record, and its segments' own say how much and not in
  * which windows. What it still holds comes off the counter when it settles, so a machine with a resident that may hold some gives
  * no sum. What residents settled before is left out, and the console says that it is.
@@ -30,6 +33,8 @@ import { SIZING_RECORD_MAX_BYTES } from "./size-records.mjs";
 import { countedShape, takenSince } from "./taken-dollars.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long after its file a step may still pick its windows: the file is written first. */
+const STEP_MS = 10 * 60 * 1000;
 const WORKER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const count = (v) => Number.isSafeInteger(v) && v >= 0;
 
@@ -98,9 +103,9 @@ function bucketOf(record, valkey, w) {
 
 /**
  * The operation, `{ plan }`: `makeHostOperations` gives it a request. `running` lists the jobs this worker runs
- * (`runningJobs.list()`), `spends` whether a resident of this machine may spend now, `valkey` is the tag its records carry, `retentionDays` how long its files are kept (0: for ever).
+ * (`runningJobs.list()`), `spends` whether a resident of this machine may spend now, `unsaid` when a try's file could not be written, `valkey` is the tag its records carry, `retentionDays` how long its files are kept (0: for ever).
  */
-export function makeCountedDollars({ host, logsDir, valkey, retentionDays, running, spends = () => false, now = Date.now, fsp = { readdir, readFile, stat } }) {
+export function makeCountedDollars({ host, logsDir, valkey, retentionDays, running, spends = () => false, unsaid = () => [], now = Date.now, fsp = { readdir, readFile, stat } }) {
 	return {
 		async plan() {
 			const refused = (reason) => ({ state: "refused", reason });
@@ -118,7 +123,7 @@ export function makeCountedDollars({ host, logsDir, valkey, retentionDays, runni
 			// The files after the records: a run that ended in between is in both. A running entry is newer than its file.
 			const taken = await takenSince(logsDir, sinceMs - DAY_MS, fsp);
 			const keyOf = (id, atMs) => JSON.stringify([id, atMs]);
-			const tries = new Map(taken.tries.filter((t) => t.host === host).map((t) => [keyOf(t.id, t.at), { id: t.id, at: t.at, parts: countedOf(t) }]));
+			const tries = new Map(taken.tries.filter((t) => t.host === host).map((t) => [keyOf(t.id, t.at), { id: t.id, at: t.at, parts: countedOf(t), writtenMs: t.writtenMs }]));
 			// The file is read later than the running entry and says the same: the entry counts where its file could not be written.
 			for (const job of live) if (!tries.has(keyOf(job.id, job.at))) tries.set(keyOf(job.id, job.at), job);
 			// A try's own record names its start; the record of a retry is another try's.
@@ -130,17 +135,20 @@ export function makeCountedDollars({ host, logsDir, valkey, retentionDays, runni
 			};
 			const known = [...tries.values()].filter((t) => t.parts !== null);
 			// One whose last step was not answered is known by its record, in this sum or as one that says no window (`uncounted`).
-			const holdsKnown = [...tries.values()].every((t) => t.parts !== null || own.has(keyOf(t.id, t.at)));
+			const steppingNow = new Set(live.filter((job) => job.parts === null).map((job) => keyOf(job.id, job.at)));
+			const cutOff = [...tries].filter(([key, t]) => t.parts === null && !own.has(key)).map(([key, t]) => (steppingNow.has(key) ? Infinity : t.writtenMs ?? Infinity));
+			const notSaid = [...taken.unread, ...unsaid()];
 			const windows = {};
 			for (const w of DEPLOYMENT_WINDOWS) {
 				const mine = read.records.filter((r) => r.host === host && Date.parse(r.endedAt) >= at[w].startMs && count(r.dollars?.settledMicros) && r.dollars.settledMicros > 0);
 				const triedAs = (r) => tries.get(keyOf(r.jobId, Date.parse(r.startedAt ?? "")));
 				const has = (r) => bucketOf(r, valkey, w) !== null || (triedAs(r)?.parts ?? []).some((p) => p.in.valkey === valkey && p.in[w] !== undefined);
+				const open = (ms) => at[w].startMs <= ms + STEP_MS;
 				const short = [
 					// A file is removed once it is older than this, so what is left may begin after the window did.
 					...(Number(retentionDays) > 0 && nowMs - Number(retentionDays) * DAY_MS > at[w].startMs ? ["runs-removed"] : []),
-					...(read.unread + residents.unread + taken.unread > 0 ? ["runs-unread"] : []),
-					...(holdsKnown ? [] : ["holds-unknown"]),
+					...(read.unread + residents.unread > 0 || notSaid.some(open) ? ["runs-unread"] : []),
+					...(cutOff.some(open) ? ["holds-unknown"] : []),
 					...(read.records.some((r) => r.host === host && bucketOf(r, valkey, w) === at[w].bucket && triedAs(r) === undefined) ? ["tries-unsaid"] : []),
 					...(spends() !== false || [...residents.days].some((day) => Date.parse(`${day}T00:00:00.000Z`) >= at[w].startMs) ? ["residents"] : []),
 				];
@@ -154,7 +162,7 @@ export function makeCountedDollars({ host, logsDir, valkey, retentionDays, runni
 			const others = new Map();
 			const seen = (name, ms) => { if (name !== host && typeof name === "string" && WORKER_NAME.test(name)) others.set(name, Math.max(others.get(name) ?? 0, ms)); };
 			for (const r of read.records) seen(r.host, Date.parse(r.endedAt));
-			for (const t of taken.tries) if (t.counted.moving || t.counted.parts.length > 0) seen(t.host, t.at);
+			for (const t of taken.tries) if (t.counted.moving || t.counted.parts.length > 0) seen(t.host, Math.max(t.at, t.writtenMs));
 			const plan = { valkey, windows, hosts: [...others].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(0, COUNTED_HOSTS_MAX).map(([name, lastMs]) => ({ name, lastMs })), hostsMore: Math.max(0, others.size - COUNTED_HOSTS_MAX) };
 			return { state: "planned", reason: "ready", digest: createHash("sha256").update(JSON.stringify({ op: "counted-dollars", host, plan })).digest("hex"), plan };
 		},

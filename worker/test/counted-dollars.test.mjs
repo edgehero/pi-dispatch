@@ -24,11 +24,11 @@ const run = (id, agoH, usd, over = {}) => { const end = NOW - agoH * H; return {
 const takenIn = (logsDir, host = "ada", ms = NOW) => makeTakenDollars({ logsDir, host, now: () => ms, fs: { ...nodeFs, renameSync(from, to) { utimesSync(from, ms / 1000, ms / 1000); nodeFs.renameSync(from, to); } }, log: (event) => assert.fail(event) });
 /** What a run's own try left on disk as it ended: the amount its record says, where it says it. */
 const tryOf = (r) => ({ id: r.jobId, at: Date.parse(r.startedAt), counted: { moving: false, parts: r.dollars?.reservedIn ? [{ micros: r.dollars.settledMicros, in: r.dollars.reservedIn }] : [] } });
-function machine(records, { running = [], retentionDays = 60, now = () => NOW, valkey = TAG, tries = null } = {}) {
+function machine(records, { running = [], retentionDays = 60, now = () => NOW, valkey = TAG, tries = null, unsaid = undefined } = {}) {
 	const logsDir = tempDir("counted-");
 	for (const t of tries ?? records.filter((r) => typeof r.text !== "string" && r.host === "ada").map(tryOf)) takenIn(logsDir).say(t);
 	for (const r of records) { const p = join(logsDir, `${r.jobId}.json`); writeFileSync(p, typeof r.text === "string" ? r.text : JSON.stringify(r)); utimesSync(p, NOW / 1000, NOW / 1000); }
-	return { logsDir, counted: makeCountedDollars({ host: "ada", logsDir, valkey, retentionDays, running: () => running, now }) };
+	return { logsDir, counted: makeCountedDollars({ host: "ada", logsDir, valkey, retentionDays, running: () => running, unsaid, now }) };
 }
 const holding = (id, usd, agoMs, over = {}) => ({ id, at: NOW - agoMs, counted: { moving: false, parts: [{ micros: Math.round(usd * 1e6), in: { valkey: TAG, ...buckets(NOW - agoMs) } }] }, ...over });
 const sums = (plan) => Object.fromEntries(Object.entries(plan.windows).map(([w, v]) => [w, [v.settledMicros, v.runs, v.heldMicros, v.uncounted, v.short]]));
@@ -126,7 +126,7 @@ test("a sum that may miss a try says so: a step nobody saw the end of, a file th
 	assert.deepEqual(await short([], [moving], (dir) => { for (const f of readdirSync(join(dir, TAKEN_DOLLARS_DIR))) writeFileSync(join(dir, TAKEN_DOLLARS_DIR, f), "{ torn"); }), [["runs-unread"], ["runs-unread"], ["runs-unread"]]);
 	const m = machine([]);
 	takenIn(m.logsDir, "bob").say({ id: "b", at: NOW - H, counted: { moving: false, parts: [{ micros: 5, in: { valkey: TAG } }] } });
-	assert.deepEqual((await m.counted.plan()).plan.hosts, [{ name: "bob", lastMs: NOW - H }], "another machine's try, or this one's under its old name: that one has to answer");
+	assert.deepEqual((await m.counted.plan()).plan.hosts, [{ name: "bob", lastMs: NOW }], "another machine's try, or this one's under its old name: that one has to answer, from when it last moved money and not from when it began");
 });
 
 test("a try's file: whole or not there, no false one after a write that failed, and gone after the month's counter", async () => {
@@ -145,15 +145,57 @@ test("a try's file: whole or not there, no false one after a write that failed, 
 	assert.equal(readdirSync(dir).length, 1, "one file for a try");
 	full = true;
 	assert.equal(taken.say(t), false);
-	assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith(".json")), []);
-	assert.deepEqual(logged.splice(0), [["dollars_taken_unwritten", { cause: "ENOSPC" }]]);
+	assert.equal(JSON.parse(nodeFs.readFileSync(join(dir, name), "utf8")).counted.moving, true, "the word that the amount is not known stays: it is so");
+	assert.deepEqual(taken.unsaid(), [NOW]);
+	assert.equal(taken.say({ ...t, counted: { moving: true, parts: [] } }), false);
+	assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith(".json")), [], "an amount that a step is about to change does not");
+	assert.deepEqual(logged.splice(0), [["dollars_taken_unwritten", { cause: "ENOSPC" }], ["dollars_taken_unwritten", { cause: "ENOSPC" }]]);
 	full = false;
+	assert.equal(taken.say(t), true);
+	assert.deepEqual(taken.unsaid(), [], "the next write that lands says it all");
 	for (const [id, days] of [["old", 41], ["new", 39]]) { taken.say({ ...t, id }); const f = readdirSync(dir).map((n) => join(dir, n)).find((p) => nodeFs.statSync(p).mtimeMs > Date.now() - 60_000 && nodeFs.readFileSync(p, "utf8").includes(`"${id}"`)); utimesSync(f, NOW / 1000 - days * 86_400, NOW / 1000 - days * 86_400); }
 	writeFileSync(join(dir, "notes.txt"), "mine");
 	utimesSync(join(dir, "notes.txt"), 1, 1);
 	assert.deepEqual(await taken.reap(), { removed: 1 });
-	assert.equal(readdirSync(dir).length, 2, "the newer one, and a file that is not one of these");
+	assert.equal(readdirSync(dir).length, 3, "the two newer ones, and a file that is not one of these");
 	for (const bad of [null, {}, { moving: "no", parts: [] }, { moving: false, parts: [{ micros: 1.5, in: {} }] }, { moving: false, parts: [{ micros: 1, in: null }] }]) assert.equal(countedShape(bad), null);
+});
+
+test("what one step or one file leaves unknown holds the windows that were open then, and no later one", async () => {
+	const shorts = async (m) => Object.values((await m.counted.plan()).plan.windows).map((v) => v.short);
+	const early = Date.parse("2026-12-02T12:00:00.000Z");
+	const step = { id: "cut", at: early, counted: { moving: true, parts: [] } };
+	const m = machine([], { tries: [] });
+	takenIn(m.logsDir, "ada", early).say(step);
+	assert.deepEqual(await shorts(m), [[], [], ["holds-unknown"]], "a step cut off on the 2nd");
+	const file = join(m.logsDir, TAKEN_DOLLARS_DIR, readdirSync(join(m.logsDir, TAKEN_DOLLARS_DIR))[0]);
+	writeFileSync(file, "{ torn"); utimesSync(file, early / 1000, early / 1000);
+	assert.deepEqual(await shorts(m), [[], [], ["runs-unread"]], "a file that does not read");
+	nodeFs.renameSync(file, `${file}.tmp`);
+	assert.deepEqual(await shorts(m), [[], [], ["runs-unread"]], "what a full disk leaves of a write");
+	const now = machine([], { running: [{ id: "cut", at: early, counted: step.counted }], tries: [] });
+	takenIn(now.logsDir, "ada", early).say(step);
+	assert.deepEqual(await shorts(now), [["holds-unknown"], ["holds-unknown"], ["holds-unknown"]], "one that takes its step now");
+	const midnight = Date.parse("2026-12-24T00:00:00.000Z");
+	const late = machine([], { tries: [] });
+	takenIn(late.logsDir, "ada", midnight - 60_000).say({ ...step, at: midnight - 60_000 });
+	assert.deepEqual(await shorts(late), [["holds-unknown"], ["holds-unknown"], ["holds-unknown"]], "a step announced a minute before midnight may have picked the new day");
+	assert.deepEqual(await shorts(machine([run("a", 1, 1)], { unsaid: () => [early] })), [[], [], ["runs-unread"]], "a write that failed on the 2nd");
+	assert.deepEqual(await shorts(machine([run("a", 1, 1)], { unsaid: () => [NOW] })), [["runs-unread"], ["runs-unread"], ["runs-unread"]]);
+});
+
+test("a full disk under a job that is tried again gives no sum", async () => {
+	const logsDir = tempDir("taken-");
+	let full = false;
+	const taken = makeTakenDollars({ logsDir, host: "ada", now: () => NOW, fs: { ...nodeFs, writeFileSync(path, data, opts) { nodeFs.writeFileSync(path, full ? "" : data, opts); utimesSync(path, NOW / 1000, NOW / 1000); if (full) throw Object.assign(new Error("full"), { code: "ENOSPC" }); } } });
+	const second = run("a", 1, 0.25);
+	full = true;
+	taken.say({ id: "a", at: NOW - 5 * H, counted: { moving: true, parts: [] } });
+	taken.say({ id: "a", at: NOW - 5 * H, counted: { moving: false, parts: [{ micros: 2_000_000, in: { valkey: TAG, ...buckets(NOW) } }] } });
+	full = false;
+	taken.say(tryOf(second));
+	writeFileSync(join(logsDir, "a.json"), JSON.stringify(second)); utimesSync(join(logsDir, "a.json"), NOW / 1000, NOW / 1000);
+	for (const unsaid of [taken.unsaid, () => []]) assert.deepEqual((await makeCountedDollars({ host: "ada", logsDir, valkey: TAG, retentionDays: 60, running: () => [], unsaid, now: () => NOW }).plan()).plan.windows.day.short, ["runs-unread"], "by the worker that saw it, and by the one after it, off what the write left");
 });
 
 test("the request is a look: it takes nothing, it runs beside a backup, and it has no apply", async () => {
