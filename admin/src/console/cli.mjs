@@ -978,11 +978,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
     // #988), which this view and the ones below pass to their own bounded reads; a caller with none (a tool, an
     // action) leaves each read the bound it has.
-    const modelsView = m.modelsView ? (snapshot, { within, files = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: side.env, deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within }) : null;
+    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: side.env, deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
     const modelRoles = m.modelRolePlans?.createModelRoleActions({
       paths: side.paths, env: side.env, fs, now,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
       canarySample: async ({ role, candidate, flow }) => (await modelsView?.())?.canaries?.find((sample) => sample.role === role && sample.candidate === candidate && sample.flow === flow) ?? null,
+      // Issue #1313: the advice an edit was opened from, compared again from what is stored now.
+      comparisonAdvice: async ({ days, digest }) => (await modelsView?.(undefined, { comparisonDays: days }))?.comparison?.advice?.find((advice) => advice.digest === digest) ?? null,
       // Issue #1145: the jobs in line the edit refuses, off the reader's waiting jobs, as the trigger edit preview reads its own.
       readRoleSkew: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
     });

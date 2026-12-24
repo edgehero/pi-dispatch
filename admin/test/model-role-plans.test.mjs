@@ -20,7 +20,7 @@ const knownCheck = (refs, { readOverlay }) => {
   for (const ref of refs) if (!known.has(`${ref.provider}/${ref.id}`) && !overlay?.providers?.[ref.provider]?.models?.some(model => model.id === ref.id)) return { unknown: ref };
   return { ok: true };
 };
-function fixture({ doc = { modelRoles: { default: { editor: "openai/old" } }, triggers: [trigger()] }, projects = null, settings = {}, env = {}, canarySample = null, fs = nodeFs, checkModelsKnown = knownCheck, overlay = null } = {}) {
+function fixture({ doc = { modelRoles: { default: { editor: "openai/old" } }, triggers: [trigger()] }, projects = null, settings = {}, env = {}, canarySample = null, comparisonAdvice = null, fs = nodeFs, checkModelsKnown = knownCheck, overlay = null } = {}) {
   const dir = tempDir("models-role-");
   const paths = { triggersPath: join(dir, "triggers.json"), settingsFile: join(dir, "settings.json"), projectsFile: projects ? join(dir, "projects.json") : null, globalPiDir: overlay ? join(dir, "overlay") : null };
   nodeFs.writeFileSync(paths.triggersPath, `${JSON.stringify(doc, null, 2)}\n`);
@@ -28,7 +28,7 @@ function fixture({ doc = { modelRoles: { default: { editor: "openai/old" } }, tr
   if (projects) nodeFs.writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects }));
   if (overlay) { nodeFs.mkdirSync(paths.globalPiDir); nodeFs.writeFileSync(join(paths.globalPiDir, "models.json"), JSON.stringify(overlay)); }
   const read = () => JSON.parse(nodeFs.readFileSync(paths.triggersPath, "utf8"));
-  const service = createModelRoleActions({ paths, env, fs, now: () => NOW, checkModelsKnown, canarySample });
+  const service = createModelRoleActions({ paths, env, fs, now: () => NOW, checkModelsKnown, canarySample, comparisonAdvice });
   return { dir, paths, service, read, doc, env, write: doc => nodeFs.writeFileSync(paths.triggersPath, JSON.stringify(doc)) };
 }
 async function preview(f, params = body) {
@@ -251,6 +251,27 @@ test("adoption binds retained server numbers and rechecks the sample instead of 
   assert.match((await f.service.apply(p, operator)).invalid, /comparison changed/);
   assert.deepEqual(f.read(), f.doc);
   assert.match((await f.service.preview({ ...adopted, canary: { ...adopted.canary, runs: 100 } }, operator)).refusal, /comparison does not match/);
+});
+
+test("an edit opened from pi's advice reads the comparison again at the preview and at the write, and a scope stays a person's choice (issue #1313)", async () => {
+  let digest = "a".repeat(64);
+  const side = (ref, merged, decided, paidPerMergedMicros) => ({ ref, pulls: { merged, decided, paidPerMergedMicros } });
+  const asked = [];
+  const f = fixture({ comparisonAdvice: async (want) => { asked.push(want); return want.digest === digest ? { kind: "role", role: "editor", scope: "default", flow: "fix", randomized: false, to: side("openai/new", 23, 29, 380_000), from: side("openai/old", 24, 30, 710_000) } : null; } });
+  const adopted = { ...body, comparison: { days: 30, digest } };
+  const p = await preview(f, adopted);
+  assert.deepEqual(asked, [{ days: 30, digest }]);
+  assert.match(p.summary.join(" "), /30 days of runs of fix: openai\/new merged 23 of 29 at \$0\.38 paid each, openai\/old merged 24 of 30 at \$0\.71 paid each\. These runs were not handed out by chance/);
+  digest = "b".repeat(64);
+  assert.match((await f.service.apply(p, operator)).invalid, /comparison this advice stood on has changed/);
+  assert.deepEqual(f.read(), f.doc);
+  digest = "a".repeat(64);
+  assert.match((await f.service.preview({ ...adopted, model: "openai/backup" }, operator)).refusal, /comparison this advice stood on has changed/, "another model than the advised one is a person's own edit, without the advice");
+  for (const comparison of [{ days: 31, digest }, { days: 30, digest: "x" }, { days: 30, digest, merged: 99 }, null, "a"]) assert.match((await f.service.preview({ ...body, comparison }, operator)).refusal, /does not read/, JSON.stringify(comparison));
+  assert.match((await f.service.preview({ scope: "default", role: "editor", remove: true, comparison: adopted.comparison }, operator)).refusal, /removal cannot also/);
+  const unread = fixture({ comparisonAdvice: async () => { throw Error("PRIVATE"); } });
+  const out = await unread.service.preview(adopted, operator);
+  assert.ok(/could not be read/.test(out.refusal) && !/PRIVATE/.test(out.refusal));
 });
 
 test("person-only checks happen before private reads for direct planners and action entry points", async () => {

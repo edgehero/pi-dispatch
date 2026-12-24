@@ -22,7 +22,9 @@ import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { readSettingsView } from "./read-model.mjs";
+import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
+import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
+import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
 import { doctorStale } from "./doctor-view.mjs";
 import { meteredRunMicros } from "./costs.mjs";
@@ -256,7 +258,10 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
           ...(sel.weights !== undefined ? { weights: Object.fromEntries(eligibleRefs.map(r => [r, modelSelectionWeight(sel, r)])) } : {}),
         }).map(row => [row.ref, row.share]))
       : new Map();
+    let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
     return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
+      // Issue #1361: what one run may cost, the weights as the file has them, and the row as this page read it, for the weights' form.
+      capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(entry),
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
@@ -299,7 +304,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const waitingMarks = waitingUnread || !snapshot?.waiting ? null : waitingMarksOf(snapshot.waiting, { max: MODELS_LIMITS.waits });
   if (waitingMarksFloor(waitingMarks)) notes.push("Not every waiting job was read; the jobs listed as waiting on a model are a floor.");
   const proposalsUnread = snapshot !== undefined && (snapshot === null || !snapshot.doctor || Boolean(snapshot.doctor.unreachable));
-  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
+  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
     canaries: canariesOf(retained, roles, deployment, now, sourceRecords), waiting, recentFallbacks,
     coverage: { complete: false, partial: true, records: retained.length, days: MODELS_LIMITS.days, truncated: dedup.size > MODELS_LIMITS.records || coverage.truncated === true, notes } };
 }
@@ -434,10 +439,13 @@ export async function readModelsHistory({ fleet, now, seed = null, within = null
  * together at the deadline, each as the unread one it is, and the view is still drawn from the files. A caller with no
  * deadline (a tool) passes none, and each read keeps its own bound.
  *
+ * `comparisonDays` (issue #1313) asks for what each model delivered over that range (`model-comparison.mjs`), with a read of every
+ * machine's runs and outcomes of its own; without it the view has no `comparison`, and a caller that draws none reads none.
+ *
  * `files` (issue #1073) is the reader's `fileViews`, handed by a page whose snapshot failed: the settings overlay is
  * then the one that load read, not a second reading of the file.
  */
-export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null } = {}) {
+export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null } = {}) {
   now = typeof now === "function" ? now() : now;
   let configUnknown = false, overlayUnknown = false, entries = [], modelRoles = {}, projects = [], limits = [], overlay = null, envList = null;
   const held = snapshot ?? (files !== null && typeof files === "object" ? files : null);
@@ -469,6 +477,8 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const deployment = { provider: settings.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: settings.model ?? env.PI_MODEL ?? DEFAULT_MODEL, maxCostUsd: settings.maxCostUsd ?? env.PI_MAX_COST_USD ?? null };
   if (providerIdProblem(deployment.provider) !== null || modelIdProblem(deployment.model) !== null) configUnknown = true;
   if (snapshot === undefined && fleet) { try { snapshot = await fleet.snapshot({ waiting: true }); } catch { snapshot = null; } }
+  // Beside the reads below, never after them: on a Valkey that does not answer they end together.
+  const deliveryRead = comparisonDays === null ? null : Promise.resolve().then(() => (reads.delivery ?? readModelDelivery)({ url: paths.valkeyUrl, env, now: () => now, fs, timeoutMs: boundOf(within) })).catch(() => ({ records: null, unread: true, report: null }));
   const source = snapshot?.recordDetails instanceof Map ? [...snapshot.recordDetails.values()] : Array.isArray(snapshot?.runs) ? snapshot.runs : null;
   let records, sourceRecords = [], historyCoverage = { partial: true };
   try {
@@ -490,9 +500,19 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   } catch { /* Unknown observations remain visible; a read never changes worker policy. */ }
   finally { if (owned) client?.disconnect?.(); }
   const windows = specs.map(spec => ({ ...spec, counterMicros: counters?.get(spec.key) ?? null }));
-  const subscriptionAuth = await readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now });
+  const [subscriptionAuth, delivery] = await Promise.all([readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now }), deliveryRead]);
   const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map(name => name.trim()).filter(name => name !== "");
-  return { subscriptionAuth, ...modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) }) };
+  const view = modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
+  if (delivery === null) return { subscriptionAuth, ...view };
+  const live = Array.isArray(snapshot?.hostBudgets) && snapshot.queue?.fleetDegraded === false ? snapshot.hostBudgets.map(row => row.name) : null;
+  const rows = (() => { try { return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []; } catch { return []; } })();
+  const whole = Array.isArray(delivery.records) && typeof delivery.wholeWith === "function" ? delivery.wholeWith(live) : null;
+  const comparison = compareModels({
+    report: delivery.report, records: delivery.records, unread: delivery.unread === true || whole?.partial === true, wholeFromMs: whole?.fromMs ?? null, now, days: COMPARISON_DAYS.includes(comparisonDays) ? comparisonDays : COMPARISON_DAYS[0],
+    pools: configUnknown ? [] : entries.flatMap((entry, index) => entry?.run?.modelSelection == null ? [] : [{ index, flow: typeof entry.run.flow === "string" ? entry.run.flow : null, selection: entry.run.modelSelection }]),
+    join: attributeRunsToTriggers({ records: delivery.records ?? [], triggers: rows }).byJobId, roles: view.roles,
+  });
+  return { subscriptionAuth, ...view, comparison };
 }
 
 /**
@@ -536,5 +556,8 @@ export function modelsForAgent(view) {
     ...(view?.waitingUnread !== true && view?.waitingMarks ? { waitingMarks: (({ byQueue: _perQueue, ...marks }) => marks)(waitingMarksOf(view.waitingMarks, { max: MODELS_LIMITS.waits })) } : {}),
     recentFallbacks: (view?.recentFallbacks ?? []).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelRole: roleValid(row.modelRole) ? row.modelRole : null, modelWhy: MODEL_WHY.includes(row.modelWhy) ? row.modelWhy : null, providerFailure: providerFailureOf(row.providerFailure) })),
     banners: (view?.banners ?? []).map(row => ({ kind: Object.hasOwn(bannerReasons, row.kind) ? row.kind : "unknown", reason: Object.hasOwn(bannerReasons, row.kind) && bannerReasons[row.kind].includes(row.reason) ? row.reason : null, index: integer(row.index), project: safeId(row.project), projectUnknown: row.projectUnknown === true, ...(row.kind === "pool-cannot-run" ? { ref: model(row.ref) } : {}) })),
+    // Issue #1313: what each model delivered on the same work and what the numbers advise, whole numbers and closed words; null where
+    // nobody asked for it. No tool can adopt one: a person does, on the page.
+    comparison: comparisonForAgent(view?.comparison ?? null),
     coverage: { complete: false, partial: true, records: integer(view?.coverage?.records), days: MODELS_LIMITS.days, truncated: view?.coverage?.truncated === true } };
 }

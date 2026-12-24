@@ -2487,6 +2487,20 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
   }
 }
 
+/**
+ * What Models compares (issue #1313): every machine's runs of 90 days and what they delivered, `{ records, unread, wholeWith, report }`.
+ * One range is read for both the page takes, since a pull request is judged by every run on it. `records` is null where they could not
+ * be read, `report` where the outcomes could not, and neither failure takes the other.
+ */
+export async function readModelDelivery({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, fs }) {
+  const io = { url, env, now, redisFn, timeoutMs, fs };
+  const [fleet, report] = await Promise.all([
+    readFleetRecords({ ...io, sinceMs: Math.max(0, Number(now()) - 90 * 86_400_000) }).catch(() => ({ records: null, unread: true })),
+    readDelivered(io),
+  ]);
+  return { ...fleet, report };
+}
+
 /** The deployment's own dollar caps as its settings have them now, `{ day, week, month }`; a cap that does not read throws. */
 export function deploymentCaps({ settingsFile, env = {}, fs = nodeFs }) {
   const view = readSettingsView({ settingsFile, fs });
