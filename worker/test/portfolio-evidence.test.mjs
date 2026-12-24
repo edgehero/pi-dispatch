@@ -8,6 +8,8 @@ import {
 	ITEM_COST_FIELDS,
 	ITEM_COST_MIN_ITEMS,
 	ITEM_COST_NULL_WHYS,
+	OUTCOMES_30D_FIELDS,
+	OUTCOMES_30D_NULL_WHYS,
 	PORTFOLIO_EVIDENCE_KEY,
 	ROADMAP_BLOCK_MODES,
 	ROADMAP_COUNT_FIELDS,
@@ -16,7 +18,8 @@ import {
 	parsePortfolioEvidence,
 	portfolioEvidenceOf,
 } from "../src/portfolio-evidence.mjs";
-import { ITEM_CLOSES_KNOWN_MS, PORTFOLIO_SNAPSHOT_MAX_BYTES, PORTFOLIO_SNAPSHOT_OVERSIZE, buildPortfolioSnapshot, itemCostOf, itemRunOf, makePortfolioSnapshot, readLocalItemRuns, roadmapCountsOf, runItemOf } from "../src/portfolio-snapshot.mjs";
+import { ITEM_CLOSES_KNOWN_MS, PORTFOLIO_SNAPSHOT_MAX_BYTES, PORTFOLIO_SNAPSHOT_OVERSIZE, buildPortfolioSnapshot, itemCostOf, itemRunOf, makePortfolioSnapshot, outcomes30dCountsOf, readLocalItemRuns, roadmapCountsOf, runItemOf } from "../src/portfolio-snapshot.mjs";
+import { computeOutcomes } from "../src/outcomes.mjs";
 import { ROADMAP_MODES } from "../src/roadmap-plan.mjs";
 import { roadmapKeys } from "../src/roadmap-store.mjs";
 import { workFactsKey } from "../src/work-record.mjs";
@@ -137,6 +140,13 @@ function fakeRedis(values = {}, { failOn = null } = {}) {
 }
 const VALKEY = { [roadmapKeys("shop").roadmap]: ROADMAP, [roadmapKeys("shop").items]: FACTS, ...Object.fromEntries(Object.entries(PLATFORM_WORK).map(([item, f]) => [workFactsKey(item), f])) };
 
+/** An outcome record of shop's: one run on pull request `n`, merged at its own head, as outcome-record.mjs writes one. */
+const outcome = (runId, n, over = {}) => ({ v: 1, runId, repo: "github:acme/web", kind: "github", branch: "issue", endedAt: iso(T - 5 * DAY), before: "a".repeat(40), head: "b".repeat(40), change: "pushed", pullRequest: n, openedAt: iso(T - 5 * DAY), checks: null, afterChecks: null, checksEditable: null, review: null, delivery: "merged", mergedAt: iso(T - 4 * DAY), mergeSeenAt: iso(T - 4 * DAY), mergeCommit: "c".repeat(40), mergedBy: "other", firstPass: true, after: "stable", revertedAt: null, requests: 1, looks: [{ step: "delivery-1d", at: iso(T - 4 * DAY), read: true }], ...over });
+const outcomeRun = (runId, project, micros) => ({ jobId: runId, kind: "github", target: "acme/web#1", project, outcome: "completed", exitCode: 0, startedAt: iso(T - 5 * DAY - 3600_000), endedAt: iso(T - 5 * DAY), jobCreatedAt: iso(T - 5 * DAY - 3700_000), dollars: { settledMicros: micros } });
+const SHOP_OUTCOMES = [outcome("s1", 11), outcome("s2", 12, { after: "reverted", revertedAt: iso(T - 3 * DAY) }), outcome("s3", null, { change: "none", head: "a".repeat(40), openedAt: null, delivery: "none", mergedAt: null, mergeSeenAt: null, mergeCommit: null, mergedBy: null, firstPass: null, after: null, looks: [] })];
+const SHOP_OUTCOME_RUNS = [outcomeRun("s1", "shop", 400_000), outcomeRun("s2", "shop", 800_000), outcomeRun("s3", "shop", 100_000)];
+const reportOf = (over = {}, extra = {}) => ({ ...computeOutcomes({ outcomes: SHOP_OUTCOMES, records: SHOP_OUTCOME_RUNS, nowMs: T, windowDays: 30, coverage: { fromMs: T - 60 * DAY, touchFromMs: T - 60 * DAY, reasons: [] }, ...over }), state: "ready", ...extra });
+const OUTCOMES = reportOf();
 const build = (over = {}) => buildPortfolioSnapshot({ envelope: ENVELOPE, digest: DIGEST, projects: PROJECTS, allocation: { state: STATE, lastAttempt: null }, redis: fakeRedis(VALKEY), runs: { records: PLATFORM_RUNS, complete: true }, closesKnownMs: KNOWN, now: NOW, ...over });
 const row = (snap, id) => snap.projects.find((p) => p.id === id);
 
@@ -287,16 +297,63 @@ test("a Valkey fault in the roadmap's or the work records' reads makes the block
 	assert.equal(typeof (await made({ trigger: { id: "pm-weekly" } })).body, "string", "the job still gets its snapshot");
 });
 
+test("outcomes30d counts what a project's runs delivered, as the outcome report counts it, and a project with none has zeros (#1318)", async () => {
+	const snap = await build({ outcomes: OUTCOMES });
+	const block = row(snap, "shop").outcomes30d;
+	assert.deepEqual(block, { pullRequests: 2, merged: 2, closedUnmerged: 0, open: 0, firstPass: 2, reverted: 1, noChange: 1, mergedNoTouch: 2, costPerMergedMicros: 600_000, complete: true });
+	assert.deepEqual(Object.keys(block), [...OUTCOMES_30D_FIELDS, "complete"]);
+	// Added up another way: the two merged runs' settled dollars over two pull requests.
+	assert.equal(block.costPerMergedMicros * block.merged, SHOP_OUTCOME_RUNS.filter((r) => r.jobId !== "s3").reduce((n, r) => n + r.dollars.settledMicros, 0));
+	assert.equal(Object.hasOwn(row(snap, "shop"), "outcomes30dWhy"), false, "a why only beside a null");
+	assert.deepEqual(row(snap, "platform").outcomes30d, { pullRequests: 0, merged: 0, closedUnmerged: 0, open: 0, firstPass: 0, reverted: 0, noChange: 0, mergedNoTouch: 0, costPerMergedMicros: null, complete: true });
+	assert.deepEqual([row(snap, "_other").outcomes30d, row(snap, "_other").outcomes30dWhy], [null, "not-a-project"]);
+	assert.equal(snap.version, 1, "additive: the shape's version stays");
+	const { outcomes30d: _o, outcomes30dWhy: _w, ...rest } = row(snap, "shop");
+	assert.deepEqual(rest, (({ outcomes30d: _a, outcomes30dWhy: _b, ...r }) => r)(row(await build(), "shop")), "every other field as an older manager reads it");
+});
+
+test("outcomes30d is null with its why when nothing could be read, never zeros (#1318)", async () => {
+	for (const [report, why] of [[null, "unread"], [reportOf({}, { state: "unavailable" }), "unread"], [reportOf({}, { state: "not-started" }), "not-started"], [reportOf({}, { state: "off" }), "off"], [reportOf({ windowDays: 7 }), "unread"]]) {
+		const snap = await build({ outcomes: report });
+		assert.deepEqual([row(snap, "shop").outcomes30d, row(snap, "shop").outcomes30dWhy], [null, why], why);
+	}
+	// A reader that throws costs the job nothing.
+	const made = makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope: ENVELOPE, digest: DIGEST }), projects: () => PROJECTS, allocation: { reconcile: async () => ({ state: STATE }), lastAttempt: async () => null }, redis: fakeRedis(VALKEY), readOutcomes: () => { throw new Error("down"); }, logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW });
+	assert.equal(row(JSON.parse((await made({ trigger: { id: "pm-weekly" } })).body), "shop").outcomes30dWhy, "unread");
+});
+
+test("outcomes30d.complete is false for a cut read on every project, and for a cost nobody knows on its own project alone (#1318)", () => {
+	const cut = reportOf({ coverage: { fromMs: T - 10 * DAY, touchFromMs: T - 60 * DAY, reasons: [] } });
+	assert.deepEqual(["shop", "platform"].map((id) => outcomes30dCountsOf(cut, id).block.complete), [false, false], "the window is cut for both");
+	const unpriced = reportOf({ records: SHOP_OUTCOME_RUNS.map((r) => (r.jobId === "s1" ? { ...r, dollars: undefined } : r)) });
+	assert.ok(unpriced.coverage.reasons.includes("costs-unknown"));
+	assert.deepEqual([outcomes30dCountsOf(unpriced, "shop").block.complete, outcomes30dCountsOf(unpriced, "shop").block.costPerMergedMicros], [false, 800_000], "the cost of the one that is known, and it says so");
+	assert.equal(outcomes30dCountsOf(unpriced, "platform").block.complete, true, "another project's missing cost makes no zero of this one's short");
+	// A run whose record is gone is in no project: it may be any project's.
+	const gone = reportOf({ records: SHOP_OUTCOME_RUNS.filter((r) => r.jobId !== "s1") });
+	assert.equal(outcomes30dCountsOf(gone, "platform").block.complete, false);
+});
+
+test("a stored copy a worker without the outcome block wrote reads back without one, and a planted value reads as unread (#1318)", () => {
+	const old = parsePortfolioEvidence(JSON.stringify({ v: 1, at: iso(T), projects: { shop: { roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" } } }));
+	assert.equal(Object.hasOwn(old.projects.shop, "outcomes30d"), false);
+	const planted = parsePortfolioEvidence(JSON.stringify({ v: 1, projects: { shop: { outcomes30d: { ...WIDEST, merged: TITLE } }, web: { outcomes30d: { ...WIDEST, title: TITLE } } } }));
+	assert.deepEqual([planted.projects.shop.outcomes30d, planted.projects.shop.outcomes30dWhy], [null, "unread"]);
+	assert.deepEqual(planted.projects.web.outcomes30d, WIDEST);
+});
+
 test("no title, text, path or reference reaches the blocks: counts, a mode, a boolean and why words only (#1318)", async () => {
-	const snap = await build();
+	const snap = await build({ outcomes: OUTCOMES });
+	assert.equal(row(snap, "shop").outcomes30d.merged, 2, "the block is there to be looked through");
 	const body = JSON.stringify(snap);
 	for (const needle of [TITLE, "Fix the login", "acme/web#", "acme/infra#", "owner", "2026-10-01"]) assert.ok(!body.includes(needle), needle);
 	for (const p of snap.projects) {
-		for (const block of [p.roadmap, p.itemCost].filter(Boolean)) {
+		for (const block of [p.roadmap, p.itemCost, p.outcomes30d].filter(Boolean)) {
 			for (const [k, v] of Object.entries(block)) assert.ok(Number.isSafeInteger(v) || v === null || typeof v === "boolean" || (k === "mode" && ROADMAP_BLOCK_MODES.includes(v)), `${p.id}.${k}`);
 		}
 		if (p.roadmap === null) assert.ok(ROADMAP_NULL_WHYS.includes(p.roadmapWhy));
 		if (p.itemCost === null) assert.ok(ITEM_COST_NULL_WHYS.includes(p.itemCostWhy));
+		if (p.outcomes30d === null) assert.ok(OUTCOMES_30D_NULL_WHYS.includes(p.outcomes30dWhy));
 	}
 });
 
@@ -338,6 +395,11 @@ test("a copy that cannot be written is logged and costs the job nothing (#1318)"
 // them is still written, without them, past that.
 const BLOCKS_FIT = 81;
 const FIT_BEFORE = 176;
+/** How many fit with all three blocks at their widest; past it the outcomes are left out and the other two stay. */
+const ALL_FIT = 57;
+/** An outcome block as wide as thirty days of a busy project make one. */
+const WIDEST = { pullRequests: 9999, merged: 9999, closedUnmerged: 9999, open: 9999, firstPass: 9999, reverted: 9999, noChange: 9999, mergedNoTouch: 9999, costPerMergedMicros: 999_999_999, complete: false };
+const widestReport = (projects) => ({ state: "ready", windowDays: 30, coverage: { reasons: ["window-cut"] }, groups: { project: projects.map((p) => ({ key: p.id, ...WIDEST, partial: true })) } });
 
 /** `n` projects of one member each, the envelope over them, and Valkey holding each a roadmap of the widest counts. */
 function many(n) {
@@ -367,7 +429,7 @@ function many(n) {
 /** The builder over `many(n)`, its runs from the mirror. */
 function makeMany(n, logs) {
 	const { envelope, projects, values, runs } = many(n);
-	return makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope, digest: "0123456789abcdef" }), projects: () => projects, allocation: { reconcile: async () => ({ state: { ...STATE, weights: envelope.defaultWeights, allocations: {} } }), lastAttempt: async () => null }, redis: fakeRedis(values), mirror: true, readMirror: async () => ({ runs, degraded: "ok" }), logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW, log: (event, fields) => logs.push({ event, ...fields }) });
+	return makePortfolioSnapshot({ checkPortfolioFlag: async () => true, governing: () => ({ envelope, digest: "0123456789abcdef" }), projects: () => projects, allocation: { reconcile: async () => ({ state: { ...STATE, weights: envelope.defaultWeights, allocations: {} } }), lastAttempt: async () => null }, redis: fakeRedis(values), mirror: true, readMirror: async () => ({ runs, degraded: "ok" }), readOutcomes: async () => widestReport(projects), logsDir: tempDir("pi-dispatch-evidence-empty-"), now: () => NOW, log: (event, fields) => logs.push({ event, ...fields }) });
 }
 
 test(`the blocks at their widest fit ${BLOCKS_FIT} projects of one member each under 64 KiB, and not one more (#1318)`, async () => {
@@ -379,10 +441,24 @@ test(`the blocks at their widest fit ${BLOCKS_FIT} projects of one member each u
 	assert.deepEqual(row(snap, "p000").roadmap, { mode: "drive", now: 10, next: 200, later: 200, notPlanned: 200, waiting: 200, blocked: 200, openPullRequests: 200, done14d: 50 });
 	assert.equal(row(snap, "p000").itemCost.items, 5);
 	assert.ok(row(snap, "p000").itemCost.medianMicros >= 999_999_990, "nine-digit amounts, about a thousand dollars an item");
-	assert.equal(logs.some((l) => l.event === "portfolio_snapshot_blocks_dropped"), false);
+	assert.equal(snap.fleet.outcomesOmitted, true, "the third block is what is left out first");
+	assert.equal(Object.hasOwn(row(snap, "p000"), "outcomes30d"), false);
+	assert.deepEqual(logs.filter((l) => l.event === "portfolio_snapshot_blocks_dropped").map((l) => l.blocks), ["outcomes30d"]);
 	// One more passes 64 KiB with them, and is written without them.
 	const more = JSON.parse((await makeMany(BLOCKS_FIT + 1, logs)({ trigger: { id: "pm-weekly" } })).body);
 	assert.equal(more.fleet.blocksOmitted, true);
+});
+
+test(`with the outcomes at their widest too, ${ALL_FIT} projects fit, and not one more (#1318)`, async () => {
+	const logs = [];
+	const { body } = await makeMany(ALL_FIT, logs)({ trigger: { id: "pm-weekly" } });
+	assert.ok(Buffer.byteLength(body) <= PORTFOLIO_SNAPSHOT_MAX_BYTES, `${Buffer.byteLength(body)} bytes`);
+	const snap = JSON.parse(body);
+	assert.deepEqual(row(snap, "p000").outcomes30d, WIDEST);
+	assert.deepEqual([snap.fleet.outcomesOmitted, logs.length], [undefined, 0]);
+	const more = JSON.parse((await makeMany(ALL_FIT + 1, logs)({ trigger: { id: "pm-weekly" } })).body);
+	assert.deepEqual([more.fleet.outcomesOmitted, more.fleet.blocksOmitted], [true, undefined]);
+	assert.equal(row(more, "p000").itemCost.items, 5, "the other two stay");
 });
 
 test(`past that, a snapshot that fit before the blocks is written without them, so ${FIT_BEFORE} projects still get one; past that it is refused as before (#1318)`, async () => {
@@ -391,7 +467,7 @@ test(`past that, a snapshot that fit before the blocks is written without them, 
 	assert.ok(Buffer.byteLength(body) <= PORTFOLIO_SNAPSHOT_MAX_BYTES, `${Buffer.byteLength(body)} bytes`);
 	const snap = JSON.parse(body);
 	assert.equal(snap.fleet.blocksOmitted, true);
-	for (const p of snap.projects) assert.deepEqual(["roadmap", "roadmapWhy", "itemCost", "itemCostWhy"].filter((k) => Object.hasOwn(p, k)), [], p.id);
+	for (const p of snap.projects) assert.deepEqual(["roadmap", "roadmapWhy", "itemCost", "itemCostWhy", "outcomes30d", "outcomes30dWhy"].filter((k) => Object.hasOwn(p, k)), [], p.id);
 	assert.deepEqual(Object.keys(row(snap, "p000")), ["id", "floorMicros", "weight", "allocationMicros", "spentMicros", "members", "runs7d"], "the row a snapshot held before #1318");
 	const dropped = logs.find((l) => l.event === "portfolio_snapshot_blocks_dropped");
 	assert.equal(dropped.projects, FIT_BEFORE + 1);
@@ -403,7 +479,9 @@ test(`past that, a snapshot that fit before the blocks is written without them, 
 
 test("the copy of a snapshot written without its blocks says oversize for each project (#1318)", () => {
 	const copy = portfolioEvidenceOf({ generatedAt: iso(T), projects: [{ id: "_other" }, { id: "shop" }], fleet: { runsComplete: true, blocksOmitted: true } });
-	assert.deepEqual(copy.projects, { _other: evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project" }), shop: { roadmap: null, roadmapWhy: "oversize", itemCost: null, itemCostWhy: "oversize" } });
+	assert.deepEqual(copy.projects, { _other: evidenceOf({ roadmapWhy: "not-a-project", itemCostWhy: "not-a-project", outcomes30d: null, outcomes30dWhy: "not-a-project" }), shop: { roadmap: null, roadmapWhy: "oversize", itemCost: null, itemCostWhy: "oversize", outcomes30d: null, outcomes30dWhy: "oversize" } });
+	const third = portfolioEvidenceOf({ generatedAt: iso(T), projects: [{ id: "shop", roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items" }], fleet: { runsComplete: true, outcomesOmitted: true } });
+	assert.deepEqual(third.projects.shop, { roadmap: null, roadmapWhy: "off", itemCost: null, itemCostWhy: "too-few-items", outcomes30d: null, outcomes30dWhy: "oversize" }, "the outcomes alone were left out");
 });
 
 test("past 1,000 keys the evidence is read in MGETs of at most 1,000, each value on its own key's item (#1318)", async () => {

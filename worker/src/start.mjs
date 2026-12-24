@@ -109,6 +109,7 @@ import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal,
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
+import { readOutcomes } from "./outcomes.mjs";
 import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
 import { githubRoadmapDoneReader, githubRoadmapItemReader, githubRoadmapReader } from "./roadmap-items-github.mjs";
@@ -3111,7 +3112,9 @@ export async function startWorker(
 	// only with the run mirror, which a declared worker name arms (the `runMirror` rule below).
 	// `indexMax` (issue #761): the snapshot reads the whole index, which this host's own trim keeps at or under its cap.
 	// `retentionDays` (issue #1318): how far back this host keeps run records, which bounds the 90 days `itemCost` reads.
-	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, log });
+	// `readOutcomes` (issue #1318): what each project's runs of 30 days delivered, counted as the Outcomes page counts it.
+	const portfolioOutcomes = ({ now: at, windowDays }) => readOutcomes({ redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, now: at, windowDays, indexMax: config.runMirrorMaxRuns, enabled: config.outcomes, yielding: true });
+	const portfolioSnapshot = makePortfolioSnapshotFn({ checkPortfolioFlag, governing: governingNow, projects: () => projects.current, limits: () => scopedLimits.current, allocation: allocationState, redis, logsDir: config.logsDir, mirror: config.workerNameDeclared === true, indexMax: config.runMirrorMaxRuns, retentionDays: config.logRetentionDays, readOutcomes: portfolioOutcomes, log });
 	// Issue #1254: the roadmap. Its readers take this host's own forge credentials, as the merge gate's reads do (a GitHub
 	// token narrowed to one repository's issues and pull requests; the other forges' job tokens), on the host and never in
 	// a job. One live-file check is shared by the pickup gate and the collector, as the portfolio flag's is.

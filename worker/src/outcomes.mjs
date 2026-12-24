@@ -287,9 +287,10 @@ export function outcomes30dOf(numbers, coverage) {
 /**
  * Read and count. `state` is `ready`; `off` for a deployment whose workers follow nothing (`enabled` false); `not-started`
  * when no worker has followed a run yet; or `unavailable` when the outcome store did not answer. Only `ready` has numbers to
- * show. Never throws for a store or a history that cannot be read.
+ * show. `yielding` reads this host's files without holding the event loop, for a caller inside a running worker. Never throws
+ * for a store or a history that cannot be read.
  */
-export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true } = {}) {
+export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true, yielding = false } = {}) {
 	const nowMs = now();
 	const nothing = (state, reasons) => ({ ...computeOutcomes({ nowMs, windowDays, filters, coverage: { fromMs: nowMs, reasons } }), state });
 	if (!enabled) return nothing("off", []);
@@ -298,7 +299,7 @@ export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, 
 	const keptDays = outcomeTtlMs(retentionDays) / DAY;
 	const [kept, runs, touches] = await Promise.all([
 		makeOutcomeStore({ redis, now, retentionDays, ...bound }).readAll(),
-		readCapacityRecords({ redis, logsDir, sinceMs: Math.max(0, nowMs - Math.min(keptDays, OUTCOME_MAX_RETENTION_DAYS) * DAY), nowMs, retentionDays, localHost, fs, ...bound, ...(indexMax ? { indexMax } : {}) }),
+		readCapacityRecords({ redis, logsDir, sinceMs: Math.max(0, nowMs - Math.min(keptDays, OUTCOME_MAX_RETENTION_DAYS) * DAY), nowMs, retentionDays, localHost, fs, yielding, ...bound, ...(indexMax ? { indexMax } : {}) }),
 		makeTouchStore({ redis, retentionDays, now, ...bound }).read(),
 	]);
 	if (kept.coverage.reasons.includes("outcomes-unavailable")) return nothing("unavailable", kept.coverage.reasons);

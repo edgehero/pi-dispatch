@@ -1520,6 +1520,13 @@ Release numbers come from the git tags.
 
 ### Next release
 
+#### Delivered work in the portfolio snapshot (#1318)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `/job/portfolio.json` | Per project `outcomes30d`, with `outcomes30dWhy` beside a null one, and `fleet.outcomesOmitted` where it was left out for the 64 KiB. The version stays 1: a manager's flow that does not know the key reads the rest as before. Copy the example flow again to have its report name the numbers. |
+| `alloc:snapshot` | The same block per project, its version still 1. An older console passes over it; this console says "not in the last snapshot" beside a copy an older worker wrote. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |

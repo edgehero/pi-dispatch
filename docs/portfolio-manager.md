@@ -163,7 +163,7 @@ trigger's last attempt, and per project its floor, weight, allocation, spend in 
 7 days. A project member shows as its label, `github:acme/shop` or `local:<folder name>`. Money is in
 micro-dollars (1000000 is one dollar). The shape is `INT-CONTAINER-JOB-INPUTS`.
 
-Since issue #1318 each project also has two blocks of counts, so a plan can weigh what a project's money bought and
+Since issue #1318 each project also has three blocks of counts, so a plan can weigh what a project's money bought and
 not only what it spent:
 
 - `roadmap`: its mode and how many items are on Now, Next, Later and Not planned, how many of those on Now, Next and
@@ -176,8 +176,16 @@ not only what it spent:
   records `PI_LOG_RETENTION_DAYS` days and a host knows an item closed for 35 days (its work record) or 14 (the
   roadmap's Done), so today it is false on every host; it is false too when some runs were not read (no mirror, a
   mirror read cut short, a record of a newer release) or an item began before them.
+- `outcomes30d`: what the project's runs of the last 30 days delivered: how many pull requests they opened or worked on
+  (`pullRequests`), how many of those were `merged`, `closedUnmerged` or are still `open`, how many merged as the first
+  run left them (`firstPass`), how many were `reverted`, how many runs completed with no change (`noChange`), how many
+  merged with nobody stepping in (`mergedNoTouch`) and what a merged one was billed (`costPerMergedMicros`, `null` where
+  no merged one has a known cost). `complete` is false when something made a number short: the run history or the
+  outcomes reach back less than 30 days, a run was not followed, or a cost is not known. The numbers are those of
+  Runs > Outcomes over the same 30 days ([outcomes](outcomes.md)).
 
-A block is `null` with `roadmapWhy` or `itemCostWhy` beside it: `off` (the project keeps no roadmap), `none` (the
+A block is `null` with `roadmapWhy`, `itemCostWhy` or `outcomes30dWhy` beside it: `off` (the project keeps no roadmap, or
+the workers follow no run's work, `PI_OUTCOMES=0`), `not-started` (no worker has followed a run yet), `none` (the
 roadmap is on and its first update has not run), `unread` (Valkey did not answer for it), `not-a-project` (`_other`)
 and `too-few-items` (fewer than 5 items, so no one item's cost can be read off it). An item counts as closed as done
 when its roadmap says it was done, merged or closed without a reason, or, without that, when its work record says its
@@ -185,8 +193,9 @@ pull request merged, or its issue closed and the issue's own pull request merged
 issue closed, so an issue closed with no merged pull request, which may have been closed as not planned, does not
 count; nor does an item the roadmap says was not planned. A close is known while its work record is kept (35 days
 after its last look) or within the roadmap's 14 days of Done, so the 90 days reach that far in practice, which
-`complete` says. With both blocks, about 80 projects of one member each fit in the 64 KiB a
-snapshot may hold; past that it is written without them and `fleet.blocksOmitted` is true. The plan stays weights
+`complete` says. With the three blocks, about 57 projects of one member each fit in the 64 KiB a
+snapshot may hold; past that it is written without `outcomes30d` (`fleet.outcomesOmitted`), and past about 80 without
+any of the three (`fleet.blocksOmitted`). An `outcomes30d` that is missing, not `null`, is a worker from before it. The plan stays weights
 only, and the host's rules are unchanged. Budget split shows the same numbers beside each project's row.
 
 It holds no issue text, no titles, no plan reasons and no paths. The next run reads the file as facts, so text
@@ -205,7 +214,7 @@ that someone else wrote must never reach it. A reason your last plan gave is age
 - **That the numbers are exact to the cent mid run.** Spend counters include what running jobs still hold, and
   other jobs settle while the manager runs.
 - **That an item's cost is a forecast.** `itemCost` measures items already finished. Multiplying it by Now and Next is
-  your estimate from those numbers, and the report says so. Spending alone, or many runs, is no evidence of progress.
+  your estimate from those numbers, and the report says so. Spending alone, or many runs, is no evidence of progress; `outcomes30d` is.
 - **That run counts cover the whole fleet.** They do only with a run mirror (`PI_WORKER_NAME` set on every
   host). `fleet.runsComplete` says which.
 - **That its reasons reach you unaltered.** A reason holding a control or format character refuses the whole

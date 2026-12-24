@@ -2431,8 +2431,12 @@ refactor apart.
                     "roadmapWhy"?: "off|none|unread|not-a-project",
                     "itemCost": { "items": 5, "medianMicros": 0, "p80Micros": 0, "medianDays": 0, "p80Days": 0,
                                   "complete": true } | null,
-                    "itemCostWhy"?: "too-few-items|unread|not-a-project" } ],
-    "fleet": { "runsComplete": true, "blocksOmitted"?: true } }
+                    "itemCostWhy"?: "too-few-items|unread|not-a-project",
+                    "outcomes30d": { "pullRequests": 0, "merged": 0, "closedUnmerged": 0, "open": 0, "firstPass": 0,
+                                     "reverted": 0, "noChange": 0, "mergedNoTouch": 0,
+                                     "costPerMergedMicros": 0 | null, "complete": true } | null,
+                    "outcomes30dWhy"?: "off|not-started|unread|not-a-project" } ],
+    "fleet": { "runsComplete": true, "blocksOmitted"?: true, "outcomesOmitted"?: true } }
   ```
   - **The content rule**: ids, digests, integers, ISO instants and fixed enum tokens, plus two kinds of operator
     configuration: project ids and a member's label (a forge member as `projects.json` stores it, a folder as
@@ -2510,7 +2514,7 @@ refactor apart.
       true, logged `portfolio_snapshot_blocks_dropped`; one over 64 KiB even then is refused as before. So no deployment
       whose manager ran before #1318 is refused for them.
     - **The console's copy, `alloc:snapshot`** (`PORTFOLIO_EVIDENCE_KEY`): after a snapshot is written, one JSON value
-      `{ v: 1, at, jobId, triggerId, projects: { <id>: { roadmap, roadmapWhy?, itemCost, itemCostWhy? } } }`, overwritten
+      `{ v: 1, at, jobId, triggerId, projects: { <id>: { roadmap, roadmapWhy?, itemCost, itemCostWhy?, outcomes30d?, outcomes30dWhy? } } }`, overwritten
       by each portfolio job and never expiring, so Budget split shows what the last snapshot gave
       (`REQ-OPERATOR-CONSOLE-SCREENS` (e)), and so does a roadmap item's page its project's `itemCost` (AMENDED 2026-12-21,
       #1363, read alone through the same reader, `readPortfolioEvidence`); where the blocks were left out each project says
@@ -2518,8 +2522,21 @@ refactor apart.
       being awaited: it is a view, and a write that fails is logged `portfolio_evidence_unwritten` and costs the job
       nothing. Its reader (`parsePortfolioEvidence`) rebuilds every field, answers `{ newer: true }` for a later `v` and
       `{ corrupt: true }` for one that does not decode. An earlier console does not read it.
-    - **`outcomes30d`** (merged pull requests, first-pass merges, reverts and cost per merged pull request in 30 days),
-      the issue's third block, comes with #1308's outcome store; it is not in the snapshot yet.
+    - **`outcomes30d` (AMENDED 2026-12-24, issue #1318)**: what the project's runs of 30 days delivered, `version` still
+      1. The numbers are `readOutcomes`' over 30 days (`INT-RUN-OUTCOME`, `worker/src/outcomes.mjs`), the project's own group
+      of it through `outcomes30dOf`, so the snapshot and Runs > Outcomes count one way; `outcomes30dCountsOf` in
+      portfolio-snapshot.mjs picks it. A project the report holds no run of has zeros, and `costPerMergedMicros` null, only
+      because the report was read. Null, with `outcomes30dWhy`, where the workers follow nothing (`off`, `PI_OUTCOMES=0`),
+      where none has followed a run yet (`not-started`), where the outcome store did not answer (`unread`) and for `_other`.
+      `complete` is false where the read was cut or in part (the outcomes or the run history reach back less than 30 days,
+      a run was not followed, a run's record is gone: it may be any project's), and where this project's own numbers miss
+      a cost, a touch or a look; another project's missing cost leaves it true. This host's files are read without holding
+      the event loop (`readLocalWindowAsync`). A read that throws is `unread` and the job still gets its snapshot.
+      A snapshot that would pass 64 KiB with the three blocks is written first without this one (`fleet.outcomesOmitted`,
+      57 one-member projects at their widest fit with it), so one that held the other two before keeps them, and then
+      without all three (`fleet.blocksOmitted`); the log line `portfolio_snapshot_blocks_dropped` says which (`blocks`).
+      The console's copy carries it beside the other two, `oversize` where it was left out; a copy with no such key is an
+      older worker's.
   - A Valkey fault while building it (the reconcile, `alloc:log`, the counters) throws InfraRetry: nothing is reserved
     yet. Over 64 KiB, the job is refused as `portfolio-snapshot-oversize` (`INT-RUN-HISTORY-FILE-CONTRACT`) before the
     reserve. It is built at prepare and the plan is collected at most `JOB_TIMEOUT_MS` later; the plan's `basis` makes
@@ -24329,3 +24346,4 @@ is said before a run draws it.
 | 2026-12-24 (#1573, three kinds of what needs a person, and a goal's decisions) | **`INT-ROADMAP-CONTRACT` AMENDED**: the update may hold `decisions`, its bounds and rules, and the snapshot holds what is open and decided. **`INT-ROADMAP-STATE` AMENDED**: NEW `roadmap:<p>:decisions`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `decision-answer` and `decision-undo`. **The console's `/api/state` AMENDED**: `needsYou` and `goalDecisions`. **`INT-CONSOLE-CHAT-API` AMENDED**: `dispatch_parked` answers both, and each item's `needs`. **`INT-WORK-RECORD` AMENDED**: which `goal` entries a run is not told; the source, its id and its bounds stand as #1568 wrote them. **UNCHANGED, checked**: `INT-CONTAINER-JOB-INPUTS` (`settled` has no new field), and every version table. |
 | 2026-12-24 (#1264 beside #1567: a sign-in to an MCP server and a sandbox that waits) | **`INT-CREDENTIAL-DROP` AMENDED**: the rows of `mcp` at a thaw and after a sleep. Its version stays 1. |
 | 2026-12-24 (#1571, #834: no merge while somebody is still asked) | **`INT-MERGE-GATE-STATE` AMENDED**: eight reasons, `facts.clean` `waits`, `facts.open`, and `waits` and `openSince` on the subject. **`INT-PROTECTED-CHANGE-STATE` AMENDED**: `back`. No version moves: an earlier worker passes over each, and a run that waits is `clean: false` to it. |
+| 2026-12-24 (#1318, what the runs delivered, in the portfolio snapshot) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: per project `outcomes30d` (nine numbers and `complete`), null with `outcomes30dWhy`; `fleet.outcomesOmitted` where it is left out for the 64 KiB; `alloc:snapshot` carries it. The snapshot's version stays 1 and the copy's stays 1: an earlier manager and an earlier console pass over the key. **UNCHANGED, checked**: `INT-RUN-OUTCOME` (read, never written), `INT-PRIORITIES-PLAN-CONTRACT`, and `REQ-DELEGATED-ALLOCATION`. |

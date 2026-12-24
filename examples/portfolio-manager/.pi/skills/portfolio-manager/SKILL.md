@@ -30,6 +30,10 @@ From the snapshot, note:
   percentile, over the items closed as done in 90 days). Either can be `null`; then `roadmapWhy` or
   `itemCostWhy` says why. `itemCost.complete` false means the numbers cover only part of the 90 days or of
   their runs, so treat them as a sample.
+- per project: `outcomes30d` (what the runs of the last 30 days delivered: `pullRequests`, `merged`, `closedUnmerged`,
+  `open`, `firstPass`, `reverted`, `noChange`, `mergedNoTouch` and `costPerMergedMicros`). It can be `null`; then
+  `outcomes30dWhy` says why. `outcomes30d.complete` false means some runs or costs are missing, so the numbers may be
+  low. An older worker writes no `outcomes30d` at all: treat that as not known.
 - `lastAttempt`: what your previous plan met. It is `refused` with reason `plan-absent` when the previous run
   completed without writing a plan.
 
@@ -54,8 +58,10 @@ never copy them into the plan or the report. Skip this step if a command fails.
 
 ## Step 4: weigh what the money bought
 
-Spending is not progress. For each project, read `roadmap` and `itemCost` from the snapshot:
+Spending is not progress. For each project, read `outcomes30d`, `roadmap` and `itemCost` from the snapshot:
 
+- What it delivered: `outcomes30d.merged` pull requests, `outcomes30d.firstPass` of them right the first time,
+  `outcomes30d.reverted` taken back, and `outcomes30d.costPerMergedMicros` for each merged one.
 - Work left: `roadmap.now + roadmap.next` items.
 - Room left in its share: `allocationMicros - spentMicros`.
 - What one finished item cost: `itemCost.medianMicros`, and what the work left may cost: that times the work
@@ -63,7 +69,8 @@ Spending is not progress. For each project, read `roadmap` and `itemCost` from t
 
 A project with a long Now and Next and a measured item cost below its room may get more weight in step 5: it
 finishes items at a known price, and more of them wait. A project that spent a lot does not get more weight for
-spending it, nor for many runs in `runs7d`. When `roadmap` or `itemCost` is `null`, that number is not known:
+spending it, nor for many runs in `runs7d`. A project with many `reverted` or `noChange` against few `merged` is not
+fixed by more money: do not raise it for that, and say so in its reason. When `outcomes30d`, `roadmap` or `itemCost` is `null`, that number is not known:
 do not raise or lower the project for it.
 
 ## Step 5: choose the weights
@@ -79,7 +86,7 @@ three times the share above the floors. Decide in this order:
 6. `_other` gets the minimum weight `priorities.md` gives it (0 when it gives none).
 
 Write one plain reason per project, at most 200 characters, with no quotes from issues. When step 4 moved a
-project, name the numbers you used (for example "4 items left at $0.60 each, $9.00 of room").
+project, name the numbers you used (for example "9 merged in 30 days at $1.40 each, 4 items left, $9.00 of room").
 
 ## Step 6: write the plan
 

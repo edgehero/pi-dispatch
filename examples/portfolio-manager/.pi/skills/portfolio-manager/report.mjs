@@ -177,19 +177,21 @@ function whole(value) {
 	return Number.isSafeInteger(value) && value >= 0 ? String(value) : "?";
 }
 
-/** What a null block's why means, in words (portfolio-evidence.mjs `ROADMAP_NULL_WHYS`, `ITEM_COST_NULL_WHYS`). */
-const WHY_WORDS = Object.freeze({ off: "no roadmap", none: "no update yet", unread: "not read", "too-few-items": "under 5 items", oversize: "left out" });
+/** What a null block's why means, in words (portfolio-evidence.mjs `ROADMAP_NULL_WHYS`, `ITEM_COST_NULL_WHYS`, `OUTCOMES_30D_NULL_WHYS`). */
+const WHY_WORDS = Object.freeze({ off: "off", none: "no update yet", unread: "not read", "too-few-items": "under 5 items", oversize: "left out", "not-started": "none followed yet" });
 
 /** Why a block is not there: its why in words, `not known` for a word this script does not know, or `not in the snapshot` from an older worker. */
-function unknown(row, key) {
-	if (!Object.hasOwn(row ?? {}, key)) return "not in the snapshot";
+function unknown(row, key, left = false) {
+	if (!Object.hasOwn(row ?? {}, key)) return left ? "left out" : "not in the snapshot";
 	const why = row[`${key}Why`];
+	if (key === "roadmap" && why === "off") return "no roadmap";
 	return typeof why === "string" && Object.hasOwn(WHY_WORDS, why) ? WHY_WORDS[why] : "not known";
 }
 
 /**
  * The numbers the plan could weigh besides spend (issue #1318): per project, its roadmap's Now and Next and what holds
- * them, and what a finished item cost and how long it took, median and 80th percentile. The report names every number
+ * them, what a finished item cost and how long it took, median and 80th percentile, and what 30 days of runs delivered:
+ * the pull requests merged, how many passed first time, were reverted, and what a merged one cost. The report names every number
  * the flow was given, so a reader can check a weight against them; an estimate the flow made from them (an item's cost
  * times Now and Next, say) is in its reasons, and is only that.
  */
@@ -206,6 +208,14 @@ function evidenceSection(snapshot) {
 		lines.push(`| ${id(p?.id)} | ${[...lanes, ...cost].join(" | ")} |`);
 	}
 	lines.push("", "An item's cost and time are the median of the items closed as done in the last 90 days that runs worked on.");
+	lines.push("", "| Project | Merged in 30 days | Passed first time | Reverted | Closed unmerged | Runs with no change | A merged one cost |", "|---|---:|---:|---:|---:|---:|---:|");
+	for (const p of Array.isArray(snapshot.projects) ? snapshot.projects : []) {
+		if (p?.id === "_other") continue;
+		const o = p?.outcomes30d && typeof p.outcomes30d === "object" ? p.outcomes30d : null;
+		const cells = o ? [`${whole(o.merged)}${o.complete === true ? "" : ", in part"}`, whole(o.firstPass), whole(o.reverted), whole(o.closedUnmerged), whole(o.noChange), o.costPerMergedMicros === null ? "not known" : `${dollars(o.costPerMergedMicros)}${o.complete === true ? "" : ", in part"}`] : [unknown(p, "outcomes30d", snapshot.fleet?.outcomesOmitted === true), "", "", "", "", ""];
+		lines.push(`| ${id(p?.id)} | ${cells.join(" | ")} |`);
+	}
+	lines.push("", "Merged counts the pull requests that runs of the last 30 days opened or worked on. \"In part\" means some runs, or some costs, could not be read.");
 	if (snapshot.fleet?.blocksOmitted === true) lines.push("The snapshot left these numbers out: with them it would have passed 64 KiB.");
 	return lines;
 }
