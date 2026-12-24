@@ -25076,18 +25076,12 @@ read the row as invalid).
   for "the login of this provider", so a default that moved while a job ran changed whose plan the job was renewed,
   measured and settled on. Now an attempt's logins are decided once, before it is admitted, and every step after works from
   the ids.
-  - `worker/src/job-logins.mjs` holds the one answer, `loginOf(job, provider)`: the id in the job's `logins` map, else
-    undefined, the host's default (`bindings`). The map is the worker's fact: the pickup asks its own source for it
-    (`deps.jobLogins`, none wired yet) and awaits it, and `effectiveJobOf` drops one that arrives in queued data, since
-    whoever writes the queue would choose who pays. A map that is not a plain object, or an id that is not text, names a
-    login no host has, never "none".
-  - At its start the pickup reads the host's defaults once, for each provider its source names no login for
-    (`loginsAtPickup`), so a default that moves during a pickup gives the job's steps one answer, also while a model is
-    picked. A provider with no default is left out and reads as unmanaged. Where the file cannot be read nothing is filled
-    in, and the check that follows says why, as before.
-  - The one exception is a random pool. Its draw is saved with the login it was made on (`modelSelectionBinding`), so a
-    default that moves before the next attempt, or while the job waits, ends it as `auth-binding-changed`. That is
-    older than this, and stands until a job stores its login.
+  - `worker/src/job-logins.mjs` holds the one answer, `loginOf(job, provider)`: the id in the job's `logins` map, null where the run is
+    held to having none, else undefined, the host's default (`bindings`). The map is the worker's fact, from `DES-WORK-LOGINS`, and
+    `effectiveJobOf` drops one that arrives in queued data, since whoever writes the queue would choose who pays. A map that is
+    not a plain object, or an id that is not text, names a login no host has, never "none".
+  - The host's defaults are read once, at the pickup's start, so one that moves during it gives the job's steps one answer, also
+    while a model is picked. A provider with no default is left out and reads as unmanaged.
   - Not yet by login: a model's cooldown (`model-cooldowns.mjs`) is kept by the model alone. A refusal on one login
     passes the model over for a pool, a fallback list or a role on another login of the provider too, until it ends.
   - The admission's last check says which login it admitted for each provider, and the pickup writes those into the job
@@ -25097,7 +25091,7 @@ read the row as invalid).
     sibling's token, a refusal, a trial's settlement) goes by its `connectionId`. `prepare` names each login to its caller
     just before it may claim that login's trial (`onLogin`), so a trial is given back on the login that claimed it.
   - A run keeps its login while the row stands with the same signature. Before, a default that moved ended its renewals;
-    now removing the row, changing what signs it in or signing it out does. The next attempt decides again.
+    now removing the row, changing what signs it in or signing it out does.
   - A named login that this host's file does not hold for the provider is `auth-connection-missing` and managed. REJECTED:
     the default in its place, which is another person's plan, and an unmanaged provider, which an API key would pay for.
   - `packageRootFor` takes the login, since two Claude logins may name one adapter with different roots. Two different
@@ -25618,6 +25612,40 @@ read the row as invalid).
 - **Traces**: `REQ-SUBSCRIPTION-AUTHENTICATION`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `INT-SUBSCRIPTION-QUOTA-KEY`, `DES-MODEL-FAILOVER`,
   `DES-MODEL-POLICY-AT-THE-PROVIDER-WRAPPER`, `DES-OPERATOR-GLOBAL-OVERLAY`.
+
+## DES-WORK-LOGINS
+
+- **One place decides (2026-12-24, #1605)**: `worker/src/login-source.mjs`, asked once at a pickup. In order: the job's own pin; the
+  pin of the run it goes on with (`login-runs.mjs` `makeSourceOf`, from the approval, the question or the parked conversation, never
+  from the job's own word); else the choice, automation over project over default. Each doubt has an answer of its own, listed at the
+  top of that module, and none is the default. `makeFindLogins` therefore answers `changed` or `unreadable` where the other live reads of
+  a trigger answer null. An automation that is gone from a file where nobody chooses a login chose none, so a deployment without the
+  field runs as it did.
+- **A store of its own** (`INT-JOB-LOGINS-KEY`). REJECTED: the model choice's (`model-selection-state.mjs`), which is written for a random
+  pool alone, has the queue's name in its key and so is lost by a move between machines, and is a closed shape an older worker
+  would refuse with a field more. REJECTED: the checkpoint and the parked session's folder, which are on one machine, and a
+  fresh run after an answer has neither.
+- **Written before the container, not at the pickup**: a job that waited, was refused or was handed back never ran on anything, so it takes
+  a change. It is written at every attempt's container, so its life starts again. The record names the logins too, which is the
+  second witness: a record that names one with no pin is a lost pin, and refused.
+- **A conversation known late**: a reply on a pull request finds its conversation only after the branch was read. `settleLogins` asks once
+  the workspace is there and before anything is spent. Where that conversation was on other logins the right ones are written down
+  and the job is taken up again a second later, at no attempt (`LoginsMovedHold`). A swap of the login under a job that was
+  admitted on another was REJECTED: its quota, its reserve and its image were judged for that one.
+- **The right machine** (`login-place.mjs`): producers place a job by `loginsAsked`; a project's choice, which no receiver can read, and one
+  changed since are met at the pickup, by the pattern of a secret bundle's profile and an MCP sign-in. The job is handed back for a
+  minute and names the machine. REJECTED: moving it to that machine's queue from here. The claims on a machine's queue say which queue
+  their job is on (`machine-claims.mjs`), so a job moved beside them is added a second time by the next delivery and paid for twice. For
+  that reason two machines cannot send one back and forth either: each only leaves it, and only the keeper starts it. On a machine's own
+  queue it waits there and says so.
+- **A pinned "none"** holds a run to a key. REJECTED: leaving it out, which reads as "the default" and moved a run from a key to a plan
+  somebody signed in to between two attempts.
+- **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
+  (`loginMoves`), as it is for egress lists.
+- **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
+  starts" speaks of the login the run would be on. `notionalBoundProviders` no longer says that a provider's calls count under no cap
+  while any of its logins may bill extra.
+- **Traces to**: `REQ-WORK-LOGINS`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MACHINE-LABELS`, `INT-JOB-LOGINS-KEY`, `INT-HOST-REGISTRY-CONTRACT`.
 
 ## DES-DISPATCHER-ADMISSION
 
@@ -29111,3 +29139,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1617, a job's age in the host budget) | **`DES-HOST-BUDGET` AMENDED**: a waiter is ranked by when its job was due, off the job, and no more by its first refusal in this process. `REQ-HOST-BUDGET` UNCHANGED, checked: which job is the oldest was never defined there. |
 | 2026-12-24 (#1383, #1603, what a limit has left, and comments on code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the bullet on what a person can do to a run says what a limit has left, with the worker's own rules, which reverses the rejection it held; the sender and the read time are no departure from the card any more. **`DES-RESIDENT-FORGE-READ-ON-THE-HOST` AMENDED**: a pull request's comments on code and its reviews' words on GitHub and Forgejo. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |

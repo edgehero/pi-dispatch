@@ -14703,14 +14703,13 @@ instead of drifting.
   on a quota, and leaves the dollar windows free on a notional connection.
 - **A job stays on its own login (2026-12-24, #1605)**: a host may keep several logins of one provider, one of them its
   default. An attempt uses at most one a provider, decided at the start of its pickup, and is admitted, measured, renewed,
-  settled and paid for on that one, whatever becomes of the default meanwhile. The next attempt takes the default of that
-  moment, except a job of a random pool, which ends as `auth-binding-changed` when the default of the login it drew on has
-  moved. A run goes on while its login's row stands as it
+  settled and paid for on that one, whatever becomes of the default meanwhile. The next attempt keeps it
+  (`REQ-WORK-LOGINS`), a job of a random pool too. A run goes on while its login's row stands as it
   was and is signed in. A login a job names that this host does not have, that is another provider's or that is signed out
   refuses the job by its own reason, before it spends, and one of another host waits for that host: never the default and
   never an API key instead. A login has an id, and
   optionally a name and a plan, which only an operator reads. A deployment with one login a provider works as before.
-  There is no way to choose a login for a job yet. Acceptance: `worker/test/job-logins.test.mjs` (every step on each of two
+  Which login a job gets is `REQ-WORK-LOGINS`. Acceptance: `worker/test/job-logins.test.mjs` (every step on each of two
   logins, whichever is the default; a default that moves during a pickup, during a run, between two attempts and between
   admission and the token; a named login missing, signed out, another host's or another provider's; the three pickers of a model),
   `worker/test/subscription-config.test.mjs` (each login's package), `worker/test/auth-policy.test.mjs` (version 2),
@@ -14905,6 +14904,31 @@ another of its candidates, while a spent subscription or a sign-in to redo still
 `pi-dispatch doctor` names each such model and where it is named, the console's previews of a trigger, a resident's
 entry and a role say it, setup suggests models the catalog offers, and the fleet chat's failure for such a refusal
 says so in its own words.
+## REQ-WORK-LOGINS
+
+- **A person says which login pays for which work (2026-12-24, #1605).** A project, an automation and a resident may each name a
+  login for a provider, by its id. The automation's wins over its project's, and that over the host's default, provider by provider.
+  A council, an answer draft, a merge review, a grouping and any other job that is no automation's takes its project's. Only a person
+  sets it: no tool, no chat, no starter, no import and no file of a repository.
+- **Decided when the job starts, from the worker's own files.** A job in line takes a change. What a queued job says chooses nothing.
+- **A lookup that finds nothing is not "nothing chosen".** An automation that is gone or changed and may have named a login refuses as
+  `login-automation-changed`; a council of an unknown project as `login-project-unknown`; a triggers file that was never read, or is
+  missing while the job says its automation chose, leaves the job waiting (`login-choice`). A file that broke since is read as it
+  last was. None of them falls to the default.
+- **A run keeps the logins it started on.** They are written down before its first container, and a later attempt, a recovery, a
+  sandbox that wakes, a run that goes on after an answer or an approval and a job moved to another machine keep them, also when the
+  choice or the default changed. A login that is gone, signed out or full ends the job or has it wait by its own name. A run that had
+  none, and was paid for by an API key, does not move to a login that became the default since (`auth-binding-changed`). A follow-up, a
+  re-run and a fork are new work and choose again; a job a run chains starts from what was chosen for that run. A pin that is
+  damaged, or gone while the run's record names a login, refuses as `login-pin-missing`.
+- **A job runs where its login is.** A login lives on its host and is never copied. Machines say which logins they keep, by id, and a
+  job is placed on one that does. A machine that takes one it cannot serve hands it back without an attempt and names the machine it
+  waits for. Where every machine was read and none keeps the login for ten minutes, the job is refused as `auth-connection-missing`.
+  The same id on two hosts is one choice that either may serve. A job nobody chose a login for is placed as before.
+- **Acceptance**: `worker/test/login-choice-pickup.test.mjs` (each row above over the worker's own processor and files, an edit
+  between enqueue, pickup and two attempts, ten hand-backs at no attempt), `worker/test/login-choice.test.mjs` (the field in its three
+  places), `receiver/test/login-routing.test.mjs` (placing), `admin/test/login-choice.test.mjs` (every door but a person's).
+
 ## REQ-DISPATCHERS
 
 - **CORRECTED 2026-11-29 (#1136), stale citations**: this entry cited `REQ-JOB-TIMEOUT-30M` as the bound on every job
@@ -16935,3 +16959,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1619, a fork of a run that drew its model) | **`REQ-MANAGED-RUN-FORK` AMENDED**: such a fork runs on the drawn model or a pick of the pool, and carries no pool. |
 | 2026-12-24 (#1382, #1383, #1603, one audit log and what a run's page did not say) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two bullets: one audit log of every machine with who kept each row, and on a run's page the sender and read time of a message, what it has spent so far and how long a step took last time; CORRECTED where it said that neither is recorded. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: every paid preview says what the tightest dollar limit has left now. **`REQ-STEER-RUNNING-JOB` AMENDED**: the sender and the read time are kept. **`REQ-RESIDENT-FORGE-READ` AMENDED**: a pull request's comments on code on every forge measured. |
 | 2026-12-24 (#1605, every step follows the job's own login) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A job stays on its own login". |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |
