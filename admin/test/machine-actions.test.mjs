@@ -124,6 +124,25 @@ test("a gone machine is retired by this console, and only as it was previewed", 
   assert.equal((await act("host-retire-gone").preview({ host: "mini1" }, ctx)).status, 404);
 });
 
+test("a live machine is not retired while this console's own triggers file sends it work, which that machine cannot see", async () => {
+  let names = ["nightly", "fix"];
+  const w = world();
+  w.ctx.a.goneMachines = { automations: async (host) => { assert.equal(host, "mini1"); if (names === null) throw new Error("it does not read"); return names; } };
+  const held = await act("host-retire").preview(BODIES["host-retire"], w.ctx);
+  assert.deepEqual([held.status, held.payload], [409, undefined]);
+  assert.match(held.refusal, /^The triggers file of this console's own machine still sends work to mini1, so it is not retired\. 2 automations that are on name it: nightly, fix\. To settle it: switch it off, or give it another machine[^]*Nothing was changed\.$/);
+  names = null;
+  assert.equal((await act("host-retire").preview(BODIES["host-retire"], w.ctx)).status, 503, "a file that does not read is no such answer");
+  names = [];
+  const out = await act("host-retire").preview(BODIES["host-retire"], w.ctx);
+  assert.equal(out.refusal, undefined);
+  names = ["nightly"];
+  w.asked.length = 0;
+  assert.match((await act("host-retire").apply({ payload: out.payload }, w.ctx)).invalid, /nightly/);
+  assert.deepEqual(w.asked, [], "one that came after the preview: that machine is not asked");
+  assert.equal((await act("host-rename").preview(BODIES["host-rename"], w.ctx)).refusal, undefined, "a rename leaves the automations to a person, and says so");
+});
+
 // ---- The fleet upgrade's buttons ------------------------------------------------------------------------------------------------
 
 const fleetAct = (name) => FLEET_UPGRADE_ACTIONS.find((a) => a.name === name);
@@ -246,7 +265,7 @@ test("the runs an older release refused run again once each, through their own a
   };
   const ids = ["r-1", "r-2", "r-bad", "r-cut", "r-off", "r-before", "r-lost", "r-gone", "r-line", "r-over"];
   const s = service({
-    skewed: async (since) => { assert.equal(since, 5); return { runs: ids.map((jobId) => ({ jobId, reason: "trigger-skew", endedAt: new Date(at).toISOString() })), short: false }; },
+    skewed: async (since, until) => { assert.deepEqual([since, until], [5, 900]); return { runs: ids.map((jobId) => ({ jobId, reason: "trigger-skew", endedAt: new Date(at).toISOString() })), short: false }; },
     reruns: async (list) => Object.fromEntries(list.filter((id) => claimed.has(id)).map((id) => [id, claimed.get(id)])),
     claimRerun: async (id) => { if (claimed.has(id)) return false; claimed.set(id, "asked"); return true; },
     settleRerun: async (id, done) => { if (done) claimed.set(id, "done"); else claimed.delete(id); },
@@ -255,7 +274,7 @@ test("the runs an older release refused run again once each, through their own a
   const action = rerunAfterUpgrade({ rerun: () => rerun, doneSince: async () => new Set(["r-over"]), bulkReserve: (list) => ({ slots: list.length }), reserveTail: (r) => `, reserve ${r.dollarsMicros}`, max: 100 });
   const ctx = fleetCtx(s);
   assert.match((await action.preview({}, ctx)).refusal, /still open/);
-  s.record.state = "done";
+  Object.assign(s.record, { state: "done", resumedAt: 800, endedAt: 900 });
   const [one, two] = [await action.preview({}, ctx), await action.preview({}, ctx)];
   assert.deepEqual(one.targets.map((t) => t.jobId), ["r-1", "r-2", "r-bad", "r-cut", "r-off"]);
   assert.match(one.summary.join("\n"), /r-1, queue pi-dispatch, reserve 5[^]*Left out: r-before: it was run again already; r-lost: it was asked to run again before[^]*r-gone: its data expired; r-line: a run like it is queued or running; r-over: a later run did its work/);

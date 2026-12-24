@@ -228,6 +228,18 @@ const moveTarget = (ctx, from, to) => { try { ctx.a.sandboxes?.moveTarget?.(from
 const TARGET_WORDS = Object.freeze({ rename: "How this console opens a terminal there goes along to the new name.", retire: "This console forgets how to open a terminal there. Should the retirement be called off, set that again on its page." });
 const withTarget = (op, target, lines) => (target === null || !TARGET_WORDS[op] ? lines : [...lines.slice(0, -1), TARGET_WORDS[op], lines.at(-1)]);
 
+/**
+ * Why a machine that is live is not retired although it agrees: this console's own triggers file names it, which that machine cannot
+ * see. The same row as for one that is gone. Null where nothing does; a file that does not read is no such answer.
+ */
+async function namedHere(ctx, host, op) {
+  if (op !== "retire" || !ctx.a.goneMachines?.automations) return null;
+  let names;
+  try { names = await ctx.a.goneMachines.automations(host); } catch { return { refusal: machineReasonWords("bound-unread", { host, op }), status: 503 }; }
+  if (names.length === 0) return null;
+  return { refusal: `The triggers file of this console's own machine still sends work to ${host}, so it is not retired. ${boundLines([{ what: "automation", count: names.length, names: names.slice(0, MACHINE_LIMITS.boundNames) }]).join(" ")} Nothing was changed.`, status: 409 };
+}
+
 const machineAction = (name) => ({
   name, kind: name, paid: false, bulk: false, needs: ["hostRequests"],
   async preview(body, ctx) {
@@ -238,6 +250,8 @@ const machineAction = (name) => ({
     const got = await ctx.a.hostRequests.askHost({ host, op, phase: "plan", input, by: byOf(ctx) });
     if (got?.state === "unchanged") return { unchanged: op === "image-pull" ? (got.reason === "running" ? `A pull is going on ${host} already.` : leftImageWords(got.plan ?? {}) ? `${host} has that image already. ${leftImageWords(got.plan)}` : `${host} has that image and uses it already.`) : op === "metrics-timer" ? `The metrics timer on ${host} is that already.` : op === "proxy-rules" ? `${host}'s proxy has this release's rules already.` : machineReasonWords(got.reason, { host, op }) };
     if (got?.state !== "planned" || !got.plan || !got.digest) return { refusal: machineReasonWords(got?.reason ?? "unavailable", { host, version: got?.version ?? null, op, plan: got?.plan ?? null }), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
+    const here = await namedHere(ctx, host, op);
+    if (here) return here;
     return {
       target: host,
       payload: { transport: "queue", host, op, input, digest: got.digest, ...(op === "metrics-timer" ? { before: got.plan.before } : {}) },
@@ -248,6 +262,8 @@ const machineAction = (name) => ({
   },
   async apply(entry, ctx) {
     const p = entry.payload;
+    const here = await namedHere(ctx, p.host, p.op);
+    if (here) return { invalid: here.refusal };
     const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: { ...p.input, confirm: { at: nowOf(ctx), name: p.host } }, expected: p.digest, by: byOf(ctx) });
     if (got?.state === "applied" || got?.state === "unchanged") {
       if (["rename", "retire"].includes(p.op)) moveTarget(ctx, p.host, p.op === "rename" ? p.input.to : null);
