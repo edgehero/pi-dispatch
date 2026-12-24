@@ -21097,6 +21097,9 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `entry`, `position`, optional `provider`, `model`, `thinking`, `message`; the browser form may send `point` as
   `<entry>:<position>` instead of the separate entry/position fields. The ordinary single-use confirmation ticket,
   audit-before-write, CSRF and write-role guards apply. Confirmation and pickup revalidate current policy and source.
+  AMENDED 2026-12-24 (#1360): the list read also asks for the first offered point's saved files, so it answers
+  `fork-source-base-missing` where they are gone, as the preview does; and a run that ended before its container started
+  is refused as `fork-never-started`, by the preview and on the run's page.
 - **Run record**: Optional `fork` contains only `id`, `fromJob`, `fromEntry`, `position` and effective `model` (or
   null), rebuilt through the closed lineage validator. `fromEntry` in a run record is restricted to pi's generated
   eight-character lowercase-hex ids; an arbitrary custom entry id causes the optional lineage record to be omitted.
@@ -23909,3 +23912,4 @@ is said before a run draws it.
 | 2026-12-23 (#1360, a port from the console, after its review) | **`INT-SANDBOX-CONTRACT` CORRECTED**, "Adds exactly": `publish-port-in-use` comes after a `--pin`, which stays, and before a network or a container. The code is UNCHANGED, checked. |
 | 2026-12-24 (#1360, a run's raw log) | **`INT-CONSOLE-RUN-LOG` NEW**: the route's one parameter, what of the file is answered, what is taken out of it and in which order, the headers and the refusals. `INT-RUN-HISTORY-FILE-CONTRACT` is UNCHANGED, checked: the file and who writes it are as they were. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`INT-MCP-SIGN-IN-STORE` NEW**: where a host keeps its sign-ins, a file's keys, who writes and who reads. **`INT-OVERLAY-MCP-CONFIG` AMENDED**: `signIn` and the header it becomes. **`INT-CREDENTIAL-DROP` AMENDED**: `mcp`, only for a job that holds such a token. **`INT-HOST-REQUESTS` AMENDED**: `mcp-login` and `mcp-logout`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `mcpSignIns`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the capability `mcpSignIn`. **`INT-DEFER-REASON-KEY` AMENDED**: `mcp-sign-in-host`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: nine reasons, the seven `mcp-sign-in-*`, `job-image-mcp-sign-in-unsupported` and `local-folder-holds-mcp-sign-ins`. No version of the triggers file, the job data or a run record moves. |
+| 2026-12-24 (#1360, what a person can do to a run) | **`INT-MANAGED-FORK-CONTRACT` AMENDED**, its Console bullet: `fork-never-started`, and the list of points refuses a source whose saved files are gone. **UNCHANGED, checked**: the queue input, the source artifacts and the run record; `INT-STEER-INBOX-CONTRACT`. No version of the job data or a run record moves. |

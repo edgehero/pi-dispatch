@@ -474,6 +474,14 @@ terminal there. No viewer and no agent token can, and the deployment's own secre
 a secret that only the job held may still stand in it ([the raw log](console.md#the-raw-log)). There is no switch for the page
 apart from the capture: a machine that captures none shows none.
 
+### What you can do to a run, on its page
+
+A run's page has **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** as cards of their own (#1360,
+[steering a running job](console.md#steering-a-running-job), [re-running a run](console.md#re-running-a-run)). Every action, its
+preview and its Confirm are as they were. Two things differ. A run is offered Run again or Fork only where the preview would take
+it now, so a button that used to lead to a refusal is replaced by its reason. And **a run that ended before its container started
+can no longer be forked**: it left nothing to go on from. It needs the console alone, and nothing new is stored.
+
 ### MCP servers that need a sign-in
 
 **MCP servers that take only an OAuth sign-in** ([mcp.md](mcp.md#sign-in-to-a-server), #1264) work from this release: a person

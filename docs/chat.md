@@ -260,8 +260,8 @@ somewhere it does not say.
 
 The run page has a **Chat** panel, between Progress and Inbox, that offers the same three modes for an operator:
 
-- a running run: a link to its live transcript and the **Steer** and **Follow-up** forms (they move here from the
-  Inbox panel while the run takes messages, so the page never holds them twice);
+- a running run: a link to its live transcript and the message form, **Steer** or **Follow up** (it moves here from the
+  Inbox card while the run takes messages, so the page never holds it twice);
 - a parked run: the answer form, the same answer its task takes, but only where the console would accept the
   answer (otherwise the reason it would refuse, in its place); a park already being answered links the run that
   answers it;

@@ -20186,8 +20186,19 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an ask's preview opens above the page, where a frame most of a screen tall would hide it below; Updated only where the
     manifest holds a time for the file. REJECTED: an index of kept files in Valkey, which would outlive the files and hold their
     names where every client reads them; telling a viewer how many files the list leaves out; an Outcomes tab before #1308.
+  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
+    and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
+    `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
+    of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
+    is old the moment it is drawn. `readForkPoints` also asks for the first point's files, kept 30 seconds, since a list of points
+    does not tell that the files under them are gone. One later point whose own files are damaged is still only refused by its
+    preview: asking for all 64 would cost git processes per page. Departures from the card: no message text, sender's name or
+    delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
+    what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
+    REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
   - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
-    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused.
+    `panels/run-parts.mjs` what both pages of a run share, `panels/run.mjs` the page of a run at work, one that waits and one refused,
+    `panels/run-actions.mjs` what a person can do to one.
     ONE PANEL SET SERVES BOTH, as since #747: the panels of the page that is not drawn are there and empty, so a live update that
     brings the record swaps the page with no reload. ONE RULE SAYS ENDED (`runEnded`), asked by every panel, the head and the
     transcript's fold: the record alone does not do, since an infra retry keeps the id and a recovery goes on under its own. A
@@ -22026,7 +22037,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   launch/render-images.mjs (rendered `docs/images/insights-view.png` from the console page until #846, and since #752, with
   `--console`, any golden at 1440 and 375 in both themes through `launch/console-render.mjs`). Since #647:
   admin/src/console/run-api.mjs (`getRun`, `runDocument`, `chatFactsOf`, `safeRunOf`, `parseRunQuery`), panels.mjs
-  (`runChat`, `steerForms` and `chatDrawsSteer`, since #737 in panels/run.mjs, and `parkedAnswerForm`, in
+  (`runChat`, `messageForm` (`steerForms` until #1360) and `chatDrawsSteer`, since #1360 in panels/run-actions.mjs, and `parkedAnswerForm`, in
   panels/common.mjs), pages.mjs (the `chat` read), server.mjs (the
   `/api/run` route, `format`), transcript.mjs (`transcriptEntryJson`), live.mjs (per-format entries, the parked
   `jobId`), admin/src/read-model.mjs (`forgeTargetOf`, `readJobStatus`, the fleet reader's `jobStatus`).
@@ -28329,3 +28340,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1360, Sandboxes, after its review) | **`DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL` AMENDED**, its #1360 bullet: when the look for a taken port comes and why not before the pin (CORRECTED), and that a server on the shell's own loopback is not reached. **`DES-OPERATOR-CONSOLE` AMENDED**, "Sandboxes from its card": a failed read of the terminal targets or the browser terminals is a mark, never a sentence matched. |
 | 2026-12-24 (#1360, an ended run's page and its raw log) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "An ended run's page from its card": where each page's code is, one panel set and one rule for when a run has ended, the departures from the card, and the raw log: why it is read on a press, on its own machine, with the deployment's secrets read then, and what was rejected. `DES-ADMIN-VIA-PI-EXTENSION` and the insights page's rejection name the one new reader of a `.log`; that no tool and no model reads one is UNCHANGED, checked. Four citations follow functions that moved out of `panels/run.mjs`. |
 | 2026-12-23 (#1264, a sign-in to an MCP server) | **`DES-MCP-HOST-SIGN-IN` NEW**: the worker as the broker, a grant bound to its entry, which addresses a sign-in may use, a lost renewal kept and tried again, the token asked for twice before a start, and what was rejected. **`DES-MCP-EGRESS-PREFLIGHT` AMENDED**: what the check says of a server with `signIn`. **`DES-MCP-OPERATOR-ONLY` AMENDED**, one phrase of what was rejected: pi's own OAuth keys. **UNCHANGED, checked**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH` (its store's file rules are shared, its decisions are its own), `DES-MCP-TRANSPORTS-OWNED` (no `authProvider` still: a 401 is refused, never signed in to). |
+| 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |
