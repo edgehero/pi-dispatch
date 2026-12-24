@@ -27,7 +27,7 @@
  *     because a malformed line can be the second half of a value.
  */
 
-import { isPrivateEndpointEnvName } from "./reserved-env.mjs";
+import { isWorkerPrefixedEnvName } from "./reserved-env.mjs";
 import { spawn } from "node:child_process";
 import { auxiliaryCredentialNames, providerKeyCandidates } from "./env-allowlist.mjs";
 import { findDuplicateKey } from "./json-duplicates.mjs";
@@ -222,7 +222,7 @@ export function makeBundleResolver({ envBundles = {}, roots = [], forwardEnv = [
 		// records the class), and an auxiliary provider reads the secrets over the host's key, after the gate that
 		// judges a declared one.
 		const reserved = new Set([...RESERVED_ENV_NAMES, ...providerKeyCandidates(job?.provider), ...auxiliaryCredentialNames(job), ...forwardEnv]);
-		const clash = Object.keys(parsed.vars).find((name) => reserved.has(name) || isPrivateEndpointEnvName(name) || bundleLoaderName(name));
+		const clash = Object.keys(parsed.vars).find((name) => reserved.has(name) || isWorkerPrefixedEnvName(name) || bundleLoaderName(name));
 		if (clash !== undefined) return { reserved: clash };
 		for (const name of binding.files ?? []) {
 			if (!Object.hasOwn(parsed.vars, name)) return { unresolved: true, failure: "file-missing", name };

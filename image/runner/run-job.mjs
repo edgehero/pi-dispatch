@@ -83,7 +83,7 @@ import { recordRunThinkingLevel, requestedThinkingLevel, thinkingExitField, tran
 import { assertThinkingLevel, openForkSessionManager, recordForkSettings } from "./src/fork.mjs";
 import { attachTokenBudget } from "./src/token-budget.mjs";
 import { assertExcludeToolsKnown, excludableToolNames } from "./src/tools.mjs";
-import { createJobMcp, mcpExcludableNames, mcpShadow, readJobMcp } from "./src/mcp.mjs";
+import { createJobMcp, mcpExcludableNames, mcpShadow, readJobMcp, takeMcpTokens } from "./src/mcp.mjs";
 import { applyApprovalDecision, approvalDecisionFromEvent, approvalShadow, approvalTerminal, createRequestApproval, writeApprovalFile } from "./src/request-approval.mjs";
 import { awaitInputShadow, createAwaitInput, parkedTerminal, writeQuestionFile } from "./src/await-input.mjs";
 import { createRoleSubagents, readRoleInputs, roleSubagentShadow } from "./src/model-roles.mjs";
@@ -383,6 +383,7 @@ async function main() {
 	// (src/mcp.mjs `readJobMcp`). Null for a job whose trigger names none, which then builds exactly what it always has.
 	// Read first, since the job's MCP adds the names an exclusion may carry (codemode, a server's tools).
 	const mcpDocument = readJobMcp();
+	const mcpTokens = takeMcpTokens(mcpDocument);
 	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput) assertWatchCompatible(cfg, { roles: roleInputs, mcp: mcpDocument });
 	if (cfg.excludeTools.length > 0) assertExcludeToolsKnown(cfg.excludeTools, [...excludableToolNames(), ...mcpExcludableNames(mcpDocument)]);
 
@@ -429,6 +430,7 @@ async function main() {
 	const credentialRefresher = credentialRefreshWanted
 		? createCredentialRefresher({
 				subscriptions: subscriptionCredentials,
+				mcpTokens,
 				log,
 				// Issue #1136: a writer resident's token is withdrawn by a drop whose forge is null (INT-CREDENTIAL-DROP).
 				withdraw: resident !== null,
@@ -688,7 +690,7 @@ async function main() {
 	// recursion guard drops an extension during reload() (see dropAdminExtensions), and a drop that
 	// landed on a second, id-less writer would be an operator's only clue to a missing tool while being
 	// unattributable to a run.
-	const jobMcp = mcpDocument ? createJobMcp(mcpDocument, { pi: { createMcpExtension, createCodemodeExtension, createToolSearchExtension }, log }) : null;
+	const jobMcp = mcpDocument ? createJobMcp(mcpDocument, { tokens: mcpTokens, pi: { createMcpExtension, createCodemodeExtension, createToolSearchExtension }, log }) : null;
 	if (jobMcp) stopMcp = () => jobMcp.lifecycle.stop();
 	// The tool a job armed with run.awaitInput may end on (issue #625). Null otherwise, so an unarmed job's loader
 	// options are byte-identical to before the feature. Issue #917: in the mode the worker armed (`resume` or `fresh`).

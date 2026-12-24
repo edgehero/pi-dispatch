@@ -15,6 +15,7 @@
  * of a rule that moves with the deployment's settings.
  */
 import * as nodeFs from "node:fs";
+import { mcpNeedsSignIn, mcpTokenWords } from "./mcp-sign-ins.mjs";
 import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
 import { EXCLUDABLE_TOOL_NAMES, MCP_EXCLUDABLE_TOOL_NAMES, asWritten, mcpServerToolPattern, triggersFileVersionProblem, validateExcludeExtensionTools } from "@edgehero/pi-dispatch/triggers";
 import { flowBasisOf, hostsAgree } from "@edgehero/pi-dispatch/host-loads";
@@ -561,7 +562,7 @@ function serverWords(rows, named) {
   return [transport, where, exposure, keys.length > 0 ? `uses ${listed(keys)} by name` : null].filter(Boolean).join(" · ");
 }
 
-function mcpRow({ trigger, rows, overlayServers, hostsUnread = false }) {
+function mcpRow({ trigger, rows, overlayServers, hostsUnread = false, signIns = null }) {
   const forge = trigger.runKind !== "local" && FORGE_MCP_KINDS.includes(trigger.forge);
   const named = trigger.mcp ?? [];
   const published = rows.flatMap((row) => (row.state === "current" ? (row.mcp ?? []) : []).map((server) => server.name));
@@ -575,7 +576,8 @@ function mcpRow({ trigger, rows, overlayServers, hostsUnread = false }) {
     const lacking = rows.filter((row) => listsWhole(row, "mcp") && !(row.mcp ?? []).some((server) => server.name === name)).map((row) => row.name);
     const unknown = rows.filter((row) => !on.includes(row.name) && !off.includes(row.name) && !lacking.includes(row.name)).map((row) => row.name);
     const tag = [on.length > 0 ? listed(on) : null, off.length > 0 ? `off on ${listed(off)}` : null, lacking.length > 0 ? `not on ${listed(lacking)}` : null, unknown.length > 0 ? `unknown on ${listed(unknown)}` : null].filter(Boolean).join("; ");
-    return { name, on: named.includes(name), sub: defined.length > 0 ? serverWords(defined, named.includes(name)) : hostsUnread ? TRIGGER_GETS_WORDS.serverUnread : "no host says how it is defined", tag, lacks: off.length + lacking.length > 0 };
+    const signIn = (signIns?.servers ?? []).find((s) => s.server === name);
+    return { name, on: named.includes(name), needsSignIn: named.includes(name) && mcpNeedsSignIn(signIn), sub: [defined.length > 0 ? serverWords(defined, named.includes(name)) : hostsUnread ? TRIGGER_GETS_WORDS.serverUnread : "no host says how it is defined", mcpTokenWords(signIn, named.includes(name))].filter(Boolean).join(" · "), tag, lacks: off.length + lacking.length > 0 };
   });
   return { items, none: items.length === 0, noneWord: rows.some((row) => row.state === "current") ? TRIGGER_GETS_WORDS.noServers : hostsUnread ? TRIGGER_GETS_WORDS.serversUnread : TRIGGER_GETS_WORDS.noServersKnown };
 }
@@ -643,7 +645,7 @@ function imageRow({ trigger, rows, hostsUnread = false }) {
  * known, and then what the hosts last published says who they are; `liveHostsUnread` says that is because the live hosts could not be read (issue #962), which is not "none is listed". `records`: this trigger's runs, newest first; `historyUnread` says the
  * read failed, which is not a trigger with no runs. `fileRefused`: the worker's own parser refuses the file these rows are read from. `fileVersion`: the version that file says it is.
  */
-export function triggerGetsOf({ trigger, records = [], historyUnread = false, hostLoads = null, liveHosts = null, liveHostsUnread = false, defaults = {}, editor = null, modelChoices = [], overlayServers = [], fileRefused = false, fileVersion = 1 }) {
+export function triggerGetsOf({ trigger, records = [], historyUnread = false, hostLoads = null, liveHosts = null, liveHostsUnread = false, defaults = {}, editor = null, modelChoices = [], overlayServers = [], mcpSignIns = null, fileRefused = false, fileVersion = 1 }) {
   // A watch rule's job loads nothing a host publishes (`watch-runtime.mjs`'s `packages: false`, `run-container.mjs`'s closed overlay, the runner's `watchReadOnly` loader): no pill and no doctor's answer can say what it gets.
   const watch = trigger.type === "watch";
   const liveList = liveHosts !== null;
@@ -676,7 +678,7 @@ export function triggerGetsOf({ trigger, records = [], historyUnread = false, ho
     model: modelRow({ trigger, defaults, modelChoices }),
     flow: { ...flowRow({ trigger, rows, editor }), ...(watch ? { doctor: null, lacking: null } : {}) },
     extensions: extensionsRow({ trigger, rows, last: quoted, records, historyUnread, hostLoads, hostsUnread }),
-    mcp: mcpRow({ trigger, rows, overlayServers, hostsUnread }),
+    mcp: mcpRow({ trigger, rows, overlayServers, hostsUnread, signIns: mcpSignIns }),
     tools: toolsRow({ trigger, last: quoted }),
     image: imageRow({ trigger, rows, hostsUnread }),
     secrets: { profile: trigger.secretsProfile ?? null, count: trigger.secrets ?? 0, optedOut: trigger.secretBundle === false },

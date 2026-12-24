@@ -190,6 +190,7 @@
     "./triggers": "./src/triggers.mjs",
     "./automation-name": "./src/automation-name.mjs",
     "./mcp-config": "./src/mcp-config.mjs",
+    "./mcp-sign-in-view": "./src/mcp-sign-in-view.mjs",
     "./mcp-preflight": "./src/mcp-preflight.mjs",
     "./triggers-file": "./src/triggers-file.mjs",
     "./triggers-cli": "./src/triggers-cli.mjs",
@@ -313,6 +314,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-mcp": "1.11.0",
     "@earendil-works/pi-tui": "1.11.0",
     "@octokit/auth-app": "8.2.0",
     "@octokit/rest": "22.0.1",

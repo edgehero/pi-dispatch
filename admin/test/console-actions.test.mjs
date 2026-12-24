@@ -385,6 +385,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
+    // Issue #1264: a host's sign-in to an MCP server and its end.
+    "host-mcp-login": "host-mcp-login", "host-mcp-logout": "host-mcp-logout",
     "github-app-create": "github-app-create", "github-app-callback": "github-app-callback", "github-app-write": "github-app-write", "github-app-installation": "github-app-installation", "github-app-share": "github-app-share", "github-app-end": "github-app-end",
     "cancel-active": "cancel-active",
     "run-enqueue": "run-enqueue",
@@ -502,6 +504,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-env-set": ["host", "key", "value", "restart"], "host-env-unset": ["host", "key", "restart"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
+    "host-mcp-login": ["host", "server"], "host-mcp-logout": ["host", "server"],
     "github-app-create": ["shape", "webhookUrl", "org", "name"], "github-app-callback": ["id", "address"], "github-app-write": ["id"], "github-app-installation": ["id", "installation"], "github-app-share": ["id", "host"], "github-app-end": ["id"],
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "again"],
@@ -559,7 +562,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1359 (row 6): a watch and a learning automation as forms, a person's.
   // Issue #1568: an answer that stands on a task, taken off it so pi may ask again.
   // And what a task is done by, a person's to set.
-  assert.equal(ACTIONS.length, 192 + SETUP_ACTION_NAMES.length);
+  // Issue #1264: a host's sign-in to an MCP server and its end.
+  assert.equal(ACTIONS.length, 194 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -571,7 +575,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "device-remove", "fleet-pause", "folder-task-drop", "host-auth-logout", "host-leftover-remove", "host-mcp-logout", "host-restore", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "project-bundle-unset", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -749,6 +753,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-auth-logout", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("Signing out cannot be taken back; sign the connection in again."), null, "Sign it out", "Signed claude-work out on mini2"],
     ["host-auth-usage", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A usage read changes nothing to take back; a later read replaces it."), null, "Read usage", "Read claude-work's usage on mini2; this page shows the windows mini2 publishes within 15 seconds"],
     ["host-auth-trial", { target: "mini2/claude-work", payload: { host: "mini2", connection: "claude-work" } }, twice("A trial is used by the next pickup that needs it; one not used yet ends with the next usage read or refusal."), null, "Authorize the trial", "Authorized one quota trial for claude-work on mini2"],
+    // Issue #1264: a host's sign-in to an MCP server.
+    ["host-mcp-login", { target: "mini2/notion", payload: { host: "mini2", server: "notion" } }, twice("Sign out of the server on that host."), null, "Start the sign-in", "Started the sign-in to notion on mini2; go on in its box on this page"],
+    ["host-mcp-logout", { target: "mini2/notion", payload: { host: "mini2", server: "notion" } }, twice("Signing out cannot be taken back; signing in again is a new sign-in."), null, "Sign out", "Signed out of notion on mini2"],
     // Issue #1293 (PR 4): a host's settings: Undo is the inverse write with the value the plan saw, under the same restart.
     ["host-env-set", { target: "mini1", payload: { host: "mini1", key: "PI_CONCURRENCY", restart: "drained", before: { set: true, value: "3" } } }, twice("Set PI_CONCURRENCY back to 3 on mini1"), { action: "host-env-set", body: { host: "mini1", key: "PI_CONCURRENCY", value: "3", restart: "drained" } }, "Set it", "Set PI_CONCURRENCY on mini1; it applies at the next restart"],
     ["host-env-set", { target: "mini1", danger: true, payload: { host: "mini1", key: "PI_EGRESS", restart: "later", before: { set: false, value: null } } }, twice("Unset PI_EGRESS again on mini1"), { action: "host-env-unset", body: { host: "mini1", key: "PI_EGRESS", restart: "later" } }, "Confirm the wider setting", "Set PI_EGRESS on mini1; it applies at the next restart"],
@@ -11506,6 +11513,9 @@ const AUTH_SESSION = "5e".repeat(16);
 const AUTH_PLANS = Object.freeze({
   "auth-login": (input) => (input.step === "start" ? { step: "start", connection: input.connection, provider: "anthropic", state: "reauth-required", boundSec: 300, busy: false } : input.step === "answer" ? { step: "answer", connection: input.connection, session: input.session, ask: input.ask, kind: "text" } : { step: "cancel", connection: input.connection, session: input.session, running: true }),
   "auth-logout": (input) => ({ connection: input.connection, provider: "anthropic", state: "connected" }),
+  // Issue #1264: a host's sign-in to an MCP server, whose plan names the one site its links may go to.
+  "mcp-login": (input) => ({ step: "start", connection: input.connection, where: "mcp.notion.com", state: "disconnected", site: "https://mcp.notion.com", tokenSite: "https://mcp.notion.com", client: "automatic", revocable: true, scopes: null, boundSec: 300, busy: false }),
+  "mcp-logout": (input) => ({ connection: input.connection, where: "mcp.notion.com", state: "connected", revocable: true }),
   "auth-usage": (input) => ({ connection: input.connection, provider: "anthropic", state: "connected" }),
   "auth-trial": (input) => ({ connection: input.connection, provider: "anthropic", blocked: true, trialAvailable: false }),
 });
@@ -11519,12 +11529,14 @@ function authFake({ answer = {}, keyId = AUTH_KEY_ID } = {}) {
   const records = new Map();
   const fake = hostRequestsFake({
     answer: {
-      plan: (req) => (AUTH_PLANS[req.op] ? { version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: AUTH_PLANS[req.op](req.input), transport: "queue", ...(req.op === "auth-login" ? { sealKeyId: keyId } : {}) } : { state: "refused", reason: "unsupported" }),
+      plan: (req) => (AUTH_PLANS[req.op] ? { version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: HOST_DIGEST, plan: AUTH_PLANS[req.op](req.input), transport: "queue", ...(req.op.endsWith("-login") ? { sealKeyId: keyId } : {}) } : { state: "refused", reason: "unsupported" }),
       apply: (req) => {
         if (req.secret) secrets.push({ text: req.secret.value.toString("utf8"), keyId: req.secret.keyId, input: req.input });
         if (req.expected !== HOST_DIGEST) return { state: "refused", reason: "plan-stale" };
         const base = { version: 1, id: "b".repeat(32), op: req.op, phase: "apply", state: "applied", reason: "ready", transport: "queue" };
         if (req.op === "auth-login") return req.input.step === "start" ? { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["auth-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId } : { ...base, effects: [req.input.step === "answer" ? "send-login-answer" : "stop-login"], sealKeyId: keyId };
+        if (req.op === "mcp-login") return { ...base, effects: ["start-login"], plan: { ...AUTH_PLANS["mcp-login"](req.input), session: AUTH_SESSION }, sealKeyId: keyId };
+        if (req.op === "mcp-logout") return { ...base, effects: ["sign-out"], plan: { ...AUTH_PLANS["mcp-logout"](req.input), state: "disconnected", revoked: false } };
         if (req.op === "auth-usage") return { ...base, effects: ["read-usage"], plan: { ...AUTH_PLANS["auth-usage"](req.input), observedAt: T0, quota: "available", windows: [{ window: "five-hour", scope: "account", usedPercent: 42, resetAt: Date.UTC(2026, 11, 10, 18, 0), state: "available" }, { window: "seven-day", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }] } };
         return { ...base, effects: [req.op === "auth-logout" ? "sign-out" : "grant-trial"] };
       },
@@ -11731,6 +11743,28 @@ test("the console keeps a sign-in's owner for the host's bound and its record's 
   assert.notEqual((await a.read({ person: "alice", host: "mini2", session: id(100 + HOST_LOGINS_MAX + 2) })).status, 404);
   a.started({ person: "alice", host: "a:b", connection: "c", session: id(9), keyId: null });
   assert.equal(a.size(), HOST_LOGINS_MAX, "a host that is no worker name is never kept");
+});
+
+test("a sign-in to an MCP server and its end over their routes: a person's, audited by the host and the server, and the banner says what is left to do at the vendor (#1264)", async () => {
+  const { c, hostRequests } = await authStart();
+  const login = await c.both("host-mcp-login", { host: "mini2", server: "notion" });
+  assert.deepEqual([login.preview.agent.mode, login.preview.danger, login.preview.confirmLabel], ["person", false, "Start the sign-in"]);
+  assert.equal(login.confirm.status, 200, login.confirm.text);
+  assert.deepEqual([login.confirm.json().loginSession, login.confirm.json().loginOp, login.confirm.json().connection], [AUTH_SESSION, "mcp-login", "notion"]);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-mcp-login", "mini2/notion", "ok"]);
+  // Its record is read only with the site the preview named.
+  const url = `/api/host/login?host=mini2&connection=notion&op=mcp-login`;
+  hostRequests.records.set(`mini2/${AUTH_SESSION}`, { host: "mini2", session: AUTH_SESSION, connection: "notion", site: "https://evil.example", state: "running", frames: [{ t: "link", url: "https://evil.example/x" }], ask: null, outcome: null });
+  const other = await getWith(c, url);
+  assert.equal(other.status, 409);
+  assert.doesNotMatch(other.text, /evil/);
+  assert.equal((await getWith(c, `${url}x`)).status, 400, "an operation that is no sign-in");
+  const logout = await c.both("host-mcp-logout", { host: "mini2", server: "notion" });
+  assert.equal(logout.preview.danger, true, "its jobs stop until someone signs in again");
+  assert.equal(logout.confirm.json().change.summary, "Signed out of notion on mini2");
+  assert.equal(logout.confirm.json().change.todo, "Your turn: remove pi-dispatch in your account at the vendor, which did not confirm that it took the access back.");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["host-mcp-logout", "mini2/notion", "ok"]);
+  assert.equal((await c.act("host-mcp-login", { host: "mini2", server: "../x" })).status, 400);
 });
 
 test("a sign-in's answer leaves the request's body before anything else reads it (#1293 PR 6b)", async () => {

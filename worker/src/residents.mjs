@@ -760,15 +760,15 @@ export function directoriesOverlap(a, b, { fs = nodeFs } = {}) {
  * `envelope`, `artifacts`, `settings`, `trigger-folder`, `skills`, `itself` or `resident`, the last naming the other
  * `resident`), or `{ reason: "folder-unreadable", field }` when a path could not be read. `dirs` holds the deployment's
  * directories by those kinds (each a path, or null when it has none): the stores a local job's folder is refused too
- * (the subscription store, the kept sandboxes, the envelope's folder, the same list `localPlacement` hands the job
+ * (the subscription store, the sign-ins to MCP servers beside it, the kept sandboxes, the envelope's folder, the same list `localPlacement` hands the job
  * path), the artifacts store and the settings file's folder; `triggerFolders` every local trigger's folder and
  * `skillsDirs` every trigger's `run.skillsDir`, which other populations' jobs load. A partner's shared directories are
  * its exchange's by design, so the pair's `out` and `in` are not an overlap with each other.
  */
-export function residentFolderRefusal(name, residents, { deployment = null, triggers = null, logs = null, jobs = null, sessions = null, residents: residentsDir = null, overlay = null, authStore = null, sandboxes = null, envelope = null, artifacts = null, settings = null, triggerFolders = [], skillsDirs = [] } = {}, { fs = nodeFs } = {}) {
+export function residentFolderRefusal(name, residents, { deployment = null, triggers = null, logs = null, jobs = null, sessions = null, residents: residentsDir = null, overlay = null, authStore = null, mcpAuthStore = null, sandboxes = null, envelope = null, artifacts = null, settings = null, triggerFolders = [], skillsDirs = [] } = {}, { fs = nodeFs } = {}) {
 	const entry = residents[name];
 	const own = ownDirectories(entry);
-	const fixed = [["deployment", deployment], ["triggers", triggers], ["logs", logs], ["jobs", jobs], ["sessions", sessions], ["residents", residentsDir], ["overlay", overlay], ["auth-store", authStore], ["sandboxes", sandboxes], ["envelope", envelope], ["artifacts", artifacts], ["settings", settings], ...triggerFolders.map((folder) => ["trigger-folder", folder]), ...skillsDirs.map((dir) => ["skills", dir])].filter(([, path]) => typeof path === "string" && path !== "");
+	const fixed = [["deployment", deployment], ["triggers", triggers], ["logs", logs], ["jobs", jobs], ["sessions", sessions], ["residents", residentsDir], ["overlay", overlay], ["auth-store", authStore], ["auth-store", mcpAuthStore], ["sandboxes", sandboxes], ["envelope", envelope], ["artifacts", artifacts], ["settings", settings], ...triggerFolders.map((folder) => ["trigger-folder", folder]), ...skillsDirs.map((dir) => ["skills", dir])].filter(([, path]) => typeof path === "string" && path !== "");
 	for (const mine of own) {
 		try {
 			for (const [kind, path] of fixed) if (directoriesOverlap(mine.path, path, { fs })) return { reason: "folder-overlap", field: mine.field, with: kind };

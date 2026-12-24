@@ -16,7 +16,7 @@ import { plural } from "./confirm-view.mjs";
 /** What each writer is, as a person reads it. */
 export const BACKUP_WRITER_WORDS = Object.freeze({ worker: "the worker", receiver: "the receiver", "receiver-container": "the receiver container", console: "the console", "sandbox-gateway": "the sandbox gateway" });
 /** What each secret store holds, as a person reads it. */
-export const BACKUP_SECRET_WORDS = Object.freeze({ env: "the .env", "subscription-auth": "the subscription sign-ins", "host-seal-key": "the host's seal key", "console-tokens": "the console's sign-in tokens", "forge-keys": "the forge keys", "valkey-env": "Valkey's password" });
+export const BACKUP_SECRET_WORDS = Object.freeze({ env: "the .env", "subscription-auth": "the subscription sign-ins", "mcp-auth": "the sign-ins to MCP servers", "host-seal-key": "the host's seal key", "console-tokens": "the console's sign-in tokens", "forge-keys": "the forge keys", "valkey-env": "Valkey's password" });
 /** How a run ended, by its state and reason: what happened and what to do, never a command's message. */
 export const BACKUP_ENDING_WORDS = Object.freeze({
   usage: "the command was not asked as it takes it",

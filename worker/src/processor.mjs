@@ -25,6 +25,7 @@ import { mergeBundleSecrets } from "./secret-bundles.mjs";
 import { declaredProviderKey, providerKeyCandidates, withheldPoolKeys } from "./env-allowlist.mjs";
 import { isReservedEnvName } from "./triggers.mjs";
 import { imageFactsOf, loadedWithBase, loadedWithImage } from "./loaded-record.mjs";
+import { mcpGrantEnds } from "./mcp-grants.mjs";
 import { mcpRefusalComment } from "./mcp-preflight.mjs";
 import { EXIT_COMPLETED, EXIT_INFRA, EXIT_POLICY } from "./exit-code.mjs";
 import { CONTAINER_EXIT_UNKNOWN, CONTAINER_INFRA_EXIT, RECORD_REASON_RE } from "./record-reason.mjs";
@@ -33,7 +34,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
@@ -940,6 +941,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// mcp-preflight.mjs). The default passes a job that names no server and refuses one that does, so a wiring that
 		// forgot the check can never run a job without the servers its trigger names.
 		checkMcp = (job) => (job?.mcp !== undefined ? { refused: "mcp-config-invalid", name: null, why: "this worker reads no MCP servers" } : { ok: true, document: null }),
+		// Issue #1264: whether the job names a server its host is signed in to (mcp-preflight.mjs `jobTakesMcpToken`), whether a sign-in's host is this one, the tokens of those
+		// servers (mcp-grants.mjs `mcpGrantsFor`, bound to this host's store), and one as the host holds it while the job runs. The
+		// default holds no sign-in, so a job that needs one is retried and never started without it.
+		takesMcpToken = () => false,
+		keepsMcpSignIn = () => false,
+		mcpGrants = async () => ({ unavailable: "mcp-auth-store-unavailable", name: null, unconfirmed: false }),
+		currentMcpGrant = async () => null,
+		watchMcpGrant = null,
 		// #227. Which backends this deployment BLESSED (PI_BACKENDS). Defaults to the one name every
 		// deployment already runs rather than to admit-everything: a wiring that says nothing blesses
 		// `local` only, so a job naming anything else is refused instead of running somewhere the operator
@@ -1527,7 +1536,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// (a Google AI Ultra plan's bearer) needs an image capability of its own (image-preflight.mjs `subscriptionHeaderTokens`).
 		const managedProviders = needsSubscriptionAuth ? await subscriptionProviders(job) : [];
 		if (!Array.isArray(managedProviders) || managedProviders.some((provider) => typeof provider !== "string")) throw new Error("the subscription image requirement is unavailable");
-		const checkedImage = await imagePreflight(job, { subscriptionAuthRequired: needsSubscriptionAuth, subscriptionProviders: managedProviders });
+		const checkedImage = await imagePreflight(job, { subscriptionAuthRequired: needsSubscriptionAuth, subscriptionProviders: managedProviders, ...(takesMcpToken(job) === true ? { mcpSignIn: true } : {}) });
 		// Enforce the same host-only requirement at the DI seam too: a preflight returning capabilities
 		// cannot accidentally admit an older image before access preparation, mint or reservations.
 		const img = checkedImage.ok && needsSubscriptionAuth && !["subscriptionAuth", ...subscriptionHeaderTokens(managedProviders)].every((token) => (checkedImage.capabilities ?? []).includes(token))
@@ -2275,6 +2284,35 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await comment(job, mcpRefusalComment(mcpChecked.refused, mcpChecked.name));
 			log("refused_mcp", { kind: job.kind ?? null, reason: mcpChecked.refused, server: mcpChecked.name ?? null, why: mcpChecked.why });
 			return { outcome: "policy", reason: mcpChecked.refused, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+		}
+		// Issue #1264 (REQ-MCP-HOST-SIGN-IN): the access token of each server this job names that its host signs in to, asked here
+		// because it costs nothing and a job without one would start, spend, and fail at its first call. A sign-in only a person can
+		// mend is refused; one another host keeps waits for that host; a vendor that does not answer is retried, and said once no try is left.
+		const mcpSignIn = mcpChecked.signIn ?? [];
+		let mcpHeld = [];
+		if (mcpSignIn.length > 0) {
+			const refuse = async (reason, name, why) => {
+				await comment(job, mcpRefusalComment(reason, name));
+				log("refused_mcp", { kind: job.kind ?? null, reason, server: name, why });
+				return { outcome: "policy", reason, exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false }; // return => not retried
+			};
+			if (!["local", "podman"].includes(venueName)) return refuse("mcp-sign-in-venue", mcpSignIn[0], `the ${venueName} venue has no folder through which a running job's token is renewed`);
+			if (keepsMcpSignIn(mcpChecked.signInHost) !== true) {
+				if (bundleProfileDeferrable !== true) return refuse("mcp-sign-in-other-host", mcpSignIn[0], `its sign-in is kept on ${mcpChecked.signInHost}, and only this host takes this job`);
+				log("mcp_sign_in_deferred", { kind: job.kind ?? null, server: mcpSignIn[0], host: mcpChecked.signInHost });
+				throw new McpSignInHold("another host keeps the sign-in to a server this job names", { reason: "mcp-sign-in-other-host", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			// mcp.json gained the sign-in between the image's gate and the check above: asked again from the start.
+			if (!(img.capabilities ?? []).includes(MCP_SIGN_IN_CAPABILITY)) throw new InfraRetry("the overlay's mcp.json changed during this pickup's checks", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			// Held to the entries the job's document was made from: mcp.json can be edited between that read and this one, and a token must
+			// never be handed over beside an address it was not granted for. Such a job is read again from the start.
+			const read = await mcpGrants(mcpSignIn, { grants: mcpChecked.signInFor });
+			if (read.refused) return refuse(read.refused, read.name, read.why);
+			if (read.ok !== true) {
+				if (read.unconfirmed === true && deps.lastTry === true) return refuse("mcp-sign-in-unconfirmed", read.name, `the vendor did not confirm a renewal (${read.unavailable}) at this job's last try`);
+				throw new InfraRetry(`an MCP server's access token could not be read (${read.unavailable})`, { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false });
+			}
+			mcpHeld = read.grants;
 		}
 
 		// PROJECT SECRET BUNDLES, the free half (issue #704, REQ-TRIGGER-SECRETS, DES-PROJECT-SECRET-BUNDLES). WHICH jobs
@@ -3357,6 +3395,14 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// keeps the 30-minute wall clock, with the watch still stopping it sooner when it is idle. Why the wall clock stays
 		// is said to the record (`noteActivity`), `limits.why`.
 		const activityLimits = deps.activityLimits ?? null;
+		// Issue #1264: each token as the host holds it now. A clone and the money gates lie between the pickup's answer and here, long
+		// enough for a renewal or a sign-out; one that is gone costs this attempt nothing, and the next one, where
+		// there is one, says why.
+		if (mcpHeld.length > 0) {
+			const read = await mcpGrants(mcpSignIn, { grants: mcpHeld });
+			if (read.ok !== true) throw new InfraRetry("an MCP sign-in changed before the container started", { reason: "container-never-started", budgetReserved: true, provider: job.provider ?? null, model: job.model ?? null });
+			mcpHeld = read.grants;
+		}
 		// Issue #1055: the job's ceiling, for the runner's warning at 70% of it (index.mjs `timeLimit`: the whole limit and
 		// a reader of what is left). Handed to every image: an older runner ignores the two variables and warns nothing, so
 		// no capability gates them. A malformed one is none, never a refusal: the timer still stops the job.
@@ -3370,19 +3416,21 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			// that does expire, 50 minutes after this mint (an installation token's hour, with room), never as one that does not.
 			const forgeExpiresAt = typeof token === "string" && typeof deps.tokenExpiresAt === "function" ? await Promise.resolve(deps.tokenExpiresAt(job, token)).catch(() => Date.now() + 50 * 60_000) : null;
 			const forgeExpires = Number.isSafeInteger(forgeExpiresAt);
-			const credential = subscriptionAuth.length > 0 ? "subscription" : forgeExpires ? "forge-token" : null;
+			const credential = subscriptionAuth.length > 0 ? "subscription" : forgeExpires ? "forge-token" : mcpHeld.some(mcpGrantEnds) ? "mcp-sign-in" : null;
 			if (idleWatch) activityWatch = { idleMs: activityLimits.idleMinutes * 60_000, stallMs: activityLimits.stallMinutes > 0 ? activityLimits.stallMinutes * 60_000 : null, keepWallClock: credential !== null, why: credential };
 			// Issue #888, part 3: an expiring credential renewed while the job runs, on an image whose runner applies it and a
 			// deployment that can renew each kind it holds. run-container arms it on a venue that binds the drop folder, and
 			// only then lets the watch take the wall clock over; elsewhere the job keeps the 30 minutes, as without it.
 			const renewsForge = !forgeExpires || typeof deps.refreshForgeToken === "function";
 			const renewsSubscriptions = subscriptionAuth.length === 0 || typeof deps.extendSubscriptionAuth === "function";
-			if (idleWatch && credential !== null && caps.includes(CREDENTIAL_REFRESH_CAPABILITY) && renewsForge && renewsSubscriptions) {
+			// A server's token without an end is watched too: a new sign-in replaces it, and the old one may be over then.
+			if (idleWatch && (credential !== null || mcpHeld.length > 0) && caps.includes(CREDENTIAL_REFRESH_CAPABILITY) && renewsForge && renewsSubscriptions) {
 				credentialRefresh = {
 					forge: forgeExpires ? { expiresAt: forgeExpiresAt, mint: () => deps.refreshForgeToken(job) } : null,
 					subscriptions: subscriptionAuth,
 					extend: (snapshot, options) => deps.extendSubscriptionAuth(snapshot, options),
 					...(typeof deps.currentSubscriptionAuth === "function" ? { current: deps.currentSubscriptionAuth, watch: deps.watchSubscriptionAuth } : {}),
+					...(mcpHeld.length > 0 ? { mcpCurrent: currentMcpGrant, mcpWatch: watchMcpGrant } : {}),
 				};
 			}
 			// Said once per image per process: every job on it keeps the 30-minute limit until it is rebuilt, and a line per job
@@ -3472,7 +3520,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => runContainer({ job: containerJob, token, prepared, checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) }), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {
@@ -4402,6 +4450,18 @@ export class SecretBundleProfileHold extends InfraRetry {
 		super(message, options);
 		this.name = "SecretBundleProfileHold";
 		this.bundleProfileHold = true;
+	}
+}
+
+/**
+ * Issue #1264: a job that names an MCP server another host is signed in to, on a multi-host worker's SHARED queue: handed back for
+ * that host, `SecretBundleProfileHold`'s deferral, without spending an attempt.
+ */
+export class McpSignInHold extends InfraRetry {
+	constructor(message, options) {
+		super(message, options);
+		this.name = "McpSignInHold";
+		this.mcpSignInHold = true;
 	}
 }
 

@@ -13,6 +13,7 @@ import { subscriptionTokenInEnv } from "./subscription-credentials.mjs";
  * the job uses it:
  *   - the forge token into this process's environment under the GitHub names, so every tool process started from now on
  *     (`git`, `gh`, a script) gets it. A process started earlier keeps the token it was given, which is the residual;
+ *   - an MCP server's new access token (issue #1264) into the map its requests read, and nowhere else (`mcp.mjs` `takeMcpTokens`);
  *   - a subscription's new access token and deadline into the subscription guard (`subscription-credentials.mjs`
  *     `refresh`), which checks it is the same connection and only moves forward, and into the environment for a role
  *     child started from now on.
@@ -37,6 +38,8 @@ const CREDENTIAL_FILE_MAX_BYTES = 64 * 1024;
 export const FORGE_TOKEN_VARS = Object.freeze(["GH_TOKEN", "GITHUB_TOKEN"]);
 
 const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
+const SERVER_RE = /^(?=[a-z0-9-]{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MCP_MAX = 8;
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
@@ -52,7 +55,7 @@ export function readCredentialRefreshWanted(env = process.env) {
 
 /**
  * A drop's contents held to their shape: `{ seq, forge: { token } | null, subscriptions: [{ provider, connectionId,
- * generation, expiresAt, deadlineAt, token }] }`, or null for anything else. Never a partial drop: one bad entry refuses
+ * generation, expiresAt, deadlineAt, token }], mcp: [{ server, token }] }`, or null for anything else. Never a partial drop: one bad entry refuses
  * the whole file, so a half-written or tampered one is never half applied. A row's provider is one the subscription route
  * table holds, and there are at most as many rows as it has providers (subscription-routes.mjs, issue #1397); two rows
  * of one provider are not refused here, as before.
@@ -79,7 +82,14 @@ export function parseCredentialDrop(text) {
 		subscriptions.push({ provider: row.provider, connectionId: row.connectionId, generation: row.generation, expiresAt: row.expiresAt, deadlineAt: row.deadlineAt, token: row.token });
 	}
 	if (subscriptions.length > SUBSCRIPTION_ROUTE_LIMIT) return null;
-	return { seq: value.seq, forge, subscriptions };
+	const mcp = [];
+	if (value.mcp !== undefined && !Array.isArray(value.mcp)) return null;
+	for (const row of value.mcp ?? []) {
+		if (!isRecord(row) || typeof row.server !== "string" || !SERVER_RE.test(row.server) || typeof row.token !== "string" || !TOKEN_RE.test(row.token)) return null;
+		mcp.push({ server: row.server, token: row.token });
+	}
+	if (mcp.length > MCP_MAX) return null;
+	return { seq: value.seq, forge, subscriptions, ...(value.mcp !== undefined ? { mcp } : {}) };
 }
 
 /** Read the drop in `dir`, or null. The folder is read-only to the job, and the file is still read as untrusted bytes. */
@@ -119,7 +129,7 @@ export function readCredentialDrop(dir = CREDENTIAL_DIR, { fs = nodeFs } = {}) {
  * Logs `credential_refreshed { forge, subscriptions, seq }` (booleans and counts, never a value),
  * `credential_withdrawn { seq, names }` (the variable names taken out) or `credential_refresh_refused { reason }`.
  */
-export function createCredentialRefresher({ read = () => readCredentialDrop(), env = process.env, subscriptions = null, onForge = () => {}, onSubscriptions = () => {}, log = () => {}, timers = { setInterval, clearInterval }, pollMs = CREDENTIAL_POLL_MS, withdraw = false }) {
+export function createCredentialRefresher({ read = () => readCredentialDrop(), env = process.env, subscriptions = null, mcpTokens = new Map(), onForge = () => {}, onSubscriptions = () => {}, log = () => {}, timers = { setInterval, clearInterval }, pollMs = CREDENTIAL_POLL_MS, withdraw = false }) {
 	let lastSeq = 0;
 	let timer = null;
 	function apply() {
@@ -172,7 +182,14 @@ export function createCredentialRefresher({ read = () => readCredentialDrop(), e
 				onSubscriptions();
 			} catch {}
 		}
-		log("credential_refreshed", { seq: drop.seq, forge, subscriptions: renewed });
+		// Only a server this job already holds a token for: a drop never gives it one more.
+		let mcp = 0;
+		for (const row of drop.mcp ?? []) {
+			if (!mcpTokens.has(row.server) || mcpTokens.get(row.server) === row.token) continue;
+			mcpTokens.set(row.server, row.token);
+			mcp += 1;
+		}
+		log("credential_refreshed", { seq: drop.seq, forge, subscriptions: renewed, ...(mcpTokens.size > 0 ? { mcp } : {}) });
 		return true;
 	}
 	return {

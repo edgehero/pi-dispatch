@@ -335,6 +335,7 @@ const UNDO_BUTTONS = Object.freeze({ "answer-withdraw": "Withdraw" });
  * audit seq known (an audit writer that returned no row) it says the log holds the row, with no link.
  *
  * `says` (issue #1309) is what the change leaves as it is, in the small line before the Undo: the title stays one short sentence.
+ * `todo` (issue #1264) is what it leaves for this person to do elsewhere: it leads, and the banner asks for attention.
  * WHAT IT DID. `lines` (issue #1242), where the act gives them, stand before who did it, in the preview's own words: a change that
  * applied at once had no preview a person read.
  *
@@ -349,14 +350,15 @@ export function doneBannerHtml(change) {
   // set maxTurns back to 30."); an act's words ("Resume the fleet") are a sentence here, where the bar's are a button's.
   const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
-  const body = html`${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
+  const todo = typeof c.todo === "string" && c.todo !== "" ? c.todo : null;
+  const body = html`${todo === null ? null : html`<b>${stopped(todo)}</b> `}${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
   const form = inverse
     ? html`<form data-action="${inverse.action}" class="undo" autocomplete="off">${Object.entries(inverse.body ?? {}).map(([k, v]) => hiddenInput(k, v))}<button class="btn btn--sm btn--ghost" type="submit">${UNDO_BUTTONS[inverse.action] ?? "Undo"}</button></form>`
     : null;
   // Where the change left the next step to this person (a request they took over): the way to it, beside the Undo.
   const open = typeof c.open?.href === "string" && /^\/(?!\/)/.test(c.open.href) ? ui.btn({ href: c.open.href, kind: ["sm"], label: String(c.open.label) }) : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
-  return ui.banner({ status: partial ? "attention" : ASKS.has(c.kind) ? "idle" : "ok", ...(ASKS.has(c.kind) && { icon: "hourglass" }), title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
+  return ui.banner({ status: partial || todo !== null ? "attention" : ASKS.has(c.kind) ? "idle" : "ok", ...(ASKS.has(c.kind) && { icon: "hourglass" }), title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
 }
 
 const ASKS = new Set(["folder-task-apply", "folder-task-put-back"]);

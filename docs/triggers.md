@@ -790,6 +790,7 @@ how a run is followed or picked up, and that page's Edit form and `dispatch_trig
   the overlay does not offer, a credential the job will not have (passed neither in `secrets` nor by
   `PI_FORWARD_ENV`), or, with the egress policy on, a server the proxy would not let the job reach. The job image
   must declare the `mcp` capability. A chained child does not inherit `run.mcp`, and the admin's tools cannot set it.
+  A server a person [signs in to](mcp.md) gives its jobs a short-lived token, and a job is refused while nobody is signed in.
   Like `models`, adding `run.mcp` to a trigger refuses its jobs that were already queued (`trigger-skew`): re-run
   them. A key under `run` or `on` that is not plain ASCII and holds no plain letter outside `mcpservers` is refused,
   since one in another script can be drawn exactly like `mcp`. On a github or gitlab trigger the list may also name
