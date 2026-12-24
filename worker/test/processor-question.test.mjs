@@ -433,6 +433,9 @@ test("issue #1601: a question that could not be read refuses nothing: the job is
 	await assert.rejects(w.pickup(w.answer(), over(async () => ({ error: "ECONNRESET" }))), (error) => error instanceof InfraRetry);
 	await assert.rejects(w.pickup(w.answer(), over(async () => ({ ok: true, newer: true, record: null }))), (error) => error.name === "NewerReleaseHold" || /newer/.test(error.message));
 	assert.deepEqual([w.d.calls.filter(([name]) => name !== "label"), (await w.d.store.read(w.id)).record.state], [[], "open"]);
+	// A damaged record stays unreadable however often it is asked: refused, and the item hears that an operator has to look.
+	const damaged = await w.pickup(w.answer(), over(async () => ({ refused: "state-invalid" })));
+	assert.deepEqual([damaged.out.reason, damaged.ran, damaged.spent, comments(w.d.calls)], ["question-state-unavailable", false, false, [QUESTION_COMMENTS["question-state-unavailable"]]]);
 });
 
 test("a store that does not answer at pickup retries the job: no mint, no container, never a pass", { skip }, async () => {

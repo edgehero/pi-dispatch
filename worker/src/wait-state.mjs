@@ -40,6 +40,8 @@
  *                             TTL sized to the hold
  *   wait:done:<dedupId>       STRING jobId -- this target's wait was satisfied, briefly remembered
  *   wait:key:<dedupId>        STRING jobId -- the supersede lease, TTL sized to the expected hold
+ *   wait:cleared:<jobId>      STRING <ms> -- this job's own conditions cleared (issue #1602), so while a later gate (a lock, a busy
+ *                             repository) holds it, no other job's lease or mark ends it. A day, renewed at each pickup
  *
  * Dated requests (issue #1126, `deferred-start.mjs`) add four more, and four fields to the hold hash (`source`,
  * `dateLabel`, `readFailSince`, `wakeAt`, the last set right before the worker promotes a held job to read early), each
@@ -95,6 +97,7 @@ export const HELD_SET = "wait:held";
 export const jobKey = (jobId) => `wait:job:${jobId}`;
 export const leaseKey = (dedupId) => `wait:key:${dedupId}`;
 export const satisfiedKey = (dedupId) => `wait:done:${dedupId}`;
+export const clearedKey = (jobId) => `wait:cleared:${jobId}`;
 export const datedLeaseKey = (key) => `wait:dated:${key}`;
 export const itemIndexKey = (item) => `wait:item:${item}`;
 export const endedKey = (itemFlow) => `wait:ended:${itemFlow}`;
@@ -145,6 +148,9 @@ const SATISFIED_MS = 15 * 60 * 1000;
  * request inside it ends as it always did, which costs nothing; the other side would be a second paid run.
  */
 const CONFIRMED_SKEW_MS = 5_000;
+
+/** How long a job is known to have cleared (`clearedKey`): longer than any later gate defers it at once. */
+const CLEARED_MS = 25 * 60 * 60 * 1000;
 
 /**
  * THE ONE PRUNE OF THE HELD INDEX (issue #1075): the look at a member's hold and its removal in one step, so nothing can
@@ -346,6 +352,27 @@ export function makeWaitState({ redis, now = () => Date.now(), counterTtlMs = 25
 				await redis.set(satisfiedKey(dedupId), jobId, "PX", SATISFIED_MS);
 			} catch {
 				// Fail open: the cost is the duplicate this marker exists to prevent, not a wrong refusal.
+			}
+		},
+
+		/**
+		 * This job's own conditions cleared (issue #1602), and whether they did. A gate after this one can put it back in line, and it then
+		 * meets this gate again with its lease given up. Another job may hold by then, one a person confirmed for the same target, and
+		 * that one must not end a job that had only a later gate to pass. Fail open both ways, as the mark above.
+		 */
+		async noteCleared(jobId) {
+			try {
+				await redis.set(clearedKey(jobId), String(now()), "PX", CLEARED_MS);
+			} catch {
+				// Without it the job is judged as one that never cleared.
+			}
+		},
+
+		async hasCleared(jobId) {
+			try {
+				return (await redis.get(clearedKey(jobId))) !== null;
+			} catch {
+				return false;
 			}
 		},
 

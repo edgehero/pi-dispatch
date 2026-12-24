@@ -109,6 +109,11 @@ test("no text makes the scrub slow: its time grows with the length and no faster
 	}
 });
 
+test("a quote that closes one region opens the next: an odd quote before an address hides no credential (issue #1600)", () => {
+	const out = scrubCredentials('odd " quote then "ssh://a:b c@h"');
+	assert.equal(out, 'odd " quote then "ssh://[redacted]@h"');
+});
+
 test("a very long text is cut between two words and outside any quotes, so a credential that crosses the cut leaves nothing (issue #1600)", () => {
 	const long = SCRUBBED_READ_MAX + 1000;
 	const spread = "y ".repeat(long / 2);
@@ -118,6 +123,10 @@ test("a very long text is cut between two words and outside any quotes, so a cre
 		["after a closing quote, where the next region may open", `a "b" ssh://bob:hunter2 ${spread}@h" c`, 'a "b\u2026'],
 		["with an escaped quote in it", `failed: "ssh://bob:hunter2\\" ${spread}@h"`, "failed: \u2026"],
 	]) assert.equal(scrubCredentials(text), kept, name);
+	// Many millions of escapes in one quoted region: the expression would run out of stack over the whole of it.
+	assert.equal(scrubCredentials(`failed: "${'\\"'.repeat(16 * 1024 * 1024)}`), "failed: \u2026");
+	// An escape that stands across the cut.
+	assert.equal(scrubCredentials(`"${"y".repeat(SCRUBBED_READ_MAX - 2)}\\"${"y ".repeat(500)}@h"`), "\u2026");
 	// What stands before the cut is judged as ever, and what is shown says that there was more.
 	assert.equal(scrubCredentials(`tcp://bob:pw@h down ${"y".repeat(long)}`), "tcp://[redacted]@h down \u2026");
 });

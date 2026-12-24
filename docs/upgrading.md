@@ -1652,6 +1652,13 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | Run records | A new reason, [`subscription-usage-unread`](reasons.md#subscription-usage-unread), after six hours of waiting. Not for a job that goes on from a checkpoint, which keeps its own deadline. Additive, no version. |
 | Mixed versions | An older worker that takes such a job tries it again and fails it, as before. |
 
+#### Four fixes of the worker (#1595, #1600, #1601, #1602)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Valkey keys | NEW: `wait:cleared:<jobId>`, 25 hours, that a job's own [wait](wait-for.md) conditions cleared ([backup](backup.md)). Nothing to move. An older worker neither writes nor reads it. |
+| Everything else | UNCHANGED, checked: job data, run records, `triggers.json`, `projects.json` and the questions. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |

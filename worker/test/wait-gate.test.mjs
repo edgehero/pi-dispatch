@@ -1033,6 +1033,34 @@ test("issue #1602: with real Valkey semantics the mark's age is read off its rem
 	for (const [left, by] of [[-2, null], [-1, "gh-first"], [null, null]]) { at.left = left; assert.equal(await state.satisfiedBy("k", { confirmedAt: NOW }), by, String(left)); }
 });
 
+test("issue #1602: a job whose conditions cleared, held by a busy repository since, is ended by no later run's lease or mark", { skip }, async () => {
+	// `said` is what the later run's own check answers while the first still waits for its repository.
+	for (const said of [{ verdict: "hold", fault: false }, { verdict: "hold", fault: true }, GO]) {
+		const redis = fakeRedis();
+		redis.pttl = async (k) => (redis.store.has(k) ? 5 * 60_000 : -2);
+		let clock = NOW, asked = "first";
+		const state = makeWaitState({ redis, now: () => clock });
+		const { processor, seen } = tier2({ redis, waitState: state, now: () => clock, deps: { isJobLive: async () => true, checkWait: async () => (asked === "first" ? GO : said) } });
+		const first = spyJob(forge([{ profile: "jira" }]), { id: "gh-first" });
+		await state.hold("gh-first", { dedupId: "acme/web#7:deploy#0", untilMs: NOW });
+		// Its conditions clear, and the pickup is put back by what stands after them: here the mark and the lease as that leaves them.
+		assert.equal((await processor(first.job, "tok", new AbortController().signal)).outcome, "completed");
+		const ran = seen.containerCalls;
+		clock = NOW + 11 * 60_000;
+		asked = "later";
+		const data = forge([{ profile: "jira" }]);
+		const later = spyJob({ ...data, trigger: { ...data.trigger, deliveryId: "console-0123456789abcdef" } }, { id: "gh-later" });
+		later.job.timestamp = clock - 1_000;
+		await processor(later.job, "tok", new AbortController().signal).catch((e) => assert.equal(e.name, "DelayedError"));
+		if (said === GO) await state.markSatisfied("gh-later", { dedupId: "acme/web#7:deploy#0" });
+		else assert.equal(redis.store.get("wait:key:acme/web#7:deploy#0"), "gh-later", "the later run holds the lease");
+		const before = seen.containerCalls;
+		asked = "first";
+		assert.equal((await processor(first.job, "tok", new AbortController().signal)).outcome, "completed", JSON.stringify(said));
+		assert.deepEqual([ran, seen.containerCalls - before], [1, 1]);
+	}
+});
+
 test("the throttle floor stays distinguishable from the scope re-check by wake instant", { skip }, async () => {
 	// The defer record says why a job sits in the delayed set (issue #737), but a reader older than it, and a job
 	// whose record could not be written, have only the instants -- the second load-bearing job

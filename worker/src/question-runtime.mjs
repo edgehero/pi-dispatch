@@ -497,6 +497,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 		const got = await store.read(saved.id);
 		if (got.error) return { error: got.error };
 		if (got.newer) return { newer: true };
+		// A record nobody can read stays unreadable however often it is asked: refused, with a comment that says so.
 		if (!got.ok) return { refused: "question-state-unavailable" };
 		// Closed for so long that it is forgotten.
 		if (!got.record) return { refused: "question-superseded" };

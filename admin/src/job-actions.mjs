@@ -1212,11 +1212,12 @@ export const ALREADY_PER_STATE = 200;
 export const ALREADY_UNCHECKED = Object.freeze({ unchecked: true, why: "unread" });
 export const ALREADY_CUT = Object.freeze({ unchecked: true, why: "cut" });
 /**
- * Whether `job`, in `state`, waits for its automation's conditions. A fork's window is its own (issue #1360), so one that waits says
- * something of the very same fork alone (`forkAlready`, run-fork.mjs) and nothing of a run again.
+ * Whether `job`, in `state`, has its automation's conditions before it (issue #1602): the worker ends a second one that meets it there.
+ * Not only one held now: one that waits for a free place meets its conditions later, and which of the two it is is not read. One that
+ * runs, or that lost its machine as it ran (`lost`), is past them. A fork's window is its own (issue #1360), so one in line says something
+ * of the very same fork alone (`forkAlready`, run-fork.mjs) and nothing of a run again.
  */
-export const waitsForConditions = (job, state) => state === "delayed" && Array.isArray(job?.data?.waitFor) && job.data.waitFor.length > 0;
-/** Said where a run like it waits for its automation's conditions (issue #1602): the worker ends a second one that meets it there. */
+export const waitsForConditions = (job, state) => state !== "active" && state !== "lost" && Array.isArray(job?.data?.waitFor) && job.data.waitFor.length > 0;
 const ALREADY_WAITS = " While one waits for its automation's conditions, another ends without running.";
 
 /**
@@ -1242,7 +1243,7 @@ export async function queuedAlready(queues, match) {
         for (const job of jobs.slice(0, ALREADY_PER_STATE)) if (match(job, ALREADY_STATES[i])) { hits.push(job); if (!job.data?.fork && waitsForConditions(job, ALREADY_STATES[i])) waits.add(job); }
       });
       // Issue #1422: one that waits for its machine is in none of those states, and runs once more.
-      for (const job of await lostJobsOf(q)) if (match(job, "waiting")) hits.push(job);
+      for (const job of await lostJobsOf(q)) if (match(job, "lost")) hits.push(job);
     }
     hits.sort((x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0));
     if (hits.length > 0) return { jobId: String(hits[0].id), queuedAt: Number.isFinite(hits[0].timestamp) ? hits[0].timestamp : null, ...(waits.size > 0 ? { waits: true } : {}) };

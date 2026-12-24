@@ -54,7 +54,8 @@ export const SCRUBBED_MAX = 300;
 
 /**
  * The most of a text that is read. Cut only between two words and never in a quoted region (`cutBetweenWords`), since a cut inside
- * a credential leaves its prefix, as the cap below would.
+ * a credential leaves its prefix, as the cap below would. What stands past it is not read, so a piece of a credential that is echoed before
+ * it, further away than this from the address it came out of, stays: a runtime prints the two in one line.
  */
 export const SCRUBBED_READ_MAX = 1024 * 1024;
 
@@ -66,8 +67,11 @@ const ECHOED_READ = 256;
 /** `text` no longer than SCRUBBED_READ_MAX, ended before the word or the quoted region that crosses that length. */
 function cutBetweenWords(text) {
 	if (text.length <= SCRUBBED_READ_MAX) return text;
+	// Two more than the length says whether a region crosses it, an escape at its end included; the expression overflows the stack on a
+	// region of many millions of escapes.
+	const start = text.slice(0, SCRUBBED_READ_MAX + 2);
 	QUOTED.lastIndex = 0;
-	for (let m = QUOTED.exec(text); m !== null && m.index < SCRUBBED_READ_MAX; m = QUOTED.exec(text)) {
+	for (let m = QUOTED.exec(start); m !== null && m.index < SCRUBBED_READ_MAX; m = QUOTED.exec(start)) {
 		const end = m.index + 1 + m[1].length;
 		if (end > SCRUBBED_READ_MAX) return text.slice(0, m.index);
 		// Every quote opens a region here, a closing one too, as in `takeUserinfo`.

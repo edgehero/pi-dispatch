@@ -8705,7 +8705,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and is never then dropped for an item that closed in between); given a delivery after that hold has cleared, it is admitted, once
   the 15 minutes a cleared hold is remembered for its siblings are over. AMENDED 2026-12-24 (#1602): given a Run again or a fork that a
   person confirmed on the console after the hold cleared, it is admitted at once and meets its conditions like any other; one
-  confirmed while the first still waits ends `wait-superseded`, and its preview says that before the confirm. A request from a forge
+  confirmed while the first still waits ends `wait-superseded`, and its preview says, where a run like it is in line whose
+  automation has conditions, that a second one ends while one waits for them. Given a job whose own conditions cleared and that a
+  later gate (a lock, a busy repository) put back in line, no other job's hold ends it, whoever asked for that one. A request from a forge
   keeps the 15 minutes (`worker/test/wait-gate.test.mjs`, `admin/test/bounded-requests.test.mjs`). Given the authored
   trigger declares conditions the job arrived WITHOUT — a service below the version floor dropped the
   field — the job is refused `wait-skew` pre-spend rather than run immediately, and the refusal names both
@@ -11453,8 +11455,10 @@ Everything that follows a park is UNCHANGED, checked.
   saved conversation names the question it was given to, and the worker reads that question at the pickup, before the mint and
   any reserve. Withdrawn, expired, closed or asked again for something else (`question-superseded`), or answered by another run
   (`question-already-answered`): no run, nothing reserved, and the item hears why. Asked again in the same words, it is still an answer to
-  them. The job's own retry goes on, as the run that closed the question itself, and so does its recovery. A question that could
-  not be read refuses nothing: the job is tried again, free, and waits where a newer release wrote the record. An answer that names
+  them. The job's own retry goes on, as the run that closed the question itself, and so does its recovery. Where the store gives
+  no answer nothing is refused: the job is tried again, free, and waits where a newer release wrote the record. A damaged record
+  is refused, with a comment that asks for the operator (`question-state-unavailable`). It is judged at each pickup and not after it: a
+  question withdrawn while the job already prepares its container does not stop that run. An answer that names
   no question (an earlier release's, or a reply on the forge) is judged by the conversation's `parked` mark alone, as before.
   Tests: `worker/test/processor-question.test.mjs`, `worker/test/pickup-file-gates.test.mjs`.
 - **An answered record has a bounded life**: until its continuation claims it, the sweep queues the continuation again
@@ -16827,4 +16831,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, a run that waits for its machine, and a question closed while its sandbox waits) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, the run that goes on: a run that waits for its machine is a state of its own with its Cancel, a run's page says what it needs of its host, and System says which machine starts no new job for its disk. A question closed with no answer is not called answered. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, one line: Run again and Fork are refused for a run that waits for its machine. |
 | 2026-12-24 (#1592, a subscription's limit after the tools ran) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A limit after the tools ran never repeats the work". **`REQ-RUN-RECOVERY` UNCHANGED, checked**: the exit was one it recovers from already, and what changes is the end where it cannot. |
 | 2026-12-24 (#1593, a plan's usage that cannot be read just then) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**, NEW bullet "A plan's usage that cannot be read costs no attempt". |
-| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`REQ-CONSUMER-LIVENESS` AMENDED**: a dead sandbox-control consumer is replaced, and before a restart running jobs finish first, for at most one hour, unless their locks are no longer renewed. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet: an answer whose question ended while it waited in line starts nothing. **`REQ-WAIT-FOR` AMENDED**: a run a person confirmed after a hold cleared is admitted at once. |
+| 2026-12-24 (#1595, #1600, #1601, #1602, four fixes of the worker) | **`REQ-CONSUMER-LIVENESS` AMENDED**: a dead sandbox-control consumer is replaced, and before a restart running jobs finish first, for at most one hour, unless their locks are no longer renewed. **`REQ-QUESTION-LIFECYCLE` AMENDED**, NEW bullet: an answer whose question ended while it waited in line starts nothing. **`REQ-WAIT-FOR` AMENDED**: a run a person confirmed after a hold cleared is admitted at once, and a job whose own conditions cleared is ended by no other job's hold. |

@@ -586,6 +586,8 @@ test("the gates hand the question check the store's three reads alone, so a writ
 	const comment = { kind: "github", repo: "org/r", target: item(1), flow: "fix", trigger: { ...actor, deliveryId: "c-1", matched: { index: 1, type: "comment", phrase: "@pi" }, comment: { body: "@pi fix it" } } };
 	assert.deepEqual(await judge(comment, { queueJobId: "gh-c-1", queuedAt: AT }), { pass: true });
 	assert.deepEqual(await judge({ ...comment, questionContinuation: { id: "a".repeat(64), generation: 1 } }, { queueJobId: "gh-question-aaaaaaaaaaaa-1", queuedAt: AT }), { settled: true, gate: "question" }, "a record gone is question-state-unavailable, the worker's end of the job");
+	// Issue #1601: the preview of a trigger edit judges a console's answer to a saved conversation as the pickup will.
+	assert.deepEqual(await judge({ ...comment, parkedReply: true, console: { by: "rob", question: { id: "a".repeat(64), generation: 1 } } }, { queueJobId: "gh-saved-1", queuedAt: AT }), { settled: true, gate: "question" });
 	assert.ok(seen.length >= 3);
 	for (const keys of seen) assert.deepEqual(keys, ["answeredBy", "openOnItem", "read"]);
 });
