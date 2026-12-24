@@ -65,6 +65,7 @@ test("doctor reports closed subscription states and never recommends an API key 
 test("issue #1397: doctor names a Google AI Ultra row's two refusals by their fields, and a selected connection as any other's", () => {
 	for (const [reason, label, fix] of [
 		["auth-policy-google-client", /Google AI Ultra connection whose `client` is missing or malformed/, /"pi".*own Google Desktop client/],
+		["auth-policy-next-terms", /list of next logins without `acceptsNextLoginTerms: true`/, /terms of the plans.*acceptsNextLoginTerms: true/],
 		["auth-policy-unpaid-terms", /without `acceptsGoogleUnpaidServicesTerms: true`/, /Unpaid Services terms.*acceptsGoogleUnpaidServicesTerms: true/],
 	]) {
 		const line = subscriptionCredentialCheck("google-ai-ultra", { ...ready, provider: "google-ai-ultra", ok: false, reason });

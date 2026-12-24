@@ -111,6 +111,28 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   either may run the job.
 - **An API key** pays for a job only where nothing was chosen and there is no default.
 
+### Going on with the next login
+
+When a login is at its plan's limit, its jobs wait. You can let new jobs go on with another login instead, in an order you give:
+
+```json
+"next": { "openai": { "logins": ["chatgpt-main", "chatgpt-two"], "acceptsNextLoginTerms": true } }
+```
+
+> **Read your plans' terms first.** A provider may forbid using several accounts to get past a limit, and may close them for it.
+> `acceptsNextLoginTerms` says that you read the terms of the plans on this list and that they allow it. Without it the file is
+> refused, and no subscription on this host works ([`auth-policy-next-terms`](reasons.md#auth-policy-next-terms)).
+
+`next` stands beside `bindings` and needs `"version": 2`. It is off when you leave it out. No tool, chat or agent can set it.
+
+- **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
+- **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
+  signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
+- **Which login.** The first of the list with room. Each login's own reserve counts. Where none has room, the job waits for the one that
+  comes free first, and says which.
+- **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine and stays with it.
+- The run's record says the login, and that it was the next one.
+
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
 provider's model, also one whose connection cannot sign in now, is a subscription candidate, and any other model an
 API-key one. The first draw passes over a subscription candidate that cannot take the job now (exhausted, signed

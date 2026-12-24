@@ -25,7 +25,7 @@ export const SETUP_REASONS = Object.freeze([
 	"model-selection-no-candidate", "model-selection-policy-changed", "model-role-unknown",
 	"model-role-provider-conflict", "model-role-unheld", "model-agents-invalid", "model-roles-invalid",
 	"model-roles-shadowed", "thinking-level-unsupported", "provider-unconfigured", "provider-auth-refused",
-	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms",
+	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-policy-next-terms",
 	"auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-unavailable", "auth-adapter-conflicting",
 	"auth-adapter-disabled", "auth-owner-host", "auth-capability-unsupported", "auth-endpoint-unsupported",
 	"auth-model-not-offered", "auth-model-unverified", "auth-reauth-required", "auth-connection-missing", "auth-refresh-uncertain",

@@ -137,6 +137,10 @@ test("the step is read for the login the job uses, machine by machine, and never
 	let cooling = new Map([PLAN, LUNA].map((ref) => [ref, new Map()]));
 	const role = async (login) => (await readModelStep(job({ model: "role:worker" }), facts({ status: both, cooldowns: new Map([...FREE, [LUNA, null]]), loginCooldowns: cooling, modelRoles: { default: { worker: { candidates: [PLAN, LUNA] } } }, jobLogins: () => login }), at())).ref;
 	assert.deepEqual([await role(null), await role({ anthropic: "two" })], [PLAN, LUNA]);
+	// Where the list of the machine that keeps it says so, a full default's job is read on the next login, and not without the list.
+	const lists = (next) => ({ ...status, hosts: { mini1: { ...status.hosts.mini1, bound: { anthropic: { id: "two", ownerHost: "mini1" } }, ...(next && { next: { anthropic: next } }) } } });
+	const onNext = async (next, login = null) => { const got = await readModelStep(claude, facts({ status: lists(next), jobLogins: () => login }), at()); return got.plans?.[0]?.id ?? got.why; };
+	assert.deepEqual([await onNext(["two", "max"]), await onNext(["two", "out", "max"]), await onNext(null), await onNext(["max", "out"])], ["max", "max", "subscription-quota", "subscription-quota"]);
 	// A cooldown is of the login too: the default's holds the work that chose none, and no other login's does.
 	cooling = new Map([[PLAN, new Map([["max", NOW + HOUR]])], [LUNA, new Map()]]);
 	assert.deepEqual([await role(null), await role({ anthropic: "max" })], [LUNA, LUNA]);

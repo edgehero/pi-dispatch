@@ -2113,7 +2113,8 @@ export async function startWorker(
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
-	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
+	const reserveGranted = makeCheckQuotaReserve({ triggersPath: onceTriggersFile });
+	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted });
 	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
 	const keptLogins = makeKeptLogins(subscriptions?.auth);
 	await keptLogins.read();
@@ -5187,7 +5188,7 @@ export async function startWorker(
 			subscriptionRuntime: subscriptions?.runtime ?? null,
 			// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
 			// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
-			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
+			...makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log }),
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
 			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),

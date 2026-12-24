@@ -2,6 +2,7 @@ import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
+import { modelsAsked, waitForFirst } from "./login-next.mjs";
 import { heldLogin, loginsAtPickup, pinLogins, withLogins } from "./job-logins.mjs";
 import { recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { SubscriptionWait } from "./subscription-wait.mjs";
@@ -57,7 +58,7 @@ import { makeDeferTo } from "./defer-write.mjs";
 import { lifecycleAdmittedFields, lifecycleJobFields, workerAdmits } from "./lifecycle-feed.mjs";
 import { JOB_DATA_VERSION, jobDataNewer } from "./job-data-version.mjs";
 import { PACKAGE_VERSION } from "./egress-conf-copy.mjs";
-import { releaseSemanticWindow } from "./queue.mjs";
+import { hostQueueName, releaseSemanticWindow } from "./queue.mjs";
 import { shouldReleaseSemanticWindow } from "./semantic-window-policy.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { isFinalOutcome, settleInbox } from "./inbox-settle.mjs";
@@ -1794,6 +1795,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let selectionWait = null;
 		// Issue #1605: which logins this job runs on and who chose them, as decided at this pickup (login-source.mjs).
 		let loginSource = null;
+		// Of a provider none of whose logins has room, the one that comes free first (login-next.mjs).
+		let loginFrees = {};
 		// What the run record says of them, once a container starts on them or where an earlier attempt did.
 		let loginsRan = null;
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
@@ -1840,6 +1843,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (loginSource?.newer) throw new NewerReleaseHold("the run's logins");
 				if (loginSource?.refused) { const error = new Error("the job's logins cannot be known"); error.modelSelectionReason = loginSource.refused; throw error; }
 				if (loginSource?.wait) throw Object.assign(new Error("the job's logins cannot be read yet"), { loginWait: { wait: loginSource.wait } });
+				// Issue #1605: where a person's list allows it, a job whose own login is at its limit goes on with the next (login-next.mjs).
+				if (loginSource !== null && deps?.nextLogins) {
+					const base = effectiveJobOf(job.data, settings, deps?.allowedModels ?? null);
+					({ source: loginSource, frees: loginFrees } = await deps.nextLogins(job, loginSource, { base, asked: modelsAsked(base, { modelRoles: readModelRoles(), project }), ownQueue: String(job.queueName ?? "").startsWith(hostQueueName("")) }));
+				}
 				const logins = loginSource === null ? loginsAtPickup(null, await deps?.subscriptionRuntime?.defaults?.()) : loginSource.logins;
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
@@ -2028,6 +2036,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				deps?.log?.("newer_release_hold", { jobId: job.id, what: newerModelState, delayMs: NEWER_RELEASE_RECHECK_MS });
 				await deferTo(job, token, now() + NEWER_RELEASE_RECHECK_MS, "newer-release", { project, ...newerOf(newerModelState) });
 			}
+			selectionWait = waitForFirst(selectionWait, loginFrees, now());
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
 			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...named });
@@ -3243,7 +3252,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1298: the model the subscription held, by the job the processor ran.
 				const named = modelWaitOf(selectedEffective ?? job.data, error.wait, error.wait === "subscription-auth" ? error.until : error.resetAt, chosenModel);
 				if (error.wait === "subscription-auth") await deferTo(job, token, error.until, "subscription-auth", { project, connection: error.connection, ...named });
-				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (error.wait === "subscription-quota") await deferTo(job, token, reconsider || (loginSource !== null && (await deps?.nextLogins?.stands(job, loginSource, error.connection))) ? now() + 1_000 : error.until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, ...named });
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.

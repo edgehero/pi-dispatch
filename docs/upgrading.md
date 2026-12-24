@@ -1735,9 +1735,10 @@ Nothing to do. Work that names no login runs on the default, where it did before
 | Valkey `dispatch:job-logins:<hash>` | New: which logins each run was started on. Written by the workers, and in a backup of Valkey. A run an older worker started has none, and goes on as before. |
 | The second attempt of a job | Stays on the login, or the API key, of the first. Until now it took the default of that moment. On a fleet where one machine has a key and another a default login, a job that began on the key now ends as [`auth-binding-changed`](reasons.md#auth-binding-changed) on the other machine. |
 | A job of a random pool | Goes on when you move the default between two attempts. Until now it ended as `auth-binding-changed`. |
+| `auth-connections.json`, `next` | New and off: the logins that stand in for each other ([subscriptions](subscription-auth.md#going-on-with-the-next-login)). Needs version 2, which an older worker refuses whole, with every subscription on that host. |
 | Valkey `dispatch:model-cooldown:logins:<hash>` | New: a model's cooldown on a login is kept by that login's id. An API key's keeps its key. An older worker writes and reads the plain key alone, so in a mixed fleet each release can meet a refusal once that the other already met. |
 | Valkey `host:h:<name>`, `caps` | Each machine says which logins it keeps, by id. An older worker says none, so no job is sent to it for a login. |
-| Run records | `logins` on a run that used one, and the reasons [`login-automation-changed`](reasons.md#login-automation-changed), [`login-project-unknown`](reasons.md#login-project-unknown) and [`login-pin-missing`](reasons.md#login-pin-missing). Additive, no version. |
+| Run records | `logins` on a run that used one, and the reasons [`login-automation-changed`](reasons.md#login-automation-changed), [`login-project-unknown`](reasons.md#login-project-unknown), [`login-pin-missing`](reasons.md#login-pin-missing) and [`auth-policy-next-terms`](reasons.md#auth-policy-next-terms). Additive, no version. |
 | Rolling back | Take `logins` out of the files and lower their versions first. |
 
 #### Allow and block lists, and refused hosts (#1416)

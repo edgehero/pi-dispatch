@@ -10,9 +10,14 @@
  * null for new work: a follow-up, a re-run, a chained job, a fork.
  */
 import { carriedQuestion } from "./cancel-state.mjs";
+import { ROUTE_FRESH_MS } from "./capabilities.mjs";
 import { writeLoginPin } from "./login-pins.mjs";
 import { makeLoginPlace } from "./login-place.mjs";
-import { makeLoginSource, makeSettleLogins, pinOfSource } from "./login-source.mjs";
+import { makeNextLogins, publishedCheck, servesJob } from "./login-next.mjs";
+import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
+import { builtinModel } from "./model-catalog.mjs";
+import { identityForModelSelection, readModelSelection } from "./model-selection-state.mjs";
+import { readSubscriptionStatus } from "./subscription-status.mjs";
 import { makeFindLogins } from "./triggers-file.mjs";
 
 export function makeSourceOf({ approvals = () => null, questions = null, readParkedInfo = () => null }) {
@@ -35,20 +40,44 @@ export function makeSourceOf({ approvals = () => null, questions = null, readPar
 	};
 }
 
-/** A host with no connections file: it has no login and no default, and a job one was chosen for does not run here on a key. */
-export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null });
+/** How long one login's plan may take to answer while the next one is looked for: its adapter's own bound, and no more. */
+const USAGE_READ_MS = 15_000;
 
-export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, now = Date.now, log }) {
+/** The check of another machine for a job, from what it publishes and by the rules it runs itself; null where it cannot take the job. */
+export function makeElsewhere({ redis, readFleet = async () => null, reserveGranted, now = Date.now, lookup = builtinModel }) {
+	return async function elsewhere(job, host) {
+		const fleet = await Promise.resolve().then(readFleet).catch(() => null);
+		const row = fleet?.unreachable ? undefined : (fleet?.hosts ?? []).find((one) => one?.name === host && Number(one.staleMs) <= ROUTE_FRESH_MS);
+		if (row === undefined || !servesJob(row, job.data)) return null;
+		const status = await readSubscriptionStatus(redis, [host]).catch(() => null);
+		if (status === null || !status.hosts?.[host]) return null;
+		return publishedCheck(status, host, { now, lookup, reserveGranted });
+	};
+}
+
+/** A host with no connections file: it has no login and no default, and a job one was chosen for does not run here on a key. */
+export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null, next: async () => ({}) });
+
+export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, now = Date.now, log = () => {} }) {
 	const loginSource = makeLoginSource({
 		redis, projects, now,
 		findLogins: makeFindLogins({ triggersPath, log }),
 		sourceOf: makeSourceOf({ approvals, questions, readParkedInfo }),
 		defaults: () => auth.defaults(),
 	});
+	const keeps = async (provider, id) => (await auth.ownerOf(provider, id)) === host;
+	const write = (job, source) => writeLoginPin(redis, pinOfSource(job, source, host));
 	return {
 		loginSource,
-		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps: async (provider, id) => (await auth.ownerOf(provider, id)) === host }),
-		writeLoginPin: (job, source) => writeLoginPin(redis, pinOfSource(job, source, host)),
+		loginPlace: makeLoginPlace({ host, now, readFleet, ownerOf: auth.ownerOf, keeps }),
+		writeLoginPin: write,
+		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
+			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
+			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
+			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, now }),
+			drawn: async (job) => job.data?.modelSelection !== undefined && (await readModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }))) !== null,
+			write: (job, source) => write(job, { ...source, logins: wholeLogins(source.logins) }),
+		}),
 		settleLogins: makeSettleLogins({ redis, loginsOf: loginSource, host }),
 	};
 }

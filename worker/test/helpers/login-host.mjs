@@ -23,16 +23,18 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	w.redis.pexpire = async (key, ms) => (w.redis.store.has(key) ? (w.redis.ttls.set(key, ms), 1) : 0);
 	const set = w.redis.set;
 	w.redis.set = async (key, value, px, ms) => { await set(key, value); if (px === "PX") w.redis.ttls.set(key, ms); return "OK"; };
+	// What a wait was recorded with, for the console: the last one of each pickup.
+	w.redis.multi = () => { const chain = { del: () => chain, pexpire: () => chain, hset: (_key, ...args) => { w.redis.deferred = Object.fromEntries(args.map((field, i) => [field, args[i + 1]]).filter((_, i) => i % 2 === 0)); return chain; }, exec: async () => [] }; return chain; };
 	w.triggersPath = join(tempDir("login-choice-"), "triggers.json");
 	w.write = (list, version = 24) => writeFileSync(w.triggersPath, typeof list === "string" ? list : JSON.stringify({ version, triggers: list }));
 	if (file !== null) w.write(file ?? triggers);
 	w.projects = projects;
 	w.fleet = fleet;
 	const deps = makeLoginDeps({
-		redis: w.redis, host: "h", auth: auth ?? w.auth, runtime: w.runtime, triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {},
+		redis: w.redis, host: rest.host ?? "h", auth: auth ?? w.auth, runtime: w.runtime, triggersPath: w.triggersPath, projects: () => w.projects, now: () => w.clock.at, log: () => {},
 		approvals: () => approvals, questions, readParkedInfo: () => parked, readFleet: async () => (w.fleet === null ? { unreachable: true } : { hosts: w.fleet }),
 	});
-	w.pickup = (provider, { data, deps: more, ...options } = {}) => run(w, provider, { data: delivery(data), deps: { ...deps, ...more }, ...options, options: { projects: () => w.projects, ...options.options } });
+	w.pickup = async (provider, { data, deps: more, ...options } = {}) => { w.redis.deferred = {}; const out = await run(w, provider, { data: delivery(data), deps: { ...deps, ...more }, ...options, options: { projects: () => w.projects, ...options.options } }); return { ...out, deferred: w.redis.deferred }; };
 	w.pin = async (runId, logins, extra = {}) => writeLoginPin(w.redis, { runId, queuedAt: NOW, logins, ...extra });
 	w.pinned = async (runId = "gh-1") => readLoginPin(w.redis, runId);
 	return w;

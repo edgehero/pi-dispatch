@@ -143,6 +143,7 @@ export const RESIDENT_REFUSAL_FIX = Object.freeze({
   "subscription-observation-required": "The subscription's store or usage could not be read; it tries again",
   "auth-policy-invalid": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-policy-google-client": "The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its host: fix the row's client",
+  "auth-policy-next-terms": "The connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on its host: say so or remove the list",
   "auth-policy-unpaid-terms": "The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host: fix or remove the row",
   "auth-model-unverified": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",
   "auth-capability-unsupported": "Its models and its subscription connection do not fit together: check the connection policy and the entry's models",

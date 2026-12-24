@@ -22,7 +22,7 @@ export async function publishSubscriptionStatus(redis, host, runtime) {
  * each host says of itself: `bound`, `{ provider: { id, ownerHost } }`, its default login of each provider, and `logins`
  * (issue #1605), `{ id: { provider, ownerHost } }`, every login its own file holds; both empty for a live host that
  * publishes nothing, since one with a connections file publishes every 15 seconds; null for one whose status could not be
- * read. Each host reads its own file, so the merged rows alone cannot say which login a host has.
+ * read. `next`, `{ provider: [id] }`, is on a host whose file lets a job go on with another login. Each host reads its own file, so the merged rows alone cannot say which login a host has.
  *
  * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`) is an operator's, so it is left out
  * here, for every reader, unless the caller asks (`text: true`): one that shows it to an operator alone.
@@ -56,7 +56,9 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 				const owner = row.ownerHost === names[index];
 				if (owner || !connections.has(key)) connections.set(key, { owner, row: owner ? row : { ...row, state: "other-host" } });
 			}
-			said[names[index]] = { bound, logins };
+			// Issue #1605: the lists of logins that stand in for each other there, by id, only where it has one.
+			const next = Object.entries(value.next ?? {}).filter(([provider, ids]) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && Array.isArray(ids) && ids.every((id) => SAFE_HOST.test(id)));
+			said[names[index]] = { bound, logins, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }) };
 		} catch { partial = true; }
 	}
 	if ([...connections.values()].some((value) => !value.owner)) partial = true;

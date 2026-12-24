@@ -70,7 +70,8 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const chosen = over(ofProject, automation.logins);
 		const logins = over(host, chosen);
 		const why = Object.fromEntries(Object.keys(logins).map((provider) => [provider, Object.hasOwn(automation.logins ?? {}, provider) ? "automation" : Object.hasOwn(chosen, provider) ? "project" : "default"]));
-		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, pinned: false, from: null };
+		// A run of a release before this one, gone on with: no list of next logins is asked for it (login-next.mjs).
+		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
 	};
 
 	async function automationLogins(data, queuedAt) {

@@ -75,6 +75,7 @@ const REFUSAL_FIX = Object.freeze({
 	"subscription-observation-required": "the subscription's store or usage could not be read; the worker tries again",
 	"auth-policy-invalid": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-policy-google-client": "the connections file has a Google AI Ultra row without a valid `client`, which stops every subscription on this host: set it to \"pi\" or your own Google client",
+	"auth-policy-next-terms": "the connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on this host: set `acceptsNextLoginTerms: true` or take the list out",
 	"auth-policy-unpaid-terms": "the connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on this host: set `acceptsGoogleUnpaidServicesTerms: true` or take the row out",
 	"auth-model-unverified": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",
 	"auth-capability-unsupported": "its models and its subscription connection do not fit together: check auth-connections.json and the entry's models",

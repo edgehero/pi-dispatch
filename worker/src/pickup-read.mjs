@@ -21,6 +21,8 @@
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./model-cooldowns.mjs";
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
+import { effectiveJobOf } from "./effective-job.mjs";
+import { modelsAsked, nextPublished } from "./login-next.mjs";
 import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
@@ -106,7 +108,10 @@ export async function readModelStep(data, facts, at) {
 	const limits = facts.limits ?? [];
 	const { host } = at;
 	// As the pickup resolves them: the ones it chose, and for every other provider the host's default by its id.
-	const logins = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
+	const own = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
+	// Where a person's list lets a job go on with the next login (login-next.mjs), a new job would.
+	const base = settings === null || settings === undefined ? null : effectiveJobOf(data, settings, allowedModels);
+	const logins = base === null ? own : await nextPublished({ logins: own, status, host: host.name, base, asked: modelsAsked(base, { modelRoles, project: at.project }), now: () => now, lookup, reserveGranted: async () => quotaReserve });
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();

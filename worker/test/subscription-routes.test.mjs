@@ -344,6 +344,8 @@ const COUNT_SCANNED = [...new Set([...BOUNDS.map(([file]) => file), "worker/src/
 const COUNT_EXEMPTIONS = [
 	// A connection's quota windows, five-hour and seven-day, not subscriptions.
 	["worker/src/auth-policy.mjs", "quotaWindows.length > 2 ||"],
+	// A list of next logins, which are logins of one provider: two at least, and a limit of its own (issue #1605).
+	["worker/src/auth-policy.mjs", "logins.length < 2 || logins.length > NEXT_LOGINS_MAX"],
 	["admin/src/subscription-auth-view.mjs", "row.quotaWindows.length <= 2 &&"],
 	// A command's length: a slash and at least one letter.
 	["worker/src/resident-container.mjs", 'command.length < 2) throw new TypeError("residentEnv: command'],

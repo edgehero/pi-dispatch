@@ -27,7 +27,7 @@ export const plan = (used) => ({ five_hour: { utilization: used, resets_at: new 
 export const jobOf = (provider, logins) => withLogins({ provider, model: MODEL[provider], models: [refOf(provider)] }, logins);
 export const refused = (provider) => ({ code: 1, exitLineCode: 1, exitAuth: "verified", aborted: false, turns: 1, tokens: { input: 1, output: 0, cost: 0, metered: true, calls: 1, sessions: 1 }, providerFailure: { kind: "quota-exhausted", subscriptionProvider: provider, ...(provider === "openai" ? { subscriptionCode: "usage_limit_reached", resetAt: NOW + 5 * HOUR } : {}) } });
 
-export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id) } = {}) {
+export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", signIn = rows.filter((row) => row.ownerHost === host).map((row) => row.id), reserve = null, redis = modelSelectionRedis() } = {}) {
 	/** What the world is made of; `afterRead`, when set, runs after each read of the connections file. */
 	const made = {};
 	const policy = { version: 1, connections: rows, bindings: { ...bindings } };
@@ -49,10 +49,9 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 	};
 	const auth = createAuthService({ readPolicy: () => { const read = structuredClone(policy); made.afterRead?.(); return read; }, host, now, store, adapters: { "openai-chatgpt": adapter, "pi-anthropic-oauth@0.3.6": adapter } });
 	for (const id of signIn) await auth.login(id);
-	const redis = modelSelectionRedis();
 	const quota = makeSubscriptionQuotaStore({ redis, now });
 	const watched = Object.fromEntries(Object.entries(quota).map(([name, fn]) => [name, (identity, ...rest) => note(identity.connectionId, fn(identity, ...rest))]));
-	const runtime = makeSubscriptionRuntime({ auth, quota: watched, now, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
+	const runtime = makeSubscriptionRuntime({ auth, quota: watched, now, quotaReservePercent: reserve, lookup: (provider) => API[provider], packageRootFor: (_adapter, login) => note(login, policy.connections.filter((row) => row.id === login).map(({ root, digest }) => ({ root, digest }))[0] ?? null) });
 	/** The logins `step` read or wrote anything of. */
 	const touched = async (step) => { seen.clear(); const answer = await step(); return { answer, ids: [...seen].sort() }; };
 	const identity = async (provider, id) => subscriptionIdentity(await auth.check(provider, { login: id }));
@@ -63,7 +62,7 @@ export async function world({ rows = ROWS, bindings = DEFAULTS, host = "h", sign
 }
 
 /** One job through the worker's own processor, run as the queue does: again while its attempts throw. */
-export async function run(w, provider, { logins, data = {}, deps = {}, container = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false }), attempts = 2, options = {} } = {}) {
+export async function run(w, provider, { logins, data = {}, deps = {}, container = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false }), attempts = 2, options = {}, queueName = "github", attemptsMade = 0 } = {}) {
 	const out = { handed: [], logs: [], records: [], moved: [], said: [], minted: 0, prepared: [] };
 	const processor = makeProcessor({
 		redis: w.redis, cancelJob: () => {}, stopContainer: () => {}, now: () => w.clock.at, recordRun: (record) => out.records.push(record),
@@ -82,7 +81,7 @@ export async function run(w, provider, { logins, data = {}, deps = {}, container
 			...deps,
 		},
 	});
-	const job = { queueName: "github", id: "gh-1", timestamp: NOW, attemptsMade: 0, name: "github", opts: { attempts }, data: { kind: "github", repo: "org/repo", provider, model: MODEL[provider], models: [refOf(provider)], target: { type: "issue", number: 1 }, ...data }, moveToDelayed: async (until) => out.moved.push(until), updateData: async (next) => { job.data = next; } };
+	const job = { queueName, id: "gh-1", timestamp: NOW, attemptsMade, name: "github", opts: { attempts }, data: { kind: "github", repo: "org/repo", provider, model: MODEL[provider], models: [refOf(provider)], target: { type: "issue", number: 1 }, ...data }, moveToDelayed: async (until) => out.moved.push(until), updateData: async (next) => { job.data = next; } };
 	for (; job.attemptsMade < attempts; job.attemptsMade++) {
 		out.end = await processor(job, "lock", new AbortController().signal).catch((error) => error);
 		if (!(out.end instanceof Error) || out.end.name === "DelayedError") break;

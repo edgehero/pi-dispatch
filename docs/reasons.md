@@ -2821,6 +2821,12 @@ Stopped before starting: the subscription connection policy has a Google AI Ultr
 
 What to do: Set the row's `client` to "pi" (pi's own Google client) or to your own Google Desktop client `{ "id", "secret" }`, as docs/subscription-auth.md says, then run `pi-dispatch auth status` on the connection owner host.
 
+### auth-policy-next-terms
+
+Stopped before starting: the subscription connection policy lets work go on with the next login without saying that a person read the plans' terms (auth-policy-next-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Read the terms of the plans on that list. Where they allow it, set `acceptsNextLoginTerms: true` beside its `logins`; else take the list out of `next`.
+
 ### auth-policy-unpaid-terms
 
 Stopped before starting: the subscription connection policy has a Google AI Ultra row that does not accept Google's Unpaid Services terms (auth-policy-unpaid-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
@@ -3169,6 +3175,7 @@ then longer, at most a minute apart.
 | `subscription-observation-required` | The subscription's store or its usage could not be read just then. | Nothing: the worker tries again. |
 | `auth-policy-invalid` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid `client`, which stops every subscription on its host, this resident's included. | Set the row's `client` to "pi" or your own Google client ([subscription authentication](subscription-auth.md#which-client-signs-in)). |
+| `auth-policy-next-terms` | The connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on its host, this resident's included. | Set `acceptsNextLoginTerms: true` beside the list's `logins`, or take the list out ([going on with the next login](subscription-auth.md#going-on-with-the-next-login)). |
 | `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host, this resident's included. | Set `acceptsGoogleUnpaidServicesTerms: true` on the row, or take the row out ([subscription authentication](subscription-auth.md#googles-unpaid-services-terms)). |
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

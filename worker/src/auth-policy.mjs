@@ -48,7 +48,25 @@ export const connectionRowFields = (provider) => (provider === GOOGLE_PROVIDER ?
 export const CONNECTION_TEXT_FIELDS = Object.freeze(["name", "plan"]);
 export const CONNECTION_NAME_MAX = 60;
 export const CONNECTION_PLAN_MAX = 40;
-/** The file versions this build reads. A file is written as the lowest that holds it: 2 only for a row with a field above. */
+/**
+ * Issue #1605: `next`, the logins that stand in for each other: per provider an ordered list of two or more login ids of this file,
+ * and `acceptsNextLoginTerms`, in which a person says they read the terms of those plans and that they allow it. Off when absent.
+ * A list without the field exactly `true` is refused, never ignored. It needs version 2.
+ */
+export const NEXT_LOGINS_MAX = 16;
+function nextLoginsOf(value, connections) {
+	if (value === undefined) return {};
+	if (value === null || typeof value !== "object" || Array.isArray(value)) throw authError("auth-policy-invalid");
+	return Object.fromEntries(Object.entries(value).map(([provider, list]) => {
+		if (!PROVIDERS.has(provider) || list === null || typeof list !== "object" || Array.isArray(list) || !onlyKeys(list, ["logins", "acceptsNextLoginTerms"])) throw authError("auth-policy-invalid");
+		if (list.acceptsNextLoginTerms !== true) throw authError("auth-policy-next-terms");
+		const { logins } = list;
+		if (!Array.isArray(logins) || logins.length < 2 || logins.length > NEXT_LOGINS_MAX || new Set(logins).size !== logins.length || !logins.every((id) => connections.some((row) => row.id === id && row.provider === provider))) throw authError("auth-policy-invalid");
+		return [provider, { logins: [...logins], acceptsNextLoginTerms: true }];
+	}));
+}
+
+/** The file versions this build reads. A file is written as the lowest that holds it: 2 only for a row with a field above, or `next`. */
 export const AUTH_CONNECTIONS_VERSIONS = Object.freeze([1, 2]);
 
 /**
@@ -88,7 +106,7 @@ function googleClient(value) {
 export function parseAuthConnections(text) {
 	let value;
 	try { value = typeof text === "string" ? JSON.parse(text) : text; } catch { throw authError("auth-policy-invalid"); }
-	if (!value || !AUTH_CONNECTIONS_VERSIONS.includes(value.version) || !onlyKeys(value, ["version", "connections", "bindings"]) || !Array.isArray(value.connections) || value.connections.length > SUBSCRIPTION_CONNECTION_LIMIT || !value.bindings || typeof value.bindings !== "object" || Array.isArray(value.bindings)) throw authError("auth-policy-invalid");
+	if (!value || !AUTH_CONNECTIONS_VERSIONS.includes(value.version) || !onlyKeys(value, ["version", "connections", "bindings", ...(value.version === 1 ? [] : ["next"])]) || !Array.isArray(value.connections) || value.connections.length > SUBSCRIPTION_CONNECTION_LIMIT || !value.bindings || typeof value.bindings !== "object" || Array.isArray(value.bindings)) throw authError("auth-policy-invalid");
 	const ids = new Set();
 	const names = new Set();
 	const textFields = value.version === 1 ? [] : CONNECTION_TEXT_FIELDS;
@@ -124,5 +142,6 @@ export function parseAuthConnections(text) {
 		if (!PROVIDERS.has(provider) || !connections.some((row) => row.id === id && row.provider === provider)) throw authError("auth-policy-invalid");
 		bindings[provider] = id;
 	}
-	return { version: value.version, connections, bindings };
+	const next = nextLoginsOf(value.next, connections);
+	return { version: value.version, connections, bindings, ...(Object.keys(next).length === 0 ? {} : { next }) };
 }

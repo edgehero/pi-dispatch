@@ -193,7 +193,7 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 				const held = quotaReserveBlock(available.status, quotaReservePercent, at);
 				if (held !== null && (await reserveGranted(job)) !== true) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status, connection: row.connectionId ?? null });
 			}
-			if (!managed.some((entry) => entry.provider === row.provider)) managed.push({ ...row, needsUsage });
+			if (!managed.some((entry) => entry.provider === row.provider)) managed.push({ ...row, needsUsage, ...(available.reason === "subscription-trial" ? { trial: true } : {}) });
 		}
 		const rootSubscriptions = managed.filter(row => subscriptionRoutes(job).some(ref => ref.provider === row.provider && !auxiliaryRoute(job, ref)));
 		if (rootSubscriptions.length && unmanaged) return withRoot({ ok: false, managed: true, reason: "auth-mixed-billing" });
@@ -420,7 +420,8 @@ export function makeSubscriptionRuntime({ auth, quota, now = Date.now, lookup = 
 		// one host whose reserve holds its jobs. A connection another host owns is held by that host's reserve, which that
 		// host publishes.
 		const reserved = (row) => quotaReservePercent !== null && subscriptionRoute(row.provider).quota.reserve && row.state !== "other-host";
-		return { state: "ready", partial: false, connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}) }))) };
+		const next = typeof auth.next === "function" ? Object.entries(await auth.next()).map(([provider, { logins }]) => [provider, logins]) : [];
+		return { state: "ready", partial: false, ...(next.length === 0 ? {} : { next: Object.fromEntries(next) }), connections: await Promise.all(rows.map(async (row) => ({ ...row, ...(row.accountGroup ? { quota: await quota.read(subscriptionIdentity(row)) } : {}), ...(reserved(row) ? { reservePercent: quotaReservePercent } : {}) }))) };
 	}
 	/**
 	 * Issue #888, part 3: a running job's snapshot renewed, its deadline moved to `deadlineAt` (the credential

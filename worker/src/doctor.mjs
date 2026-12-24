@@ -7832,10 +7832,12 @@ export function subscriptionCredentialCheck(provider, row) {
 		"auth-policy-invalid": "has an unavailable or invalid connection policy",
 		// Issue #1397: a Google AI Ultra row's own two refusals, each naming its field.
 		"auth-policy-google-client": "has a Google AI Ultra connection whose `client` is missing or malformed",
+		"auth-policy-next-terms": "has a list of next logins without `acceptsNextLoginTerms: true`",
 		"auth-policy-unpaid-terms": "has a Google AI Ultra connection without `acceptsGoogleUnpaidServicesTerms: true`",
 	};
 	const fix = row.reason === "auth-reauth-required" || row.reason === "auth-refresh-uncertain" ? `run \`pi-dispatch auth login${id}\` on the connection owner host`
 		: row.reason === "auth-policy-google-client" ? "set the row's `client` to \"pi\" or to your own Google Desktop client `{ \"id\", \"secret\" }` (docs/subscription-auth.md)"
+		: row.reason === "auth-policy-next-terms" ? "read the terms of the plans on the list, then set `acceptsNextLoginTerms: true` beside its `logins`, or take the list out of `next` (docs/subscription-auth.md)"
 		: row.reason === "auth-policy-unpaid-terms" ? "read Google's Unpaid Services terms, then set `acceptsGoogleUnpaidServicesTerms: true` on the row (docs/subscription-auth.md)"
 		: "run `pi-dispatch auth status` on the connection owner host and correct its reviewed policy, adapter or private store";
 	const said = words[row.reason] ?? "has unavailable credential metadata";

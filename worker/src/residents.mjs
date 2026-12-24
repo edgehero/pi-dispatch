@@ -207,6 +207,7 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// Issue #1397: a Google AI Ultra row's own refusals, which fail the whole connections file and so every resident on it.
 	"auth-policy-google-client",
 	"auth-policy-unpaid-terms",
+	"auth-policy-next-terms",
 	"auth-model-unverified",
 	"auth-capability-unsupported",
 	"auth-endpoint-unsupported",
