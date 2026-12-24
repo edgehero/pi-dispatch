@@ -30,7 +30,7 @@ import { DEFAULT_EGRESS_PROXY, egressProxyName } from "./egress.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
 import { BLOCKLIST_NAME, GRANT_HELPER_NAME, GRANTS_DIR_NAME, PRIVATE_DIR_NAME, PRIVATE_INCLUDE_NAME } from "./egress-proxy-state.mjs";
 import { readPackagedGrantHelper } from "./egress-conf-copy.mjs";
-import { VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, valkeyEnvFileText } from "./valkey-auth.mjs";
+import { VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, listenClosedWords, listenProblem, valkeyEnvFileText } from "./valkey-auth.mjs";
 import { SYSTEMD_HAZARD_SHAPES, decodeEnvFile, envFileHazard, envFileSystemdHazard, envFileValueLines, invisibleCharacter, quotedRegions, readEnvAssignments } from "./env-file.mjs";
 import { NETNS_KEEPER, NETNS_KEEPER_FORMAT, NETNS_KEEPER_NOW_FORMAT, STARTED_AT_FORMAT, NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_AFTER_PROXY_GRACE_MS, judgeNetnsKeeper, podmanNeedsNetnsKeeper, makeDetachGate, detachBlockedSentence, DETACH_GATE_READ_TIMEOUT_MS, DETACH_GATE_READ_MAX_BUFFER, runtimeFromFacts } from "./netns-keeper.mjs";
 
@@ -305,10 +305,10 @@ export function valkeyTarget(url) {
 	return { host, port: parsed.port === "" ? DEFAULT_VALKEY_PORT : Number(parsed.port) };
 }
 
-/** Valkey's unit with the lines it publishes on: 127.0.0.1, and `listen` where there is one (issue #1361). */
-export function withValkeyListen(text, port, listen) {
+/** Valkey's unit with the lines it publishes on: 127.0.0.1, and `listen` where there is one and its `password` is good (issue #1361, `listenProblem`). */
+export function withValkeyListen(text, port, listen, password) {
 	const own = `PublishPort=127.0.0.1:${port}:6379\n`;
-	return text.replace(/^PublishPort=.*:6379\n/gm, (line) => (line === own ? line : "")).replace(own, () => `${own}${listen ? `PublishPort=${listen}:${port}:6379\n` : ""}`);
+	return text.replace(/^PublishPort=.*:6379\n/gm, (line) => (line === own ? line : "")).replace(own, () => `${own}${listen && listenProblem(listen, password) === null ? `PublishPort=${listen}:${port}:6379\n` : ""}`);
 }
 
 /** The 4 bytes of a dotted IPv4 address, or null. */
@@ -806,8 +806,11 @@ export function stackComponents({ venues, env, includeValkey, armed, valkeyPort 
 		if (name === DEFAULT_EGRESS_PROXY) proxy = true;
 		else notes.push(`PI_EGRESS_PROXY names ${name}, your own proxy: the shipped ${DEFAULT_EGRESS_PROXY} unit is not installed for it, because its \`--replace\` would remove any container of that name. Keep ${name} running under this account's Podman yourself`);
 	}
+	// Issue #1361: an address besides 127.0.0.1 only with the password this very Valkey starts with.
+	const closed = valkey && valkeyListen ? listenProblem(valkeyListen, valkeyPassword) : null;
+	if (closed !== null) notes.push(listenClosedWords(closed));
 	// Issue #468: the password the Quadlet Valkey starts with (null for none, which starts it without one, as before).
-	return { valkey, proxy, keeper, notes, valkeyPort, ...(valkeyListen ? { valkeyListen } : {}), valkeyPassword: valkey ? valkeyPassword : null };
+	return { valkey, proxy, keeper, notes, valkeyPort, ...(valkeyListen && closed === null ? { valkeyListen } : {}), valkeyPassword: valkey ? valkeyPassword : null };
 }
 
 /**
@@ -854,7 +857,7 @@ export function planStack({ components, templatesDir, deployDir, home, fs, readT
 			// listens on 6379 inside). The template's line is pinned (TEMPLATE_PINS), so this replacement always lands.
 			text = text.replace(`PublishPort=127.0.0.1:${DEFAULT_VALKEY_PORT}:6379`, () => `PublishPort=127.0.0.1:${components.valkeyPort}:6379`);
 		}
-		if (file === QUADLET_FILES.valkey.file && components.valkeyListen) text = withValkeyListen(text, components.valkeyPort ?? DEFAULT_VALKEY_PORT, components.valkeyListen);
+		if (file === QUADLET_FILES.valkey.file && components.valkeyListen) text = withValkeyListen(text, components.valkeyPort ?? DEFAULT_VALKEY_PORT, components.valkeyListen, components.valkeyPassword);
 		const path = join(dir, file);
 		let state = "new";
 		if (fs.existsSync(path)) {

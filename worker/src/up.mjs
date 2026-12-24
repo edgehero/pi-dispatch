@@ -57,7 +57,7 @@ import { jobImageFix, pullOffered, registryQualified } from "./image-ref.mjs";
 import { DEFAULT_EGRESS_PROXY, egressArmed as egressArmedFn, egressProxyName } from "./egress.mjs";
 import { ENV_WRITER_FS, ENV_VALUE_UNWRITABLE, envKeyIsBlank, envValueShown, readEnvAssignments, updateEnvFile } from "./env-file.mjs";
 import { finishValkeyListen, finishedListenWords } from "./valkey-listen.mjs";
-import { VALKEY_LISTEN_KEY, listenAddressOf, COMPOSE_FILE, COMPOSE_VALKEY_OVERRIDE, OWNER_MARKER_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, OWNER_CHECK_CONTAINER, OWNER_CHECK_EXEC, VALKEY_IMAGE, VALKEY_VOLUME_RECORD, adoptVolumeQuestion, composeArgs, ownerCheckAnswer, readVolumeRecord, valkeyOwnerCheckArgs, volumeRecordMatches, volumeRecordText, composeProjectName, foreignContainerSentence, foreignMarkerRefusal, foreignVolumeLabelRefusal, foreignVolumeRefusal, foreignVolumeUsers, isLoopbackHost, newValkeyPassword, unadoptedVolumeRefusal, valkeyContainerOwner, valkeyDockerRunArgs, valkeyPasswordDecision, valkeyPortEnvDecision, valkeyVolumeCreateArgs, valkeyVolumeOwner } from "./valkey-auth.mjs";
+import { VALKEY_LISTEN_KEY, listenClosedWords, listenProblem, COMPOSE_FILE, COMPOSE_VALKEY_OVERRIDE, OWNER_MARKER_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, OWNER_CHECK_CONTAINER, OWNER_CHECK_EXEC, VALKEY_IMAGE, VALKEY_VOLUME_RECORD, adoptVolumeQuestion, composeArgs, ownerCheckAnswer, readVolumeRecord, valkeyOwnerCheckArgs, volumeRecordMatches, volumeRecordText, composeProjectName, foreignContainerSentence, foreignMarkerRefusal, foreignVolumeLabelRefusal, foreignVolumeRefusal, foreignVolumeUsers, isLoopbackHost, newValkeyPassword, unadoptedVolumeRefusal, valkeyContainerOwner, valkeyDockerRunArgs, valkeyPasswordDecision, valkeyPortEnvDecision, valkeyVolumeCreateArgs, valkeyVolumeOwner } from "./valkey-auth.mjs";
 import { olderValkeyContainerFinding } from "./older-state.mjs";
 import { deploymentValkeyEnv, deploymentVenueEnv } from "./deployment-venue.mjs";
 import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
@@ -695,7 +695,10 @@ export async function runUp(argv = [], deps = {}) {
 	// Issue #1021: every ownership read bounded; one that overran reads as docker not answering (valkey-auth.mjs), which
 	// refuses the step it was asked for, as a read that failed always did.
 	const query = (cmd, args) => runCmdQuery(spawn, cmd, args, { timeoutMs: dockerStepTimeoutMs });
-	const VALKEY_RUN_ARGS = valkeyDockerRunArgs({ port: vport, deployment, listen: dockerValkey.listen });
+	// Issue #1361: on another address than 127.0.0.1 only with the password it is given here.
+	const listenClosed = dockerValkey.listen ? listenProblem(dockerValkey.listen, dockerValkeyPassword) : null;
+	if (listenClosed !== null) { out(`⚠ ${listenClosedWords(listenClosed)}\n`); summary.push([VALKEY_LISTEN_KEY, `not used: ${listenClosed}`]); }
+	const VALKEY_RUN_ARGS = valkeyDockerRunArgs({ port: vport, deployment, listen: dockerValkey.listen, password: dockerValkeyPassword });
 	// Labelled with this folder when up creates it (the volume gap): a label cannot be added later.
 	const VALKEY_VOLUME_ARGS = valkeyVolumeCreateArgs(deployment);
 	// PI_VALKEY_PORT into .env where VALKEY_URL's port is not 6379 (round 3), so a plain compose run in this folder
@@ -1883,7 +1886,7 @@ async function podmanStackStep({ env, valkeyKeys = {}, state = {}, venues, spawn
 			valkeyPassword = decided.password ?? pendingPassword;
 		}
 	}
-	const components = stackComponents({ venues, env, includeValkey, armed, valkeyPort, valkeyListen: listenAddressOf(valkeyKeys[VALKEY_LISTEN_KEY]), valkeyPassword });
+	const components = stackComponents({ venues, env, includeValkey, armed, valkeyPort, valkeyListen: valkeyKeys[VALKEY_LISTEN_KEY] || null, valkeyPassword });
 	for (const note of components.notes) out(`\n⚠ ${note}\n`);
 	// Issue #503: endpoints declared while the account's rules copy predates the include, in the one line up, doctor and
 	// egress render share. No copy yet is not that state: the unit's install writes the current rules.
@@ -2414,7 +2417,7 @@ function dockerValkeyWhere({ env, fs, envPath, platform }) {
 	if (target.host.includes(":")) {
 		return { port: target.port, notes: read.notes, error: `VALKEY_URL's host is ${target.host}, and the Valkey up starts is published on 127.0.0.1 only, so the worker would not reach it. Write VALKEY_URL=redis://127.0.0.1:${target.port}` };
 	}
-	return { port: target.port, notes: read.notes, listen: listenAddressOf(read.env[VALKEY_LISTEN_KEY]) };
+	return { port: target.port, notes: read.notes, listen: read.env[VALKEY_LISTEN_KEY] || null };
 }
 
 /** `claimValkeyOwner` (connection.mjs) with the deployment's credential, as every client of the project gets it. */

@@ -985,7 +985,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const setupReason = !config.hostSetup ? "host-setup-disabled" : !setupPlatform ? "unsupported" : config.readOnly ? "read-only" : setupEntry?.refusal ?? null;
     if (setupEnabled) setupBroker = m.setupHostClient.makeSetupBroker({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv });
     // Issue #1361: a change of Valkey's listen address this console was cut short in may have left Valkey down. Not waited for.
-    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word}`); }, () => {});
+    void setupBroker?.finish?.().then((word) => { if (word !== null) log(`a change of Valkey's listen address was cut short; looked at again: ${word === "unguarded" ? "Valkey listens on 127.0.0.1 alone, since VALKEY_PASSWORD in .env is no good password. Run pi-dispatch up here, then choose the address again" : word}`); }, () => {});
     let setupBackends = null;
     const setupProvider = () => setupProviderOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     if (config.hostSetup && typeof m.serviceEnv?.deploymentServiceEnv === "function") {

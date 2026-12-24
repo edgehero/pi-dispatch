@@ -4,7 +4,8 @@
  * it is no host request, so neither another machine nor a writer of Valkey can ask for it (OQ-063).
  *
  * CLOSED BY DEFAULT, AND NEVER OPEN TO EVERYBODY. One IPv4 address of this machine, on a private network: no wildcard, no public
- * address. Refused without a password. 127.0.0.1 always stays, so nothing on this machine changes where it dials.
+ * address. Refused without a password, and so is every later start with it (`listenProblem`): where the password is gone or bad by then,
+ * Valkey comes up on 127.0.0.1 alone and that is said. 127.0.0.1 always stays, so nothing on this machine changes where it dials.
  *
  * ONE SETTING, EVERY CARRIER: `up`'s container and the Quadlet unit are both made from the `.env`, so an upgrade or an install
  * keeps the address. A Valkey that compose or a person started is theirs to change, and is refused.
@@ -22,10 +23,10 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
-import { DEFAULT_VALKEY_PORT, QUADLET_FILES, valkeyTarget, withValkeyListen } from "./podman-stack.mjs";
+import { DEFAULT_VALKEY_PORT, QUADLET_FILES, valkeyEnvPath, valkeyTarget, withValkeyListen } from "./podman-stack.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 import { acquireSetupLockNamingStale, removeDeadSetupLock, SETUP_LOCK_FILE } from "./setup-lock.mjs";
-import { DEPLOYMENT_LABEL, VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, isLoopbackHost, listenAddressProblem, valkeyContainerIsOurs, valkeyDockerRunArgs, valkeyPasswordProblem } from "./valkey-auth.mjs";
+import { DEPLOYMENT_LABEL, VALKEY_HEALTH_SCRIPT, VALKEY_LISTEN_KEY, VALKEY_PASSWORD_KEY, isLoopbackHost, listenAddressProblem, listenClosedWords, valkeyContainerIsOurs, valkeyDockerRunArgs, valkeyPasswordProblem } from "./valkey-auth.mjs";
 
 const NAME = "pi-dispatch-valkey";
 const UNIT = "pi-dispatch-valkey.service";
@@ -74,20 +75,33 @@ export async function planValkeyListen({ value, unset }, ctx) {
 	if (read.untrusted || read.unreadable || read.unread?.length || read.hazardSkipped?.length) return refused("env-unsafe");
 	const target = valkeyTarget(read.env.VALKEY_URL);
 	if (target.error || !isLoopbackHost(target.host)) return refused("valkey-by-hand");
-	const password = read.fromFile?.[VALKEY_PASSWORD_KEY];
+	const password = read.fromFile?.[VALKEY_PASSWORD_KEY] ?? null;
 	if (!unset && valkeyPasswordProblem(password) !== null) return refused("valkey-no-password");
 	const port = target.port ?? DEFAULT_VALKEY_PORT;
 	const now = await valkeyNow({ dir, home: ctx.serviceDeps?.home, fs, platform, port, run: runnerOf(ctx) });
 	if (now.refusal) return now;
+	if (!unset && startsWithAnother(now.carrier, password, { fs, home: ctx.serviceDeps?.home })) return refused("valkey-no-password");
 	const planned = planEnvChange({ op: unset ? "env-unset" : "env-set", key: VALKEY_LISTEN_KEY, value, dir, fs, uid, platform, processEnv: env, origin: "valkey-listen" });
 	if (planned.refusal) return planned;
 	const wanted = unset ? null : value;
 	return {
 		component: "env", key: VALKEY_LISTEN_KEY, before: now.address, after: wanted, widens: wanted !== null && wanted !== now.address, unchanged: planned.unchanged && now.address === wanted,
 		effects: now.address === wanted ? ["write-env"] : ["write-env", "restart-valkey"], inputs: { ...envDigestInputs(planned), valkey: now.id, before: now.address }, envPlanned: planned,
-		valkey: { ...now, port, password: password ?? "", wanted },
+		valkey: { ...now, port, password, wanted },
 	};
 }
+
+/** Whether the Quadlet Valkey would start with another password than this one: it reads a file of its own (`valkeyEnvPath`), by the last line of it. */
+function startsWithAnother(carrier, password, { fs, home }) {
+	if (carrier !== "podman") return false;
+	try { return [...String(fs.readFileSync(valkeyEnvPath(home), "utf8")).matchAll(new RegExp(`^${VALKEY_PASSWORD_KEY}=(.*)$`, "gm"))].at(-1)?.[1] !== password; } catch { return true; }
+}
+/** Why no address may be given to the Valkey this starts, or null: its password, as it is now, by the one rule. */
+const passwordProblem = (j, password, ctx) => {
+	const problem = valkeyPasswordProblem(password);
+	if (problem !== null) return `${VALKEY_PASSWORD_KEY} in .env: ${problem}`;
+	return startsWithAnother(j.carrier, password, { fs: ctx.fs, home: ctx.home ?? ctx.serviceDeps?.home }) ? `${VALKEY_PASSWORD_KEY} in .env is not the one Valkey's unit starts with: run \`pi-dispatch service install --force\`` : null;
+};
 
 const journalPath = (dir) => join(dir, VALKEY_LISTEN_JOURNAL);
 /** Written whole and on the disk before anything else is touched. */
@@ -117,12 +131,12 @@ function readJournal(dir, { fs, uid }) {
 }
 
 /** The address in the Quadlet unit, where that carries it. */
-function unitSays(j, listen, { fs, home, serviceDeps }) {
+function unitSays(j, listen, password, { fs, home, serviceDeps }) {
 	if (j.carrier !== "podman") return true;
 	const unit = join(home ?? serviceDeps?.home ?? "", ".config", "containers", "systemd", QUADLET_FILES.valkey.file);
 	try {
 		const text = String(fs.readFileSync(unit, "utf8"));
-		const next = withValkeyListen(text, j.port, listen);
+		const next = withValkeyListen(text, j.port, listen, password);
 		if (next === text) return true;
 		const tmp = `${unit}.pi-dispatch-tmp`;
 		fs.writeFileSync(tmp, next, { mode: 0o644 });
@@ -130,6 +144,9 @@ function unitSays(j, listen, { fs, home, serviceDeps }) {
 		return true;
 	} catch { return false; }
 }
+
+/** Whether the Valkey in this container asks for a good password: the one it was started with, which is in its environment. */
+const guarded = (info) => valkeyPasswordProblem((info?.Config?.Env ?? []).find((v) => String(v).startsWith(`${VALKEY_PASSWORD_KEY}=`))?.slice(VALKEY_PASSWORD_KEY.length + 1)) === null;
 
 /** Whether this deployment's Valkey answers with its password, on 127.0.0.1 and `listen`: brought there from whatever stands. */
 async function standsAt(j, listen, password, ctx) {
@@ -144,7 +161,7 @@ async function standsAt(j, listen, password, ctx) {
 		return false;
 	};
 	if (j.carrier === "podman") {
-		if (!unitSays(j, listen, ctx)) return false;
+		if (!unitSays(j, listen, password, ctx)) return false;
 		// Asked again even where the file was right already: whether the one that runs was made from it is not told.
 		return (await run("systemctl", ["--user", "daemon-reload"])).code === 0 && (await run("systemctl", ["--user", "restart", UNIT])).code === 0 && (await answers());
 	}
@@ -154,13 +171,15 @@ async function standsAt(j, listen, password, ctx) {
 		if (!valkeyContainerIsOurs(info, { dirs: [dir], port: j.port })) return false;
 		const address = beside((info.HostConfig?.PortBindings?.["6379/tcp"] ?? []).map((b) => ({ ip: b.HostIp, port: Number(b.HostPort) })), j.port);
 		const runs = info.State?.Running === true;
-		if (runs && address === listen) return answers();
+		if (runs && address === listen && (listen === null || guarded(info))) return answers();
 		// Stopped by its own shutdown, so what it holds is on the volume before anything else starts on that.
 		if (runs && (await run("docker", ["stop", "-t", "20", NAME])).code !== 0) return false;
 		if ((await run("docker", ["rm", NAME])).code !== 0) return false;
 	}
-	const args = valkeyDockerRunArgs({ port: j.port, deployment: dir, listen, image: j.image });
-	return (await run("docker", args, { env: { ...ctx.env, [VALKEY_PASSWORD_KEY]: password } })).code === 0 && (await answers());
+	const args = valkeyDockerRunArgs({ port: j.port, deployment: dir, listen, password, image: j.image });
+	// One the start script cannot hand on is not handed on: it starts without one, on 127.0.0.1 alone, and that is said.
+	const given = /^[A-Za-z0-9_-]{1,512}$/.test(password ?? "") ? password : "";
+	return (await run("docker", args, { env: { ...ctx.env, [VALKEY_PASSWORD_KEY]: given } })).code === 0 && (await answers());
 }
 
 const envPlanOf = (listen, ctx) => planEnvChange({ op: listen === null ? "env-unset" : "env-set", key: VALKEY_LISTEN_KEY, value: listen ?? undefined, dir: ctx.dir, fs: ctx.fs, uid: ctx.uid, platform: ctx.platform, processEnv: ctx.env, origin: "valkey-listen" });
@@ -178,12 +197,18 @@ async function runsAt(j, ctx) {
 	const info = JSON.parse(seen.stdout)[0];
 	if (info?.State?.Running !== true || (j.carrier === "docker" && !valkeyContainerIsOurs(info, { dirs: [ctx.dir], port: j.port }))) return undefined;
 	const address = beside((info.HostConfig?.PortBindings?.["6379/tcp"] ?? []).map((b) => ({ ip: b.HostIp, port: Number(b.HostPort) })), j.port);
-	return address !== false && (await run(j.carrier, ["exec", NAME, "sh", "-c", VALKEY_HEALTH_SCRIPT], { timeoutMs: 5_000 })).code === 0 ? address : undefined;
+	return address !== false && (address === null || guarded(info)) && (await run(j.carrier, ["exec", NAME, "sh", "-c", VALKEY_HEALTH_SCRIPT], { timeoutMs: 5_000 })).code === 0 ? address : undefined;
 }
 
-/** The change to its end, or else back: `applied`, `back`, or `down` where neither came up, which keeps the journal. */
+/**
+ * The change to its end, or else back: `applied`, `back`, `closed` for 127.0.0.1 alone where neither was that, or `down` where none came
+ * up, which keeps the journal. No address without a good password, whichever of the two the journal names.
+ */
 async function settle(j, password, ctx) {
-	for (const [listen, end] of [[j.to, "applied"], [j.from, "back"]]) {
+	const closed = passwordProblem(j, password, ctx) !== null;
+	const ways = [[j.to, "applied"], [j.from, "back"], ...(j.to === null || j.from === null ? [] : [[null, "closed"]])];
+	for (const [listen, end] of ways) {
+		if (closed && listen !== null) continue;
 		if (!envSays(listen, ctx) || !(await standsAt(j, listen, password, ctx).catch(() => false))) continue;
 		dropJournal(ctx.dir, ctx.fs);
 		return end;
@@ -202,12 +227,12 @@ export async function applyValkeyListen(plan, ctx) {
 	if (!["applied", "unchanged"].includes(wrote.state)) { dropJournal(dir, fs); return { ...wrote, effects: [] }; }
 	const end = await settle(j, password, ctx);
 	if (end === "applied") return { state: "applied", reason: "ready", effects: ["write-env", "restart-valkey"] };
-	return { state: end === "back" ? "refused" : "partial", reason: "valkey-not-back", effects: end === "back" ? [] : ["restart-valkey"] };
+	return { state: end === "back" ? "refused" : "partial", reason: "valkey-not-back", effects: end === "back" ? [] : end === "closed" ? ["write-env", "restart-valkey"] : ["restart-valkey"] };
 }
 
 /**
  * A change that was cut short, finished: null where none was, else `{ state, listen }` with `applied` or `back` and where Valkey listens
- * now, `busy` while the one that makes it still runs, `locked` behind a dead process's lock this journal does not name, `down` where Valkey came up neither way, `unreadable` for a journal that is not one.
+ * now, `closed` for 127.0.0.1 alone where neither address was that, `why` where the password is the reason, `busy` while the one that makes it still runs, `locked` behind a dead process's lock this journal does not name, `down` where Valkey came up neither way, `unreadable` for a journal that is not one.
  */
 export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), platform = process.platform, env = process.env, ...rest }) {
 	const j = readJournal(dir, { fs, uid });
@@ -215,7 +240,7 @@ export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), p
 	if (j === false) return { state: "unreadable", listen: null };
 	const ctx = { dir, fs, uid, platform, env, ...rest };
 	removeDeadSetupLock(dir, j.lock, { fs, uid });
-	const lock = acquireSetupLockNamingStale(dir, { fs, uid });
+	const lock = acquireSetupLockNamingStale(dir, { fs, uid, by: "setup" });
 	if (lock.refusal) return { state: lock.refusal === "setup-lock-stale" ? "locked" : "busy", listen: null };
 	try {
 		// Its own words again: another start may have finished it before the lock was ours.
@@ -223,15 +248,19 @@ export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), p
 		if (!now) return null;
 		writeJournal(dir, { ...now, lock: lock.text }, fs);
 		dropCutEnvEdit(ctx);
-		// One that runs stays as it is, and the rest is written after it: it was never stopped, or a person started it since.
-		const at = await runsAt(now, ctx).catch(() => undefined);
-		if (at !== undefined && unitSays(now, at, ctx) && envSays(at, ctx)) {
-			dropJournal(dir, fs);
-			return { state: at === now.to ? "applied" : "back", listen: at };
-		}
 		const read = deploymentServiceEnv({ env: {}, dir, keys: [VALKEY_PASSWORD_KEY], fs, uid, platform });
-		const end = await settle(now, read.fromFile?.[VALKEY_PASSWORD_KEY] ?? "", ctx);
-		return { state: end, listen: end === "applied" ? now.to : end === "back" ? now.from : null };
+		const password = read.fromFile?.[VALKEY_PASSWORD_KEY] ?? null;
+		const problem = now.from === null && now.to === null ? null : passwordProblem(now, password, ctx);
+		const why = problem === null || now.to === null ? {} : { why: problem };
+		// One that runs stays as it is, and the rest is written after it: it was never stopped, or a person started it since. Not on an
+		// address without a good password: that one is closed.
+		const at = await runsAt(now, ctx).catch(() => undefined);
+		if (at !== undefined && (at === null || problem === null) && unitSays(now, at, password, ctx) && envSays(at, ctx)) {
+			dropJournal(dir, fs);
+			return { state: at === now.to ? "applied" : at === now.from ? "back" : "closed", listen: at, ...why };
+		}
+		const end = await settle(now, password, ctx);
+		return { state: end, listen: end === "applied" ? now.to : end === "back" ? now.from : null, ...why };
 	} catch { return { state: "down", listen: null }; } finally { lock.release(); }
 }
 
@@ -239,9 +268,11 @@ export async function finishValkeyListen({ dir, fs, uid = process.geteuid?.(), p
 export function finishedListenWords(got) {
 	if (got === null) return null;
 	const at = got.listen === null ? "127.0.0.1 alone" : `127.0.0.1 and ${got.listen}`;
+	if (got.why && got.listen === null && ["applied", "back", "closed"].includes(got.state)) return `⚠ a change of Valkey's listen address was cut short, and it runs again. ${listenClosedWords(got.why)}\n`;
 	return {
 		applied: `✓ finished the change of Valkey's listen address that was cut short: it runs, on ${at}\n`,
 		back: `⚠ the change of Valkey's listen address that was cut short could not be finished, so the address before it is back: it runs, on ${at}\n`,
+		closed: `⚠ the change of Valkey's listen address that was cut short could not be finished, and the address before it did not come up either: it runs, on ${at}\n`,
 		busy: "⚠ Valkey's listen address is being changed right now, so Valkey may be away for a moment\n",
 		locked: `✗ a change of Valkey's listen address was cut short, and ${SETUP_LOCK_FILE} in this folder is in the way: the process that took it is gone. Remove that file, then run \`pi-dispatch up\` again\n`,
 		down: `✗ a change of Valkey's listen address was cut short, and Valkey did not start with either address. Its data is in its volume. Look at \`docker logs ${NAME}\` or \`systemctl --user status ${UNIT}\`, then run \`pi-dispatch up\` again\n`,

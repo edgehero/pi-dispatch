@@ -4,9 +4,10 @@ import { test } from "node:test";
 import * as nodeFs from "node:fs";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { QUADLET_FILES, withValkeyListen } from "../src/podman-stack.mjs";
+import { QUADLET_FILES, stackComponents, withValkeyListen } from "../src/podman-stack.mjs";
 import { validSetupResult } from "../src/setup-contract.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
+import { acquireSetupLock } from "../src/setup-lock.mjs";
 import { UP_FS } from "../src/up.mjs";
 import { VALKEY_LISTEN_JOURNAL, finishValkeyListen, finishedListenWords } from "../src/valkey-listen.mjs";
 import { DEPLOYMENT_LABEL, VALKEY_IMAGE, listenAddressProblem, valkeyDockerRunArgs } from "../src/valkey-auth.mjs";
@@ -19,13 +20,13 @@ const LAN = "192.168.7.5";
 const template = readFileSync(new URL("../deploy/pi-dispatch-valkey.container", import.meta.url), "utf8");
 
 /** Docker with one container, as far as this needs it; `busy` addresses cannot be published on. */
-function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PASSWORD}\n`, labels, binds = [["127.0.0.1", "6400"]], busy = [], platform = "darwin", unit = null, failAt = null } = {}) {
+function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PASSWORD}\n`, labels, binds = [["127.0.0.1", "6400"]], busy = [], platform = "darwin", unit = null, failAt = null, passwordFile = PASSWORD } = {}) {
 	const dir = realpathSync(tempDir("valkey-listen-"));
 	writeFileSync(join(dir, ".env"), env, { mode: 0o600 });
 	const calls = [];
-	const w = { dir, calls, valkey: { image: "docker.io/valkey/valkey:8.0", labels: labels ?? { [DEPLOYMENT_LABEL]: dir }, binds, running: true, id: "c1" } };
+	const w = { dir, calls, given: PASSWORD, valkey: { password: PASSWORD, image: "docker.io/valkey/valkey:8.0", labels: labels ?? { [DEPLOYMENT_LABEL]: dir }, binds, running: true, id: "c1" } };
 	const path = join(dir, ".config", "containers", "systemd", QUADLET_FILES.valkey.file);
-	if (unit) { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, unit); w.unit = () => readFileSync(path, "utf8"); w.valkey.binds = null; }
+	if (unit) { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, unit); mkdirSync(join(dir, ".config", "pi-dispatch")); writeFileSync(join(dir, ".config", "pi-dispatch", "valkey.env"), `VALKEY_PASSWORD=${passwordFile}\n`, { mode: 0o600 }); w.unit = () => readFileSync(path, "utf8"); w.valkey.binds = null; }
 	const publishes = () => [...w.unit().matchAll(/^PublishPort=(.*):(\d+):6379$/gm)].map((m) => [m[1], m[2]]);
 	// Killed at the nth thing that changes something: from there on nothing is written, started or answered.
 	let left = Infinity;
@@ -38,13 +39,13 @@ function world({ env = `VALKEY_URL=redis://127.0.0.1:6400\nVALKEY_PASSWORD=${PAS
 		calls.push([bin, ...args].join(" "));
 		const what = args[0] === "container" ? "inspect" : args[0] === "--user" ? args[1] : args[0];
 		if (failAt === what) return { code: 1, stdout: "" };
-		if (what === "inspect") return w.valkey ? { code: 0, stdout: JSON.stringify([{ Id: w.valkey.id, Name: "/pi-dispatch-valkey", Config: { Labels: w.valkey.labels, Image: w.valkey.image }, State: { Running: w.valkey.running }, HostConfig: { PortBindings: { "6379/tcp": w.valkey.binds.map(([HostIp, HostPort]) => ({ HostIp, HostPort })) } } }]) } : { code: 1, stdout: "" };
+		if (what === "inspect") return w.valkey ? { code: 0, stdout: JSON.stringify([{ Id: w.valkey.id, Name: "/pi-dispatch-valkey", Config: { Labels: w.valkey.labels, Image: w.valkey.image, Env: ["PATH=/bin", `VALKEY_PASSWORD=${w.valkey.password}`] }, State: { Running: w.valkey.running }, HostConfig: { PortBindings: { "6379/tcp": w.valkey.binds.map(([HostIp, HostPort]) => ({ HostIp, HostPort })) } } }]) } : { code: 1, stdout: "" };
 		if (what === "stop") w.valkey.running = false;
 		if (what === "rm") w.valkey = null;
 		if (what === "run") {
-			assert.equal(opts.env.VALKEY_PASSWORD, PASSWORD); assert.equal(args.join(" ").includes(PASSWORD), false, "never on an argv");
+			assert.equal(opts.env.VALKEY_PASSWORD, w.given); assert.equal(args.join(" ").includes(PASSWORD), false, "never on an argv");
 			const next = args.flatMap((a, i) => (args[i - 1] === "-p" ? [a.split(":").slice(0, 2)] : []));
-			w.valkey = { image: args.find((a) => a.includes("valkey/valkey:")), labels: { [DEPLOYMENT_LABEL]: dir }, binds: next, running: !next.some(([ip]) => busy.includes(ip)), id: `c${calls.length}` };
+			w.valkey = { password: opts.env.VALKEY_PASSWORD, image: args.find((a) => a.includes("valkey/valkey:")), labels: { [DEPLOYMENT_LABEL]: dir }, binds: next, running: !next.some(([ip]) => busy.includes(ip)), id: `c${calls.length}` };
 			return { code: w.valkey.running ? 0 : 125, stdout: "" };
 		}
 		if (what === "restart") { const up = !publishes().some(([ip]) => busy.includes(ip)); w.valkey.running = up; return { code: up ? 0 : 1, stdout: "" }; }
@@ -176,14 +177,79 @@ test("what a finish leaves alone: a change that still runs, a Valkey a person st
 	assert.match(finishedListenWords({ state: "locked", listen: null }), /\.pi-dispatch-setup\.lock in this folder is in the way/);
 	writeFileSync(lock, mine);
 	// Somebody ran `docker start`, or up, on the address before: that is not closed or opened again behind their back.
-	w.valkey = { image: "docker.io/valkey/valkey:8.0", labels: { [DEPLOYMENT_LABEL]: w.dir }, binds: [["127.0.0.1", "6400"]], running: true, id: "c5" };
+	w.valkey = { password: PASSWORD, image: "docker.io/valkey/valkey:8.0", labels: { [DEPLOYMENT_LABEL]: w.dir }, binds: [["127.0.0.1", "6400"]], running: true, id: "c5" };
 	const before = w.calls.length;
 	assert.deepEqual(await w.finish(), { state: "back", listen: null });
 	assert.ok(!w.calls.slice(before).some((c) => /docker (?:stop|rm|run)/.test(c)));
 	assert.doesNotMatch(w.env(), /^PI_VALKEY_LISTEN=/m);
 	writeFileSync(journal, JSON.stringify({ v: 1, carrier: "docker", port: 6400, from: null, to: "0.0.0.0", image: "x", lock: "" }), { mode: 0o600 });
 	assert.equal((await w.finish()).state, "unreadable");
-	for (const state of ["applied", "back", "busy", "locked", "down", "unreadable"]) assert.match(finishedListenWords({ state, listen: LAN }), /^[✓⚠✗] .+\n$/);
+	for (const to of ["8.8.4.4", "192.168.7.5/24", "::"]) for (const [f, t] of [[null, to], [to, null]]) {
+		writeFileSync(journal, JSON.stringify({ v: 1, carrier: "docker", port: 6400, from: f, to: t, image: "x", lock: "" }), { mode: 0o600 });
+		assert.equal((await w.finish()).state, "unreadable", "an address in the journal is held to the action's own rule");
+	}
+	for (const state of ["applied", "back", "closed", "busy", "locked", "down", "unreadable"]) assert.match(finishedListenWords({ state, listen: LAN }), /^[✓⚠✗] .+\n$/);
+});
+
+test("a change cut short where the password is gone or bad since: 127.0.0.1 alone on either carrier, from any step, and it says why", async () => {
+	const unit = template.replace("127.0.0.1:6379:6379", "127.0.0.1:6400:6379");
+	const other = "10.0.0.8";
+	const rest = "VALKEY_URL=redis://127.0.0.1:6400\n";
+	for (const over of [{}, { platform: "linux", unit }]) for (const [line, given] of [["", ""], ["VALKEY_PASSWORD=abc\n", "abc"], ["VALKEY_PASSWORD='a b'\n", ""]]) for (const n of [2, 5, 8, 11]) {
+		const w = world(over);
+		// From one address to another, so going back is an address too.
+		const plan = await w.ask("plan", LAN);
+		w.killAt(n);
+		await runSetupHostQuietly(w, plan.plan.digest);
+		const path = join(w.dir, VALKEY_LISTEN_JOURNAL);
+		if (!existsSync(path)) continue;
+		writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), from: other }));
+		writeFileSync(join(w.dir, ".env"), `${rest}${line}PI_VALKEY_LISTEN=${LAN}\n`, { mode: 0o600 });
+		w.given = given;
+		const got = await w.finish();
+		const said = `${over.platform ?? "docker"}, ${JSON.stringify(line)}, cut at ${n}`;
+		assert.deepEqual([got.state, got.listen], ["closed", null], said);
+		assert.match(got.why, /^VALKEY_PASSWORD in \.env: it /, said);
+		assert.match(finishedListenWords(got), /it runs again\. Valkey listens on 127\.0\.0\.1 alone, and not on the address/);
+		if (over.unit) assert.equal(w.unit(), unit, said); else assert.deepEqual(w.valkey.binds, [["127.0.0.1", "6400"]], said);
+		assert.deepEqual([w.valkey.running, /PI_VALKEY_LISTEN/.test(w.env()), existsSync(path)], [true, false, false], said);
+	}
+});
+
+test("a Valkey that runs on an address without a password is closed by the finish, and with a good one in the .env it starts again with that", async () => {
+	const at = async (over, password) => {
+		const w = world(over);
+		w.valkey.password = password;
+		w.valkey.binds = [["127.0.0.1", "6400"], [LAN, "6400"]];
+		writeFileSync(join(w.dir, VALKEY_LISTEN_JOURNAL), JSON.stringify({ v: 1, lock: "", carrier: "docker", port: 6400, from: null, to: LAN, image: "docker.io/valkey/valkey:8.0" }), { mode: 0o600 });
+		return w;
+	};
+	const none = await at({ env: "VALKEY_URL=redis://127.0.0.1:6400\n" }, "");
+	none.given = "";
+	assert.deepEqual([(await none.finish()).state, none.valkey.binds], ["back", [["127.0.0.1", "6400"]]]);
+	const open = await at({}, "");
+	assert.deepEqual([await open.finish(), open.valkey.binds.length, open.valkey.password], [{ state: "applied", listen: LAN }, 2, PASSWORD]);
+});
+
+test("the Quadlet Valkey starts with a file of its own: where that has another password than the .env, no address", async () => {
+	const unit = template.replace("127.0.0.1:6379:6379", "127.0.0.1:6400:6379");
+	const w = world({ platform: "linux", unit, passwordFile: "" });
+	assert.equal((await w.ask("plan", LAN)).reason, "valkey-no-password");
+	writeFileSync(join(w.dir, VALKEY_LISTEN_JOURNAL), JSON.stringify({ v: 1, lock: "", carrier: "podman", port: 6400, from: null, to: LAN, image: null }), { mode: 0o600 });
+	const got = await w.finish();
+	assert.deepEqual([got.state, got.listen, w.unit()], ["back", null, unit]);
+	assert.match(got.why, /is not the one Valkey's unit starts with: run `pi-dispatch service install --force`$/);
+});
+
+test("a change that ended between its lock and its journal is not in the way of the next one", async () => {
+	const w = world();
+	acquireSetupLock(w.dir, { pid: spawnSync(process.execPath, ["-e", ""]).pid, by: "setup" });
+	assert.equal((await w.change(LAN)).state, "applied");
+	assert.equal(existsSync(join(w.dir, ".pi-dispatch-setup.lock")), false);
+	const held = acquireSetupLock(w.dir, { pid: spawnSync(process.execPath, ["-e", ""]).pid });
+	assert.ok(held.text);
+	const plan = await w.ask("plan", null);
+	assert.equal((await w.ask("apply", null, plan.plan.digest)).reason, "setup-busy", "one nobody marked is a person's to remove");
 });
 
 test("a plan made over another container, or another .env, changes nothing", async () => {
@@ -209,8 +275,19 @@ test("the Quadlet unit gets the line and loses it, and is put back where it does
 });
 
 test("up's container and the installed unit carry the address the .env names", () => {
-	assert.deepEqual(valkeyDockerRunArgs({ port: 6400, listen: LAN }).filter((a) => a.endsWith(":6379")), ["127.0.0.1:6400:6379", `${LAN}:6400:6379`]);
+	assert.deepEqual(valkeyDockerRunArgs({ port: 6400, listen: LAN, password: PASSWORD }).filter((a) => a.endsWith(":6379")), ["127.0.0.1:6400:6379", `${LAN}:6400:6379`]);
 	assert.deepEqual(valkeyDockerRunArgs({ port: 6400 }).filter((a) => a.endsWith(":6379")), ["127.0.0.1:6400:6379"]);
 	assert.equal(valkeyDockerRunArgs().includes(VALKEY_IMAGE), true);
-	assert.equal(withValkeyListen(withValkeyListen(template, 6379, LAN), 6379, null), template);
+	assert.equal(withValkeyListen(withValkeyListen(template, 6379, LAN, PASSWORD), 6379, null), template);
+	assert.notEqual(withValkeyListen(template, 6379, LAN, PASSWORD), template);
+	// And never without a good password, whoever asks.
+	for (const password of [undefined, null, "", "abc", "p p p p p p p p p p"]) {
+		assert.deepEqual(valkeyDockerRunArgs({ port: 6400, listen: LAN, password }).filter((a) => a.endsWith(":6379")), ["127.0.0.1:6400:6379"], String(password));
+		assert.equal(withValkeyListen(withValkeyListen(template, 6379, LAN, PASSWORD), 6379, LAN, password), template, String(password));
+		const got = stackComponents({ venues: { localUsed: false }, env: {}, includeValkey: true, armed: false, valkeyListen: LAN, valkeyPassword: password });
+		assert.deepEqual([got.valkeyListen, got.notes.length], [undefined, 1], String(password));
+		assert.match(got.notes[0], /^Valkey listens on 127\.0\.0\.1 alone, and not on the address in PI_VALKEY_LISTEN \(VALKEY_PASSWORD in \.env: /);
+	}
+	assert.deepEqual(stackComponents({ venues: { localUsed: false }, env: {}, includeValkey: true, armed: false, valkeyListen: LAN, valkeyPassword: PASSWORD }).valkeyListen, LAN);
+	assert.match(stackComponents({ venues: { localUsed: false }, env: {}, includeValkey: true, armed: false, valkeyListen: "0.0.0.0", valkeyPassword: PASSWORD }).notes[0], /PI_VALKEY_LISTEN: it is not on a private network/);
 });

@@ -2260,6 +2260,20 @@ test("up on docker (#468): a .env without a password gets one first, and docker'
 	assert.match(shared.text(), /⚠ PI_VALKEY_SHARED=1 in \/deploy\/\.env: no VALKEY_PASSWORD is generated/);
 });
 
+test("up starts Valkey on PI_VALKEY_LISTEN only with a good password: without one on 127.0.0.1 alone, and it says why (#1361)", async () => {
+	const LAN = "192.168.7.5";
+	const plan = { "docker version": 0, "docker image inspect": 0, "docker volume": 0, "docker run": 0 };
+	const published = (h) => { const args = h.calls.find((c) => c.args[0] === "run").args; return args.flatMap((a, i) => (args[i - 1] === "-p" ? [a] : [])); };
+	const run = async (env, over = {}) => { const h = harness({ plan, listening: false, argv: ["--yes"], files: { "/deploy/.env": `${env}PI_VALKEY_LISTEN=${LAN}\n` }, ...over }); await h.run(); return h; };
+	assert.deepEqual(published(await run(`VALKEY_PASSWORD=${SECRET}\n`)), ["127.0.0.1:6379:6379", `${LAN}:6379:6379`]);
+	assert.deepEqual(published(await run("")), ["127.0.0.1:6379:6379", `${LAN}:6379:6379`], "one up made is a good one");
+	for (const env of ["VALKEY_PASSWORD=abc\n", "VALKEY_PASSWORD='a b c d e f g h i'\n", "PI_VALKEY_SHARED=1\n"]) {
+		const h = await run(env);
+		assert.deepEqual(published(h), ["127.0.0.1:6379:6379"], env);
+		assert.match(h.text(), /⚠ Valkey listens on 127\.0\.0\.1 alone, and not on the address in PI_VALKEY_LISTEN \(VALKEY_PASSWORD in \.env: it /, env);
+	}
+});
+
 test("up on docker (#468): our pi-dispatch-valkey answering without a password is offered a restart with it (stop, rm, run; the volume kept), and a declined or a foreign one is said", async () => {
 	const files = { "/deploy/.env": `VALKEY_PASSWORD=${SECRET}\n` };
 	const plan = { ...green, "docker stop": 0, "docker rm": 0, "docker run": 0 };
