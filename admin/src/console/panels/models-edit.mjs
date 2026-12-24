@@ -32,7 +32,7 @@ const small = (value, under) => html`${value}<small class="wt-n">${under}</small
 const hidden = (name, value, type = null) => html`<input type="hidden" name="${name}" value="${type === "json" ? JSON.stringify(value) : value}"${type === null ? null : html` data-type="${type}"`}>`;
 const refs = (items) => list(items).map((i) => (typeof i === "string" ? i : i.ref));
 const listBox = (name, value) => box(name, value.join(", "), { "data-type": "list" });
-const tabs = (label, items) => html`<nav class="wf-views" aria-label="${label}">${items.map(([words, href, on]) => html`<a href="${href}"${on ? html` aria-current="page"` : null}>${words}</a>`)}</nav>`;
+const tabs = (label, items) => html`<nav class="wf-views wf-views--wrap" aria-label="${label}">${items.map(([words, href, on]) => html`<a href="${href}"${on ? html` aria-current="page"` : null}>${words}</a>`)}</nav>`;
 const area = (name, value) => html`<textarea class="textarea textarea--sm" name="${name}" data-sends-empty>${value}</textarea>`;
 const scopeWord = (scope) => (scope === "default" ? "Everywhere, unless a project has its own" : `The project ${scope}`);
 
@@ -132,7 +132,7 @@ export function modelsEditPools(view) {
   // The pool is sent whole, as the automation's own Edit tab sends it: its models as they stand, and the weights as typed.
   const chips = items.map((c) => html`<input type="checkbox" hidden checked data-gets-list="randomCandidates" data-gets-value="${c.ref}">`);
   const form = html`<form class="wf-stack" data-action="trigger-environment-edit" data-structured="trigger-gets" autocomplete="off">${hidden("index", String(pool.index), "int")}${hidden("pageDigest", pool.pageDigest)}<select hidden aria-hidden="true" data-gets-mode data-gets-was="random"><option value="random" selected>random</option></select>${chips}${table}${send("Preview the weights")}</form>`;
-  const check = html`<form class="wf-stack" data-action="model-pool-check" autocomplete="off">${hidden("index", String(pool.index), "int")}<div class="sp-form">${field("At most, dollars a call", box("capUsd", "", { inputmode: "decimal" }), { hint: "Empty takes the least that lets every model answer" })}${acts(ui.btn({ type: "submit", kind: "sm", icon: "spend", label: "Preview the check" }))}</div></form>${note(MODELS_EDIT_WORDS.check)}`;
+  const check = html`<form class="wf-stack" data-action="model-pool-check" autocomplete="off">${hidden("index", String(pool.index), "int")}<div class="sp-form">${field("At most, dollars a call", box("capUsd", "", { inputmode: "decimal" }), { hint: "Empty takes the least that lets every model answer" })}${acts(ui.btn({ type: "submit", kind: "sm", icon: "spend", label: "Preview the check", scripted: true }))}</div></form>${note(MODELS_EDIT_WORDS.check)}`;
   return card("Pools", html`${nav}${form}${note(html`${MODELS_EDIT_WORDS.weights} ${where}`)}${fold("Check the pool with one paid call each", check)}`);
 }
 

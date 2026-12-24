@@ -365,7 +365,7 @@ function tabRowOf(name, view) {
   if (name === "parked" || name === "answer-rules") return sectionTabs(view, "tasks");
   if (["runs", "zero-touch", "kept-pages", "sandboxes"].includes(name)) return zeroTouchTabs(view);
   if (name.startsWith("insights")) return spendTabs(view);
-  if (name === "models") return spendTabsRow(view);
+  if (name === "models" || name === "models-edit") return spendTabsRow(view);
   if (Object.hasOwn(FLEET_VIEWS, name)) return fleetSectionTabs(view);
   if (["secrets", "connections", "devices", "audit", "updates"].includes(name)) return settingsTabs(view);
   if (["automation", "automation-map", "trigger-check", "watch", "watch-board", "dispatchers", "residents", "starters", "starter"].includes(name)) return automationTabs(view);

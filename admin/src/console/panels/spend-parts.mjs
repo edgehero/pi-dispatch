@@ -59,7 +59,8 @@ export const field = (label, control, { hint = null, wide = false } = {}) => htm
 export const box = (name, value = "", { type = "text", ...attrs } = {}) => html`<input class="input" name="${name}" type="${type}" value="${value}"${Object.entries(attrs).map(([k, v]) => (v === false || v === null ? null : v === true ? html` ${k}` : html` ${k}="${v}"`))}>`;
 export const pick = (name, options, value = null) => html`<select class="select" name="${name}">${options.map(([v, words]) => html`<option value="${v}"${v === value ? html` selected` : null}>${words}</option>`)}</select>`;
 export const tick = (name, label, on = false) => html`<label class="field__check"><input type="checkbox" name="${name}"${on ? html` checked` : null}>${label}</label>`;
-export const send = (label) => acts(ui.btn({ type: "submit", kind: "primary", label }));
+/** A form's own button: it works once the script has armed it, so without one no typed address lands in this page's own. A form that asks a page by its address (GET) needs none. */
+export const send = (label, { scripted = true } = {}) => acts(ui.btn({ type: "submit", kind: "primary", label, scripted }));
 
 /** A project's tag, in the colour its place in the projects file gives it, as on every other page. */
 export function ptag(v, id) {
@@ -88,10 +89,10 @@ export function link(v, path, over = {}) {
   return `${path}?${p}`;
 }
 
-/** Spend's tab row: its four views, each keeping the range and the project it can take, and Models, which takes neither. */
+/** Spend's tab row: its four views, each keeping the range and the project it can take, and Models, which takes neither and is also current on Change models, as its card draws it. */
 export function spendTabsRow(v) {
   const icons = ["spend", "pie", "slot", "runs"];
-  return html`<nav class="wf-views" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], i) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[i], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
+  return html`<nav class="wf-views" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], i) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[i], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" || v.page === "models-edit" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
 }
 /** The row and, under it, the range and the project the whole page is about. Budget split has the envelope's window, not a range; a machine's hours are no project's. */
 export function spendTabs(v) {

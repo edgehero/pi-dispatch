@@ -1,6 +1,6 @@
 /** #773: real files, Valkey observations, authenticated HTTP, production CSP and reviewed role-map writes. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -73,32 +73,33 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       const shot = await tab.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip }, 60000);
       writeFileSync(join(shots, `${name}.png`), Buffer.from(shot.data, "base64"));
     };
-    const paint = async ({ role, width, theme, readOnly = false, name = "models" }) => {
+    // Issue #1361: Models reads and Change models holds every form, so each is painted for who may do what on it.
+    const PAINTED = { models: { path: "/spend/models", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Change a role", "Pools", "Proposals and canaries", "Plans", "Model lifecycle checks"] } };
+    const paintPage = async (page, { role, width, theme, readOnly = false, name = "models" }) => {
+      const at = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/spend/models");
-      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:document.querySelectorAll('form[data-action="model-role-edit"]').length,commands:document.querySelector('#p-proposals')?.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,section:document.querySelector('nav.wf-side .wf-nav > a[aria-current="page"]')?.textContent,tab:document.querySelector('nav[aria-label="Spend views"] a[aria-current="page"]')?.textContent,text:document.querySelector('main').textContent};})()`);
-      assert.ok(actual.width <= width + 1, `${name} ${role} ${theme} ${width}: page wider than viewport (${actual.width})`);
+      await navigate(PAINTED[page].path);
+      const actual = await evaluate(`(()=>{const style=getComputedStyle(document.body),main=document.querySelector('main'),seen=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),headings:[...document.querySelectorAll('h2')].map(e=>e.textContent),forms:[...main.querySelectorAll('form[data-action]')].map(f=>f.dataset.action),commands:main.textContent.includes('pi-dispatch canary'),csp:window.__modelsCsp,section:document.querySelector('nav.wf-side .wf-nav > a[aria-current="page"]')?.textContent,tab:document.querySelector('nav[aria-label="Spend views"] a[aria-current="page"]')?.textContent,text:main.textContent,cut:[...main.querySelectorAll('button,.btn,input:not([type=hidden]),select,textarea')].filter(seen).filter(e=>{const r=e.getBoundingClientRect();if(r.width<1)return false;for(let box=e.parentElement;box&&box!==document.body;box=box.parentElement){const o=getComputedStyle(box).overflowX;if(o==='auto'||o==='scroll'||o==='hidden'){const b=box.getBoundingClientRect();if(r.right>b.right+1||r.left<b.left-1)return true;}}return r.right>document.documentElement.clientWidth+1||r.left<-1;}).map(e=>(e.textContent||e.name||e.getAttribute('aria-label')||'').trim().slice(0,60))};})()`);
+      assert.ok(actual.width <= width + 1, `${at}: page wider than viewport (${actual.width})`);
       assert.equal(actual.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(actual.fonts, "loaded"); assert.match(actual.font, /system-ui|Arial|Segoe UI/); assert.equal(actual.css, true); assert.deepEqual(actual.csp, []);
-      for (const title of ["Model roles", "Cooling down", "Models in use", "Proposals and canaries"]) assert.ok(actual.headings.includes(title), title);
-      if (role === "operator" && !readOnly) assert.ok(actual.forms > 0); else { assert.equal(actual.forms, 0); assert.equal(actual.commands, false); }
-      // No More menu since #1259: Models is a view of Spend, lit in the sidebar and in its views row for every role.
-      assert.equal(actual.section, "Spend"); assert.equal(actual.tab, "Models");
-      if (width <= PAGE_PHONE_MAX) {
-        const cells = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length;return [...document.querySelectorAll('#p-roles .tbl--stack td[data-l],#p-proposals .tbl--stack td[data-l]')].filter(visible).map(cell=>({label:cell.dataset.l,width:cell.getBoundingClientRect().width,row:cell.closest('tr').getBoundingClientRect().width,labelDisplay:getComputedStyle(cell,'::before').display}));})()`);
-        for (const cell of cells) {
-          assert.ok(cell.width >= cell.row * 0.8, `${name} ${width}: ${cell.label} is squeezed to ${cell.width}px in ${cell.row}px row`);
-          assert.equal(cell.labelDisplay, "block", `${name} ${width}: ${cell.label} must sit above its full-width value`);
-        }
-      }
-      if (name === "models") { assert.ok(actual.text.includes("$0.24")); assert.ok(actual.text.includes("$0.06")); assert.ok(actual.text.includes("120,000")); assert.ok(actual.text.includes("140,000")); }
-      await capture(`${name}-${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`); paints++;
+      for (const title of PAINTED[page].titles) assert.ok(actual.headings.includes(title), `${at}: ${title}`);
+      assert.deepEqual(actual.cut, [], `${at}: a control that shows only after scrolling sideways`);
+      const writes = actual.forms.filter((action) => /^(?:model|host-canary|cooldown|trigger-environment)/.test(action));
+      if (role === "operator" && !readOnly) assert.ok(name === "models-empty" || writes.includes(page === "models" ? "cooldown-clear" : "model-role-edit"), `${at}: ${writes.join(", ")}`);
+      else { assert.deepEqual(writes, [], at); assert.equal(actual.commands, false, at); }
+      // Both are Spend's in the sidebar for every role: Models a view in its row, Change models a page under it.
+      assert.equal(actual.section, "Spend"); assert.equal(actual.tab, page === "models" ? "Models" : undefined);
+      if (page === "models-edit") assert.equal(await evaluate("document.querySelector('.wf-crumbs a[href=\"/spend/models\"]')!==null"), true);
+      if (name === "models" && page === "models-edit") for (const fact of ["$0.24", "$0.06", "120,000", "140,000"]) assert.ok(actual.text.includes(fact), `${at}: ${fact}`);
+      await capture(`${name}-${page === "models" ? "" : "edit-"}${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`); paints++;
     };
+    const paint = async (what) => { for (const page of Object.keys(PAINTED)) await paintPage(page, what); };
 
     stage = "read roles, themes and complete sections";
     for (const role of ["operator", "viewer", "agent"]) {
       await login(role);
-      for (const theme of ["light", "dark"]) for (const width of [320, 390, 768, 1440]) await paint({ role, width, theme });
+      for (const theme of ["light", "dark"]) for (const width of [320, 390, 768, 1280, 1440]) await paint({ role, width, theme });
       if (role !== "operator") {
         const denied = await post("model-role-edit", "preview", { scope: "default", role: "editor", model: MODEL_REFS.candidate });
         assert.equal(denied.status, 403);
@@ -107,13 +108,15 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
 
     stage = "subscription facts, role restrictions, phone field widths and actual CSP";
     const subscriptionClock = fixture.state.subscriptionAuth.now;
+    const cardOf = (page) => (page === "connections" ? ".card" : ".wf-card");
     const subscriptionPaint = async ({ page, role, width, theme, readOnly = false, name = "subscription" }) => {
-      const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
+      const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
       stage = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
-      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll('.sa-account .sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
+      await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
+      await evaluate(`document.querySelectorAll('#${panel} details.wf-fold').forEach(e=>{e.open=true;})`);
+      const state = await evaluate(`(()=>{const panel=document.querySelector('#${panel}');if(!panel)throw Error('Missing subscription panel: '+location.pathname+' '+document.body.textContent.slice(-1600));const style=getComputedStyle(document.body),visible=e=>!!e.getClientRects().length;return{text:panel.textContent,width:document.scrollingElement.scrollWidth,canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,ink:style.getPropertyValue('--ink').trim(),css:[...document.styleSheets].some(s=>s.href?.endsWith('/static/console.css')&&s.cssRules.length>100),commands:panel.querySelectorAll('.sa-commands .cmd').length,forms:panel.querySelectorAll('form').length,formActions:[...panel.querySelectorAll('form')].map(f=>f.getAttribute('data-action')),csp:window.__modelsCsp,facts:[...panel.querySelectorAll('.sa-facts dd,.wf-props dd')].filter(visible).map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement.getBoundingClientRect().width,text:e.textContent,overflow:e.scrollWidth>e.clientWidth+1})),glyphs:[...panel.querySelectorAll('.badge')].every(e=>e.querySelector('svg use')),badges:[...panel.querySelectorAll('.badge')].map(e=>{const box=e.getBoundingClientRect(),lines=[...e.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).flatMap(n=>{const r=document.createRange();r.selectNodeContents(n);return[...r.getClientRects()]});return{word:e.textContent,inside:lines.every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)}}),links:[...panel.querySelectorAll('a')].map(e=>e.getAttribute('href'))};})()`);
       assert.ok(state.width <= width + 1, `${name} ${page} ${width}: viewport width`);
       assert.equal(state.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(state.fonts, "loaded"); assert.equal(state.css, true); assert.deepEqual(state.csp, []); assert.equal(state.glyphs, true);
       for (const badge of state.badges) assert.equal(badge.inside, true, `${name}: ${badge.word} text must fit its complete badge`);
@@ -126,14 +129,14 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       assert.ok(state.links.includes("/fleet/host?name=mini1"));
       if (page === "connections" && role === "agent") assert.ok(await evaluate("document.querySelector('#p-connection-problems').textContent.includes('Limited Connections view')&&!document.querySelector('#p-connection-problems').textContent.includes('could not read')"));
       if (page === "connections") { assert.ok(state.text.includes("pi-anthropic-oauth@0.3.6")); assert.ok(state.text.includes("Pinned artifact verified; job checks remain")); assert.ok(state.text.includes("not a successful paid request")); }
-      else { assert.ok(state.text.includes("100% used") && state.text.includes("42% used")); assert.ok(state.text.includes("deployment dollar windows still apply")); assert.ok(state.text.includes("Not authorized for paid overage")); }
+      else { assert.ok(state.text.includes("100% / 100%") && state.text.includes("42% / 100%")); assert.ok(state.text.includes("the dollar caps still apply")); assert.ok(state.text.includes("Not authorized for paid overage")); }
       for (const fact of state.facts) {
         assert.equal(fact.overflow, false, `${name}: ${fact.text} must fit its field`);
         if (width <= 600) assert.ok(fact.width >= fact.parent * 0.95 && fact.width >= 180, `${name}: ${fact.text} squeezed to ${fact.width}px in ${fact.parent}px`);
       }
       subscriptionStyleChecks.push({ page, role, readOnly, width, theme, canvas: state.canvas, ink: state.ink, font: state.font, fonts: state.fonts, sharedStylesheet: state.css, fieldWidths: state.facts });
       await capture(`${name}-${page}-${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`);
-      if (role === "operator" && !readOnly) await capture(`${name}-${page}-card-${theme}-${width}`, `#${panel} .card`);
+      if (role === "operator" && !readOnly) await capture(`${name}-${page}-card-${theme}-${width}`, `#${panel} ${cardOf(page)}`);
       paints++;
     };
     for (const role of ["operator", "viewer", "agent"]) {
@@ -147,9 +150,11 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const page of ["connections", "models"]) for (const theme of ["light", "dark"]) for (const width of [320, 375, 390, 768, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
-      const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
-      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.sa-account .sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.sa-account .sa-facts a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
+      await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
+      const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
+      // Its connection and machine are under More about, closed until a person opens it.
+      await evaluate(`document.querySelectorAll('#${panel} details.wf-fold').forEach(e=>{e.open=true;})`);
+      const result = await evaluate(`(()=>{const panel=document.querySelector('#${panel}'),card=panel.querySelector('.card,.wf-card').getBoundingClientRect(),visible=e=>!!e.getClientRects().length;return{width:document.scrollingElement.scrollWidth,text:panel.textContent,commands:[...panel.querySelectorAll('.sa-commands .cmd code')].map(e=>e.textContent),owner:panel.querySelector('.sa-facts a[href^="/fleet/host?"],.wf-props a[href^="/fleet/host?"]')?.getAttribute('href'),ownerText:panel.querySelector('.sa-facts a[href^="/fleet/host?"],.wf-props a[href^="/fleet/host?"]')?.textContent,guides:[...panel.querySelectorAll('.pk-guide a')].map(e=>e.getAttribute('href')),csp:window.__modelsCsp,boxes:[...panel.querySelectorAll('.sa-title h3,.wf-props dd,.sa-facts dd,.sa-note,.sa-commands > div,.sa-commands .cmd,.sa-commands code')].filter(visible).map(e=>{const r=e.getBoundingClientRect(),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),lines=[];while(walker.nextNode()){const node=walker.currentNode;if(!node.textContent.trim())continue;const range=document.createRange();range.selectNodeContents(node);for(const line of range.getClientRects())lines.push({left:line.left,right:line.right,top:line.top,bottom:line.bottom});}return{text:e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom,cardLeft:card.left,cardRight:card.right,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,ellipsis:getComputedStyle(e).textOverflow,lines};})}})()`);
       assert.ok(result.width <= width + 1, `${page} ${theme} ${width}: maximum valid names must fit the viewport`);
       assert.ok(result.text.includes(longId) && result.text.includes(longHost), "The complete accepted identifiers remain present");
       assert.equal(result.owner, `/fleet/host?name=${longHost}`);
@@ -166,7 +171,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       }
       subscriptionStyleChecks.push({ name: "maximum-valid-names", page, theme, width, boxes: result.boxes.length, renderedLines: result.boxes.reduce((count, box) => count + box.lines.length, 0), completeCommands: result.commands });
       await capture(`subscription-long-${page}-${theme}-${width}`);
-      await capture(`subscription-long-${page}-card-${theme}-${width}`, `#${panel} .card`); paints++;
+      await capture(`subscription-long-${page}-card-${theme}-${width}`, `#${panel} ${cardOf(page)}`); paints++;
     }
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock);
     stage = "subscription keyboard Copy writes the exact terminal command";
@@ -197,44 +202,44 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const width of [390, 1440]) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: width === 390 ? "dark" : "light" }] });
-        await navigate("/spend/models");
-        const observed = await evaluate("(()=>{const e=document.querySelector('#p-subscription-quota');return{text:e.textContent,until:[...e.querySelectorAll('time[data-time=exact]')].map(time=>time.dateTime),rows:[...e.querySelectorAll('.sa-window')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
-        assert.ok(observed.width <= width && observed.text.includes("Five-hour account window") && observed.text.includes("12% used"));
-        if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42% used") && !observed.text.includes("Seven-day account window")); }
+        await navigate("/spend/models/edit");
+        const observed = await evaluate("(()=>{const e=document.querySelector('#p-wme-quota');return{text:e.textContent,until:[...e.querySelectorAll('time[data-time=exact]')].map(time=>time.dateTime),rows:[...e.querySelectorAll('.meterrow')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
+        assert.ok(observed.width <= width && observed.text.includes("Five-hour account window") && observed.text.includes("12% / 100%"));
+        if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42% / 100%") && !observed.text.includes("Seven-day account window")); }
         else {
-          assert.equal(observed.rows.length, 2); assert.ok(observed.text.includes("Seven-day account window") && observed.text.includes("100% used"));
+          assert.equal(observed.rows.length, 2); assert.ok(observed.text.includes("Seven-day account window") && observed.text.includes("100% / 100%"));
           assert.ok(observed.text.includes("Required exhaustion evidence outside the monitoring focus"));
           // Its words are the reader's own zone (#1325), which is this machine's, so the instant is read from the element.
           assert.match(observed.text, /Waiting until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
           assert.ok(observed.until.includes(new Date(admitted.until).toISOString()));
         }
         await capture(`subscription-models-focus-${weeklyUsed < 100 ? "five-hour" : "mandatory-week"}-${width}`);
-        await capture(`subscription-models-focus-${weeklyUsed < 100 ? "five-hour" : "mandatory-week"}-card-${width}`, "#p-subscription-quota .card"); paints++;
+        await capture(`subscription-models-focus-${weeklyUsed < 100 ? "five-hour" : "mandatory-week"}-card-${width}`, "#p-wme-quota .wf-card"); paints++;
       }
       quotaClock++; fixture.advance(1);
     }
 
     stage = "subscription stale, unknown-reset trial and exceptional account status";
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.connections[0].quota.observedAt -= 600_000; });
-    await navigate("/spend/models"); assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Exhaustion retained')"));
-    assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Stale or freshness unknown')"));
+    await navigate("/spend/models/edit"); assert.ok(await evaluate("document.querySelector('#p-wme-quota').textContent.includes('Exhaustion retained')"));
+    assert.ok(await evaluate("document.querySelector('#p-wme-quota').textContent.includes('Stale or freshness unknown')"));
     await capture("subscription-models-stale");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { Object.assign(value.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false }); value.connections[0].quota.windows[0].resetAt = null; });
-    await navigate("/spend/models");
-    assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('Exhausted; reset unknown')"));
-    assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('pi-dispatch auth trial claude-work')"));
-    assert.ok(await evaluate("document.querySelector('#p-subscription-quota').textContent.includes('does not clear account exhaustion or start a job here')"));
+    await navigate("/spend/models/edit");
+    assert.ok(await evaluate("document.querySelector('#p-wme-quota').textContent.includes('Exhausted; reset unknown')"));
+    assert.ok(await evaluate("document.querySelector('#p-wme-quota').textContent.includes('pi-dispatch auth trial claude-work')"));
+    assert.ok(await evaluate("document.querySelector('#p-wme-quota').textContent.includes('does not clear account exhaustion or start a job here')"));
     await capture("subscription-models-unknown-reset");
     fixture.state.subscriptionAuth.connections[0].quota.trialAvailable = true;
-    await navigate("/spend/models");
-    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-quota').textContent;return t.includes('One trial is authorized; other pickup gates still apply')&&t.includes('One quota trial is already authorized')&&!t.includes('pi-dispatch auth trial')})()"));
+    await navigate("/spend/models/edit");
+    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wme-quota').textContent;return t.includes('One trial is authorized; other pickup gates still apply')&&t.includes('One quota trial is already authorized')&&!t.includes('pi-dispatch auth trial')})()"));
     await capture("subscription-models-trial-authorized");
     fixture.state.subscriptionAuth = consoleSubscriptionFixture(subscriptionClock, value => { value.connections[0].quota = null; value.connections[0].state = "refresh-uncertain"; value.connections[0].compatibility = "conflicting"; });
     await navigate("/settings/connections");
     assert.ok(await evaluate("document.querySelector('#p-subscription-auth').textContent.includes('Refresh outcome uncertain')&&document.querySelector('#p-subscription-auth').textContent.includes('Conflicting provider overrides')"));
     await capture("subscription-connections-refresh-conflict");
-    await navigate("/spend/models");
-    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-subscription-quota').textContent;return t.includes('Usage unknown')&&t.includes('Reset unknown')&&!t.includes('0% used')&&!t.includes('Quota observed available')})()"));
+    await navigate("/spend/models/edit");
+    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wme-quota').textContent;return t.includes('usage unknown')&&t.includes('Reset unknown')&&!t.includes('/ 100%')&&!t.includes('Quota observed available')})()"));
     await capture("subscription-models-unknown");
     stage = "both adapter families and precise compatibility states";
     for (const [adapter, provider, kind] of [["openai-chatgpt", "openai", "pi-dispatch built-in"], ["@gotgenes/pi-anthropic-auth@3.4.3", "anthropic", "community"]]) {
@@ -277,8 +282,8 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const role of ["operator", "viewer", "agent"]) {
       await login(role); await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
       for (const page of ["connections", "models"]) {
-        await navigate(page === "connections" ? "/settings/connections" : "/spend/models");
-        const panel = page === "connections" ? "p-subscription-auth" : "p-subscription-quota";
+        await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
+        const panel = page === "connections" ? "p-subscription-auth" : "p-wme-quota";
         assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial)$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
       }
@@ -286,13 +291,15 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     }
     await login("operator");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await navigate("/spend/models");
+    await navigate("/spend/models/edit");
     const original = fixture.document();
-    stage = "native Edit, keyboard preview, exact diff and persistence";
-    await click('[data-model-edit="md-editor-row-0"]');
-    assert.deepEqual(fixture.document(), original, "Opening Edit changes no file");
-    await type("#md-row-0-model", MODEL_REFS.candidate);
-    await evaluate("document.querySelector('#md-row-0-model').closest('form').querySelector('button[type=submit]').focus()");
+    stage = "Change opens the role's form, keyboard preview, exact diff and persistence";
+    await navigate("/spend/models"); await click('#p-wm2-roles a[href="/spend/models/edit#p-wme-role"]'); await until("location.pathname==='/spend/models/edit'&&document.readyState==='complete'");
+    const EDITOR = '#p-wme-role form[data-action="model-role-edit"]';
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(EDITOR)}+' [name=model]').value`), MODEL_REFS.primary);
+    assert.deepEqual(fixture.document(), original, "Opening the form changes no file");
+    await type(`${EDITOR} [name=model]`, MODEL_REFS.candidate);
+    await evaluate(`document.querySelector(${JSON.stringify(EDITOR)}+' button[type=submit]').focus()`);
     await key("Enter", "Enter", 13);
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.deepEqual(fixture.document(), original, "Preview changes no file");
@@ -313,11 +320,11 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await click("#confirm-slot [data-confirm]"); await waitFor(() => JSON.stringify(fixture.document()) === JSON.stringify(original), "Undo file restoration");
 
     stage = "Adopt prefill and bound canary numbers";
-    await navigate("/spend/models"); await click(".md-adopt summary");
+    await navigate("/spend/models/edit"); await click('#p-wme-canary a[href*="canary="]'); await until("location.search.includes('canary=')&&document.readyState==='complete'");
     assert.deepEqual(fixture.document(), original);
-    assert.equal(await evaluate("document.querySelector('#md-canary-0-scope').value"), "", "Adopt cannot infer project scope");
-    await evaluate("(()=>{const e=document.querySelector('#md-canary-0-scope');e.value='default';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-    await click(".md-adopt button[type=submit]");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(EDITOR)}+' [name=scope]').value`), "", "Adopt cannot infer project scope");
+    await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(EDITOR)}+' [name=scope]');e.value='default';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await click(`${EDITOR} button[type=submit]`);
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     const adoption = await evaluate("document.querySelector('#confirm-slot').textContent");
     assert.ok(adoption.includes("0.240000") && adoption.includes("0.060000"), "Confirm repeats trusted source/candidate cost");
@@ -345,11 +352,32 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     const invalid = await post("model-role-edit", "preview", { scope: "default", role: "reviewer", model: "openai/definitely-not-a-real-model-773" });
     assert.ok(invalid.status >= 400); assert.deepEqual(fixture.document(), original);
 
+    stage = "the lifecycle checks are saved once, and a form drawn before that is refused";
+    const CHECKS = '#p-wme-watch form[data-action="model-checks-save"]', checksFile = join(work, "app", "model-proposals.json");
+    await navigate("/spend/models/edit");
+    const drawnChecks = await evaluate(`document.querySelector(${JSON.stringify(CHECKS)}+' [name=seen]').value`);
+    await click(`${CHECKS} [name=openai]`); await type(`${CHECKS} [name=proxyUrl]`, "http://127.0.0.1:3128");
+    await click(`${CHECKS} button[type=submit]`);
+    await until("window.__modelsReplies.some(r=>r.url.includes('model-checks-save'))");
+    assert.equal(await evaluate("String(window.__modelsReplies.find(r=>r.url.includes('model-checks-save')).status)"), "200");
+    await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
+    await click("#confirm-slot [data-confirm]"); await waitFor(() => existsSync(checksFile), "saved model checks");
+    assert.deepEqual(JSON.parse(readFileSync(checksFile, "utf8")), { version: 1, lifecycleProviders: ["openai"], proxyUrl: "http://127.0.0.1:3128" });
+    assert.equal((await post("model-checks-save", "preview", { seen: drawnChecks, openai: true, proxyUrl: "http://127.0.0.1:3128" })).status, 409);
+    await navigate("/spend/models/edit"); assert.equal(await evaluate(`document.querySelector(${JSON.stringify(CHECKS)}+' [name=openai]').checked`), true, "the page shows what was saved");
+
+    stage = "every old anchor of Models lands on what took its part";
+    for (const [old, now] of [["p-roles", "/spend/models#p-wm2-roles"], ["p-cooldowns", "/spend/models#p-wm2-cool"], ["p-proposals", "/spend/models/edit#p-wme-canary"], ["p-subscription-quota", "/spend/models/edit#p-wme-quota"]]) {
+      await navigate("/fleet"); await evaluate(`location.assign('/spend/models#${old}')`);
+      await until(`location.pathname+location.hash===${JSON.stringify(now)}`);
+    }
+
     stage = "no-JavaScript facts, plain links and disabled writes";
-    await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models");
-    assert.ok(await evaluate("[...document.querySelectorAll('form[data-action] fieldset')].every(e=>e.disabled)"));
+    await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models/edit");
+    assert.ok(await evaluate("[...document.querySelectorAll('#p-wme-watch form,#p-wme-canary form,#p-wme-pools form')].flatMap(f=>[...f.querySelectorAll('button[type=submit]')]).every(e=>e.disabled)"));
+    await capture("models-edit-no-javascript"); await navigate("/spend/models");
     assert.ok(await evaluate("document.querySelector('nav.wf-side a[href=\"/spend\"][aria-current=\"page\"]')!==null"));
-    assert.ok(await evaluate("document.querySelector('a[href=\"/spend/models\"]')!==null"));
+    assert.ok(await evaluate("document.querySelector('#p-wm2-roles a[href^=\"/spend/models/edit\"]')!==null"));
     await capture("models-no-javascript");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/spend/models");
     stage = "CSP negative control";
@@ -362,20 +390,21 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     for (const variant of [{ name: "models-readonly", readOnly: true }, { name: "models-empty", empty: true }, { name: "models-long", longNames: true }]) {
       stage = variant.name; mkdirSync(join(work, variant.name)); fixture = await startModelsBrowserFixture(join(work, variant.name), variant);
       await login("operator");
-      for (const theme of ["light", "dark"]) for (const width of [320, 390, 768, 1440]) await paint({ role: "operator", width, theme, readOnly: variant.readOnly, name: variant.name });
+      for (const theme of ["light", "dark"]) for (const width of [320, 390, 768, 1280, 1440]) await paint({ role: "operator", width, theme, readOnly: variant.readOnly, name: variant.name });
       if (variant.readOnly) {
         for (const page of ["connections", "models"]) for (const theme of ["light", "dark"]) for (const width of [320, 390, 768, 1440]) await subscriptionPaint({ page, role: "operator", width, theme, readOnly: true, name: "subscription-readonly" });
       }
       if (variant.readOnly) assert.equal((await post("model-role-edit", "preview", { scope: "default", role: "editor", model: MODEL_REFS.candidate })).status, 403);
-      if (variant.empty) assert.ok(await evaluate("document.querySelector('main').textContent.includes('No model roles')"));
-      if (variant.longNames) for (const value of fixture.records.values()) assert.ok(await evaluate(`document.body.textContent.includes(${JSON.stringify(value.jobId)})`), "Full long run labels remain present");
+      if (variant.empty) await navigate("/spend/models");
+      if (variant.empty) assert.ok(await evaluate("document.querySelector('main').textContent.includes('No role is set')"));
+      if (variant.longNames) for (const value of fixture.records.values()) { await navigate("/spend/models/edit"); assert.ok(value.canary === undefined || await evaluate(`document.body.innerHTML.includes(encodeURIComponent(${JSON.stringify(value.jobId)}))`), "Full long run references remain present"); }
       if (variant.longNames) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 900, deviceScaleFactor: 1, mobile: true });
-        await navigate("/spend/models"); await click('[data-model-edit="md-editor-row-0"]');
-        const button = await evaluate("(()=>{const e=document.querySelector('#md-editor-row-0 .md-remove button'),r=e.getBoundingClientRect(),card=e.closest('.card').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(e);return{text:e.textContent,left:r.left,right:r.right,cardLeft:card.left,cardRight:card.right,height:r.height,width:document.scrollingElement.scrollWidth,lines:[...range.getClientRects()].map(line=>({left:line.left,right:line.right})),ellipsis:getComputedStyle(e).textOverflow};})()");
+        await navigate("/spend/models/edit"); await click('#p-wme-role .wf-views a[href*="role=eeee"]'); await until("location.search.includes('role=eeee')&&document.readyState==='complete'");
+        const button = await evaluate("(()=>{const e=document.querySelector('#p-wme-role .wf-views a[aria-current]'),r=e.getBoundingClientRect(),card=e.closest('.wf-card').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(e);return{text:e.textContent,left:r.left,right:r.right,cardLeft:card.left,cardRight:card.right,height:r.height,width:document.scrollingElement.scrollWidth,lines:[...range.getClientRects()].map(line=>({left:line.left,right:line.right})),ellipsis:getComputedStyle(e).textOverflow};})()");
         assert.ok(button.text.includes("e".repeat(32)), "The longest accepted role is drawn completely");
-        assert.ok(button.left >= button.cardLeft && button.right <= button.cardRight, "The complete removal control fits its phone card");
-        assert.ok(button.lines.length && button.lines.every(line => line.left >= button.left - 1 && line.right <= button.right + 1), "Every rendered line of the removal label fits its control");
+        assert.ok(button.left >= button.cardLeft && button.right <= button.cardRight, "The complete role tab fits its phone card");
+        assert.ok(button.lines.length && button.lines.every(line => line.left >= button.left - 1 && line.right <= button.right + 1), "Every rendered line of the role tab fits it");
         assert.notEqual(button.ellipsis, "ellipsis");
         assert.ok(button.width <= 320); await capture("models-long-edit-dark-320");
       }

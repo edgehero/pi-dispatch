@@ -286,8 +286,8 @@ export function modelsSubscriptionQuota(view) {
       ["Read", row.quota.observedAt === null ? "Not published" : html`${row.quota.fresh ? "Fresh" : "Stale or freshness unknown"}, observed ${timeHtml(row.quota.observedAt, data.now)}`],
       ["Extra use", extra(row)],
     ])}<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>More about ${plan}</b></summary><div class="wf-fold__b">${props([
-      ["Connection", code(row.id)], ["Machine", owner(row)], ["Monitoring focus", monitoringFocus(row)], ...reserveFacts(row), ["Paid overage ceiling", credit(row)],
-    ])}${extraUse.usedCredits !== null && extraUse.monthlyLimit !== null ? html`<p class="wf-sys__l">Extra usage: ${extraUse.usedCredits} of ${extraUse.monthlyLimit} provider credit units${extraUse.currency ? ` (${extraUse.currency}, decimal scale ${extraUse.decimalPlaces ?? "unknown"})` : " (currency unknown)"}. This is separate from deployment dollar spend.</p>` : null}${commands(view, row, true)}</div></details>`;
+      ["Connection", html`<span>${code(row.id)}</span>`], ["Machine", owner(row)], ["Monitoring focus", monitoringFocus(row)], ...reserveFacts(row),
+    ])}<p class="wf-sys__l">Paid overage ceiling: ${credit(row)}.</p>${extraUse.usedCredits !== null && extraUse.monthlyLimit !== null ? html`<p class="wf-sys__l">Extra usage: ${extraUse.usedCredits} of ${extraUse.monthlyLimit} provider credit units${extraUse.currency ? ` (${extraUse.currency}, decimal scale ${extraUse.decimalPlaces ?? "unknown"})` : " (currency unknown)"}. This is separate from deployment dollar spend.</p>` : null}${commands(view, row, true)}</div></details>`;
   });
   return wfCard({ title: "Plans", end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>`, body: html`${partial(data)}${plans}${data.connections.length > 0 ? null : empty(data)}<p class="wf-sys__l">A full plan leaves its models out of new draws. A job that drew it waits, or draws again among the other plans, never onto a key. An unknown or old reading is not room left, and the dollar caps still apply.</p>` });
 }

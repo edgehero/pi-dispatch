@@ -29,6 +29,10 @@ test("both pages are a viewer's static read, and each takes only its own paramet
   for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
   const doc = await MODELS_DRAW["models-populated.operator"]();
   assert.match(String(doc), /href="\/spend\/models">.*?Reload/s); assert.doesNotMatch(String(doc), /data-live="models"/);
+  for (const page of [doc, await MODELS_EDIT_DRAW["models-edit-populated.operator"]()]) {
+    const row = /<nav class="wf-views" aria-label="Spend views">[^]*?<\/nav>/.exec(String(page))?.[0] ?? "";
+    assert.deepEqual([...row.matchAll(/<a href="([^"?]*)[^"]*"( aria-current="page")?>/g)].map((x) => [x[1], x[2] !== undefined]), [["/spend", false], ["/spend/budget-split", false], ["/spend/capacity", false], ["/spend/breakdown", false], ["/spend/models", true]], "both stand under Spend's views, as their cards draw them");
+  }
   const own = (name) => panelIds(name).filter((p) => p !== "p-nav-parked" && p !== "p-headline");
   assert.deepEqual(own("models"), ["p-wm2-states", "p-wm2-pools", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"]);
   assert.deepEqual(own("models-edit"), ["p-wme-states", "p-wme-role", "p-wme-pools", "p-wme-canary", "p-wme-quota", "p-wme-watch"]);
