@@ -5584,6 +5584,7 @@ a narrower rule a person previews and confirms, or classify-only when it is the 
 Viewers and agents see that a question waits, that a draft exists and who answered. They see no question, draft,
 sources, probabilities, rule or standing answers. Operators can read `/parked/rules`; only a person may adopt a
 standing answer. The adoption checkbox prepares a separate preview after sending; it does not silently save text.
+A draft that cites a standing answer that is [held back](knowledge.md#an-answer-that-is-held-back) is not offered until a person agrees to that answer again.
 A successful send followed by a refused adoption remains a successful send with an unsaved standing proposal.
 
 

@@ -5970,6 +5970,12 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-23 (#1568), Set Done means** (`finish-set`, fields `item`, `lines` and `was`): sets the lines a task is done by (`REQ-FINISH-LINE`), one a line, an emptied box
   none. A person's alone, free, one preview that lists the lines as they will stand and each that goes. `was` names the lines the page showed, and where others stand by then, at the preview or at the Confirm,
   nothing is written. Its inverse is the same action with the earlier lines, which are then the person's. No page a job wrote may ask for it (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-24 (#1317), what a project knows** (`standing-answer-add`, `knowledge-adopt`, `knowledge-dismiss`, `knowledge-reconfirm`): the four acts of
+  `REQ-PROJECT-KNOWLEDGE`. Each a person's alone, free, one preview with the file's diff where it writes one, no inverse. `standing-answer-add` moved from the
+  answer drafts' service and gains `folder`, `sources` and `reviewAfterDays`; `runId`, the run whose answer it was, fills the sources from that run's draft.
+  `knowledge-reconfirm` takes `seen`, a digest of the answer the page drew, and is refused where the file's answer is another by then. A preview waits at most 9
+  seconds for a worker to read the files as they are now and says which look it rests on. A note adopted whose list could not be written afterwards is said, and the
+  answer stays. No page a job wrote may ask for any of them (`admin/test/knowledge.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-23 (#1568), Let pi ask again** (`settled-drop`, fields `item` and `id`): takes one answer off a task
   (`REQ-SETTLED-ANSWERS`). A person's alone, free, one preview that quotes the question and its answer to the operator who asked, and no
   inverse, since the next answer settles it again. Refused where the answer is there no more, also where that is found at the Confirm. No page a job wrote
@@ -11247,6 +11253,11 @@ What a person answered on a task stays settled for its later runs and reviews (i
 - **Extension (#917)**: answer drafts follow resume-mode parks only. A fresh-mode question starts no draft job in this
   version: it keeps no transcript to classify, and its answer starts a new run rather than resuming one.
 
+- **A standing answer that is held back is no source (AMENDED 2026-12-24, #1317)**: a draft job is handed only the answers that no changed file and no
+  passed review date holds back (`REQ-PROJECT-KNOWLEDGE`), judged where it is resolved and again where its draft is collected and offered. The digest a
+  draft is bound to covers what an answer says, for whom and about what (`answerAsCited`), never `sources`, `adopted` or `reviewAfterDays`, so agreeing
+  again to the same words ends no draft.
+
 - **A choice question takes no draft (AMENDED 2026-11-30, #1165)**: a park whose verified ask is a `choice` question
   (`REQ-QUESTION-LIFECYCLE`) asks a person to pick one of its named choices, which no draft answers. The worker records
   the pass `choice-question` at the park, before any forge identity read, job or reserve, under a `classify` rule and a
@@ -11347,6 +11358,45 @@ What a person answered on a task stays settled for its later runs and reviews (i
     the person.
   - **Spend.** A draft job refused by a cap spends nothing.
   - **No text off the run pages.** No list, no hub panel and no `/api/state` body carries the question or the draft.
+
+## REQ-PROJECT-KNOWLEDGE
+
+- **Statement** (#1317, 2026-12-24): What a project knows shall be the standing answers a person agreed to, each saying which files it rests
+  on, who agreed, when and from which run. A worker shall look at those files once a day, with no model, and an answer whose file changed or
+  is gone, or whose review date passed, shall be told to nothing until a person agrees again. A run may propose such an answer as a note, and
+  a note shall reach no draft, council or job before a person adopts it.
+- **Only a person adopts.** Add an answer, Adopt, Edit then adopt, Dismiss and Agree again are plans with a preview, a Confirm and an audit row
+  (`REQ-OPERATOR-CONSOLE-ACTIONS`). No agent token, no tool of the extension, the fleet chat, a job, a resident or a dispatcher does any of them
+  under any name, and no page a job wrote asks for one. `adopted` is the console's own, from the session and its clock.
+- **Held back** (`freshnessOf`): `changed`, `gone` or `review`. Then no draft may cite the answer, no council reads it and no job gets it. A
+  draft that already cites it is not offered and is refused at its send, and is offered again once a person agreed to the same words. Agreeing
+  again changes no digest a draft is bound to; other words do, and end the drafts under a rule of those projects.
+- **What could not be read says nothing.** An answer keeps the last state that was read, with since when and why it could not be read. Where the
+  looks themselves cannot be read, a draft and a council wait and are tried again, a waiting draft is not offered, and a job runs without the
+  file and its record says so. No count is shown as 0 for want of a read.
+- **Jobs that read it.** `run.knowledge: true` gives a job `/job/knowledge.md` and one fixed sentence that names it (`INT-PROJECT-KNOWLEDGE`): the
+  answers of its own project about its own repository or folder that are not held back. **Jobs that propose.** `run.proposeNotes: true` gives it
+  `note_propose` (`INT-KNOWLEDGE-NOTES`). Both are read from the worker's live triggers file at pickup and never from the queued job.
+- **Which runs get neither, whatever the trigger says**: a pull request from another repository or whose head repository could not be read; a chained
+  child; a run of a dispatcher or a workflow; a managed fork; a watch investigation; a task on a folder; a merge review; an answer draft, a
+  council and a drafted task, which read what their own contracts name; the question grouping, pool check and command jobs; a resident; a run
+  in no project. A run started again, a follow-up and the run of an answer are runs of their trigger and get what it says.
+- **Roles.** Titles, texts, files, runs and who agreed are an operator's. A viewer and an agent token read counts by project.
+- **Acceptance**: Given a file that changed on the default branch, then the next look holds its answer back, and a job started after it does not
+  get it. Given a force push that leaves the file's content, then nothing is held back. Given a file that became a link, then it is gone. Given a
+  forge that does not answer for days, then the answer stands and says since when. Given one host that lacks the credential, then another's look
+  serves both. Given a run that says it rests on a file its commit does not hold, then the note is dropped. Given a fourth note, a malformed
+  file or a link in the outbox, then the run ends as it would have. Given project A's answer, then no job of project B holds it, on the same
+  host. Given an older draft that cites an answer held back since, then it cannot be sent.
+- **Residuals**: a look is a day old at most, so a change of today is told until the next one. A folder's changes that were never committed are
+  not seen. The text of an adopted answer is as trusted as the person who read it: a job may have written it, and the preview shows the exact words.
+- **Traces to**: `REQ-PARKED-ANSWERER`, `REQ-PROJECT-COUNCIL`, `INT-PROJECT-KNOWLEDGE`, `INT-KNOWLEDGE-NOTES`, `INT-TRIGGERS-FILE-CONTRACT`,
+  `DES-PROJECT-KNOWLEDGE`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-NO-CONTEXT-FILES-MANDATORY`, `CONST-BUDGET-BEFORE-TOKENS`.
+- **Code evidence**: worker/src/knowledge.mjs -> freshnessOf; worker/src/knowledge-check.mjs -> makeKnowledgeCheck; worker/src/knowledge-git.mjs;
+  worker/src/knowledge-looks.mjs; worker/src/knowledge-file.mjs -> knowledgeFor; worker/src/knowledge-notes.mjs -> collectNotes;
+  worker/src/knowledge-runtime.mjs -> makeKnowledgeRuntime; image/runner/src/note-propose.mjs; admin/src/knowledge-plans.mjs;
+  admin/src/knowledge-data.mjs; admin/src/console/knowledge-actions.mjs. Tests: worker/test/knowledge*.test.mjs,
+  image/runner/test/note-propose.test.mjs, admin/test/knowledge.test.mjs.
 
 ## REQ-PROJECT-COUNCIL
 
@@ -16091,3 +16141,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1363, a goal and two switches) | **`REQ-ROADMAPS` AMENDED**, NEW bullet "a goal with a day, and what the flow may do in Now", and the two acceptances that said a goal is not drawn and that Now is never the flow's. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: `p-wrm-goal` and `p-wtl-path` draw a goal. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `project-goal`, and the two switches of `roadmap-settings`. **`REQ-CONSOLE-SECURITY` AMENDED**: who reads a goal's name. Work under way is not dropped, a reorder inside Now is no say-so, one move into Now is one start, and no kept page may ask for `roadmap-settings`. **`REQ-PROJECT-COUNCIL` AMENDED**, one phrase. **UNCHANGED, checked**: `REQ-FLEET-CHAT` (its tools set neither). |
 | 2026-12-24 (#1316, health targets) | **`REQ-HEALTH-TARGETS` NEW**: what a target measures, that a target off is a watch finding, that an unknown one keeps its issue open, and the repair record that starts nothing. **`REQ-WATCH-TRIGGER` UNCHANGED, checked**: a sent finding is signed as it was, and a measured one meets the same admission. **`REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked**, its rule for the triggers file's forms: `health-set` is one more of them, a person's, previewed, confirmed and audited. **`REQ-ROADMAPS` UNCHANGED, checked**: drive's checks, `compareStart` and `shadowBar` are read, and none of its state is written. |
 | 2026-12-24 (#1316, health targets, after review) | **`REQ-HEALTH-TARGETS` AMENDED**: NEW bullet "What counts as met" (one look at running checks between two that met the target counts, two or more in a row do not, and neither undoes the count); acceptance for an issue a signed source opened, a refused and an unanswered create, a label that is not there, probes on different machines and a busy one; the repair record is judged once a minute. **`REQ-WATCH-TRIGGER` UNCHANGED, checked** |
+| 2026-12-24 (#1317, what a project knows) | **`REQ-PROJECT-KNOWLEDGE` NEW**: standing answers with the files they rest on, the daily look, what is held back and from what, notes a run proposes, which runs get neither, and who reads what. **`REQ-PARKED-ANSWERER` AMENDED**: an answer that is held back is no source, at the resolve, the collect and the offer. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the four acts, `standing-answer-add` among them with its new fields. **UNCHANGED, checked**: `REQ-PROJECT-COUNCIL` (its settled answers are another list), `REQ-SETTLED-ANSWERS`, `REQ-MULTI-HOST-COORDINATION`. |

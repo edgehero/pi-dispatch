@@ -222,6 +222,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
 | An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, receiver, poller or console, an answer with files, a review date or a folder, or a trigger with `run.knowledge` or `run.proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns either switch on, and the job image before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
 | An older worker or receiver, a cron trigger on a repository | It needs triggers file version 17, so an older worker or receiver refuses to load such a file and keeps the triggers it had on a live edit. Its jobs are queued at job data version 16, which an older worker defers (`newer-release`) rather than running as a webhook job with no issue | Upgrade the workers and receivers before writing one ([triggers.md](triggers.md#a-cron-trigger-on-a-repository)) |
 | A quota reserve, a host that owns a Claude connection and runs an older worker | A worker from before the reserve reads no `PI_QUOTA_RESERVE_PERCENT` and starts every job on the connections it owns, however full a window is; only that host's jobs are held or not, since jobs on a connection run only on its owner. `run.quotaReserve` is read by the owner's worker from its own triggers file, so no receiver or poller needs it, and every older loader drops it and loads the file | Upgrade every host that owns a Claude connection, set the reserve there, and give it the triggers file ([subscription-auth.md](subscription-auth.md#quota-reserve)) |
 | A newer console, a run whose files an older worker kept | A worker from before issue #942 does not answer the console's request for a run's files, so the run page's Artifacts card says that host did not answer in time or runs an earlier version, and its files open only on a console that runs on that host. Nothing is stored differently, so nothing moves | Upgrade every worker, then reload the run page ([a run's artifacts](console.md#a-runs-artifacts)) |
@@ -451,6 +452,16 @@ items with a label, or a number from a script of yours. Nothing is measured unti
   file has version 24. An earlier receiver keeps the rules it had, an earlier worker holds the jobs it takes, and an earlier
   console does not read the file.
 - **Then set `PI_HEALTH_PROBES`** on the machines that hold your scripts, and restart their workers.
+
+**What a project knows** ([knowledge.md](knowledge.md), #1317): a standing answer can say which files it rests on. Once a day a worker looks whether they still are what
+they were, and holds the answer back when one changed. Jobs can be given such answers, and can propose new ones for a person to adopt.
+
+- **Your standing answers stay as they are.** One without files is never held back.
+- **Upgrade every worker, receiver, poller and console first.** Every answer added or adopted in the new console makes `triggers.json` a version 24 file,
+  also one added after an answer you sent.
+- **Two switches, both off**: `run.knowledge` and `run.proposeNotes`. The second needs the job image of this release.
+- **If an extension of yours has a tool named `note_propose`**, a job with `run.proposeNotes` ends before its agent starts (`note-propose-shadowed`). A trigger that
+  names `note_propose` in `run.excludeExtensionTools` no longer loads, as with the job's other own tools: take the name out first.
 
 **Issues that watch rules keep** ([watch.md](watch.md#issue-escalation-and-quiet-closure), #1316): when the forge refused to create one,
 or its answer was lost, no issue was ever made for that finding. Now a later finding makes it, an hour or more after the attempt and
@@ -1497,6 +1508,20 @@ Release numbers come from the git tags.
 | Environment | NEW `PI_HEALTH_PROBES`, on a worker's own machine. |
 | Audit log | One new kind of `write` row, `health-set`. |
 | Rolling back | Take the health sources, the rules on them and `run.healthRepair` out of the triggers file first. Issues they opened stay open. |
+
+#### What a project knows (#1317)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | `standingAnswers[]` gains `sources`, `adopted`, `reviewAfterDays` and `folder`, and a trigger's `run` gains `knowledge` and `proposeNotes`. Any of them makes the file version 24, which an earlier release refuses whole. A file with none stays byte for byte what it was. `adoptedAt` is still read. |
+| Valkey | NEW keys `knowledge:*` ([backup](backup.md)): each host's last look at the files, the notes that wait (30 days) and the daily check's own marks. NEW `answerer:cited:*`, the ids of the files a draft cites, for as long as the draft. |
+| Job input | NEW `/job/knowledge.md` and one sentence that names it, only for a trigger with `run.knowledge`. |
+| Job environment | NEW `PI_PROPOSE_NOTES`, `1`, only for a trigger with `run.proposeNotes`. The name is refused as a binding of `run.secrets`, a secret profile or `PI_FORWARD_ENV`. |
+| Job tools | NEW `note_propose`, offered with that flag alone. |
+| Run records | `knowledge` and `notes`, counts and closed words, only on a run of such a trigger. An earlier release ignores both. |
+| Audit log | Three new kinds of `write` row, `knowledge-adopt`, `knowledge-dismiss` and `knowledge-reconfirm`. |
+| Job data | UNCHANGED, checked. |
+| Rolling back | Take the two switches and the four fields out of `triggers.json` first, and its `version` with them if nothing else needs 24. Notes that wait are lost after 30 days. |
 
 #### Projects, problems and one search in the console (#1449)
 

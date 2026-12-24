@@ -23912,6 +23912,34 @@ file is the last problem, after every one the card orders. No golden draws it: t
   `REQ-CONSOLE-SECURITY`, `DES-JOB-OUTBOX-CHAINING`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-ISSUE-TEXT-IS-DATA`,
   `CONST-BUDGET-BEFORE-TOKENS`, `OQ-051`
 
+## DES-PROJECT-KNOWLEDGE
+
+- **Decision** (#1317): what a project knows is the standing answers of the triggers file and nothing beside them. Where an answer came from is on
+  the answer; how its files stand is judged from the hosts' kept looks and written nowhere. REJECTED: a store of its own for knowledge, a second list a person has to
+  trust and no reviewed file holds. REJECTED: a `stale` mark on the answer or beside it: two answers rest on one file, a mark has to be
+  cleared at every re-confirm, and a file put back as it was would leave it standing.
+- **The blob id, and git to read it.** A blob id is the file's content and nothing else, so a force push that keeps the content is no change. All four forges
+  speak git, so one shallow fetch without contents of the default branch's tip, then `ls-tree`, answers every source of a repository at once, with the mode that
+  tells a plain file from a link. REJECTED: each forge's contents API, one call a file, which on GitHub follows a link and on GitLab names no mode.
+- **A failure is one host's.** Each host keeps its own row, so a host with no credential never overwrites what another read, and nobody takes a day's claim
+  for a source it cannot read. A repository's newest good look counts, since the forge says the same to all. Of a folder every recent look
+  counts, and one that differs holds the answer back: a job on that host would be told what its copy does not say.
+- **The console asks, a worker reads.** The console holds no forge credential. For a person's preview it leaves an ask in Valkey, which any host that can read the
+  file answers within seconds. The id recorded is that of the file as it is while the person agrees; where it differs from what the run or
+  the draft read, the preview says so. REJECTED: recording the run's id, which would hold the new answer back again the next day.
+- **A file and one sentence, not the prompt.** The answers reach a job as `/job/knowledge.md`, each line quoted, and the prompt gains a sentence of
+  this repository's own (`CONST-ISSUE-TEXT-IS-DATA`'s rule for text a job may have written). REJECTED: the answers in the prompt, where one a run proposed would stand
+  where instructions do.
+- **The live file decides, at pickup.** Neither switch rides the queue: a job queued before the switch was turned off is not told, an older receiver needs no field, and
+  nobody who can write a job can turn one on. The cost: a host with no triggers file gives neither, and its record says nothing of them.
+- **A note's source is judged by the commit's list made before the container.** The agent can write its workspace's git folder, so what git says there afterwards is the
+  agent's. The list is path to id of the plain files, read once.
+- **Notes are never pushed out.** At 100 open notes a new one is refused. REJECTED: dropping the oldest, which would let one busy trigger empty what a
+  person had not read yet.
+- **The digest of a rule leaves out where an answer came from**, so agreeing again ends no draft, and a file of an earlier release digests as it did.
+- **Traces to**: `REQ-PROJECT-KNOWLEDGE`, `INT-PROJECT-KNOWLEDGE`, `INT-KNOWLEDGE-NOTES`, `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`,
+  `DES-STORE-VERSION-WHEN-NEEDED`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-TOKEN-SCOPED-PER-JOB`.
+
 ## DES-COUNCIL-COUNT-IS-CODE
 
 - **Decision** (#1240): the members answer in closed words and one pure module counts them (`worker/src/council-count.mjs`). No
@@ -28277,3 +28305,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1363, a goal and two switches) | **`DES-ROADMAPS` AMENDED**, two NEW bullets: what the flow may do in Now is a person's switch and never a start, and a goal's day is the project's with its slack worked out and never stored, each with what was rejected; what a reorder, an Undo and work under way mean for a start is in the first. **UNCHANGED, checked**: `DES-STORE-VERSION-WHEN-NEEDED` (the projects file takes version 5 by its rule). |
 | 2026-12-24 (#1316, health targets) | **`DES-WATCH-DETERMINISTIC-PRODUCER` AMENDED**, NEW paragraph "Health targets are the worker's own producer": one claim a source and interval, the red clock over a restart and a moved tip, what a cut count proves, why unknown is activity, what becomes of a target taken out, and a repair record that is handed no queue. **`DES-BROWSER-MANAGED-DEPLOYMENT` UNCHANGED, checked**: `health-set` is planned by the two Watch planners in one write, as `watch-set` is, and no tool reaches it. **`DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked**: a file with neither field keeps its version. **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` UNCHANGED, checked**: a measurement holds no job. |
 | 2026-12-24 (#1316, health targets, after review) | **`DES-WATCH-DETERMINISTIC-PRODUCER` AMENDED**, NEW paragraph "A create without an answer is made again, late", for every watch issue; in "Health targets are the worker's own producer": a claim is a target's, an issue is judged by what its source is now, NEW bullet "A label that is not there", and the repair record is judged once a minute by one worker, which reads the queue once a look for all its projects; a live worker's mark, and no wait, keeps its probes for it; one look at running checks parts no pair; and the known limits of creating again are listed |
+| 2026-12-24 (#1317, what a project knows) | **`DES-PROJECT-KNOWLEDGE` NEW**: no second store and no stale mark, blob ids read over git, a failure that is one host's, the console's ask, a file and one sentence instead of the prompt, switches read live, a note judged by a list made before the container, and a full list that refuses. **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` and `DES-STORE-VERSION-WHEN-NEEDED` UNCHANGED, checked**: a file with none of the new fields keeps its version, its bytes and its digests. |
