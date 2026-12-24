@@ -108,9 +108,9 @@ def approve_page():
         id_="p-wac-ask", sub="on its task&#39;s page")
     bar = wcard("Approve and apply opens this", confirm("safe", f"Add these {ADDED} lines to #184", [
         "One commit on the branch of #184, on top of 4be1c07, the commit you looked at", "Your name is in it: approved by ops",
-        "The merge identity makes it. pi&#39;s own token can&#39;t push this file, before or after", "The checks run again, and then pi goes on",
+        "The merge identity makes it. pi&#39;s own token can&#39;t push this file, before or after", "The checks run again, and then pi goes on in a new run",
         "It merges nothing. At the merge, these lines count as seen by you", "Audited as change-approve, with your name"], "Take it back, until #184 merges", "Approve and apply"), id_="p-wac-preview")
-    done = wcard("Applied", banner("ok", "done", "Applied to #184", f'Commit 7c2e9b4 on {code(".github/workflows/test.yml")}, approved by ops at 15:41. pi waits for the checks and goes on.', btn("Take it back", "ghost")) +
+    done = wcard("Applied", banner("ok", "done", "Applied to #184", f'Commit 7c2e9b4 on {code(".github/workflows/test.yml")}, approved by ops at 15:41. pi goes on in a new run once its checks are over.', btn("Take it back", "ghost")) +
                  note("Take it back adds one commit that removes the same lines. After the merge it is gone, and a change back is a change like any other."), id_="p-wac-done", sub="under Changes a person approved, on its task&#39;s page")
     reach = wcard("What it can reach", wt([("The added lines", False), ("What the page says", False)], [
         ["ask for nothing new", "No new secret, no new permission"],

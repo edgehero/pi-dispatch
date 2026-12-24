@@ -102,4 +102,4 @@ export async function readChangesOn(redis, { kind, repo, number }) {
 }
 
 /** Where an applied change stands, in one sentence after its commit. */
-export const appliedSays = (c) => (c.went === undefined ? "pi waits for the checks and goes on." : "pi went on after its checks.");
+export const appliedSays = (c) => (c.went === undefined ? "pi goes on in a new run once its checks are over." : "pi went on after its checks.");

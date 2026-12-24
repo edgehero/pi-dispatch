@@ -5,7 +5,13 @@ import { APPROVED_LINES_SHOWN, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts,
 import { CHANGE_LAST } from "../../worker/src/protected-change.mjs";
 import { CHANGE_WORDS } from "../src/console/protected-change-part.mjs";
 import { answerTargetForChat } from "../src/chat-reads.mjs";
-import { CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_REQUEST, CHANGE_ROW, applied, changeData, drawChange } from "./helpers/protected-change-goldens.mjs";
+import { resolveSearch } from "../src/console/search.mjs";
+import { sideOf } from "../src/console/panels/overview.mjs";
+import { drawNeeds, needsFleet } from "./helpers/needs-goldens.mjs";
+import { pauseReads, paused } from "./helpers/pause-goldens.mjs";
+import { TASKS_NOW, active, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_REQUEST, CHANGE_ROW, applied, changeData, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
 
 // A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTask card): who reads its lines, what a person
 // is offered under them, what each form posts, and that nothing a file or pi wrote is markup or pi-dispatch's own word.
@@ -76,7 +82,7 @@ test("what stopped it stands over the lines, and the patch goes to a page only w
 
 test("what stands on the branch is said with its commit, who approved it and Take it back, until its pull request is over", async () => {
   const page = await draw("task-change-done.operator");
-  assert.ok(text(page).includes("Applied to #184 Commit 7c2e9b4 on .github/workflows/test.yml , approved by ops at") && text(page).includes("pi waits for the checks and goes on."));
+  assert.ok(text(page).includes("Applied to #184 Commit 7c2e9b4 on .github/workflows/test.yml , approved by ops at") && text(page).includes("pi goes on in a new run once its checks are over."));
   assert.deepEqual(actions(page), ["change-take-back"]);
   for (const [name, value] of [["kind", "github"], ["repo", "acme/api"], ["branch", "pi/issue-183"], ["requestId", CHANGE_REQUEST], ["commit", CHANGE_COMMIT]]) assert.ok(page.includes(field(name, value)), name);
   const of = async (over) => main(await drawChange(CHANGE, { row: null, changes: [applied(over)] }));
@@ -137,4 +143,34 @@ test("the fleet chat reads that a change waits, no line of it, and drafts no ans
   const d = { pages: { loadPageData: async () => ({ snapshot: { parked: [CHANGE_ROW] } }) }, pageDeps: {}, readOnly: () => false };
   const got = await answerTargetForChat({ jobId: CHANGE_JOB }, d, { role: "operator", person: "alice" });
   assert.match(got.refusal, new RegExp(`a change to a protected file, which a person looks at and answers on its page alone \\(/run\\?id=${CHANGE_JOB}\\)`));
+});
+
+test("a task with a question whose sandbox waits and another run's change is one task with two requests, each of its own kind, wherever it is counted", async () => {
+  const item = gh("api", 131);
+  const ask = { ...ASK, question: { ...ASK.question, mode: "fresh" } };
+  const change = { ...CHANGE_ROW, target: "acme/api#131", jobId: "gh-other" };
+  const running = [active("gh-2f6a", "acme/api#131", "api", TASKS_NOW - 40 * 60_000)];
+  const alone = sideOf(await tasksSnapshot({ running, waiting: [], parked: [ask] }), TASKS_NOW);
+  for (const parked of [[ask, change], [change, ask]]) {
+    const s = await tasksSnapshot({ running, waiting: [], parked });
+    assert.deepEqual(Object.entries(s.work.cards).flatMap(([lane, cards]) => cards.filter((c) => c.item === item).map(() => lane)), ["you"], "one card, with its person");
+    assert.deepEqual(sideOf(s, TASKS_NOW).projects, alone.projects, "the sidebar's number counts tasks");
+    const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
+    const page = main(String(await drawTask(item, { snapshot: s, fleet: (x) => taskFleet(x, { texts, over: { ...pauseReads(paused()), changesOn: async () => ({ changes: [] }) } }) })));
+    assert.ok(text(page).includes("2 requests, the oldest first"));
+    assert.deepEqual([(page.match(/data-action="change-approve"/g) ?? []).length, (text(page).match(/pi keeps its place for/g) ?? []).length], [1, 1], "the lines are approved, and one sandbox waits");
+    assert.match(text(page), /pi goes on in the same sandbox, from where it stopped/);
+    const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
+    const rows = needs.split("<tr").filter((row) => row.includes('title="acme/api#131"')).map(text);
+    assert.deepEqual(rows.map((row) => [row.includes("Decision"), row.includes(CHANGE_WORDS.see)]), [[true, false], [false, true]], "one row a request, and never one for both");
+    const fleet = { snapshot: async () => s, runById: async () => ({ missing: true }) };
+    assert.deepEqual(await resolveSearch(fleet, "api#131", "operator"), { page: "task", query: { item } });
+  }
+});
+
+test("a change waits with its run over: the page says a new run goes on and never that a sandbox keeps its place", async () => {
+  const page = text(await draw("task-change.operator"));
+  assert.match(page, /each answer starts one more run, with a limit of its own/);
+  assert.doesNotMatch(page, /keeps its place|same sandbox|Paused/);
+  assert.match(text(main(String(await CHANGE_DRAW["task-change-done.operator"]()))), /pi goes on in a new run once its checks are over/);
 });

@@ -1,7 +1,7 @@
 {
   "card": "WorkApproveChange",
   "pr": 1571,
-  "words": "e06262aef09af00d6e4561ab3140aa9998f7472872bbcf0d5e3d84386185e1b1",
+  "words": "f3a70c1dd8fd80a673a2496c4764c1367ecf1de5a75e4fe9a6e8c511b4a6f6dc",
   "elements": [
     {"el":"p-wac-ask","kind":"panel","status":"new","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["Approve a change","1 file, 5 lines added","No new secret, no new permission","Approve and apply","Ask for something else"],"as":"p-wt-ask"},
     {"el":"p-wac-preview","kind":"panel","status":"new","source":"admin/src/console/protected-change-part.mjs#changeActions","golden":["panels/task-change-preview.operator"],"shows":["Add these 5 lines to #184","on top of 4be1c07, the commit you looked at","The merge identity makes it.","It merges nothing."],"as":"p-wt-ask"},

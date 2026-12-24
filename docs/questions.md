@@ -66,7 +66,8 @@ operator's, and never an agent's.
 
 **When you answer**, the worker checks everything first and only then lets the sandbox go on: the automation is still there, on and
 not changed; the locks, the slot and the room are free again; the money it may still spend is reserved; a fresh forge token is in
-place. The agent is told how long it waited and how many commits the default branch got meanwhile. One run is one job in the day's
+place. The agent is told how long it waited, how many commits the default branch got meanwhile, and which
+commits pi-dispatch put on its own branch for you ([changes to protected files](merge-grant.md#changes-to-protected-files)). One run is one job in the day's
 count, however often it waited, and its caps count over the whole of it. Where something it needs is taken, it waits its turn. Where
 something refuses it, the sandbox is closed and the answer starts a new run, as without the field. If its worker dies in the moment it goes
 on, nobody can say whether it read your answer: the question opens again, and its item says so.

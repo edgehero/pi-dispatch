@@ -12,7 +12,7 @@ import { addRunCounts } from "./question-pause-files.mjs";
 import { setAnswerSaid } from "./question-set.mjs";
 import { settledForRun } from "./settled.mjs";
 
-export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, unreserve, settled = null, moved = async () => undefined, mayStart = async () => ({ ok: true }), claimed = () => {}, council = null, capped = () => false }) {
+export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, unreserve, settled = null, moved = async () => undefined, placed = async () => [], mayStart = async () => ({ ok: true }), claimed = () => {}, council = null, capped = () => false }) {
 	const byCouncil = (record) => (record.answer?.actor?.kind === "council" ? record.answer.actor.id : null);
 	return {
 		async begin(facts, { used = null } = {}) {
@@ -56,7 +56,8 @@ export function makePauseAsk({ job, runId, runtime, publish, settle, reserve, un
 			const { entries } = await runtime.settles({ job, taken: record });
 			const list = settled === null ? null : await settled(entries);
 			const branch = await moved().catch(() => undefined);
-			return { text: answerToldText({ ...runtime.told(record), waitedMs, moved: branch ?? null, moveUnread: branch === undefined }), settled: list === null ? null : settledForRun(list, job.flow), moved: branch?.commits ?? null };
+			const commits = await placed().catch(() => null);
+			return { text: answerToldText({ ...runtime.told(record), waitedMs, moved: branch ?? null, moveUnread: branch === undefined, placed: commits }), settled: list === null ? null : settledForRun(list, job.flow), moved: branch?.commits ?? null };
 		},
 	};
 }

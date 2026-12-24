@@ -63,6 +63,7 @@ const REBUILD = "Rebuild the job image from a release that declares the feature,
 /** Issue #1571: what to do next where an approval's common step is not it. */
 const APPROVAL_NEXT = Object.freeze({
 	"protected-change-refused": "Read the run's transcript for the patch and why it was refused, then make the change yourself or start the task again.",
+	"approval-target-pending": "Decide the approval that waits on the task's page, then start the task again: pi asks once more.",
 	"approval-change-console": "Open the task in the console: Approve and apply stands under the lines.",
 });
 

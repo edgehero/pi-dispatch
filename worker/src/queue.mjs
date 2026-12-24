@@ -21,7 +21,9 @@ import { chainedJobId, localJobId, deliveryJobId, gitlabDeliveryJobId, forgeDeli
 import { semanticItemOf } from "./forges.mjs";
 import { PR_CLOSE_ACTIONS } from "./triggers.mjs";
 import { consoleAnswerBy, consoleDraftOf, consoleQuestionOf } from "./console-answer.mjs";
-import { normalizeTodoReport } from "./question-todo.mjs";
+import { makeQuestionStore } from "./question-record.mjs";
+import { questionTakes, readReply } from "./question-runtime.mjs";
+import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S } from "./retention.mjs";
 import { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
@@ -122,6 +124,22 @@ export async function enqueueMergeGateJob(queue, step, subject, { delayMs = 0, j
 	if (!/^(?:check-\d{1,3}|check-review|check-deadline|agreement-[01])$/.test(step) || subject === null || typeof subject !== "object") throw new Error("invalid merge gate step");
 	await queue.add("merge-gate", stampJobData({ kind: "merge-gate", mergeGate: { step, subject } }), { jobId, delay: Math.max(0, delayMs), attempts: 2, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: { age: FORGE_JOB_RETENTION_S, count: 5000 }, removeOnFail: { age: FORGE_JOB_RETENTION_S, count: 5000 } });
 	return jobId;
+}
+
+/**
+ * Whether a reply on an item where an approval waits answers a question there instead (issue #1571): a run may wait in its sandbox for days with
+ * its question while another run of the task asks for an approval, and an answer to one must not decide the other. The console says which question it
+ * answers. On the forge a change to a protected file is decided in the console, so there a reply that an open question takes is that question's,
+ * and /decline is so only where a question asks for one.
+ * Any other approval keeps every reply, as it always did. Throws where the questions could not be read.
+ */
+async function answersAQuestion(data, request, redis) {
+	if (data.console !== undefined) return data.console.question !== undefined;
+	if (request.change === undefined) return false;
+	const open = await makeQuestionStore({ redis }).openOnItem(data);
+	if (open.error) throw new Error("question-state-unavailable");
+	const reply = readReply(data.trigger.comment.body, { phrase: data.trigger.matched?.phrase });
+	return open.ok && open.records.some((record) => !isTodo(record) && (reply.decision === null || record.options === "approve-decline") && questionTakes(record, reply));
 }
 
 /**
@@ -837,7 +855,7 @@ export async function enqueueForgeJob(queue, kind, fields, { dataVersions, notic
 		if (!found.ok) throw new Error("approval-state-unavailable");
 		if (data.approvalRequestId !== undefined) {
 			if (found.request?.requestId !== data.approvalRequestId) throw new TypeError("approval-request-stale");
-		} else if (found.request?.state === "pending") {
+		} else if (found.request?.state === "pending" && !(await answersAQuestion(data, found.request, await queue.client))) {
 			data.approvalRequestId = found.request.requestId;
 		}
 		if (data.approvalRequestId !== undefined && found.request?.hostQueue) routedName = found.request.hostQueue;

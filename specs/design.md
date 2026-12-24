@@ -9366,6 +9366,8 @@ decision model is still refused under a cap as `unboundable`.
 - **The commit is the same however often it is made**: its dates are the approval's, its parent the head that was seen. A push that got through and was not heard of is found on the branch by its id. REJECTED: a marker in the message, which anybody can write.
 - **By blob and mode at the merge, and never by commit.** A person saw contents. A commit the jobs could stand on would carry whatever they put beside it; and a file changed twice counts only where each step was approved, down to the base.
 - **A module of its own.** `protected-apply.mjs` holds the one push and knows nothing of merging; the scan of `no automatic merge` reads it as every other file, with no exemption.
+- **A change ends its run, and a question may wait in a sandbox** (2026-12-24). What follows a change is a push and the checks of it, up to two hours after the person's press, and its branch is another one then: a new run on a fresh clone is what that asks for. An answer to a question that needs a run waits behind a change, for an item has one approval and one run on it at a time. REJECTED: refusing it, which lost
+  a person's words. REJECTED: letting one reply answer both, since nobody could say on the forge which of the two it was about.
 - **REJECTED**: the forge's contents API (a commit a file, and no way to hold the head); a pull request to the pull request (a second thing to approve and to merge); approving from a comment (nobody can show on the forge what was looked at); a council (`COUNCIL_NEVER`); asking the person for a token.
 - **Traces to**: `REQ-PROTECTED-CHANGE`, `INT-PROTECTED-CHANGE-STATE`, `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-TOKEN-SCOPED-PER-JOB`
 
@@ -28358,3 +28360,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-23 (#1567, a write that lands late, and who waits for a paused sandbox) | **`DES-QUESTION-PAUSE` AMENDED**: why every write says whose word it may replace, who else waits until no job works, and the row of a run that is lost. |
 | 2026-12-24 (#1567, the owner's decision on how long a sandbox may wait) | **`DES-QUESTION-PAUSE` AMENDED**: why 48 hours, counted from the first wait. |
 | 2026-12-24 (#1567 beside #1241, #1566 and #1568: a council and a sandbox that waits) | **`DES-QUESTION-PAUSE` AMENDED**: why a person's no follows the question's record and not the run the council queued, and when it may say that the run stopped or had ended; it takes back the council's own answer alone. |
+| 2026-12-24 (#1571 beside #1567: a change that waits and a sandbox that waits) | **`DES-PROTECTED-CHANGE` AMENDED**: why a change ends its run and never waits in a sandbox, and why an answer waits behind it. |

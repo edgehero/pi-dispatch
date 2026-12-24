@@ -3,7 +3,7 @@ import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
  * the private store and the one deterministic expiry job. All refusals happen before the caller's spend gates. */
 import { approvalActor, approvalAudit, approvalReply, approvalRequestId, validateApprovalConfig } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried, approvalChangeDeliveryId, approvalChangeJobId, approvalCouncilDeliveryId, approvalCouncilJobId } from "./approval-state.mjs";
-import { withJobDataVersion } from "./job-data-version.mjs";
+import { RECOVERY_FIELDS, withJobDataVersion } from "./job-data-version.mjs";
 
 export const APPROVAL_EXPIRED_COMMENT = "The approval request expired and was declined. The run will continue with that decision.";
 export const APPROVAL_REVOKED_COMMENT = "The approval request was withdrawn because its trigger policy changed. No continuation was started.";
@@ -306,7 +306,9 @@ export function makeApprovalRuntime({ store, checkPolicy, validateConfig = valid
 			}
 			const createdAt = now();
 			const resumeJob = { ...rawJob };
-			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil", "byChange"]) delete resumeJob[field];
+			// Issue #1571: nor what the run that asked was itself, the one queued for an answer or the recovery of a lost one. The run that goes on is
+			// neither: taken for one it would be refused as an old answer's, or end as a recovery with nothing left to recover.
+			for (const field of ["id", "maxCostMicros", "approvalDecision", "approvalRequestId", "byCouncil", "byChange", "questionContinuation", ...RECOVERY_FIELDS]) delete resumeJob[field];
 			const out = await store.publish({
 				requestId, runId: job.id, kind: job.kind, repo: job.repo,
 				target: job.target, action: metadata.action, toolCallId: metadata.toolCallId,

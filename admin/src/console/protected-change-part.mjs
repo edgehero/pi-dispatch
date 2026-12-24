@@ -148,7 +148,7 @@ export const changeActions = ({ planned, funnelResult, text }) => [
           `One commit on the branch of #${p.pr}, on top of ${p.head.slice(0, 7)}, the commit you looked at`,
           `Your name is in it: approved by ${ctx.session.name}`,
           "The merge identity makes it. pi's own token cannot push this file, before or after",
-          "The checks run again, and then pi goes on, as a run that holds its automation's limit",
+          "The checks run again, and then pi goes on in a new run, which holds its automation's limit",
           "It merges nothing. At the merge, these lines count as seen by you",
           "Audited as change-approve, with your name",
         ],

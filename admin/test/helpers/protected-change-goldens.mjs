@@ -47,7 +47,7 @@ const MANY = shown(change([
 
 export const CHANGE_ROW = Object.freeze({ kind: "github", answered: false, chainCount: 0, pendingScan: { jobId: null }, answering: false, target: "acme/api#183", project: "api", jobId: CHANGE_JOB, parkedAt: ago(19 * MIN), ageMs: 19 * MIN, reason: "awaiting-approval", approval: { requestId: CHANGE_REQUEST, action: "protected-change" }, request: { priority: "normal" } });
 const TEXT = "Let CI run the export tests against a real database? They need one beside them. I can't push a workflow file. The rest is on #184.";
-const textsOf = (value) => ({ [CHANGE_REQUEST]: { expiresAt: TASKS_NOW + 72 * 60 * MIN, summary: TEXT, request: { priority: "normal", blocks: [], links: [], details: [] }, change: value } });
+export const textsOf = (value) => ({ [CHANGE_REQUEST]: { expiresAt: TASKS_NOW + 72 * 60 * MIN, summary: TEXT, request: { priority: "normal", blocks: [], links: [], details: [] }, change: value } });
 const CHECK = { ok: true, limitMicros: 2_000_000 };
 const RECORD = recordOf(CHANGE_ITEM, "api", { runs: [run(CHANGE_JOB, { flow: "fix", reason: "awaiting-approval", settledMicros: 410_000, endedAt: ago(19 * MIN) })], spentMicros: 410_000, pr: { state: "open", number: 184, head: CHANGE_HEAD, movedAt: ago(20 * MIN) }, since: ago(60 * MIN) });
 const fleetOf = (value, { check = CHECK, changes = [] } = {}) => (s) => taskFleet(s, { titles: { [CHANGE_ITEM]: "Run the export tests in CI" }, openers: { [CHANGE_ITEM]: "lee" }, texts: textsOf(value), checks: { [CHANGE_JOB]: check }, over: { changesOn: async () => (Array.isArray(changes) ? { changes } : changes) } });

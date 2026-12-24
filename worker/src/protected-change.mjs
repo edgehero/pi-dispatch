@@ -302,6 +302,18 @@ export function makeProtectedChanges({ approvals, ledger, forges, goOn, stands =
 		propose, apply, carry, takeBack,
 		/** Whether the worker itself put `head` on the branch for a person: a follow-up reads it as the jobs' own, and it spends no round. Unreadable is no. */
 		ownCommit: async ({ kind, repo, branch, head }) => { try { return isOwnCommit(await ledger.list({ kind, repo, branch }), head); } catch { return false; } },
+		/**
+		 * The commits this worker put on the branch of a job's item for a person, the oldest first: `[{ branch, commit, undone }]`, or null where they could
+		 * not be read. One that is on its way is among them: whoever is told of it fetches the branch before they push. For a run that waited in its
+		 * sandbox meanwhile (issue #1567), whose clone knows of none of it.
+		 */
+		placed: async ({ kind, repo, target }) => {
+			if (!["issue", "pull_request"].includes(target?.type) || !Number.isSafeInteger(target.number)) return [];
+			try {
+				const mine = (c) => (target.type === "issue" ? c.branch === issueBranch(target.number) : c.pr === target.number);
+				return (await ledger.on({ kind, repo, number: target.number })).filter(mine).flatMap((c) => [{ branch: c.branch, commit: c.commit, undone: false }, ...(c.undo?.commit === undefined ? [] : [{ branch: c.branch, commit: c.undo.commit, undone: true }])]);
+			} catch { return null; }
+		},
 		/** `seenByAPerson` for one pull request, or null where nothing was approved on its branch or it could not be read. */
 		seen: async ({ kind, repo, branch, pr }) => { try { const changes = await ledger.list({ kind, repo, branch }); return changes.length === 0 ? null : seenByAPerson(changes, pr); } catch { return null; } },
 	};

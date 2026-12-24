@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { InfraRetry, NewerReleaseHold, runJob } from "../src/processor.mjs";
+import { InfraRetry, ItemBusyHold, NewerReleaseHold, runJob } from "../src/processor.mjs";
 import { makeApprovalRuntime } from "../src/approval-runtime.mjs";
 import { approvalConfigDigest } from "../src/approval-policy.mjs";
 import { approvalChangeJobId, approvalDueKey, approvalTargetKey, makeApprovalStore } from "../src/approval-state.mjs";
@@ -467,4 +467,35 @@ test("issue #1571: a run that may propose a change needs an image that hands one
 	const caps = (capabilities) => imageCapabilityNeeds(proposes(), {}).flatMap(({ tokens }) => tokens).filter((token) => !capabilities.includes(token));
 	assert.deepEqual(caps(["approvalGates", "exitAuth"]).includes("protectedChange"), true);
 	assert.equal(imageCapabilityNeeds(jobOf(), {}).flatMap(({ tokens }) => tokens).includes("protectedChange"), false);
+});
+
+test("issue #1571: an answer to a question waits while another run of its item waits for an approval, and any other run there is refused as it was", async () => {
+	const id = "f".repeat(64);
+	const continuation = { record: { id, generation: 1, mode: "fresh", cue: "decision", answer: { actor: { kind: "operator", id: "x" } } }, jobId: "gh-reply-649", question: { cue: "decision" }, commentBody: "go left" };
+	const answers = [{ questionContinuation: { id, generation: 1 } }, { parkedReply: true, console: { by: "ops", question: { id, generation: 1 } } }];
+	for (const refused of ["approval-pending", "approval-request-unbound"]) {
+		for (const answer of answers) {
+			const f = setup({ questionRuntime: { before: async (job) => (job.questionContinuation ? { continuation } : { pass: true }) } });
+			f.runtime.before = async () => ({ refused });
+			await assert.rejects(runJob(jobOf({ approvalRequestId: undefined, ...answer }), f.deps), (error) => error instanceof ItemBusyHold && error.budgetReserved === false);
+			assertNoSpend(f.calls);
+			assert.deepEqual(f.calls.filter(([name]) => name === "comment"), [], "nobody is told that it did not run: it will");
+		}
+		const f = setup();
+		f.runtime.before = async () => ({ refused });
+		assert.equal((await runJob(jobOf({ approvalRequestId: undefined }), f.deps)).reason, refused);
+	}
+	const f = setup({ questionRuntime: { before: async () => ({ continuation }) } });
+	f.runtime.before = async () => ({ refused: "approval-policy-changed" });
+	assert.equal((await runJob(jobOf({ approvalRequestId: undefined, ...answers[0] }), f.deps)).reason, "approval-policy-changed", "nothing to wait for");
+});
+
+test("issue #1571: a run that asks for an approval while another run's waits on the item is told that one stands, and never that the store failed", async () => {
+	for (const made of [{ change: { v: 1 } }, { change: { v: 1 }, sentBack: "why it does not hold" }]) {
+		const f = proposing(made);
+		f.runtime.afterPark = async () => ({ refused: "target-pending" });
+		const out = await runJob(jobOf({ gates: ["protected-change"] }), f.deps);
+		assert.deepEqual([out.outcome, out.reason, f.comments(), f.seen.carried], ["policy", "approval-target-pending", [APPROVAL_COMMENTS["approval-target-pending"]], []]);
+	}
+	assert.match(APPROVAL_COMMENTS["approval-target-pending"], /Another run on this item already waits for an approval/);
 });

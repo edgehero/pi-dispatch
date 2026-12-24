@@ -627,6 +627,9 @@ async function runJobInner(job, deps) {
 		// declaration. Before the mint and every reserve, and before any request is decided or claimed: the job waits for
 		// a worker that reads the file (`newer-release`), never refused, so neither the delivery nor the decision is lost.
 		if (approval.newer === true) throw new NewerReleaseHold("the triggers file");
+		// Issue #1571: an answer to a question, while another run of its item waits for an approval, which nothing else may run beside. It waits for
+		// that to be over: refused, the answer would be gone, and the question asked again of somebody who gave it.
+		if (["approval-pending", "approval-request-unbound"].includes(approval.refused) && (job.questionContinuation !== undefined || job.console?.question !== undefined)) throw new ItemBusyHold();
 		if (!approval.ok) {
 			await deps.comment?.(job, `Refused: ${approval.refused}. Check the pending approval and current trigger declaration. Not run.`);
 			return { outcome: "policy", reason: approval.refused, ...(approval.audit ? { approval: approval.audit } : {}), budgetReserved: false, exitCode: null, turns: null, tokens: null };
@@ -3634,6 +3637,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			claimed: (record) => (answeredBy = record.answer?.decisionId ?? null),
 			settled: settledFor === null ? null : async (entries) => deps.settled.forRun({ item: settledItem, scope: job, answered: entries }),
 			moved: async () => pausePlan.moved(job, await tipThen),
+			placed: pausePlan.placed,
 			async publish(facts) {
 				const handoff = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: facts.askDigest, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined, forge: prepared.requestForge ?? null });
 				if (handoff.refused) log("question_file_refused", { reason: handoff.refused });
@@ -4125,8 +4129,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 						// resume this park on this build; recorded as the declaration that could not be read, exactly as an
 						// unreadable file is, never as a store fault, and said in its own sentence, which names the upgrade.
 						if (published.newer === true) log("approval_park_newer_release", {});
-						await comment(job, published.newer === true ? APPROVAL_PARK_NEWER_COMMENT : APPROVAL_COMMENTS["approval-state-unavailable"]);
-						return { outcome: "policy", reason: published.newer === true ? "approval-policy-unavailable" : (published.refused ?? "approval-state-unavailable"), exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted) };
+						// Issue #1571: another run of the item, asked while this one waited in its sandbox. An item has one approval at a time, and that one stands.
+						const beside = published.refused === "target-pending";
+						await comment(job, published.newer === true ? APPROVAL_PARK_NEWER_COMMENT : APPROVAL_COMMENTS[beside ? "approval-target-pending" : "approval-state-unavailable"]);
+						return { outcome: "policy", reason: published.newer === true ? "approval-policy-unavailable" : beside ? "approval-target-pending" : (published.refused ?? "approval-state-unavailable"), exitCode: code, turns, tokens, budgetReserved: true, session: mergeSession(prepared, session, promoted) };
 					}
 					approvalFacts = published.audit;
 					changeAsked = proposed === null ? null : sentBack ? "sent-back" : "asked";

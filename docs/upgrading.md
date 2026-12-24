@@ -1566,7 +1566,8 @@ github.com, so nothing changes after the upgrade, but for one name.
 | Valkey keys | NEW `run:protected:*` ([backup](backup.md)), 180 days. It starts empty. |
 | Merge grants | A protected file passes the floor where it is exactly what a person approved here. NEW branch word `last-push`. A worker of 5.8.1 sends it to a person as before. |
 | Merge identity | `setup github --merge-identity` asks for what it did. The Workflows permission is yours to add, and only for this. |
-| Run reasons | NEW `protected-change-refused` and `approval-change-console` ([reasons](reasons.md)). |
+| Run reasons | NEW `protected-change-refused`, `approval-change-console` and `approval-target-pending` ([reasons](reasons.md)). The last one says what was recorded as `target-pending` with an untrue comment: another run of the item already waits for an approval. |
+| Defer records | `item-busy` also holds an answer to a question while another run of its item waits for an approval. It was refused before, and the answer lost. |
 | Console audit | NEW `change-approve` and `change-take-back`, and the worker's rows `change-applied` and `change-taken-back`. |
 | Job image | NEW capability `protectedChange`. A job with the gate on an older image is refused before it spends (`job-image-approval-gates-unsupported`). |
 | Rolling back | Let the proposed changes that wait be answered, then take the gate out of the triggers file. Commits stay on their branches. |

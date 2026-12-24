@@ -7754,6 +7754,9 @@ async function newerFailedBoot({ env = {}, readMirroredRecord, pointer = NEWER_P
 				const from = bootLines.length;
 				handlers.failed(job, await stalledError());
 				await settleDurable();
+				// Issue #1567: a job that may ask is looked up in Valkey first, for a sandbox that waited paused. A round trip on that client is behind that read.
+				await captured.redis.ping();
+				await settleDurable();
 				const lines = parseLines(bootLines.slice(from));
 				return { lines, after: existsSync(file) ? readFileSync(file, "utf8") : null };
 			};

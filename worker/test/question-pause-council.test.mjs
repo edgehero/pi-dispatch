@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { APPROVAL_OPEN_KEY, approvalChangeJobId, approvalDueKey, approvalTargetKey } from "../src/approval-state.mjs";
 import { councilEndOf, makeCouncilStop } from "../src/council-overrule.mjs";
 import { continuationFields, makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { setAnswerOf } from "../src/question-set.mjs";
@@ -290,4 +291,29 @@ test("a test that a review asks of a person is raised with no run behind it: not
 	const reported = await runtime.before({ kind: "github", repo, target, flow: "fix", id: `gh-r-${tag}`, questionAnswer: { id: record.id, generation: record.generation }, todoReport: { outcome: "done", note: "It went green." }, console: { by: "ops" }, trigger: { deliveryId: "console-1", comment: { body: "Done" } } }, {});
 	assert.equal(reported.answered?.record.state, "answered");
 	assert.equal((await runtime.before(queued[0], {})).continuation.question.report.outcome, "done", "with nothing to look at again first");
+});
+
+test("issue #1571: a council answers the run that waits while another run's protected change waits for a person; a bare no is the change's while it waits, and the council's once it is approved, and neither ends the other", { skip }, async () => {
+	const { w, c, id } = await joined();
+	const requestId = randomBytes(32).toString("hex");
+	const asked = { requestId, runId: "gh-other", kind: "github", repo: c.repo, target: { type: "issue", number: 131 }, action: "protected-change", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "s", host: `h-${id}`, createdAt: NOW - 1_000, resumeJob: { kind: "github" }, change: JSON.stringify({ v: 1, step: "ask", files: [] }) };
+	const change = async () => { const { request } = await c.approvals.read(requestId); return [request.state, JSON.parse(request.change).step, request.decision?.decisionId]; };
+	try {
+		assert.equal((await c.approvals.publish(asked)).ok, true);
+		await w.waits();
+		await c.decide({}, setOutputOf(four(["per-key", "gradual"]), SET));
+		await until("it goes on", async () => w.end !== undefined && (await w.view()).state === "woken");
+		assert.deepEqual([(await w.record()).state, await change()], ["claimed", ["pending", "ask", undefined]]);
+		assert.equal(await no(c), null, "what waits for a person takes the word, and the change does");
+		assert.deepEqual([c.told, await misses(c)], [[], 0]);
+		await c.approvals.approveChange({ requestId, actor: { kind: "operator", id: "ops" }, judge: (_, now) => ({ ...now, step: "applying" }) });
+		w.stopNow = () => w.end({ code: 137, aborted: true });
+		assert.match((await no(c)).text, /Your no counts against it, and its run stops\./);
+		await w.result.catch(() => {});
+		assert.deepEqual([c.told, await misses(c)], [[["cancel", id]], 1], "the council's run alone");
+		assert.deepEqual(await change(), ["decided", "applying", approvalChangeJobId(asked)], "a person approved it, and a no to the council takes nothing of it back");
+	} finally {
+		await redis.del(`run:approval:request:${requestId}`, approvalTargetKey(asked));
+		for (const key of ["run:approval:due", approvalDueKey(asked.host), APPROVAL_OPEN_KEY]) await redis.zrem(key, requestId);
+	}
 });

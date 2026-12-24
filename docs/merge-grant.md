@@ -77,6 +77,11 @@ What happens then:
 6. **pi goes on** when the checks of that commit are over. **Take it back** on the task's page undoes the lines with
    a second commit, until the pull request is merged. Nothing is ever force pushed.
 
+**With a question open on the same task.** A run that asks for a change ends, and a new one goes on after your answer; only a question keeps
+a [sandbox waiting](questions.md#a-sandbox-that-waits). Both can be open at once, and both stand on the task's page. A reply on the
+forge that fits the question answers the question. `/decline` declines the change, unless the question itself is one to approve or decline. An answer that
+needs a new run waits until you decided the change.
+
 At the merge, a protected file that is exactly what you approved counts as seen by you, so it does not send the pull
 request to you again. One more line in it does, whoever wrote it. It merges nothing by itself.
 

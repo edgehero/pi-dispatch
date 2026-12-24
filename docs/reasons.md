@@ -2081,6 +2081,12 @@ Refused: the approved session could not be resumed. No approval can be transferr
 
 Check the current approval, its saved session, and the trigger declaration; reload before replying again.
 
+### approval-target-pending
+
+Another run on this item already waits for an approval, so the one this run asked for was not saved, and nothing it asked for was done. Decide the first one, then ask pi again.
+
+Decide the approval that waits on the task's page, then start the task again: pi asks once more.
+
 ### approval-change-console
 
 Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.

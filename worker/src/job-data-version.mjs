@@ -21,6 +21,9 @@ import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 /** The highest job data version this build reads. */
 export const JOB_DATA_VERSION = 28;
 
+/** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
+export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
+
 /**
  * Each job data field that needs a version above 1, with the version that introduced it.
  * `packageCanary` (issue #796): an older worker would ignore it and run the trigger's ordinary job in its place, a paid run that tried nothing and reported on nothing.

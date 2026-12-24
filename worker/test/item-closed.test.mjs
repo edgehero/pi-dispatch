@@ -449,6 +449,8 @@ test("issue #1309: a re-run, a retry and an approval's decision start on a close
 	assert.deepEqual(await change({ step: "take-back", requestId: "r", commit: "c", by: "ops" }), ["merged", false, 0]);
 	assert.deepEqual(await change({ step: "merge", requestId: "r" }), ["invalid", false, 0]);
 	assert.deepEqual(await change({ step: "apply", requestId: "r" }, {}), ["unavailable", false, 0]);
+	assert.deepEqual(await change({ step: "apply", requestId: "c", digest: "d", by: "ops" }, { protectedChanges, canaryBusy: async () => true }), ["applied", false, 0], "a canary has the machine to itself, and this starts no container on it");
+	assert.deepEqual(steps.splice(2), [["apply", { requestId: "c", digest: "d", by: "ops" }]]);
 	assert.deepEqual(steps, [["apply", { requestId: "r", digest: "d", by: "ops" }], ["take-back", { requestId: "r", commit: "c", by: "ops" }]]);
 });
 

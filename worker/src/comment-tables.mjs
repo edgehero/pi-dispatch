@@ -497,6 +497,7 @@ export const APPROVAL_COMMENTS = {
 	"awaiting-approval": "Approval requested. Reply /approve, /decline followed by an optional reason, or ask a question. Only an authorized reply can continue the saved run.",
 	// Issue #1571: a proposed change to protected files that never came to a person, and a reply that tried to approve one.
 	"protected-change-refused": "The run proposed a change to a protected file that could not be put to a person, several times in a row, so nothing was changed. Look at the run, and make the change yourself or ask again.",
+	"approval-target-pending": "Another run on this item already waits for an approval, so the one this run asked for was not saved, and nothing it asked for was done. Decide the first one, then ask pi again.",
 	"approval-change-console": "Refused: a change to a protected file is approved in the console, under its lines. Reply to ask for something else, or /decline. Not run.",
 	"approval-config-invalid": "Stopped: the approval gate configuration is invalid. Check the trigger declarations and rebuild a matching worker and job image. Not retried.",
 	"approval-without-session": "Stopped: approval gates need a persisted session. Check the session store and job image. Not retried.",

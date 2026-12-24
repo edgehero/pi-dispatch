@@ -2600,6 +2600,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					},
 				});
 				let left = null;
+				const placedNow = async () => (deps.protectedChanges?.placed ? deps.protectedChanges.placed(effectiveJob) : []);
+				let placedThen = placedNow();
 				return {
 					why: hostBudget && leaveSlot !== null ? null : "host",
 					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
@@ -2621,6 +2623,14 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					},
 					tip: (j) => deps.questionPauses.tip(j),
 					moved: (j, then) => deps.questionPauses.moved(j, then),
+					// Issue #1571: what came on its own branch from pi-dispatch itself since its clone was made or since it was last told.
+					async placed() {
+						const known = await placedThen;
+						const all = known === null ? null : await placedNow();
+						if (all === null) return null;
+						placedThen = Promise.resolve(all);
+						return all.filter((c) => !known.some((k) => k.commit === c.commit));
+					},
 					async keepFiles({ facts, prepared }) {
 						if (!deps.artifacts?.collect) return;
 						artifactsRan = deps.artifacts.collect(job.id, prepared, { secretValues: Array.isArray(prepared?.credentialSecretValues) ? prepared.credentialSecretValues : [], requested: requestedFiles({ result: facts, prepared }) });

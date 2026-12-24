@@ -40,6 +40,7 @@ import { forgeDeliveryJobId } from "./job-id.mjs";
 import { askDigestOf, parseQuestionFile, QUESTION_DEFAULT_CUE, QUESTION_DEFAULT_KEY, QUESTION_DEFAULT_OPTIONS, QUESTION_FILE, QUESTION_FILE_MAX_BYTES, questionChoiceLabel } from "./question-contract.mjs";
 import { followUpPolicyOf } from "./follow-up.mjs";
 import { ITEM_CLOSED_REASON } from "./item-closed.mjs";
+import { RECOVERY_FIELDS } from "./job-data-version.mjs";
 import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf } from "./question-record.mjs";
@@ -246,13 +247,24 @@ export function withTriggerNow(job, entry) {
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart"]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
 	if (found !== null && trigger.matched) trigger.matched = { ...trigger.matched, index: found.index };
 	const by = answeredBy(record);
 	return { ...base, kind: record.kind, trigger: { ...trigger, deliveryId: questionContinuationDeliveryId(record.id, record.generation, record.sends, by) }, questionContinuation: { id: record.id, generation: record.generation }, ...(by === "council" ? { byCouncil: true } : {}) };
+}
+
+/**
+ * Whether the reply `reply` (`readReply`) is an answer that the open question `record` takes. With approve-decline only a decision is: any
+ * other request on the item runs as it would have. With choice, `/choose` and a key the question lists (issue #1165), and a person's own words
+ * (issue #1566); `/choose` answers no other question, and a key that is not listed runs as it would have.
+ */
+export function questionTakes(record, reply) {
+	if (record.options === "approve-decline" && reply.decision === null) return false;
+	if (record.options === "choice" ? !listedChoice(record, reply.choice) && !ownWordsIn(reply.text) : reply.choice !== undefined) return false;
+	return reply.text.trim() !== "";
 }
 
 /** The choice a record's answer names, `{ key, label }`, or null (issue #1165): a key its choices list, never another. */
@@ -497,12 +509,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
 	// Issue #1566: plain words answer the question that asks for words before one that offers choices, where an item has both open.
 	const inOrder = ownWordsIn(reply.text) ? [...candidates.filter((record) => record.options !== "choice"), ...candidates.filter((record) => record.options === "choice")] : candidates;
 	for (const record of inOrder) {
-		// With approve-decline, only a decision binds: any other request on the item runs as it would have.
-		if (record.options === "approve-decline" && reply.decision === null) continue;
-		// Issue #1165: with choice, `/choose` and a key the question lists binds, and `/choose` binds only a choice question: a
-		// key it does not list runs as it would have, as `/approve` and `/decline` do. Issue #1566: and so do a person's own words.
-		if (record.options === "choice" ? !listedChoice(record, reply.choice) && !ownWordsIn(reply.text) : reply.choice !== undefined) continue;
-		if (reply.text.trim() === "") continue;
+		if (!questionTakes(record, reply)) continue;
 		if (Buffer.byteLength(scrubAnswerText(reply.text)) > ANSWER_TEXT_MAX_BYTES) {
 			log("question_answer_skipped", { reason: "too-long" });
 			return pass;
