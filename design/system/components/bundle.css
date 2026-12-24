@@ -2192,6 +2192,9 @@ input.cst-n { width: 76px; }
 .as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
 
+.wf-h4 { overflow-wrap: anywhere; }  /* a heading that names a model, a role and a skill */
+.wf-views--wrap { flex-wrap: wrap; row-gap: 0; overflow-x: visible; }  /* a choice of roles or pools, which may be sixteen: every one shows, on a phone too */
+.wf-views--wrap a { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* Spend > Models (#1361): a group's name with what it is and its one action, and the count a share stands on, under it. */
 .wmd-g { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; margin: 0 0 4px; }
 .wt-wrap + .wmd-g, .wf-fold + .wmd-g { margin-top: 22px; }

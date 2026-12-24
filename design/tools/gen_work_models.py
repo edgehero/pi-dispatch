@@ -112,7 +112,7 @@ def say_cell(m, text):
 
 # ---------------------------------------------------------------- WorkModelsEdit
 def modelsedit_page():
-    pickrow = lambda label, items: f'<nav class="wf-views" aria-label="{label}">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if on else ""}>{t}</a>' for t, on in items) + "</nav>"
+    pickrow = lambda label, items: f'<nav class="wf-views wf-views--wrap" aria-label="{label}">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if on else ""}>{t}</a>' for t, on in items) + "</nav>"
     role = wcard("Change a role", pickrow("Roles", [("editor", True), ("editor in docs", False), ("review", False), ("A new role", False)]) +
                  '<div class="sp-form">' + field("Model", text("anthropic/claude-sonnet-5-5")) + field("Falls back to, in order", text("openai/gpt-6.2-sol"), "Only these, when a provider limits it. Empty means none") +
                  field("Or the first each machine has", text(), "In place of fallbacks. Each machine takes the first it can run", "wide") + "</div>" +
