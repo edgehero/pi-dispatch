@@ -55,11 +55,12 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { mergeRuns, readMirroredRuns } from "@edgehero/pi-dispatch/run-mirror";
 import { CHANGES_NOT_KNOWN, gitDirty, localRepoProblem } from "@edgehero/pi-dispatch/git-dirty";
 import { folderTaskOfJob, localShort } from "@edgehero/pi-dispatch/local-item";
+import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
 import { boundAnswerText, consoleAnswerBy, consoleDraftOf, consoleQuestionOf, PANEL_ANSWER_BY } from "@edgehero/pi-dispatch/console-answer";
 import { runIdOf } from "@edgehero/pi-dispatch/recovery-queue";
 import * as steerInbox from "@edgehero/pi-dispatch/steer-inbox";
-import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
+import { parkedVerdictOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { carriedQuestion, carriedQuestionEnds, removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
 import { identityForModelSelection, keepModelSelection } from "@edgehero/pi-dispatch/model-selection-state";
 import { keepModelAttempt, modelAttemptIdOf } from "@edgehero/pi-dispatch/model-attempts";
@@ -71,7 +72,7 @@ import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
 import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
-import { activeJobOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
+import { activeJobOfRun, laterTryWorks, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readProgress, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES } from "./read-model.mjs";
 import { RECORD_REASON_RE, recordReason } from "./words.mjs";
 import { fromNewerRelease, shownRecord } from "./newer-release.mjs";
 import { jobDataNewer } from "@edgehero/pi-dispatch/job-data-version";
@@ -1255,7 +1256,7 @@ export const ALREADY_MATCH = Object.freeze({
  * none. `counts`: whether a confirm of this action counts against the hour's allowance, which a refused duplicate
  * still does.
  */
-export function alreadyQueuedLine(what, already, { counts = false } = {}) {
+export function alreadyQueuedLine(what, already, { counts = false, fork = false } = {}) {
   if (!already) return null;
   if (already.unchecked === true) {
     return already.why === "cut"
@@ -1264,22 +1265,27 @@ export function alreadyQueuedLine(what, already, { counts = false } = {}) {
   }
   const at = Number.isFinite(already.queuedAt) ? new Date(already.queuedAt) : null;
   const hhmm = at ? `, queued at ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
-  return `${what.charAt(0).toUpperCase()}${what.slice(1)} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${counts ? " A refused one still uses a start of this hour." : ""}`;
+  // Issue #1360: a fork runs on a branch of its own beside any other run of its item, and only the very same fork is a duplicate.
+  if (fork && already.same !== true) return `${what.charAt(0).toUpperCase()}${what.slice(1)} is already queued or running (${already.jobId}${hhmm}). The fork is one more run, on its own branch.`;
+  return `${fork ? "This same fork" : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} is already queued or running (${already.jobId}${hhmm}). Confirming asks for another: the queue refuses it while it takes it as a duplicate, and queues a second run after that.${counts ? " A refused one still uses a start of this hour." : ""}`;
 }
 
+/** `queuedAlready` for a `dispatch_run`'s preview: this host's queue. */
+export const dispatchRunAlready = ({ folder, flow, env = {}, ...deps } = {}) => queuedAlreadyOn({ ...deps, names: [localQueueName(env)], match: ALREADY_MATCH.local({ folder, flow }) });
+
 /**
- * `queuedAlready` for a `dispatch_run`'s preview, which opens no queue of its own: this host's queue, the console's
- * bounded kind, one step under `timeoutMs`, its close started and never waited for.
+ * `queuedAlready` over the queues `names`, for a preview that opens no queue of its own (a `dispatch_run`'s, a fork's): the
+ * console's bounded kind, one step under `timeoutMs`, each close started and never waited for.
  */
-export async function dispatchRunAlready({ url, folder, flow, env = {}, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
-  let queue = null;
+export async function queuedAlreadyOn({ url, names, match, queueFn = makeQueue, parseConnectionFn = parseConnection, timeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+  let queues = [];
   const release = () => {
-    if (queue) void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
-    queue = null;
+    for (const queue of queues) void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS);
+    queues = [];
   };
   const work = (async () => {
-    queue = queueFn(consoleQueueConnection(url, parseConnectionFn), { name: localQueueName(env), metaWrite: false });
-    return queuedAlready([queue], ALREADY_MATCH.local({ folder, flow }));
+    for (const name of names) queues.push(queueFn(consoleQueueConnection(url, parseConnectionFn), { name, metaWrite: false }));
+    return queuedAlready([...queues], match);
   })();
   try {
     return await within(work, timeoutMs, () => ALREADY_UNCHECKED);
@@ -1951,6 +1957,54 @@ export function rerunRefusalOf(record, now, data) {
 }
 
 /**
+ * Whether a run whose record stands still goes on, so that nothing new starts from it (issue #1360): its sentence, or null. Its
+ * own job is at work or in line again (a failed try that is made again keeps the earlier try's record), or its recovery took it
+ * over. `live` is what the queue says, `goesOnFacts`' answer or the page's own (`liveOfRun`): `{ own, active, queued }`, its job's
+ * state and the ids of its run's jobs at work and in line, or null where that was not read, which refuses nothing. The planners
+ * ask it at the preview and again at Confirm, and the run page draws the same sentence. Pure.
+ */
+export function goesOnRefusal(record, live) {
+  const id = record?.jobId;
+  const rest = "so nothing new starts from it now: it can be run again or forked once that has ended";
+  if (live?.later === true) return `a later try of ${id} began and has not said that it ended, ${rest}`;
+  if (live?.own === "active") return `${id} is at work again, ${rest}`;
+  if (QUEUED_STATES.includes(live?.own)) return `${id} is in line again, ${rest}`;
+  if (record?.reason !== "recovery-enqueued") return null;
+  const other = (job) => typeof job === "string" && job !== id;
+  if (other(live?.active)) return `${id} goes on as ${live.active}, which is at work, ${rest}`;
+  if (other(live?.queued)) return `${id} goes on as ${live.queued}, which is in line, ${rest}`;
+  return null;
+}
+
+/** What a run's progress key says where the queue could not be read: a later try of it began and has not ended. */
+export const LATER_TRY = Object.freeze({ own: null, active: null, queued: null, later: true });
+
+/** What a preview adds where whether the run still goes on could not be read: that is no refusal, and no answer either. */
+export const goesOnUnreadLine = (jobId) => `Whether ${jobId} is at work or in line again could not be read. If it is, this starts a second run beside it.`;
+
+/**
+ * `goesOnRefusal`'s facts: `job` the run's own BullMQ job or null, `getJob` any other's by its id (`{ job }` or null). Where a read of
+ * the queue failed, the run's progress key alone may still say that a later try is at work (`laterTryWorks`, the run page's own
+ * rule); null where that says nothing either. A queue that answered is not overruled by the key: a worker that died leaves one that
+ * never says it ended, for days.
+ */
+async function goesOnFacts({ record, jobId, job, getJob, progressOf }) {
+  const base = typeof record?.recoveryOf === "string" && JOB_ID_RE.test(record.recoveryOf) ? record.recoveryOf : jobId;
+  const byQueue = async () => {
+    const own = job ? await job.getState() : null;
+    if (own === "unknown") return null;
+    if (record?.reason !== "recovery-enqueued" || own === "active" || QUEUED_STATES.includes(own)) return { own, active: null, queued: null };
+    const got = await liveJobsOfRun(getJob, base, jobId);
+    if (got.unread === true) return null;
+    return { own, active: got.active?.job?.id ?? null, queued: got.queued?.job?.id ?? null };
+  };
+  const live = await byQueue().catch(() => null);
+  if (live !== null) return live;
+  const progress = await Promise.resolve().then(() => progressOf(base)).catch(() => null);
+  return laterTryWorks({ run: { record }, progress }) ? LATER_TRY : null;
+}
+
+/**
  * A planner's refusal for a run whose record `readRunById` did not hand it (issue #737), the re-run's and the answer's
  * alike: its `invalid` as it is; "no run record" only where the reader says both places were read and hold none
  * (`missing`); and for any other answer the read that failed (`unreadable`, else `RUN_RECORD_UNREAD`) and that nothing
@@ -1981,17 +2035,19 @@ function notParkedRefusal(jobId, record) {
  *
  * `{ refusal }`, or what would run: `{ kind: "local" | "cron" | "forge", job, match }` with `schedule` (cron), `runFields`
  * (local and forge), `forge` and `deliveryId` (forge), and `deferredStart` for a dated cron one. `match` finds a job like it, and
- * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`).
+ * `neverStarted` is true of a run no container of which started, which a fork refuses (`judgeFork`). `live` is what the queue
+ * says of the run (`goesOnRefusal`): one that still goes on is refused before anything else of its data is judged.
  */
 export async function judgeRerun(asked = {}) {
   const got = await judgedRerun(asked);
   // Issue #1360: what never was in a container left no point a fork could go on from, whatever an earlier attempt kept.
   return !got.refusal && neverInContainer(asked.record) ? { ...got, neverStarted: true } : got;
 }
-async function judgedRerun({ record, data, triggersPath = null, env = {}, dated = null, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, loadSchedulesFn = loadSchedules, random = randomBytes, fs = nodeFs, now = Date.now } = {}) {
+async function judgedRerun({ record, data, live = null, triggersPath = null, env = {}, dated = null, localRepoProblemFn = localRepoProblem, gitDirtyFn = gitDirty, loadSchedulesFn = loadSchedules, random = randomBytes, fs = nodeFs, now = Date.now } = {}) {
   const jobId = record?.jobId;
   // Issue #710: the cheap refusals first, which need neither git nor the triggers file.
-  const cheap = rerunRefusalOf(record, now(), data);
+  const council = record?.purpose === "council" || data?.purpose === "council";
+  const cheap = (council ? null : goesOnRefusal(record, live)) ?? rerunRefusalOf(record, now(), data);
   if (cheap !== null) return { refusal: cheap };
   const kind = typeof data?.kind === "string" ? data.kind : record.kind;
 
@@ -2157,12 +2213,14 @@ export async function planRerun({
     const data = found?.job?.data ?? null;
     // Issue #1360: everything a re-run is refused for is `judgeRerun`'s, which the run page asks too before it offers one.
     // The record under the id asked for, so each sentence names it as before.
-    const judged = await judgeRerun({ record: { ...record, jobId }, data, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
+    // Whether the run still goes on is asked of the queue at the preview and again at Confirm, which re-plans.
+    const live = await goesOnFacts({ record, jobId, job: found?.job ?? null, getJob: (id) => fleet.find(id), progressOf: (id) => readProgress(redis, id, { timeoutMs }) });
+    const judged = await judgeRerun({ record: { ...record, jobId }, data, live, triggersPath, env, dated, localRepoProblemFn, gitDirtyFn, loadSchedulesFn, random, fs, now });
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, job, match, ...rest } = judged;
     const queue = kind === "forge" ? forgeQueueName(judged.forge, job, fleet.hosts) : localQueueName(env);
     const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional });
-    return { plan: { kind, jobId, ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match) };
+    return { plan: { kind, jobId, ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -2252,6 +2310,8 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
     // approval and its routed queue's connect come first, and each throws with nothing sent (`forgeUnsent`).
     forging = true;
     const res = await enqueueForgeJob(queue, plan.forge, plan.job, { routeFn: route.open, onAdd: () => { sent = true; adds += 1; } });
+    // Issue #1360: a fork's window is its own (`forkAskOf`), so only the very same fork is taken by it.
+    if (res.deduplicated && plan.job?.fork !== undefined) return { refusal: `this same fork, with the same point, message, model and thinking level, was queued within the last 10 minutes (job ${res.survivingJobId}), so nothing was queued. Follow that run, change the fork, or try again once those minutes have passed`, deduplicated: true, jobId: res.jobId, survivingJobId: res.survivingJobId };
     if (res.deduplicated) return { refusal: `the same target and flow ran or is running within the last 10 minutes (job ${res.survivingJobId}), so the queue's semantic window took this re-run as a duplicate and nothing was queued. Try again once that window has passed`, deduplicated: true, jobId: res.jobId, survivingJobId: res.survivingJobId };
     // The queue the job is on: the routed one where the helper sent it to an approval's owner host, which is where its
     // cancel (the banner's Undo) has to look.
@@ -2443,7 +2503,8 @@ export async function planParkedAnswer({
   const work = (async () => {
     redis = boundedClient(redisFn, url);
     const read = await readRunById(redis, { logsDir, jobId, fs, timeoutMs });
-    if (!read.record) return { refusal: recordReadRefusal(read, jobId, "answered") };
+    // `unread` marks a refusal that is about a read and not about the run, as `planRerun`'s: a confirm says Valkey is why.
+    if (!read.record) return { refusal: recordReadRefusal(read, jobId, "answered"), ...(read.missing !== true && typeof read.invalid !== "string" ? { unread: true } : {}) };
     const record = read.record;
     let draftBinding = null;
     if (draftRunId !== null || draftDigest !== null) {
@@ -2462,7 +2523,7 @@ export async function planParkedAnswer({
     let ask = null;
     if (asked !== null) {
       const current = await within(makeQuestionStore({ redis, now }).read(asked.id), timeoutMs, () => ({ error: "timeout" }));
-      if (!current.ok || current.newer) return { refusal: QUESTION_UNREAD };
+      if (!current.ok || current.newer) return { refusal: QUESTION_UNREAD, ...(current.newer ? {} : { unread: true }) };
       const state = current.record ? questionStateForRun(current.record, asked) : null;
       if (state === "asked-again") return { refusal: `${jobId} was already answered: ${current.record.askedRunId} continued it and asked again, and that run is the one waiting for an answer` };
       if (state !== "open") return { refusal: `${jobId} was already answered or its question closed (${current.record ? current.record.state : "its record is gone"})` };
@@ -2511,7 +2572,7 @@ export async function planParkedAnswer({
     if (approval) {
       const store = makeApprovalStore({ redis, now });
       const current = await within(store.read(record.approval.requestId), timeoutMs, () => ({ error: "timeout" }));
-      if (!current.ok) return { refusal: APPROVAL_UNREAD };
+      if (!current.ok) return { refusal: APPROVAL_UNREAD, unread: true };
       if (!current.request || current.request.state !== "pending" || current.request.runId !== jobId) {
         // Issue #1357: one whose answer's job is gone is still listed as asking, so why it takes no answer is said.
         const taken = current.request?.runId === jobId ? await within(store.taken(current.request), timeoutMs, () => null) : null;
@@ -2542,7 +2603,7 @@ export async function planParkedAnswer({
     // sentence the Chat panel and the parked inbox show for the same scan.
     if (pending.jobId !== null) {
       const verdict = parkedVerdictOf(pending);
-      return { refusal: verdict.mode === null && pending.tooMany === true ? `${verdict.says} Nothing was queued.` : `whether an answer to ${jobId} is already queued or running could not be told (the queue could not be read); nothing was queued, try again` };
+      return { refusal: verdict.mode === null && pending.tooMany === true ? `${verdict.says} Nothing was queued.` : `whether an answer to ${jobId} is already queued or running could not be told (the queue could not be read); nothing was queued, try again`, unread: true };
     }
     const deliveryId = consoleDeliveryId(random);
     // The receiver's routeComment, field for field and in its spreads (`runFieldsOf`): absent stays absent, so the job's
@@ -2573,9 +2634,9 @@ export async function planParkedAnswer({
     return { ask, plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: estimateReserve(approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn }) } };
   })();
   try {
-    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
+    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
   } catch (err) {
-    return { refusal: `could not read the parked run or its job (${boundedText(err?.message ?? String(err))}); nothing was queued` };
+    return { refusal: `could not read the parked run or its job (${boundedText(err?.message ?? String(err))}); nothing was queued`, unread: true };
   } finally {
     release();
     work.then(release, release);
@@ -2677,7 +2738,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
   const work = (async () => {
     redis = boundedClient(redisFn, url);
     const got = await within(makeQuestionStore({ redis, now }).read(id), timeoutMs, () => ({ error: "timeout" }));
-    if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD };
+    if (!got.ok || got.newer) return { refusal: QUESTION_UNREAD, ...(got.newer ? {} : { unread: true }) };
     const record = got.record;
     if (!record) return { refusal: "this question's record is gone (expired, or never written); nothing was queued" };
     // Issue #1166: a resident's question is answered on its record alone, with no job.
@@ -2717,9 +2778,9 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     return { ask: askOf(record), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: estimateReserve(next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional }) } };
   })();
   try {
-    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued` }));
+    return await within(work, planTimeoutMs, () => ({ refusal: `could not read the question (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
   } catch (err) {
-    return { refusal: `could not read the question (${boundedText(err?.message ?? String(err))}); nothing was queued` };
+    return { refusal: `could not read the question (${boundedText(err?.message ?? String(err))}); nothing was queued`, unread: true };
   } finally {
     try {
       redis?.disconnect?.();
@@ -2729,15 +2790,41 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
   }
 }
 
+/** What an answer would start, without what each plan mints anew (its delivery id and the moment it was planned). */
+const answerFingerprint = (plan) => {
+  const { replyReceivedAt: _at, trigger, ...job } = plan?.job ?? {};
+  return canonicalJson({ queue: plan?.queue ?? null, forge: plan?.forge ?? null, job: { ...job, trigger: { ...trigger, deliveryId: null } } });
+};
+
+/**
+ * An answer judged again at its Confirm (issue #1360): `again` is its planner over the same words, and the plan it gives now
+ * must start what was previewed. Null where it stands (or no `again` was given), else the result that queued nothing: the
+ * planner's own sentence, `{ unreachable }` where it could not read, or that what it starts changed.
+ */
+async function answerStillStands(plan, again) {
+  if (typeof again !== "function") return null;
+  const fresh = await again();
+  if (fresh?.unread === true) return { unreachable: fresh.refusal };
+  if (typeof fresh?.refusal === "string") return { invalid: fresh.refusal };
+  if (!fresh?.plan || answerFingerprint(fresh.plan) !== answerFingerprint(plan)) return { invalid: "what this answer starts changed since the preview (its automation or its question); preview the answer again. Nothing was queued" };
+  return null;
+}
+
 /**
  * Queue an answer `planQuestionAnswer` planned (issue #917): exactly one job, under its own console delivery id, with no
  * semantic window. `{ ok: true, jobIds: [id], queue }`, `{ refusal }` for a plan that is not one, `{ unreachable }`;
  * once the add was sent only Valkey's reply says nothing was queued (`enqueueParkedAnswer`'s rule, issue #987).
+ *
+ * Issue #1360: `again` plans the answer afresh, and what it says now decides (`answerStillStands`): a question that was
+ * withdrawn, answered or replaced since the preview is refused in the words a new preview gives. Between that and the add a
+ * second confirm could pass too, so the add itself takes one job per ask (`once`), and the second is told who holds it.
  */
-export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, redisFn = makeRedisClient, now = () => Date.now() } = {}) {
+export async function enqueueQuestionAnswer(plan, { url, again = null, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS, redisFn = makeRedisClient, now = () => Date.now() } = {}) {
   // Issue #1166: a resident's question is answered on its record, and nothing is queued.
   if (plan?.kind === "question-answer" && typeof plan.resident === "string") return answerResidentQuestion(plan, { url, redisFn, now });
   if (plan?.kind !== "question-answer" || !/^[a-f0-9]{64}$/.test(plan.job?.questionAnswer?.id ?? "") || !isForgeKind(plan.forge) || plan.queue !== QUEUE) return { refusal: "not a question-answer plan" };
+  const moved = await answerStillStands(plan, again);
+  if (moved !== null) return moved;
   const connected = await connectedQueue({ url, options: { name: plan.queue }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: connected.unreachable };
   const { queue } = connected;
@@ -2752,7 +2839,8 @@ export async function enqueueQuestionAnswer(plan, { url, queueFn = makeQueue, pa
       const first = reportOf(await readPendingQuestionAnswer({ queues: [queue], question, timeoutMs: connectTimeoutMs }), plan.target);
       if (first.refusal) return { invalid: first.refusal };
     }
-    const res = await enqueueLateForgeJob(queue, plan.forge, plan.job);
+    const res = await enqueueLateForgeJob(queue, plan.forge, plan.job, { once: `question-answer:${plan.id}:${plan.generation}` });
+    if (res.heldBy !== undefined) return { invalid: plan.todo === true ? reportOf({ jobId: res.heldBy }, plan.target).refusal : `this question is answered already: ${res.heldBy} is in line with the answer, and the first one counts. Nothing was queued. To send another one, withdraw that first` };
     return { ok: true, jobIds: [res.jobId], queue: plan.queue };
   } catch (err) {
     if (refusedByValkey(err)) return { unreachable: `${boundedText(err?.message ?? String(err))}; nothing was queued` };
@@ -3485,10 +3573,16 @@ async function answeredWindow(redis, { logsDir, fs, now, timeoutMs }) {
  * (`APPROVAL_NOT_PENDING`), one whose state could not be read (`APPROVAL_UNREAD`) and a job its builder refused, each
  * ending "nothing was queued". Once an add was started only Valkey's own reply says that, and since issue #1072 a first
  * add its client refused before it left (`addNeverLeft`, `ADD_NOT_SENT`); anything else is `enqueueUnconfirmed`.
+ *
+ * Issue #1360: `again` plans the answer afresh, and what it says now decides (`answerStillStands`). It matters most here: the
+ * worker asks no question's record of an answer to a saved conversation, so one that was queued after its question closed
+ * would resume that conversation and be paid for. Two confirms that both pass it meet the semantic window at the add.
  */
-export async function enqueueParkedAnswer(plan, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+export async function enqueueParkedAnswer(plan, { url, again = null, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   if (plan?.kind !== "parked-answer" || !(plan.job?.parkedReply === true || /^[a-f0-9]{64}$/.test(plan.job?.approvalRequestId ?? "")) || !COMMENT_DELIVERY[plan.forge]) return { refusal: "not a parked-answer plan" };
   if (typeof plan.queue !== "string" || !(plan.queue === QUEUE || plan.queue.startsWith(`${QUEUE}@`))) return { refusal: "the plan names no queue" };
+  const moved = await answerStillStands(plan, again);
+  if (moved !== null) return moved;
   // Two phases, as `enqueueRerun`: a connected queue under a bound, then the add under the client's bound alone.
   const connected = await connectedQueue({ url, options: { name: plan.queue }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: connected.unreachable };

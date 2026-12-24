@@ -109,6 +109,16 @@ test("the queue takes a follow-up only as an issue's resuming flow job, with no 
 	assert.equal(added.length, 1);
 });
 
+test("an answer is one job however often it is sent: the add takes a name to be the only one under, and says who holds it (issue #1360)", async () => {
+	const added = [];
+	const held = (by = null) => ({ async add(name, data, opts) { added.push(opts); return { id: by ?? opts.jobId }; } });
+	const fields = { repo: "acme/web", target, flow: "fix", trigger: { event: "issues", action: "labeled", deliveryId: "console-0123456789abcdef", matched: { index: 0, type: "label" } } };
+	const { jobId } = await enqueueLateForgeJob(held(), "github", fields, { once: "question-answer:q:1" });
+	assert.deepEqual(added[0].deduplication, { id: "question-answer:q:1" }, "held until that job ends or is taken out, never by a time");
+	assert.deepEqual(await enqueueLateForgeJob(held("gh-first"), "github", fields, { once: "question-answer:q:1" }), { jobId, heldBy: "gh-first" });
+	assert.deepEqual(await enqueueLateForgeJob(held(), "github", fields), { jobId });
+});
+
 test("a trigger that may merge does not refuse its follow-up for coming without that permission, and still refuses any other job that lost it", async () => {
 	const file = join(tempDir("follow-up-skew-"), "triggers.json");
 	writeFileSync(file, JSON.stringify({ version: 4, triggers: [{ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, mayMerge: true, maxCostUsd: "1" } }] }));

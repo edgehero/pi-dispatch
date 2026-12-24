@@ -549,6 +549,31 @@ test("the retained-job read asks the planner's queues: a host out of the registr
   assert.match((await reader.rerunCheck("gh-9", { jobId: "gh-9", kind: "github", endedAt: iso(NOW - DAY) })).refusal, /no longer holds gh-9's data/);
 });
 
+test("what git says of a run's folder is asked on every page load, and reused by a live page's ticks alone (issue #1360)", async () => {
+  const jobs = { "pi-jobs": { "local-1": { kind: "local", folder: "/srv/site", flow: "tidy", task: "t" } } };
+  const redis = fleetRedis({ members: [], metas: [] });
+  let asked = 0, says = false;
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-1360-folder-") }, { makeQueueFn: () => ({ name: "pi-jobs", getJob: async (id) => (jobs["pi-jobs"][id] ? { id, data: jobs["pi-jobs"][id] } : null), close: async () => {} }), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => NOW, readOnly: true, rerunFolderDeps: { localRepoProblemFn: () => null, gitDirtyFn: async () => ((asked += 1), says) } });
+  const check = (lookup) => reader.rerunCheck("local-1", { jobId: "local-1", kind: "local", endedAt: iso(NOW - DAY) }, lookup);
+  assert.equal((await check()).ok, true);
+  says = true;
+  assert.equal((await check({ live: true })).ok, true, "a tick reuses it");
+  assert.equal(asked, 1);
+  const loaded = await check();
+  assert.deepEqual([asked, /ncommitted/.test(loaded.refusal), loaded.unread], [2, true, undefined], "a load asks again, and a folder with changes was read");
+});
+
+test("a re-run refused for a file that could not be read says so, and one refused for what the file says does not (issue #1360)", async () => {
+  const check = (triggersPath) => namedQueueReader(fleetRedis({ members: [], metas: [] }), { "pi-jobs": { "gh-1": FIX_JOB } }, { triggersPath }).reader.rerunCheck("gh-1", { jobId: "gh-1", kind: "github", endedAt: iso(NOW - DAY) });
+  // A folder where the file should be: it is there, and no read of it answers.
+  const unread = await check(tempDir("pd-1360-no-file-"));
+  assert.deepEqual([/could not be read|cannot be read/.test(unread.refusal), unread.unread], [true, true], JSON.stringify(unread));
+  const none = join(tempDir("pd-1360-other-"), "triggers.json");
+  writeFileSync(none, JSON.stringify({ triggers: [] }));
+  const changed = await check(none);
+  assert.deepEqual([typeof changed.refusal, changed.unread], ["string", undefined], JSON.stringify(changed));
+});
+
 test("a degraded queue list makes not-found unreadable, never a refusal, kept for the window as any answer is", async () => {
   for (const [name, redis] of [["the registry unread", fleetRedis({ smembersThrows: true })], ["the keyspace scan unread", fleetRedis({ scanThrows: true })]]) {
     const { reader } = namedQueueReader(redis, {});

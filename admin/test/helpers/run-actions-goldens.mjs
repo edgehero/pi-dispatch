@@ -16,8 +16,9 @@ const SESSIONS = Object.freeze({ operator: { id: "s-acts-operator", name: "ops",
 const ID = "gh-4c2e";
 const draw = async (query, data, { role = "operator", readOnly = false } = {}) => String((await renderPage("run", { session: SESSIONS[role], query, data, readOnly })).html);
 
+const held = (capMicros) => ({ slots: 1, dollarsMicros: capMicros, capMicros, zeroRated: false });
 /** What the fleet's check answers of a run that can go again, and the points its saved session has. */
-export const CHECK = Object.freeze({ ok: true, kind: "forge", model: null, pool: 4, limitMicros: 2_000_000, fork: { model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-6"] } });
+export const CHECK = Object.freeze({ ok: true, kind: "forge", model: null, pool: 4, reserve: held(2_000_000), fork: { model: "anthropic/claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-6"], listed: true, reserve: held(2_000_000) } });
 export const POINTS = Object.freeze({ ok: true, entries: [{ id: "a1b2c3d4", parentId: null, type: "message", role: "user", positions: ["before"] }, { id: "e5f6a7b8", parentId: "a1b2c3d4", type: "message", role: "assistant", positions: ["at"] }, { id: "c9d0e1f2", parentId: "e5f6a7b8", type: "message", role: "user", positions: ["before"] }, { id: "0a1b2c3d", parentId: "c9d0e1f2", type: "message", role: "toolResult", positions: [] }] });
 
 /** An ended run's page, `data` over what its load gave. */
@@ -51,16 +52,18 @@ export const RUN_ACTIONS_DRAW = Object.freeze({
   "run-actions-ended.viewer": () => drawActions({ role: "viewer" }),
   "run-actions-readonly.operator": () => drawActions({ readOnly: true }),
   // A schedule's run in a folder: no form for a day it could not hold, no cap, nothing to fork.
-  "run-actions-folder.operator": () => drawActions({ id: "manual:tidy:1764903600000", record: endedRecord({ jobId: "manual:tidy:1764903600000", kind: "local", target: "/srv/notes", triggerType: "cron", artifacts: null }), work: { none: true }, data: { rerunCheck: { ok: true, kind: "cron", model: "anthropic/claude-sonnet-5-5", pool: null, limitMicros: null, fork: { refusal: "fork-target-unsupported" } } } }),
+  "run-actions-folder.operator": () => drawActions({ id: "manual:tidy:1764903600000", record: endedRecord({ jobId: "manual:tidy:1764903600000", kind: "local", target: "/srv/notes", triggerType: "cron", artifacts: null }), work: { none: true }, data: { rerunCheck: { ok: true, kind: "cron", model: "anthropic/claude-sonnet-5-5", pool: null, reserve: held(null), fork: { refusal: "fork-target-unsupported" } } } }),
   // Neither is taken: the automation changed, and the session expired.
   "run-actions-changed.operator": () => drawActions({ data: { rerunCheck: { refusal: "the trigger that started this run changed or is gone; start it again from the forge (trigger row 1 runs \"review\" now, not \"frontend-fix\")" }, forkPoints: { refusal: "fork-source-expired" } } }),
   "run-actions-no-session.operator": () => drawActions({ data: { forkPoints: { refusal: "fork-source-missing" } } }),
   "run-actions-venue.operator": () => drawActions({ record: endedRecord({ backend: "openshell" }), data: { forkPoints: { refusal: "openshell-fork-unsupported" } } }),
   "run-actions-fork-refused.operator": () => drawActions(refusedFork("fork-await-input-unsupported")),
   "run-actions-not-started.operator": () => drawActions({ record: endedRecord({ outcome: "failed", reason: "container-never-started", exitCode: 125, artifacts: null, tokens: null, usage: null, dollars: null, loaded: null }), data: { rerunCheck: { ...CHECK, fork: { refusal: "fork-never-started" } }, forkPoints: { refusal: "fork-source-missing" } } }),
+  // Its automation lists another model by now, so the form asks for one; and the run draws on no paid balance.
+  "run-actions-model-gone.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: "local/qwen", reserve: { ...held(0), zeroRated: true }, fork: { ...CHECK.fork, models: ["anthropic/claude-opus-5-6"], listed: false, reserve: null } } } }),
   // The queue did not answer: the forms stand and say that the preview looks again.
   "run-actions-unread.operator": () => drawActions({ data: { rerunCheck: { unreachable: true } } }),
-  "run-actions-long-names.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: longRef, fork: { model: longRef, models: [longRef, `${longRef}-2`] } }, forkPoints: { ok: true, entries: [{ id: "e".repeat(128), parentId: null, type: "message", role: "assistant", positions: ["before", "at"] }] } } }),
+  "run-actions-long-names.operator": () => drawActions({ data: { rerunCheck: { ...CHECK, pool: null, model: longRef, fork: { ...CHECK.fork, model: longRef, models: [longRef, `${longRef}-2`] } }, forkPoints: { ok: true, entries: [{ id: "e".repeat(128), parentId: null, type: "message", role: "assistant", positions: ["before", "at"] }] } } }),
   // While it runs: the form and the inbox, and each reason there is no form.
   "run-actions-live.operator": () => drawLive(),
   "run-actions-live.viewer": () => drawLive({ role: "viewer" }),

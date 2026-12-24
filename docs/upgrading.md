@@ -471,8 +471,14 @@ alone, and nothing new is stored. What an operator may look for:
 
 - **Message pi**, **Inbox**, **Its question**, **Run again** and **Fork** are cards of their own. Every action, its preview and
   its Confirm are as they were. Run again and Fork are offered only where the preview would take the run now; where it
-  would not, the reason stands there instead. **A run that ended before its container started can no longer be forked**: it
-  left nothing to go on from.
+  would not, the reason stands there instead. **A run that ended before its container started can no longer be forked**.
+- **Two identical forks start one job.** Within 10 minutes, a second fork with the same run, point, message, provider, model
+  and thinking level is refused with the job that is there. Before, each press started its own. A console of an earlier
+  release beside this one keeps its own rules: a fork it starts is not held against a fork from this one.
+- **A run that is still at work or in line cannot be run again or forked**, nor can one that goes on as a recovery. Before,
+  the preview took it and a second run started beside the first.
+- **An answer is judged again at Confirm.** One whose question was withdrawn, answered or replaced since the preview queues
+  nothing.
 - **Why a run was refused** and its host are one card now, and a viewer reads it too: the rule, the machine, its queue and
   its doctor result, which Fleet already shows a viewer. The command and Run again stay an operator's.
 - **A run at work** has its last steps under Progress and its transcript under Live. The card with the transcript's last

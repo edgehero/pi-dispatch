@@ -6,7 +6,6 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { RECOVERY_CAP, RECOVERY_MAX_WAIT_MS, RECOVERY_TTL_MS, recoveryJobId } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedEarlier } from "@edgehero/pi-dispatch/run-history";
 import { beatAgeOf, doctorCountsText, doctorHostsOf, doctorProblems } from "../../doctor-view.mjs";
-import { rerunRefusalOf } from "../../job-actions.mjs";
 import { neverInContainer, outcomeNote } from "../../loaded-words.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
@@ -26,7 +25,7 @@ import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { requestOfRun } from "./request.mjs";
-import { forkOffer, ownTaskLink, ownTaskOf } from "./run-actions.mjs";
+import { forkOffer, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";
 import { NOT_RECORDED, endedProgress, endedTranscriptLine, failedCallsKept, recoveryRows, runCould, runEndedActs, runEndedHeadline, runEndedProps, starterText } from "./run-ended.mjs";
 import { ASKING, REASON_FIXES, TRANSCRIPT_UNREAD_TEXT, callWords, councilLink, kindLabel, phaseBody, possibleCalls, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, stepDuration } from "./run-parts.mjs";
 import { windowFloor } from "./runs.mjs";
@@ -169,7 +168,8 @@ export function chatSaidByState(view) {
   // Nothing of it has run, so there is no session to talk to, whatever its automation keeps.
   if (["queued", "refused", "cancelled"].includes(s.id)) return true;
   // The chat's facts judge a run that asked for an approval as any finished one (`chatModeOf`), and it is not over: whoever decides it.
-  if (s.id === "asks-approval") return chat.mode !== "reply";
+  // Who answered it through the fleet chat stands in the chat panel, so that one is drawn.
+  if (s.id === "asks-approval") return chat.mode !== "reply" && !view.data?.chatAnswered?.run;
   return chat.unreachable === true || (chat.mode === null && !view.data?.chatAnswered?.run);
 }
 
@@ -614,8 +614,7 @@ export function runJourney(view) {
   if (s === null ? word !== "failed" && word !== "refused" : s.id !== "refused") return html``;
   const operator = operatorOf(view), token = recordReason(r), family = familyOf(token), link = familyLink(view, family, r);
   const started = msOf(r.startedAt), ended = msOf(r.endedAt), took = Number.isFinite(started) && Number.isFinite(ended) && ended >= started ? ageText(ended - started) : null;
-  const check = view.data?.rerunCheck ?? null;
-  const refusal = typeof check?.refusal === "string" ? check.refusal : check?.ok === true ? null : rerunRefusalOf(r, view.now);
+  const refusal = rerunRefusal(r, view);
   const you = operator ? "you" : "an operator";
   const row = Number.isSafeInteger(r.triggerIndex);
   const step = (icon, title, text, who) => html`<li class="ch">${ui.icon(icon, { size: "sm" })}<b>${title}</b><small>${text}</small><span>${who}</span></li>`;

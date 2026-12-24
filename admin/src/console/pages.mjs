@@ -2676,7 +2676,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const record = data.run.record;
     const forkPoints = await readForkPoints({ jobId: q.id, env: deps.env ?? {}, now: () => now });
     data.forkPoints = forkPoints.ok ? { ok: true, entries: forkPoints.entries } : { refusal: forkPoints.refusal };
-    data.rerunCheck = await askedOr(() => rerunCheckOf(deps.fleet, q.id, record, { now: () => now, lookup }), () => (typeof deps.fleet?.rerunCheck === "function" ? { unreachable: true } : null));
+    data.rerunCheck = await askedOr(() => rerunCheckOf(deps.fleet, q.id, record, { now: () => now, lookup: typeof deps.reserveInputs === "function" ? { ...lookup, reserves: deps.reserveInputs } : lookup }), () => (typeof deps.fleet?.rerunCheck === "function" ? { unreachable: true } : null));
     if (!refusedBeforeStart(record)) data.sandboxCheck = await sandboxCheckOf(deps.fleet, q.id, record, { now: () => now });
   };
   const runChatRead = async () => {

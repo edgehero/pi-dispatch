@@ -20211,6 +20211,15 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     delivery time in the Inbox (a text is never listed, the name is in the message and the audit log, and no time of delivery is kept); Reserves says what is held and not
     what today has left, which the worker judges at pickup; the fork's provider has a field of its own, as its action does.
     REJECTED: comparing the reserve with today's window on the page, a second budget check that could disagree with the worker's.
+    AFTER ITS REVIEW: that a run goes on is the planners' too (`goesOnRefusal`), since a page that hides a form refuses nobody. A
+    queue that answered is believed over a progress key, because a worker that died leaves a key that never says it ended for up
+    to 7 days, and nothing would then start from that run; the key counts where the queue did not answer. AN ANSWER IS PLANNED AGAIN AT
+    CONFIRM and not only compared: the worker asks a question's record before it runs a fresh-mode answer (`decideQuestionPickup`),
+    and asks none before it resumes a saved conversation, where only the session's own parked mark is read, which a withdrawal
+    leaves. So an answer queued after its question closed would resume and be paid for. The add then takes one job per ask, held by
+    the queue until that job ends or is taken out: REJECTED, a second read right before the add, which two Confirms can both pass.
+    RESIDUAL: a question withdrawn while the answer to a saved conversation already waits in line is still answered by it, unless
+    the answer is withdrawn too.
   - **An ended run's page from its card (AMENDED 2026-12-24, #1360).** `panels/run-ended.mjs` holds what an ended run draws,
     `panels/run-parts.mjs` what both pages of a run share, `panels/run-live.mjs` the page of every other run,
     `panels/run.mjs` the task's work and review, which both draw,
@@ -28378,3 +28387,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: eleven old cards left `design/legacy` with their generators, and the stylesheet lost the rules of the folded filter bar and of the hold line's key, which nothing drew. |
 | 2026-12-24 (#1360, what a person can do to a run) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: where the parts are drawn, why the page asks the planners' own judgements, what it still leaves to the preview, the departures from the card, and what was rejected. Two citations follow functions that moved to `panels/run-actions.mjs`. |
 | 2026-12-24 (#1360, the close-out of a run's page) | `DES-OPERATOR-CONSOLE` is UNCHANGED, checked: the fourteen old cards of a run's page left `design/legacy` with their generators, and the stylesheet lost the old Workspace row's rules, the old outcome banner's and a transcript's fork button's, which nothing drew. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, its bullet on what a person can do to a run: why the rule that a run goes on is the planners', when the progress key counts and when the queue is believed over it, why an answer is planned again at Confirm, and the residual of an answer to a saved conversation whose question is withdrawn while it waits. `DES-MANAGED-FORK-IS-A-NEW-LINEAGE` UNCHANGED, checked: a fork still has an id, a branch and a session of its own. |

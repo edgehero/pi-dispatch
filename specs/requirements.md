@@ -410,6 +410,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   new key, and two deliveries of one date join (`202 deduplicated`, naming the surviving job). An undated job's key is
   byte-identical to before, and `semanticItemOfId` reads the item off either. The delivery-GUID layer is UNCHANGED,
   checked; a wake notice (`<delivery job id>-wake`) has no window at all, so two removals a second apart each wake.
+  **A managed fork's key carries what it asks for** (AMENDED 2026-12-24, #1360): `:fork:` and 32 hex digits of the SHA-256 of
+  its source run, entry, position, message, provider, model and thinking level (`forkAskOf`), where it carried the fork's own
+  random id, which no second fork ever met. So the same fork twice within the window is one job, and one that differs in any of
+  them is another. The message itself is in no key and no log.
   **A semantic-window swallow is VISIBLE** (issue #289). The two layers answer differently at the pin's
   own Lua, and only one of them used to be readable: a GUID replay returns the SAME id (the shield
   working -- the delivery IS queued, so "queued" is its true answer and its silence is by design), while
@@ -2954,7 +2958,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`REQ-OPERATOR-CONSOLE-ACTIONS`). A run's question shall name each question of a set with whether it stands in the answer, an
   answer that waits in line with who sent it and its Withdraw, and the way to the task where it is answered. A part whose read
   failed says so and hides nothing that would work. The Inbox lists neither a message's text nor its sender's name, nor when pi
-  read it, which nothing records, and Reserves does not say what today's limits have left. Acceptance:
+  read it, which nothing records, and Reserves says what the preview says, in its words (`reserveText`), and not what today's
+  limits have left. A run that waits for a person is not said to have ended. Acceptance:
   `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the WorkRunActions card's ledger.
 - **AMENDED 2026-12-24 (#1360), the page of a run that still goes on, from its card.** At a run's one address, a run that has not
   ended (`runEnded`) shall be drawn as the WorkRunLive card draws it. IT OPENS WITH ITS STATE: one title, one sentence and the one
@@ -6819,7 +6824,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     as it reads now and, for a run in a folder, git, whose answer a live page reuses for 30 seconds) and `judgeFork`, and the
     page's message form and Withdraw buttons ask `steerNotTaken`, `steerWithdrawable` and `questionWithdrawRefusalOf`, which their
     planners ask too. `rerunRefusalOf` alone still judges where that check could not be read. A run that ended before its
-    container started shall be refused a fork, `fork-never-started`. What only a preview can know stays the preview's: a choice
+    container started shall be refused a fork, `fork-never-started`. A RUN THAT STILL GOES ON shall be refused both, by the planners
+    (`goesOnRefusal`), at the preview and again at Confirm, and the page draws that sentence in place of both forms: its job at
+    work or in line again under its own id, or its recovery (`recovery-enqueued`) at work or in line; a council by its own
+    sentence. Where the queue could not be read, a later try its progress key shows (`laterTryWorks`) counts as at work; where
+    that says nothing either, nothing is refused and the page and the preview say that it could not be read. AN ANSWER shall be
+    planned again at its Confirm: a question withdrawn, answered, replaced or asked again since the preview is refused in the
+    words a new preview gives, and two Confirms at the same moment add one job. What only a preview can know stays the preview's: a choice
     made in the form, a duplicate, a change since. Test: `admin/test/console-run-actions.integration.test.mjs`, which compares the
     page with the preview over HTTP for every state. AMENDED 2026-10-26 (#737 PR 4a): the fleet reader asks its by-id lookup
     (`lookUp`: the registry's queues read now, never cut, then the queues its kept discovery names that the registry
@@ -13872,7 +13883,9 @@ instead of drifting.
 - **Authority and admission**: Build from the trigger's current policy, bind the confirmation to immutable source
   identity and a current-policy fingerprint, and recheck at enqueue and pickup. Model selection must satisfy the
   existing effective allowed-model policy; thinking must be supported by that model. Free determinate refusals
-  precede token minting, clone, token-cap reads and reservations. Ordinary budget, scoped limits, cancellation,
+  precede token minting, clone, token-cap reads and reservations. The same fork is queued once in the semantic window
+  (`REQ-DEDUP-BY-DELIVERY-GUID`, AMENDED 2026-12-24, #1360), the second told which job holds it, and none is taken from a run
+  that is still at work or in line. Ordinary budget, scoped limits, cancellation,
   isolation and retry rules apply to every fork. Preview freezes the selected provider/model and effective positive
   cost ceiling; a widened paid reservation or zero-rated preview becoming paid is refused before minting.
   Source archiving is optional for the original job, and a failed archive or final point capture leaves a named,
@@ -16156,3 +16169,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1360, the close-out of System, Runs and their pages) | **`REQ-ZERO-TOUCH-RATE` AMENDED**, its #1360 paragraph: each project's causes in words, as the old card had them. **`REQ-CONSOLE-SECURITY` CORRECTED**, clause (n): the page a 404 offers is Home. The eleven old cards of Runs, a kept page, Sandboxes, Zero touch and an ended run left `design/legacy`; the Work cards' ledgers hold what was on them. **UNCHANGED, checked**: every address, query and anchor of 5.8.1 for these pages, over a running console in both roles. |
 | 2026-12-24 (#1360, what a person can do to a run) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW top bullet: the six parts of the WorkRunActions card in the four panels a run's page had, and what is not stated because nothing records it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, the re-run bullet: a re-run, a fork, a message and a Withdraw are offered exactly where their planners take them, by one judgement; `fork-never-started` is new. **UNCHANGED, checked**: `REQ-STEER-RUNNING-JOB` (a message's text is never listed, one form while the run takes messages), `REQ-TERMINAL-CHAT` (which chat a run can have), `REQ-CONSOLE-SECURITY` (clause (l): a viewer has no form and no command), `CONST-BUDGET-BEFORE-TOKENS`. |
 | 2026-12-24 (#1360, the close-out of a run's page) | **`REQ-OPERATOR-CONSOLE-SCREENS` CORRECTED**: what a run loaded is a fold of About this attempt and its banner is `p-wr-outcome`, where the entry still named the old panels, and three places cited cards that are gone. **AMENDED**: the page of a run in line sends an old link to its chat, transcript or workspace to the line that says when each comes, and a refused run's to its banner. The fourteen old cards of a run's page left `design/legacy`; the ledgers of WorkRun, WorkRunLive, WorkRunActions and WorkSandboxes hold what was on them. |
+| 2026-12-24 (#1360, what a person can do to a run, after its review) | **`REQ-DEDUP-BY-DELIVERY-GUID` AMENDED**: a managed fork's window key is a digest of what it asks for, so the same fork twice is one job. **`REQ-MANAGED-RUN-FORK` AMENDED** with it. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, its #1360 paragraph: a run that still goes on is refused by the planners and not only left out by the page, an answer is planned again at its Confirm, and two Confirms add one job. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, its bullet on what a person can do to a run: Reserves in the preview's words, and a run that waits for a person has not ended. **UNCHANGED, checked**: `REQ-QUESTION-LIFECYCLE` (the first answer counts, as before), `CONST-BUDGET-BEFORE-TOKENS` (the page's figure is `estimateReserve`'s, no second budget check). |
