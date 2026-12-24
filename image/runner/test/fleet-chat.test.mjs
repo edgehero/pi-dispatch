@@ -24,6 +24,7 @@ import {
 	readFleetChatMode,
 	CHAT_FAIL_REASONS,
 	modelNotOffered,
+	turnSpend,
 } from "../src/fleet-chat.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -204,12 +205,12 @@ function fakeHarness({ parts = [{ type: "start" }, { type: "text-delta", id: "1"
 	};
 }
 
-function chatRig(harness = fakeHarness(), { timeoutMs = 90_000 } = {}) {
+function chatRig(harness = fakeHarness(), { timeoutMs = 90_000, meter = null } = {}) {
 	const sent = [];
 	const logs = [];
 	const timers = [];
 	const store = createChatStore({ dir: join(tempDir("fleet-chat-rig-"), "fleet-chat") });
-	const chat = createFleetChat({ ...harness, store, send: (type, payload) => sent.push([type, payload]), log: (e, f) => logs.push([e, f]), toolTimeoutMs: timeoutMs, setTimer: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimer: () => {} });
+	const chat = createFleetChat({ ...harness, store, send: (type, payload) => sent.push([type, payload]), meter, log: (e, f) => logs.push([e, f]), toolTimeoutMs: timeoutMs, setTimer: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimer: () => {} });
 	return { chat, sent, logs, store, timers };
 }
 const SETUP = { t: "setup", instructions: "Answer about the fleet.", skills: [], docs: [{ path: "residents.md", text: "# Residents" }], tools: [{ name: "dispatch_runs", description: "the runs", input: { type: "object", properties: {} } }] };
@@ -240,6 +241,38 @@ test("a turn streams its parts as chunks, then done with the message and usage; 
 	r.chat.handle({ t: "turn", turn: "t0000004", conv: "c0000002", text: "x" });
 	await r.chat.idle();
 	assert.equal(h.made.length, 2);
+});
+
+test("issue #1364: a turn's spend is what the process meter grew by, in whole micro-dollars; unpriced calls make it a floor; totals that do not say make it none", () => {
+	const at = (cost, more = {}) => ({ cost, unpriced: 0, costUnreported: 0, unresolved: 0, ...more });
+	assert.deepEqual(turnSpend(at(0.1), at(0.1041)), { costMicros: 4100, planMicros: 0, floor: false });
+	assert.deepEqual(turnSpend(at(0.1), at(0.1)), { costMicros: 0, planMicros: 0, floor: false }, "a local model costs nothing, and that is known");
+	assert.deepEqual(turnSpend(at(0), at(0.0000001)), { costMicros: 1, planMicros: 0, floor: false }, "rounded up");
+	assert.deepEqual(turnSpend(at(1, { costNotional: 1 }), at(1.5, { costNotional: 1.5 })), { costMicros: 500000, planMicros: 500000, floor: false }, "a subscription's is its plan's");
+	for (const key of ["unpriced", "costUnreported", "unresolved"]) assert.equal(turnSpend(at(1), at(1.5, { [key]: 1 })).floor, true, key);
+	for (const [a, b] of [[null, at(1)], [at(1), null], [at(2), at(1)], [at(NaN), at(1)], [at(1), at(Infinity)], [at(1, { costNotional: 2 }), at(2, { costNotional: 1 })]]) assert.equal(turnSpend(a, b), null, JSON.stringify([a, b]));
+});
+
+test("issue #1364: an answer says what it cost beside its tokens, a stopped or failed one too, each only its own; without a meter, or with one that throws, no amount and still an answer", async () => {
+	let cost = 5;
+	const h = fakeHarness({ waitFor: async () => { cost += 0.25; } });
+	const r = chatRig(h, { meter: () => ({ cost, unpriced: 0, costUnreported: 0, unresolved: 0 }) });
+	r.chat.handle(SETUP);
+	for (const turn of ["t0000001", "t0000002"]) {
+		r.chat.handle({ t: "turn", turn, conv: "c0000001", text: "x" });
+		await r.chat.idle();
+		assert.deepEqual(r.sent.at(-1)[1].usage, { inputTokens: 1200, outputTokens: 10, totalTokens: 1210, costMicros: 250000, planMicros: 0, floor: false }, turn);
+	}
+	const f = chatRig(fakeHarness({ waitFor: async () => { cost += 0.5; throw new Error("a fault"); } }), { meter: () => ({ cost }) });
+	f.chat.handle(SETUP);
+	f.chat.handle({ t: "turn", turn: "t0000003", conv: "c0000001", text: "x" });
+	await f.chat.idle();
+	assert.deepEqual(f.sent.at(-1), ["fail", { turn: "t0000003", reason: "error", usage: { costMicros: 500000, planMicros: 0, floor: false } }]);
+	const bad = chatRig(fakeHarness(), { meter: () => { throw new Error("no meter"); } });
+	bad.chat.handle(SETUP);
+	bad.chat.handle({ t: "turn", turn: "t0000004", conv: "c0000001", text: "x" });
+	await bad.chat.idle();
+	assert.deepEqual(bad.sent.at(-1)[1].usage, { inputTokens: 1200, outputTokens: 10, totalTokens: 1210 });
 });
 
 test("a tool call is a signed call and waits for its result; a refusal is the tool's error; one at a time; Stop aborts the turn (#1191)", async () => {

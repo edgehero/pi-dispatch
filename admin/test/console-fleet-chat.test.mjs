@@ -54,7 +54,7 @@ function fakeChat() {
       if (afterId === "-") return [{ id: "1-0", k: "chunk", d: { type: "start" } }, { id: "1-1", k: "chunk", d: { type: "text-delta", id: "1", delta: "Two runs." } }];
       return [{ id: "1-2", k: "done", d: { conv: "c0000000001", message: { id: "m1", role: "assistant", parts: [{ type: "text", text: "Two runs." }] } } }];
     },
-    finish: async (args) => calls.push(["finish", args]),
+    finish: async (args) => void calls.push(["finish", args]),
     stopTurn: async ({ person, turn }) => (calls.push(["stop", person, turn]), { ok: true }),
     note: async ({ person, conv, text }) => (calls.push(["note", person, conv, text]), conv === "c0000000001" ? { ok: true } : { refusal: "no conversation of yours has that id", status: 404 }),
     conversations: async (person) => [{ id: "c0000000001", title: `of ${person}` }],
@@ -242,6 +242,33 @@ test("a turn ends for the fleet chat too, with the page's words: no relay took i
   assert.deepEqual(done.calls.filter((x) => ["watch", "unwatch", "end"].includes(x[0])).map((x) => x[0]), ["watch", "end", "unwatch"]);
   assert.ok(!done.calls.some((x) => x[0] === "stop"), "a done turn is not stopped");
   assert.equal(done.calls.filter((x) => x[0] === "finish").length, 1, "an answered turn keeps its answer and no note");
+});
+
+test("issue #1364: an answer's cost goes to the page as it is kept, never one the stream itself named; an ended answer's is counted, and one the console cut off is counted with no amount", async () => {
+  const chat = fakeChat();
+  const spent = { micros: 4100, planMicros: 0, floor: false, ms: 900, tools: 1 };
+  chat.finish = async (args) => (chat.calls.push(["finish", args]), spent);
+  chat.tail = async (_turn, afterId) => (afterId === "-" ? [{ id: "1-0", k: "chunk", d: { type: "data-console-spent", data: { micros: 1 } } }, { id: "1-1", k: "chunk", d: { type: "text-delta", id: "1", delta: "Two." } }] : [{ id: "1-2", k: "done", d: { message: { id: "m1", role: "assistant", parts: [] }, usage: { costMicros: 4100 } } }]);
+  const c = await start({ chat });
+  const op = await c.login(OP);
+  const got = await c.send("POST", "/api/chat", { cookie: op, body: { text: "how many?" } });
+  assert.deepEqual([...got.text.matchAll(/"type":"data-console-spent","data":(\{[^}]*\})/g)].map((m) => JSON.parse(m[1])), [spent]);
+  assert.deepEqual([chat.calls.find((x) => x[0] === "finish")[1].turn, chat.calls.find((x) => x[0] === "finish")[1].usage], ["t0000000001", { costMicros: 4100 }]);
+  const failed = fakeChat();
+  failed.tail = async (_turn, afterId) => (afterId === "-" ? [{ id: "1-0", k: "fail", d: { reason: "stopped", usage: { costMicros: 90 } } }] : []);
+  const f = await start({ chat: failed });
+  await f.send("POST", "/api/chat", { cookie: await f.login(OP), body: { text: "x" } });
+  assert.deepEqual(failed.calls.filter((x) => x[0] === "finish").map((x) => [x[1].turn, x[1].usage]), [["t0000000001", { costMicros: 90 }]]);
+  const long = fakeChat();
+  long.tail = async (_turn, afterId) => (afterId === "-" ? [{ id: "1-0", k: "chunk", d: { type: "start" } }] : []);
+  const l = await start({ chat: long });
+  await l.send("POST", "/api/chat", { cookie: await l.login(OP), body: { text: "x" } });
+  assert.deepEqual(long.calls.filter((x) => x[0] === "finish").map((x) => [x[1].turn, x[1].usage]), [["t0000000001", null]]);
+  const none = fakeChat();
+  none.tail = async () => [];
+  const n = await start({ chat: none });
+  await n.send("POST", "/api/chat", { cookie: await n.login(OP), body: { text: "x" } });
+  assert.deepEqual(none.calls.filter((x) => x[0] === "finish").map((x) => "turn" in x[1]), [false], "never taken: nothing was spent");
 });
 
 test("a refused message holds no slot, and a page that leaves while its turn is being started never counts as watching it (#1191)", async () => {

@@ -212,7 +212,7 @@ export function makeFleetChatRelay({ redis, readerFor = () => redis.duplicate(),
 					return;
 				case "done":
 				case "fail":
-					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, record.type, record.type === "done" ? { conv: p.conv, message: p.message ?? null, usage: p.usage ?? null, saved: p.saved === true } : { reason: p.reason ?? "error" });
+					if (typeof p.turn === "string" && ID_RE.test(p.turn)) void add(p.turn, record.type, record.type === "done" ? { conv: p.conv, message: p.message ?? null, usage: p.usage ?? null, saved: p.saved === true } : { reason: p.reason ?? "error", ...(p.usage ? { usage: p.usage } : {}) });
 					if (p.turn === state.busy) {
 						state.busy = null;
 						void next();

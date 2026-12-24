@@ -60,6 +60,43 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_list_move: "Move a list's items",
   dispatch_list_pin: "Pin a list's item",
   dispatch_list_unpin: "Unpin a list's item",
+  // Issue #1364: every tool has its words; a test fails for one that has none.
+  dispatch_work: "Read the tasks",
+  dispatch_parked: "Read Needs you",
+  dispatch_projects: "Read the projects",
+  dispatch_automation: "Read the automations",
+  dispatch_spend: "Read what was spent",
+  dispatch_fleet: "Read the machines",
+  dispatch_page: "Read a page of the console",
+  dispatch_roadmap: "Read a roadmap",
+  dispatch_starters: "Read the starters",
+  dispatch_models: "Read the models",
+  dispatch_roadmap_move: "Move on a roadmap",
+  dispatch_roadmap_add: "Put a task on a roadmap",
+  dispatch_roadmap_make: "New issue on a roadmap",
+  dispatch_roadmap_pin: "Pin on a roadmap",
+  dispatch_roadmap_unpin: "Unpin on a roadmap",
+  dispatch_roadmap_apply: "Apply a roadmap request",
+  dispatch_roadmap_dismiss: "Leave a roadmap as it is",
+  dispatch_roadmap_view: "Change how a roadmap opens",
+  dispatch_roadmap_drive_on: "Let a roadmap start work",
+  dispatch_roadmap_drive_off: "Stop a roadmap starting work",
+  dispatch_roadmap_drive_stop: "Stop every roadmap starting work",
+  dispatch_starter_apply: "Set up a starter",
+  dispatch_starter_upgrade: "Upgrade a starter",
+  dispatch_starter_undo: "Undo a starter",
+  dispatch_resident_add: "New always-on automation",
+  dispatch_resident_edit: "Change an always-on automation",
+  dispatch_resident_delete: "Delete an always-on automation",
+  dispatch_set: "Change a setting",
+  dispatch_run: "Start a run in a folder",
+  dispatch_rerun: "Run again",
+  dispatch_retry_failed: "Try failed jobs again",
+  dispatch_remove_failed: "Clear failed jobs",
+  dispatch_wait_cancel: "Cancel a job that waits",
+  dispatch_envelope_set: "Change what may be spent",
+  dispatch_priorities_set: "Split the money between projects",
+  dispatch_allocation_revert: "Put an earlier split back",
   dispatch_ask_choice: "Asked you",
   dispatch_ask_roles: "Asked which model does what",
   read: "Read a doc",
@@ -259,6 +296,34 @@ export function draftCardHolds(conversation, call, draft) {
   return false;
 }
 
+/**
+ * Issue #1364: what an answer cost, its part of a kept message, which the console alone writes (`spentOf`, `chat-service.mjs`):
+ * `{ micros, planMicros, floor, ms, tools }`. `micros` null: not known, as an older job image does not say it, and never $0.
+ */
+export const CHAT_SPENT_PART = "data-console-spent";
+const counts = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+export function spentOf(data) {
+  if (!isObject(data)) return null;
+  const micros = counts(data.micros);
+  return { micros, planMicros: micros === null ? null : Math.min(counts(data.planMicros) ?? 0, micros), floor: micros !== null && data.floor === true, ms: counts(data.ms), tools: counts(data.tools) ?? 0 };
+}
+/** An answer's cost from its message, or null for a message with none (a person's, a note's, one kept before it was counted). */
+export function messageSpent(message) {
+  const part = (Array.isArray(message?.parts) ? message.parts : []).find((p) => p?.type === CHAT_SPENT_PART);
+  return part ? spentOf(part.data) : null;
+}
+/**
+ * The cost of an answer in words: "$0.004", "$0.004 or more" where a call had no price, "about $0.004 of your plan" for a
+ * subscription's list price, and both where a mixed pool used both. Null where it is not known.
+ */
+export function spentWords(spent) {
+  if (spent === null || spent.micros === null) return null;
+  const billed = spent.micros - spent.planMicros;
+  const more = spent.floor ? " or more" : "";
+  if (spent.planMicros === 0) return `$${formatMicros(billed)}${more}`;
+  return billed === 0 ? `about $${formatMicros(spent.planMicros)} of your plan${more}` : `$${formatMicros(billed)}${more}, and about $${formatMicros(spent.planMicros)} of your plan`;
+}
+
 /** The states of a tool's row: a write that came back as a proposal is waiting for the person. */
 export const CHAT_TOOL_STATES = Object.freeze(["running", "done", "waiting", "failed"]);
 
@@ -314,7 +379,7 @@ function doneOf(name, out) {
 function cardOf(c) {
   if (!isObject(c) || lineOf(c.title, 200) === null || !Array.isArray(c.rows)) return null;
   const rows = c.rows.filter((row) => Array.isArray(row) && row.length === 2 && lineOf(row[0], 40) !== null && lineOf(row[1], 2400) !== null).slice(0, 12).map(([k, v]) => [k, v]);
-  return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200) };
+  return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200), ...(c.danger === true ? { danger: true } : {}) };
 }
 
 /**

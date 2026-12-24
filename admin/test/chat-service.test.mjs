@@ -4,9 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { answerCardDigest } from "../src/chat-card.mjs";
-import { stopsTheChat, STATUS_COUNT_WORDS, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
+import { CHAT_ALWAYS_ASKS, stopsTheChat, STATUS_COUNT_WORDS, CHAT_CONVS_MAX, CHAT_HELD_KEY, CHAT_KEEP_MS, CHAT_META_PREFIX, CHAT_MSGS_PREFIX, CHAT_OUTSIDE_NOTE, CHAT_TOOLS, CHAT_WAITING_PREFIX, FLEET_CHAT_INSTRUCTIONS, fleetChatState, holdsOutsideText, inputRefusal, makeChatService, readOperateSkill } from "../src/chat-service.mjs";
 import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dispatch/fleet-chat-relay";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
+import { spentOf, spentWords } from "../src/console/chat-parts.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The console's side of the fleet chat (issue #1191, INT-CONSOLE-CHAT-API): a person's turn into chat:in, the answer
@@ -383,7 +384,7 @@ test("setting up from the chat: the starters and the models read, a starter's ap
   const models = await chat.tool({ turn: t.turn, call: "s2", tool: "dispatch_models", input: {} });
   assert.deepEqual(models.value.suggested.cheap, ["ollama/qwen3:8b"]);
   const apply = await chat.tool({ turn: t.turn, call: "s3", tool: "dispatch_starter_apply", input: { starters: [{ name: "dev-light", leaveOut: ["comment"] }], forge: "github", repo: "acme/web" } });
-  assert.deepEqual(apply, { ok: true, value: { kind: "proposal", action: "starter-apply", body: { starters: [{ name: "dev-light", leaveOut: ["comment"] }], forge: "github", repo: "acme/web" }, why: "this action needs the person's confirm" } });
+  assert.deepEqual(apply, { ok: true, value: { kind: "proposal", action: "starter-apply", body: { starters: [{ name: "dev-light", leaveOut: ["comment"] }], forge: "github", repo: "acme/web" }, why: "this action needs the person's confirm", card: { title: "Set up dev-light", rows: [["Where", "acme/web"], ["dev-light, without", "comment"], ["Writes", "its automations and skills, as starter-apply, with your name"]] } } });
   const add = await chat.tool({ turn: t.turn, call: "s4", tool: "dispatch_resident_add", input: { name: "dev-light-board", purpose: "a board", command: "/desk board", starter: "dev-light", models: ["ollama/qwen3:8b"], dayHoldUsd: "0.10" } });
   assert.equal(add.value.kind, "proposal");
   assert.equal(add.value.action, "resident-add");
@@ -623,8 +624,94 @@ test("issue #1292: trigger, pause window, limit, project, pin and central list w
   assert.match(FLEET_CHAT_INSTRUCTIONS, /Adding, changing or deleting a central list is the person's: describe it and link Projects > Lists \(\/projects\/lists\)/);
   // The image takes at most 96 tools.
   assert.ok(CHAT_TOOLS.length <= 96, String(CHAT_TOOLS.length));
-  assert.equal(CHAT_TOOLS.length, 66);
+  assert.equal(CHAT_TOOLS.length, 75);
   unwatch();
+});
+
+// ── Issue #1364: every proposal is planned before it is a card, and nine writes are always one ───────────────────────
+
+test("issue #1364: the nine writes of the operator extension are proposals on a clean, watched conversation too, planned in the person's own name", { skip }, async () => {
+  const planned = [];
+  const plan = async (action, body, who) => { planned.push([action, body, who]); return { out: { reserve: { dollarsMicros: 2_000_000 } } }; };
+  const { chat, executed } = await service({ extra: { plan } });
+  const who = person();
+  const t = await chat.startTurn({ person: who, role: "operator", text: "tidy up" });
+  turns.push(t.turn);
+  const unwatch = chat.watch(t.turn);
+  const cases = [
+    ["dispatch_set", { key: "maxTurns", value: "40" }, "setting-set"], ["dispatch_set", { key: "maxTurns" }, "setting-unset"],
+    ["dispatch_run", { folder: "/srv/x", flow: "docs-check", task: "check" }, "run-enqueue"], ["dispatch_rerun", { jobId: "gh-1" }, "rerun"],
+    ["dispatch_retry_failed", { jobId: "gh-1" }, "retry-failed"], ["dispatch_retry_failed", { all: true }, "retry-all-failed"],
+    ["dispatch_remove_failed", { jobId: "gh-1" }, "remove-failed"], ["dispatch_remove_failed", { all: true, queue: "pi-jobs" }, "remove-all-failed"],
+    ["dispatch_wait_cancel", { jobId: "gh-1" }, "cancel-held"], ["dispatch_envelope_set", { totalUsd: "30" }, "envelope-set"],
+    ["dispatch_priorities_set", { projects: [{ id: "web", weight: 3 }] }, "priorities-set"], ["dispatch_allocation_revert", { index: 1 }, "allocation-revert"],
+  ];
+  assert.deepEqual([...new Set(cases.map(([name]) => name))].sort(), [...CHAT_ALWAYS_ASKS].sort());
+  for (const [i, [name, input, action]] of cases.entries()) {
+    const got = await chat.tool({ turn: t.turn, call: `n${i}`, tool: name, input });
+    assert.deepEqual([got.ok, got.value?.kind, got.value?.action, got.value?.why], [true, "proposal", action, "this action needs the person's confirm"], JSON.stringify(got));
+    assert.ok(got.value.card.rows.length > 0, name);
+    assert.deepEqual([planned.at(-1)[0], planned.at(-1)[1], planned.at(-1)[2]], [action, got.value.body, { person: who, role: "operator", conv: t.conv }], `${name}: the very body its confirm sends`);
+  }
+  assert.equal(executed.length, 0, "none is made alone");
+  assert.deepEqual((await chat.tool({ turn: t.turn, call: "h1", tool: "dispatch_run", input: { folder: "/srv/x", flow: "f", task: "t" } })).value.card.rows.find(([k]) => k === "Holds"), ["Holds", "up to $2.00"]);
+  // What an agent may make alone is made without a plan, as before; a new automation fills a form, so nothing plans it.
+  const before = planned.length;
+  assert.equal((await chat.tool({ turn: t.turn, call: "a1", tool: "dispatch_trigger_off", input: { index: 0 } })).value.kind, "done");
+  assert.equal((await chat.tool({ turn: t.turn, call: "a2", tool: "dispatch_trigger_add", input: { kind: "label", labels: ["pi"], flow: "triage" } })).value.card.title, "New automation");
+  assert.equal(planned.length, before);
+  unwatch();
+});
+
+test("issue #1364: what a confirm would refuse, or what is not worked out in time, is refused to the model and never a card", { skip }, async () => {
+  let answer = async () => ({ refusal: "no pause window at row 8 (have 1)" });
+  const { chat } = await service({ extra: { plan: (...args) => answer(...args), readDeadlineMs: 80 } });
+  const t = await chat.startTurn({ person: person(), text: "change the night" });
+  turns.push(t.turn);
+  const ask = (call) => chat.tool({ turn: t.turn, call, tool: "dispatch_pause_edit", input: { index: 7, to: "07:00" } });
+  assert.deepEqual(await ask("r1"), { ok: false, error: "no pause window at row 8 (have 1)" });
+  answer = async () => { throw new Error("a private path /srv/secret"); };
+  assert.deepEqual(await ask("r2"), { ok: false, error: "the change could not be worked out here, so no card was made" });
+  answer = () => new Promise(() => {});
+  assert.deepEqual(await ask("r3"), { ok: false, error: "the change was not worked out in time, so no card was made: try again" });
+});
+
+test("issue #1364: an answer is kept with its money, its time and its tool calls, and the conversation with their total; an older job image's has no amount, never $0", { skip }, async () => {
+  let at = Date.now();
+  const { chat, r } = await service({ now: () => at });
+  const who = person();
+  const ask = async (conv) => { const t = await chat.startTurn({ person: who, ...(conv ? { conv } : {}), text: "x" }); turns.push(t.turn); return t; };
+  const answer = (id, extra = []) => ({ id, role: "assistant", parts: [{ type: "text", text: "Two." }, { type: "tool-dispatch_runs", toolCallId: "c1" }, { type: "dynamic-tool", toolName: "read", toolCallId: "c2" }, ...extra] });
+  const one = await ask();
+  at += 4200;
+  // The message brings an amount of its own, which is not the console's: dropped.
+  const spent = await chat.finish({ person: who, conv: one.conv, turn: one.turn, usage: { inputTokens: 1, costMicros: 4100, planMicros: 0, floor: false }, message: answer("m1", [{ type: "data-console-spent", data: { micros: 0 } }]) });
+  assert.deepEqual(spent, { micros: 4100, planMicros: 0, floor: false, ms: 4200, tools: 2 });
+  let kept = await chat.conversation(who, one.conv);
+  assert.deepEqual(kept.messages.at(-1).parts.filter((p) => p.type === "data-console-spent"), [{ type: "data-console-spent", data: spent }]);
+  assert.deepEqual(kept.spent, { micros: 4100, planMicros: 0, floor: false });
+  const two = await ask(one.conv);
+  await chat.finish({ person: who, conv: one.conv, turn: two.turn, usage: { costMicros: 900, planMicros: 900, floor: false }, message: answer("m2") });
+  assert.deepEqual((await chat.conversation(who, one.conv)).spent, { micros: 5000, planMicros: 900, floor: false });
+  // An older image says tokens only.
+  const three = await ask(one.conv);
+  const old = await chat.finish({ person: who, conv: one.conv, turn: three.turn, usage: { inputTokens: 9 }, message: answer("m3") });
+  assert.deepEqual([old.micros, spentWords(old)], [null, null]);
+  assert.deepEqual((await chat.conversation(who, one.conv)).spent, { micros: 5000, planMicros: 900, floor: true });
+  const alone = await ask();
+  await chat.finish({ person: who, conv: alone.conv, turn: alone.turn, usage: null, message: answer("m4") });
+  assert.equal((await chat.conversation(who, alone.conv)).spent, null, "nothing known is no total");
+  // An answer kept before answers were counted cost its money too, and the console's own note did not.
+  const past = await ask();
+  await chat.note({ person: who, conv: past.conv, text: "Confirmed: x." });
+  await chat.finish({ person: who, conv: past.conv, turn: past.turn, usage: { costMicros: 10 }, message: answer("m5") });
+  assert.equal((await chat.conversation(who, past.conv)).spent.floor, false);
+  await chat.finish({ person: who, conv: past.conv, message: answer("m6") });
+  assert.equal((await chat.conversation(who, past.conv)).spent.floor, true);
+  assert.equal(await r.hget(`${CHAT_META_PREFIX}${who}:${past.conv}`, "spentMicros"), "10");
+  assert.deepEqual([[4100, 0, false], [4100, 0, true], [4100, 4100, false], [4100, 100, false], [0, 0, false]].map(([micros, planMicros, floor]) => spentWords({ micros, planMicros, floor })), ["$0.0041", "$0.0041 or more", "about $0.0041 of your plan", "$0.004, and about $0.0001 of your plan", "$0.00"]);
+  assert.equal(spentOf("x"), null);
+  assert.deepEqual(spentOf({ micros: -1, tools: "9", ms: 1.5 }), { micros: null, planMicros: null, floor: false, ms: null, tools: 0 });
 });
 
 // ── Issue #1242: a project's council, from the chat ──────────────────────────────────────────────────────────────────

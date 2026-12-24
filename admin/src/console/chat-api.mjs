@@ -21,6 +21,7 @@
  */
 import { CHAT_TEXT_MAX } from "../chat-service.mjs";
 import { scrubDeep } from "../chat-scrub.mjs";
+import { CHAT_SPENT_PART } from "./chat-parts.mjs";
 
 /** How often a person's open answer is looked at, and the longest it is waited for. */
 export const CHAT_POLL_MS = 150;
@@ -152,11 +153,16 @@ export async function postChat(ctx) {
   // Why the turn ended without an answer, kept in the conversation as the console's note, so a page opened on it later
   // never waits for an answer that will not come.
   let unanswered = null;
+  // Issue #1364: what a stopped or failed answer had spent by then, where the runner says it: the conversation's total counts it.
+  // One the console ended itself is counted with no amount: its money was spent, and nobody says how much.
+  let unansweredUsage = null;
+  let cutOff = false;
   // Ends the turn for the fleet chat too (its stop, and no more tool calls), with the page's words.
   const stop = async (words) => {
     await deps.chat.stopTurn({ person, turn }).catch(() => {});
     write({ type: "error", errorText: words });
     unanswered = words;
+    cutOff = taken;
   };
   let ended = false;
   try {
@@ -169,16 +175,20 @@ export async function postChat(ctx) {
       for (const row of rows) {
         after = row.id;
         taken = true;
-        if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId } : row.d));
+        if (row.k === "chunk" && row.d?.type === CHAT_SPENT_PART) continue;
+        else if (row.k === "chunk" && row.d && typeof row.d === "object") write(scrubDeep(row.d.type === "start" ? { ...row.d, messageId } : row.d));
         else if (row.k === "done") {
           const message = row.d?.message;
-          await deps.chat.finish({ person, conv: id, message: message && typeof message === "object" ? { ...message, id: messageId } : null }).catch(() => {});
+          const spent = await deps.chat.finish({ person, conv: id, turn, usage: row.d?.usage ?? null, message: message && typeof message === "object" ? { ...message, id: messageId } : null }).catch(() => null);
+          // Issue #1364: the page that shows the answer now gets its cost as the kept one has it.
+          if (spent) write({ type: CHAT_SPENT_PART, data: spent });
           ended = true;
           break;
         } else if (row.k === "fail") {
           const words = CHAT_FAIL_WORDS[row.d?.reason] ?? CHAT_FAIL_WORDS.error;
           write({ type: "error", errorText: words });
           unanswered = words;
+          unansweredUsage = row.d?.usage ?? null;
           ended = true;
           break;
         }
@@ -204,7 +214,7 @@ export async function postChat(ctx) {
       await wait(timing.pollMs);
     }
   } finally {
-    if (unanswered !== null) await deps.chat.finish({ person, conv: id, message: { id: `x${turn}`, role: "assistant", parts: [{ type: "data-console-note", data: { text: `No answer: ${unanswered}` } }] } }).catch(() => {});
+    if (unanswered !== null) await deps.chat.finish({ person, conv: id, ...(unansweredUsage || cutOff ? { turn, usage: unansweredUsage } : {}), message: { id: `x${turn}`, role: "assistant", parts: [{ type: "data-console-note", data: { text: `No answer: ${unanswered}` } }] } }).catch(() => {});
     await deps.chat.endTurn?.(turn).catch(() => {});
     release();
     if (!gone && !res.destroyed) res.end("data: [DONE]\n\n");

@@ -4808,6 +4808,35 @@ function metaOf(action, out, body) {
 }
 
 /**
+ * Issue #1364: an action planned as its own preview plans it, for a card of the Assistant's: the same planner, on the same
+ * services and in the person's own name and role, with no ticket and nothing written. `{ out }`, or `{ refusal }` in the words
+ * the preview would refuse with (a change that changes nothing among them). What a preview would hold until its confirm is let go.
+ */
+export async function planForCard(deps, name, body, session, asked = null) {
+  const action = actionNamed(name);
+  if (!action) return { refusal: "this change has no action of the console's" };
+  const { arrivedOverLan: _lan, ...rest } = deps;
+  const actx = Object.assign(actionCtx({ deps: rest, session }), { asked });
+  const missing = (action.needs ?? []).filter((k) => actx.a[k] === null || actx.a[k] === undefined);
+  if (missing.length > 0) return { refusal: `this console was started without what the ${name} action needs (${missing.join(", ")})` };
+  if (!plainBody(body)) return { refusal: "the change is nested too deep or holds too much" };
+  const unknown = unknownFieldRefusal(action, body);
+  if (unknown !== null) return { refusal: unknown.text };
+  try {
+    const out = await action.preview(body, actx);
+    out?.onDiscard?.();
+    if (out?.refusal) return { refusal: String(out.refusal) };
+    if (out?.unchanged) return { refusal: `${String(out.unchanged)}, so there is nothing to confirm` };
+    return { out };
+  } catch (e) {
+    if (e instanceof BadRequest) return { refusal: e.message };
+    rest.log?.(`console: the ${name} card could not be planned (${codeOf(e)})`);
+    if (e?.valkeyNotSent === true || e?.valkeyMayStillRun === true) return { refusal: VALKEY_UNREACHABLE };
+    return { refusal: "the change could not be worked out here, so no card was made; the console's log has the reason" };
+  }
+}
+
+/**
  * `POST /api/act/<name>/preview`: plan the change, issue the ticket, answer the escaped preview. Writes nothing, and is
  * not audited (only a confirm changes anything). In order: the action's dependencies, the body's shape, the body's
  * keys against the action's `fields`, then the action's own preview. Every answer carries `html`, the bar the slot shows.

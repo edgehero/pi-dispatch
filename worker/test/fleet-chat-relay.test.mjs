@@ -125,6 +125,7 @@ test("attach makes the token in this process alone; a turn brings the console's 
 	await flush();
 	assert.deepEqual(outOf(r.redis, "t0000001")[0], queued(0), "taken: its first part says so, with none before it");
 	assert.deepEqual(outOf(r.redis, "t0000001").map(([k]) => k), ["chunk", "chunk", "done"]);
+	assert.deepEqual(outOf(r.redis, "t0000001").at(-1)[1].usage, { inputTokens: 1 }, "what it cost goes with it (#1364)");
 	assert.equal(r.redis.ttls.get(`${CHAT_OUT_PREFIX}t0000001`), CHAT_OUT_TTL_MS);
 	await flush();
 	assert.deepEqual(chat.sent.at(-1), { t: "turn", turn: "t0000002", conv: "c0000001", text: "and now?" }, "the next turn goes in once the first is done");
