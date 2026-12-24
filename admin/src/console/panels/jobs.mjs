@@ -3,7 +3,7 @@
  * schedules, and pausing everything. It took over the job cards of the old Fleet page; the machines are Fleet's own page.
  *
  * THE PANELS, each `(view) -> SafeHtml`:
- *   - `p-wj-active`, Running: each job, its task, machine, how long and how far, and a cancelled job that still holds a slot; under
+ *   - `p-wj-active`, Running: each job, its task, machine, how long and how far, and a job that ended and still holds a slot; under
  *     it, in no count of what runs, the jobs that wait paused for an answer (#1567) with what each keeps;
  *   - `p-wj-queues`: each queue's state and counts, a queue Valkey answered with an error in words;
  *   - `p-wj-held`, Held and delayed: a fold a held job with its conditions and Change when it starts, then every other wait by its
@@ -30,7 +30,7 @@ import {
   registryReadInPart, retryAsideText, schedulesCount, schedulesShort, timeHtml, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline,
 } from "./common.mjs";
 import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, heldByWords, hostHref, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitSlot, wasCancelled } from "./fleet-parts.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, heldByWords, hostHref, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitSlot, whileJobEnded } from "./fleet-parts.mjs";
 import { NO_WORKER_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, pageMarks, runMark, slotOf } from "./overview.mjs";
 import { answerWords, askMark, keepsHtml, pausedJob, questionHref } from "./paused-jobs.mjs";
 import { fleetResidentsNote } from "./residents.mjs";
@@ -115,14 +115,14 @@ export const jobsActive = card(JOBS_WORDS.active, (s, v) => {
   const orphans = orphanRows(s);
   const held = orphans.map((j) => [
     ref(runLink(j.id), j.id), ref(taskOf(v, { project: j.p }), j.p ?? ""), ref(linkHost(j.host.name), j.host.name), "ended",
-    html`<b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} ${wasCancelled(j) ? "cancelled" : "found left over"}${j.s ? html` ${clockHtml(j.s)}` : null}, ${JOBS_WORDS.slotHeld}</b>`,
+    html`<b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} ${whileJobEnded(j) ? "ended" : "found left over"}${j.s ? html` ${clockHtml(j.s)}` : null}, ${JOBS_WORDS.slotHeld}</b>`,
     ...(can ? [ui.btn({ kind: ["sm"], label: "Free the slot", icon: "rerun", href: `${hostHref(j.host.name)}#p-who-jobs` })] : []),
   ]);
   const all = [...rows, ...held];
   // Where the cause is a machine's own queue that no read asked (issue #1036), the card says that.
   const short = activeUnread(s) ? unaskedQueuesText(s) ?? (all.length > 0 ? ACTIVE_PARTIAL_TEXT : ACTIVE_UNREAD_TEXT) : null;
   const fewer = [...new Set(orphans.map((j) => j.host))].map((h) => `${h.name} runs ${plural(list(h.jobs).filter((x) => !x.o && x.w !== true).length, "job")} where it could run ${h.concurrency}`);
-  return html`${all.length === 0 ? (short === null ? note("Nothing is running.") : null) : tableOf("Running jobs", ["Job", "Task", "On", { words: "For", num: true }, "How far", ...(can ? [{ name: "What you can do" }] : [])], all)}${short === null ? null : note(short)}${fewer.length === 0 ? null : note(`A cancelled job that ${JOBS_WORDS.slotHeld}: ${fewer.join("; ")}, until its slot is freed.`)}${pausedPart(s, v, paused)}${pausesNotRead(v.data) ? note(JOBS_WORDS.asksUnread) : null}`;
+  return html`${all.length === 0 ? (short === null ? note("Nothing is running.") : null) : tableOf("Running jobs", ["Job", "Task", "On", { words: "For", num: true }, "How far", ...(can ? [{ name: "What you can do" }] : [])], all)}${short === null ? null : note(short)}${fewer.length === 0 ? null : note(`A job that ended and ${JOBS_WORDS.slotHeld}: ${fewer.join("; ")}, until its slot is freed.`)}${pausedPart(s, v, paused)}${pausesNotRead(v.data) ? note(JOBS_WORDS.asksUnread) : null}`;
 }, {
   sub: (s, v) => {
     const { running, paused } = atWork(s, v);

@@ -65,7 +65,7 @@ test("Now: the worst first, each with the one act that ends it here, and nothing
     [{ ...calm, consumerHealth: { state: "failed", rows: [] } }, { doctor: fine }, /Its worker stopped taking jobs/, "host-restart"],
     [{ ...calm, consumerHealth: healthy, restartNeeded: ["PI_EGRESS"] }, { doctor: fine }, /Runs with older settings\. Its \.env changed since its worker started: PI_EGRESS\./, "host-restart"],
     [{ ...calm, consumerHealth: { ...healthy, hold } }, { doctor: fine }, /8 GB left/, "host-disk-clean"],
-    [{ consumerHealth: healthy }, { doctor: fine }, /1 slot held by a cancelled job/, "host-leftover-remove"],
+    [{ consumerHealth: healthy }, { doctor: fine }, /1 slot held by a job that ended/, "host-leftover-remove"],
     [{ ...calm, consumerHealth: healthy }, { doctor: { hosts: [], more: 0 } }, /Doctor has not run/, "host-doctor"],
     [{ ...calm, consumerHealth: healthy }, { doctor: { hosts: [doctorRow({ counts: { ok: 1, warn: 0, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "The proxy does not answer", fix: "Start it" }] })], more: 0 } }, /The proxy does not answer/, "egress-start"],
   ];
@@ -131,7 +131,7 @@ test("Jobs: what runs, what waits for an answer, a leftover and the line, each i
   const got = card(await drawFleetPage("host", { snap: one({ consumerHealth: healthy }) }), "p-who-jobs");
   assert.match(got.text, /1 runs, 1 in line/);
   assert.match(got.text, /Working/);
-  assert.match(got.text, /Its stop did not take/);
+  assert.match(got.text, /Not seen to stop/);
   assert.match(got.text, /In line/);
   assert.ok(got.actions.includes("host-leftover-remove"));
   assert.match(got.html, /name="name" value="pi-job-gh-4a7e"/);
@@ -180,17 +180,25 @@ test("a leftover is named only where its machine published the name: never a gue
   assert.deepEqual(of("local", "container:pi-job-left"), ["pi-job-left", "docker rm -f"]);
 });
 
-test("a leftover found when the worker started is never called cancelled, and a digest's origin is not known", async () => {
+test("a leftover is never called cancelled: why its job ended is not published, and a digest's origin is not known", async () => {
   const jobs = async (job) => card(await drawFleetPage("host", { snap: one({ jobs: [{ ...machineRow().jobs[1], ...job }] }) }), "p-who-jobs").text;
   assert.match(await jobs({ id: "container:pi-job-left" }), /Left from before its worker started; seen at/);
   for (const id of ["container:pi-job-left", "sha256:0123456789abcdef"]) {
     const markup = await drawFleetPage("host", { snap: one({ jobs: [{ ...machineRow().jobs[1], id }] }) });
-    for (const panel of ["p-who-jobs", "p-who-now"]) assert.doesNotMatch(card(markup, panel).text, /[Cc]ancelled|stop did not take/, `${id} in ${panel}`);
+    for (const panel of ["p-who-jobs", "p-who-now"]) assert.doesNotMatch(card(markup, panel).text, /[Cc]ancelled|job that ended|not seen to stop/i, `${id} in ${panel}`);
     assert.match(card(markup, "p-who-now").text, /1 slot held by a leftover container/);
     // Fleet and its Jobs say the same of it.
-    for (const page of ["fleet", "jobs"]) assert.doesNotMatch(doc(await drawFleetPage(page, { snap: one({ jobs: [{ ...machineRow().jobs[1], id }] }) })).getElementById("main").textContent, /held by a cancelled job|cancelled 2026/, `${id} on ${page}`);
+    for (const page of ["fleet", "jobs"]) assert.doesNotMatch(doc(await drawFleetPage(page, { snap: one({ jobs: [{ ...machineRow().jobs[1], id }] }) })).getElementById("main").textContent, /held by a job that ended|cancelled job|ancelled at|cancelled 2026/, `${id} on ${page}`);
   }
-  assert.match(await jobs({ id: "gh-ended" }), /Cancelled at .*; its stop did not take\. It still holds 8 GiB, 4 cores\./);
+  // A person's cancel, a time limit and a client that had to be killed leave the same row.
+  assert.match(await jobs({ id: "gh-ended" }), /Not seen to stopIts job ended at .*; its container was not seen to stop\. It still holds 8 GiB, 4 cores\./);
+  assert.match(await jobs({ id: "gh-ended", s: undefined }), /Its job ended; its container was not seen to stop\./);
+  for (const page of ["host", "fleet", "jobs"]) {
+    const text = doc(await drawFleetPage(page, { snap: one({ jobs: [{ ...machineRow().jobs[1], id: "gh-ended" }] }) })).getElementById("main").textContent;
+    assert.match(text, /1 slot held by a job that ended/, page);
+    assert.doesNotMatch(text, /cancelled job|Cancelled at|cancelled 2026|did not take/, page);
+  }
+  assert.match(doc(await drawFleetPage("fleet", { snap: one({ jobs: ["a", "b"].map((x) => ({ ...machineRow().jobs[1], id: `gh-${x}` })) }) })).getElementById("main").textContent, /2 slots held by jobs that ended/);
   const digest = await jobs({ id: "sha256:0123456789abcdef" });
   assert.match(digest, /where it came from is not known/);
   assert.match(digest, /One of them did not publish which container it is; Remove all leftovers takes every one/);
@@ -261,6 +269,7 @@ test("Kept sandboxes: Open while its time runs or it is pinned, Pin where it is 
   assert.match(got.text, /openshell has no shell to open\./);
   assert.match(got.text, /its id is not published/);
   assert.match(got.text, /12 more kept sandboxes, not listed here\./);
+  assert.match(got.text, /Each keeps the run's clone, prompt\.md and event\.json, the text of the issue with them\./);
   assert.match((await kept({ sandboxes: null, sandboxesMore: null })).text, /Not known: its worker did not publish a list of kept sandboxes/);
   assert.match((await kept({ sandboxes: [], sandboxRetentionHours: 0 })).text, /none are kept here.*This machine keeps no sandbox of a run that ended\./);
   assert.match((await kept({ sandboxes: [], sandboxRetentionHours: null })).text, /for how long is not published/);

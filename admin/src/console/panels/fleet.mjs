@@ -24,7 +24,7 @@ import {
   BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, ageText, beatAgeOf, canAct, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural,
   registryReadInPart, restartNeededOf, rowLastSeen, upgradeAskedLine, upgradeButton, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
-import { act, acts, doctorOf, fleetUnreadText, heldByWords, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon, wasCancelled } from "./fleet-parts.mjs";
+import { act, acts, doctorOf, fleetUnreadText, heldByWords, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
 import { ptagHtml } from "./home.mjs";
 import { fleetTrouble, pauseState, twoValkeys } from "./jobs.mjs";
 import { hostResidentsLine } from "./residents.mjs";
@@ -110,7 +110,7 @@ export function machineProblems(view, h) {
   if (restart.length > 0) out.push({ kind: "restart", word: "Runs with older settings", say: operator ? `Its .env changed since its worker started: ${listed(restart)}.` : "Its settings changed since its worker started.", act: () => (operator ? open("Restart", "#p-who-now") : null) });
   if (queue !== null && queue.paused) out.push({ kind: "paused", word: "Its own queue is paused", say: "Work meant for it alone waits until you resume it. It still takes shared jobs, unless those are paused too.", act: queueAct("queue-resume", "Resume", "paid", "play") });
   const orphans = last ? [] : list(h.jobs).filter((j) => j.o);
-  if (orphans.length > 0) out.push({ kind: "orphan", word: `${plural(orphans.length, "slot")} ${heldByWords(orphans)}`, say: orphans.every(wasCancelled) ? "Its stop did not take, so the slot stays taken until it is freed." : "Its container was found on the machine with no job behind it, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-who-jobs") : null) });
+  if (orphans.length > 0) out.push({ kind: "orphan", word: `${plural(orphans.length, "slot")} ${heldByWords(orphans)}`, say: orphans.every(whileJobEnded) ? "Its container was not seen to stop, so the slot stays taken until it is freed." : "Its container was found on the machine with no job behind it, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-who-jobs") : null) });
   // Only this console's own machine, under its setup grant, can be given its name from here (`host-name`).
   if (!last && sharedOnly(h)) {
     out.push({ kind: "name", mild: true, word: FLEET_WORDS.shared, say: "It has no name of its own, so it goes by its computer's: no job is sent to it by name or by label.", act: () => (view.data?.setupGranted === true && s.doctorSelf === h.name ? act(view, "host-name", "Set its name", [["host", h.name]], { icon: "edit" }) : null) });

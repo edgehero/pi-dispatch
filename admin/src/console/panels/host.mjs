@@ -25,7 +25,7 @@ import {
   registryPartText, registryReadInPart, rowLastSeen, timeHtml, unaskedQueuesText, unreadHostText, upgradeAskedLine, upgradeFold, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, said as cellSaid, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, wasCancelled } from "./fleet-parts.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, said as cellSaid, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
 import { askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, readOf, said, says, settingsHref, venueLinks } from "./machine-parts.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
 import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
@@ -173,7 +173,7 @@ function leftoverSays(job) {
   const id = String(job.id);
   const at = (words, none) => (job.s ? html`${words} ${clockHtml(job.s)}` : none);
   const from = id.startsWith("sha256:") ? html`Seen${at(" at", " at a time it did not publish")}; where it came from is not known`
-    : id.startsWith("container:") ? html`Left from before its worker started${at("; seen at", "")}` : html`Cancelled${at(" at", "")}; its stop did not take`;
+    : id.startsWith("container:") ? html`Left from before its worker started${at("; seen at", "")}` : html`Its job ended${at(" at", "")}; its container was not seen to stop`;
   return html`${from}. It still holds ${sizeText({ memMiB: job.m, cpuCenti: job.c })}.`;
 }
 
@@ -228,7 +228,7 @@ export function hostJobs(view) {
     const named = orphanContainer(j);
     rows.push([
       ui.mark("fix"), html`a leftover container${j.p ? ` of ${j.p}` : null}`, namedId(j.id) && !String(j.id).startsWith("container:") ? ref(runLink(j.id), j.id) : html`<span class="muted">${String(j.id).startsWith("sha256:") ? "its id is not published" : "from before"}</span>`,
-      html`${ui.badge("refused", wasCancelled(j) ? "Its stop did not take" : "Left over")}<span class="reason">${leftoverSays(j)}</span>`, forText(view, Number(j.at)),
+      html`${ui.badge("refused", whileJobEnded(j) ? "Not seen to stop" : "Left over")}<span class="reason">${leftoverSays(j)}</span>`, forText(view, Number(j.at)),
       cellActs([named === null ? null : ask(view, "host-leftover-remove", "Remove", { hidden: [["name", named.name]], kind: "ghost", icon: "cancel" })]),
     ]);
   }
@@ -328,7 +328,7 @@ export function hostKept(view) {
   const unset = unread !== null ? unread : anyShell && operatorOf(view) && target === null ? note(html`This console was not told how to reach ${h.name} for Open. <a class="link" href="${settingsHref(h.name)}#p-whs-terminal">Set it</a>`) : null;
   return wfCard({
     title, sub, end,
-    body: html`${tableOf(title, ["Run", "Task", "Kept until", { name: "What you can do" }], rows)}${more}${unset}${byHand(view, [["pi-dispatch", "sandbox", "--list"], ...pins.slice(0, 1)])}`,
+    body: html`${tableOf(title, ["Run", "Task", "Kept until", { name: "What you can do" }], rows)}${note(html`Each keeps the run's clone, <span class="code">prompt.md</span> and <span class="code">event.json</span>, the text of the issue with them.`)}${more}${unset}${byHand(view, [["pi-dispatch", "sandbox", "--list"], ...pins.slice(0, 1)])}`,
   });
 }
 

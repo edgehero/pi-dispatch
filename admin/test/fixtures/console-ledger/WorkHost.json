@@ -1,7 +1,7 @@
 {
   "card": "WorkHost",
   "pr": 1361,
-  "words": "9f1c4413a4c576815f0e48c178e084aa4c0c881c16f73ac6ee2e26811dacf2ad",
+  "words": "405f190758a38753f09c80337d3663cb1fbce41b08c0974a7d09f9af8bbc9d44",
   "elements": [
     {
       "el": "p-who-now",
@@ -12,7 +12,7 @@
         "panels/host-fresh.operator"
       ],
       "shows": [
-        "1 slot held by a cancelled job"
+        "1 slot held by a job that ended"
       ]
     },
     {
@@ -26,7 +26,7 @@
       "shows": [
         "Jobs on build3",
         "Working",
-        "Its stop did not take",
+        "Not seen to stop",
         "In line"
       ]
     },
@@ -168,7 +168,7 @@
         "panels/host-fresh.operator"
       ],
       "shows": [
-        "Its stop did not take, so the slot stays taken until it is freed.",
+        "Its container was not seen to stop, so the slot stays taken until it is freed.",
         "Free the slot",
         "Or on the host"
       ]
@@ -217,7 +217,7 @@
       ]
     },
     {
-      "el": "**Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it.",
+      "el": "**Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.",
       "kind": "readme",
       "status": "new",
       "panel": "p-wdk-now",
@@ -246,7 +246,7 @@
       ]
     },
     {
-      "el": "**Kept sandboxes**, with Open and Pin.",
+      "el": "**Kept sandboxes**, with what each keeps, Open and Pin.",
       "kind": "readme",
       "status": "new",
       "panel": "p-who-kept",
@@ -255,6 +255,7 @@
         "panels/host-fresh.operator"
       ],
       "shows": [
+        "Each keeps the run's clone, prompt.md and event.json",
         "Open",
         "Pin"
       ]

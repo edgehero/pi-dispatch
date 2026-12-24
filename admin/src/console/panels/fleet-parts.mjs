@@ -16,12 +16,13 @@ import { slotOf, waitingSentence } from "./overview.mjs";
 
 export const list = (x) => (Array.isArray(x) ? x : []);
 /**
- * Whether a leftover is a job that was cancelled: one found before its worker started is named by its container, and a digest says
- * nothing of where it came from, so neither is ever said to be cancelled.
+ * Whether a leftover's job ended while its worker ran and its container was not seen to stop. Why it ended is not published: a person's
+ * cancel, a time limit and a client that had to be killed leave the same row, so it is never said to be cancelled. One found when the
+ * worker started is named by its container, and a digest says nothing of where it came from.
  */
-export const wasCancelled = (job) => !/^(?:container|sha256):/.test(String(job?.id));
+export const whileJobEnded = (job) => !/^(?:container|sha256):/.test(String(job?.id));
 /** What holds the slots leftovers hold, in words. */
-export const heldByWords = (jobs) => (jobs.every(wasCancelled) ? "held by a cancelled job" : `held by ${jobs.length === 1 ? "a leftover container" : "leftover containers"}`);
+export const heldByWords = (jobs) => (jobs.every(whileJobEnded) ? `held by ${jobs.length === 1 ? "a job" : "jobs"} that ended` : `held by ${jobs.length === 1 ? "a leftover container" : "leftover containers"}`);
 export const operatorOf = (view) => view?.role === "operator";
 export const runLink = (id) => recordLink(id, { pulse: true });
 export const hostHref = (name) => hrefOf("host", { name });

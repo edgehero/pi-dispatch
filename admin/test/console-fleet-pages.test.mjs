@@ -136,7 +136,7 @@ test("one problem leads each machine, in the card's order, with its one action; 
   [kind, words, forms] = lead(one({ staleMs: 9 * MIN, ttlAgeMs: 9 * MIN }));
   assert.equal(kind, "late"); assert.match(words, /build3 last beat 9m ago/); assert.deepEqual(forms, ["queue-pause"]);
   [kind, words, forms] = lead(one({ jobs: [{ id: "gh-1", o: true }] }));
-  assert.equal(kind, "orphan"); assert.match(words, /1 slot held by a cancelled job/); assert.deepEqual(forms, []);
+  assert.equal(kind, "orphan"); assert.match(words, /1 slot held by a job that ended/); assert.deepEqual(forms, []);
   [kind, words, forms] = lead(one({}, { queueCounts: paused }));
   assert.equal(kind, "paused"); assert.deepEqual(forms, ["queue-resume"]);
   [kind, words, , card] = lead(one({}, { doctor: failing }));
@@ -319,7 +319,7 @@ test("running jobs: task, machine and how far; a job that stopped and still hold
   assert.match(out, /href="\/fleet\/host\?name=build3#p-who-jobs"/);
   assert.equal(actions(out).filter((a) => a === "cancel-active").length, 3, "the leftover has no Cancel");
   assert.match(words, /build3 runs 1 job where it could run 3/);
-  assert.match(words, /3, and 1 slot held by a cancelled job/);
+  assert.match(words, /3, and 1 slot held by a job that ended/);
 });
 
 test("running jobs that were not read are not known; a list read in part is a floor; a read, empty one is nothing", () => {
@@ -578,7 +578,7 @@ test("a job whose sandbox waits for an answer is no running one: Running, the qu
   const panel = (page, id) => { const m = new RegExp(`<section[^>]*id="${id}"[^]*?</section>`).exec(page); assert.ok(m, id); return m[0]; };
   const drawn = String(await drawAsks("jobs"));
   const active = panel(drawn, "p-wj-active");
-  assert.match(text(active), /^Running1, 1 slot held by a cancelled job, and 3 paused/);
+  assert.match(text(active), /^Running1, 1 slot held by a job that ended, and 3 paused/);
   const [atWork, waits] = active.split("Paused, waiting for your answer");
   assert.ok(atWork.includes("gh-e802") && !/gh-c41f|gh-b3d7|local-9e20/.test(atWork), "none of the three stands among the running ones");
   assert.match(text(waits), /gh-b3d7on mini1, 26m.*?nothing: it sleeps on disk, so its memory is free for other jobs/);
