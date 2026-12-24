@@ -7,6 +7,9 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { runCli } from "../src/console/cli.mjs";
+import { makeOutcomeStore } from "@edgehero/pi-dispatch/outcome-store";
+import { makeRunMirror } from "@edgehero/pi-dispatch/run-mirror";
+import { OPUS, POOL_A, POOL_B, POOL_WORK, PRICES, ROLE_WORK, SONNET, followed } from "./helpers/comparison-fixture.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const VALKEY = process.env.VALKEY_TEST_URL;
@@ -101,4 +104,87 @@ test("the page after a Confirm shows what was just written, not what was read be
     }
     direct?.disconnect();
   }
+});
+
+/** The body a page's own form sends for `action`, read from its markup by the rules of the browser script: an empty field that does not say it is sent is left out. */
+function sentBy(page, action, chosen = {}) {
+  const form = [...page.matchAll(/<form\b[^>]*data-action="([^"]+)"[^]*?<\/form>/g)].find((m) => m[1] === action)?.[0];
+  assert.ok(form, `the page has a form for ${action}`);
+  const body = {}, text = (v) => v.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  for (const [, attrs, inner] of form.matchAll(/<select\b([^>]*)>([^]*?)<\/select>/g)) {
+    const name = /name="([^"]+)"/.exec(attrs)[1], options = [...inner.matchAll(/<option\b[^>]*value="([^"]*)"([^>]*)>/g)];
+    const value = chosen[name] ?? (options.find(([, , rest]) => /\bselected\b/.test(rest)) ?? options[0])[1];
+    assert.ok(options.some(([, v]) => v === value), `${name} offers ${value}`);
+    if (value !== "") body[name] = value;
+  }
+  for (const [tag] of form.matchAll(/<input\b[^>]*>/g)) {
+    const of = (attr) => tag.match(new RegExp(`\\s${attr}="([^"]*)"`))?.[1], [name, value, type] = [of("name"), text(of("value") ?? ""), of("data-type")];
+    if (value === "" && !tag.includes("data-sends-empty")) continue;
+    body[name] = type === "json" ? JSON.parse(value) : type === "list" ? value.split(/[\s,]+/).filter(Boolean) : value;
+  }
+  return body;
+}
+
+test("Adopt, as Models draws it, writes the role beside an automation with a pool, and its Undo puts it back (#1361, #1313)", { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)", timeout: 90_000 }, async (t) => {
+  const DAY = 86_400_000, direct = makeRedisClient(databaseUrl(), {});
+  // The fixture's work, on models the catalog knows: a role edit is checked against it.
+  const real = { [POOL_B]: "openai/gpt-4o", [SONNET]: "anthropic/claude-sonnet-5-5" }, as = (ref) => real[ref] ?? ref;
+  const work = (rows) => rows.map(([ref, end, count, next]) => [as(ref), end, count, ...(next ? [as(next)] : [])]), prices = Object.fromEntries(Object.entries(PRICES).map(([ref, usd]) => [as(ref), usd]));
+  const pool = { strategy: "random", candidates: [POOL_A, as(POOL_B)] };
+  const worlds = [followed(work(POOL_WORK), { now: NOW, prices, over: { modelWhy: "random", modelSelection: pool } }), followed(work(ROLE_WORK), { now: NOW, prices, from: 2001, over: { triggerIndex: 0, flow: "fix", modelRole: "editor", modelWhy: "primary" } })];
+  const before = new Set(await direct.keys("*"));
+  let stop = () => {}, running = null;
+  t.after(async () => {
+    stop(); await running?.catch(() => {});
+    const mine = (await direct.keys("*")).filter((key) => !before.has(key) && /^(?:runs:|outcome|console:audit|bull:pi-jobs:)/.test(key));
+    if (mine.length > 0) await direct.del(...mine);
+    direct.disconnect();
+  });
+  // What a worker that follows its runs left there, a run of each model on record since the window began.
+  await makeOutcomeStore({ redis: direct, now: () => NOW - 85 * DAY, retentionDays: 90 }).initialize();
+  const outcomes = makeOutcomeStore({ redis: direct, now: () => NOW, retentionDays: 90 }), mirror = makeRunMirror({ redis: direct, retentionDays: 90, now: () => NOW });
+  for (const w of worlds) { for (const r of w.records) await mirror.mirror(r, r.jobId); for (const o of w.outcomes) await outcomes.create(o); }
+  const dir = tempDir("models-wired-"), file = join(dir, "triggers.json");
+  mkdirSync(join(dir, "logs"), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ version: 24, modelRoles: { default: { editor: OPUS } }, triggers: [
+    { on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", model: "role:editor" } },
+    { on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "review" } },
+    { on: { type: "label", any: ["triage"] }, run: { kind: "github", flow: "triage", modelSelection: pool, models: pool.candidates } },
+  ] }, null, 2)}\n`);
+  const env = { PATH: process.env.PATH, HOME: dir, VALKEY_URL: databaseUrl(), PI_LOGS_DIR: join(dir, "logs"), PI_TRIGGERS_FILE: file, PI_CONSOLE_LISTEN: "127.0.0.1:0", PI_WORKER_NAME: "build1", PI_DISPATCH_DEPLOYMENT_FILE: join(dir, "pointer.json") };
+  const err = [], printed = [], io = { env, now: () => NOW, uid: process.geteuid?.(), err: (line) => err.push(line) };
+  assert.equal(await runCli(["token", "add", "--name", "ops", "--role", "operator", "--deployment", dir], { ...io, out: (line) => printed.push(line) }), 0, err.join("\n"));
+  const until = new Promise((resolve) => (stop = resolve));
+  let listening;
+  const up = new Promise((resolve) => (listening = resolve));
+  running = runCli(["serve", "--deployment", dir], { ...io, out: () => {}, until, onListening: listening });
+  const call = httpTo((await up).address().port);
+  const login = await call("/login", { body: { token: printed.join("\n").match(/pdc_[A-Za-z0-9_-]+/)?.[0] } });
+  const cookie = [].concat(login.headers["set-cookie"]).map((c) => c.split(";")[0]).join("; ");
+  const page = async (path) => { const got = await call(path, { cookie }); assert.equal(got.status, 200, got.text.slice(0, 300)); return got.text; };
+  const roleNow = () => JSON.parse(readFileSync(file, "utf8")).modelRoles.default.editor;
+
+  const models = await page("/spend/models?days=30");
+  const link = /href="([^"]*\/spend\/models\/edit\?[^"]*)"[^>]*>(?:<[^>]*>)*\s*Adopt/.exec(models)?.[1].replaceAll("&amp;", "&");
+  assert.ok(link, "an advice with its Adopt");
+  const body = sentBy(await page(link), "model-role-edit", { scope: "default" });
+  assert.deepEqual([body.role, body.model, body.comparison.days], ["editor", as(SONNET), 30]);
+  // An advice of another time, or one nobody gave, writes nothing.
+  assert.equal((await call("/api/act/model-role-edit/preview", { cookie, body: { ...body, comparison: { days: 30, digest: "0".repeat(64) } } })).status, 409);
+  const act = async (name, of) => {
+    const preview = await call(`/api/act/${name}/preview`, { cookie, body: of });
+    assert.equal(preview.status, 200, preview.text.slice(0, 600));
+    const confirm = await call(`/api/act/${name}/confirm`, { cookie, body: { ticket: JSON.parse(preview.text).ticket } });
+    assert.equal(confirm.status, 200, confirm.text.slice(0, 600));
+    return { preview: JSON.parse(preview.text), done: JSON.parse(confirm.text) };
+  };
+  const { done } = await act("model-role-edit", body);
+  assert.equal(roleNow(), as(SONNET));
+  assert.doesNotMatch(await page("/spend/models?days=30"), />\s*Adopt\s*</, "the role is on it now, so the page after it advises it no more");
+  const late = await call("/api/act/model-role-edit/preview", { cookie, body });
+  assert.deepEqual([late.status, JSON.parse(late.text).unchanged, JSON.parse(late.text).ticket], [200, true, undefined], "a second person's form of the same advice has nothing to confirm");
+  await act(done.change.inverse.action, done.change.inverse.body);
+  assert.equal(roleNow(), OPUS);
+  assert.equal((await call("/api/act/model-role-edit/preview", { cookie, body: done.change.inverse.body })).status, 409, "an Undo of what is undone");
+  assert.deepEqual(err.filter((line) => /unexpected failure|TypeError/.test(line)), []);
 });
