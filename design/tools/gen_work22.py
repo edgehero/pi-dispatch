@@ -76,7 +76,7 @@ def hostretire_page():
         ["<b>2 jobs are in line for it</b>", code("gh-4c2e") + ", " + code("gh-5a01"), "a retirement moves them, where you say so"],
         ["<b>1 job in line may run on it alone</b>", code("local-9b10"), f'cancel it, or let it run there first. {link("Jobs")}'],
         ["<b>1 always-on automation runs on it</b>", "labeler", f'stop it, or give it another machine. {link("Always on")}'],
-        ["<b>1 automation that is on names it</b>", "shop-5xx", f'switch it off, or give it another machine (run.worker) in the triggers file. {link("Automations")}'],
+        ["<b>1 automation that is on names it</b>", "shop-5xx", f'switch it off, or change its machine (run.worker) on its page. {link("Automations")}'],
         ["<b>3 kept sandboxes are on it</b>", ", ".join(code(x) for x in ("gh-3c90", "gh-71bb", "gh-8d02")), f'end it on {link("Sandboxes")}'],
         ["<b>1 run&#39;s checkpoint is kept on it</b>", code("gh-12aa"), "let it recover, or cancel it"]]) +
         note("3 failed jobs on its own queue go with it when it retires. Their run records stay.") + note("Not known here: its own triggers file. The preview asks its worker, and names what it finds."),
